@@ -6,7 +6,7 @@ import { usePrefs } from "../Prefs";
 import { defaultConfig, footerColumns, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type StorefrontConfig } from "./config";
 import { copy, currency, icons, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
 import { patterns } from "./patterns";
-import { basketKey, emptyForCustomers, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
+import { basketKey, emptyForCustomers, linkProps, ProductPage, renderSection, SearchResults, ShopPage, shopOf, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
@@ -32,13 +32,14 @@ import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visit
    ?page=<page id>, and a search on the home page /<store>?q=<words>. A reload or a shared link opens it again, and the
    browser's Back closes it. Only on the public store, never in the designer or a preview, whose address is the
    merchant's own page. */
-type View = { product: number | null; page: number | null; q?: string };
-function viewInAddress(): View & { q: string } {
+/* `shop`: the all-products page ("" all of them, else one category); null or left out: not open */
+type View = { product: number | null; page: number | null; q?: string; shop?: string | null };
+function viewInAddress(): View & { q: string; shop: string | null } {
   try {
     const q = new URLSearchParams(window.location.search);
-    return { product: productId(q.get("p")), page: productId(q.get("page")), q: (q.get("q") ?? "").slice(0, SEARCH_MAX).trim() };
+    return { product: productId(q.get("p")), page: productId(q.get("page")), q: (q.get("q") ?? "").slice(0, SEARCH_MAX).trim(), shop: q.has("shop") ? (q.get("shop") ?? "").slice(0, 200).trim() : null };
   } catch {
-    return { product: null, page: null, q: "" };
+    return { product: null, page: null, q: "", shop: null };
   }
 }
 function addressOf(v: View): string {
@@ -46,9 +47,11 @@ function addressOf(v: View): string {
   u.searchParams.delete("p");
   u.searchParams.delete("page");
   u.searchParams.delete("q");
+  u.searchParams.delete("shop");
   u.hash = "";
   if (v.product !== null) u.searchParams.set("p", String(v.product));
   else if (v.page !== null) u.searchParams.set("page", String(v.page));
+  else if (v.shop !== undefined && v.shop !== null) u.searchParams.set("shop", v.shop);
   else if (v.q?.trim()) u.searchParams.set("q", v.q.trim());
   return u.pathname + u.search;
 }
@@ -88,6 +91,8 @@ type Props = {
   showPage?: number | null;
   /* Designer only: show the page of the first product (the "product page" of the page menu) */
   showProduct?: boolean;
+  /* Designer only: show the all-products page (its page menu) */
+  showShop?: boolean;
   /* In the designer: the store with its cart open, so the cart design can be seen (closing it goes back to the home page) */
   showCart?: boolean;
   /* In the designer: the store with its sidebar open, while its settings are being edited, so every change shows live */
@@ -96,7 +101,7 @@ type Props = {
   onCartOpen?: () => void;
 };
 
-export function StorefrontTheme({ config = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCart = false, showMenu = false, onCartClose, onCartOpen }: Props) {
+export function StorefrontTheme({ config = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showShop = false, showCart = false, showMenu = false, onCartClose, onCartOpen }: Props) {
   const { lang, setLang } = usePrefs();
   const c = copy[lang];
   const saved = useStoreData(lang, sample);
@@ -271,6 +276,19 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
       /* the address stays as it is; the store still works */
     }
   };
+  /* The all-products page ("All products", or one category chosen, at /<store>?shop=<category>); a product opened from it comes back to it */
+  const [ownShop, setOwnShop] = useState<{ category?: string } | null>(null);
+  const shopView = design ? (showShop ? {} : null) : ownShop;
+  const openShop = (category?: string) => {
+    if (design) return;
+    /* the all-products page is not part of the search: the box empties (Back still comes back to the results) */
+    if (queryNow.current) endSearch(false);
+    setPageId(null);
+    setOwnProduct(null);
+    setOwnShop({ category });
+    moveTo({ product: null, page: null, shop: category ?? "" });
+    root.current?.scrollIntoView({ block: "start" });
+  };
   const openPage = (id: number) => {
     if (design) return design.openPage?.(id);
     /* a link to a page visitors cannot see (a draft, a deleted page, a theme's sample page left in a page's own blocks,
@@ -284,6 +302,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
     /* a page of the store is not part of the search: the box empties (Back still comes back to the results) */
     if (queryNow.current) endSearch(false);
     setOwnProduct(null);
+    setOwnShop(null);
     setPageId(id);
     moveTo({ product: null, page: id });
     root.current?.scrollIntoView({ block: "start" });
@@ -296,7 +315,15 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
     root.current?.scrollIntoView({ block: "start" });
   };
   const closePage = () => {
+    /* from a product opened in the all-products page, back to that page */
+    if (!design && ownProduct !== null && ownShop) {
+      setOwnProduct(null);
+      moveTo({ product: null, page: null, shop: ownShop.category ?? "" });
+      root.current?.scrollIntoView({ block: "start" });
+      return;
+    }
     setOwnProduct(null);
+    setOwnShop(null);
     if (design) design.openPage?.(null);
     else {
       setPageId(null);
@@ -317,16 +344,18 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
     const product = v.product !== null && data.products.some((p) => p.id === v.product) ? v.product : null;
     const page = product === null && v.page !== null && data.pages.some((p) => p.id === v.page) ? v.page : null;
     /* a search in the address (only on the home page) is typed back into the box and its results shown */
-    const q = product === null && page === null ? v.q : "";
+    const shop = product === null && page === null ? v.shop : null;
+    const q = product === null && page === null && shop === null ? v.q : "";
     setOwnProduct(product);
     setPageId(page);
+    if (shop !== null) setOwnShop({ category: shop || undefined });
     if (q) {
       queryNow.current = q;
       setQuery(q);
     }
-    if (product !== v.product || page !== v.page || q !== v.q) {
+    if (product !== v.product || page !== v.page || q !== v.q || shop !== v.shop) {
       try {
-        window.history.replaceState(window.history.state, "", addressOf({ product, page, q }));
+        window.history.replaceState(window.history.state, "", addressOf({ product, page, q, shop }));
       } catch {
         /* the address stays as it is */
       }
@@ -399,10 +428,13 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
       const page = product === null && v.page !== null && d.pages.some((p) => p.id === v.page) ? v.page : null;
       setOwnProduct(product);
       setPageId(page);
+      /* the all-products page of that address; a product keeps the one it was opened from (its Back leads there) */
+      const shop = product === null && page === null ? v.shop : null;
+      if (product === null) setOwnShop(shop !== null ? { category: shop || undefined } : null);
       /* the search box follows the address too: the search of a results address, empty elsewhere */
       clearTimeout(searchTimers.current.leave);
       clearTimeout(searchTimers.current.url);
-      const q = product === null && page === null ? v.q : "";
+      const q = product === null && page === null && shop === null ? v.q : "";
       queryNow.current = q;
       homeY.current = null;
       setQuery(q);
@@ -448,8 +480,8 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
   const searchQ = interactive ? query.trim() : "";
   const found = useMemo(() => (searchQ ? searchProducts(index, searchQ) : []), [index, searchQ]);
   /* what is open now, for the timers below */
-  const viewNow = useRef({ product: productId, page: pageId });
-  viewNow.current = { product: productId, page: pageId };
+  const viewNow = useRef({ product: productId, page: pageId, shop: !!shopView });
+  viewNow.current = { product: productId, page: pageId, shop: !!shopView };
   /* the public store's address follows the search on the home page, a moment after the last key (one entry: Back
      does not step through every letter). A search that starts there (typed, or a category of the sidebar) is a new
      entry, so Back comes back to the home page as it was instead of leaving the store; the letters after it change
@@ -462,7 +494,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
       try {
         /* only while the home page is open (a product opened meanwhile has its own address) */
         const v = viewInAddress();
-        if (v.product !== null || v.page !== null) return;
+        if (v.product !== null || v.page !== null || v.shop !== null) return;
         const url = addressOf({ product: null, page: null, q });
         if (url === window.location.pathname + window.location.search) return;
         if (searchPush.current && q) {
@@ -483,11 +515,12 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
   const leaveToResults = () => {
     clearTimeout(searchTimers.current.leave);
     const q = queryNow.current.trim();
-    if (!q || design || (viewNow.current.product === null && viewNow.current.page === null)) return;
+    if (!q || design || (viewNow.current.product === null && viewNow.current.page === null && !viewNow.current.shop)) return;
     homeY.current = null;
     scrollNext.current = "top";
     setOwnProduct(null);
     setPageId(null);
+    setOwnShop(null);
     moveTo({ product: null, page: null, q });
   };
   const typeQuery = (value: string) => {
@@ -498,7 +531,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
     queryNow.current = v;
     setQuery(v);
     if (design) return;
-    if (viewNow.current.product !== null || viewNow.current.page !== null) {
+    if (viewNow.current.product !== null || viewNow.current.page !== null || viewNow.current.shop) {
       /* on a product or a page: the results open after a short pause in typing (or at once with Enter) */
       clearTimeout(searchTimers.current.leave);
       if (now) searchTimers.current.leave = setTimeout(leaveToResults, 450);
@@ -547,7 +580,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
       typeQuery("");
     } else if (e.key === "Enter" && query.trim() && !design) {
       e.preventDefault();
-      if (viewNow.current.product !== null || viewNow.current.page !== null) leaveToResults();
+      if (viewNow.current.product !== null || viewNow.current.page !== null || viewNow.current.shop) leaveToResults();
       else root.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
       /* on a phone the keyboard goes away, so the results can be seen */
       if (compact) e.currentTarget.blur();
@@ -576,7 +609,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
   const searchFor = (words: string) => {
     if (!interactive || design) return;
     typeQuery(words);
-    if (viewNow.current.product !== null || viewNow.current.page !== null) leaveToResults();
+    if (viewNow.current.product !== null || viewNow.current.page !== null || viewNow.current.shop) leaveToResults();
     else scrollNext.current = "results";
   };
   /* the results' own "Clear search": the cursor goes back to the search box when one is showing */
@@ -587,14 +620,15 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
   /* What the sections are given. It stays the same object while nothing they use changes, so editing one section draws only that
      section again: the sections see only the look (theme, texts, cards) and the products, never the list of sections or the footer,
      and the actions below are stable and always call the newest version. */
-  const latest = useRef({ openPage, openProduct, showSection: (_: string) => {}, design });
-  latest.current = { ...latest.current, openPage, openProduct, design };
+  const latest = useRef({ openPage, openProduct, openShop, showSection: (_: string) => {}, design });
+  latest.current = { ...latest.current, openPage, openProduct, openShop, design };
+  const openShopS = useCallback((category?: string) => latest.current.openShop(category), []);
   const openPageS = useCallback((id: number) => latest.current.openPage(id), []);
   const openProductS = useCallback((id: number) => latest.current.openProduct(id), []);
   const showSectionS = useCallback((id: string) => {
     if (!latest.current.design) latest.current.showSection(id);
   }, []);
-  const look = useMemo(() => ({ theme: config.theme, texts: config.texts, cards: config.cards }), [config.theme, config.texts, config.cards]);
+  const look = useMemo(() => ({ theme: config.theme, texts: config.texts, cards: config.cards, productPage: config.productPage, shopPage: config.shopPage }), [config.theme, config.texts, config.cards, config.productPage, config.shopPage]);
   const goods = useMemo(() => ({ products: data.products, categories: data.categories, color: data.color, isDemo: data.isDemo }), [data.products, data.categories, data.color, data.isDemo]);
   const shop = shopTarget(config);
   /* what the store offers now (the ways to pay and home delivery, as its checkout works them out): the promises of its
@@ -614,8 +648,8 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
      products after it, as the cart and the server do (freeDeliveryFor) */
   const [cartOff, setCartOff] = useState(0);
   const ctx: Ctx = useMemo(
-    () => ({ lang, compact, data: goods, config: look, shop, design, owner, visitor: !!visitor, signupTo, interactive, qty, off: cartOff, setQty, openPage: openPageS, openProduct: openProductS, showSection: showSectionS, sells }),
-    [lang, compact, goods, look, shop, design, owner, visitor, signupTo, interactive, qty, cartOff, setQty, openPageS, openProductS, showSectionS, sells],
+    () => ({ lang, compact, data: goods, config: look, shop, design, owner, visitor: !!visitor, signupTo, interactive, qty, off: cartOff, setQty, openPage: openPageS, openProduct: openProductS, openShop: openShopS, showSection: showSectionS, sells }),
+    [lang, compact, goods, look, shop, design, owner, visitor, signupTo, interactive, qty, cartOff, setQty, openPageS, openProductS, openShopS, showSectionS, sells],
   );
 
   /* his text and title colors, unless they vanish on his background (the same color, or too close): then automatic ones that read */
@@ -886,7 +920,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
      home page; kept while a page or a product is open, since the home page is not drawn then */
   const [emptyParts, setEmptyParts] = useState<string[]>([]);
   useEffect(() => {
-    if (design || pageId !== null || productId !== null || !root.current) return;
+    if (design || pageId !== null || productId !== null || shopView || !root.current) return;
     const empty = config.sections.filter((s) => !root.current?.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
     setEmptyParts((was) => (was.join() === empty.join() ? was : empty));
   });
@@ -919,6 +953,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
     if (!r || r.kind === "dead") return;
     if (r.kind === "page") return openPage(r.id);
     if (r.kind === "section") return showSection(r.id);
+    if (r.kind === "shop") return openShop(r.category);
     if (design) return;
     if (r.blank) window.open(r.href, "_blank", "noreferrer");
     else window.location.href = r.href;
@@ -933,8 +968,14 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
     /* a part of the home page: a search showing gives way to the home page first */
     const searching = !!queryNow.current.trim();
     if (searching) endSearch(pageId === null && productId === null);
-    if (pageId !== null || productId !== null) {
-      closePage();
+    if (pageId !== null || productId !== null || shopView) {
+      /* from the all-products page (or a product opened from it) straight to the home page, not back to that page */
+      if (shopView && !design) {
+        setOwnShop(null);
+        setOwnProduct(null);
+        setPageId(null);
+        moveTo({ product: null, page: null });
+      } else closePage();
       setTimeout(scroll, 60);
     } else if (searching) setTimeout(scroll, 60);
     else scroll();
@@ -1248,7 +1289,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
       {design && showCart && (
         /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added */
         <div className={`absolute inset-x-0 z-[60] ${cartAt ? "" : "top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height } : undefined}>
-          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} lines={cartLines.length ? cartLines : data.products.filter((p) => p.quantity > 0).slice(0, 2).map((p) => ({ p, qty: 1 }))} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} />
+          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} lines={cartLines.length ? cartLines : data.products.filter((p) => p.quantity > 0).slice(0, 2).map((p) => ({ p, qty: 1 }))} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} compact={compact} storeName={data.name} />
         </div>
       )}
       {/* on the public store the order goes to Dukkan's server for the merchant (a test order: no payment yet), in his preview it is saved in his browser */}
@@ -1259,7 +1300,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
             : `Your cart can hold up to ${ORDER_LIMITS.lines} different products. Place this order first, then add more in a new one.`}
         </p>
       )}
-      {!design && interactive && <CartPanel onDiscount={setCartOff} open={cartOpen} onClose={() => setCartOpen(false)} lang={lang} lines={cartLines} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} orderTo={visitor ? visitor.setup.slug : undefined} notice={basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && <CartPanel onDiscount={setCartOff} open={cartOpen} onClose={() => setCartOpen(false)} lang={lang} lines={cartLines} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} orderTo={visitor ? visitor.setup.slug : undefined} notice={basketLost} onNoticeSeen={noticeSeen} compact={compact} storeName={data.name} />}
       <main>
         {shownProduct ? (
           <>
@@ -1274,6 +1315,8 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
           )}
           <ProductPage p={shownProduct} ctx={ctx} onBack={closePage} look={config.productPage?.style} fd={fd} pickup={data.pickup} sections={config.sections} ask={whatsappHref(config.footer.whatsapp?.trim() || data.whatsapp)} />
           </>
+        ) : shopView ? (
+          <ShopPage ctx={ctx} category={shopView.category} onBack={closePage} onCategory={(c) => { if (!design) { setOwnShop({ category: c || undefined }); moveTo({ product: null, page: null, shop: c ?? "" }); } }} />
         ) : shownPage ? (
           <>
             <section className={`${compact ? "px-4 pt-8" : "px-8 pt-12"} ${shownPage.sections.length || design ? "pb-2" : compact ? "min-h-[420px] pb-10" : "min-h-[640px] pb-16"}`}>
@@ -1316,7 +1359,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
       </main>
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
-      <Footer config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+      <Footer config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onShop={openShop} onSection={(id) => { if (!design) showSection(id); }} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {menu && (
         /* the sidebar opens from the side its button is on (the end, when the name and the menu button sit there) */
@@ -1332,7 +1375,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
             {config.drawer.items.filter((it) => it.visible).map((it) => {
               const rows: { key: string | number; title: string; on: () => void; color?: string }[] =
                 it.kind === "categories"
-                  ? data.categories.map((name) => ({ key: name, title: name, on: () => { setMenu(false); searchFor(name); } }))
+                  ? data.categories.map((name) => ({ key: name, title: name, on: () => { setMenu(false); openShop(name); } }))
                   : it.kind === "pages"
                     ? data.links.map((l) => ({ key: l.id, title: l.title, on: () => { setMenu(false); openPage(l.id); } }))
                     : it.kind === "custom"
@@ -1475,7 +1518,7 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, offerColor
 /* Where a link the merchant wrote leads: a page of the store ("page:5", "dead" when that page is gone), a part of the page, or an address.
    mailto:, tel:, sms: and whatsapp: stay as written (in the same tab); a bare email or phone number becomes one; "@name" in a social
    field becomes that network's profile; javascript:/data: and loose words (spaces, no dot) are not links. */
-type Resolved = { kind: "page"; id: number } | { kind: "section"; id: string } | { kind: "url"; href: string; blank: boolean } | { kind: "dead" } | null;
+type Resolved = { kind: "page"; id: number } | { kind: "shop"; category?: string } | { kind: "section"; id: string } | { kind: "url"; href: string; blank: boolean } | { kind: "dead" } | null;
 type Network = "instagram" | "facebook" | "x" | "youtube" | "snapchat" | "tiktok";
 const profileOf: Record<Network, string> = { instagram: "https://instagram.com/", facebook: "https://facebook.com/", x: "https://x.com/", youtube: "https://youtube.com/@", snapchat: "https://snapchat.com/add/", tiktok: "https://tiktok.com/@" };
 function resolveLink(raw: string, opts: { pages?: number[]; sections?: string[]; social?: Network } = {}): Resolved {
@@ -1483,6 +1526,9 @@ function resolveLink(raw: string, opts: { pages?: number[]; sections?: string[];
   if (!l) return null;
   const pg = /^page:(\d+)$/.exec(l);
   if (pg) return !opts.pages || opts.pages.includes(Number(pg[1])) ? { kind: "page", id: Number(pg[1]) } : { kind: "dead" };
+  /* the all-products page, or it on one category */
+  const sh = shopOf(l);
+  if (sh !== undefined) return { kind: "shop", ...(sh ? { category: sh } : {}) };
   if (/^(javascript|data|vbscript|file):/i.test(l)) return null;
   if (/^(mailto|tel|sms|whatsapp):/i.test(l)) return { kind: "url", href: l, blank: false };
   /* any other kind of link (javascript:, data:, vbscript:, …) is never one, only "shop.com:8080" (a port) */
@@ -1518,7 +1564,7 @@ const telegramHref = (s: string) => {
   return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
 };
 
-function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onSection, reportSlug = "" }: { config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
+function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onShop, onSection, reportSlug = "" }: { config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onShop: (category?: string) => void; onSection: (id: string) => void; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
@@ -1566,6 +1612,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     if (!to || to.kind === "dead") return null;
     if (design) return { href: "#", onClick: (e) => e.preventDefault() };
     if (to.kind === "page") return { href: "#", onClick: (e) => { e.preventDefault(); onPage(to.id); } };
+    if (to.kind === "shop") return { href: "#", onClick: (e) => { e.preventDefault(); onShop(to.category); } };
     if (to.kind === "section") return { href: `#${to.id}`, onClick: (e) => { e.preventDefault(); onSection(to.id); } };
     return to.blank ? { href: to.href, target: "_blank", rel: "noreferrer" } : { href: to.href };
   };

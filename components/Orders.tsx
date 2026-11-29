@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { fillMessage, loadMessages, messageIn } from "./messageTemplates";
 import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { STATUS_DOT, STATUS_KEYS, ordersCopy, type StatusKey } from "./ordersContent";
@@ -13,7 +14,7 @@ import { cleanLine, visibleLength } from "./safe";
 import { CONFIRMED_STATUSES, KNOWN_CITIES, ORDER_LIMITS, deliveryCities, freeDeliveryFor, holdsStockAfter, inLang, isCity, stockNotBack, stockTaken, takeStock, type Fulfil } from "./safeOrder";
 import { nextOrderNumber } from "./orderNumbers";
 import { shipCityLists, usePublicSettings } from "./platformPublic";
-import { loadSetup } from "./setup";
+import { accountName, loadSetup } from "./setup";
 import { loadFreeDelivery } from "./freeDeliveryStore";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { DELETE_REASON, cleanDeleteReason, deleteReasonOk, logDeletion, unlogDeletion } from "./orderDeletions";
@@ -973,7 +974,11 @@ export function Orders() {
                     {current.phone && (() => {
                       const dial = dialOf(current.phone);
                       const store = loadSetup()?.name?.trim() ?? "";
-                      const text = (store ? o.waText.replace("{store}", store) : o.waTextNoStore).replace("{n}", String(current.id));
+                      /* the order confirmation written in Customer messages (when it is on), filled in for this order; otherwise a short first line */
+                      const msgs = loadMessages();
+                      const text = msgs.whatsapp.on
+                        ? fillMessage(messageIn(msgs.whatsapp.text, lang), { name: current.customer, order: String(current.id), total: `${fmt(current.total)} ${o.currency}`, store: store || accountName() || (lang === "ar" ? "متجرنا" : "our store") })
+                        : (store ? o.waText.replace("{store}", store) : o.waTextNoStore).replace("{n}", String(current.id));
                       return (
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
                           <bdi dir="ltr">{current.phone}</bdi>

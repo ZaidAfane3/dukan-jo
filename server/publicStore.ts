@@ -1,4 +1,5 @@
 import { MAINTENANCE_MAX } from "@/components/maintenance";
+import { cleanMessages } from "@/components/messageTemplates";
 import { PUBLIC_PRODUCT_FIELDS, type PublicSetup, type PublicStore } from "@/components/publicStore";
 import { money, PRODUCT_MAX } from "@/components/records";
 import { cleanLine, cleanLines, safeStoredImage, SLUG_RULE } from "@/components/safe";
@@ -26,7 +27,7 @@ import { themeInUse, themeOwner } from "./themeOwnership";
 
 /* the only keys of the merchant's saved data this file ever asks the database for. Of "seen-themes" only the theme in
    use is read (server/themeOwnership.ts themeInUse), to know whether the store bought it; nothing of it is sent out. */
-const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes"];
+const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes", "seen-messages"];
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const parse = (v: string | undefined): unknown => {
@@ -198,5 +199,7 @@ export async function shapePublicStore(
   const min = isObj(fd) ? money(fd.min) : null;
   const freeDelivery = { on: isObj(fd) && fd.on === true, min: min !== null && min > 0 ? min : 25 };
 
-  return { status: "open", setup: publicSetup, design, template, products, pages, freeDelivery };
+  /* of the customer messages, only the thank-you words shown on the store's screen after ordering (cleaned, within their length) */
+  const thanks = cleanMessages(parse(data.get("seen-messages"))).screen;
+  return { status: "open", setup: publicSetup, design, template, products, pages, freeDelivery, thanks };
 }
