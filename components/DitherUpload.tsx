@@ -185,6 +185,9 @@ export type DitherUploadProps = Omit<React.ComponentProps<"div">, "children"> & 
   fit?: "cover" | "contain";
   /** Classes for the drop zone itself (its height or aspect ratio, for one), so it keeps the shape the spot had */
   zoneClassName?: string;
+  /** Classes for the zone once it holds a picture (arriving or there). It takes this size at once when a file is picked,
+      so the scan plays at the size the picture (or the cropper after it) keeps, and nothing grows when it ends. */
+  fullClassName?: string;
   /** No card around it: the zone and the line under it sit straight in the page's own box */
   bare?: boolean;
   /** The low row look (round icon and words side by side) the designer's picture rows have, instead of the tall zone */
@@ -357,6 +360,7 @@ export function DitherUpload({
   fit = "cover",
   className,
   zoneClassName,
+  fullClassName = "h-64",
   bare,
   compact,
   label,
@@ -460,7 +464,7 @@ export function DitherUpload({
         const H = Math.round(zone.clientHeight);
         const k = Math.max(2, Math.min(3, window.devicePixelRatio || 1));
         /* cover or contain, on white: see-through parts of a logo never turn black */
-        const draw = (cw: number, ch: number) => {
+        const draw = (cw: number, ch: number, px: number) => {
           const c = document.createElement("canvas");
           c.width = cw;
           c.height = ch;
@@ -470,14 +474,15 @@ export function DitherUpload({
           x.fillRect(0, 0, cw, ch);
           const nw = img.naturalWidth || cw;
           const nh = img.naturalHeight || ch;
-          const s0 = fit === "contain" ? Math.min((cw * 0.9) / nw, (ch * 0.9) / nh) : Math.max(cw / nw, ch / nh);
+          /* contained: never drawn bigger than its own size (a 64px icon stays sharp in a big box) */
+          const s0 = fit === "contain" ? Math.min((cw * 0.9) / nw, (ch * 0.9) / nh, px) : Math.max(cw / nw, ch / nh);
           const dw = nw * s0;
           const dh = nh * s0;
           x.drawImage(img, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
           return c;
         };
-        const hi = draw(Math.round(W * k), Math.round(H * k));
-        const lo = draw(W, H);
+        const hi = draw(Math.round(W * k), Math.round(H * k), k);
+        const lo = draw(W, H, 1);
         /* throws for another site's picture (a tainted canvas): no preview then */
         const base = lo.getContext("2d", { willReadFrequently: true })?.getImageData(0, 0, W, H);
         if (!base) return;
@@ -751,7 +756,7 @@ export function DitherUpload({
           const files = Array.from(e.dataTransfer?.files ?? []);
           if (files.length) take(files);
         }}
-        className={`relative w-full overflow-hidden rounded-xl has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/40 ${compact ? "h-[72px] bg-primary/5" : `${zoneClassName ? "" : "aspect-[16/10]"} bg-soft/50`} ${zoneClassName ?? ""}`}
+        className={`relative w-full overflow-hidden rounded-xl has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/40 ${compact ? "bg-primary/5" : "bg-soft/50"} ${empty ? (compact ? "h-[72px]" : zoneClassName ?? "aspect-[16/10]") : fullClassName}`}
       >
         <canvas ref={cvRef} aria-hidden className="absolute inset-0 h-full w-full" />
         {empty ? (
