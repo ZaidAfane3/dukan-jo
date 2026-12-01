@@ -410,9 +410,14 @@ function drawScan(ctx: CanvasRenderingContext2D, levels: (HTMLCanvasElement | nu
  * it is cut, with the zoom and turn already there and nothing changing size when it ends. It covers the box (the cropper
  * starts with the picture filling its frame, centred), sweeps from the coarse dither to the full picture, and fades out.
  */
-export function DitherScan({ src, fit = "cover" }: { src: string; fit?: "cover" | "contain" }) {
+export function DitherScan({ src, fit = "cover", onDone }: { src: string; fit?: "cover" | "contain"; /* the scan has ended (or could not play): the page may let him work on the picture */ onDone?: () => void }) {
   const ref = React.useRef<HTMLCanvasElement>(null);
   const [gone, setGone] = React.useState(false);
+  const doneRef = React.useRef(onDone);
+  doneRef.current = onDone;
+  React.useEffect(() => {
+    if (gone) doneRef.current?.();
+  }, [gone]);
   React.useEffect(() => {
     const cv = ref.current;
     const box = cv?.parentElement;

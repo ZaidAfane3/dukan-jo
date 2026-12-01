@@ -79,6 +79,15 @@ export function ImageCropper({
   const fills = type === "image/jpeg";
   const [crop, setCrop] = useState<Crop>(() => (before ? { ...before.crop, zoom: fills ? Math.max(1, before.crop.zoom) : before.crop.zoom } : { x: 0, y: 0, zoom: 1 }));
   const [busy, setBusy] = useState(false);
+  /* while a just-chosen picture arrives as a dither scan, nothing can be moved, zoomed, turned or used yet (only Cancel) */
+  const [scanning, setScanning] = useState(() => scan && !before);
+  const off = "disabled:cursor-not-allowed disabled:opacity-50";
+  /* never locked for long, even if the scan could not play */
+  useEffect(() => {
+    if (!scanning) return;
+    const t = setTimeout(() => setScanning(false), 4000);
+    return () => clearTimeout(t);
+  }, [scanning]);
   const grab = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const live = useRef(onLive);
   live.current = onLive;
@@ -162,7 +171,7 @@ export function ImageCropper({
       {shapes.length > 1 && (
         <div role="radiogroup" aria-label={w.shape} className="flex flex-wrap gap-1.5">
           {shapes.map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={s === shape} onClick={() => { setShape(s); setCrop({ x: 0, y: 0, zoom: 1 }); }} className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${s === shape ? "border-primary bg-primary text-white" : "border-fg/20 hover:bg-soft"}`}>
+            <button key={s} type="button" role="radio" aria-checked={s === shape} disabled={scanning} onClick={() => { setShape(s); setCrop({ x: 0, y: 0, zoom: 1 }); }} className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${off} ${s === shape ? "border-primary bg-primary text-white" : "border-fg/20 hover:bg-soft"}`}>
               {w[s]}
             </button>
           ))}
@@ -173,11 +182,12 @@ export function ImageCropper({
         style={{
           aspectRatio: `${ratio}`,
           borderRadius: round ? "999px" : "10px",
-          cursor: grab.current ? "grabbing" : "grab",
+          cursor: scanning ? "progress" : grab.current ? "grabbing" : "grab",
           /* a checkerboard shows the transparent parts */
           background: "repeating-conic-gradient(#e5e7eb 0% 25%, #fff 0% 50%) 50% / 16px 16px",
         }}
         onPointerDown={(e) => {
+          if (scanning) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           grab.current = { px: e.clientX, py: e.clientY, x: box.x, y: box.y };
         }}
@@ -190,6 +200,7 @@ export function ImageCropper({
         onPointerUp={() => (grab.current = null)}
         onPointerCancel={() => (grab.current = null)}
         onKeyDown={(e) => {
+          if (scanning) return;
           const step = e.shiftKey ? 10 : 2;
           const move: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
           const m = move[e.key];
@@ -202,27 +213,27 @@ export function ImageCropper({
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt="" draggable={false} className="pointer-events-none absolute max-w-none" style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%`, rotate: `${r}deg` }} />
-        {scan && !before && <DitherScan src={src} />}
+        {scan && !before && <DitherScan src={src} onDone={() => setScanning(false)} />}
       </div>
-      <label className="flex items-center gap-3 text-xs font-semibold text-fg/80">
+      <label className={`flex items-center gap-3 text-xs font-semibold text-fg/80 transition-opacity ${scanning ? "opacity-50" : ""}`}>
         {w.zoom}
-        <input type="range" min={Math.round(minZoom * 100)} max={400} value={Math.round(crop.zoom * 100)} onChange={(e) => set({ ...crop, zoom: Number(e.target.value) / 100 })} aria-label={w.zoom} className="h-2 min-w-0 flex-1 accent-primary" />
+        <input type="range" min={Math.round(minZoom * 100)} max={400} value={Math.round(crop.zoom * 100)} onChange={(e) => set({ ...crop, zoom: Number(e.target.value) / 100 })} disabled={scanning} aria-label={w.zoom} className="h-2 min-w-0 flex-1 accent-primary disabled:cursor-not-allowed" />
         <span className="w-10 text-end tabular-nums" dir="ltr">{Math.round(crop.zoom * 100)}%</span>
       </label>
       {/* the turn: a slider, the degrees to type, and a quarter turn at a press */}
-      <div className="flex items-center gap-3 text-xs font-semibold text-fg/80">
+      <div className={`flex items-center gap-3 text-xs font-semibold text-fg/80 transition-opacity ${scanning ? "opacity-50" : ""}`}>
         <span>{w.turn}</span>
-        <input type="range" min={-180} max={180} value={r} onChange={(e) => turn(Number(e.target.value))} aria-label={w.turn} className="h-2 min-w-0 flex-1 accent-primary" />
+        <input type="range" min={-180} max={180} value={r} onChange={(e) => turn(Number(e.target.value))} disabled={scanning} aria-label={w.turn} className="h-2 min-w-0 flex-1 accent-primary disabled:cursor-not-allowed" />
         <span className="flex items-center rounded-md border border-fg/15 pe-1.5" dir="ltr">
-          <input type="number" min={-180} max={180} value={r} onChange={(e) => { const n = Number(e.target.value); if (e.target.value.trim() !== "" && Number.isFinite(n)) turn(n); }} aria-label={w.turn} className="w-10 bg-transparent py-1 text-end tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+          <input type="number" min={-180} max={180} value={r} onChange={(e) => { const n = Number(e.target.value); if (e.target.value.trim() !== "" && Number.isFinite(n)) turn(n); }} disabled={scanning} aria-label={w.turn} className="w-10 bg-transparent py-1 text-end tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
           <span>°</span>
         </span>
-        <button type="button" onClick={() => turn(r + 90)} title={w.turn90} aria-label={w.turn90} className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-fg/15 transition hover:bg-soft">
+        <button type="button" disabled={scanning} onClick={() => turn(r + 90)} title={w.turn90} aria-label={w.turn90} className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-fg/15 transition hover:bg-soft disabled:cursor-not-allowed">
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={busy} onClick={() => void use()} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50">{busy ? "…" : onLive ? w.done : w.use}</button>
+        <button type="button" disabled={busy || scanning} onClick={() => void use()} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50">{busy ? "…" : onLive ? w.done : w.use}</button>
         <button type="button" onClick={onCancel} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft">{w.cancel}</button>
         {(crop.x !== 0 || crop.y !== 0 || crop.zoom !== 1 || r !== 0) && (
           <button type="button" onClick={() => setCrop({ x: 0, y: 0, zoom: 1 })} className="text-sm font-semibold text-primary hover:underline">{w.reset}</button>
