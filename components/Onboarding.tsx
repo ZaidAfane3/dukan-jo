@@ -474,9 +474,9 @@ function IdentityStep({ store, onSave }: StepProps) {
           {/* only what the logo box takes (imageRules.logo), so the picker does not offer a HEIC or a GIF it refuses */}
           <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={onFile} className="hidden" />
           {logoPending ? (
-            <ImageCropper lang={lang} src={logoPending.url} out={256} onLive={setLogoLive} onCancel={() => { setLogoPending(null); setLogoLive(null); }} onDone={(url) => { setLogo({ url, name: logoPending.name, size: formatSize(Math.round((url.length * 3) / 4)) }); setLogoPending(null); setLogoLive(null); }} />
+            <ImageCropper lang={lang} scan src={logoPending.url} out={256} onLive={setLogoLive} onCancel={() => { setLogoPending(null); setLogoLive(null); }} onDone={(url) => { setLogo({ url, name: logoPending.name, size: formatSize(Math.round((url.length * 3) / 4)) }); setLogoPending(null); setLogoLive(null); }} />
           ) : (
-            <DitherPicture lang={lang} bare fit="contain" zoneClassName="h-32" accept="image/png,image/jpeg,image/webp,image/svg+xml" value={logo?.url} name={logo?.name} label={c.logoUpload} onFile={takeLogo} onRemove={removeLogo} />
+            <DitherPicture lang={lang} bare scanHere={false} fit="contain" zoneClassName="h-32" accept="image/png,image/jpeg,image/webp,image/svg+xml" value={logo?.url} name={logo?.name} label={c.logoUpload} onFile={takeLogo} onRemove={removeLogo} />
           )}
           {/* the real reason, with the logo box's own kinds and limits */}
           {logoProblem && <p role="alert" className="mt-2 text-xs text-rose-600">{uploadProblemFor(logoProblem, imageRules.logo, lang)}</p>}
@@ -1109,11 +1109,12 @@ function ProductStep({ store, onSave }: StepProps) {
           <div>
             <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onFile} className="hidden" />
             {imagePending ? (
-              <ImageCropper lang={lang} src={imagePending} shapes={["square", "tall", "wide"]} out={1200} type="image/jpeg" onLive={setImageLive} onCancel={() => { setImagePending(""); setImageLive(null); }} onDone={(url) => { setImage(url); setImagePending(""); setImageLive(null); void keepPicture(url, "product").then((kept) => kept !== url && setImage((cur) => (cur === url ? kept : cur))); }} />
+              <ImageCropper lang={lang} scan src={imagePending} shapes={["square", "tall", "wide"]} out={1200} type="image/jpeg" onLive={setImageLive} onCancel={() => { setImagePending(""); setImageLive(null); }} onDone={(url) => { setImage(url); setImagePending(""); setImageLive(null); void keepPicture(url, "product").then((kept) => kept !== url && setImage((cur) => (cur === url ? kept : cur))); }} />
             ) : (
               <DitherPicture
                 lang={lang}
                 bare
+                scanHere={false}
                 zoneClassName="h-44"
                 accept="image/png,image/jpeg,image/webp,image/gif"
                 value={image ?? undefined}

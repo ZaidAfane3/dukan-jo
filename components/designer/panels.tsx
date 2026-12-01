@@ -2307,6 +2307,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     return (
       <ImageCropper
         lang={lang}
+        scan
         src={pending.src}
         shapes={["original", "wide"]}
         out={2400}
@@ -2351,6 +2352,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
           lang={lang}
           bare
           compact
+          scanHere={false}
           accept={`${PICTURE_ACCEPT},video/mp4,video/webm`}
           label={busy ? "…" : t.upload}
           disabled={busy}
@@ -2719,6 +2721,8 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
   const [problem, setProblem] = useState<PicNote>(null);
   /* the chosen picture, waiting to be cropped */
   const [pending, setPending] = useState("");
+  /* the cropper is open for a picture just chosen (it arrives as a dither scan), not for "Crop the picture" again */
+  const [fresh, setFresh] = useState(false);
   /* the picture there was before he started cropping (the preview shows the cut one meanwhile) */
   const before = useRef<string | undefined>(undefined);
 
@@ -2733,6 +2737,7 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
     if (!url.startsWith("data:image/png")) return () => onImage(url);
     return () => {
       before.current = current;
+      setFresh(true);
       setPending(url);
     };
   };
@@ -2740,17 +2745,17 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
   /* While he crops, the store preview already shows the cut picture; Cancel puts back what was there (or nothing) */
   const canGoBack = before.current !== undefined || !!onRemove;
   const goBack = () => (before.current !== undefined ? onImage(before.current) : onRemove?.());
-  if (pending) return <div className="space-y-2"><PicNoteLine note={problem} /><ImageCropper lang={lang} src={pending} shapes={shapes} out={size} onLive={onImage} onCancel={() => { setPending(""); if (canGoBack) goBack(); }} onDone={(url) => { setPending(""); onImage(url); }} /></div>;
+  if (pending) return <div className="space-y-2"><PicNoteLine note={problem} /><ImageCropper lang={lang} scan={fresh} src={pending} shapes={shapes} out={size} onLive={onImage} onCancel={() => { setPending(""); if (canGoBack) goBack(); }} onDone={(url) => { setPending(""); onImage(url); }} /></div>;
 
   return (
     <div>
-      <DitherPicture lang={lang} bare compact fit="contain" accept={PICTURE_ACCEPT} value={current} label={words[0]} hint={t.uploadHint} onFile={take} />
+      <DitherPicture lang={lang} bare compact scanHere={false} fit="contain" accept={PICTURE_ACCEPT} value={current} label={words[0]} hint={t.uploadHint} onFile={take} />
       <p className="mt-2 flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {spec}</span>
       </p>
       {current && (
-        <button type="button" onClick={() => setPending(current)} className="me-4 mt-2 text-xs font-semibold text-primary hover:underline">
+        <button type="button" onClick={() => { setFresh(false); setPending(current); }} className="me-4 mt-2 text-xs font-semibold text-primary hover:underline">
           {lang === "ar" ? "قصّ الصورة" : "Crop the picture"}
         </button>
       )}
@@ -4480,10 +4485,10 @@ function PhotoPicker({ lang, value, onChange, max = 1200 }: { lang: Lang; value:
       setPending(url);
     };
   };
-  if (pending) return <div className="space-y-2"><PicNoteLine note={bad} /><ImageCropper lang={lang} src={pending} shapes={["original", "square", "tall", "wide"]} out={max} type="image/jpeg" onLive={onChange} onCancel={() => { setPending(""); onChange(before.current); }} onDone={(url) => { setPending(""); onChange(url); }} /></div>;
+  if (pending) return <div className="space-y-2"><PicNoteLine note={bad} /><ImageCropper lang={lang} scan src={pending} shapes={["original", "square", "tall", "wide"]} out={max} type="image/jpeg" onLive={onChange} onCancel={() => { setPending(""); onChange(before.current); }} onDone={(url) => { setPending(""); onChange(url); }} /></div>;
   return (
     <div className="space-y-2">
-      <DitherPicture lang={lang} bare compact accept={PICTURE_ACCEPT} value={value} label={t.pic} onFile={pick} onRemove={() => onChange("")} />
+      <DitherPicture lang={lang} bare compact scanHere={false} accept={PICTURE_ACCEPT} value={value} label={t.pic} onFile={pick} onRemove={() => onChange("")} />
       <PicNoteLine note={bad} />
     </div>
   );

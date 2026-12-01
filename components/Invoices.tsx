@@ -134,11 +134,12 @@ function ImagePick({ title, copy, url, onPick, choose }: { title: string; copy: 
   return (
     <div>
       <p className="mb-2 text-sm font-semibold">{title}</p>
-      {pending && <ImageCropper lang={lang} src={pending} shapes={["original", "square", "wide"]} out={800} onLive={onPick} onCancel={() => { setPending(""); onPick(before.current); }} onDone={(u) => { setPending(""); onPick(u); }} />}
+      {pending && <ImageCropper lang={lang} scan src={pending} shapes={["original", "square", "wide"]} out={800} onLive={onPick} onCancel={() => { setPending(""); onPick(before.current); }} onDone={(u) => { setPending(""); onPick(u); }} />}
       {!pending && (
         <DitherPicture
           lang={lang}
           bare
+          scanHere={false}
           fit="contain"
           zoneClassName="h-48"
           accept="image/png,image/jpeg,image/webp"
