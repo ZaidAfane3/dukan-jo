@@ -24,7 +24,7 @@ import { ACCOUNT_LIMITS, reservedSlugError, savedPhone } from "./safeAccount";
 import { pickPicture, toSavedLogo } from "./designer/image";
 import { ImageCropper } from "./ImageCropper";
 import { keepPicture } from "./media";
-import { DitherPicture } from "./DitherUpload";
+import { DitherPicture, DitherScan } from "./DitherUpload";
 import { merchantCall, onServer } from "./merchantApi";
 import { MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
@@ -575,11 +575,13 @@ function IdentityStep({ store, onSave }: StepProps) {
                 <div className="mt-6 flex items-center gap-4" style={{ transformStyle: "preserve-3d" }}>
                   <span
                     key={logo?.url ?? "empty"}
-                    className="grid h-24 w-24 shrink-0 animate-[pop_0.5s_cubic-bezier(0.2,0.8,0.3,1.2)] place-items-center overflow-hidden rounded-full bg-white shadow-2xl"
+                    className="relative grid h-24 w-24 shrink-0 animate-[pop_0.5s_cubic-bezier(0.2,0.8,0.3,1.2)] place-items-center overflow-hidden rounded-full bg-white shadow-2xl"
                     style={{ transform: "translateZ(55px)" }}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {logoLive || logo ? <img src={logoLive ?? logo!.url} alt="" className="h-full w-full object-cover" /> : <span className="text-3xl text-black/55">◎</span>}
+                    {/* a logo just chosen arrives here too, as the same dither scan the cropper plays */}
+                    {logoPending && <DitherScan key={logoPending.url} src={logoPending.url} />}
                   </span>
                   <span className="min-w-0 truncate text-xl font-bold" style={{ transform: "translateZ(30px)" }}>{name || c.defaultName}</span>
                 </div>
