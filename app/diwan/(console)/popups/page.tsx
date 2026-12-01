@@ -17,6 +17,7 @@ import {
 } from "@/components/popupTemplateRules";
 import { PopupTemplate, popupPicture } from "@/components/popupTemplates";
 import { checkImage, uploadProblemFor } from "@/components/safe";
+import { DitherPicture } from "@/components/DitherUpload";
 import type { ListingRow } from "@/components/themeListing";
 import { useCatalog } from "@/components/catalog";
 
@@ -389,29 +390,48 @@ function SlotField({ def, value, onChange, onLang }: { def: SlotDef; value: Slot
     );
   }
   /* a picture: a file (sent as picture data) or an address */
-  const pick = async (file: File | undefined) => {
+  /* reads the chosen file while the dither scan shows it arriving; what it gives back puts it in the popup */
+  const pick = async (file: File) => {
     setPicErr("");
-    if (!file) return;
     const rule = { kinds: ["png", "jpeg", "webp"] as ("png" | "jpeg" | "webp")[], max: POPUP_IMAGE_MAX };
     const c = await checkImage(file, rule);
-    if ("problem" in c) return setPicErr(uploadProblemFor(c.problem, rule, t("en", "ar") as "en" | "ar"));
-    const reader = new FileReader();
+    if ("problem" in c) {
+      setPicErr(uploadProblemFor(c.problem, rule, t("en", "ar") as "en" | "ar"));
+      return;
+    }
+    const data = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+      reader.onerror = () => resolve("");
+      reader.readAsDataURL(file);
+    });
+    if (!data) {
+      setPicErr(t("This file couldn't be read. Try another copy.", "تعذّرت قراءة هذا الملف. جرّب نسخة أخرى."));
+      return;
+    }
     /* the picture data is named by what its bytes are (c.kind), not by the file's name: a PNG named .jpg (common from
        WhatsApp) would otherwise say image/jpeg, and the server, which reads the bytes, refuses a type that does not match */
-    reader.onload = () => typeof reader.result === "string" && onChange(reader.result.replace(/^data:[^;,]*;/, `data:image/${c.kind};`));
-    reader.onerror = () => setPicErr(t("This file couldn't be read. Try another copy.", "تعذّرت قراءة هذا الملف. جرّب نسخة أخرى."));
-    reader.readAsDataURL(file);
+    return () => onChange(data.replace(/^data:[^;,]*;/, `data:image/${c.kind};`));
   };
+  /* only a picture from this computer or from Dukkan itself can be drawn in the zone (another site's can't be read) */
+  const drawn = one.startsWith("data:image/") || /^\/(media\/[A-Za-z0-9_-]+|[^/].*\.(png|jpe?g|webp))$/i.test(one) ? one : "";
   return (
     <div>
       <span className={label}>{t(def.label.en, def.label.ar)}{star || t(" (optional)", " (اختيارية)")}</span>
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="inline-flex h-10 cursor-pointer items-center rounded-xl border border-fg/15 bg-card px-4 text-sm font-semibold hover:bg-soft">
-          {one ? t("Change picture", "تغيير الصورة") : t("Choose a picture", "اختر صورة")}
-          <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
-        </label>
+      <DitherPicture
+        lang={t("en", "ar") as "en" | "ar"}
+        bare
+        compact
+        accept="image/png,image/jpeg,image/webp"
+        value={drawn}
+        name={t("Popup picture", "صورة النافذة")}
+        label={t("Choose a picture", "اختر صورة")}
+        onFile={pick}
+        onRemove={() => onChange("")}
+      />
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <input dir="ltr" aria-label={t("Picture address", "عنوان الصورة")} className={`${field} min-w-0 flex-1`} placeholder={t("or an address: /… or https://…", "أو عنوان: /… أو https://…")} value={one.startsWith("data:") ? "" : one} onChange={(e) => onChange(e.target.value.trim())} />
-        {one && <Btn type="button" kind="ghost" onClick={() => onChange("")}>{t("Remove", "إزالة")}</Btn>}
+        {one && !drawn && <Btn type="button" kind="ghost" onClick={() => onChange("")}>{t("Remove", "إزالة")}</Btn>}
       </div>
       <p className="mt-1 text-xs text-muted">
         {one.startsWith("data:") ? t("A picture from this computer. ", "صورة من هذا الجهاز. ") : ""}

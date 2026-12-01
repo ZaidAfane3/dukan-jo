@@ -16,6 +16,7 @@ import {
 import { usePrefs } from "./Prefs";
 import { pickPicture } from "./designer/image";
 import { ImageCropper } from "./ImageCropper";
+import { DitherPicture } from "./DitherUpload";
 import { imageRules, initialOf, uploadProblemFor, type UploadProblem } from "./safe";
 import { cleanInvoice, taxNumber } from "./records";
 import { loadSetup } from "./setup";
@@ -115,50 +116,43 @@ function PosPicker({ value, onChange, labels, name, vertical }: { value: Pos; on
 
 function ImagePick({ title, copy, url, onPick, choose }: { title: string; copy: { drop: string; dropHint: string; choose: string; remove: string }; url: string; onPick: (u: string) => void; choose?: string }) {
   const { lang } = usePrefs();
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
   const [problem, setProblem] = useState<UploadProblem | null>(null);
   /* the chosen picture, waiting to be cropped */
   const [pending, setPending] = useState("");
   const before = useRef(url);
-  const take = async (f?: File) => {
-    if (!f) return;
+  /* reads the chosen picture; what it gives back opens the cropper once the dither scan has shown it arriving */
+  const take = async (f: File) => {
     const picked = await pickPicture(f, imageRules.invoice, 1600, "image/png");
     setProblem("problem" in picked ? picked.problem : null);
-    if ("url" in picked) {
+    if (!("url" in picked)) return;
+    return () => {
       /* the invoice preview shows the cut picture while he crops; Cancel puts this one back */
       before.current = url;
       setPending(picked.url);
-    }
+    };
   };
   return (
     <div>
       <p className="mb-2 text-sm font-semibold">{title}</p>
       {pending && <ImageCropper lang={lang} src={pending} shapes={["original", "square", "wide"]} out={800} onLive={onPick} onCancel={() => { setPending(""); onPick(before.current); }} onDone={(u) => { setPending(""); onPick(u); }} />}
-      <div
-        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); void take(e.dataTransfer.files[0]); }}
-        className={`flex flex-col items-center gap-3 rounded-xl border-2 border-dashed px-4 py-8 text-center transition ${over ? "border-primary bg-primary/5" : "border-fg/20"}`}
-      >
-        {url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt="" className="h-16 w-auto max-w-[10rem] rounded object-contain" />
-        ) : (
-          <svg viewBox="0 0 24 24" className="h-9 w-9 text-muted" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M12 15V4M8 8l4-4 4 4" />
-          </svg>
-        )}
-        <p className="text-sm font-semibold">{copy.drop}</p>
-        <p className="max-w-sm text-xs text-muted">{copy.dropHint}</p>
-        <div className="flex gap-2">
-          <button type="button" onClick={() => input.current?.click()} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft">{choose ?? copy.choose}</button>
-          {url && (
-            <button type="button" onClick={() => { URL.revokeObjectURL(url); onPick(""); }} className="rounded-lg border border-rose-500/50 px-4 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{copy.remove}</button>
-          )}
-        </div>
-        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
-      </div>
+      {!pending && (
+        <DitherPicture
+          lang={lang}
+          bare
+          fit="contain"
+          zoneClassName="h-48"
+          accept="image/png,image/jpeg,image/webp"
+          value={url}
+          name={title}
+          label={choose ?? copy.drop}
+          hint={copy.dropHint}
+          onFile={take}
+          onRemove={() => {
+            if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+            onPick("");
+          }}
+        />
+      )}
       {/* the real reason, with this box's own kinds and limits */}
       {problem && <p role="alert" className="mt-2 text-xs text-rose-600">{uploadProblemFor(problem, imageRules.invoice, lang)}</p>}
     </div>

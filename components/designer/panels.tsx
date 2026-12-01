@@ -20,6 +20,7 @@ import { PicNoteLine } from "./PicNoteLine";
 import { countDiscounted, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
 import { uploadImage } from "../media";
+import { DitherPicture } from "../DitherUpload";
 import { onServer } from "../merchantApi";
 import { showSlide } from "../storefront/slideSignal";
 import { useSpotWhile, type Spot } from "../storefront/spotSignal";
@@ -2346,11 +2347,23 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
       <p className="text-xs text-muted">{t.hint}</p>
 
       {bg.kind === "none" ? (
-        <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-primary/50 bg-primary/5 px-4 py-3 transition hover:bg-primary/10 focus-within:ring-2 focus-within:ring-primary/40">
-          <input type="file" accept={`${PICTURE_ACCEPT},video/mp4,video/webm`} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void take(f); }} />
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-white shadow-sm">{upIcon}</span>
-          <span className="text-sm font-bold text-primary">{busy ? "…" : t.upload}</span>
-        </label>
+        <DitherPicture
+          lang={lang}
+          bare
+          compact
+          accept={`${PICTURE_ACCEPT},video/mp4,video/webm`}
+          label={busy ? "…" : t.upload}
+          disabled={busy}
+          onFile={async (f) => {
+            /* a file that is not a picture or video is refused at once; the rest is read and kept by take() once the scan has shown it */
+            const check = await checkImage(f, imageRules.background);
+            if ("problem" in check) {
+              setProblem(uploadProblemFor(check.problem, imageRules.background, lang));
+              return;
+            }
+            return () => void take(f);
+          }}
+        />
       ) : (
         <div className="space-y-3 rounded-xl border border-fg/10 p-3">
           <div className="flex items-center gap-3">
@@ -2704,23 +2717,24 @@ const upIcon = <svg {...icon} className="h-5 w-5"><path d="M4 14v4a2 2 0 0 0 2 2
 function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, shapes = ["square"] }: { lang: Lang; current?: string; onImage: (url: string) => void; onRemove?: () => void; size?: number; spec: string; words: string[]; /* the crop frames offered after a picture is chosen */ shapes?: CropShape[] }) {
   const t = dc[lang].form;
   const [problem, setProblem] = useState<PicNote>(null);
-  const [over, setOver] = useState(false);
   /* the chosen picture, waiting to be cropped */
   const [pending, setPending] = useState("");
   /* the picture there was before he started cropping (the preview shows the cut one meanwhile) */
   const before = useRef<string | undefined>(undefined);
 
-  const take = async (f: File | undefined) => {
-    if (!f) return;
+  /* reads the chosen file; what it gives back puts it in place once the dither scan has shown it arriving */
+  const take = async (f: File) => {
     /* kept bigger than the result, so cropping closer stays sharp */
     const picked = await pickPicture(f, imageRules.picture, Math.max(1024, size), "image/png");
     setProblem(pickedNote(picked, imageRules.picture, lang));
+    if (!("url" in picked)) return;
+    const url = picked.url;
     /* a moving GIF or WebP is kept as it is: cropping would redraw it and stop it */
-    if ("url" in picked && !picked.url.startsWith("data:image/png")) return onImage(picked.url);
-    if ("url" in picked) {
+    if (!url.startsWith("data:image/png")) return () => onImage(url);
+    return () => {
       before.current = current;
-      setPending(picked.url);
-    }
+      setPending(url);
+    };
   };
 
   /* While he crops, the store preview already shows the cut picture; Cancel puts back what was there (or nothing) */
@@ -2730,24 +2744,7 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
 
   return (
     <div>
-      <label
-        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); void take(e.dataTransfer.files[0]); }}
-        className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed px-4 py-3 transition focus-within:ring-2 focus-within:ring-primary/40 ${over ? "border-primary bg-primary/15" : "border-primary/50 bg-primary/5 hover:bg-primary/10"}`}
-      >
-        <input type="file" accept={PICTURE_ACCEPT} aria-label={words[0]} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void take(f); }} />
-        {current ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={current} alt="" className="h-12 w-12 shrink-0 rounded-lg bg-white object-contain p-1 ring-1 ring-black/10" />
-        ) : (
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary text-white shadow-sm">{upIcon}</span>
-        )}
-        <span className="min-w-0">
-          <span className="block text-sm font-bold text-primary">{current ? words[1] : words[0]}</span>
-          <span className="block text-xs text-muted">{t.uploadHint}</span>
-        </span>
-      </label>
+      <DitherPicture lang={lang} bare compact fit="contain" accept={PICTURE_ACCEPT} value={current} label={words[0]} hint={t.uploadHint} onFile={take} />
       <p className="mt-2 flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {spec}</span>
@@ -4473,32 +4470,20 @@ function PhotoPicker({ lang, value, onChange, max = 1200 }: { lang: Lang; value:
   /* the chosen photo, waiting to be cut; what there was before, for Cancel */
   const [pending, setPending] = useState("");
   const before = useRef("");
-  const pick = async (file: File | undefined) => {
-    if (!file) return;
+  /* reads the chosen photo; what it gives back opens the cropper once the dither scan has shown it arriving */
+  const pick = async (file: File) => {
     const { url, note } = await readPicture(file, lang, { max });
     setBad(note);
-    if (url) {
+    if (!url) return;
+    return () => {
       before.current = value;
       setPending(url);
-    }
+    };
   };
   if (pending) return <div className="space-y-2"><PicNoteLine note={bad} /><ImageCropper lang={lang} src={pending} shapes={["original", "square", "tall", "wide"]} out={max} type="image/jpeg" onLive={onChange} onCancel={() => { setPending(""); onChange(before.current); }} onDone={(url) => { setPending(""); onChange(url); }} /></div>;
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-3">
-        {value && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={value} alt="" className="h-16 w-14 shrink-0 rounded-lg object-cover ring-1 ring-black/10" />
-        )}
-        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-primary/50 bg-primary/5 px-3 py-2.5 transition hover:bg-primary/10 focus-within:ring-2 focus-within:ring-primary/40">
-          <input type="file" accept={PICTURE_ACCEPT} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void pick(f); }} />
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-white shadow-sm">{upIcon}</span>
-          <span className="truncate text-sm font-bold text-primary">{value ? t.picChange : t.pic}</span>
-        </label>
-        {value && (
-          <button type="button" onClick={() => onChange("")} className={`${roundBtn} hover:!text-rose-600`} aria-label={t.picRemove} title={t.picRemove}>{ic.trash}</button>
-        )}
-      </div>
+      <DitherPicture lang={lang} bare compact accept={PICTURE_ACCEPT} value={value} label={t.pic} onFile={pick} onRemove={() => onChange("")} />
       <PicNoteLine note={bad} />
     </div>
   );
