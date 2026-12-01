@@ -24,6 +24,7 @@ import { ACCOUNT_LIMITS, reservedSlugError, savedPhone } from "./safeAccount";
 import { pickPicture, toSavedLogo } from "./designer/image";
 import { ImageCropper } from "./ImageCropper";
 import { keepPicture } from "./media";
+import { DitherPicture } from "./DitherUpload";
 import { merchantCall, onServer } from "./merchantApi";
 import { MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
@@ -426,14 +427,17 @@ function IdentityStep({ store, onSave }: StepProps) {
 
   const hexInvalid = hex.trim() !== "" && !normalizeHex(hex);
 
+  /* reads the chosen logo; what it gives back opens the cropper once the dither scan has shown it arriving */
+  const takeLogo = async (file: File) => {
+    const picked = await pickPicture(file, imageRules.logo, 1024, "image/png");
+    setLogoProblem("problem" in picked ? picked.problem : null);
+    if (!("url" in picked)) return;
+    return () => setLogoPending({ url: picked.url, name: cleanFileName(file.name) });
+  };
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
-    void pickPicture(file, imageRules.logo, 1024, "image/png").then((picked) => {
-      setLogoProblem("problem" in picked ? picked.problem : null);
-      if ("url" in picked) setLogoPending({ url: picked.url, name: cleanFileName(file.name) });
-    });
+    if (file) void takeLogo(file).then((open) => open?.());
   };
 
   const ink = textOn(color);
@@ -471,22 +475,8 @@ function IdentityStep({ store, onSave }: StepProps) {
           <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={onFile} className="hidden" />
           {logoPending ? (
             <ImageCropper lang={lang} src={logoPending.url} out={256} onLive={setLogoLive} onCancel={() => { setLogoPending(null); setLogoLive(null); }} onDone={(url) => { setLogo({ url, name: logoPending.name, size: formatSize(Math.round((url.length * 3) / 4)) }); setLogoPending(null); setLogoLive(null); }} />
-          ) : logo ? (
-            <div className="flex items-center gap-4 rounded-2xl border border-fg/15 p-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={logo.url} alt="" className="h-16 w-16 rounded-xl object-cover" />
-              <div className="min-w-0 flex-1 text-sm">
-                <p dir="auto" className="truncate font-semibold">{logo.name}</p>
-                <p dir="ltr" className="text-xs text-muted">{logo.size}</p>
-              </div>
-              <button type="button" onClick={removeLogo} className="rounded-lg px-3 py-1.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">
-                {c.logoRemove}
-              </button>
-            </div>
           ) : (
-            <button type="button" onClick={() => fileInput.current?.click()} className="grid h-32 w-full place-items-center rounded-2xl border-2 border-dashed border-primary/40 text-sm font-semibold text-primary transition hover:border-primary hover:bg-primary/5">
-              {c.logoUpload}
-            </button>
+            <DitherPicture lang={lang} bare fit="contain" zoneClassName="h-32" accept="image/png,image/jpeg,image/webp,image/svg+xml" value={logo?.url} name={logo?.name} label={c.logoUpload} onFile={takeLogo} onRemove={removeLogo} />
           )}
           {/* the real reason, with the logo box's own kinds and limits */}
           {logoProblem && <p role="alert" className="mt-2 text-xs text-rose-600">{uploadProblemFor(logoProblem, imageRules.logo, lang)}</p>}
@@ -1024,16 +1014,19 @@ function ProductStep({ store, onSave }: StepProps) {
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (file) void takePhoto(file).then((open) => open?.());
+  };
+  /* reads the chosen photo; what it gives back opens the cropper once the dither scan has shown it arriving */
+  const takePhoto = async (file: File) => {
     /* the same limit as the product editor (one rule, components/safe.ts) */
     if (file.size > imageRules.productPhoto.max) {
       setImageError(p.imageTooBig);
       return;
     }
-    void pickPicture(file, imageRules.productPhoto, 1600, "image/jpeg", 0.85).then((picked) => {
-      setImageError("problem" in picked ? uploadProblemFor(picked.problem, imageRules.productPhoto, lang) : "");
-      if ("url" in picked) setImagePending(picked.url);
-    });
+    const picked = await pickPicture(file, imageRules.productPhoto, 1600, "image/jpeg", 0.85);
+    setImageError("problem" in picked ? uploadProblemFor(picked.problem, imageRules.productPhoto, lang) : "");
+    if (!("url" in picked)) return;
+    return () => setImagePending(picked.url);
   };
 
   /* "1.2.3", more than 3 decimals or an amount over a million is not a price */
@@ -1117,22 +1110,20 @@ function ProductStep({ store, onSave }: StepProps) {
             <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onFile} className="hidden" />
             {imagePending ? (
               <ImageCropper lang={lang} src={imagePending} shapes={["square", "tall", "wide"]} out={1200} type="image/jpeg" onLive={setImageLive} onCancel={() => { setImagePending(""); setImageLive(null); }} onDone={(url) => { setImage(url); setImagePending(""); setImageLive(null); void keepPicture(url, "product").then((kept) => kept !== url && setImage((cur) => (cur === url ? kept : cur))); }} />
-            ) : image ? (
-              <div className="flex items-center gap-4 rounded-2xl border border-fg/15 p-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={image} alt="" className="h-20 w-20 rounded-xl object-cover" />
-                <button type="button" onClick={removeImage} className="ms-auto rounded-lg px-3 py-1.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">
-                  {p.imageRemove}
-                </button>
-              </div>
             ) : (
-              <div className="rounded-2xl border-2 border-dashed border-fg/20 px-4 py-6 text-center">
-                <p className="text-sm font-semibold text-muted">{p.imageAdd}<span className="ms-1 text-rose-600" aria-hidden>*</span></p>
-                <button id="ob-product-photo" type="button" onClick={() => fileInput.current?.click()} aria-describedby={imageError ? "ob-product-photo-err" : undefined} className="mt-3 rounded-xl border border-fg/25 px-4 py-2 text-sm font-semibold transition hover:bg-soft">
-                  {p.imageBrowse}
-                </button>
-                <p className="mx-auto mt-3 max-w-xs text-[11px] leading-relaxed text-muted">{p.imageHint}</p>
-              </div>
+              <DitherPicture
+                lang={lang}
+                bare
+                zoneClassName="h-44"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                value={image ?? undefined}
+                label={<>{p.imageAdd}<span className="ms-1 text-rose-600" aria-hidden>*</span></>}
+                hint={p.imageHint}
+                buttonId="ob-product-photo"
+                describedBy={imageError ? "ob-product-photo-err" : undefined}
+                onFile={takePhoto}
+                onRemove={removeImage}
+              />
             )}
             {imageError && <p id="ob-product-photo-err" role="alert" className="mt-2 text-xs text-rose-600">{imageError}</p>}
           </div>
