@@ -31,7 +31,6 @@ const words = {
     tooBig: (s: string) => `That file is over ${s}`,
     notPicture: "That file is not a picture",
     ready: "Ready",
-    of: "of",
     retry: "Try again",
     change: "Change",
     remove: (n: string) => `Remove ${n}`,
@@ -39,7 +38,6 @@ const words = {
     adding: (n: string) => `Adding ${n}`,
     added: (n: string) => `${n} added`,
     progress: "Upload progress",
-    left: "s left",
   },
   ar: {
     drop: "اسحب صورة وأفلتها هنا",
@@ -52,7 +50,6 @@ const words = {
     tooBig: (s: string) => `الملف أكبر من ${s}`,
     notPicture: "هذا الملف ليس صورة",
     ready: "جاهزة",
-    of: "من",
     retry: "حاول مجددًا",
     change: "تغيير",
     remove: (n: string) => `إزالة ${n}`,
@@ -60,7 +57,6 @@ const words = {
     adding: (n: string) => `جارٍ إضافة ${n}`,
     added: (n: string) => `تمت إضافة ${n}`,
     progress: "تقدّم الرفع",
-    left: " ث متبقية",
   },
 } as const;
 
@@ -170,8 +166,6 @@ export type DitherUploadProps = Omit<React.ComponentProps<"div">, "children"> & 
   file?: DitherUploadFile | null;
   /** 0 to 1; at 1 it has arrived. A file that arrives already at 1 (a saved picture) is shown at once, with no scan. */
   progress?: number;
-  /** Bytes per second, for the speed and the time left (only for a real upload) */
-  rate?: number;
   /** Dropped or chosen files that match `accept` and `maxSize` */
   onFiles?: (files: File[]) => void;
   /** The X: Remove once it is there, Cancel while it is being added. Without it there is no X. */
@@ -351,7 +345,6 @@ export function DitherUpload({
   lang,
   file,
   progress = 0,
-  rate,
   onFiles,
   onRemove,
   error,
@@ -576,22 +569,16 @@ export function DitherUpload({
       ctx.clearRect(0, 0, W, H);
       const showPhoto = ready && s.src;
       if (!showPhoto || s.reveal < 1 || s.fade < 1) {
-        /* the empty zone: a quiet grid of dots; a file over it lights a dithered spotlight */
-        const C = 4;
-        ctx.fillStyle = css(colors.dot);
-        ctx.globalAlpha = 0.45;
-        const lit: [number, number][] = [];
-        for (let cy = 0; cy < H / C; cy++)
-          for (let cx = 0; cx < W / C; cx++) {
-            const x = cx * C + C / 2;
-            const y = cy * C + C / 2;
-            const glow = s.spot.a * clamp01(1 - Math.hypot(x - s.spot.x, y - s.spot.y) / 120) ** 1.6 * 0.85;
-            if (glow > bayer(cx, cy)) lit.push([cx, cy]);
-            else if ((cx & 1) === 0 && (cy & 1) === 0) ctx.fillRect(x - 0.7, y - 0.7, 1.4, 1.4);
-          }
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = css(colors.ink);
-        for (const [cx, cy] of lit) ctx.fillRect(cx * C + 0.6, cy * C + 0.6, C - 1.2, C - 1.2);
+        /* the empty zone keeps the page's own look (no grid); only a file dragged over it lights a dithered spotlight */
+        if (s.spot.a > 0.01) {
+          const C = 4;
+          ctx.fillStyle = css(colors.ink);
+          for (let cy = 0; cy < H / C; cy++)
+            for (let cx = 0; cx < W / C; cx++) {
+              const glow = s.spot.a * clamp01(1 - Math.hypot(cx * C + C / 2 - s.spot.x, cy * C + C / 2 - s.spot.y) / 120) ** 1.6 * 0.85;
+              if (glow > bayer(cx, cy)) ctx.fillRect(cx * C + 0.6, cy * C + 0.6, C - 1.2, C - 1.2);
+            }
+        }
       }
       if (showPhoto) {
         ctx.save();
@@ -633,7 +620,7 @@ export function DitherUpload({
       const bctx = bar?.getContext("2d");
       if (bar && bctx) {
         const BW = box.bar;
-        const BH = 8;
+        const BH = 6;
         if (bar.width !== Math.round(BW * dpr)) {
           bar.width = Math.round(BW * dpr);
           bar.height = Math.round(BH * dpr);
@@ -764,7 +751,7 @@ export function DitherUpload({
           const files = Array.from(e.dataTransfer?.files ?? []);
           if (files.length) take(files);
         }}
-        className={`relative w-full overflow-hidden rounded-xl has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/40 ${compact ? `${empty ? "h-[72px]" : "h-36"} bg-primary/5 transition-[height] duration-300 ${EASE}` : `${zoneClassName ? "" : "aspect-[16/10]"} bg-soft/50`} ${zoneClassName ?? ""}`}
+        className={`relative w-full overflow-hidden rounded-xl has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/40 ${compact ? "h-[72px] bg-primary/5" : `${zoneClassName ? "" : "aspect-[16/10]"} bg-soft/50`} ${zoneClassName ?? ""}`}
       >
         <canvas ref={cvRef} aria-hidden className="absolute inset-0 h-full w-full" />
         {empty ? (
@@ -815,6 +802,67 @@ export function DitherUpload({
             <span className="rounded-xl bg-card px-3 py-2 text-[13px] font-medium text-muted shadow-sm">{w.noPreview}</span>
           </div>
         ) : null}
+        {/* Everything else sits inside the same rectangle, so the field never grows or shrinks: Change and the X at the top
+            corner, how it went at the bottom corner, and the dithered bar along the bottom edge while it arrives */}
+        {busy && ((done && onFiles && !disabled) || onRemove) ? (
+          <div className="absolute end-1.5 top-1.5 z-20 flex items-center gap-1">
+            {done && onFiles && !disabled ? (
+              <button
+                type="button"
+                onClick={() => {
+                  st.current.revealAt = { x: -1, y: -1 };
+                  inputRef.current?.click();
+                }}
+                className="rounded-lg bg-card/90 px-2 py-1 text-xs font-semibold text-primary shadow-sm outline-none backdrop-blur transition hover:bg-card focus-visible:ring-2 focus-visible:ring-primary/40"
+              >
+                {w.change}
+              </button>
+            ) : null}
+            {onRemove ? (
+              <button
+                type="button"
+                aria-label={done || failed ? w.remove(name) : w.cancel(name)}
+                title={done || failed ? w.remove(name) : w.cancel(name)}
+                onClick={leave}
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-card/90 text-muted shadow-sm outline-none backdrop-blur transition-[background-color,transform,color] hover:bg-card hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.94]"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+                </svg>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {failed ? (
+          <span className="absolute bottom-1.5 start-1.5 z-20 flex max-w-[calc(100%-0.75rem)] items-center gap-2 rounded-lg bg-card/95 px-2 py-1 text-xs shadow-sm">
+            <span className="min-w-0 truncate text-rose-600">{error}</span>
+            {onRetry ? (
+              <button type="button" onClick={onRetry} className="shrink-0 rounded font-semibold text-fg underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+                {w.retry}
+              </button>
+            ) : null}
+          </span>
+        ) : done && !compact ? (
+          <span className="pointer-events-none absolute bottom-1.5 start-1.5 z-20 inline-flex items-center gap-1 rounded-lg bg-card/90 px-2 py-1 text-[11px] font-semibold tabular-nums text-primary shadow-sm backdrop-blur motion-safe:animate-[dither-upload-rise_320ms_cubic-bezier(0.23,1,0.32,1)_100ms_both]">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m5 12.5 4.5 4.5L19 7.5" pathLength={1} strokeDasharray="1" className="motion-safe:animate-[dither-upload-draw_340ms_cubic-bezier(0.23,1,0.32,1)_160ms_both]" />
+            </svg>
+            {w.ready}
+            {shown?.size ? <span dir="ltr">· {mb(shown.size)}</span> : null}
+            {shown?.dimensions ? <span dir="ltr">· {shown.dimensions}</span> : null}
+          </span>
+        ) : null}
+        <div
+          role="progressbar"
+          aria-label={w.progress}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(clamp01(progress) * 100)}
+          aria-hidden={!busy || done || failed || undefined}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 transition-opacity duration-300 ${busy && !done && !failed ? "opacity-100" : "opacity-0"}`}
+        >
+          <canvas ref={barRef} aria-hidden className="block h-1.5 w-full" />
+        </div>
       </div>
       <input
         ref={inputRef}
@@ -830,89 +878,6 @@ export function DitherUpload({
           e.target.value = "";
         }}
       />
-      <div className={`grid transition-[grid-template-rows,opacity] duration-300 ${EASE}`} style={{ gridTemplateRows: busy ? "1fr" : "0fr", opacity: busy ? 1 : 0 }}>
-        <div className="min-h-0 overflow-hidden">
-          <div className={`px-1 pb-1 ${compact ? "pt-2.5" : "pt-3.5"}`}>
-            <div className="flex h-[22px] items-center justify-between gap-3">
-              <div dir="auto" className="min-w-0 truncate text-sm font-medium text-fg">
-                {name}
-              </div>
-              {!done && !failed && rate && shown?.size ? (
-                <span dir="ltr" className="ms-auto shrink-0 whitespace-nowrap text-[13px] tabular-nums text-muted">
-                  {(rate / 1e6).toFixed(1)}
-                  {NBSP}MB/s · {Math.max(1, Math.ceil(((1 - progress) * shown.size) / Math.max(rate, 1)))}
-                  {w.left}
-                </span>
-              ) : null}
-              <span className="ms-auto flex shrink-0 items-center gap-1.5">
-                {done && onFiles && !disabled ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      st.current.revealAt = { x: -1, y: -1 };
-                      inputRef.current?.click();
-                    }}
-                    className="rounded-lg px-2 py-1 text-[13px] font-semibold text-primary outline-none transition hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary/40"
-                  >
-                    {w.change}
-                  </button>
-                ) : null}
-                {busy && onRemove ? (
-                  <button
-                    type="button"
-                    aria-label={done || failed ? w.remove(name) : w.cancel(name)}
-                    title={done || failed ? w.remove(name) : w.cancel(name)}
-                    onClick={leave}
-                    className="relative -me-1 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-fg/5 text-muted outline-none transition-[background-color,transform,color] after:absolute after:-inset-2 hover:bg-fg/10 hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.94]"
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                      <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
-                    </svg>
-                  </button>
-                ) : null}
-              </span>
-            </div>
-            <div className={`${compact ? "mb-2 mt-1" : "mb-3 mt-1.5"} flex h-[18px] items-center`}>
-              {failed ? (
-                <span className="flex min-w-0 flex-1 items-center gap-2.5 text-[13px]">
-                  <span className="min-w-0 truncate text-rose-600">{error}</span>
-                  {onRetry ? (
-                    <button
-                      type="button"
-                      onClick={onRetry}
-                      className="relative shrink-0 rounded-md font-medium text-fg underline underline-offset-2 outline-none after:absolute after:-inset-x-1 after:-inset-y-2 focus-visible:ring-2 focus-visible:ring-primary/40"
-                    >
-                      {w.retry}
-                    </button>
-                  ) : null}
-                </span>
-              ) : done ? (
-                <span className="inline-flex items-center gap-1.5 text-[13px] tabular-nums text-emerald-600 motion-safe:animate-[dither-upload-rise_320ms_cubic-bezier(0.23,1,0.32,1)_100ms_both] dark:text-emerald-400">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="m5 12.5 4.5 4.5L19 7.5" pathLength={1} strokeDasharray="1" className="motion-safe:animate-[dither-upload-draw_340ms_cubic-bezier(0.23,1,0.32,1)_160ms_both]" />
-                  </svg>
-                  {w.ready}
-                  {shown?.size ? <span dir="ltr">· {mb(shown.size)}</span> : null}
-                  {shown?.dimensions ? <span dir="ltr">· {shown.dimensions}</span> : null}
-                </span>
-              ) : shown ? (
-                <span className="text-[13px] tabular-nums text-muted">
-                  {shown.size ? (
-                    <>
-                      <span dir="ltr">{mb(progress * shown.size)}</span> {w.of} <span dir="ltr">{mb(shown.size)}</span>
-                    </>
-                  ) : (
-                    <span dir="ltr">{Math.round(clamp01(progress) * 100)}%</span>
-                  )}
-                </span>
-              ) : null}
-            </div>
-            <div role="progressbar" aria-label={w.progress} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(clamp01(progress) * 100)} aria-hidden={!busy || undefined}>
-              <canvas ref={barRef} aria-hidden className="block h-2 w-full" />
-            </div>
-          </div>
-        </div>
-      </div>
       {/* said once per change, not on every step */}
       <span role="status" className="sr-only">
         {status}
