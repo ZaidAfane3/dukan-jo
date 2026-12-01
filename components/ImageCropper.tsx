@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cropBox, cropPicture, fitZoom, type Crop } from "./designer/image";
 import { holdPictureSaves } from "./serverSync";
+import { DitherScan } from "./DitherUpload";
 
 type Lang = "en" | "ar";
 export type CropShape = "square" | "wide" | "tall" | "original";
@@ -47,6 +48,7 @@ export function ImageCropper({
   onDone,
   onCancel,
   onLive,
+  scan = false,
 }: {
   lang: Lang;
   /* the picture, already checked and redrawn (a data URL) */
@@ -62,6 +64,9 @@ export function ImageCropper({
   onCancel: () => void;
   /* the picture as it is cut right now (smaller, to stay quick), to show it in its real place while he crops */
   onLive?: (url: string) => void;
+  /* a picture just chosen: it arrives in the frame as a dither scan (components/DitherUpload.tsx), with the zoom and turn
+     already there, so nothing changes size when it ends */
+  scan?: boolean;
 }) {
   const w = words[lang];
   /* a picture cut here before: start again from its original, as it was cut */
@@ -197,6 +202,7 @@ export function ImageCropper({
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt="" draggable={false} className="pointer-events-none absolute max-w-none" style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%`, rotate: `${r}deg` }} />
+        {scan && !before && <DitherScan src={src} />}
       </div>
       <label className="flex items-center gap-3 text-xs font-semibold text-fg/80">
         {w.zoom}

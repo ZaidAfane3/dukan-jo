@@ -331,6 +331,140 @@ function accepts(file: File, accept: string) {
   return list.some((a) => (a.startsWith(".") ? name.endsWith(a) : a.endsWith("/*") ? type.startsWith(a.slice(0, -1)) : type === a));
 }
 
+/* The preview levels of a picture for a W by H box, from the coarse 1 bit dither to the full picture: one level per task,
+   so a picture landing never holds up the page. Null when `stopped` says so meanwhile. Throws for another site's picture
+   (its pixels can't be read). */
+function buildLevels(img: HTMLImageElement, W: number, H: number, fit: "cover" | "contain", stopped: () => boolean): Promise<HTMLCanvasElement[] | null> {
+  const k = Math.max(2, Math.min(3, window.devicePixelRatio || 1));
+  /* cover or contain, on white: see-through parts of a logo never turn black */
+  const draw = (cw: number, ch: number, px: number) => {
+    const c = document.createElement("canvas");
+    c.width = cw;
+    c.height = ch;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    if (!x) return c;
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, cw, ch);
+    const nw = img.naturalWidth || cw;
+    const nh = img.naturalHeight || ch;
+    /* contained: never drawn bigger than its own size (a 64px icon stays sharp in a big box) */
+    const s0 = fit === "contain" ? Math.min((cw * 0.9) / nw, (ch * 0.9) / nh, px) : Math.max(cw / nw, ch / nh);
+    const dw = nw * s0;
+    const dh = nh * s0;
+    x.drawImage(img, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+    return c;
+  };
+  const hi = draw(Math.round(W * k), Math.round(H * k), k);
+  const lo = draw(W, H, 1);
+  const base = lo.getContext("2d", { willReadFrequently: true })?.getImageData(0, 0, W, H);
+  if (!base) return Promise.resolve(null);
+  const pal = paletteOf(base);
+  return new Promise((resolve) => {
+    const levels: HTMLCanvasElement[] = [];
+    const next = () => {
+      if (stopped()) return resolve(null);
+      const L = LEVELS[levels.length];
+      if (!L) return resolve(levels);
+      if (L.mode === "full") levels.push(hi);
+      else {
+        const c = document.createElement("canvas");
+        c.width = W;
+        c.height = H;
+        c.getContext("2d")?.putImageData(buildLevel(base, L, pal), 0, 0);
+        levels.push(c);
+      }
+      window.setTimeout(next, 0);
+    };
+    next();
+  });
+}
+
+/* Draws the scan at `q` (0 to 1): the level it has reached, and the next one sweeping down to a scan line */
+function drawScan(ctx: CanvasRenderingContext2D, levels: (HTMLCanvasElement | null)[], q: number, W: number, H: number, crawl: boolean) {
+  let lv = 0;
+  while (lv < EDGES.length - 1 && q >= (EDGES[lv + 1] ?? 1)) lv++;
+  const cur = levels[lv];
+  if (cur) {
+    ctx.imageSmoothingEnabled = lv === 5;
+    ctx.drawImage(cur, 0, 0, W, H);
+  }
+  const next = levels[lv + 1];
+  if (lv < 5 && next) {
+    const e0 = EDGES[lv] ?? 0;
+    const e1 = EDGES[lv + 1] ?? 1;
+    const y = Math.round(clamp01((q - e0) / (e1 - e0)) * H);
+    if (y > 0) {
+      ctx.imageSmoothingEnabled = lv + 1 === 5;
+      ctx.drawImage(next, 0, 0, next.width, (y / H) * next.height, 0, 0, W, y);
+      /* the scan line where the new part is landing */
+      if (crawl) {
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        ctx.fillRect(0, y - 0.5, W, 1);
+      }
+    }
+  }
+}
+
+/**
+ * The scan played once over a box that already shows the picture: the cropper's frame, so the picture arrives right where
+ * it is cut, with the zoom and turn already there and nothing changing size when it ends. It covers the box (the cropper
+ * starts with the picture filling its frame, centred), sweeps from the coarse dither to the full picture, and fades out.
+ */
+export function DitherScan({ src, fit = "cover" }: { src: string; fit?: "cover" | "contain" }) {
+  const ref = React.useRef<HTMLCanvasElement>(null);
+  const [gone, setGone] = React.useState(false);
+  React.useEffect(() => {
+    const cv = ref.current;
+    const box = cv?.parentElement;
+    const W = Math.round(box?.clientWidth ?? 0);
+    const H = Math.round(box?.clientHeight ?? 0);
+    const ctx = cv?.getContext("2d");
+    if (!cv || !ctx || !W || !H || readReduced()) return setGone(true);
+    let cancelled = false;
+    let raf = 0;
+    const img = new Image();
+    img.decoding = "async";
+    img.src = src;
+    img
+      .decode()
+      .then(() => (cancelled ? null : buildLevels(img, W, H, fit, () => cancelled)))
+      .then((levels) => {
+        if (cancelled) return;
+        if (!levels) return setGone(true);
+        const dpr = Math.min(3, window.devicePixelRatio || 1);
+        cv.width = Math.round(W * dpr);
+        cv.height = Math.round(H * dpr);
+        const start = performance.now();
+        const frame = (now: number) => {
+          if (cancelled) return;
+          const t = clamp01((now - start) / MIN_SCAN_MS);
+          const reveal = clamp01((now - start) / 350);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, W, H);
+          ctx.save();
+          /* it opens from the middle, as a dropped file does in the upload box */
+          if (reveal < 1) {
+            ctx.beginPath();
+            ctx.arc(W / 2, H / 2, Math.hypot(W, H) * (1 - (1 - reveal) ** 3), 0, Math.PI * 2);
+            ctx.clip();
+          }
+          drawScan(ctx, levels, 1 - (1 - t) ** 2, W, H, t < 1);
+          ctx.restore();
+          if (t < 1) raf = requestAnimationFrame(frame);
+          else setGone(true);
+        };
+        raf = requestAnimationFrame(frame);
+      })
+      .catch(() => !cancelled && setGone(true));
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [src, fit]);
+  /* the page's soft colour covers the picture under it until the scan has drawn it */
+  return <canvas ref={ref} aria-hidden className={`pointer-events-none absolute inset-0 z-10 h-full w-full bg-soft transition-opacity duration-300 ${gone ? "opacity-0" : ""}`} />;
+}
+
 const EASE = "ease-[cubic-bezier(0.23,1,0.32,1)]";
 
 const upArrow = (size: number) => (
@@ -458,56 +592,11 @@ export function DitherUpload({
     img.src = src;
     img
       .decode()
-      .then(() => {
-        if (cancelled) return;
-        const W = Math.round(zone.clientWidth);
-        const H = Math.round(zone.clientHeight);
-        const k = Math.max(2, Math.min(3, window.devicePixelRatio || 1));
-        /* cover or contain, on white: see-through parts of a logo never turn black */
-        const draw = (cw: number, ch: number, px: number) => {
-          const c = document.createElement("canvas");
-          c.width = cw;
-          c.height = ch;
-          const x = c.getContext("2d", { willReadFrequently: true });
-          if (!x) return c;
-          x.fillStyle = "#fff";
-          x.fillRect(0, 0, cw, ch);
-          const nw = img.naturalWidth || cw;
-          const nh = img.naturalHeight || ch;
-          /* contained: never drawn bigger than its own size (a 64px icon stays sharp in a big box) */
-          const s0 = fit === "contain" ? Math.min((cw * 0.9) / nw, (ch * 0.9) / nh, px) : Math.max(cw / nw, ch / nh);
-          const dw = nw * s0;
-          const dh = nh * s0;
-          x.drawImage(img, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
-          return c;
-        };
-        const hi = draw(Math.round(W * k), Math.round(H * k), k);
-        const lo = draw(W, H, 1);
-        /* throws for another site's picture (a tainted canvas): no preview then */
-        const base = lo.getContext("2d", { willReadFrequently: true })?.getImageData(0, 0, W, H);
-        if (!base) return;
-        const pal = paletteOf(base);
-        /* one level per task, so a picture landing never holds up the page */
-        const levels: HTMLCanvasElement[] = [];
-        const next = () => {
-          if (cancelled) return;
-          const L = LEVELS[levels.length];
-          if (!L) {
-            s.levels = levels;
-            loopRef.current?.wake();
-            return;
-          }
-          if (L.mode === "full") levels.push(hi);
-          else {
-            const c = document.createElement("canvas");
-            c.width = W;
-            c.height = H;
-            c.getContext("2d")?.putImageData(buildLevel(base, L, pal), 0, 0);
-            levels.push(c);
-          }
-          window.setTimeout(next, 0);
-        };
-        next();
+      .then(() => (cancelled ? null : buildLevels(img, Math.round(zone.clientWidth), Math.round(zone.clientHeight), fit, () => cancelled)))
+      .then((levels) => {
+        if (cancelled || !levels) return;
+        s.levels = levels;
+        loopRef.current?.wake();
       })
       .catch(() => {
         if (cancelled) return;
@@ -595,28 +684,7 @@ export function DitherUpload({
           ctx.arc(ox, oy, Math.hypot(W, H) * (1 - (1 - s.reveal) ** 3), 0, Math.PI * 2);
           ctx.clip();
         }
-        let lv = 0;
-        while (lv < EDGES.length - 1 && s.q >= (EDGES[lv + 1] ?? 1)) lv++;
-        const cur = s.levels[lv];
-        if (cur) {
-          ctx.imageSmoothingEnabled = lv === 5;
-          ctx.drawImage(cur, 0, 0, W, H);
-        }
-        const next = s.levels[lv + 1];
-        if (lv < 5 && next) {
-          const e0 = EDGES[lv] ?? 0;
-          const e1 = EDGES[lv + 1] ?? 1;
-          const y = Math.round(clamp01((s.q - e0) / (e1 - e0)) * H);
-          if (y > 0) {
-            ctx.imageSmoothingEnabled = lv + 1 === 5;
-            ctx.drawImage(next, 0, 0, next.width, (y / H) * next.height, 0, 0, W, y);
-            /* the scan line where the new part is landing */
-            if (s.crawl) {
-              ctx.fillStyle = "rgba(255,255,255,0.75)";
-              ctx.fillRect(0, y - 0.5, W, 1);
-            }
-          }
-        }
+        drawScan(ctx, s.levels, s.q, W, H, s.crawl);
         ctx.restore();
       }
 
@@ -985,11 +1053,25 @@ export type DitherPictureProps = Omit<DitherUploadProps, "file" | "progress" | "
   /** Hears true when a chosen file starts arriving and false once it is in place, turned away or cancelled (a form
       that must not save meanwhile) */
   onBusy?: (busy: boolean) => void;
+  /** false: the picture is not scanned here. What `onFile` gives back runs as soon as the file is read, because the next
+      step (the cropper, with <DitherScan> in its frame) plays the scan where the picture stays. */
+  scanHere?: boolean;
 };
 
 /** One picture field: empty, a file arriving, or the picture there is now (with Change and, when it may go, the X) */
-export function DitherPicture({ value, name, onFile, onRemove, onBusy, ...rest }: DitherPictureProps) {
+export function DitherPicture({ value, name, onFile, onRemove, onBusy, scanHere = true, disabled, ...rest }: DitherPictureProps) {
   const r = useDitherRun();
+  /* a file being read for the next step (scanHere false): nothing else is taken meanwhile */
+  const [reading, setReading] = React.useState(false);
+  const readFor = async (f: File) => {
+    setReading(true);
+    try {
+      const put = await onFile(f);
+      put?.();
+    } finally {
+      setReading(false);
+    }
+  };
   const busy = !!r.file;
   const busyRef = React.useRef(onBusy);
   busyRef.current = onBusy;
@@ -1009,7 +1091,8 @@ export function DitherPicture({ value, name, onFile, onRemove, onBusy, ...rest }
       {...rest}
       file={r.file ?? current}
       progress={r.file ? r.progress : 1}
-      onFiles={([f]) => f && void r.run(f, () => onFile(f))}
+      disabled={disabled || reading}
+      onFiles={([f]) => f && void (scanHere ? r.run(f, () => onFile(f)) : readFor(f))}
       onRemove={r.file ? r.clear : onRemove}
     />
   );
