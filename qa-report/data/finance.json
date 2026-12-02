@@ -1,6 +1,6 @@
 {
  "agent": "finance",
- "area_summary": "",
+ "area_summary": "Money on storefront orders is computed on the server from the saved products, coupons and delivery settings; every tampering attempt (lower price, fake discount, delivery 0, negative or over-stock quantities, unknown sizes/products/pay methods/cities) was refused or recomputed, and double-submits/replays never created duplicate orders. Cart, receipt, store_orders, merchant Dashboard, Reports and Diwan agreed to the fils on 3-decimal prices (0.333, 9.995, 1.005, sale 7.777) in two rounds of checks, including after cancellations, refunds and payment confirmations. Coupons (percent, fixed, free-delivery, minimum, dates, pause, total limit incl. a 3-way race) and free delivery above an amount work; the one money issue is that discounts landing on exactly half a fils round up or down by floating point (FIN-007, 1 fils). The main problem is that a merchant can mark a Dukkan Ship order Delivered/paid while Dukkan Ship still shows it waiting with cash to collect (FIN-026, High). Stock is only taken when the merchant confirms/marks paid, so two customers can both order the last piece (no oversell, second confirmation refused). Tax, zone/weight delivery fees, partial refunds, per-customer coupon limits and real invoices do not exist (FIN-034 for the invoice setting that promises them).",
  "tests": [
   {
    "id": "FIN-001",
@@ -83,7 +83,7 @@
    "actual": "50% of 1.005 gives 0.502 (order 1006 total 0.503), 10% of 9.995 gives 0.999 in the cart, while 50% of 0.333 = 0.1665 rounds UP to 0.167 and 50% of 2.345 = 1.1725 rounds UP to 1.173. Half-fils amounts round up or down depending on binary floating point, so the rule is inconsistent (1 fils off). Cart, server and DB agree with each other.",
    "status": "FAIL",
    "severity": "Medium",
-   "evidence": "FIN-007.png (receipt 1.005 - 0.502 = 0.503); cart with QATODAY on 9.995 shows -0.999; node check of checkCoupon formula",
+   "evidence": "FIN-007.png (cart: 10% of 9.995 -> -0.999); order 1006 receipt FIN-007-cart.png / POST .../orders -> 200",
    "db_check": "store_orders 1006: subtotal 1.005, discount 0.502, delivery_fee 0 (pickup), total 0.503"
   },
   {
@@ -167,7 +167,7 @@
    "actual": "QATODAY (ends 2026-12-02) applied today (-0.999 on 9.995). Creating QAPAST with end 2026-12-01: 'The end date has already passed'. A coupon that expires overnight could not be observed (would need to wait a day).",
    "status": "PASS",
    "severity": "",
-   "evidence": "FIN-014.png (past end date refused); cart coupon box",
+   "evidence": "FIN-014.png (past end date refused in the form); cart coupon box",
    "db_check": "seen-coupons QATODAY end 2026-12-02"
   },
   {
@@ -281,26 +281,26 @@
   {
    "id": "FIN-024",
    "area": "Financial",
-   "test": "Merchant dashboard totals vs DB",
-   "timestamp": "2026-12-02 23:00",
-   "expected": "Sales = delivered cash + paid card/CliQ = 22.776+8+0.503+19.243+12.345 = 62.867; expected (cash on its way) = 12.995+12.995+3.3+8+19.11 = 56.40; 13 orders (1 card test order not counted)",
-   "actual": "Dashboard: Net sales 62.867, Orders 13, 'Orders waiting for delivery: 5 - expected 56.40', test orders not counted: 1, average order 12.573 (62.867/5)",
+   "test": "Merchant dashboard totals vs DB (checked twice, before and after more changes)",
+   "timestamp": "2026-12-02 23:09",
+   "expected": "Round 1: net sales 62.867, 13 orders, expected 56.40. Round 2 (after cancelling paid card order 1010 and 5 more orders): net sales 50.522 (22.776+0.503+8+19.243), 18 orders, expected 81.939 over 10 cash orders, average 12.631",
+   "actual": "Both rounds match exactly (62.867/13/56.40/12.573, then 50.522/18/81.939/12.631); 1 card test order not counted",
    "status": "PASS",
    "severity": "",
-   "evidence": "FIN-024.png",
-   "db_check": "store_orders for account 8 summed by status/payment by hand (14 rows)"
+   "evidence": "FIN-024.png (final state: 71.992 incl. 21.47 of hand orders, FIN-039)",
+   "db_check": "store_orders for account 8 (19 rows) summed by hand per status/payment"
   },
   {
    "id": "FIN-025",
    "area": "Financial",
    "test": "Reports (Sales) totals vs DB",
-   "timestamp": "2026-12-02 23:00",
-   "expected": "Total sales 66.236 (before coupons), discounts 3.369 (2.867+0.502), net 62.867, shipping 9.00 (3+3+3), COGS 10 (2 x Nine995 at cost 5)",
-   "actual": "All figures match exactly: 66.236 / 3.369 / 62.867 / 9.00 / 10.00; profit 8.49 from the one product with a cost; 'Not in the profit: 35.377' adds up (62.867-9-18.490). Taxes and payment fees show 'Not tracked yet'. Refunded and cancelled orders excluded.",
+   "timestamp": "2026-12-02 23:09",
+   "expected": "Round 2: total sales 53.891 = 50.522 + discounts 3.369; shipping 9.00; refunded/cancelled excluded",
+   "actual": "Reports show total sales 53.891, discounts 3.369, net 50.522, shipping 9.00 (round 1 also matched: 66.236/3.369/62.867, profit 8.49 and 'not in profit 35.377' add up). Taxes and payment fees 'Not tracked yet'. Refund amounts are not shown anywhere as a figure.",
    "status": "PASS",
    "severity": "",
-   "evidence": "FIN-025.png",
-   "db_check": "same 14 rows; free-shipping coupon order 1010 records discount 0 (shipping coupons are not counted as a discount)"
+   "evidence": "FIN-025.png (final state incl. hand orders: total sales 75.361)",
+   "db_check": "same rows; free-shipping coupon orders store discount 0"
   },
   {
    "id": "FIN-026",
@@ -317,13 +317,13 @@
   {
    "id": "FIN-027",
    "area": "Financial",
-   "test": "Diwan shop detail for the finance store vs merchant dashboard",
-   "timestamp": "2026-12-02 23:00",
-   "expected": "Same order count and sales as the merchant sees",
-   "actual": "Diwan /diwan/shops/8: store orders 13, test orders not counted 1, sales via store page 62.867 JOD: same as the merchant dashboard and Reports",
+   "test": "Diwan shop list and shop detail vs merchant dashboard",
+   "timestamp": "2026-12-02 23:09",
+   "expected": "Same order count and sales",
+   "actual": "Round 1: Diwan detail 13 orders / 62.867, 1 test order. Round 2: Diwan shops list row 18 orders / 50.522: same as merchant dashboard after each change (deltas follow cancels and new orders)",
    "status": "PASS",
    "severity": "",
-   "evidence": "GET /diwan/shops/8 -> 200 (text checked)",
+   "evidence": "FIN-027.png (Diwan shops list row); GET /diwan/shops/8",
    "db_check": "matches store_orders sums for account 8"
   },
   {
@@ -409,6 +409,66 @@
    "severity": "Medium",
    "evidence": "FIN-032.png (sample invoice); Orders detail for delivered orders 1002/1006/1012 has no invoice",
    "db_check": "seen-invoice settings exist only in store_data; no invoice table"
+  },
+  {
+   "id": "FIN-035",
+   "area": "Financial",
+   "test": "Mobile cart (390x844, Arabic RTL) with coupon, own-courier fee and free-delivery bar",
+   "timestamp": "2026-12-02 23:09",
+   "expected": "8.776 - 15% (1.316) + 2.555 = 10.015; 11.65 left for free delivery (19.11 - 7.46)",
+   "actual": "Cart shows exactly 8.776 / -1.316 / 2.555 / 10.015 and 'remaining 11.65 for free delivery'; layout fits the phone width",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-035.png",
+   "db_check": "n/a (cart only)"
+  },
+  {
+   "id": "FIN-036",
+   "area": "Financial",
+   "test": "Cancel a card order that was already marked paid; free-delivery coupon line on the order",
+   "timestamp": "2026-12-02 23:09",
+   "expected": "Stock back, not counted as a sale, clearly flagged as money to return; coupon line meaningful",
+   "actual": "Stock back (Shirt M 0->1), removed from net sales (62.867 -> 50.522), order says 'Cancelled after it was paid 12.345 JOD'. But the free-delivery coupon is shown as 'Coupon QASHIP -0.00 JOD' (a zero discount line), on the merchant's order page.",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "FIN-036.png; PATCH /api/orders/1076 -> 200 {moved:true}",
+   "db_check": "store_orders 1010 status cancelled, payment_status paid, stock_taken f, discount 0, delivery_fee 0"
+  },
+  {
+   "id": "FIN-037",
+   "area": "Financial",
+   "test": "Expired coupon at checkout (end date moved into the past via an intercepted save of my own coupons)",
+   "timestamp": "2026-12-02 23:09",
+   "expected": "Refused at checkout; list shows Expired",
+   "actual": "POST .../coupon QATODAY -> refused; coupons list shows 'Expired'. Note: the server accepted a coupon save with a past end date (the form blocks it, PUT /api/store does not) - harmless for money since checkout still refuses it.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-037.png (coupon list statuses: Expired, Used up, Scheduled, Disabled); PUT /api/store -> 200",
+   "db_check": "seen-coupons QATODAY start 2026-11-20 end 2026-12-01"
+  },
+  {
+   "id": "FIN-038",
+   "area": "Financial",
+   "test": "Big order (8 pieces) waits for review",
+   "timestamp": "2026-12-02 23:09",
+   "expected": "Placed as 'Awaiting review', correct total, no stock taken",
+   "actual": "Order 1019: 8 x 0.333 = 2.664 + 2.555 = 5.219, status review, customer told the store will confirm it",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST .../orders -> 200 {review:true}",
+   "db_check": "store_orders 1019 status review, total 5.219, stock_taken f"
+  },
+  {
+   "id": "FIN-039",
+   "area": "Financial",
+   "test": "Orders added by hand by the merchant (awkward totals) in Dashboard and Diwan",
+   "timestamp": "2026-12-02 23:10",
+   "expected": "Totals kept to 3 decimals, no negative amounts; delivered hand orders add to net sales; Diwan shows them apart as 'added'",
+   "actual": "Typing -5 gives 5 (minus sign ignored, no message), 12.3456 is cut to 12.345, 4.125 kept. Three delivered hand orders (5 + 12.345 + 4.125 = 21.47): Dashboard net sales 50.522 -> 71.992, orders 18 -> 21; Diwan row: store 18 / 50.522 and 'added 3 / 21.47'.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-024.png (Dashboard 71.992 after hand orders); Diwan shops list row text",
+   "db_check": "seen-orders: 1020 total 5, 1021 total 12.345, 1022 total 4.125, status delivered, channel 0"
   }
  ],
  "bugs": [
@@ -462,12 +522,254 @@
    "screenshot": "FIN-032.png",
    "evidence": "grep: no server/app api code reads 'seen-invoice' or builds invoices",
    "root_cause_hint": "components/Invoices.tsx is a designer only (sample order at lines ~250-256); nothing in server/ uses the settings"
+  },
+  {
+   "id": "FIN-036",
+   "area": "Financial",
+   "title": "Free-delivery coupon appears as a '-0.00 JOD' discount line on the merchant's order",
+   "severity": "Low",
+   "steps": [
+    "Customer orders with free-shipping coupon QASHIP (order 1010)",
+    "Merchant opens the order on the Orders page"
+   ],
+   "expected": "A line such as 'Coupon QASHIP: free delivery' (delivery shown as Free)",
+   "actual": "'Coupon QASHIP -0.00 JOD' plus 'Delivery Free'",
+   "screenshot": "FIN-036.png",
+   "evidence": "store_orders 1010 discount 0, delivery_fee 0, coupon QASHIP",
+   "root_cause_hint": "components/Orders.tsx coupon line prints coupon.discount without checking for a shipping coupon"
   }
  ],
- "connections": [],
- "features": [],
- "suggestions": [],
- "not_tested": [],
+ "connections": [
+  {
+   "action": "Customer places a storefront order",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Same totals on receipt, Orders page, Dashboard, Diwan shop row and store_orders",
+   "test_id": "FIN-001"
+  },
+  {
+   "action": "Merchant marks a Dukkan Ship order Delivered",
+   "merchant": "FAIL",
+   "storefront": "N/A",
+   "diwan": "FAIL",
+   "database": "FAIL",
+   "note": "Merchant sees Delivered+Paid and 'waiting for Dukkan Ship'; Diwan still waiting and 'collect 8 JOD'; status delivered vs ship_state waiting",
+   "test_id": "FIN-026"
+  },
+  {
+   "action": "Merchant changes the delivery fee during a customer's checkout",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "409 changed, customer shown the new fee and total, then order saved at 13.10",
+   "test_id": "FIN-030"
+  },
+  {
+   "action": "Merchant pauses / limits / schedules a coupon",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "Paused, scheduled, used-up and expired codes refused at the cart and the server",
+   "test_id": "FIN-011"
+  },
+  {
+   "action": "Diwan approves the merchant's own-courier proof",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Before: pickup only (409 no-delivery); after: own fee 2.555 and chosen cities offered",
+   "test_id": "FIN-029"
+  },
+  {
+   "action": "Merchant refunds / cancels orders",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Stock and coupon use come back; sales drop in Dashboard, Reports and Diwan by the exact order total",
+   "test_id": "FIN-019"
+  },
+  {
+   "action": "Merchant confirms payment (CliQ/card)",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Counted as a sale; stock taken once; replay changes nothing",
+   "test_id": "FIN-018"
+  }
+ ],
+ "features": [
+  {
+   "part": "Merchant",
+   "feature": "Partial refund (amount or per line)",
+   "status": "MISSING",
+   "note": "Only a whole-order 'Refunded' status; no refund amount is stored"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Refund totals in Reports",
+   "status": "MISSING",
+   "note": "Refunded orders are excluded from sales but no 'refunds' figure is shown"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Tax / VAT on orders",
+   "status": "MISSING",
+   "note": "No tax in checkout or orders; Reports 'Taxes: not tracked yet'; only a sample invoice shows 16%"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Delivery fee per city / zone",
+   "status": "MISSING",
+   "note": "One flat fee per order (own courier) or Dukkan Ship flat 3 JOD"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Delivery fee by weight",
+   "status": "MISSING",
+   "note": "Products have no weight field"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Coupon usage limit per customer",
+   "status": "MISSING",
+   "note": "Only a total usage limit; the same customer can reuse a code"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Invoice for a real order (view / print / send)",
+   "status": "MISSING",
+   "note": "Invoice page is a designer with a fixed sample; see FIN-034"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Free delivery above an amount",
+   "status": "EXISTS",
+   "note": "Counted after coupon, boundary inclusive, shown in cart bar"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Percentage / fixed / free-shipping coupons with min order, dates, total limit, pause",
+   "status": "EXISTS",
+   "note": "All enforced on the server"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Sale (discounted) price per product",
+   "status": "EXISTS",
+   "note": "Shown as -22% badge; coupons apply on the sale price"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Order-level manual discount by the merchant",
+   "status": "MISSING",
+   "note": "Discounts only through coupons or product sale prices"
+  },
+  {
+   "part": "Diwan",
+   "feature": "Payout / settlement for Dukkan Ship (free-delivery fee 'deducted from the order amount paid out to you')",
+   "status": "MISSING",
+   "note": "Free delivery page promises a deduction, but no payout or deduction exists anywhere (Diwan payments only records store-to-Dukkan payments)"
+  },
+  {
+   "part": "Storefront",
+   "feature": "Online payment (card/CliQ provider, webhooks)",
+   "status": "MISSING",
+   "note": "All orders are test orders; merchant marks payment received by hand"
+  },
+  {
+   "part": "Storefront",
+   "feature": "Stock reservation at checkout",
+   "status": "PARTIAL",
+   "note": "Stock is taken only on merchant confirmation/payment; two customers can both order the last piece (FIN-016)"
+  }
+ ],
+ "suggestions": [
+  {
+   "part": "Storefront",
+   "title": "Tell the second buyer of the last piece, or reserve stock for a short time at checkout",
+   "priority": "Should",
+   "reason": "Both customers get 'order received' for one remaining item; the merchant must cancel one by hand (FIN-016)",
+   "screenshot": "FIN-016-b.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Compute coupon discounts in whole fils with a stated rounding rule",
+   "priority": "Should",
+   "reason": "Half-fils discounts round inconsistently today (FIN-007)",
+   "screenshot": "FIN-007.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Show amounts in JOD with three decimals everywhere (2.500, 5.000)",
+   "priority": "Nice to have",
+   "reason": "Store shows 5, 2.50, 19.11 next to 0.333 and 9.995; JOD prices are normally written with 3 decimals",
+   "screenshot": "FIN-001-cart.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Say the minimum amount when a coupon needs a bigger basket",
+   "priority": "Nice to have",
+   "reason": "'Your order is below this code's minimum' does not say how much is missing",
+   "screenshot": "FIN-012.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Warn when a fixed coupon is larger than typical baskets and has no minimum",
+   "priority": "Nice to have",
+   "reason": "A 100 JOD coupon with no minimum makes every order free except delivery (FIN-013)",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Count free-delivery coupons and the Dukkan Ship fee the merchant pays in Reports",
+   "priority": "Should",
+   "reason": "Shipping coupons store discount 0 and the 3 JOD the merchant owes Dukkan Ship for free-delivery orders is not in any cost",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Free delivery page: say 'orders of X or more' instead of 'above X'",
+   "priority": "Nice to have",
+   "reason": "An order of exactly 19.11 gets free delivery (correct), but the label says 'above'",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Add per-customer coupon limits and partial refunds",
+   "priority": "Should",
+   "reason": "Common needs for real stores (see features)",
+   "screenshot": ""
+  }
+ ],
+ "not_tested": [
+  {
+   "item": "Payment webhooks, test cards, failed card payment",
+   "reason": "BLOCKED: no payment provider in the app (all orders are test orders)"
+  },
+  {
+   "item": "Order confirmation / invoice emails",
+   "reason": "BLOCKED: no email provider configured; only dev codes are logged"
+  },
+  {
+   "item": "Coupon that expires overnight (real date rollover)",
+   "reason": "Would need to wait for the next day; expiry was tested by saving a past end date instead (FIN-037)"
+  },
+  {
+   "item": "Next-order (repurchase) coupons and custom coupon type",
+   "reason": "Time; standard discount and free-shipping types were covered"
+  },
+  {
+   "item": "English storefront",
+   "reason": "The store page opened in Arabic and has no visible language switch; merchant side was tested in English, storefront in Arabic (desktop and mobile)"
+  }
+ ],
  "accounts": [
   {
    "role": "merchant",
