@@ -397,6 +397,138 @@
    "evidence": "BUILD-034.png",
    "db_check": "shops.setup_done=6, published=t",
    "timestamp": "2026-12-02 23:06"
+  },
+  {
+   "id": "CONN-001",
+   "area": "Merchant account",
+   "test": "Sign-up form validation (empty, bad email, bad phone, short password)",
+   "expected": "Clear per-field errors, no request sent",
+   "actual": "All four fields show clear Arabic errors; no POST until valid.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-001-validation-empty.png, CONN-001-validation-bad.png",
+   "db_check": "no signup_pending row for invalid attempts",
+   "timestamp": "2026-12-02 23:11"
+  },
+  {
+   "id": "CONN-002",
+   "area": "Merchant account",
+   "test": "New merchant appears in Diwan with the right details",
+   "expected": "Diwan shop list/detail shows owner name, signup time, login count, status",
+   "actual": "Row appears right after verification: (no name yet), owner QA-TEST Build Merchant, Open, setup 0/6, registered 2 Dec 2026, 1 login; merchant log: Created an account.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-002-diwan-shops-new.png, CONN-002-diwan-detail.png",
+   "db_check": "accounts id=3 / shops account_id=3 linked",
+   "timestamp": "2026-12-02 23:11"
+  },
+  {
+   "id": "CONN-003",
+   "area": "Store settings",
+   "test": "Store link validation (reserved, taken, short, Arabic)",
+   "expected": "Refused with clear reasons",
+   "actual": "Reserved, taken (other agent store), too short and non-Latin all refused with specific messages.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-003-slug-reserved.png",
+   "db_check": "slug unchanged until valid",
+   "timestamp": "2026-12-02 23:11"
+  },
+  {
+   "id": "CONN-016",
+   "area": "Merchant account",
+   "test": "Log out, then log in (wrong then right password)",
+   "expected": "Logout ends the session and clears the browser copy; wrong password refused; right one restores the whole store",
+   "actual": "Logout POST /api/auth/logout 200: session row deleted, account localStorage keys removed, /api/auth/me 401. Wrong password: 401 and a clear message. Right password: dashboard with all products, design, orders restored from the server. Diwan logs Logged out / Logged in.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-016-login-wrong.png; POST /api/auth/login 401 then 200",
+   "db_check": "sessions for account 3: 1 -> 0 -> 1; accounts.login_count incremented",
+   "timestamp": "2026-12-02 23:11"
+  },
+  {
+   "id": "CONN-017",
+   "area": "Merchant account",
+   "test": "Notifications survive sign-out / another device",
+   "expected": "Same notification list after signing in again",
+   "actual": "Bell showed 8 before logout and 3 after signing back in: the setup/activity notifications made in the browser were lost; only server ones (order, document approved, welcome) remain.",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "CONN-017-notifications-after-relogin.png",
+   "db_check": "notifications table holds only server-side ones",
+   "timestamp": "2026-12-02 23:11"
+  },
+  {
+   "id": "CONN-018",
+   "area": "Merchant account",
+   "test": "Reset password by mobile (code from server log), wrong code, mismatched confirm",
+   "expected": "Wrong code refused; mismatch refused; new password works, old one does not, other devices signed out",
+   "actual": "Code [dev] reset code ... 280516 in server log. Wrong code -> 401 The code is wrong. Mismatched confirm -> Passwords do not match. Set -> 200 and auto sign-in. Old tab signed out with a message; old password refused (401), new accepted. Diwan: Reset forgotten password logged, login count 4. Wording on step 2 says If this EMAIL has an account although a mobile was typed.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-018-reset-start.png; POST /api/auth/reset/request 200, /verify 401 then 200, /set 200",
+   "db_check": "sessions for account 3 = 1 after reset; password_resets row used",
+   "timestamp": "2026-12-02 23:11"
+  },
+  {
+   "id": "CONN-019",
+   "area": "Store settings",
+   "test": "Change store link (slug)",
+   "expected": "New link works; old link handled; Diwan and DB updated",
+   "actual": "Confirm dialog explains the old link redirects for 2 days. New link works; old link shows This store has moved with the new address; Diwan detail shows the new link.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-019-old-slug.png; PUT /api/store 200",
+   "db_check": "shops.slug=qa-test-build-shop2; slug_holds row for qa-test-build-shop until +2 days",
+   "timestamp": "2026-12-02 23:16"
+  },
+  {
+   "id": "CONN-020",
+   "area": "Store settings",
+   "test": "Change delivery cities/fee and payment methods",
+   "expected": "Checkout and Diwan follow",
+   "actual": "Added Salt, fee 2.500 -> 3, removed Card. Checkout cities now Amman/Zarqa/Irbid/Salt, delivery 3 JOD, payment CliQ + COD only. Diwan payment methods CliQ, COD.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-020-delivery-change.png, CONN-020-checkout-after-change.png",
+   "db_check": "seen-setup.shipping.fee=3, cities +Salt, pays=[cliq,cash]; shops.store_pays=cliq,cash",
+   "timestamp": "2026-12-02 23:16"
+  },
+  {
+   "id": "CONN-021",
+   "area": "Store settings",
+   "test": "Change store name and logo in the designer",
+   "expected": "Storefront header, tab title, Diwan show new name/logo",
+   "actual": "Storefront header + page title show QA-TEST Build Store 2 متجر and the new logo; Diwan name updated. The new logo is saved only in the design; the identity logo from onboarding (seen-setup.logo) keeps the old picture.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-021-logo-name.png, CONN-021-storefront-name-logo.png",
+   "db_check": "shops.name updated; media kind=design for the new logo; seen-setup.logo still old /media/j5mF8...",
+   "timestamp": "2026-12-02 23:16"
+  },
+  {
+   "id": "CONN-022",
+   "area": "Store settings",
+   "test": "Unpublish a page that is linked in the header menu",
+   "expected": "Link hidden, or merchant warned",
+   "actual": "Footer drops the page, but the header menu still shows QA-TEST تواصل معنا and the link now silently goes to the product grid (#trending). No warning in the pages editor.",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "CONN-022.png; PUT /api/store 200",
+   "db_check": "seen-pages id 29014862 published=false",
+   "timestamp": "2026-12-02 23:16"
+  },
+  {
+   "id": "CONN-023",
+   "area": "Products",
+   "test": "Restock an out-of-stock product and hide another",
+   "expected": "Storefront and counts follow",
+   "actual": "Perfume 0 -> 4: storefront shows Add to cart instead of Notify me; sunglasses hidden: gone from storefront (9 visible). Dashboard: hidden 2, out of stock 0. Diwan still says 11 products (counts hidden ones too).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PUT /api/store 200 x2",
+   "db_check": "seen-products perfume quantity=4, sunglasses hidden=true; shops.product_count=11",
+   "timestamp": "2026-12-02 23:16"
   }
  ],
  "bugs": [
@@ -493,6 +625,37 @@
    "screenshot": "BUILD-034.png",
    "evidence": "setup 6/6, published",
    "root_cause_hint": "app/store/StorePreview.tsx:20-29 banner is always shown"
+  },
+  {
+   "id": "CONN-017",
+   "area": "Merchant account",
+   "title": "Some notifications disappear after signing out and back in",
+   "severity": "Low",
+   "steps": [
+    "Do onboarding steps (bell count rises to 8)",
+    "Sign out, sign in again"
+   ],
+   "expected": "Same notifications",
+   "actual": "Bell shows 3; the browser-made activity notifications are gone",
+   "screenshot": "CONN-017-notifications-after-relogin.png",
+   "evidence": "notifications table has only order / document / welcome items",
+   "root_cause_hint": "components/notifications.ts keeps activity notifications in the browser"
+  },
+  {
+   "id": "CONN-022",
+   "area": "Store settings",
+   "title": "Menu link to a draft page stays visible and jumps to products",
+   "severity": "Low",
+   "steps": [
+    "Link page Contact us in the header menu",
+    "Set the page to Draft and save",
+    "Open the store and click the menu link"
+   ],
+   "expected": "Link hidden (like the footer) or a warning in the editor",
+   "actual": "Link still shows and goes to #trending (product grid)",
+   "screenshot": "CONN-022.png",
+   "evidence": "header a href=#trending",
+   "root_cause_hint": ""
   }
  ],
  "connections": [
@@ -612,6 +775,69 @@
    "database": "PASS",
    "note": "Diwan sales 0 -> 116.98, dashboard net sales 116.98, payment_status paid",
    "test_id": "CONN-015"
+  },
+  {
+   "action": "Merchant logs out / logs in",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Store restored from server; Diwan merchant log + login count; notifications partly lost (CONN-017)",
+   "test_id": "CONN-016"
+  },
+  {
+   "action": "Merchant resets password",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Diwan logs reset; old sessions removed",
+   "test_id": "CONN-018"
+  },
+  {
+   "action": "Merchant changes store link",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Old link shows moved page for 2 days (slug_holds)",
+   "test_id": "CONN-019"
+  },
+  {
+   "action": "Merchant changes delivery fee/cities and payment methods",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Checkout cities/fee/payments follow; Diwan payments updated",
+   "test_id": "CONN-020"
+  },
+  {
+   "action": "Merchant changes store name and logo",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "identity logo in seen-setup not updated (design-only logo)",
+   "test_id": "CONN-021"
+  },
+  {
+   "action": "Merchant unpublishes a page",
+   "merchant": "PASS",
+   "storefront": "FAIL",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "Footer ok; header menu link remains and goes to products",
+   "test_id": "CONN-022"
+  },
+  {
+   "action": "Merchant restocks / hides products",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Diwan product count includes hidden products",
+   "test_id": "CONN-023"
   }
  ],
  "features": [],

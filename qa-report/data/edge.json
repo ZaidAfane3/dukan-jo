@@ -1,6 +1,6 @@
 {
   "agent": "edge",
-  "area_summary": "",
+  "area_summary": "Double-clicks and replays are handled well everywhere I tried: sign-up, sign-up code, product, coupon, page and ticket saves, checkout (attempt key) and order status changes all made exactly one record, and offline/slow-network/lost-answer checkouts recover without duplicates. Saves survive going offline, closing the tab, cut picture uploads and an expired session (the browser outbox sends them after the next sign-in). The weak spot is concurrent editing: when two windows or devices change the same product, the later save silently replaces the other's whole item (a price set on the newer device was reverted to the old price, EDGE-034, High), and store design saves are plain last-write-wins with no warning (EDGE-035). Server-side checks are solid: bad input sent straight to the APIs is refused or made harmless (coupon values clamped, bad prices never orderable), HTML/script text is shown as text on the storefront, dashboard and Diwan, uploads reject SVG/HTML/polyglots and 30 MB files, every state-changing API checks Origin (CSRF) and merchant APIs need a session. Rate limits exist on login, reset, sign-up codes, coupons and orders; per-IP limits can be bypassed by changing x-forwarded-for on the dev server, but in production Cloudflare's CF-Connecting-IP is read first and the port is local-only, so the risk is Low.",
   "tests": [
     {
       "id": "EDGE-001",
@@ -131,7 +131,7 @@
       "actual": "Old device's save went to its outbox (401). After it signed in again the outbox was sent, the server answered 'stale', and the old device's whole product won: the price set on the new device (8.75) silently went back to 7.50. Nobody was told",
       "status": "FAIL",
       "severity": "High",
-      "evidence": "EDGE-034.png; PUT /api/store -> 401, then 200 {stale}, then 200",
+      "evidence": "EDGE-034.png (old device sent to sign-in), EDGE-034-b.png (price back to 7.50); PUT /api/store -> 401, then 200 {stale}, then 200",
       "db_check": "seen-products product 2: after new device price 8.75; after old device re-login name changed and price back to 7.5"
     },
     {
@@ -239,7 +239,7 @@
       "actual": "Server stores the raw text (no server-side cleaning of store_data), but every reader cleans it: storefront and public API strip < and >, javascript: and external image URLs are dropped. No alert fired on any page; no <img src=x> or <svg onload> in the DOM",
       "status": "PASS",
       "severity": "",
-      "evidence": "SEC-001.png, SEC-001-storefront-product.png, SEC-001-diwan.png; page.on('dialog') saw none",
+      "evidence": "SEC-001.png, SEC-001-diwan.png; page.on(dialog) saw none",
       "db_check": "store_data seen-products (decrypted) holds the raw payload; GET /api/public/store/qa-test-edge-store returns it stripped"
     },
     {
@@ -397,6 +397,162 @@
       "severity": "",
       "evidence": "rotation results in SEC-030/031/033; docker-compose.yml ports 127.0.0.1:3000",
       "db_check": "n/a"
+    },
+    {
+      "id": "FORM-020",
+      "area": "Forms",
+      "test": "Checkout form: empty fields, 1-letter name, phone '12345', email 'not-an-email', no city",
+      "timestamp": "2026-12-02 23:13",
+      "expected": "Clear errors, nothing sent",
+      "actual": "All fields flagged ('Write your name', 'Write a mobile (07X XXX XXXX)', 'Enter a valid email like name@example.com', city and address marked); no request sent",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "FORM-020.png; 0 POST /orders",
+      "db_check": "no new store_orders row"
+    },
+    {
+      "id": "FORM-021",
+      "area": "Forms",
+      "test": "Checkout with <script>/<img onerror> in the name, Arabic+English+emoji, 5,100-char address and note",
+      "timestamp": "2026-12-02 23:13",
+      "expected": "Long text limited; HTML shown as text in dashboard and Diwan",
+      "actual": "Address capped at 200 and note at 300 characters by the fields; order #1008 placed. Customer name shown as plain text (tags stripped) in merchant Orders list/detail and Diwan Ship orders; no alert, no injected <img>",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "FORM-021.png, SEC-002.png",
+      "db_check": "store_orders #1008 saved (customer fields sealed e1:..., by design)"
+    },
+    {
+      "id": "FORM-030",
+      "area": "Forms",
+      "test": "Support ticket: empty, HTML/script + emoji + 5,100 chars, double-click 'Create ticket'; view in Diwan",
+      "timestamp": "2026-12-02 23:13",
+      "expected": "Errors for empty; one ticket; shown as text in Diwan",
+      "actual": "Empty: 'Enter the ticket subject' and 'Explain in at least 10 characters'. Subject capped at 80, message at 1,000 chars. Double-click created one ticket (#1004). Diwan ticket shows the HTML as plain text, no alert",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "FORM-030.png, SEC-003.png; POST /api/tickets -> 200 x1",
+      "db_check": "tickets: one new row for account 7"
+    },
+    {
+      "id": "FORM-040",
+      "area": "Forms",
+      "test": "Sign-up form: empty, bad email/landline/short password, common password, taken email, 5,100-char name; and the same bad values sent straight to POST /api/auth/signup",
+      "timestamp": "2026-12-02 23:13",
+      "expected": "Clear errors; server refuses bad input",
+      "actual": "All errors shown in Arabic; 'password123' refused as easy to guess; taken email -> 'This email is already used'; long name capped (counter 120/60, 'up to 60 characters'). Direct API: bad email, 300-char name, phone '123', password 'abc' -> 400 invalid",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "FORM-040-bad.png, FORM-040-taken-email.png, FORM-040-long-name.png; POST /api/auth/signup -> 400 x4, 409 taken",
+      "db_check": "no account created for those emails"
+    },
+    {
+      "id": "FORM-041",
+      "area": "Forms",
+      "test": "Login form: empty and wrong password",
+      "timestamp": "2026-12-02 23:13",
+      "expected": "Button disabled or error; wrong password message",
+      "actual": "Empty: Sign in button disabled. Wrong password: 'Email, number or password is wrong. Try again'",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "FORM-041.png; POST /api/auth/login -> 401",
+      "db_check": "n/a"
+    },
+    {
+      "id": "EDGE-015",
+      "area": "Edge cases",
+      "test": "Double-click 'Create ticket' / 'Save' product in dashboard",
+      "timestamp": "2026-12-02 23:13",
+      "expected": "One record",
+      "actual": "Product editor dblclick+click: one product (id 2) saved with one PUT. Ticket: one ticket",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "PUT /api/store x1; POST /api/tickets x1",
+      "db_check": "seen-products +1; tickets +1"
+    },
+    {
+      "id": "EDGE-003",
+      "area": "Edge cases",
+      "test": "Right sign-up code sent 5 times at the same moment (double-submit / two tabs)",
+      "timestamp": "2026-12-02 23:16",
+      "expected": "One account",
+      "actual": "One answer 'ok' (signed in), four answered 409 'made'; one account",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "5x POST /api/auth/signup/code -> 200 x1, 409 x4",
+      "db_check": "accounts by email fingerprint qa-test-edge-15@example.com: 1 row (id 35)"
+    },
+    {
+      "id": "SEC-004",
+      "area": "Security",
+      "test": "Info page (Pages) with <script> title and <img onerror>/<iframe>/javascript: link in the content, viewed on the storefront",
+      "timestamp": "2026-12-02 23:16",
+      "expected": "Shown as text",
+      "actual": "Tags stripped on save; storefront page shows them as plain text; no iframe, no javascript: link, no alert",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "SEC-004.png",
+      "db_check": "seen-pages: one new page (double-click Save made one), title/content stored without < >"
+    },
+    {
+      "id": "FORM-050",
+      "area": "Forms",
+      "test": "Pages form: empty, emoji/Arabic/English mix, 5,250-character content with a very long unbroken word; view on storefront (desktop and 390 px mobile)",
+      "timestamp": "2026-12-02 23:16",
+      "expected": "Errors for empty; long text wraps",
+      "actual": "Empty: 'Enter the page title' and 'Write content for the page'. Content saved. On the storefront page the long unbroken word is not wrapped: it stays on one line and everything past the screen edge is cut off (desktop and mobile). Markdown-looking text ('## heading', '**bold**') is shown literally",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "FORM-050.png (mobile), SEC-004.png (desktop)",
+      "db_check": "seen-pages page 29016867 content 5,250 chars"
+    },
+    {
+      "id": "FORM-031",
+      "area": "Forms",
+      "test": "Account settings saved directly through PUT /api/account with a landline, 5,000-char name, impossible birth date, bad gender, bad email",
+      "timestamp": "2026-12-02 23:16",
+      "expected": "Server refuses",
+      "actual": "All five answered 400 invalid",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "PUT /api/account -> 400 x5",
+      "db_check": "accounts row 7 unchanged"
+    },
+    {
+      "id": "EDGE-060",
+      "area": "Edge cases",
+      "test": "Refresh / Back during payment, failed card payment, payment webhooks",
+      "timestamp": "2026-12-02 23:16",
+      "expected": "n/a",
+      "actual": "No payment provider exists: every order is a test order (payment_status 'test'); card and CliQ choices only record the choice",
+      "status": "BLOCKED",
+      "severity": "",
+      "evidence": "server/storeOrders.ts header; store_orders.payment_status = 'test'",
+      "db_check": "store_orders payment_status 'test' for all QA orders"
+    },
+    {
+      "id": "SEC-035",
+      "area": "Security",
+      "test": "Rate limit on placing storefront orders",
+      "timestamp": "2026-12-02 23:16",
+      "expected": "Limited",
+      "actual": "Per customer mobile: 5 orders per store per hour, then 429 slow-down (hit during testing); per visitor 20 per 15 min; per store 200 per hour",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "POST /orders -> 429 slow-down on the 6th order with mobile 0791234567",
+      "db_check": "n/a"
+    },
+    {
+      "id": "SEC-002",
+      "area": "Security",
+      "test": "Customer name with <script>/<img onerror> (from checkout) viewed in merchant Orders, order detail, invoices and Diwan (shop page, activity, Ship orders, merchant log)",
+      "timestamp": "2026-12-02 23:16",
+      "expected": "Shown as text, never executed",
+      "actual": "Shown as plain text with tags stripped on Orders list/detail and Diwan Ship orders; no alert, no injected <img> on any of the 7 pages",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "SEC-002.png",
+      "db_check": "store_orders #1008 customer_name sealed (e1:...) by design"
     }
   ],
   "bugs": [
@@ -413,7 +569,7 @@
       ],
       "expected": "Price stays 8.75 (only the name changes), or the merchant is asked which version to keep",
       "actual": "Price goes back to the old 7.50 with no message on either device",
-      "screenshot": "EDGE-034.png",
+      "screenshot": "EDGE-034-b.png",
       "evidence": "PUT /api/store 401 -> after re-login PUT 200 {stale} -> merged -> PUT 200; DB price 8.75 -> 7.5",
       "root_cause_hint": "components/listMerge.ts: an item changed on both sides takes the saving side's whole item ('the one saved now wins, for that item only'); merge is per item, not per field, and no notice is shown"
     },
@@ -480,12 +636,174 @@
       "screenshot": "",
       "evidence": "seen-coupons QAEDGELIM limit 1; seen-products product 3/5 price 5 qty 3",
       "root_cause_hint": "input filtering strips non-digits while typing"
+    },
+    {
+      "id": "FORM-050",
+      "area": "Forms",
+      "title": "A very long word or link in an info page is cut off on the storefront instead of wrapping",
+      "severity": "Low",
+      "steps": [
+        "Pages > New page",
+        "Paste text with a long unbroken string (e.g. a long URL or 5,000 letters)",
+        "Save and open the page on the store (desktop or phone)"
+      ],
+      "expected": "The text wraps onto new lines",
+      "actual": "It stays on one line and the part past the screen edge is invisible",
+      "screenshot": "FORM-050.png",
+      "evidence": "page ?page=29016867; no horizontal scroll, text clipped",
+      "root_cause_hint": "storefront page body needs overflow-wrap:anywhere / break-words"
     }
   ],
-  "connections": [],
-  "features": [],
-  "suggestions": [],
-  "not_tested": [],
+  "connections": [
+    {
+      "action": "Merchant deletes a product that is in a customer's cart",
+      "merchant": "PASS",
+      "storefront": "PASS",
+      "diwan": "N/A",
+      "database": "PASS",
+      "note": "Customer told the item was removed; no order made",
+      "test_id": "EDGE-040"
+    },
+    {
+      "action": "Merchant changes a product price on a new device while an old device has an unsent edit of it",
+      "merchant": "FAIL",
+      "storefront": "FAIL",
+      "diwan": "N/A",
+      "database": "FAIL",
+      "note": "Old device's copy wins on re-login; new price lost everywhere",
+      "test_id": "EDGE-034"
+    },
+    {
+      "action": "Merchant confirms an order (status change, replayed 5x)",
+      "merchant": "PASS",
+      "storefront": "N/A",
+      "diwan": "N/A",
+      "database": "PASS",
+      "note": "Stock taken once",
+      "test_id": "EDGE-014"
+    },
+    {
+      "action": "Customer name / ticket with HTML shown to merchant and Diwan",
+      "merchant": "PASS",
+      "storefront": "PASS",
+      "diwan": "PASS",
+      "database": "PASS",
+      "note": "Shown as text everywhere",
+      "test_id": "SEC-002"
+    }
+  ],
+  "features": [
+    {
+      "part": "Merchant",
+      "feature": "Outbox that keeps unsent saves across reload, close and sign-out",
+      "status": "EXISTS",
+      "note": "Verified: change made with an expired session is sent after signing in again"
+    },
+    {
+      "part": "Merchant",
+      "feature": "One-tab-at-a-time rule with 'Use here'",
+      "status": "EXISTS",
+      "note": "Second tab of the same browser is blocked from saving"
+    },
+    {
+      "part": "Merchant",
+      "feature": "Conflict warning when two devices edit the same item",
+      "status": "MISSING",
+      "note": "Item-level merge happens silently; no notice to either side"
+    },
+    {
+      "part": "Storefront",
+      "feature": "Order idempotency (attempt key) and recovery after a lost answer",
+      "status": "EXISTS",
+      "note": "Replays and refresh after a dropped answer return the same order"
+    },
+    {
+      "part": "Storefront",
+      "feature": "Real payment provider (card, CliQ confirmation, webhooks)",
+      "status": "MISSING",
+      "note": "All orders are test orders"
+    }
+  ],
+  "suggestions": [
+    {
+      "part": "Merchant",
+      "title": "Merge product edits field by field, or ask which version to keep",
+      "priority": "Should",
+      "reason": "Today the later save of the same product replaces the other device's changes (price included) without a word (EDGE-031/034)",
+      "screenshot": "EDGE-034-b.png"
+    },
+    {
+      "part": "Merchant",
+      "title": "Warn when the store design changed since the designer was opened",
+      "priority": "Should",
+      "reason": "Two windows saving the design: the last one silently wins (EDGE-035)",
+      "screenshot": "EDGE-035.png"
+    },
+    {
+      "part": "Merchant",
+      "title": "Show an 'offline - changes will be saved when you reconnect' badge",
+      "priority": "Should",
+      "reason": "While offline the page says 'Added' with Undo; nothing tells the merchant the change is only in the browser (EDGE-050)",
+      "screenshot": "EDGE-050.png"
+    },
+    {
+      "part": "Merchant",
+      "title": "After a forced sign-out, say that unsent changes were kept and will be sent after signing in",
+      "priority": "Nice to have",
+      "reason": "The outbox works (EDGE-033) but the merchant only sees 'You were signed out'",
+      "screenshot": "EDGE-032.png"
+    },
+    {
+      "part": "Merchant",
+      "title": "Ask before selling a product at price 0",
+      "priority": "Nice to have",
+      "reason": "Price 0 is accepted silently; usually a typo",
+      "screenshot": "FORM-prod-zero-price.png"
+    },
+    {
+      "part": "Merchant",
+      "title": "Keep '<' and '>' in merchant text instead of deleting them",
+      "priority": "Nice to have",
+      "reason": "Text like 'size < 40' or '<3' loses characters; output is already escaped safely, so stripping is not needed for safety",
+      "screenshot": "SEC-001.png"
+    },
+    {
+      "part": "Storefront",
+      "title": "Rethink the per-store coupon lock",
+      "priority": "Nice to have",
+      "reason": "300 wrong codes from any mix of visitors in 15 min block the coupon box for every customer of that store (server/storeOrders.ts COUPON_GUESSES); a stranger rotating IPs can trigger it",
+      "screenshot": ""
+    },
+    {
+      "part": "Merchant",
+      "title": "Add a Content-Security-Policy (report-only first)",
+      "priority": "Should",
+      "reason": "No CSP on pages (next.config.mjs says owner's choice); it would be a second line of defence behind the text cleaning",
+      "screenshot": ""
+    }
+  ],
+  "not_tested": [
+    {
+      "item": "Real Diwan staff sign-in / Diwan API auth in production mode",
+      "reason": "Dev server opens Diwan as 'Local dev' owner without sign-in (server/staff.ts LOCAL_DEV)"
+    },
+    {
+      "item": "Secure cookie flag and HSTS behaviour over https",
+      "reason": "Only the http dev server is available"
+    },
+    {
+      "item": "Order confirmation / reset emails",
+      "reason": "No mail provider configured; only codes appear in the server log"
+    },
+    {
+      "item": "Exhausting the per-store coupon cap (300) and the account-wide login hold (50)",
+      "reason": "Would lock the store/account (denial of service); limits read from code instead"
+    },
+    {
+      "item": "Logging out in another tab of the same browser during an edit",
+      "reason": "The one-tab rule blocks a second tab from acting; covered instead by clearing the session cookie (EDGE-033) and by a sign-in on another device (EDGE-034)"
+    }
+  ],
   "accounts": [
     {
       "role": "merchant",
@@ -502,7 +820,15 @@
       "password": "QaEdge!Strong#2026",
       "store_slug": "",
       "notes": "account_id 34; used for login rate-limit tests and session tests; onboarding not finished"
+    },
+    {
+      "role": "merchant",
+      "name": "QA-TEST Edge Concurrent",
+      "login": "qa-test-edge-15@example.com",
+      "password": "QaEdge!Strong#2026",
+      "store_slug": "",
+      "notes": "account_id 35; made by sending the right sign-up code 5x at once (EDGE-003); no store"
     }
   ],
-  "setup_notes": ""
+  "setup_notes": "Dev server (NODE_ENV=development, http): Secure cookie flag, HSTS and real Diwan staff sign-in could not be observed (Diwan opens as 'Local dev'). No mail provider and no payment provider, so emails and real payments are BLOCKED. store_data values and customer fields are sealed (e1:...) by design; I read them by decrypting with the local data key from /home/user/qa-run/env.sh. One-session-per-account means 'two contexts, same merchant' was done two ways: copying the session cookie into a second context (two windows), and signing in on a second device (which signs out the first). Merchant 1 data now contains deliberately odd test products (XSS text, price 0, a binned product) and coupons (QAEDGE150, QAEDGENEGF, QAEDGEBIGF saved through the API). Login rate-limit tests ran against account qa-test-edge-2. Scripts: /home/user/qa-run/work/edge/."
 }

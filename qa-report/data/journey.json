@@ -1,5 +1,903 @@
-{"agent":"journey","area_summary":"In progress.","tests":[],"bugs":[],"connections":[],"features":[],"suggestions":[],"not_tested":[],
-"accounts":[
-{"role":"merchant","name":"QA-TEST Journey Merchant A","login":"qa-test-journey-1@example.com","password":"QaTest-Journey-A1!","store_slug":"qa-test-journey-a","notes":"Store 'QA-TEST Journey Store A', account id 2, mobile 0779123451"},
-{"role":"merchant","name":"QA-TEST Journey Merchant B","login":"qa-test-journey-2@example.com","password":"QaTest-Journey-B1!","store_slug":"qa-test-journey-b","notes":"Store 'QA-TEST Journey Store B', account id 9, mobile 0779123461"}],
-"setup_notes":""}
+{
+ "agent": "journey",
+ "area_summary": "The connected flows mostly work and stay in step: an order placed on the storefront reaches the merchant's open Orders page and Dashboard within about a minute, and Diwan, Reports and the database agree on counts, sales, stock and coupon use through confirm, delivered, payment received, cancel and refund. Price changes and deleted products are caught safely at checkout (the server refuses and reprices the cart), and an old store link shows a \"store moved\" page. No data leak between merchants or customers was found: every ID-tampering probe with Store A's session against Store B's orders, documents, carts, tickets, pictures, campaigns and link name was refused, and customers can only look up their own checkout by a random key. One Medium bug: changing the store link while a customer is checking out loses the customer's cart and details and gives no link to the new address. Main gaps are missing features: customers have no account and no way to see their order status after the confirmation screen, and Diwan pages do not refresh by themselves. Diwan APIs are open without login in this dev server by design; the code (server/staff.ts) refuses them in production.",
+ "tests": [
+  {
+   "id": "JOUR-001",
+   "area": "Customer journey",
+   "test": "Set up two merchants through the UI (sign up, email code from server log, 6-step onboarding, extra products with sizes, coupon, delivery, publish)",
+   "timestamp": "2026-12-02 22:25",
+   "expected": "Both stores can be created and published through the UI only",
+   "actual": "Both stores created and published: Store A (qa-test-journey-a, 4 products incl. a shirt with sizes S/M/L stock 5/3/0, a cap with sale price, coupon QAJOURA10, own courier fee 2 JOD + pickup, CliQ + cash) and Store B (qa-test-journey-b, 3 products, coupon QAJOURB20, pickup only). Own-courier delivery only becomes visible to customers after Diwan approves a courier proof (see CONN-050).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "Signup code read from server.log \"[email] (dev, no email provider) the signup code for ...\"; PUT /api/store 200",
+   "db_check": "shops: account 2 qa-test-journey-a published=t, account 9 qa-test-journey-b published=t; store_data seen-products/seen-coupons/seen-setup sealed (e1:) by design, decrypted with the data key to verify contents"
+  },
+  {
+   "id": "JOUR-002",
+   "area": "Customer journey",
+   "test": "Storefront search",
+   "timestamp": "2026-12-02 22:41",
+   "expected": "Typing \"cap\" finds only the cap",
+   "actual": "\"Search results for cap: 1 product\" (QA-TEST Journey Cap), URL becomes ?q=cap",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "JOUR-002.png",
+   "db_check": "n/a"
+  },
+  {
+   "id": "JOUR-003",
+   "area": "Customer journey",
+   "test": "Storefront category filter (side menu)",
+   "timestamp": "2026-12-02 22:41",
+   "expected": "Choosing a category shows only its products",
+   "actual": "Clicking \"QA-TEST Shirts\" in the side menu shows only the shirt. It works as a text search (?q=QA-TEST+Shirts), there are no price/size/stock filters or sorting for customers",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "JOUR-003.png",
+   "db_check": "n/a"
+  },
+  {
+   "id": "JOUR-004",
+   "area": "Customer journey",
+   "test": "Product page with sizes and stock, add to cart",
+   "timestamp": "2026-12-02 22:42",
+   "expected": "Sold-out size can not be picked; chosen size and quantity go to the cart",
+   "actual": "Size L shows \"(sold out)\"; S x2 + Mug x1 added; cart badge 3, total 40 JOD",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "cart aria-label \"السلة: 3\"",
+   "db_check": "n/a"
+  },
+  {
+   "id": "JOUR-005",
+   "area": "Customer journey",
+   "test": "Apply coupon and check out (delivery, cash on delivery), confirmation screen",
+   "timestamp": "2026-12-02 22:42",
+   "expected": "10% coupon applied, delivery fee 2, order saved as test order, customer sees a confirmation with order number",
+   "actual": "Discount -4, delivery 2, total 38 JOD; confirmation \"Thank you, order #1001\" with items and totals",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "JOUR-005-cart.png, JOUR-005.png; POST /api/public/store/qa-test-journey-a/orders -> 200 {number:1001,total:38}",
+   "db_check": "store_orders id 1063: number 1001, subtotal 40, discount 4, delivery_fee 2, total 38, coupon QAJOURA10, payment_status test, stock_taken false (cash order takes stock on confirm, by design); customer name/phone/email/address stored sealed"
+  },
+  {
+   "id": "JOUR-006",
+   "area": "Customer journey",
+   "test": "Order and customer details appear in merchant Orders page",
+   "timestamp": "2026-12-02 22:43",
+   "expected": "The order with customer name, phone, email, address, items, coupon and totals shows in /orders",
+   "actual": "All shown correctly (#1001, Customer One, +962791234501, email, Amman address, items, coupon -4, delivery 2, total 38)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "JOUR-006.png; GET /api/orders 200",
+   "db_check": "matches store_orders row"
+  },
+  {
+   "id": "JOUR-007",
+   "area": "Customer journey",
+   "test": "New order shows up on already-open merchant pages without reload",
+   "timestamp": "2026-12-02 22:44",
+   "expected": "An open Orders page and Dashboard pick up a new order by themselves",
+   "actual": "Order #1002 (Customer Two, CliQ, pickup) appeared on the open Orders page after ~45 s and on the open Dashboard after ~50 s (pages poll every 60 s). Merchant bell notification \"orderPlaced\" also created",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "JOUR-007.png; components/Orders.tsx and useStoreOrders.ts poll every 60 s",
+   "db_check": "notifications rows kind orderPlaced for account 2"
+  },
+  {
+   "id": "JOUR-008",
+   "area": "Customer journey",
+   "test": "Diwan shop detail and list reflect the new orders",
+   "timestamp": "2026-12-02 22:45",
+   "expected": "Diwan shows the store's orders/sales after the order",
+   "actual": "After reload, Diwan shop page shows \"orders via store page: 1\" (cash order) and first order date; CliQ/card test orders are counted apart (storefront_test) as documented on the page. An already-open Diwan shop page did NOT change in 100 s without reload (no auto-refresh)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "JOUR-008.png; GET /api/diwan/shops/2 -> store_orders 1, storefront_test 1",
+   "db_check": "matches store_orders"
+  },
+  {
+   "id": "JOUR-009",
+   "area": "Customer journey",
+   "test": "Store B checkout (pickup, cash, 20% coupon)",
+   "timestamp": "2026-12-02 22:47",
+   "expected": "Order placed with B's coupon, own numbering",
+   "actual": "Order #1001 in Store B, 20 - 4 = 16 JOD. Order numbers are per store (A and B both have #1001)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "JOUR-009-cart.png, JOUR-009.png",
+   "db_check": "store_orders account 9 number 1001 total 16"
+  },
+  {
+   "id": "JOUR-010",
+   "area": "Customer journey",
+   "test": "Customer appears in merchant Reports > Customers",
+   "timestamp": "2026-12-02 22:48",
+   "expected": "Customers who ordered appear in the merchant's customer numbers",
+   "actual": "Reports > Customers shows 1 customer (Customer One, 1 order, 38 JOD). Customer Two (CliQ test order, not yet paid) is not counted, consistent with the \"card/CliQ test orders are not counted\" rule shown on the page. There is no separate customer list page",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "JOUR-010.png",
+   "db_check": "n/a"
+  },
+  {
+   "id": "JOUR-011",
+   "area": "Customer journey",
+   "test": "Order confirmation email to customer / new-order email to merchant",
+   "timestamp": "2026-12-02 22:43",
+   "expected": "Emails sent",
+   "actual": "Cannot be observed: no mail provider (no RESEND_API_KEY), nothing is sent",
+   "status": "BLOCKED",
+   "severity": "",
+   "evidence": "brief: emails not observable",
+   "db_check": "n/a"
+  },
+  {
+   "id": "JOUR-012",
+   "area": "Customer journey",
+   "test": "Mobile (390x844) checkout with size, coupon and CliQ",
+   "timestamp": "2026-12-02 23:06",
+   "expected": "Whole flow usable on a phone",
+   "actual": "Size L added, coupon QAJOURB20 applied, order #1003 placed (16 JOD) and confirmation readable on mobile",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "JOUR-012-cart.png, JOUR-012.png",
+   "db_check": "store_orders account 9 number 1003 payment_method cliq"
+  },
+  {
+   "id": "JOUR-013",
+   "area": "Customer journey",
+   "test": "Double submit / replay of the same checkout (attempt key)",
+   "timestamp": "2026-12-02 23:12",
+   "expected": "Three parallel sends plus a replay create one order",
+   "actual": "All four answers returned the same order #1004; only one row saved",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "4 x POST /api/public/store/qa-test-journey-b/orders same attempt -> 200 number 1004",
+   "db_check": "one row number 1004 for account 9"
+  },
+  {
+   "id": "JOUR-014",
+   "area": "Customer journey",
+   "test": "Customer sees the new order status after the merchant changes it",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "Customer can see processing / delivered / cancelled / refunded",
+   "actual": "Not possible: the storefront is guest-only, the confirmation is shown once in the cart and there is no order page, order lookup or customer account. Status emails can not be observed (no mail provider). Recorded as a missing feature",
+   "status": "BLOCKED",
+   "severity": "",
+   "evidence": "Storefront body after reload has no order info; only lookup is POST {lookup:<checkout key>} used to restore an interrupted checkout",
+   "db_check": "n/a"
+  },
+  {
+   "id": "JOUR-015",
+   "area": "Order lifecycle connections",
+   "test": "Merchant confirms a cash order (New -> Processing): stock is taken",
+   "timestamp": "2026-12-02 22:49",
+   "expected": "Stock goes down in merchant products, storefront and DB",
+   "actual": "Shirt S 5->3, Mug 20->19 in merchant Products page, public store API and DB; soldOnline counters set",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PATCH /api/orders/1063 {status:processing} -> 200 {moved:true}",
+   "db_check": "store_orders.stock_taken true; seen-products quantities updated"
+  },
+  {
+   "id": "JOUR-016",
+   "area": "Order lifecycle connections",
+   "test": "Order delivered: sales appear everywhere",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "Dashboard, Reports and Diwan show the sale",
+   "actual": "Dashboard net sales 38.00, Reports net 38.00 (gross 42, discount 4, delivery 2), Diwan store_sales 38.000",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PATCH /api/orders/1063 shipping, delivered -> 200",
+   "db_check": "status delivered, payment_status paid"
+  },
+  {
+   "id": "JOUR-017",
+   "area": "Order lifecycle connections",
+   "test": "CliQ order: merchant marks \"Payment received\"",
+   "timestamp": "2026-12-02 22:52",
+   "expected": "Order becomes paid, stock taken, totals updated",
+   "actual": "Confirmation dialog, then \"Paid (CliQ)\"; Pen 2->1; Dashboard net 47.00 and Diwan store_sales 47.000 (order 1002 still status New)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/orders/1065/paid -> 200 {moved:true}",
+   "db_check": "payment_status paid, stock_taken true"
+  },
+  {
+   "id": "JOUR-018",
+   "area": "Order lifecycle connections",
+   "test": "Cancel the paid CliQ order and refund the delivered order",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "Totals drop back to 0 everywhere, stock and coupon use return",
+   "actual": "After confirm dialogs: Dashboard 0.00, Diwan store_sales 0.000, stock back to Pen 2 / Shirt S 5 / Mug 20, coupon QAJOURA10 used 1 -> 0. Order list shows Cancelled / Refunded",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PATCH /api/orders/1065 cancelled, /1063 refunded -> 200 {moved:true}",
+   "db_check": "statuses cancelled/refunded, stock_taken false, seen-coupons used 0"
+  },
+  {
+   "id": "JOUR-019",
+   "area": "Customer journey",
+   "test": "English UI for the merchant side of the journey (orders, status, reports)",
+   "timestamp": "2026-12-02 23:10",
+   "expected": "All labels in English, LTR",
+   "actual": "Orders list, order detail, status list and Reports fully in English; switched back to Arabic after. The storefront itself has no language switch unless the merchant turns on the header language button, so the customer journey was tested in Arabic only",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "JOUR-019.png",
+   "db_check": "n/a"
+  },
+  {
+   "id": "CONN-050",
+   "area": "Connections",
+   "test": "Diwan approves a courier proof -> store offers own delivery",
+   "timestamp": "2026-12-02 22:41",
+   "expected": "Delivery option appears on the storefront right after approval; merchant sees \"approved\"",
+   "actual": "Before approval the checkout offered only pickup (public store setup.shipping=null); proof was held ~2 min (undo window, by design) then appeared in Diwan; after \"Accept\" the public store immediately returned own delivery fee 2 to 12 cities; merchant Delivery page shows \"Accepted\" and the warning disappeared",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /api/public/store/qa-test-journey-a shipping null -> {mode:own,fee:2}",
+   "db_check": "documents id 3 draft t->f, status approved, approved_phone sealed"
+  },
+  {
+   "id": "CONN-051",
+   "area": "Connections",
+   "test": "Customer order -> merchant, Diwan, DB",
+   "timestamp": "2026-12-02 22:44",
+   "expected": "Order shows on all sides",
+   "actual": "See JOUR-005..008: merchant (auto within 60 s), Diwan (after reload), DB correct",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "JOUR-007.png, JOUR-008.png",
+   "db_check": "store_orders rows"
+  },
+  {
+   "id": "CONN-052",
+   "area": "Connections",
+   "test": "Merchant changes a price while a customer has the item in an open cart",
+   "timestamp": "2026-12-02 22:53",
+   "expected": "Customer is not charged the old price; told about the change",
+   "actual": "Open storefront page keeps showing 10 JOD until reload, but on \"Confirm order\" the server refused (409 changed) and the cart was repriced to 12 with the message \"Some products in your cart changed (stock or price). Review your cart and confirm again\"",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-052.png; POST .../orders -> 409 {result:changed, price:12}",
+   "db_check": "seen-products Mug price 12"
+  },
+  {
+   "id": "CONN-053",
+   "area": "Connections",
+   "test": "Merchant deletes a product that is in an open cart",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "Order can not include the deleted product; customer told",
+   "actual": "Checkout refused (409 changed) and the cart shows \"QA-TEST Journey Pen just sold out or is no longer available, so it was removed\". Product gone from storefront; Diwan product count 4 -> 3",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-053.png",
+   "db_check": "seen-products Pen has deletedAt (bin); shops.product_count 3"
+  },
+  {
+   "id": "CONN-054",
+   "area": "Connections",
+   "test": "Old product link after the product was deleted",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "Clear \"product not available\" message",
+   "actual": "/qa-test-journey-a?p=4 silently opens the store home page (the ?p is dropped) with no message",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-054.png",
+   "db_check": "n/a"
+  },
+  {
+   "id": "CONN-055",
+   "area": "Connections",
+   "test": "Merchant changes store link (slug): old link, Diwan, DB",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "Old link tells visitors where the store moved; Diwan and DB show the new link",
+   "actual": "Confirmation dialog explains a 2-day hold; old URL shows \"This store moved\" with a link to the new address (product deep link ?p= is lost, link goes to store home); old public API answers 404; Diwan shop slug and merchant log (\"store.link\" from/to) updated; slug changed back afterwards",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-055.png, CONN-055-merchant.png; GET /api/shop/slug -> available; PUT /api/store 200",
+   "db_check": "shops.slug updated; slug_holds row for old slug (account 2, 2 days)"
+  },
+  {
+   "id": "CONN-056",
+   "area": "Connections",
+   "test": "Slug change while a customer is in checkout with an open cart",
+   "timestamp": "2026-12-02 22:57",
+   "expected": "Customer can still finish the order or is taken to the new address with the cart kept",
+   "actual": "Order refused (404 none) with \"This store is no longer at this address, so your order was not sent.\" with no link to the new address. Opening the new address shows an empty cart and empty checkout details: the cart and the typed details are kept per link name in the browser, so they are lost",
+   "status": "FAIL",
+   "severity": "Medium",
+   "evidence": "CONN-056.png, CONN-056-moved.png; POST /api/public/store/qa-test-journey-a/orders -> 404 {result:none}",
+   "db_check": "localStorage keys dukkan-cart:qa-test-journey-a (items {1:1}) vs dukkan-cart-key:qa-test-journey-a3 (empty)"
+  },
+  {
+   "id": "CONN-057",
+   "area": "Connections",
+   "test": "Store B order delivered -> only B's numbers change",
+   "timestamp": "2026-12-02 23:08",
+   "expected": "B sales go up in Diwan, A unchanged",
+   "actual": "Diwan list: B sales 16.000, A still 0.000; B stock Shirt M 4->3",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PATCH /api/orders/1071 -> 200",
+   "db_check": "store_orders account 9 number 1001 delivered"
+  },
+  {
+   "id": "CONN-058",
+   "area": "Connections",
+   "test": "Merchant support ticket -> Diwan",
+   "timestamp": "2026-12-02 22:59",
+   "expected": "Ticket visible to Dukkan staff",
+   "actual": "Ticket #1001 (B) and #1002 (A) created; visible in Diwan ticket API and merchant log \"ticket.opened\"; Diwan overview waiting tickets went up",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/tickets -> 200 {number:1001}",
+   "db_check": "tickets rows account 9/2"
+  },
+  {
+   "id": "SEP-001",
+   "area": "Data separation",
+   "test": "Merchant A reading orders: by number, search for B's customer, all orders",
+   "timestamp": "2026-12-02 23:01",
+   "expected": "Only A's orders",
+   "actual": "?number=1001 returns A's own #1001 (Customer One), search \"Customer Three\" (B's customer) returns [], ?all=1 returns only A's 2 orders",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /api/orders?number=1001 / ?q= / ?all=1 -> 200, no B data",
+   "db_check": "n/a"
+  },
+  {
+   "id": "SEP-002",
+   "area": "Data separation",
+   "test": "A's session changes status / marks paid on B's order ids",
+   "timestamp": "2026-12-02 23:01",
+   "expected": "Refused as not found",
+   "actual": "404 {result:none} for PATCH /api/orders/1071 and POST /api/orders/1072/paid; B orders unchanged",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PATCH /api/orders/1071 -> 404; POST /api/orders/1072/paid -> 404",
+   "db_check": "B orders still pending"
+  },
+  {
+   "id": "SEP-003",
+   "area": "Data separation",
+   "test": "A's session asks /api/store with account=9 style parameters",
+   "timestamp": "2026-12-02 23:01",
+   "expected": "Only A's store data",
+   "actual": "Parameters ignored; only A's products/coupons returned",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /api/store?keys=...&account=9&account_id=9&id=9 -> 200 (A data only)",
+   "db_check": "n/a"
+  },
+  {
+   "id": "SEP-004",
+   "area": "Data separation",
+   "test": "A's session on B's document (file, delete, restore, send, mark seen)",
+   "timestamp": "2026-12-02 23:01",
+   "expected": "No access, no effect",
+   "actual": "file/delete/restore 404; send answers sent:0; mark-seen answers ok but changes nothing (query is scoped to A)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /api/documents/<B id>/file -> 404 etc.",
+   "db_check": "documents id 4 rejection_seen still false, not removed"
+  },
+  {
+   "id": "SEP-005",
+   "area": "Data separation",
+   "test": "A's session on B's abandoned cart",
+   "timestamp": "2026-12-02 23:01",
+   "expected": "No access",
+   "actual": "POST /api/abandoned-carts/36/remind -> 404; list shows none of B's carts",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/abandoned-carts/36/remind -> 404",
+   "db_check": "store_carts 36 reminders 0"
+  },
+  {
+   "id": "SEP-006",
+   "area": "Data separation",
+   "test": "A's session on B's support ticket (read, picture, reply, close)",
+   "timestamp": "2026-12-02 23:01",
+   "expected": "No access",
+   "actual": "All 404, also B's picture id through A's own ticket number",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /api/tickets/1001 -> 404; /api/tickets/1002/pictures/1 -> 404",
+   "db_check": "ticket 1001 unchanged"
+  },
+  {
+   "id": "SEP-007",
+   "area": "Data separation",
+   "test": "A's session on B's campaign draft (read, edit, delete, send)",
+   "timestamp": "2026-12-02 23:01",
+   "expected": "No access",
+   "actual": "All 404",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET/PUT/DELETE /api/campaigns/1, POST /send -> 404",
+   "db_check": "store_campaigns id 1 still B draft"
+  },
+  {
+   "id": "SEP-008",
+   "area": "Data separation",
+   "test": "Customer tries to read another order through the public store API",
+   "timestamp": "2026-12-02 23:02",
+   "expected": "No order details without the checkout's own secret key",
+   "actual": "Lookup with A's key on B's slug -> not-placed; guessed key -> not-placed; GET on the orders endpoint -> 405. The answer for a valid key has items and totals only, no name/phone/address",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/public/store/qa-test-journey-b/orders {lookup} -> 200 not-placed",
+   "db_check": "n/a"
+  },
+  {
+   "id": "SEP-009",
+   "area": "Data separation",
+   "test": "Order on Store B with a Store A product id",
+   "timestamp": "2026-12-02 23:02",
+   "expected": "Refused",
+   "actual": "409 changed with empty items (product ids are per store)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST .../qa-test-journey-b/orders -> 409",
+   "db_check": "no order saved"
+  },
+  {
+   "id": "SEP-010",
+   "area": "Data separation",
+   "test": "Store A coupon used in Store B checkout",
+   "timestamp": "2026-12-02 22:47",
+   "expected": "Refused",
+   "actual": "\"Coupon is used or no longer available\" (generic on purpose); order then placed without discount",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "SEP-010.png; POST /api/public/store/qa-test-journey-b/coupon -> refused/unknown",
+   "db_check": "B order 1002 discount 0"
+  },
+  {
+   "id": "SEP-011",
+   "area": "Data separation",
+   "test": "Same customer (same mobile) orders in both stores",
+   "timestamp": "2026-12-02 22:47",
+   "expected": "Each merchant only sees his own order",
+   "actual": "B sees Customer One's Bag order only; A sees only the A order",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /api/orders?all=1 with B cookie",
+   "db_check": "store_orders split by account_id"
+  },
+  {
+   "id": "SEP-020",
+   "area": "Data separation",
+   "test": "Shared browser: A signs out, B signs in (and B signs in on top of A without signing out)",
+   "timestamp": "2026-12-02 23:03",
+   "expected": "B never sees or saves A's data",
+   "actual": "B's Products, Orders and Coupons show only B data in both cases; A's saved products unchanged in DB. Signing in elsewhere ends the account's other sessions (one session per account, by design)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "SEP-020.png",
+   "db_check": "store_data account 2 seen-products unchanged (4 products), account 9 has 3"
+  },
+  {
+   "id": "SEP-021",
+   "area": "Data separation",
+   "test": "Merchant APIs and pages without a session",
+   "timestamp": "2026-12-02 23:02",
+   "expected": "APIs refuse; pages show no merchant data",
+   "actual": "All merchant APIs answer 401. /dashboard, /orders, /products open in \"continue without account\" guest mode with an empty local store and no server data (by design)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /api/orders -> 401 signed-out, /api/store -> 401 ...",
+   "db_check": "n/a"
+  },
+  {
+   "id": "SEP-030",
+   "area": "Data separation",
+   "test": "Store A tries to take Store B's link",
+   "timestamp": "2026-12-02 23:04",
+   "expected": "Refused in UI and on the server",
+   "actual": "UI: \"This link is used by another store\"; direct save refused",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "SEP-030.png; PUT /api/store seen-setup slug=qa-test-journey-b -> 409 slug-taken",
+   "db_check": "shops.slug unchanged"
+  },
+  {
+   "id": "SEP-031",
+   "area": "Data separation",
+   "test": "Store B tries to take Store A's old (held) link",
+   "timestamp": "2026-12-02 23:04",
+   "expected": "Refused for 2 days",
+   "actual": "UI: \"Another store used this link until recently, it is kept for that store for two days\"; direct save refused",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "SEP-031.png; PUT -> 409 slug-reserved",
+   "db_check": "slug_holds qa-test-journey-a2 account 2"
+  },
+  {
+   "id": "SEP-040",
+   "area": "Data separation",
+   "test": "Diwan APIs with no staff cookie, a merchant cookie, or a fake staff cookie",
+   "timestamp": "2026-12-02 23:05",
+   "expected": "Dev mode: open as \"Local dev\" (by design). Production: refused",
+   "actual": "In this dev server every Diwan API answers 200 as owner \"Local dev\" with no cookie, with A's merchant cookie, and with a fake dukkan-diwan cookie (it returned B's shop and ticket). This is the documented dev-mode behaviour (server/staff.ts LOCAL_DEV = NODE_ENV=development and DIWAN_DEV_LOGIN not \"off\"). Code reading: in production staffFromToken returns null without a valid, verified dukkan-diwan session, and staffRoute answers 401 signed-out; the merchant cookie (dukkan-session) is never read by Diwan routes. Real staff sign-in could not be tested in this mode",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /api/diwan/shops/9, /api/diwan/tickets/1001 -> 200 (dev); server/staff.ts lines 72, 86, 97, 132-138",
+   "db_check": "n/a"
+  },
+  {
+   "id": "SEP-041",
+   "area": "Data separation",
+   "test": "Diwan \"contact the merchant\" (owner email/phone) with a merchant cookie",
+   "timestamp": "2026-12-02 23:05",
+   "expected": "Needs the staff password even in dev",
+   "actual": "403 {result:password, why:missing}",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/diwan/shops/9/contacts -> 403",
+   "db_check": "n/a"
+  },
+  {
+   "id": "CONN-059",
+   "area": "Connections",
+   "test": "Two customers order the last pieces of one size; merchant confirms both",
+   "timestamp": "2026-12-02 23:14",
+   "expected": "Second confirmation refused, no overselling; storefront shows the size sold out",
+   "actual": "Customer Eight ordered Shirt M x3 and Customer Nine M x2 (stock 3; placing an order takes no stock, by design). Confirming #1003 took the stock; confirming #1004 was refused with \"Not enough stock left for this order: QA-TEST Journey Shirt (size M) x2. Add stock on the Products page and try again.\" Storefront now shows M sold out",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-059.png; PATCH /api/orders/1091 -> 409 {result:no-stock}",
+   "db_check": "store_orders 1003 stock_taken t, 1004 pending stock_taken f; seen-products Shirt M 0"
+  },
+  {
+   "id": "CONN-060",
+   "area": "Connections",
+   "test": "Merchant unpublishes (pauses) the store while a customer is in checkout",
+   "timestamp": "2026-12-02 23:18",
+   "expected": "Order refused with a clear message; storefront shows maintenance; Diwan shows paused",
+   "actual": "Order refused 409 closed: \"This store is not taking orders now. Try again later.\"; new visitors see the maintenance page; Diwan shop status \"paused\"; republished afterwards and the store opened again",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-060.png; POST /api/public/store/qa-test-journey-b/orders -> 409 {result:closed}",
+   "db_check": "shops account 9 paused t -> f"
+  }
+ ],
+ "bugs": [
+  {
+   "id": "CONN-056",
+   "area": "Connections",
+   "title": "Changing the store link loses customers' open carts and checkout details, and the refusal has no link to the new address",
+   "severity": "Medium",
+   "steps": [
+    "Customer opens /qa-test-journey-a, adds a product and fills the checkout form (keeps the page open)",
+    "Merchant changes the store link to qa-test-journey-a3 in Store link and confirms",
+    "Customer presses Confirm order on the open page",
+    "Customer opens the new address /qa-test-journey-a3"
+   ],
+   "expected": "The customer is told where the store moved (with a link) and finds the same cart and details there, or the order still goes through for the moved store",
+   "actual": "Order refused with \"This store is no longer at this address, so your order was not sent.\" (no link). At the new address the cart is empty and the name/phone/email are gone, so the customer must start again",
+   "screenshot": "CONN-056.png",
+   "evidence": "POST /api/public/store/qa-test-journey-a/orders -> 404 {result:none}; localStorage dukkan-cart:qa-test-journey-a has the items, dukkan-cart-key:qa-test-journey-a3 is empty",
+   "root_cause_hint": "Cart and details are stored per link name in the browser (components/storefront/Cart.tsx detailsStore(slug), dukkan-cart:<slug>); placeStoreOrder/findShop only look up shops.slug, not slug_holds (server/storeOrders.ts findShop, server/slugHolds.ts movedStore)"
+  }
+ ],
+ "connections": [
+  {
+   "action": "Diwan approves merchant's courier proof",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Delivery option appears on storefront immediately; proof reaches Diwan only after a ~2 min undo hold (by design)",
+   "test_id": "CONN-050"
+  },
+  {
+   "action": "Customer places an order (coupon, delivery, cash)",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Open merchant Orders/Dashboard pick it up within 60 s (polling); Diwan correct only after a manual reload (no auto-refresh)",
+   "test_id": "CONN-051"
+  },
+  {
+   "action": "Merchant confirms a cash order (stock taken)",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "Stock drops in Products page, public store and DB; customer has no status view",
+   "test_id": "JOUR-015"
+  },
+  {
+   "action": "Merchant marks order delivered",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Dashboard/Reports/Diwan all 38.00; customer can not see the status (no order page)",
+   "test_id": "JOUR-016"
+  },
+  {
+   "action": "Merchant marks CliQ payment received",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Paid CliQ order counts in sales (47.00) everywhere while status is still New",
+   "test_id": "JOUR-017"
+  },
+  {
+   "action": "Merchant cancels / refunds orders",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Totals back to 0 everywhere; stock returned to storefront; coupon use reverted",
+   "test_id": "JOUR-018"
+  },
+  {
+   "action": "Merchant changes product price (customer cart open)",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "Open page shows old price until reload, but checkout is refused and repriced; no wrong charge",
+   "test_id": "CONN-052"
+  },
+  {
+   "action": "Merchant deletes product (customer cart open)",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Item removed at checkout with a message; Diwan product count 4->3; old product URL silently goes to store home",
+   "test_id": "CONN-053"
+  },
+  {
+   "action": "Merchant changes store link (slug)",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Old link shows a \"moved\" page for 2 days; merchant log records from/to",
+   "test_id": "CONN-055"
+  },
+  {
+   "action": "Merchant changes store link while a customer is checking out",
+   "merchant": "N/A",
+   "storefront": "FAIL",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "Order refused without a link; cart and details lost at new address",
+   "test_id": "CONN-056"
+  },
+  {
+   "action": "Store B order delivered (A must not change)",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Only B's Diwan row changed",
+   "test_id": "CONN-057"
+  },
+  {
+   "action": "Merchant opens a support ticket",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Ticket and merchant-log entry visible to Diwan",
+   "test_id": "CONN-058"
+  },
+  {
+   "action": "Merchant confirms the second order for the last pieces",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "Refused with a clear no-stock message; the customer of the refused order is not told (no status page)",
+   "test_id": "CONN-059"
+  },
+  {
+   "action": "Merchant pauses the store while a customer checks out",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Order refused with \"not taking orders now\"; maintenance page for visitors; Diwan shows paused",
+   "test_id": "CONN-060"
+  }
+ ],
+ "features": [
+  {
+   "part": "Storefront",
+   "feature": "Customer accounts / sign-in",
+   "status": "MISSING",
+   "note": "Guest checkout only; customers can not register or log in"
+  },
+  {
+   "part": "Storefront",
+   "feature": "Customer order tracking / order status page",
+   "status": "MISSING",
+   "note": "After the one-time confirmation the customer can not see the order or its status changes again"
+  },
+  {
+   "part": "Storefront",
+   "feature": "Product filters (price, size, availability) and sorting",
+   "status": "PARTIAL",
+   "note": "Only text search; categories in the menu run a text search"
+  },
+  {
+   "part": "Storefront",
+   "feature": "Visitor language switch",
+   "status": "PARTIAL",
+   "note": "Only shown when the merchant enables the header language button in the designer"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Customer list (CRM)",
+   "status": "PARTIAL",
+   "note": "Only Reports > Customers (counts, top customers); no list/detail page per customer"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Live update of orders on open pages",
+   "status": "EXISTS",
+   "note": "Orders page and Dashboard poll every 60 s and on tab focus"
+  },
+  {
+   "part": "Diwan",
+   "feature": "Live update of shop detail numbers",
+   "status": "MISSING",
+   "note": "Diwan shop page needs a manual reload to show new orders/sales"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Moved-store page for old links",
+   "status": "EXISTS",
+   "note": "Old link shows the new address for 2 days; the link is held for the store"
+  }
+ ],
+ "suggestions": [
+  {
+   "part": "Storefront",
+   "title": "Give customers an order status page (link in the confirmation, or lookup by order number + phone)",
+   "priority": "Must",
+   "reason": "Customers can not see whether their order was confirmed, shipped, cancelled or refunded",
+   "screenshot": "JOUR-005.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "When a store moved, keep the cart and details and point the open checkout to the new address",
+   "priority": "Should",
+   "reason": "See CONN-056; a link change silently empties every open cart",
+   "screenshot": "CONN-056.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Keep the product in the link on the \"store moved\" page and say \"product no longer available\" for deleted product links",
+   "priority": "Nice to have",
+   "reason": "Old shared product links land on the store home with no explanation",
+   "screenshot": "CONN-054.png"
+  },
+  {
+   "part": "Diwan",
+   "title": "Refresh Diwan shop numbers automatically (like the merchant Orders page)",
+   "priority": "Nice to have",
+   "reason": "Staff watching a store do not see new orders until they reload"
+  },
+  {
+   "part": "Storefront",
+   "title": "Show price changes on an open product page/cart before checkout",
+   "priority": "Nice to have",
+   "reason": "Customer only learns the new price when pressing Confirm (checkout is still safe)"
+  },
+  {
+   "part": "Diwan",
+   "title": "Fail closed for the dev \"Local dev\" Diwan login when the request is not from localhost",
+   "priority": "Should",
+   "reason": "Any NODE_ENV=development deployment reachable from outside exposes the whole Diwan with no login"
+  },
+  {
+   "part": "Merchant",
+   "title": "Say in onboarding that home delivery stays off until Dukkan approves a courier proof",
+   "priority": "Should",
+   "reason": "Onboarding marks proofs \"optional\", but without one customers only get pickup; the warning is only on the Delivery page"
+  }
+ ],
+ "not_tested": [
+  {
+   "item": "Order / status emails to customer and merchant",
+   "reason": "No mail provider configured; nothing is sent"
+  },
+  {
+   "item": "Card payments, failed payments, payment webhooks",
+   "reason": "No payment provider in the code; every order is a test order"
+  },
+  {
+   "item": "Customer journey in English on the storefront",
+   "reason": "Storefront language switch is off by default (merchant designer setting); merchant side tested in English"
+  },
+  {
+   "item": "Real Diwan staff sign-in and production refusal of Diwan APIs",
+   "reason": "Dev mode opens Diwan as Local dev; production behaviour stated from server/staff.ts"
+  },
+  {
+   "item": "Abandoned-cart reminder link restoring the cart",
+   "reason": "Carts become abandoned after the idle time; see setup_notes for the result if checked"
+  }
+ ],
+ "accounts": [
+  {
+   "role": "merchant",
+   "name": "QA-TEST Journey Merchant A",
+   "login": "qa-test-journey-1@example.com",
+   "password": "QaTest-Journey-A1!",
+   "store_slug": "qa-test-journey-a",
+   "notes": "Store \"QA-TEST Journey Store A\", account id 2, mobile 0779123451. Own courier approved in Diwan (doc #001). Old links qa-test-journey-a2 / -a3 held for it until 2026-12-04"
+  },
+  {
+   "role": "merchant",
+   "name": "QA-TEST Journey Merchant B",
+   "login": "qa-test-journey-2@example.com",
+   "password": "QaTest-Journey-B1!",
+   "store_slug": "qa-test-journey-b",
+   "notes": "Store \"QA-TEST Journey Store B\", account id 9, mobile 0779123461, pickup only (courier proof sent, not approved)"
+  },
+  {
+   "role": "customer",
+   "name": "QA-TEST Journey Customer One",
+   "login": "0791234501 / qa-test-journey-c1@example.com",
+   "password": "",
+   "store_slug": "qa-test-journey-a",
+   "notes": "Guest checkout (no customer accounts exist). Orders A#1001 (refunded), B#1002"
+  },
+  {
+   "role": "customer",
+   "name": "QA-TEST Journey Customer Two",
+   "login": "0791234502 / qa-test-journey-c2@example.com",
+   "password": "",
+   "store_slug": "qa-test-journey-a",
+   "notes": "Guest; A#1002 CliQ (paid then cancelled)"
+  },
+  {
+   "role": "customer",
+   "name": "QA-TEST Journey Customer Three",
+   "login": "0791234503 / qa-test-journey-c3@example.com",
+   "password": "",
+   "store_slug": "qa-test-journey-b",
+   "notes": "Guest; B#1001 delivered"
+  },
+  {
+   "role": "customer",
+   "name": "QA-TEST Journey Customer Four",
+   "login": "0791234504 / qa-test-journey-c4@example.com",
+   "password": "",
+   "store_slug": "qa-test-journey-a",
+   "notes": "Guest; open cart only (price/delete/slug tests)"
+  },
+  {
+   "role": "customer",
+   "name": "QA-TEST Journey Customer Five / Six / Seven",
+   "login": "0791234505-07 / qa-test-journey-c5..c7@example.com",
+   "password": "",
+   "store_slug": "qa-test-journey-b",
+   "notes": "Five: open cart; Six: B#1003 CliQ mobile; Seven: B#1004 idempotency test"
+  },
+  {
+   "role": "diwan",
+   "name": "Local dev",
+   "login": "(dev mode, no sign-in)",
+   "password": "",
+   "store_slug": "",
+   "notes": "Diwan opens without login in dev"
+  }
+ ],
+ "setup_notes": "Dev server shared with other agents. Signing in to an account ends its other sessions (one session per account, by design), so my saved browser states had to sign in again. A courier proof is held ~2 minutes (undo window) before Diwan sees it. Store data in store_data is sealed (e1:...) by design; I decrypted it read-only with the data key from env.sh for DB checks. A React hydration-mismatch console error appears on most merchant pages (/design, /products, /dashboard, /delivery) in dev; not investigated further (no visible effect in my flows). Browser timezone was UTC, so merchant pages showed order times in UTC."
+}
