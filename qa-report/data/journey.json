@@ -589,6 +589,42 @@
    "severity": "",
    "evidence": "GET /api/public/store/qa-test-journey-a -> 200 (fields id,name,price,sale,quantity,sizes,images,notes,badge,description,brand...)",
    "db_check": "n/a"
+  },
+  {
+   "id": "CONN-063",
+   "area": "Connections",
+   "test": "Diwan replies to a merchant ticket -> merchant sees it (also while the ticket is open)",
+   "timestamp": "2026-12-02 23:28",
+   "expected": "Reply shows in the merchant's ticket, with a \"new reply\" mark, without reload",
+   "actual": "Ticket list shows \"New reply\" and status \"Waiting for your reply\"; a second Diwan reply appeared in the merchant's already-open ticket window without reload",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-063.png; POST /api/diwan/tickets/1001/reply -> 200",
+   "db_check": "ticket_messages rows for ticket 1001"
+  },
+  {
+   "id": "CONN-062",
+   "area": "Connections",
+   "test": "Abandoned cart -> merchant list -> reminder -> customer link restores cart -> order counted as recovered",
+   "timestamp": "2026-12-02 23:58",
+   "expected": "Cart shows for the merchant after 1 h idle; reminder link refills the cart in any browser; the order marks the cart recovered",
+   "actual": "Customer Four's cart (Mug 12 JOD, typed email) appeared in Marketing > Abandoned carts after 1 h; \"Send reminder\" answered ok (email off, link written to the server log); opening the link in a fresh browser refilled the cart; order #1005 placed; the list now shows \"Recovered: order 1005\" and 100% recovered",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-062.png, CONN-062-link.png, CONN-062-after.png; POST /api/abandoned-carts/29/remind -> 200 {stub:true}; log \"[dev] cart reminder for q…@example.com ... ?cart=29-<sig>\"; restore -> 200 lines [{id:1,qty:1}]",
+   "db_check": "store_carts 29 reminders 1, recovered_at set, order_number 1005"
+  },
+  {
+   "id": "SEP-012",
+   "area": "Data separation",
+   "test": "Cart reminder link reused on another store or with another cart id",
+   "timestamp": "2026-12-02 23:59",
+   "expected": "Refused",
+   "actual": "A's signed link on Store B, and the same signature with B's cart id 36 (on A and on B), all answer 404 none",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/public/store/<slug>/cart {restore} -> 404 x3",
+   "db_check": "store_carts 36 unchanged"
   }
  ],
  "bugs": [
@@ -745,6 +781,24 @@
    "database": "PASS",
    "note": "Removed from storefront at once and refused at checkout; back after un-hiding",
    "test_id": "CONN-061"
+  },
+  {
+   "action": "Diwan replies to a merchant support ticket",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Reply appears live in the open ticket and as \"New reply\" in the list",
+   "test_id": "CONN-063"
+  },
+  {
+   "action": "Customer abandons cart, merchant sends reminder, customer comes back",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "Email itself not sent (no provider); link from server log restores the cart; order marks it recovered",
+   "test_id": "CONN-062"
   }
  ],
  "features": [
@@ -862,8 +916,8 @@
    "reason": "Dev mode opens Diwan as Local dev; production behaviour stated from server/staff.ts"
   },
   {
-   "item": "Abandoned-cart reminder link restoring the cart",
-   "reason": "Carts become abandoned after the idle time; see setup_notes for the result if checked"
+   "item": "Abandoned-cart reminder email itself",
+   "reason": "No mail provider; the reminder link was taken from the server log instead (CONN-062)"
   }
  ],
  "accounts": [

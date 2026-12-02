@@ -2,12 +2,195 @@
  "agent": "lead",
  "area_summary": "Setup check. The app and its database were started locally (Next.js dev server on 127.0.0.1:3000, PostgreSQL 16). Email and payment providers are not available locally, so real emails and payment webhooks could not be tested. The browser tool works and takes screenshots.",
  "tests": [
-  {"id":"SETUP-001","area":"Setup","test":"Emails go to a local mail catcher or a log","timestamp":"2026-12-02 22:26","expected":"Emails reach a local mail catcher (Mailpit/MailHog) or are written to a log","actual":"No mail catcher is configured and the app can only send through Resend (hard-coded https://api.resend.com, server/email.ts). Without RESEND_API_KEY and EMAIL_FROM nothing is sent. In dev mode only one-time codes (sign-up, password reset, staff codes) are written to the server console with a [dev] mark. Order, status, refund and campaign emails cannot be observed.","status":"BLOCKED","severity":"","evidence":"server/email.ts emailOn(); server/sendCode.ts header; grep for smtp/mailpit/mailhog: none","db_check":"n/a"},
-  {"id":"SETUP-002","area":"Setup","test":"Payment provider in test mode and webhooks replayable","timestamp":"2026-12-02 22:26","expected":"A payment provider in test mode with test cards, and a way to replay webhooks","actual":"There is no payment provider and no webhook endpoint in the code. Every storefront order is saved as a test order (payment_status 'test') and the checkout says nothing is charged (server/storeOrders.ts). Card, failed-payment and webhook tests are BLOCKED. Order duplicate-protection (attempt key) was tested instead.","status":"BLOCKED","severity":"","evidence":"grep -ri webhook app server components: no match; server/storeOrders.ts lines 24-32","db_check":"store_orders.payment_status"},
-  {"id":"SETUP-003","area":"Setup","test":"Browser tool works and takes screenshots","timestamp":"2026-12-02 22:26","expected":"Playwright Chromium opens the app and saves a screenshot","actual":"Works: home page opened (title in Arabic) and screenshot saved.","status":"PASS","severity":"","evidence":"SETUP-003.png","db_check":"n/a"},
-  {"id":"SETUP-004","area":"Setup","test":"App and database start locally","timestamp":"2026-12-02 22:26","expected":"App starts and creates its tables","actual":"npm ci + npm run dev on Node 22; PostgreSQL 16 local cluster; the app created 53 tables on first request. /api/health answers ok. Diwan opens in dev mode as the built-in 'Local dev' owner without sign-in (by design, dev only).","status":"PASS","severity":"","evidence":"GET /api/health -> 200 {ok:true}","db_check":"\\dt: 53 tables"}
+  {
+   "id": "SETUP-001",
+   "area": "Setup",
+   "test": "Emails go to a local mail catcher or a log",
+   "timestamp": "2026-12-02 22:26",
+   "expected": "Emails reach a local mail catcher (Mailpit/MailHog) or are written to a log",
+   "actual": "No mail catcher is configured and the app can only send through Resend (hard-coded https://api.resend.com, server/email.ts). Without RESEND_API_KEY and EMAIL_FROM nothing is sent. In dev mode only one-time codes (sign-up, password reset, staff codes) are written to the server console with a [dev] mark. Order, status, refund and campaign emails cannot be observed.",
+   "status": "BLOCKED",
+   "severity": "",
+   "evidence": "server/email.ts emailOn(); server/sendCode.ts header; grep for smtp/mailpit/mailhog: none",
+   "db_check": "n/a"
+  },
+  {
+   "id": "SETUP-002",
+   "area": "Setup",
+   "test": "Payment provider in test mode and webhooks replayable",
+   "timestamp": "2026-12-02 22:26",
+   "expected": "A payment provider in test mode with test cards, and a way to replay webhooks",
+   "actual": "There is no payment provider and no webhook endpoint in the code. Every storefront order is saved as a test order (payment_status 'test') and the checkout says nothing is charged (server/storeOrders.ts). Card, failed-payment and webhook tests are BLOCKED. Order duplicate-protection (attempt key) was tested instead.",
+   "status": "BLOCKED",
+   "severity": "",
+   "evidence": "grep -ri webhook app server components: no match; server/storeOrders.ts lines 24-32",
+   "db_check": "store_orders.payment_status"
+  },
+  {
+   "id": "SETUP-003",
+   "area": "Setup",
+   "test": "Browser tool works and takes screenshots",
+   "timestamp": "2026-12-02 22:26",
+   "expected": "Playwright Chromium opens the app and saves a screenshot",
+   "actual": "Works: home page opened (title in Arabic) and screenshot saved.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "SETUP-003.png",
+   "db_check": "n/a"
+  },
+  {
+   "id": "SETUP-004",
+   "area": "Setup",
+   "test": "App and database start locally",
+   "timestamp": "2026-12-02 22:26",
+   "expected": "App starts and creates its tables",
+   "actual": "npm ci + npm run dev on Node 22; PostgreSQL 16 local cluster; the app created 53 tables on first request. /api/health answers ok. Diwan opens in dev mode as the built-in 'Local dev' owner without sign-in (by design, dev only).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /api/health -> 200 {ok:true}",
+   "db_check": "\\dt: 53 tables"
+  },
+  {
+   "id": "SETUP-005",
+   "area": "Backend",
+   "test": "Server log after all testing: no server errors (5xx)",
+   "timestamp": "2026-12-03 00:02",
+   "expected": "No 5xx responses and no server-side errors in the log",
+   "actual": "No 500/502/503 responses in the whole shared server log (all 8 testers, about 4 hours). No unhandled server errors.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "grep ' 50[0-3] in ' server.log: 0",
+   "db_check": "n/a"
+  },
+  {
+   "id": "SETUP-006",
+   "area": "Backend",
+   "test": "Server log after all testing: no warnings",
+   "timestamp": "2026-12-03 00:02",
+   "expected": "No warnings in the server log",
+   "actual": "29 React 'hydration mismatch' warnings, sent from the browser to the dev server log, on Products (9), Dashboard (8), Orders (5), Design (2), Reports (2), Coupons, Delivery and Pages (1 each). In every case the page's HTML from the server has an inert=\"\" attribute that the browser's version does not. Users don't see anything wrong today, but React says it will not patch the page up, so parts of the page can stay in the server's state.",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "server.log: '[browser] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties' + '- inert=\"\"' (29 times)",
+   "db_check": "n/a"
+  }
  ],
- "bugs": [], "connections": [], "features": [], "suggestions": [], "not_tested": [], "accounts": [
-  {"role":"diwan","name":"Local dev (built-in dev owner)","login":"no sign-in in dev mode (local-dev@diwan.local)","password":"none","store_slug":"","notes":"Real staff sign-in not used: dev mode bypasses it"}],
+ "bugs": [
+  {
+   "id": "SETUP-006",
+   "area": "Backend",
+   "title": "Merchant dashboard pages log a React hydration-mismatch warning (inert attribute)",
+   "severity": "Low",
+   "steps": [
+    "Sign in as a merchant",
+    "Open Products, Dashboard or Orders",
+    "Read the server log (dev mode forwards browser warnings)"
+   ],
+   "expected": "No warnings",
+   "actual": "'A tree hydrated but some attributes of the server rendered HTML didn't match the client properties' with inert=\"\" differing; 29 times across 8 dashboard pages",
+   "screenshot": "",
+   "evidence": "/home/user/qa-run/server.log",
+   "root_cause_hint": "An element rendered with inert on the server but not in the browser's first render (likely a dialog or drawer whose open state depends on the browser)"
+  }
+ ],
+ "connections": [],
+ "features": [
+  {
+   "part": "Diwan",
+   "feature": "Delete a merchant (and their data)",
+   "status": "MISSING",
+   "note": "No delete in Diwan or for the merchant; deletion tests LIFE-012 could not run (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Diwan",
+   "feature": "Live update of open Diwan pages",
+   "status": "PARTIAL",
+   "note": "Shop page shows new orders only after a manual reload; merchant pages refresh every 60 s (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Product name and description in two languages",
+   "status": "MISSING",
+   "note": "Store texts have an English version, products only one language (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Per-customer coupon usage limit",
+   "status": "MISSING",
+   "note": "Only a total use limit exists (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Partial refunds",
+   "status": "MISSING",
+   "note": "Only full refund of the order; Reports show no refund totals (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Delivery fee per zone or weight",
+   "status": "MISSING",
+   "note": "One flat fee for all cities (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Payout statement (Dukkan Ship fee deducted on free-delivery orders)",
+   "status": "MISSING",
+   "note": "Promised on the free-delivery page; nothing calculates it (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Server-side picture resizing",
+   "status": "MISSING",
+   "note": "Pictures are shrunk only in the browser; the server keeps whatever is sent (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Paging and server-side search for products and orders",
+   "status": "MISSING",
+   "note": "All products / orders load at once (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Security notice when the password is changed or reset",
+   "status": "MISSING",
+   "note": "No email or bell notice (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Warning when two devices or windows edit the same item",
+   "status": "MISSING",
+   "note": "See bugs EDGE-031, EDGE-034, EDGE-035 (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Storefront",
+   "feature": "Online card payment through a provider",
+   "status": "MISSING",
+   "note": "No payment provider in the code; every order is a test order (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Storefront",
+   "feature": "Emails to customers (order confirmation, status, cancel, refund)",
+   "status": "MISSING",
+   "note": "Customers get no message at all after the confirmation screen (lead summary of other testers' findings)"
+  },
+  {
+   "part": "Storefront",
+   "feature": "SEO basics: Open Graph / Twitter tags, canonical, hreflang, robots.txt, sitemap, product SEO title",
+   "status": "MISSING",
+   "note": "None of these exist (SEO tests) (lead summary of other testers' findings)"
+  }
+ ],
+ "suggestions": [],
+ "not_tested": [],
+ "accounts": [
+  {
+   "role": "diwan",
+   "name": "Local dev (built-in dev owner)",
+   "login": "no sign-in in dev mode (local-dev@diwan.local)",
+   "password": "none",
+   "store_slug": "",
+   "notes": "Real staff sign-in not used: dev mode bypasses it"
+  }
+ ],
  "setup_notes": "Node v22, Next.js 16.4.6 dev mode, PostgreSQL 16 (local cluster), Chromium via Playwright, Linux container. Env: DATABASE_URL, DIWAN_SETUP_KEY, DUKKAN_DATA_KEY set; RESEND_API_KEY/EMAIL_FROM not set; CLOUDFLARE_* not set. Starting the dev server made Next.js rewrite next-env.d.ts and create AGENTS.md in the repo (framework side effect, not committed)."
 }
