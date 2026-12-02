@@ -7,6 +7,31 @@
   "features": [],
   "suggestions": [],
   "not_tested": [],
-  "accounts": [],
+  "accounts": [
+    {
+      "role": "merchant",
+      "name": "QA-TEST SEO Merchant",
+      "login": "qa-test-seo-1@example.com",
+      "password": "QaTest!Seo2026",
+      "store_slug": "qa-test-seo-shop",
+      "notes": "Store QA-TEST SEO Store (account_id 6), published, 4 products, 3 categories, 1 custom page; mobile +962791537284"
+    },
+    {
+      "role": "merchant",
+      "name": "QA-TEST SEO Merchant Two",
+      "login": "qa-test-seo-2@example.com",
+      "password": "QaTest!Seo2026",
+      "store_slug": "qa-test-seo-two",
+      "notes": "Store QA-TEST SEO Store Two (account_id 10), used for unpublished/paused/suspended visibility tests; mobile +962795128463"
+    },
+    {
+      "role": "diwan",
+      "name": "Local dev",
+      "login": "(no sign-in in dev mode)",
+      "password": "",
+      "store_slug": "",
+      "notes": "Diwan opens without sign-in in dev mode"
+    }
+  ],
   "setup_notes": ""
 }

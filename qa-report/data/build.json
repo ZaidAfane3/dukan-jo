@@ -1,0 +1,271 @@
+{
+ "agent": "build",
+ "area_summary": "",
+ "tests": [
+  {
+   "id": "BUILD-001",
+   "area": "Build: sign up",
+   "test": "New merchant sign-up form (validation + submit)",
+   "expected": "Empty/bad fields are rejected with clear messages; valid data creates a pending sign-up and shows the email-code step",
+   "actual": "Empty form shows 4 field errors; bad email, short phone and 5-char password each get a clear Arabic message. Valid data -> POST /api/auth/signup 200 and the 6-digit code screen.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-001-signup.png, CONN-001-validation-empty.png, CONN-001-validation-bad.png; POST /api/auth/signup -> 200",
+   "db_check": "signup_pending row created with sealed (encrypted) email/name/phone and scrypt password hash, expires in 1h",
+   "timestamp": "2026-12-02 22:30"
+  },
+  {
+   "id": "BUILD-002",
+   "area": "Build: sign up",
+   "test": "Verify email with code from server log",
+   "expected": "Code from server log verifies the email, creates the account and signs the merchant in",
+   "actual": "Code 126407 from server log accepted (POST /api/auth/signup/code 200), merchant landed on /onboarding signed in.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-002-after-verify.png; POST /api/auth/signup/code -> 200; log: [email] (dev, no email provider) the signup code for qa-test-build-1@example.com: 126407",
+   "db_check": "accounts id=3 created (email/name/phone sealed; decrypted values match what was typed, phone stored as +962779361842), shops row id=3 created empty, login_count=1",
+   "timestamp": "2026-12-02 22:30"
+  },
+  {
+   "id": "BUILD-003",
+   "area": "Build: onboarding",
+   "test": "Onboarding step 1: store name, description, logo (crop), colour",
+   "expected": "Values save and logo is stored and resized",
+   "actual": "Saved; step shows 1/6. Logo uploaded via POST /api/media?kind=logo 200, PUT /api/store 200.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-003-logo-crop.png, BUILD-003-identity-filled.png, BUILD-003-after-save.png",
+   "db_check": "shops.name=QA-TEST Build Store متجر, color=#1f6feb, setup_done=1; store_data seen-setup (sealed) holds name/description/logo URL; media row kind=logo image/png 8533 bytes, served 256x256 RGBA (transparency kept)",
+   "timestamp": "2026-12-02 22:30"
+  },
+  {
+   "id": "BUILD-004",
+   "area": "Build: onboarding",
+   "test": "Onboarding step 2: customer service number (WhatsApp/call)",
+   "expected": "Number saved",
+   "actual": "Account number pre-filled and saved; step 2 ticked.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-004-phone-step.png; PUT /api/store 200",
+   "db_check": "seen-setup.whatsapp=+962779361842",
+   "timestamp": "2026-12-02 22:30"
+  },
+  {
+   "id": "BUILD-005",
+   "area": "Build: onboarding",
+   "test": "Onboarding step 3: store link (slug) with validation",
+   "expected": "Reserved, taken, too-short and non-Latin slugs rejected; valid slug saved",
+   "actual": "dashboard -> reserved message; ab -> 3-30 chars message; Arabic -> Latin-only message; qa-test-seo-shop (other agent) -> already used message; qa-test-build-shop saved.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-003-slug-reserved.png, BUILD-005-slug-saved.png",
+   "db_check": "shops.slug=qa-test-build-shop, setup_done=3",
+   "timestamp": "2026-12-02 22:30"
+  },
+  {
+   "id": "BUILD-006",
+   "area": "Build: onboarding",
+   "test": "Onboarding step 4: first product with image, price, limited stock",
+   "expected": "Validation on empty; product saved with image",
+   "actual": "Empty submit shows image/name/price errors. Product QA-TEST قميص قطني 15.500 JOD, qty 20 saved; image uploaded (POST /api/media?kind=product 200).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-006-product-filled.png, BUILD-006-after-add.png",
+   "db_check": "seen-products has 1 item (price 15.5, quantity 20, image /media/...); shops.product_count=1, first_product_at set; media JPEG 1200x1200 served",
+   "timestamp": "2026-12-02 22:30"
+  },
+  {
+   "id": "BUILD-007",
+   "area": "Build: onboarding",
+   "test": "Onboarding step 5: shipping (own courier, fee, cities), pickup, payment methods",
+   "expected": "Validation on empty; settings saved exactly",
+   "actual": "Empty save shows errors for courier name/phone/fee. Saved own courier QA-TEST Express شحن, fee 2.500, cities Amman/Zarqa/Irbid, pickup on, payments CliQ+COD+Card.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-007-shipping-filled.png, BUILD-007-after-save.png; PUT /api/documents 200; PUT /api/store 200",
+   "db_check": "seen-setup.shipping={mode:own, fee:2.5, cities:[Amman,Zarqa,Irbid]}, pays=[cliq,cash,card]; shops.ship_mode=own, pickup=t, store_pays=cliq,cash,card, setup_done=5",
+   "timestamp": "2026-12-02 22:30"
+  },
+  {
+   "id": "BUILD-008",
+   "area": "Build: theme",
+   "test": "Pick a theme (free Founders theme from My themes) before the design step is done",
+   "expected": "Theme becomes the store design (as a draft) with one clear success message",
+   "actual": "The theme was applied to the design draft (shops.theme_id=mada, designer opens with it), but at the same time a red banner says Not saved: your store cannot go live yet, missing setup step 6 (store design). The two messages contradict each other, and step 6 is exactly what the merchant is doing.",
+   "status": "FAIL",
+   "severity": "Medium",
+   "evidence": "BUILD-008.png; PUT /api/store 200 (draft saved) + a second save of seen-storefront refused as not-ready",
+   "db_check": "store_data seen-design-draft + seen-themes written 19:30; shops.theme_id=mada; no seen-storefront row",
+   "timestamp": "2026-12-02 22:31"
+  },
+  {
+   "id": "BUILD-009",
+   "area": "Build: design editor",
+   "test": "Announcement bar (header): show, message, colours; save",
+   "expected": "Saves; preview updates; persists",
+   "actual": "Bar turned on, message and colours set, saved (PUT /api/store 200), shown in preview and still there after reload.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-009-announce-edit.png; PUT /api/store 200",
+   "db_check": "store_data seen-storefront written 19:31 (sealed JSON)",
+   "timestamp": "2026-12-02 22:41"
+  },
+  {
+   "id": "BUILD-010",
+   "area": "Build: design editor",
+   "test": "First Save changes in the designer publishes the store immediately",
+   "expected": "A new merchant can save design work and preview before going public, with a clear publish step/confirmation",
+   "actual": "The first click on Save changes (only the announcement bar was edited, 1 product) made the store public right away: badge changed to Published, shops.published=true, /qa-test-build-shop returns 200 to visitors. No confirmation. The panel footnote does say saving shows changes to customers.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-009-first-save.png; PUT /api/store 200",
+   "db_check": "shops.published=t, published_at=19:31:39, setup_done=6, seen-storefront row created",
+   "timestamp": "2026-12-02 22:41"
+  },
+  {
+   "id": "BUILD-011",
+   "area": "Build: design editor",
+   "test": "Hero/banner: title, subtitle, button text, font, background image upload + crop (Arabic)",
+   "expected": "All edits show in preview, upload stored, saved",
+   "actual": "Title, subtitle, button text, Cairo font changed; banner 1920x700 uploaded via cropper (POST /api/media?kind=design 200) and saved.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-011-hero-upload.png; POST /api/media?kind=design 200; PUT /api/store 200",
+   "db_check": "media row kind=design created for account 3",
+   "timestamp": "2026-12-02 22:41"
+  },
+  {
+   "id": "BUILD-012",
+   "area": "Build: design editor",
+   "test": "Logo from onboarding shown in header after using the Founders theme",
+   "expected": "Theme confirm dialog says your logo stays; logo should still appear in the store header",
+   "actual": "After using the theme, Show store logo is switched OFF, so the header shows only the store name and the uploaded logo disappears from the store. Turning the switch on brings it back.",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "BUILD-012.png, BUILD-012-logo-on.png",
+   "db_check": "seen-setup.logo still /media/j5mF8glhRmPty2Ar5FuSoKQ3; design identity.showLogo=false after theme",
+   "timestamp": "2026-12-02 22:41"
+  },
+  {
+   "id": "BUILD-013",
+   "area": "Build: design editor",
+   "test": "Colours, store font, footer social accounts (with validation)",
+   "expected": "Saved and validated",
+   "actual": "Store colour changed to #7a3ea1, font Tajawal, Instagram @qa_test_build added; an invalid Facebook value shows Paste the full link or @name. Saved.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-013-footer-social.png; PUT /api/store 200",
+   "db_check": "see CONN-006 for colour sync to shops.color",
+   "timestamp": "2026-12-02 22:41"
+  },
+  {
+   "id": "BUILD-014",
+   "area": "Build: design editor",
+   "test": "English version of texts (hero, announcement) via the bilingual notice",
+   "expected": "English texts can be written and saved separately",
+   "actual": "Notice You changed 4 texts in Arabic only opens the English editor; English hero/announcement saved. Leaving with unsaved edits triggers a browser leave-page warning.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-014-english-version.png, BUILD-014-english-hero.png; PUT /api/store 200",
+   "db_check": "seen-storefront updated 19:40",
+   "timestamp": "2026-12-02 22:41"
+  },
+  {
+   "id": "BUILD-015",
+   "area": "Build: pages",
+   "test": "Add About and Contact pages (EN + AR), edit Return policy; validation",
+   "expected": "Empty page rejected; pages saved in both languages",
+   "actual": "Empty save shows title/content errors. QA-TEST About us / Contact us created in English, Arabic text added after switching the dashboard to Arabic; Return policy edited. All PUT /api/store 200.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-015-pages.png, BUILD-015-new-page.png",
+   "db_check": "seen-pages has 5 pages, each with title/content {en, ar}, published=true, footer=true; no duplicates",
+   "timestamp": "2026-12-02 22:41"
+  },
+  {
+   "id": "BUILD-016",
+   "area": "Build: menus",
+   "test": "Link the new pages in the header menu and the footer",
+   "expected": "Pages can be linked in the header; info pages marked Show in store footer appear in the footer",
+   "actual": "Header: two links added (QA-TEST من نحن, QA-TEST تواصل معنا) pointing to the pages, saved and shown. Footer: the Important links column, which holds the info pages (About, Contact, return, terms, privacy), is switched OFF by the Founders theme, so none of the legal/policy pages were reachable from the store even though each page says Show in store footer. Had to turn the column on manually.",
+   "status": "FAIL",
+   "severity": "Medium",
+   "evidence": "BUILD-016-menu-links.png, BUILD-016.png; PUT /api/store 200",
+   "db_check": "seen-pages: all 5 pages footer=true; design footer column links hidden until switched on",
+   "timestamp": "2026-12-02 22:44"
+  }
+ ],
+ "bugs": [
+  {
+   "id": "BUILD-008",
+   "area": "Build: theme",
+   "title": "Using a theme before setup is finished shows Not saved and Theme applied at the same time",
+   "severity": "Medium",
+   "steps": [
+    "New merchant, finish onboarding steps 1-5 only",
+    "Go to My themes, click Use this theme on Founders, confirm Yes",
+    "Look at the page"
+   ],
+   "expected": "Clear success: the theme is now your design draft; publish later after setup",
+   "actual": "Green note says the theme is now your store design, and a red banner says Not saved: your store cannot go live yet, missing step 6 (store design). The draft WAS saved.",
+   "screenshot": "BUILD-008.png",
+   "evidence": "store_data seen-design-draft saved; the live-design key (seen-storefront) refused as not-ready by PUT /api/store",
+   "root_cause_hint": "Using a theme also tries to save the live design (seen-storefront); app/api/store/route.ts ~line 322 holds it back as not-ready and ReadyToSell.tsx notSaved message is shown"
+  },
+  {
+   "id": "BUILD-012",
+   "area": "Build: design editor",
+   "title": "Using the Founders theme hides the logo the merchant uploaded",
+   "severity": "Low",
+   "steps": [
+    "Upload a logo in onboarding step 1",
+    "My themes > Use this theme (Founders) > Yes",
+    "Open the designer / store header"
+   ],
+   "expected": "The confirm dialog says your logo stays, so the logo shows in the header",
+   "actual": "Show store logo is turned off by the theme; the header shows only the name",
+   "screenshot": "BUILD-012.png",
+   "evidence": "Designer > Design options > Store identity: Show store logo OFF",
+   "root_cause_hint": "components/storefront/madaTheme.ts:41 sets identity.showLogo=false"
+  },
+  {
+   "id": "BUILD-016",
+   "area": "Build: menus",
+   "title": "Founders theme hides the footer column with the store policy pages",
+   "severity": "Medium",
+   "steps": [
+    "Use the Founders theme",
+    "Create info pages with Show the page link in the store footer ON",
+    "Look at the store footer"
+   ],
+   "expected": "Return, terms, privacy and the new pages are linked in the footer",
+   "actual": "The Important links column is off, so no policy page is linked anywhere on the store; the page setting says it is shown in the footer",
+   "screenshot": "BUILD-016.png",
+   "evidence": "Designer > Footer settings: Important links switch off after theme",
+   "root_cause_hint": "theme config in components/storefront/madaTheme.ts footer columns"
+  }
+ ],
+ "connections": [],
+ "features": [],
+ "suggestions": [],
+ "not_tested": [],
+ "accounts": [
+  {
+   "role": "merchant",
+   "name": "QA-TEST Build Merchant",
+   "login": "qa-test-build-1@example.com",
+   "password": "QaTest#Build2026",
+   "store_slug": "qa-test-build-shop",
+   "notes": "account id 3; store QA-TEST Build Store متجر; mobile +962779361842"
+  },
+  {
+   "role": "diwan",
+   "name": "Local dev",
+   "login": "(dev mode, no sign-in)",
+   "password": "",
+   "store_slug": "",
+   "notes": "Diwan opens as owner Local dev in dev mode"
+  }
+ ],
+ "setup_notes": ""
+}

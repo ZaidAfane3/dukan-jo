@@ -1,0 +1,5 @@
+{"agent":"journey","area_summary":"In progress.","tests":[],"bugs":[],"connections":[],"features":[],"suggestions":[],"not_tested":[],
+"accounts":[
+{"role":"merchant","name":"QA-TEST Journey Merchant A","login":"qa-test-journey-1@example.com","password":"QaTest-Journey-A1!","store_slug":"qa-test-journey-a","notes":"Store 'QA-TEST Journey Store A', account id 2, mobile 0779123451"},
+{"role":"merchant","name":"QA-TEST Journey Merchant B","login":"qa-test-journey-2@example.com","password":"QaTest-Journey-B1!","store_slug":"qa-test-journey-b","notes":"Store 'QA-TEST Journey Store B', account id 9, mobile 0779123461"}],
+"setup_notes":""}

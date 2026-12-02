@@ -1,0 +1,114 @@
+{
+  "agent": "edge",
+  "area_summary": "",
+  "tests": [
+    {
+      "id": "EDGE-001",
+      "area": "Edge cases",
+      "test": "Double/triple-click on sign-up 'Create account' and on the email-code 'Continue' button",
+      "timestamp": "2026-12-02 22:30",
+      "expected": "Only one sign-up request and one account are created",
+      "actual": "Button dblclick + extra click sent exactly 1 POST /api/auth/signup and 1 POST /api/auth/signup/code; one account made, page went to /onboarding",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "POST /api/auth/signup -> 200 (x1); POST /api/auth/signup/code -> 200 (x1)",
+      "db_check": "accounts by email fingerprint (email_hash) for qa-test-edge-1@example.com: exactly 1 row (id 7); email/name columns sealed (e1:...) by design"
+    },
+    {
+      "id": "EDGE-002",
+      "area": "Edge cases",
+      "test": "Double/triple-click on onboarding 'Add product' button",
+      "timestamp": "2026-12-02 22:30",
+      "expected": "One product saved",
+      "actual": "One product saved (id 1, qty 5), 1 media upload, 1 PUT /api/store",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "POST /api/media?kind=product (x1); PUT /api/store -> 200 (x1)",
+      "db_check": "store_data seen-products (sealed, decrypted with the data key): 1 item"
+    },
+    {
+      "id": "EDGE-010",
+      "area": "Edge cases",
+      "test": "Double/triple-click on storefront 'Confirm order' (cash on delivery)",
+      "timestamp": "2026-12-02 22:43",
+      "expected": "One order only",
+      "actual": "One POST /orders sent, one order (#1001) saved, thank-you screen shown",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "EDGE-010.png; POST /api/public/store/qa-test-edge-store/orders -> 200 (x1)",
+      "db_check": "store_orders account 7: 0 -> 1 row, payment_status 'test', attempt_key set"
+    },
+    {
+      "id": "EDGE-013",
+      "area": "Edge cases",
+      "test": "Replay the same checkout request 5 times at once (same attempt key)",
+      "timestamp": "2026-12-02 22:43",
+      "expected": "Same order returned, no duplicates",
+      "actual": "All 5 parallel replays answered 200 with the same order #1002",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "5x POST /orders -> 200, all number 1002",
+      "db_check": "store_orders: exactly one row with attempt_key fa582680..."
+    },
+    {
+      "id": "EDGE-011",
+      "area": "Edge cases",
+      "test": "Checkout while the network is offline, then retry after reconnecting",
+      "timestamp": "2026-12-02 22:43",
+      "expected": "Clear error while offline; one order after retry",
+      "actual": "Offline: message 'Your order could not be sent. Check your connection and try again' (the page retried twice by itself). Back online: one click placed order #1003 with the same attempt key",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "EDGE-011.png, EDGE-011-b.png; 2x net::ERR_INTERNET_DISCONNECTED then POST /orders -> 200",
+      "db_check": "store_orders: one row for attempt 8f825c00..."
+    },
+    {
+      "id": "EDGE-012",
+      "area": "Edge cases",
+      "test": "Order reaches the server but the answer is lost (connection reset), customer refreshes the page",
+      "timestamp": "2026-12-02 22:43",
+      "expected": "Customer learns the order was placed; no second order",
+      "actual": "Error shown first ('could not be sent'); after refresh the page recovered the saved order and showed 'Thank you, order #1005' with no new order made",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "EDGE-012.png (error), EDGE-012-reload.png (recovered thank-you)",
+      "db_check": "store_orders: one row per attempt key (1004 and 1005 from two runs; no duplicates)"
+    },
+    {
+      "id": "EDGE-014",
+      "area": "Edge cases",
+      "test": "Order status change sent 5 times at once (pending -> processing), as a double-click/replay would",
+      "timestamp": "2026-12-02 22:44",
+      "expected": "Status moves once, stock is taken once",
+      "actual": "First request 200 moved:true, the other 4 answered 409 'changed'. Product stock went 5 -> 3 after two orders were confirmed (one each)",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "PATCH /api/orders/1055 -> 200 x1, 409 x4",
+      "db_check": "store_orders 1001/1002 status processing, stock_taken true; seen-products product 1 quantity 3"
+    }
+  ],
+  "bugs": [],
+  "connections": [],
+  "features": [],
+  "suggestions": [],
+  "not_tested": [],
+  "accounts": [
+    {
+      "role": "merchant",
+      "name": "QA-TEST Edge Merchant",
+      "login": "qa-test-edge-1@example.com",
+      "password": "QaEdge!Strong#2026",
+      "store_slug": "qa-test-edge-store",
+      "notes": "Store name QA-TEST Edge Store; mobile 0779713521; account_id 7; created via UI sign-up + onboarding"
+    },
+    {
+      "role": "merchant",
+      "name": "QA-TEST Edge Merchant Two",
+      "login": "qa-test-edge-2@example.com",
+      "password": "QaEdge!Strong#2026",
+      "store_slug": "",
+      "notes": "account_id 34; used for login rate-limit tests and session tests; onboarding not finished"
+    }
+  ],
+  "setup_notes": ""
+}

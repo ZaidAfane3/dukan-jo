@@ -1,0 +1,1198 @@
+{
+ "agent": "coverage",
+ "area_summary": "I created one merchant through the UI (QA-TEST Coverage Store), finished all 6 onboarding steps, added 3 products, had my courier proof approved in Diwan, published the store and placed a guest cash-on-delivery order (#1001), then walked every screen of Diwan, the merchant dashboard and the storefront in Arabic (and English where it matters). Dukkan already covers a lot: Diwan has store search/filters/detail, staff and merchant logs, document review, tickets, funnel and merchant messaging; merchants get a solid dashboard, reports, order handling, coupons, abandoned carts, a visual designer and JOD/+962/governorate handling; shoppers get guest checkout with COD and CliQ plus WhatsApp. The biggest gaps against Shopify/Salla are: no platform orders/revenue KPIs or staff roles in Diwan, no plans/subscriptions, no customers page, no real-order invoice/print, few exports, no per-city delivery fees, no staff accounts, no tax handling or JoFotara readiness, and for shoppers no order tracking, accounts, reviews, wishlist or filters. Two actual bugs found in passing: a wishlist heart button that does nothing (Medium) and a reversed store address in Diwan (Low).",
+ "tests": [
+  {
+   "id": "FEAT-001",
+   "area": "Coverage setup",
+   "test": "Merchant sign-up with email code (UI)",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Account created after entering the 6-digit code from the server log",
+   "actual": "Signed up 'QA-TEST Coverage Merchant'; code 742499 read from '[email] (dev...) the signup code for qa-test-coverage-1@example.com'; landed on /onboarding",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST sign-up -> 200; server.log [email] dev code line",
+   "db_check": "shops row account_id=1 created; accounts email column is sealed (e1:...) by design"
+  },
+  {
+   "id": "FEAT-002",
+   "area": "Coverage setup",
+   "test": "Onboarding 6 steps (identity, service number, link, first product, shipping, design)",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Each step saves and the counter moves to 6/6",
+   "actual": "All steps saved; own courier needed a proof document approved in Diwan before the store could be published",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "onboarding screens; designer showed 'Store not ready: courier proof awaiting Dukkan review' until approval",
+   "db_check": "shops: setup_done 5 -> 6, ship_mode own, slug qa-test-coverage-store; documents id 1 approved"
+  },
+  {
+   "id": "FEAT-003",
+   "area": "Coverage setup",
+   "test": "Add products via Products page",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Products saved with image, price, cost, sale price, category, quantity",
+   "actual": "3 products listed (12.75, 39.99 was 45.00, 18.50); filters 'Discounted 1', 'Almost sold out 2'",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "",
+   "db_check": "shops.product_count = 3"
+  },
+  {
+   "id": "FEAT-004",
+   "area": "Coverage setup",
+   "test": "Publish store from designer",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Save changes publishes the store",
+   "actual": "Badge changed 'Not published' -> 'Published', 'Saved: your store is updated'; public page /qa-test-coverage-store shows the 3 products",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "des4.png (work dir)",
+   "db_check": "shops.published = true, published_at set"
+  },
+  {
+   "id": "FEAT-005",
+   "area": "Coverage setup",
+   "test": "Place guest COD order on storefront",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Order saved and shown to merchant and Diwan",
+   "actual": "Order #1001 (QA-TEST شال صوف x1, 18.50 + 2.50 delivery = 21) thank-you screen; appears in merchant Orders, dashboard and Diwan store detail",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "sf7 thank-you; GET /orders shows #1001",
+   "db_check": "store_orders: number 1001, status pending, payment_method cash, payment_status test, total 21.000"
+  },
+  {
+   "id": "FEAT-006",
+   "area": "Diwan",
+   "test": "Diwan: Merchant list with search and filters",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Opened /diwan/shops; search box, filter panel (status/setup/published/Ship) and sort select present; 33 stores listed",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-007",
+   "area": "Diwan",
+   "test": "Diwan: Merchant detail page",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Opened /diwan/shops/1 for my store; all sections filled (owner, setup 6/6, own courier, CliQ + COD, 1 order, 3 products)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-008",
+   "area": "Diwan",
+   "test": "Diwan: Platform KPIs (merchants, stores, orders, revenue)",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "PARTIAL: Overview shows store counts only; no orders/revenue cards",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-009",
+   "area": "Diwan",
+   "test": "Diwan: Suspend / reactivate store",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Suspend form opens with reason + staff password; not submitted by me (Local dev has no password); staff log shows another agent's suspend/reactivate",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-010",
+   "area": "Diwan",
+   "test": "Diwan: Staff roles and permissions",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "PARTIAL: /diwan/staff lists members; page says every member can do everything",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-011",
+   "area": "Diwan",
+   "test": "Diwan: Activity / audit log",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Staff log shows my approval of courier proof #001 at 22:37; merchant log shows my publish/setup events",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-012",
+   "area": "Diwan",
+   "test": "Diwan: Exports",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: CSV export on Stores and Payments (gated behind the staff password, so it can't be run as 'Local dev' in dev mode).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-013",
+   "area": "Diwan",
+   "test": "Diwan: Support tickets, documents review, store reports (complaints), bugs & ideas",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Approved my courier proof in /diwan/documents; DB status waiting -> approved",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-014",
+   "area": "Diwan",
+   "test": "Diwan: Onboarding funnel",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: /diwan/funnel shows 5 stages with % and drop-off",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-015",
+   "area": "Diwan",
+   "test": "Diwan: Announcements, pop-ups, Dukkan pages, campaigns to merchants",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Pages load; the 'Founders' gift pop-up was shown to my new merchant account",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-016",
+   "area": "Merchant",
+   "test": "Merchant: Sales dashboard and reports",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Dashboard and all 7 Reports tabs load with my order counted (orders 1, customers 1, COD 1 = 21.00)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-017",
+   "area": "Merchant",
+   "test": "Merchant: Order management",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Order #1001 opens with contact buttons and status select; search box present",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-018",
+   "area": "Merchant",
+   "test": "Merchant: Customer list and details",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "PARTIAL: Reports > Customers lists 'QA-TEST Coverage Customer' (1 order, 21.00); no customers page",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-019",
+   "area": "Merchant",
+   "test": "Merchant: Inventory and low-stock alerts",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Reports > Inventory 'To restock: شال صوف 2 left, عطر العود 3 left (threshold 5)'",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-020",
+   "area": "Merchant",
+   "test": "Merchant: Coupons",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Created QATESTCOV10 (10%, starts now, no end) - listed as Active",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-021",
+   "area": "Merchant",
+   "test": "Merchant: Shipping zones",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "PARTIAL: Delivery page: 12 governorates checkboxes + one fee (I set 2.50, shown at checkout)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-022",
+   "area": "Merchant",
+   "test": "Merchant: Tax settings",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "PARTIAL: Invoice template has tax number field only; my order had no tax line",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-023",
+   "area": "Merchant",
+   "test": "Merchant: Invoices (Arabic/English)",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "PARTIAL: Invoice template page with AR/EN choice and live sample preview",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-024",
+   "area": "Merchant",
+   "test": "Merchant: Notification settings",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Email toggles shown; bell shows unread count",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-025",
+   "area": "Merchant",
+   "test": "Merchant: Exports",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "PARTIAL: Coupons and abandoned carts pages have CSV export buttons; orders/products/reports have none",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-026",
+   "area": "Merchant",
+   "test": "Merchant: Abandoned carts",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Page with KPIs, filters, CSV export and column chooser",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-027",
+   "area": "Merchant",
+   "test": "Merchant: Store designer, themes, info pages, support tickets, campaigns, free delivery threshold",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: All pages load with content",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-028",
+   "area": "Storefront",
+   "test": "Storefront: Search and filters",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "PARTIAL: Search 'شال' -> 1 result with 'clear search'",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-029",
+   "area": "Storefront",
+   "test": "Storefront: Multiple languages",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "PARTIAL: Language button exists only when turned on in designer; Arabic store for an en-US browser",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-030",
+   "area": "Storefront",
+   "test": "Storefront: Guest checkout",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Checked out without any account",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-031",
+   "area": "Storefront",
+   "test": "Storefront: Cash on delivery",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Order #1001 paid by COD",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-032",
+   "area": "Storefront",
+   "test": "Storefront: Local payment methods (CliQ)",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: CliQ option shown at checkout with explanation text",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-033",
+   "area": "Storefront",
+   "test": "Storefront: WhatsApp contact",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Footer wa.me/962791482736 and product enquiry link with prefilled text",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-034",
+   "area": "Storefront",
+   "test": "Storefront: Policy pages, report store",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Privacy link opened ?page=3 inside the store",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-035",
+   "area": "Merchant",
+   "test": "Merchant: JOD with 3 decimals",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Prices entered 12.750/39.990 stored; display rules match moneyText.ts",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-036",
+   "area": "Storefront",
+   "test": "Storefront: Jordanian cities/areas for delivery",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "PARTIAL: Checkout city list = 12 governorates",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-037",
+   "area": "Merchant",
+   "test": "Merchant: +962 mobile format",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Sign-up, courier phone and checkout phone accept local format; order shows +962786452913",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-038",
+   "area": "Merchant",
+   "test": "Merchant: Arabic-first UI",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "EXISTS: Default Arabic RTL; switched dashboard to English, /dashboard /orders /reports /products fully English",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-039",
+   "area": "Merchant",
+   "test": "Merchant: Local couriers (Aramex etc.)",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Feature exists and works at a basic level",
+   "actual": "PARTIAL: Own courier entered as free text 'QA-TEST Aramex' with proof upload",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "UI walk-through 1280x800, Arabic (and English where noted)",
+   "db_check": ""
+  },
+  {
+   "id": "FEAT-050",
+   "area": "Storefront",
+   "test": "Storefront wishlist button",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "The button saves the product/opens a wishlist, or it is not shown when there is no wishlist",
+   "actual": "Nothing happens: no page, no panel, no message, nothing stored (only the button's hover state changes). It is on by default for this header style, so shoppers see a dead button.",
+   "status": "FAIL",
+   "severity": "Medium",
+   "evidence": "FEAT-050.png; Screenshots before/after click identical except the hovered button; localStorage only has the cart key",
+   "db_check": "n/a (display only)"
+  },
+  {
+   "id": "FEAT-060",
+   "area": "Diwan",
+   "test": "Diwan store detail header address",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "127.0.0.1:3000/qa-test-coverage-store (left to right)",
+   "actual": "It reads 'qa-test-coverage-store/127.0.0.1:3000' because the address is laid out right-to-left",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "FEAT-060.png; DOM text is correct ('127.0.0.1:3000/qa-test-coverage-store'); the <p> has computed direction rtl with no dir=ltr",
+   "db_check": "n/a (display only)"
+  }
+ ],
+ "bugs": [
+  {
+   "id": "FEAT-050",
+   "area": "Storefront",
+   "title": "Wishlist (heart) button in the store header does nothing",
+   "severity": "Medium",
+   "steps": [
+    "Merchant: Store designer > Header > Navigation links > Navigation style = 'Links inside the header', Save",
+    "Open the public store /qa-test-coverage-store as a visitor",
+    "Click the heart button next to search and basket (also on product pages)"
+   ],
+   "expected": "The button saves the product/opens a wishlist, or it is not shown when there is no wishlist",
+   "actual": "Nothing happens: no page, no panel, no message, nothing stored (only the button's hover state changes). It is on by default for this header style, so shoppers see a dead button.",
+   "screenshot": "FEAT-050.png",
+   "evidence": "Screenshots before/after click identical except the hovered button; localStorage only has the cart key",
+   "root_cause_hint": "components/storefront/StorefrontTheme.tsx:1070 (heart <button> with no onClick) and :1055 (text 'المفضلة/Saved' button, no onClick); default showSaved !== false"
+  },
+  {
+   "id": "FEAT-060",
+   "area": "Diwan",
+   "title": "Store address under the store title in Diwan shows reversed in Arabic",
+   "severity": "Low",
+   "steps": [
+    "Open Diwan > Stores > QA-TEST Coverage Store (/diwan/shops/1) in Arabic",
+    "Look at the address under the store name"
+   ],
+   "expected": "127.0.0.1:3000/qa-test-coverage-store (left to right)",
+   "actual": "It reads 'qa-test-coverage-store/127.0.0.1:3000' because the address is laid out right-to-left",
+   "screenshot": "FEAT-060.png",
+   "evidence": "DOM text is correct ('127.0.0.1:3000/qa-test-coverage-store'); the <p> has computed direction rtl with no dir=ltr",
+   "root_cause_hint": "app/diwan/(console)/shops/[id]/page.tsx: the address paragraph needs dir=\"ltr\" (as other links in Diwan do)"
+  }
+ ],
+ "connections": [
+  {
+   "action": "Merchant uploads courier proof, Diwan approves it",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Designer warning 'not ready to sell' disappeared after approval; documents.status waiting -> approved",
+   "test_id": "FEAT-002"
+  },
+  {
+   "action": "Merchant publishes store",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Badge 'Published', public page live, Diwan 'Open, published since 2 Dec', shops.published true",
+   "test_id": "FEAT-004"
+  },
+  {
+   "action": "Customer places COD order",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "#1001 in merchant orders/dashboard/reports; Diwan store detail 'orders via store page 1'; store_orders row payment_status test",
+   "test_id": "FEAT-005"
+  }
+ ],
+ "features": [
+  {
+   "part": "Diwan",
+   "feature": "Merchant list with search and filters",
+   "status": "EXISTS",
+   "note": "Stores list: search by name/link/owner/email/phone, filters (status, setup, published, Dukkan Ship), sort by newest/last seen/name/products/orders/sales."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Merchant detail page",
+   "status": "EXISTS",
+   "note": "/diwan/shops/<id>: owner, sign-ins, setup, theme, delivery, payment methods, counts, documents, tickets, complaints, merchant log."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Platform KPIs (merchants, stores, orders, revenue)",
+   "status": "PARTIAL",
+   "note": "Overview shows stores, new this week, active, published and pending items only; no platform orders, GMV or revenue cards or trend charts (per-store sales are only in the stores table)."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Suspend / reactivate store",
+   "status": "EXISTS",
+   "note": "'Suspend store' card with a reason for the merchant plus the staff password; the staff log shows suspend/reactivate entries done by another agent."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Staff roles and permissions",
+   "status": "PARTIAL",
+   "note": "Staff list with add/disable/new password exists, but there are no roles: every member is an owner and can do everything (components/diwan/perms.ts says the roles were removed)."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Activity / audit log",
+   "status": "EXISTS",
+   "note": "Read-only staff log (/diwan/activity) and merchant log (/diwan/merchant-log), both with filters."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Subscription or plan management",
+   "status": "MISSING",
+   "note": "No plans, tiers, trials or billing cycles. Only manual 'Record a payment received' per store and theme purchases."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Exports",
+   "status": "EXISTS",
+   "note": "CSV export on Stores and Payments (gated behind the staff password, so it can't be run as 'Local dev' in dev mode)."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Support tickets, documents review, store reports (complaints), bugs & ideas",
+   "status": "EXISTS",
+   "note": "Extra: full support area; I approved my own courier proof here and it unblocked publishing."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Onboarding funnel",
+   "status": "EXISTS",
+   "note": "Extra: /diwan/funnel, signed up, setup done, first product, published, first order, with drop-off %."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Announcements, pop-ups, Dukkan pages, campaigns to merchants",
+   "status": "EXISTS",
+   "note": "Extra: merchant communication tools with targeting and read/click counts (email sending is off on this server)."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Theme store management and developer marketplace",
+   "status": "EXISTS",
+   "note": "Extra: themes with price/order/published; developer marketplace page (no developer portal yet)."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Dukkan Ship order board",
+   "status": "EXISTS",
+   "note": "Extra: /diwan/ship lists pickup/delivery orders with COD amount to collect."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Log in as / impersonate merchant (support view)",
+   "status": "MISSING",
+   "note": "Expected for support work; Diwan only has a sketch preview of the dashboard for announcements/pop-ups."
+  },
+  {
+   "part": "Diwan",
+   "feature": "Platform revenue / commission reporting",
+   "status": "MISSING",
+   "note": "No report of Dukkan's own income (fees, Ship charges, theme sales) over time; payments page lists manual entries only."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Sales dashboard and reports",
+   "status": "EXISTS",
+   "note": "Home summary (visitors, net sales, orders, average order, daily/monthly bars, live visitors, latest orders, abandoned carts) plus Reports tabs: sales, orders, customers, visitors, abandoned carts, payments, inventory."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Order management",
+   "status": "EXISTS",
+   "note": "Status tabs with counts, search by number/name/phone, detail with call/WhatsApp/email, status change, manual '+ New order'."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Customer list and details",
+   "status": "PARTIAL",
+   "note": "No Customers page. Only 'top customers' in Reports > Customers and the buyer info inside each order."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Inventory and low-stock alerts",
+   "status": "EXISTS",
+   "note": "Limited/unlimited quantity, 'almost sold out' and 'sold out' product filters, restock list (threshold 5) in Reports > Inventory, low-stock/out-of-stock email toggles."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Coupons",
+   "status": "EXISTS",
+   "note": "Discount, free-shipping, custom and next-order coupons; I created QATESTCOV10 (10%), it listed as Active. CSV export."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Shipping zones",
+   "status": "PARTIAL",
+   "note": "Delivery cities = the 12 governorates with one flat fee for all of them; no per-city/zone fees, no areas within a city, no weight-based rates."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Tax settings",
+   "status": "PARTIAL",
+   "note": "Only a tax number field on the invoice template. Checkout adds no tax (my order: 18.50 + 2.50 = 21.00) and Reports say taxes are 'not tracked yet'."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Staff accounts",
+   "status": "MISSING",
+   "note": "One owner login per store; no way to invite employees or limit what they can do."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Invoices (Arabic/English)",
+   "status": "PARTIAL",
+   "note": "/orders/invoices customizes an AR/EN invoice template on a sample order (logo, stamp, watermark, tax number). No print/download of a real order's invoice; auto-send on 'Delivered' depends on email, which is off here."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Notification settings",
+   "status": "EXISTS",
+   "note": "/settings/notifications: email toggles for new orders, low stock, out of stock; WhatsApp and review notifications marked 'coming soon'. Bell with unread count."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Exports",
+   "status": "PARTIAL",
+   "note": "CSV export for coupons and abandoned carts only; no export for orders, products, customers or reports."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Abandoned carts",
+   "status": "EXISTS",
+   "note": "KPIs, list, filters, CSV export, email reminders (1/day, max 3). Automatic reminder rules and WhatsApp are 'coming soon'."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Product reviews",
+   "status": "MISSING",
+   "note": "No product reviews; the storefront 'Customer reviews' section holds testimonials the merchant types in; review notifications are 'coming soon'."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Custom domain",
+   "status": "MISSING",
+   "note": "Stores live only at <site>/<slug> (components/siteAddress.ts: 'no custom domains'); Store link page only edits the slug."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Product variants beyond sizes (colour, material), SKU, barcode, weight",
+   "status": "MISSING",
+   "note": "Product form has type, name, images, price, cost, sale price, categories, brand, notes, badge, description, quantity; sizes only for clothes/shoes."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Bulk product import/edit (CSV)",
+   "status": "MISSING",
+   "note": "Products are added one by one; there's a 'select all' but no import."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Refund / partial refund handling",
+   "status": "PARTIAL",
+   "note": "'Refunded' is an order status only; no refund amount, no partial refund, no restock choice."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Store designer, themes, info pages, support tickets, campaigns, free delivery threshold",
+   "status": "EXISTS",
+   "note": "Extras: visual designer with sections, theme store, policy pages, support tickets, email campaigns (sending off here), free delivery over an amount."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Customer accounts and order history",
+   "status": "MISSING",
+   "note": "No sign-in or 'My account' for shoppers (a 'حسابي' label exists in code but isn't used)."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Order tracking",
+   "status": "MISSING",
+   "note": "Thank-you screen shows the order number only; there's no order-status page or lookup by number + phone."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Wishlist",
+   "status": "MISSING",
+   "note": "With the 'links in header' navigation style a heart/'Saved' button shows by default but does nothing (see bug FEAT-050)."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Search and filters",
+   "status": "PARTIAL",
+   "note": "Search works (?q=, 'شال' found 1 product) and categories are in the side menu; no price/availability filters or sort on listings and search results."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Product reviews",
+   "status": "MISSING",
+   "note": "No star ratings or reviews on product pages."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Multiple languages",
+   "status": "PARTIAL",
+   "note": "Store text can be AR/EN and a language button can be turned on in the designer (off by default); product names/descriptions are single-language. An English browser still gets the Arabic store."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Guest checkout",
+   "status": "EXISTS",
+   "note": "Checkout without an account: name, phone, email (required), city, address, note."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Cash on delivery",
+   "status": "EXISTS",
+   "note": "Placed order #1001 with COD; saved as payment_method cash, status pending, payment_status test."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Local payment methods (CliQ)",
+   "status": "EXISTS",
+   "note": "CliQ offered at checkout; the shop sends its CliQ alias after confirming (manual, no CliQ integration). Card toggle exists but no gateway (test orders only)."
+  },
+  {
+   "part": "Storefront",
+   "feature": "WhatsApp contact",
+   "status": "EXISTS",
+   "note": "WhatsApp link in the footer and 'Ask about this product' on the product page with a prefilled message."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Back-in-stock alerts and newsletter sign-up",
+   "status": "EXISTS",
+   "note": "Extras: API routes and merchant 'Customer emails' page (sending off on this server)."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Policy pages, report store",
+   "status": "EXISTS",
+   "note": "Returns/Terms/Privacy pages open in-store (?page=); 'Report this store' link in footer."
+  },
+  {
+   "part": "Merchant",
+   "feature": "JOD with 3 decimals",
+   "status": "EXISTS",
+   "note": "Amounts kept to fils (3 decimals) and shown with 3 decimals when needed (e.g. 14.475); merchant pages pad to 2 (18.50), store drops .00 (21)."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Jordanian cities/areas for delivery",
+   "status": "PARTIAL",
+   "note": "The 12 governorates are in delivery setup and checkout; no areas/neighbourhoods (e.g. Amman districts) and no per-area fees."
+  },
+  {
+   "part": "Merchant",
+   "feature": "+962 mobile format",
+   "status": "EXISTS",
+   "note": "Phone fields use a +962 prefix with flag and '7X XXX XXXX'; checkout accepts '07X XXX XXXX' and stores +9627..."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Arabic-first UI",
+   "status": "EXISTS",
+   "note": "Arabic RTL is the default on sign-up, dashboard, Diwan and storefront; English switch works (dashboard checked in English, no leftover Arabic)."
+  },
+  {
+   "part": "Merchant",
+   "feature": "Local couriers (Aramex etc.)",
+   "status": "PARTIAL",
+   "note": "Free-text 'own courier' (name + phone + proof reviewed by Dukkan) or Dukkan Ship (3 JOD flat). No integration with Aramex/SMSA/local couriers (labels, tracking numbers, rates)."
+  },
+  {
+   "part": "Merchant",
+   "feature": "E-invoicing (JoFotara) readiness",
+   "status": "MISSING",
+   "note": "No JoFotara/ISTD integration, no e-invoice QR or invoice UUID; only an optional tax number on the invoice template."
+  },
+  {
+   "part": "Storefront",
+   "feature": "Commercial registration display",
+   "status": "EXISTS",
+   "note": "Confirmed in code: designer footer setting shows a 'Commercial registration no.' / trade licence badge (not verified by Dukkan). Not turned on in my store."
+  }
+ ],
+ "suggestions": [
+  {
+   "part": "Diwan",
+   "title": "Add platform KPI cards: orders, GMV, revenue to Dukkan, average order value, with today/7d/30d and change vs last period",
+   "priority": "Must",
+   "reason": "The overview only counts stores; Shopify/Salla admin consoles lead with GMV and order volume.",
+   "screenshot": "SUG-001.png"
+  },
+  {
+   "part": "Diwan",
+   "title": "Add trend charts (sign-ups, published stores, orders and GMV per day/week)",
+   "priority": "Should",
+   "reason": "Numbers without a trend can't show if the platform is growing or a release broke something.",
+   "screenshot": "SUG-001.png"
+  },
+  {
+   "part": "Diwan",
+   "title": "Bring back staff roles (Owner, Support, Finance, Marketing) with per-page permissions",
+   "priority": "Must",
+   "reason": "Today every staff member can see payments, export merchant data and add/remove staff; least-privilege is standard and protects merchant data.",
+   "screenshot": "SUG-003.png"
+  },
+  {
+   "part": "Diwan",
+   "title": "Add subscription/plan management (plans, trial end, renewal date, invoices, overdue status)",
+   "priority": "Should",
+   "reason": "Payments are recorded by hand with no link to what a store owes; needed before charging merchants.",
+   "screenshot": ""
+  },
+  {
+   "part": "Diwan",
+   "title": "Make the stores table fit the screen (fewer columns, sticky first column, or column chooser)",
+   "priority": "Should",
+   "reason": "At 1280px the Dates column is cut off and needs sideways scrolling.",
+   "screenshot": "SUG-002.png"
+  },
+  {
+   "part": "Diwan",
+   "title": "Add 'Needs attention' quick filters on Stores: stuck at setup, published with no orders in 14 days, low-stock, many cancellations",
+   "priority": "Should",
+   "reason": "Turns the store list into a work queue for the success team.",
+   "screenshot": "SUG-002.png"
+  },
+  {
+   "part": "Diwan",
+   "title": "Add a store health block on the store detail page (orders and sales last 30 days, cancellation rate, last order date, visitors trend)",
+   "priority": "Should",
+   "reason": "The detail page has totals since sign-up but no recent activity to judge a store at a glance.",
+   "screenshot": "SUG-004.png"
+  },
+  {
+   "part": "Diwan",
+   "title": "Add a time-limited, logged 'View dashboard as merchant' (read-only) for support",
+   "priority": "Nice to have",
+   "reason": "Support staff can't see what the merchant sees when answering a ticket.",
+   "screenshot": ""
+  },
+  {
+   "part": "Diwan",
+   "title": "Show orders and revenue across all stores in one place (search order by number/phone across stores, with store link)",
+   "priority": "Should",
+   "reason": "Complaints and tickets often start from a customer's order number.",
+   "screenshot": ""
+  },
+  {
+   "part": "Diwan",
+   "title": "Add alerts/notifications for staff: new document waiting, new complaint, ticket waiting > SLA, store suspended",
+   "priority": "Should",
+   "reason": "Badges exist in the menu but nothing pushes urgent items (email/Slack/WhatsApp).",
+   "screenshot": ""
+  },
+  {
+   "part": "Diwan",
+   "title": "Add export for logs (staff log, merchant log) and for documents/tickets with date range",
+   "priority": "Nice to have",
+   "reason": "Audits and compliance reviews usually need a file, not a screen.",
+   "screenshot": ""
+  },
+  {
+   "part": "Diwan",
+   "title": "Show the platform's own revenue report (Dukkan Ship fees, theme sales, subscriptions) by month",
+   "priority": "Should",
+   "reason": "There's no view of what Dukkan itself earns.",
+   "screenshot": ""
+  },
+  {
+   "part": "Diwan",
+   "title": "Show times with the time zone ('Amman time') in logs and documents",
+   "priority": "Nice to have",
+   "reason": "Staff may work from different time zones; the log is the record of truth.",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Add a Customers page: list, search, order count, total spent, last order, notes, export",
+   "priority": "Must",
+   "reason": "Standard in Shopify/Salla; today customers exist only inside orders and a 'top customers' card.",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Add 'Print / download invoice' and a packing slip on each order (AR/EN, PDF)",
+   "priority": "Must",
+   "reason": "The invoice template exists but a merchant can't produce the invoice for a real order, which COD couriers and customers ask for.",
+   "screenshot": "SUG-016.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Add exports for orders, products and reports (CSV/Excel with date range)",
+   "priority": "Must",
+   "reason": "Merchants need files for accounting and couriers; only coupons and abandoned carts export today.",
+   "screenshot": "SUG-016.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Add staff accounts with roles (orders only, products only, full access)",
+   "priority": "Should",
+   "reason": "Small Jordanian shops often have one person handling orders on WhatsApp; sharing the owner password is risky.",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Per-city (governorate) delivery fees and optional areas inside Amman/Zarqa/Irbid",
+   "priority": "Must",
+   "reason": "Couriers in Jordan charge differently for Amman vs Aqaba/Ma'an; one flat fee loses money or customers.",
+   "screenshot": "SUG-018.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "On the dashboard, show 'Expected sales' (pending COD) next to Net sales, and compute average order from all non-cancelled orders",
+   "priority": "Should",
+   "reason": "With one 21 JOD order the home shows Net sales 0.00 and Average order 0.00, which looks broken to a new merchant.",
+   "screenshot": "SUG-015.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Add colour/material variants with their own stock, plus SKU and barcode",
+   "priority": "Should",
+   "reason": "Sizes only cover clothes/shoes; many Jordanian shops sell colours (abayas, phone cases).",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Add bulk product import/export (CSV) and bulk price/stock edit",
+   "priority": "Should",
+   "reason": "Moving from Instagram or another platform with 100+ products by hand is a big drop-off point.",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Add a tax setting (prices include 16% GST or not) and a tax line on orders and reports",
+   "priority": "Should",
+   "reason": "The sample invoice shows 16% sales tax but checkout and reports have none; GST-registered shops need it.",
+   "screenshot": "SUG-017.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Prepare JoFotara e-invoicing (store TIN, invoice serial/UUID, QR, submit status)",
+   "priority": "Should",
+   "reason": "Jordan's ISTD is rolling out mandatory e-invoicing; getting ready early is a selling point.",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Let merchants pick any of the 12 governorates as their own city in Account settings",
+   "priority": "Should",
+   "reason": "The list only shows the 3 Dukkan Ship cities, so a merchant in Zarqa or Aqaba can't set their real city.",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Add a CliQ alias/IBAN field in payment settings and show it to the customer after ordering",
+   "priority": "Should",
+   "reason": "Today the customer is told the shop 'will send its CliQ name', which adds a manual WhatsApp step to every CliQ order.",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Add order filters by date range, payment method and city, plus bulk status change",
+   "priority": "Nice to have",
+   "reason": "Becomes necessary once there are dozens of orders a day.",
+   "screenshot": "SUG-016.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Show the store address the same way on every screen",
+   "priority": "Nice to have",
+   "reason": "Dashboard shows 127.0.0.1:3000/slug while Store link shows dukkan-demo.afaneh.dev/slug, which is confusing.",
+   "screenshot": ""
+  },
+  {
+   "part": "Storefront",
+   "title": "Add an order status page (lookup by order number + phone) and link it from the thank-you screen and messages",
+   "priority": "Must",
+   "reason": "COD customers in Jordan expect to check 'where is my order' without calling the shop.",
+   "screenshot": "SUG-031.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Make email optional at checkout (phone required)",
+   "priority": "Must",
+   "reason": "Many Jordanian shoppers order with a phone number only; a required email field adds friction and fake addresses.",
+   "screenshot": "SUG-030.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Add sort (price, newest) and filters (category, price range, in stock) on product lists and search results",
+   "priority": "Should",
+   "reason": "Search results and 'All products' have no sort or filter; standard on Salla/Shopify themes.",
+   "screenshot": "SUG-032.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Add product reviews with stars (verified buyers) and show the average on cards",
+   "priority": "Should",
+   "reason": "Social proof matters for new small stores; the current 'Customer reviews' block is merchant-typed text.",
+   "screenshot": ""
+  },
+  {
+   "part": "Storefront",
+   "title": "Either make the wishlist work (saved in the browser) or hide the heart button",
+   "priority": "Must",
+   "reason": "A dead button hurts trust (see bug FEAT-050).",
+   "screenshot": "FEAT-050.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Add a WhatsApp floating button and 'Order on WhatsApp' option at checkout",
+   "priority": "Nice to have",
+   "reason": "Much of Jordanian e-commerce happens over WhatsApp; today it's only a footer link and a product link.",
+   "screenshot": ""
+  },
+  {
+   "part": "Storefront",
+   "title": "Turn on the language button by default when the merchant has filled English texts, and allow English product names",
+   "priority": "Should",
+   "reason": "Tourists and expats in Amman/Aqaba see an Arabic-only store even with an English browser.",
+   "screenshot": ""
+  },
+  {
+   "part": "Storefront",
+   "title": "Add optional customer accounts (sign in with phone code) with saved addresses and order history",
+   "priority": "Nice to have",
+   "reason": "Speeds up repeat orders; guest checkout should stay the default.",
+   "screenshot": ""
+  },
+  {
+   "part": "Storefront",
+   "title": "Show delivery fee and time per city before checkout (on product page or cart)",
+   "priority": "Should",
+   "reason": "Customers only see the delivery cost at the last step.",
+   "screenshot": "SUG-030.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Show a clear COD/CliQ note and expected delivery days on the thank-you screen",
+   "priority": "Should",
+   "reason": "The thank-you message says the shop will contact you but not what happens next or when.",
+   "screenshot": "SUG-031.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Add a map pin / landmark field to the address (Jordan has few house numbers)",
+   "priority": "Should",
+   "reason": "Couriers in Jordan rely on landmarks and location pins; one free-text line leads to calls.",
+   "screenshot": "SUG-030.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Show the commercial registration badge by default when the merchant provides it, and let Dukkan verify it",
+   "priority": "Nice to have",
+   "reason": "Builds trust; today it's an optional footer setting and not checked.",
+   "screenshot": ""
+  }
+ ],
+ "not_tested": [
+  {
+   "item": "Suspending/reactivating, CSV exports in Diwan as myself",
+   "reason": "These need the staff password; in dev mode Diwan opens as 'Local dev' with no password. Existence checked; the lifecycle agent's log entries show suspend/reactivate working."
+  },
+  {
+   "item": "Invoice, order and reminder emails",
+   "reason": "No email provider configured (no RESEND_API_KEY); nothing is sent."
+  },
+  {
+   "item": "Card and CliQ payment flows end to end",
+   "reason": "No payment provider; orders are saved as test orders."
+  },
+  {
+   "item": "Applying my coupon at checkout",
+   "reason": "Coupon created and listed as Active; applying it in the cart was left to the coupons/finance agents (my scripted click timed out and I did not chase it)."
+  },
+  {
+   "item": "Commercial registration badge on the storefront",
+   "reason": "Confirmed only in code (designer footer setting); not switched on in my store."
+  }
+ ],
+ "accounts": [
+  {
+   "role": "merchant",
+   "name": "QA-TEST Coverage Merchant",
+   "login": "qa-test-coverage-1@example.com",
+   "password": "QaTest!Cover2026",
+   "store_slug": "qa-test-coverage-store",
+   "notes": "Mobile +962 791482736; account_id 1; store published; 3 products; coupon QATESTCOV10; header switched to 'links' style for the wishlist check"
+  },
+  {
+   "role": "customer",
+   "name": "QA-TEST Coverage Customer",
+   "login": "0786452913 / qa-test-coverage-2@example.com",
+   "password": "(guest checkout, no account)",
+   "store_slug": "qa-test-coverage-store",
+   "notes": "Order #1001, COD, Irbid"
+  },
+  {
+   "role": "diwan",
+   "name": "Local dev",
+   "login": "(dev mode, no sign-in)",
+   "password": "",
+   "store_slug": "",
+   "notes": "Approved my courier proof #001 only"
+  }
+ ],
+ "setup_notes": "Browser contexts used x-forwarded-for 10.8.x.y and time zone Asia/Amman (the sandbox runs in UTC, so a UTC browser would show times 3 hours early; that is not an app bug). Diwan in dev mode has no staff password, so password-gated actions (suspend, export, contact details) could not be completed. Email is off, so the signup code came from server.log."
+}

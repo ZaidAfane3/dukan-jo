@@ -1,0 +1,521 @@
+{
+ "agent": "lifecycle",
+ "area_summary": "DRAFT (in progress)",
+ "tests": [
+  {
+   "id": "LIFE-001",
+   "area": "Lifecycle",
+   "test": "Merchant registration with email code (Arabic)",
+   "timestamp": "2026-12-02 22:25",
+   "expected": "Sign-up form sends a 6-digit code; typing it creates the account, signs in and opens onboarding; Diwan sees the new store",
+   "actual": "Code appeared in the dev log, typing it created the account and opened /onboarding. accounts + shops rows created, merchant_log 'signup'. Diwan overview listed the new store with a 'new' badge.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/auth/signup -> 200 {result:code}; server.log '[email] (dev, no email provider) the signup code for qa-test-lifecycle-1@example.com: 340595'",
+   "db_check": "accounts id 4 (email/name/phone sealed, decrypted read-only to confirm), shops row 4 created, merchant_log 'signup'"
+  },
+  {
+   "id": "LIFE-002",
+   "area": "Lifecycle",
+   "test": "Activation: 6 onboarding steps and store publication",
+   "timestamp": "2026-12-02 22:29",
+   "expected": "Each step saves; saving the design publishes the store; Diwan and DB show it as published",
+   "actual": "All 6 steps saved (identity, service number, link, first product with image, Dukkan Ship + cash on delivery, design). Design page switched to 'منشور' (published). Diwan store page: 'مفتوح، منشور منذ 2 ديسمبر 2026', setup 6/6.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PUT /api/store -> 200 on every step; POST /api/media?kind=product -> 200",
+   "db_check": "shops: published=t, setup_done=6, product_count=1, published_at set; store_data keys seen-setup/products/storefront/pages; merchant_log store.setup-done + store.live"
+  },
+  {
+   "id": "LIFE-003",
+   "area": "Lifecycle",
+   "test": "Storefront live: product page, image, cart saved, order placed",
+   "timestamp": "2026-12-02 22:31",
+   "expected": "Customer can open the store and product link, the cart is kept on the server once contact is typed, and an order is saved",
+   "actual": "Store /qa-test-lifecycle-one and product link ?p=1 open; image /media/<id> served. Customer 1 left an open cart (saved after typing email). Customer 2 placed cash-on-delivery order #1001; thank-you page shown.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/public/store/qa-test-lifecycle-one/cart -> 200; POST .../orders -> 200",
+   "db_check": "store_carts: 2 rows (1 open, 1 recovered by order 1001); store_orders 1001 pending/cash/payment_status test"
+  },
+  {
+   "id": "LIFE-004",
+   "area": "Lifecycle",
+   "test": "Diwan suspends the merchant (needs staff password)",
+   "timestamp": "2026-12-02 22:34",
+   "expected": "Diwan owner can suspend with a reason and their own password; store shows as suspended in Diwan",
+   "actual": "The dev 'Local dev' owner cannot suspend (403, 'this account has no password'), by design. With a real owner (created with the setup key) the suspension worked: banner 'أوقفته دكان' with the reason, action logged in the team log, list filter 'suspended' shows it, overview shows '1 موقوف'.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "LIFE-004.png; POST /api/diwan/shops/4/status -> 403 {why:no-password} as Local dev, -> 200 as QA-TEST Diwan Owner",
+   "db_check": "shops 4: status=suspended, suspend_reason sealed, suspended_at set; notifications 'shopSuspended' row added; audit_log 'shop.suspend'"
+  },
+  {
+   "id": "LIFE-005",
+   "area": "Lifecycle",
+   "test": "Suspended merchant's open dashboard tab",
+   "timestamp": "2026-12-02 22:35",
+   "expected": "An already-open tab stops working and explains the suspension",
+   "actual": "The open tab went to /suspended on the next navigation, showing the reason Diwan typed, the date and the support email. (A dashboard already on screen still said 'your store is open now' until the next request.)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "LIFE-005.png; GET /api/auth/me -> 403",
+   "db_check": "sessions row kept (counted as signed out by design, server/auth.ts)"
+  },
+  {
+   "id": "LIFE-006",
+   "area": "Lifecycle",
+   "test": "Suspended merchant tries to sign in",
+   "timestamp": "2026-12-02 22:36",
+   "expected": "Right password: refused with the reason; wrong password: the normal 'wrong' message (no hint the store is suspended)",
+   "actual": "Right password -> /suspended page with reason (403). Wrong password -> 'البريد أو الرقم أو كلمة المرور غير صحيحة' (401), suspension not revealed.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "LIFE-006.png; POST /api/auth/login -> 403 then 401",
+   "db_check": "no new session row created"
+  },
+  {
+   "id": "LIFE-007",
+   "area": "Lifecycle",
+   "test": "Storefront, product link and image while suspended",
+   "timestamp": "2026-12-02 22:36",
+   "expected": "Customers see the store is unavailable; products, images and ordering are not reachable",
+   "actual": "Store and product links show 'هذا المتجر غير متاح'; public API answers status 'unavailable'; image URL -> 404 from the server (a browser that loaded it before may still show its cached copy: the file is sent with a 30-day cache by design); an order sent straight to the API -> 409 'closed'.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "LIFE-007.png; GET /media/Jqp1jFS56Wv8YwuEFmwcDwm3 -> 404 (curl); POST .../orders -> 409 {result:closed}",
+   "db_check": "no store_orders row added"
+  },
+  {
+   "id": "LIFE-008",
+   "area": "Lifecycle",
+   "test": "Open carts and orders during suspension",
+   "timestamp": "2026-12-02 22:37",
+   "expected": "Carts and orders are kept untouched and come back with the store",
+   "actual": "Order #1001 and customer 1's open cart were untouched during the suspension (DB diff). After reactivation customer 1's browser still had the cart and completed it as order #1002, which marked that server cart recovered. The customer with a pending order is not told anything during a suspension, and the merchant cannot process it (see suggestions).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "snap4-before / snap4-susp / snap4-react diffs in /home/user/qa-run/work/lifecycle",
+   "db_check": "store_orders, store_carts, store_data, media rows identical before vs during suspension; store_carts 1 recovered_at set by order 1002 later"
+  },
+  {
+   "id": "LIFE-009",
+   "area": "Lifecycle",
+   "test": "Diwan reactivates; everything comes back exactly as before",
+   "timestamp": "2026-12-02 22:37",
+   "expected": "Store, products, orders, carts, images and login return; DB rows identical apart from the expected notices",
+   "actual": "Reactivation (staff password needed, optional note) worked. Store and product page open again, image 200, merchant signs in with the same password and sees products and orders unchanged. Snapshot diff of every account_id table before suspension vs after reactivation: only differences were the 2 new bell notices and the old session deleted (by design: merchant must sign in again).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/diwan/shops/4/status -> 200; GET /media/... -> 200",
+   "db_check": "shops: status=active, suspend_reason/suspended_at NULL, all counts and dates identical; sessions 1->0; notifications +shopSuspended +shopReactivated"
+  },
+  {
+   "id": "LIFE-010",
+   "area": "Lifecycle",
+   "test": "Merchant pauses (un-publishes) the store and publishes it again",
+   "timestamp": "2026-12-02 22:39",
+   "expected": "Profile menu switch asks to confirm, store shows a maintenance page to visitors, no orders; switching back restores it",
+   "actual": "Switch 'المتجر منشور' asks 'هل تريد إيقاف نشر متجرك؟'; after confirming visitors see 'المتجر تحت الصيانة' and the order API answers 409 closed. Switching back made the store live again with the customer's cart intact. Diwan's merchant log shows 'أوقف المتجر مؤقتًا' and 'أعاد فتح المتجر'.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "LIFE-010.png, LIFE-010-b.png; PUT /api/store -> 200; POST .../orders -> 409 {result:closed}",
+   "db_check": "shops 4 paused=t then f; merchant_log store.paused / store.resumed"
+  },
+  {
+   "id": "LIFE-011",
+   "area": "Lifecycle",
+   "test": "Diwan disables / re-enables a store other than suspension",
+   "timestamp": "2026-12-02 22:41",
+   "expected": "If Diwan has a 'disable store' action, it hides the store without locking the merchant out",
+   "actual": "Diwan has only Suspend (which also locks the merchant out) and Reactivate. There is no separate 'take store offline' action; only the merchant can pause it.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "Diwan store page buttons: التواصل مع التاجر / تسجيل دفعة مستلمة / إيقاف المتجر",
+   "db_check": "n/a"
+  },
+  {
+   "id": "LIFE-012",
+   "area": "Lifecycle",
+   "test": "Diwan deletes a merchant (QA-TEST only)",
+   "timestamp": "2026-12-02 22:41",
+   "expected": "Diwan can delete a merchant and their store, products, orders, customers and images, ideally with undo",
+   "actual": "No delete action exists anywhere in Diwan (store page, list, API: /api/diwan/shops/[id] has GET only, status route only suspend/reactivate). Could not be tested.",
+   "status": "NOT TESTED",
+   "severity": "",
+   "evidence": "grep of app/api and server for account deletion: none",
+   "db_check": "n/a"
+  },
+  {
+   "id": "LIFE-013",
+   "area": "Lifecycle",
+   "test": "Merchant deletes their own account",
+   "timestamp": "2026-12-02 22:41",
+   "expected": "Settings offers 'delete my account' (with confirmation and maybe a grace period / undo)",
+   "actual": "No such option in Settings and no API (app/api/account has GET/PUT only). Could not be tested.",
+   "status": "NOT TESTED",
+   "severity": "",
+   "evidence": "app/api/account/route.ts: GET, PUT only",
+   "db_check": "n/a"
+  },
+  {
+   "id": "LIFE-014",
+   "area": "Lifecycle",
+   "test": "Orphaned rows check across every account-linked table",
+   "timestamp": "2026-12-02 22:41",
+   "expected": "No rows point to a merchant that does not exist; a future deletion would clean everything up",
+   "actual": "All 31 tables with an account_id column have a foreign key with ON DELETE CASCADE (media bytes are stored in Postgres, so they would go too). Query for rows whose account_id has no account: 0 in every table. audit_log keeps target ids by design (history), 0 dangling shop targets now.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "information_schema FK query; union count query",
+   "db_check": "orphan count 0 for all 31 tables"
+  },
+  {
+   "id": "NOTIF-001",
+   "area": "Notifications",
+   "test": "Sign-up code: shown in dev log, single use",
+   "timestamp": "2026-12-02 22:42",
+   "expected": "Code appears in dev log; works once; cannot be reused",
+   "actual": "Code in dev log ('[email] (dev, no email provider) the signup code for <email>: NNNNNN'). After the account was made, sending the same code again -> 410 'gone'.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/auth/signup/code -> 200 then 410 {result:gone}",
+   "db_check": "email_codes row used/confirmed"
+  },
+  {
+   "id": "NOTIF-002",
+   "area": "Notifications",
+   "test": "Sign-up code: wrong tries and old code after 'send a new code'",
+   "timestamp": "2026-12-02 22:42",
+   "expected": "Limited wrong tries; a new code ends the old one",
+   "actual": "4 wrong codes: 'That code isn't right'; 5th: 'Too many wrong tries for this code. Send a new code.' (429) and even the right code was refused afterwards. 'Send a new code' unlocked after 60 s; the first code then answered 'This code has expired'; the new code worked.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "NOTIF-002.png; POST /api/auth/signup/code -> 400 x4, 429 x3, 410, 200",
+   "db_check": ""
+  },
+  {
+   "id": "NOTIF-003",
+   "area": "Notifications",
+   "test": "Password reset: code in dev log, page in English, generic answer",
+   "timestamp": "2026-12-02 22:43",
+   "expected": "Code sent (dev log), page does not reveal whether the email has an account, code valid 10 minutes",
+   "actual": "Dev log '[dev] reset code for email q…@example.com: NNNNNN' (address masked). Page: 'If this email has an account, enter the 6-digit code…' and 'The code works for 10 minutes.'",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/auth/reset/request -> 200",
+   "db_check": "password_resets row (code stored as keyed hash)"
+  },
+  {
+   "id": "NOTIF-004",
+   "area": "Notifications",
+   "test": "Password reset: too many wrong codes",
+   "timestamp": "2026-12-02 22:43",
+   "expected": "After the allowed wrong tries the code is locked, even the right one",
+   "actual": "4 wrong -> 'That code isn't right'; 5th -> 'Too many wrong tries for this code. Ask for a new one.' (429); the right code then also refused. A new code (after 60 s) worked.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "NOTIF-004.png; POST /api/auth/reset/verify -> 401 x4, 429 x2",
+   "db_check": "password_resets.attempts = 5"
+  },
+  {
+   "id": "NOTIF-005",
+   "area": "Notifications",
+   "test": "Password reset: code and link reuse",
+   "timestamp": "2026-12-02 22:44",
+   "expected": "Used code, older code and the reset token cannot be used again; old password stops working; other sessions end",
+   "actual": "After the password change: reusing the used code -> 410 expired; the older code -> 410 expired; replaying the reset token -> 410 expired. Old password -> 401. The merchant's other open session was signed out (401 on next load). The page then signed in with the new password.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/auth/reset/set -> 200 then 410; /api/auth/reset/verify -> 410 x2; /api/auth/login old pw -> 401",
+   "db_check": "sessions of account 33 deleted; merchant_log password.reset + signin"
+  },
+  {
+   "id": "NOTIF-007",
+   "area": "Notifications",
+   "test": "New order: notice to the merchant (bell), sent once, right person",
+   "timestamp": "2026-12-02 22:45",
+   "expected": "One bell notice per order, only to the store's merchant, with correct wording (a cash-on-delivery order is a real order)",
+   "actual": "One 'orderPlaced' notice per order (also when the same order request was replayed twice: same order #1002, no second notice); another merchant cannot see or mark it (marked:0). Link opens the order. BUT the wording always says 'New test order #… not paid' / 'طلب تجريبي جديد … غير مدفوع', also for cash-on-delivery orders, which the Orders page, Diwan and the sales counts treat as real orders. The new-order email text (code only) says the same.",
+   "status": "FAIL",
+   "severity": "Medium",
+   "evidence": "NOTIF-007.png; GET /api/notifications; POST /api/notifications/read as another merchant -> {marked:0}",
+   "db_check": "notifications: exactly one orderPlaced per order number (1001-1004); store_orders 1001 payment_method cash"
+  },
+  {
+   "id": "NOTIF-008",
+   "area": "Notifications",
+   "test": "New order: confirmation to the customer (email or page)",
+   "timestamp": "2026-12-02 22:46",
+   "expected": "Customer gets an order confirmation (email) in their language",
+   "actual": "Only the thank-you screen ('the store will contact you on your number or email to confirm it'). No customer email exists in the code (server/emailWords.ts has no order email for customers; notify.ts only notifies the merchant). Missing feature; real emails could not be sent anyway (no provider).",
+   "status": "NOT TESTED",
+   "severity": "",
+   "evidence": "server/notify.ts, server/storeOrders.ts (only notify(merchant,'orderPlaced'))",
+   "db_check": "store_orders.customer_email kept sealed"
+  },
+  {
+   "id": "NOTIF-009",
+   "area": "Notifications",
+   "test": "New-order email to the merchant",
+   "timestamp": "2026-12-02 22:46",
+   "expected": "Merchant gets an email for a new order in their language, can switch it off",
+   "actual": "Cannot be received: no email provider, and in dev nothing is even logged for this email (emailNotice only runs when email is on). Code check: one email per order, grouped after the first within 5 minutes, in the account's saved language (accounts.lang; switching the page to English saved 'en'), only while 'New orders: Email' is on. The switch saves and survives reload (notification_prefs.newOrder.email=false).",
+   "status": "BLOCKED",
+   "severity": "",
+   "evidence": "server/notify.ts orderPlaced(); PUT /api/notification-prefs -> 200",
+   "db_check": "notification_prefs row for account 4; accounts.lang 'en'"
+  },
+  {
+   "id": "NOTIF-010",
+   "area": "Notifications",
+   "test": "Store suspended / reactivated: notices to the merchant",
+   "timestamp": "2026-12-02 22:37",
+   "expected": "Merchant is told in the bell (and email) with the reason, in their language",
+   "actual": "Bell shows 'تم إيقاف متجرك: <reason>' and 'عاد متجرك للعمل' (English: 'Your store was suspended: …', 'Your store is open again'); seen after reactivation (the merchant can't sign in while suspended; the suspended page shows the reason). Each sent once. Email BLOCKED (no provider).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "NOTIF-010.png; notifications rows 203 shopSuspended, 204 shopReactivated",
+   "db_check": "one row each, reason sealed"
+  },
+  {
+   "id": "NOTIF-011",
+   "area": "Notifications",
+   "test": "Suspension email: where its button and footer send the merchant (code only)",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "A suspended merchant is pointed to a way of contacting support that works while suspended",
+   "actual": "Code only (email can't be sent): the suspension email's button is 'Contact Dukkan support' -> https://<site>/support and its footer says 'use Support in your dashboard', but a suspended merchant cannot sign in, and every dashboard page (including /support) sends them to /suspended. The suspended page itself correctly shows hello@dukkan.store.",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "server/emailWords.ts shopSuspendedEmail button url link('/support'); notify.ts help:'dashboard'; verified in app: suspended merchant's /dashboard -> /suspended",
+   "db_check": ""
+  },
+  {
+   "id": "NOTIF-012",
+   "area": "Notifications",
+   "test": "Order status changes, cancellation and refund: notices",
+   "timestamp": "2026-12-02 22:40",
+   "expected": "Customer is told when the order is confirmed, shipped, delivered, cancelled or refunded",
+   "actual": "Changed #1001 to processing then cancelled, #1002 to delivered then refunded: no notification row and no email for anyone (code: PATCH /api/orders/[id] calls no notify/email). Customers are never told. Missing feature.",
+   "status": "NOT TESTED",
+   "severity": "",
+   "evidence": "PATCH /api/orders/1 -> 200 (x2), /api/orders/1060 -> 200 (x2)",
+   "db_check": "notifications: no new rows after the status changes"
+  },
+  {
+   "id": "NOTIF-013",
+   "area": "Notifications",
+   "test": "Payment confirmation and payment failure",
+   "timestamp": "2026-12-02 22:49",
+   "expected": "Customer/merchant are told when a payment is confirmed or fails",
+   "actual": "No online payment exists (all orders are test orders), so payment-failure and gateway confirmation are BLOCKED. Merchant 'Payment received' on CliQ order #1004 worked (payment_status test->paid, stock taken; a second press answered ok/moved:false, nothing taken twice) but creates no notice for the customer or in the bell.",
+   "status": "BLOCKED",
+   "severity": "",
+   "evidence": "POST /api/orders/1073/paid -> 200 {moved:true?} then 200 {moved:false}",
+   "db_check": "store_orders 1004: payment_status paid, stock_taken t; no notification row"
+  },
+  {
+   "id": "NOTIF-014",
+   "area": "Notifications",
+   "test": "Out-of-stock notice when an order takes the last piece",
+   "timestamp": "2026-12-02 22:47",
+   "expected": "One bell notice when stock runs out, linking to the product",
+   "actual": "Stock set to 1, order #1003 confirmed (processing) -> one 'outOfStock' notice: '“QA-TEST Lifecycle Mug” has run out…'; the link opens /products?open=1. Email BLOCKED.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PATCH /api/orders/1070 -> 200",
+   "db_check": "notifications row 227 outOfStock (name sealed)"
+  },
+  {
+   "id": "NOTIF-015",
+   "area": "Notifications",
+   "test": "Diwan: in-app notice of new merchants and orders",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "Diwan staff see new registrations (and Dukkan Ship orders) without refreshing lists",
+   "actual": "Diwan has no bell; it has sidebar badges: GET /api/diwan/badges -> {shops:1, ship:11, ...}; the new merchant 2 raised the 'shops' badge ('المتاجر 1، عنصر جديد واحد'). Store suspension/reactivation is in the team log.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /api/diwan/badges -> 200",
+   "db_check": "badge counts from shops.created_at > last seen"
+  },
+  {
+   "id": "NOTIF-016",
+   "area": "Notifications",
+   "test": "Bell language follows the merchant's language",
+   "timestamp": "2026-12-02 22:45",
+   "expected": "Bell texts in Arabic when the page is Arabic and in English after switching",
+   "actual": "Arabic texts before, English texts after switching the language in the profile menu (same notices). Language saved on the account (accounts.lang 'en'), which the emails would follow.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/prefs/lang -> 200",
+   "db_check": "accounts.lang ar -> en"
+  },
+  {
+   "id": "LIFE-015",
+   "area": "Lifecycle",
+   "test": "Merchant saving a change at the moment the store is suspended",
+   "timestamp": "2026-12-02 22:51",
+   "expected": "The save is refused, nothing half-saved; after reactivation the store is as it was",
+   "actual": "Product editor open, Diwan suspended the store, the merchant then renamed the product and pressed Save: PUT /api/store -> 401 and the tab jumped to the suspended page. The server kept the old name; nothing was half-saved. After reactivation and sign-in the product shows the old name. The merchant is not told that this last edit was dropped (see suggestions).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "LIFE-015.png; PUT /api/store -> 401; GET /api/auth/me -> 403",
+   "db_check": "store_data seen-products name still 'QA-TEST Lifecycle Mug' (decrypted read-only)"
+  },
+  {
+   "id": "NOTIF-006",
+   "area": "Notifications",
+   "test": "Password reset: code expires after 10 minutes",
+   "timestamp": "2026-12-02 22:53",
+   "expected": "A code older than 10 minutes is refused",
+   "actual": "Code requested 22:43:05, typed 22:53:22 -> 'انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.' (410). An unknown email gets the same screen and no code is logged; a mobile number gets the code in the dev log ('[dev] reset code for phone +96277…01').",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "NOTIF-006.png; POST /api/auth/reset/verify -> 410",
+   "db_check": "password_resets expires_at = created_at + 10 min"
+  },
+  {
+   "id": "NOTIF-017",
+   "area": "Notifications",
+   "test": "Password reset by mobile: wording of the code step",
+   "timestamp": "2026-12-02 22:53",
+   "expected": "After typing a mobile number the text talks about the number",
+   "actual": "Text says 'If this email has an account, enter the 6-digit code we sent to 077 ••• ••01' (Arabic: 'إذا كان لهذا البريد حساب…') although a mobile number was typed.",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "NOTIF-017.png (Arabic), NOTIF-018.png (English)",
+   "db_check": ""
+  },
+  {
+   "id": "NOTIF-018",
+   "area": "Notifications",
+   "test": "Password reset code step after switching language",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "All texts follow the new language",
+   "actual": "After switching AR -> EN on the code step, the note 'إذا كان لهذا البريد أو الرقم حساب، فقد أرسلنا إليه رمزًا.' stays in Arabic among English texts.",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "NOTIF-018.png",
+   "db_check": ""
+  }
+ ],
+ "bugs": [
+  {
+   "id": "NOTIF-007",
+   "area": "Notifications",
+   "title": "Every new order is announced as a 'test order, not paid', also cash-on-delivery orders",
+   "severity": "Medium",
+   "steps": [
+    "Store with cash on delivery",
+    "Customer places a cash-on-delivery order",
+    "Merchant opens the bell (Arabic or English)"
+   ],
+   "expected": "A cash order is called a new order (the Orders page, Diwan and the sales figures all count it as a real order)",
+   "actual": "Bell: 'New test order #1002 from … 15.50 JOD, not paid' / 'طلب تجريبي جديد رقم …، غير مدفوع'. The new-order email text (code) says the same ('It is a test order, not paid'). Merchants may ignore real orders.",
+   "screenshot": "NOTIF-007.png",
+   "evidence": "notifications.kind orderPlaced for store_orders.payment_method='cash'; Orders page shows 'Cash on delivery' with no test label",
+   "root_cause_hint": "components/content.ts:995 and :1585 (notifications.server.orderPlaced) and server/emailWords.ts:102-122 use fixed 'test order' wording; should depend on payment method (shops.ts REAL_STORE_ORDER)"
+  },
+  {
+   "id": "NOTIF-011",
+   "area": "Notifications",
+   "title": "Suspension email sends the merchant to a Support page they cannot open",
+   "severity": "Low",
+   "steps": [
+    "Diwan suspends a store (with email on)",
+    "Merchant reads the email and presses 'Contact Dukkan support'"
+   ],
+   "expected": "A way to reach support that works while suspended (e.g. hello@dukkan.store, as the suspended page shows)",
+   "actual": "Button goes to https://<site>/support and the footer says 'use Support in your dashboard'; a suspended merchant can't sign in and every dashboard page redirects to /suspended. (Checked in code; email itself can't be sent here.)",
+   "screenshot": "",
+   "evidence": "Suspended merchant's /dashboard -> /suspended (LIFE-005)",
+   "root_cause_hint": "server/emailWords.ts shopSuspendedEmail (button link('/support')); server/notify.ts sendToOwner help:'dashboard'"
+  },
+  {
+   "id": "NOTIF-017",
+   "area": "Notifications",
+   "title": "Password reset code step says 'this email' when a mobile number was typed",
+   "severity": "Low",
+   "steps": [
+    "Log in > Forgot password",
+    "Type a mobile number, e.g. 0779412301",
+    "Press Send code"
+   ],
+   "expected": "Text about the mobile number",
+   "actual": "'If this email has an account, enter the 6-digit code we sent to 077 ••• ••01'",
+   "screenshot": "NOTIF-017.png",
+   "evidence": "",
+   "root_cause_hint": "components/ForgotPassword.tsx:33 codeIntro has one wording for email and mobile"
+  },
+  {
+   "id": "NOTIF-018",
+   "area": "Notifications",
+   "title": "Password reset note stays in Arabic after switching to English",
+   "severity": "Low",
+   "steps": [
+    "Forgot password in Arabic, send a code",
+    "Switch the page to English on the code step"
+   ],
+   "expected": "Every text in English",
+   "actual": "'إذا كان لهذا البريد أو الرقم حساب، فقد أرسلنا إليه رمزًا.' remains in Arabic",
+   "screenshot": "NOTIF-018.png",
+   "evidence": "",
+   "root_cause_hint": "components/ForgotPassword.tsx:226 keeps the translated sentence in state (setNote(w.sent)) instead of a key"
+  }
+ ],
+ "connections": [],
+ "features": [],
+ "suggestions": [],
+ "not_tested": [],
+ "accounts": [
+  {
+   "role": "merchant",
+   "name": "QA-TEST Lifecycle One",
+   "login": "qa-test-lifecycle-1@example.com / +962779412301",
+   "password": "QaTest!Life2026",
+   "store_slug": "qa-test-lifecycle-one",
+   "notes": "account id 4; store 'QA-TEST Lifecycle Store One'; 1 product (QA-TEST Lifecycle Mug, image); orders 1001 (cancelled) and 1002 (refunded). Was suspended and reactivated, paused and re-published."
+  },
+  {
+   "role": "merchant",
+   "name": "QA-TEST Lifecycle Two",
+   "login": "qa-test-lifecycle-2@example.com / +962779412302",
+   "password": "QaTest!Life2026New",
+   "store_slug": "",
+   "notes": "account id 33; signed up in English; password reset tested (old password QaTest!Life2026b no longer works)."
+  },
+  {
+   "role": "customer",
+   "name": "QA-TEST Lifecycle Customer One",
+   "login": "qa-test-lifecycle-c1@example.com / 0791234561",
+   "password": "",
+   "store_slug": "qa-test-lifecycle-one",
+   "notes": "guest checkout (no customer accounts exist); open cart kept through suspension, became order 1002"
+  },
+  {
+   "role": "customer",
+   "name": "QA-TEST Lifecycle Customer Two",
+   "login": "qa-test-lifecycle-c2@example.com / 0791234562",
+   "password": "",
+   "store_slug": "qa-test-lifecycle-one",
+   "notes": "guest checkout; order 1001 (cash on delivery)"
+  },
+  {
+   "role": "diwan",
+   "name": "QA-TEST Diwan Owner",
+   "login": "qa-test-diwan-owner@example.com",
+   "password": "QaTest-Diwan-Owner-2026!",
+   "store_slug": "",
+   "notes": "REAL Diwan owner created by this agent with the setup key from /home/user/qa-run/env.sh, because the dev 'Local dev' owner has no password and cannot confirm suspend/reactivate. Sign in via POST /api/diwan/auth/login then the staff-login code from server.log to POST /api/diwan/auth/code (the /diwan/login page redirects to Local dev in dev mode). Details: /home/user/qa-run/work/lifecycle/DIWAN-OWNER.txt"
+  },
+  {
+   "role": "diwan",
+   "name": "Local dev",
+   "login": "(none, dev mode)",
+   "password": "",
+   "store_slug": "",
+   "notes": "used for read-only Diwan views"
+  }
+ ],
+ "setup_notes": "DRAFT"
+}

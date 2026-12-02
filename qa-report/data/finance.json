@@ -1,0 +1,292 @@
+{
+ "agent": "finance",
+ "area_summary": "",
+ "tests": [
+  {
+   "id": "FIN-001",
+   "area": "Financial",
+   "test": "Awkward 3-decimal prices: storefront cart, receipt and saved order",
+   "timestamp": "2026-12-02 22:39",
+   "expected": "3 x 0.333 + 9.995 + 1.005 + 7.777 (sale) = 19.776; + 3.000 Dukkan Ship = 22.776 JOD everywhere",
+   "actual": "Cart, checkout button, receipt and the saved order all show subtotal 19.776, delivery 3, total 22.776. No float drift.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-001-cart.png, FIN-001.png; POST /api/public/store/qa-test-finance-store/orders -> 200 (order 1001)",
+   "db_check": "store_orders id 1053: subtotal 19.776, discount 0, delivery_fee 3.000, total 22.776, status pending, payment_status test, stock_taken false"
+  },
+  {
+   "id": "FIN-002",
+   "area": "Financial",
+   "test": "Idempotency: replay the same order request with the same attempt key",
+   "timestamp": "2026-12-02 22:39",
+   "expected": "The existing order comes back, no second order",
+   "actual": "Replay answered order 1001 again; no new row",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "curl replay POST .../orders with attempt 6d36429d... -> 200 {number:1001}",
+   "db_check": "store_orders for account 8 still had 1 row for that attempt key"
+  },
+  {
+   "id": "FIN-003",
+   "area": "Financial",
+   "test": "Idempotency: 5 identical requests with one new attempt key fired in parallel",
+   "timestamp": "2026-12-02 22:39",
+   "expected": "Exactly one order",
+   "actual": "One order (1002) created; 4 answers returned order 1002, one got 429 slow-down (per-mobile allowance of 5 orders/hour also counts these racing duplicates)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "5 parallel curl POST .../orders -> 200 x4 (same number 1002), 429 x1",
+   "db_check": "only one store_orders row with attempt d9c693dd...; unique index store_orders_attempt protects it"
+  },
+  {
+   "id": "FIN-004",
+   "area": "Financial",
+   "test": "Server price trust: lowered price, fake discount, delivery 0 and fake total in the request",
+   "timestamp": "2026-12-02 22:39",
+   "expected": "Server ignores client money fields and recomputes from saved products",
+   "actual": "Order 1003 saved at 9.995 + 3 delivery = 12.995; client price 0.001/discount 9/delivery 0/total 0.001 ignored",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST .../orders with price:0.001, discount:9, delivery_fee:0, total:0.001 -> 200 total 12.995",
+   "db_check": "store_orders number 1003 total 12.995, delivery_fee 3"
+  },
+  {
+   "id": "FIN-005",
+   "area": "Financial",
+   "test": "Server validation: negative / fractional / over-stock / duplicate lines / wrong size / unknown product / unknown pay / unserved city / expect lower",
+   "timestamp": "2026-12-02 22:39",
+   "expected": "Refused or corrected by the server, never priced from the client",
+   "actual": "Negative qty, unknown id, missing or unknown size, string qty -> 409 changed with no order; qty over stock and duplicate lines -> 409 changed, capped to stock 10; pay 'bitcoin' -> 400 pay; city Aqaba -> 400 city; expect 0.001 -> 409 changed with real total 12.995. Fractional qty 1.5 is silently floored to 1 and placed (order 1004) without telling the client.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "tamper.sh: 14 POST .../orders probes, responses 200/400/409 as listed",
+   "db_check": "Only orders 1003 and 1004 were created by the probes, both at correct server prices"
+  },
+  {
+   "id": "FIN-006",
+   "area": "Financial",
+   "test": "Percentage coupon (15%) on 3-decimal cart incl. a sale price, paid by CliQ",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "Subtotal 0.333+9.995+1.005+7.777 = 19.110; 15% = 2.8665 -> 2.867; + 3 delivery = 19.243",
+   "actual": "Receipt and server: subtotal 19.11, discount 2.867, delivery 3, total 19.243. Discount is taken from the sale price (7.777), not the list price.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-006.png; POST .../orders -> 200 order 1005",
+   "db_check": "store_orders 1005: subtotal 19.110, discount 2.867, delivery_fee 3, total 19.243, coupon QAPCT15, payment_method cliq"
+  },
+  {
+   "id": "FIN-007",
+   "area": "Financial",
+   "test": "Rounding of a discount that lands exactly on half a fils (50% of 1.005, 10% of 9.995)",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "One consistent rounding rule (normally half-up): 50% of 1.005 = 0.5025 -> 0.503; 10% of 9.995 = 0.9995 -> 1.000",
+   "actual": "50% of 1.005 gives 0.502 (order 1006 total 0.503), 10% of 9.995 gives 0.999 in the cart, while 50% of 0.333 = 0.1665 rounds UP to 0.167 and 50% of 2.345 = 1.1725 rounds UP to 1.173. Half-fils amounts round up or down depending on binary floating point, so the rule is inconsistent (1 fils off). Cart, server and DB agree with each other.",
+   "status": "FAIL",
+   "severity": "Medium",
+   "evidence": "FIN-007.png (receipt 1.005 - 0.502 = 0.503); cart with QATODAY on 9.995 shows -0.999; node check of checkCoupon formula",
+   "db_check": "store_orders 1006: subtotal 1.005, discount 0.502, delivery_fee 0 (pickup), total 0.503"
+  },
+  {
+   "id": "FIN-008",
+   "area": "Financial",
+   "test": "Fixed coupon with minimum order (2.345 off, min 10)",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "Refused under 10 JOD; 10.328 cart -> 10.328 - 2.345 + 3 = 10.983",
+   "actual": "9.995 cart: 'Your order is below this code's minimum'. 10.328 cart: discount 2.345, total 10.983",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "cart check; POST .../orders -> 200 order 1008",
+   "db_check": "store_orders 1008: subtotal 10.328, discount 2.345, total 10.983"
+  },
+  {
+   "id": "FIN-009",
+   "area": "Financial",
+   "test": "Free-delivery coupon on a sized product (Shirt size M) paid by card",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "Delivery 0, total = 12.345, size kept",
+   "actual": "Cart and receipt show delivery 'Free', total 12.345; order 1010 saved with size M; card note 'nothing was charged'",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-009-cart.png, FIN-009.png; POST .../orders -> 200",
+   "db_check": "store_orders 1010: delivery_fee 0, discount 0, total 12.345, coupon QASHIP, items size M"
+  },
+  {
+   "id": "FIN-010",
+   "area": "Financial",
+   "test": "Coupon usage limit (total) and two/three customers racing for the last use",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "Limit 1: first use works, later ones refused; parallel orders: exactly one gets the discount",
+   "actual": "QALIMIT1: order 1007 got 5% (0.50), next customer's cart says 'coupon used or no longer available'. QARACE (limit 1): 3 parallel orders -> one 200 with discount, two 409 coupon refused",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "race.sh 3 parallel POST .../orders -> 200, 409, 409",
+   "db_check": "seen-coupons QALIMIT1 used=1; only order 1011 has coupon QARACE"
+  },
+  {
+   "id": "FIN-011",
+   "area": "Financial",
+   "test": "Coupon refusals: paused, not started yet, unknown code; case and spaces",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "Paused / scheduled / unknown refused; code accepted whatever its case",
+   "actual": "QAPAUSE (switched off), QAFUT (starts 2026-12-10) and NOSUCH1 all refused with the same neutral message (by design, so codes can't be guessed). 'qapct15' and ' qa pct15 ' accepted as QAPCT15 (cart box upper-cases typing).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "cart coupon box; POST /api/public/store/<slug>/coupon -> refused/unknown, ok",
+   "db_check": "seen-coupons: QAPAUSE active=false, QAFUT start 2026-12-10"
+  },
+  {
+   "id": "FIN-012",
+   "area": "Financial",
+   "test": "Minimum order amount message (QAMIN50, 5 off over 50)",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "Clear refusal under the minimum",
+   "actual": "'Your order is below this code's minimum' shown; total unchanged. The message does not say what the minimum is.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-012.png",
+   "db_check": "n/a"
+  },
+  {
+   "id": "FIN-013",
+   "area": "Financial",
+   "test": "Fixed coupon larger than the cart (100 JOD off, no minimum)",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "Discount capped at the subtotal, never negative",
+   "actual": "9.995 cart: discount -9.995, total 3 (delivery only). Never negative. The coupon form allowed a 100 JOD fixed coupon with no minimum without any warning.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "cart coupon box with QAFIX100",
+   "db_check": "n/a (not placed)"
+  },
+  {
+   "id": "FIN-014",
+   "area": "Financial",
+   "test": "Coupon end date: ends today works; end date in the past refused when creating",
+   "timestamp": "2026-12-02 22:50",
+   "expected": "Both days count; a past end date can't be saved",
+   "actual": "QATODAY (ends 2026-12-02) applied today (-0.999 on 9.995). Creating QAPAST with end 2026-12-01: 'The end date has already passed'. A coupon that expires overnight could not be observed (would need to wait a day).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-014.png (past end date refused); cart coupon box",
+   "db_check": "seen-coupons QATODAY end 2026-12-02"
+  },
+  {
+   "id": "FIN-015",
+   "area": "Financial",
+   "test": "Stock after a purchase and after a cancellation (cash order)",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "Placing takes no stock (by design); confirming takes exactly the ordered pieces; cancelling gives exactly them back",
+   "actual": "Order 1001 placed: stock unchanged. Moved to Processing: Third 100->97, Nine995 10->9, One005 3->2, Sale Item 20->19. Cancelled: all back to 100/10/3/20.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PATCH /api/orders/1053 -> 200 {moved:true} twice",
+   "db_check": "seen-products quantities and soldOnline checked after each step; store_orders 1001 stock_taken f -> t -> f"
+  },
+  {
+   "id": "FIN-016",
+   "area": "Financial",
+   "test": "Two customers buy the last item at the same moment (two browser contexts, parallel submit)",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "Exactly one sale of the last piece; stock never below 0",
+   "actual": "Both customers got 'order received' (orders 1012 and 1013, 8.000 JOD each) because placing an order reserves no stock (documented design F05). The merchant could confirm only one: 1012 took the piece (stock 1->0), confirming 1013 was refused 'Not enough stock left for this order'. No oversell, but the second customer was told the order went in.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-016.png, FIN-016-b.png (both thank-you pages); FIN-017.png (refusal); PATCH /api/orders/1079 -> 409 no-stock",
+   "db_check": "1012 processing stock_taken t; 1013 pending stock_taken f; Last One quantity 0"
+  },
+  {
+   "id": "FIN-017",
+   "area": "Financial",
+   "test": "Merchant confirms an order when stock is no longer there",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "Refused with a clear message, nothing changes",
+   "actual": "'Not enough stock left for this order: QA-TEST Last One x1. Add stock on the Products page, then try again.' Order stays New.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-017.png; PATCH /api/orders/1079 -> 409 {result:no-stock}",
+   "db_check": "store_orders 1013 status pending, stock_taken false"
+  },
+  {
+   "id": "FIN-018",
+   "area": "Financial",
+   "test": "Payment received on CliQ and card orders (confirmStoreOrderPayment) incl. a sized product",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "Marks paid and takes stock (per size)",
+   "actual": "1005 (CliQ): 'Paid (CliQ)', stock taken for 4 products. 1010 (card, Shirt M): paid, size M 1->0, size S untouched",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/orders/1064/paid -> 200 {moved:true}; POST /api/orders/1076/paid -> 200",
+   "db_check": "payment_status paid, stock_taken t for 1005 and 1010; Shirt sizes S2/M0"
+  },
+  {
+   "id": "FIN-019",
+   "area": "Financial",
+   "test": "Full refund of a delivered cash order with a coupon",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "Status Refunded, stock back, coupon use given back, not counted as a sale",
+   "actual": "1008 Delivered (stock taken, paid) -> Refunded: 'Refunded to the customer 10.983 JOD', Third/Nine995 back, QAFIX2 used 1->0, payment_status back to test. Cancelling 1007 gave QALIMIT1 back (used 0) so it can be used again.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PATCH /api/orders/1068 -> 200 twice; PATCH /api/orders/1067 -> 200",
+   "db_check": "store_orders 1008 status refunded stock_taken f; seen-coupons QAFIX2 used 0, QALIMIT1 used 0"
+  },
+  {
+   "id": "FIN-020",
+   "area": "Financial",
+   "test": "Partial refund",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "Refund part of an order (one line or an amount)",
+   "actual": "Not possible: the only refund is the 'Refunded' status for the whole order total. No refund amount, no per-line refund.",
+   "status": "BLOCKED",
+   "severity": "",
+   "evidence": "Orders page status list: New, Awaiting review, Processing, Out for delivery, Delivered, Cancelled, Refunded",
+   "db_check": "store_orders has no refund amount column"
+  },
+  {
+   "id": "FIN-021",
+   "area": "Financial",
+   "test": "Saving products from an old (stale) tab after an online sale",
+   "timestamp": "2026-12-02 22:54",
+   "expected": "Stock sold meanwhile is not put back by the stale save",
+   "actual": "Tab opened with Nine995 qty 9; order 1002 confirmed elsewhere (9->8); stale tab saved a description edit: stock stays 8, description saved",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PATCH /api/orders/1054 -> 200; PUT /api/store from stale tab",
+   "db_check": "seen-products Nine995 quantity 8, description 'QA-TEST edited from a stale tab'"
+  }
+ ],
+ "bugs": [
+  {
+   "id": "FIN-007",
+   "area": "Financial",
+   "title": "Discounts that end on exactly half a fils are rounded up or down at random (floating point)",
+   "severity": "Medium",
+   "steps": [
+    "Create a 50% coupon (QAHALF) and a 10% coupon",
+    "Buy 1.005 JOD with 50% -> discount 0.502 (0.5025 rounded down)",
+    "Buy 0.333 JOD with 50% -> discount 0.167 (0.1665 rounded up)",
+    "Buy 9.995 JOD with 10% -> discount 0.999 (0.9995 rounded down)"
+   ],
+   "expected": "One rounding rule for fils (half-up: 0.503, 0.167, 1.000), the same on the cart, server and DB",
+   "actual": "Exact half-fils discounts round depending on binary floating point (0.5025->0.502, 0.1665->0.167, 1.1725->1.173, 0.9995->0.999). Off by at most 1 fils; cart, server and DB agree, so totals are internally consistent but not by a stated rule.",
+   "screenshot": "FIN-007.png",
+   "evidence": "order 1006: discount 0.502 on 1.005 at 50%",
+   "root_cause_hint": "components/records.ts:427 checkCoupon uses Math.round(x*1000)/1000 on a float product (subtotal*value/100); compute in integer fils (e.g. Math.round(fils*value/100)) instead"
+  }
+ ],
+ "connections": [],
+ "features": [],
+ "suggestions": [],
+ "not_tested": [],
+ "accounts": [
+  {
+   "role": "merchant",
+   "name": "QA-TEST Finance Merchant",
+   "login": "qa-test-finance-1@example.com",
+   "password": "QaTest!Fin2026",
+   "store_slug": "qa-test-finance-store",
+   "notes": "account_id 8, store 'QA-TEST Finance Store', mobile +962779318462; Dukkan Ship + pickup; CliQ, cash, card on"
+  }
+ ],
+ "setup_notes": "Merchant created through /signup with the email code from server.log. Playwright from /opt/node-tools/node_modules/playwright. Store data in store_data is sealed (AES-GCM, 'e1:' prefix); DB checks were done by opening it read-only with the dev data key from env.sh."
+}
