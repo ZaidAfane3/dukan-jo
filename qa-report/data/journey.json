@@ -565,6 +565,30 @@
    "severity": "",
    "evidence": "CONN-060.png; POST /api/public/store/qa-test-journey-b/orders -> 409 {result:closed}",
    "db_check": "shops account 9 paused t -> f"
+  },
+  {
+   "id": "CONN-061",
+   "area": "Connections",
+   "test": "Merchant hides a product that is in an open cart, then shows it again",
+   "timestamp": "2026-12-02 23:21",
+   "expected": "Hidden product can not be bought and disappears from the storefront; comes back when shown again",
+   "actual": "Public store dropped the Cap at once; open checkout refused (409 changed) with \"QA-TEST Journey Cap just sold out or is no longer available, so it was removed\"; ?p=3 link goes to store home; after un-hiding the Cap is listed again",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST .../orders -> 409 {result:changed, items:[]}",
+   "db_check": "seen-products Cap hidden true -> false"
+  },
+  {
+   "id": "SEP-042",
+   "area": "Data separation",
+   "test": "Public store API shows no private merchant data",
+   "timestamp": "2026-12-02 23:22",
+   "expected": "No cost prices, coupons, orders, customer data or account details",
+   "actual": "Product fields are only what the storefront shows (no cost, no sold counts); no coupon codes, orders or customer data in the answer",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /api/public/store/qa-test-journey-a -> 200 (fields id,name,price,sale,quantity,sizes,images,notes,badge,description,brand...)",
+   "db_check": "n/a"
   }
  ],
  "bugs": [
@@ -712,6 +736,15 @@
    "database": "PASS",
    "note": "Order refused with \"not taking orders now\"; maintenance page for visitors; Diwan shows paused",
    "test_id": "CONN-060"
+  },
+  {
+   "action": "Merchant hides a product (customer cart open)",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "Removed from storefront at once and refused at checkout; back after un-hiding",
+   "test_id": "CONN-061"
   }
  ],
  "features": [

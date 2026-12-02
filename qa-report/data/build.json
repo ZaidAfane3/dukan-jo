@@ -1,6 +1,6 @@
 {
  "agent": "build",
- "area_summary": "",
+ "area_summary": "A brand-new merchant was built end to end: sign-up with email code, onboarding (identity, number, link, first product, own courier + pickup, CliQ/COD/Card), Founders theme, designer edits in Arabic and English, About/Contact pages, 12 products (sizes, discounts, out of stock, multi-image, digital, service, hidden, pinned, categories), publish, and a cash order followed to Delivered. The backend was solid: every save returned 200, the database (decrypted) held exactly what was typed with no duplicates or orphan images, stock was taken only on confirmation, and Diwan reflected every change (name, link, colour, theme, delivery, payments, product counts, orders, sales, maintenance, logins, password reset) after a page load. The main problems are in how the pieces connect for a real shop owner: the onboarding calls the courier proof optional although delivery stays off until Diwan approves it, English visitors always get the Arabic store unless the merchant finds an off-by-default language button, the Founders theme hides the footer column with the policy pages and the uploaded logo, and using a theme shows Not saved and Theme applied together. Smaller issues: preview says under construction after launch, a menu link to a draft page jumps to products, and some notifications are lost after signing out.",
  "tests": [
   {
    "id": "BUILD-001",
@@ -10,7 +10,7 @@
    "actual": "Empty form shows 4 field errors; bad email, short phone and 5-char password each get a clear Arabic message. Valid data -> POST /api/auth/signup 200 and the 6-digit code screen.",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-001-signup.png, CONN-001-validation-empty.png, CONN-001-validation-bad.png; POST /api/auth/signup -> 200",
+   "evidence": "BUILD-001-signup.png, CONN-001-validation-empty.png; POST /api/auth/signup -> 200",
    "db_check": "signup_pending row created with sealed (encrypted) email/name/phone and scrypt password hash, expires in 1h",
    "timestamp": "2026-12-02 22:30"
   },
@@ -22,7 +22,7 @@
    "actual": "Code 126407 from server log accepted (POST /api/auth/signup/code 200), merchant landed on /onboarding signed in.",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-002-after-verify.png; POST /api/auth/signup/code -> 200; log: [email] (dev, no email provider) the signup code for qa-test-build-1@example.com: 126407",
+   "evidence": "POST /api/auth/signup/code -> 200; log: [email] (dev, no email provider) the signup code for qa-test-build-1@example.com: 126407",
    "db_check": "accounts id=3 created (email/name/phone sealed; decrypted values match what was typed, phone stored as +962779361842), shops row id=3 created empty, login_count=1",
    "timestamp": "2026-12-02 22:30"
   },
@@ -34,7 +34,7 @@
    "actual": "Saved; step shows 1/6. Logo uploaded via POST /api/media?kind=logo 200, PUT /api/store 200.",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-003-logo-crop.png, BUILD-003-identity-filled.png, BUILD-003-after-save.png",
+   "evidence": "BUILD-003-after-save.png",
    "db_check": "shops.name=QA-TEST Build Store متجر, color=#1f6feb, setup_done=1; store_data seen-setup (sealed) holds name/description/logo URL; media row kind=logo image/png 8533 bytes, served 256x256 RGBA (transparency kept)",
    "timestamp": "2026-12-02 22:30"
   },
@@ -46,7 +46,7 @@
    "actual": "Account number pre-filled and saved; step 2 ticked.",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-004-phone-step.png; PUT /api/store 200",
+   "evidence": "PUT /api/store 200",
    "db_check": "seen-setup.whatsapp=+962779361842",
    "timestamp": "2026-12-02 22:30"
   },
@@ -58,7 +58,7 @@
    "actual": "dashboard -> reserved message; ab -> 3-30 chars message; Arabic -> Latin-only message; qa-test-seo-shop (other agent) -> already used message; qa-test-build-shop saved.",
    "status": "PASS",
    "severity": "",
-   "evidence": "CONN-003-slug-reserved.png, BUILD-005-slug-saved.png",
+   "evidence": "CONN-003-slug-reserved.png",
    "db_check": "shops.slug=qa-test-build-shop, setup_done=3",
    "timestamp": "2026-12-02 22:30"
   },
@@ -70,9 +70,9 @@
    "actual": "Empty submit shows image/name/price errors. Product QA-TEST قميص قطني 15.500 JOD, qty 20 saved; image uploaded (POST /api/media?kind=product 200).",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-006-product-filled.png, BUILD-006-after-add.png",
+   "evidence": "POST /api/media?kind=product 200; PUT /api/store 200",
    "db_check": "seen-products has 1 item (price 15.5, quantity 20, image /media/...); shops.product_count=1, first_product_at set; media JPEG 1200x1200 served",
-   "timestamp": "2026-12-02 22:30"
+   "timestamp": "2026-12-02 23:19"
   },
   {
    "id": "BUILD-007",
@@ -82,7 +82,7 @@
    "actual": "Empty save shows errors for courier name/phone/fee. Saved own courier QA-TEST Express شحن, fee 2.500, cities Amman/Zarqa/Irbid, pickup on, payments CliQ+COD+Card.",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-007-shipping-filled.png, BUILD-007-after-save.png; PUT /api/documents 200; PUT /api/store 200",
+   "evidence": "PUT /api/documents 200; PUT /api/store 200",
    "db_check": "seen-setup.shipping={mode:own, fee:2.5, cities:[Amman,Zarqa,Irbid]}, pays=[cliq,cash,card]; shops.ship_mode=own, pickup=t, store_pays=cliq,cash,card, setup_done=5",
    "timestamp": "2026-12-02 22:30"
   },
@@ -154,7 +154,7 @@
    "actual": "Store colour changed to #7a3ea1, font Tajawal, Instagram @qa_test_build added; an invalid Facebook value shows Paste the full link or @name. Saved.",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-013-footer-social.png; PUT /api/store 200",
+   "evidence": "PUT /api/store 200",
    "db_check": "see CONN-006 for colour sync to shops.color",
    "timestamp": "2026-12-02 22:41"
   },
@@ -166,7 +166,7 @@
    "actual": "Notice You changed 4 texts in Arabic only opens the English editor; English hero/announcement saved. Leaving with unsaved edits triggers a browser leave-page warning.",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-014-english-version.png, BUILD-014-english-hero.png; PUT /api/store 200",
+   "evidence": "BUILD-014-english-hero.png; PUT /api/store 200",
    "db_check": "seen-storefront updated 19:40",
    "timestamp": "2026-12-02 22:41"
   },
@@ -178,7 +178,7 @@
    "actual": "Empty save shows title/content errors. QA-TEST About us / Contact us created in English, Arabic text added after switching the dashboard to Arabic; Return policy edited. All PUT /api/store 200.",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-015-pages.png, BUILD-015-new-page.png",
+   "evidence": "BUILD-015-pages.png",
    "db_check": "seen-pages has 5 pages, each with title/content {en, ar}, published=true, footer=true; no duplicates",
    "timestamp": "2026-12-02 22:41"
   },
@@ -202,7 +202,7 @@
    "actual": "All 12 saved (POST /api/media?kind=product 200 for 15 images, PUT /api/store 200). Variants exist only as sizes with per-size stock (no colour/price variants). Validation: empty form shows name/image/price errors; service type with no quantity shows Enter quantity or choose unlimited.",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-017-new-product-form.png, BUILD-017-multi-img.png, BUILD-017-p2-filled.png, BUILD-017-p2-saved.png",
+   "evidence": "BUILD-017-multi-img.png",
    "db_check": "seen-products: 12 items ids 1..12, no duplicates; prices/sale/cost/sizes/quantities/categories/hidden/featured match input; seen-categories = 4 QA-TEST categories; shops.product_count=12; media: 15 product rows (JPEG max side 1200-1600)",
    "timestamp": "2026-12-02 22:58"
   },
@@ -214,7 +214,7 @@
    "actual": "Edits saved (toast Changes saved); delete moves product to Deleted products (soft delete, deletedAt set). Dashboard All products 11, Deleted 1.",
    "status": "PASS",
    "severity": "",
-   "evidence": "CONN-010-product-edit.png; PUT /api/store 200",
+   "evidence": "PUT /api/store 200",
    "db_check": "product 1 price=14.75, categories=[QA-TEST رجالي]; product 12 has deletedAt; shops.product_count 12 -> 11",
    "timestamp": "2026-12-02 22:58"
   },
@@ -274,7 +274,7 @@
    "actual": "Delivery options page: own courier or Dukkan Ship, one fee for all cities, city list, pickup, payments CliQ/COD/Card. No per-zone prices, no tax setting for checkout (only a tax number and a 16% line on the sample invoice), no currency choice (JOD only), no default store language setting.",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-024-delivery.png, BUILD-023-settings.png",
+   "evidence": "BUILD-024-delivery.png",
    "db_check": "seen-setup.shipping/pays as entered",
    "timestamp": "2026-12-02 23:01"
   },
@@ -286,7 +286,7 @@
    "actual": "Onboarding shows Proofs as Optional with no warning, ticks the shipping step and lets the store go live, but the store then offers pickup only (delivery perk hidden). Only the Delivery options page explains approval is required. After uploading a proof (POST /api/documents 200) and approving it in Diwan > Documents (POST /api/diwan/documents/<id> 200), merchant page shows Accepted, notification count +1, and the storefront delivery perk appears.",
    "status": "FAIL",
    "severity": "Medium",
-   "evidence": "BUILD-007-own-shipping.png (Optional label), CONN-012-proof-upload.png, CONN-012-diwan-docs.png",
+   "evidence": "BUILD-007-own-shipping.png (Optional label), CONN-012-diwan-docs.png",
    "db_check": "documents id=5 status waiting -> approved, reviewed_by=1, approved_phone sealed",
    "timestamp": "2026-12-02 23:01"
   },
@@ -322,7 +322,7 @@
    "actual": "Empty submit shows name/phone/email/city/address errors. City list = Amman, Zarqa, Irbid only. Delivery + pickup offered (after courier approval). CliQ / COD / Card offered. No tax line (no tax feature).",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-027-checkout.png, BUILD-027-checkout-filled.png",
+   "evidence": "BUILD-027-checkout-filled.png",
    "db_check": "n/a",
    "timestamp": "2026-12-02 23:06"
   },
@@ -346,7 +346,7 @@
    "actual": "Orders page lists #1001 (New 1) with customer, phone, email, address, note, lines and sizes, totals. The bell on an already-open page did not change for ~20s; it updates on the 60-second poll or on navigation (8 after navigation).",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-029-merchant-orders.png, BUILD-029-order-detail.png",
+   "evidence": "BUILD-029-merchant-orders.png",
    "db_check": "matches store_orders row",
    "timestamp": "2026-12-02 23:06"
   },
@@ -358,9 +358,9 @@
    "actual": "PATCH /api/orders/1085 200; watch 5->4, shoe size 41 6->5, t-shirt M 10->8; products page shows the new stock.",
    "status": "PASS",
    "severity": "",
-   "evidence": "BUILD-030-confirm.png",
+   "evidence": "PATCH /api/orders/1085 200",
    "db_check": "store_orders.status=processing, stock_taken=t; seen-products sizes and soldOnline updated",
-   "timestamp": "2026-12-02 23:06"
+   "timestamp": "2026-12-02 23:19"
   },
   {
    "id": "BUILD-031",
@@ -399,6 +399,30 @@
    "timestamp": "2026-12-02 23:06"
   },
   {
+   "id": "BUILD-035",
+   "area": "Build: storefront",
+   "test": "Storefront on mobile (390x844), home and product page",
+   "expected": "No sideways scroll, header/menu/hero readable",
+   "actual": "Page width = viewport (390) on home and product page; logo, name, menu links, icons and hero fit.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-035-mobile-store.png",
+   "db_check": "n/a",
+   "timestamp": "2026-12-02 23:19"
+  },
+  {
+   "id": "BUILD-036",
+   "area": "Build: backend",
+   "test": "Backend hygiene across the whole build",
+   "expected": "No 5xx, no unexpected 4xx, no duplicate or orphan records, server log clean for my actions",
+   "actual": "Every save returned 200; the only 4xx were expected (wrong password 401, wrong reset code 401, /api/auth/me 401 after logout). No 5xx in server log. One [slow] POST /api/media 9.8s line in the shared log (not confirmed as mine). Console: only the Permissions-Policy bluetooth warning and a Next.js scroll-behavior dev warning.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "work/build/net.log",
+   "db_check": "18 media rows for account 3, all referenced by store data (no orphans); 10 store_data keys, 1 order, product ids 1-12 unique; shops/accounts/store_orders linked by account_id 3",
+   "timestamp": "2026-12-02 23:18"
+  },
+  {
    "id": "CONN-001",
    "area": "Merchant account",
    "test": "Sign-up form validation (empty, bad email, bad phone, short password)",
@@ -406,7 +430,7 @@
    "actual": "All four fields show clear Arabic errors; no POST until valid.",
    "status": "PASS",
    "severity": "",
-   "evidence": "CONN-001-validation-empty.png, CONN-001-validation-bad.png",
+   "evidence": "CONN-001-validation-empty.png",
    "db_check": "no signup_pending row for invalid attempts",
    "timestamp": "2026-12-02 23:11"
   },
@@ -418,7 +442,7 @@
    "actual": "Row appears right after verification: (no name yet), owner QA-TEST Build Merchant, Open, setup 0/6, registered 2 Dec 2026, 1 login; merchant log: Created an account.",
    "status": "PASS",
    "severity": "",
-   "evidence": "CONN-002-diwan-shops-new.png, CONN-002-diwan-detail.png",
+   "evidence": "CONN-002-diwan-detail.png",
    "db_check": "accounts id=3 / shops account_id=3 linked",
    "timestamp": "2026-12-02 23:11"
   },
@@ -442,7 +466,7 @@
    "actual": "Logout POST /api/auth/logout 200: session row deleted, account localStorage keys removed, /api/auth/me 401. Wrong password: 401 and a clear message. Right password: dashboard with all products, design, orders restored from the server. Diwan logs Logged out / Logged in.",
    "status": "PASS",
    "severity": "",
-   "evidence": "CONN-016-login-wrong.png; POST /api/auth/login 401 then 200",
+   "evidence": "POST /api/auth/login 401 then 200",
    "db_check": "sessions for account 3: 1 -> 0 -> 1; accounts.login_count incremented",
    "timestamp": "2026-12-02 23:11"
   },
@@ -466,7 +490,7 @@
    "actual": "Code [dev] reset code ... 280516 in server log. Wrong code -> 401 The code is wrong. Mismatched confirm -> Passwords do not match. Set -> 200 and auto sign-in. Old tab signed out with a message; old password refused (401), new accepted. Diwan: Reset forgotten password logged, login count 4. Wording on step 2 says If this EMAIL has an account although a mobile was typed.",
    "status": "PASS",
    "severity": "",
-   "evidence": "CONN-018-reset-start.png; POST /api/auth/reset/request 200, /verify 401 then 200, /set 200",
+   "evidence": "POST /api/auth/reset/request 200, /verify 401 then 200, /set 200",
    "db_check": "sessions for account 3 = 1 after reset; password_resets row used",
    "timestamp": "2026-12-02 23:11"
   },
@@ -490,7 +514,7 @@
    "actual": "Added Salt, fee 2.500 -> 3, removed Card. Checkout cities now Amman/Zarqa/Irbid/Salt, delivery 3 JOD, payment CliQ + COD only. Diwan payment methods CliQ, COD.",
    "status": "PASS",
    "severity": "",
-   "evidence": "CONN-020-delivery-change.png, CONN-020-checkout-after-change.png",
+   "evidence": "CONN-020-checkout-after-change.png",
    "db_check": "seen-setup.shipping.fee=3, cities +Salt, pays=[cliq,cash]; shops.store_pays=cliq,cash",
    "timestamp": "2026-12-02 23:16"
   },
@@ -502,7 +526,7 @@
    "actual": "Storefront header + page title show QA-TEST Build Store 2 متجر and the new logo; Diwan name updated. The new logo is saved only in the design; the identity logo from onboarding (seen-setup.logo) keeps the old picture.",
    "status": "PASS",
    "severity": "",
-   "evidence": "CONN-021-logo-name.png, CONN-021-storefront-name-logo.png",
+   "evidence": "CONN-021-storefront-name-logo.png",
    "db_check": "shops.name updated; media kind=design for the new logo; seen-setup.logo still old /media/j5mF8...",
    "timestamp": "2026-12-02 23:16"
   },
@@ -529,6 +553,42 @@
    "evidence": "PUT /api/store 200 x2",
    "db_check": "seen-products perfume quantity=4, sunglasses hidden=true; shops.product_count=11",
    "timestamp": "2026-12-02 23:16"
+  },
+  {
+   "id": "CONN-024",
+   "area": "Products",
+   "test": "Product form validation in English (name, negative price, sale >= price, 3+ decimals, letters)",
+   "expected": "Invalid input refused with clear messages",
+   "actual": "1-letter name -> Enter the product name; price field strips minus and letters and keeps 3 decimals (12.3456 -> 12.345); sale 20 > price -> The discounted price must be lower than the price; missing photo error.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "client-side validation, no request sent",
+   "db_check": "nothing saved",
+   "timestamp": "2026-12-02 23:19"
+  },
+  {
+   "id": "CONN-025",
+   "area": "Products",
+   "test": "3-decimal JOD price shown exactly on dashboard, product page and cart",
+   "expected": "10.125 shown as 10.125 everywhere, totals exact",
+   "actual": "Dashboard 10.125 JOD, product page 10.125, cart subtotal 24.875, total 27.875 (with 3 JOD delivery).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-025-3-decimal-price.png",
+   "db_check": "seen-products gift card price=10.125",
+   "timestamp": "2026-12-02 23:18"
+  },
+  {
+   "id": "CONN-026",
+   "area": "Store settings",
+   "test": "Merchant takes the store offline and back live",
+   "expected": "Storefront shows maintenance; Diwan shows the status; reopening restores",
+   "actual": "Confirm dialog, then storefront shows The store is under maintenance; Diwan detail: Under maintenance: the merchant paused the store, Paused for maintenance: Yes. Making it live again restores the storefront.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-026-store-offline.png; PUT /api/store 200",
+   "db_check": "shops.paused t -> f; store_data seen-maintenance",
+   "timestamp": "2026-12-02 23:18"
   }
  ],
  "bugs": [
@@ -838,11 +898,161 @@
    "database": "PASS",
    "note": "Diwan product count includes hidden products",
    "test_id": "CONN-023"
+  },
+  {
+   "action": "Merchant takes store offline / live",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Maintenance page; Diwan shows paused by merchant",
+   "test_id": "CONN-026"
   }
  ],
- "features": [],
- "suggestions": [],
- "not_tested": [],
+ "features": [
+  {
+   "part": "Merchant",
+   "feature": "Product variants",
+   "status": "PARTIAL",
+   "note": "Only sizes (clothing letters, shoe numbers) with stock per size; no colour/material options or price per variant"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Bilingual product names and descriptions",
+   "status": "MISSING",
+   "note": "Products have one name/description field; English visitors see the Arabic name"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Tax settings for checkout",
+   "status": "MISSING",
+   "note": "Only a tax number and a 16% line on the invoice sample; checkout adds no tax"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Store currency choice",
+   "status": "MISSING",
+   "note": "JOD only"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Shipping zones with different prices",
+   "status": "PARTIAL",
+   "note": "One fee for all chosen cities; no per-city or per-zone price"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Default store language / auto language for visitors",
+   "status": "PARTIAL",
+   "note": "First visit always Arabic; language button off by default"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Save design as draft without publishing",
+   "status": "PARTIAL",
+   "note": "Edits autosave as a draft, but the only Save button publishes the store live; no explicit Publish step"
+  },
+  {
+   "part": "Diwan",
+   "feature": "Courier proof review (approve/reject) linked to store delivery",
+   "status": "EXISTS",
+   "note": "Approval turns on delivery on the storefront and notifies the merchant"
+  },
+  {
+   "part": "Diwan",
+   "feature": "Merchant activity log (sign-in, logout, password reset)",
+   "status": "EXISTS",
+   "note": "Shop detail shows merchant log and team log"
+  },
+  {
+   "part": "Storefront",
+   "feature": "Category browsing / all-products page",
+   "status": "PARTIAL",
+   "note": "Founders theme home shows 4 products; other products only via search unless the merchant adds sections"
+  }
+ ],
+ "suggestions": [
+  {
+   "part": "Merchant",
+   "title": "Ask before the first Save publishes the store",
+   "priority": "Should",
+   "reason": "First Save in the designer made a half-built store public with no confirmation",
+   "screenshot": "BUILD-009-first-save.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Show the language button by default (or follow the browser language)",
+   "priority": "Should",
+   "reason": "English texts the merchant writes are otherwise never seen",
+   "screenshot": "BUILD-022.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Warn in onboarding that an own courier needs Dukkan approval",
+   "priority": "Must",
+   "reason": "Store goes live without delivery and the merchant does not know",
+   "screenshot": "BUILD-007-own-shipping.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Add an All products / category grid to the Founders theme home",
+   "priority": "Should",
+   "reason": "Only 4 products are reachable without search",
+   "screenshot": "BUILD-020-storefront-ar.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Live update of new orders and the bell (push instead of 60-second polling)",
+   "priority": "Nice to have",
+   "reason": "Bell on an open page stayed unchanged right after a new order"
+  },
+  {
+   "part": "Diwan",
+   "title": "Show visible vs hidden product counts",
+   "priority": "Nice to have",
+   "reason": "Diwan says 11 products while customers see 9"
+  },
+  {
+   "part": "Merchant",
+   "title": "After a forced sign-out, open the Sign in tab instead of Create account",
+   "priority": "Nice to have",
+   "reason": "Message says sign in again but the sign-up form is shown"
+  },
+  {
+   "part": "Merchant",
+   "title": "Reset step 2 wording: say mobile when a mobile was typed",
+   "priority": "Nice to have",
+   "reason": "Text says If this email has an account after a phone number was entered"
+  },
+  {
+   "part": "Merchant",
+   "title": "Keep one logo: designer logo should update the store identity logo",
+   "priority": "Nice to have",
+   "reason": "seen-setup.logo keeps the old picture after changing it in the designer"
+  }
+ ],
+ "not_tested": [
+  {
+   "item": "Order confirmation / password reset emails to the inbox",
+   "reason": "No mail provider (RESEND_API_KEY) in this environment; codes read from the server log"
+  },
+  {
+   "item": "Real card / CliQ payment",
+   "reason": "No payment provider; every order is a test order"
+  },
+  {
+   "item": "Buying a paid theme",
+   "reason": "Used the free Founders theme; theme purchase belongs to the finance agent"
+  },
+  {
+   "item": "Switching back to the basic theme",
+   "reason": "Would replace the whole built design; theme change connection tested once (basic -> Founders)"
+  },
+  {
+   "item": "Diwan staff sign-in",
+   "reason": "Dev mode opens Diwan as Local dev without sign-in"
+  }
+ ],
  "accounts": [
   {
    "role": "merchant",
@@ -861,5 +1071,5 @@
    "notes": "Diwan opens as owner Local dev in dev mode"
   }
  ],
- "setup_notes": ""
+ "setup_notes": "Driven with Playwright (one long-lived browser, fake IPs 10.1.x.y). Store data in store_data is sealed; I decrypted it read-only with DUKKAN_DATA_KEY from env.sh to check values. Visits from the default headless browser are filtered as bots by design, so the customer context used a normal Chrome user agent to test visit counts. Merchant/Diwan contexts ran in UTC, so times on screen show UTC (e.g. 07:25 PM = 22:25 Amman). The store link page shows the production domain dukkan-demo.afaneh.dev while the dashboard shows 127.0.0.1:3000 (environment config)."
 }
