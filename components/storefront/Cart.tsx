@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode, useMemo } from "react";
+import { VisitorStoreContext } from "./visitorStore";
+import { fillMessage, loadMessages, messageIn } from "../messageTemplates";
 import type { Lang } from "../content";
 import type { FreeDelivery } from "../freeDeliveryStore";
 import { pushNotification } from "../notifications";
@@ -10,7 +12,7 @@ import { checkCheckout, freeDeliveryFor, orderPays, ORDER_LIMITS, savedPays, sto
 import { checkCoupon, cleanCoupon, countCouponUse, parseList, type Coupon, type CouponRefusal } from "../records";
 import { nextOrderNumber } from "../orderNumbers";
 import type { CartStyle } from "./config";
-import { basketMost, currency, freeWord, icons, moneyIn, mostWords, priceOf, ProductImage } from "./parts";
+import { basketMost, currency, freeWord, icons, moneyIn, mostWords, priceOf, ProductImage, wide } from "./parts";
 import { categoriesOf, type StoreProduct } from "./useStoreData";
 import { cartKey, useServerCart } from "./visitorCart";
 import { useVisitorRefresh } from "./visitorStore";
@@ -382,7 +384,7 @@ function keepAttempt(slug: string, v: { key: string; fp: string } | null, prev: 
    checkout says the store confirms it and charges none); null with Dukkan Ship (its price from Diwan) */
 /* `shipMode`: how he delivers; null: not chosen yet, home delivery is not offered (safeOrder storeDelivery).
    `chosenPays`: the ways to pay he chose (left out: every way Dukkan has on; safeOrder orderPays) */
-export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, chosenPays, look = "drawer", contained = false, orderTo, notice, onNoticeSeen, onDiscount }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void }) {
+export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, chosenPays, look = "drawer", contained = false, compact = false, storeName, orderTo, notice, onNoticeSeen, onDiscount }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* a phone-wide store (the designer's phone view): no wide-screen layout */ compact?: boolean; storeName?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void }) {
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
   const refreshStore = useVisitorRefresh();
@@ -534,6 +536,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      "delivery": the delivery price (to `fee`), "both", or "total": something else in the total (a coupon's terms) */
   const [changedRaw, setChanged] = useState<false | true | { why: "items" | "delivery" | "both" | "total"; fee?: number; ask?: boolean }>(false);
   const changed = changedRaw === true ? { why: "items" as const } : changedRaw || null;
+  /* the live store as the server sent it (its thank-you words); null in the merchant's own preview */
+  const visitor = useContext(VisitorStoreContext);
+  /* the order just placed: who ordered and its total (for the thank-you words) */
+  const [doneInfo, setDoneInfo] = useState({ name: "", total: 0 });
   /* one order per press, even when the button is pressed again before the page updates */
   const placing = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -903,6 +909,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     }
     pushNotification("orderCreated", { id: String(id), name: checked.value.customer, total: amount(sum) });
     setDoneId(id);
+    setDoneInfo({ name: checked.value.customer, total: sum });
     setStep("done");
     setChanged(false);
     setLost([]);
@@ -914,7 +921,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (step !== "done") placing.current = false;
   }, [step]);
 
-  const s = skins[look] ?? skins.drawer;
+  /* the store is narrow (a phone, or the designer's phone view): rules that follow the window's size are left out */
+  const s = useMemo(() => {
+    const skin = skins[look] ?? skins.drawer;
+    return compact ? (Object.fromEntries(Object.entries(skin).map(([k, v]) => [k, typeof v === "string" ? wide(true, v) : v])) as typeof skin) : skin;
+  }, [look, compact]);
   const luxe = look === "luxe";
   const count = lines.reduce((n, l) => n + l.qty, 0);
   const progress = fd.on && fd.min > 0 ? Math.min(100, (afterCoupon / fd.min) * 100) : 100;
@@ -1094,7 +1105,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <h3 className={s.formTitle} style={luxe ? heading : undefined}>{w.details}</h3>
         <p className="text-[11px] opacity-60">{w.required.split("*")[0]}<span className="text-rose-600">*</span>{w.required.split("*")[1]}</p>
       </div>
-      <div className={luxe ? "grid gap-3 sm:grid-cols-2" : "space-y-3"}>
+      <div className={luxe ? wide(compact, "grid gap-3 sm:grid-cols-2") : "space-y-3"}>
         {/* every order asks a name, a phone number and an email (the same rule on the server: safeOrder checkCheckout) */}
         {(["name", "phone", "email"] as const).map((k) => (
           <div key={k}>
@@ -1120,7 +1131,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         </div>
       )}
       {fulfil === "delivery" && ships && !noDelivery && (
-        <div className={luxe ? "grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "space-y-3"}>
+        <div className={luxe ? wide(compact, "grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]") : "space-y-3"}>
           <div>
             <label htmlFor="co-city" className={s.label}>{w.city} <span className="text-rose-600">*</span></label>
             <select id="co-city" value={form.city} onChange={(e) => set("city", e.target.value)} aria-invalid={!!errors.city} className={field(errors.city)}>
@@ -1168,12 +1179,20 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       </div>
     </div>
   );
+  /* his thank-you words (Customer messages), filled in for this order, shown above the order number */
+  const thanks = (() => {
+    const words = orderTo ? visitor?.thanks ?? null : loadMessages().screen;
+    if (!words?.on) return "";
+    const order = placed ? { id: placed.number, total: placed.total } : { id: doneId, total: doneInfo.total };
+    return fillMessage(messageIn(words.text, lang), { name: doneInfo.name || form.name.trim(), order: String(order.id), total: amount(order.total), store: storeName ?? "" }).trim();
+  })();
   const doneView = orderTo && placed ? (
     /* the public store: the order as the server placed it, its number, what is in it and its total */
     <div className="grid place-items-center py-8 text-center">
       <div className="w-full max-w-sm">
         <span className={s.badge} style={s.badgeStyle}>{check}</span>
         <h3 className={s.stateTitle} style={heading}>{w.placedTitle}</h3>
+        {thanks && <p dir="auto" className="mt-2 whitespace-pre-line text-sm leading-relaxed">{thanks}</p>}
         {/* the number or address kept in its own direction inside an Arabic sentence */}
         <p className="mt-1.5 text-sm leading-relaxed opacity-70">
           {(() => {
@@ -1212,7 +1231,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <button type="button" onClick={onClose} className={`${s.cta} mx-auto mt-5 !w-auto px-7`} style={s.ctaStyle}>{w.done}</button>
       </div>
     </div>
-  ) : centered(check, w.doneTitle, w.doneText.replace("{id}", String(doneId)), w.done, pay === "cliq" ? cliqOr("cliq") : undefined);
+  ) : centered(check, w.doneTitle, thanks ? `${thanks} ${w.doneText.replace("{id}", String(doneId))}` : w.doneText.replace("{id}", String(doneId)), w.done, pay === "cliq" ? cliqOr("cliq") : undefined);
   const emptyView = centered(icons.bag, w.empty, w.emptyHint, w.keepShopping);
   /* every product he had sold out (or went) while he shopped, or since he left the page: said, never just "empty" */
   const soldOutView = (
@@ -1297,10 +1316,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           ) : lines.length === 0 && step === "cart" ? (
             lostShown.length ? soldOutView : emptyView
           ) : luxe ? (
-            <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-[minmax(0,1fr)_330px] md:gap-10">
+            <div className={wide(compact, "mx-auto grid max-w-5xl gap-6 md:grid-cols-[minmax(0,1fr)_330px] md:gap-10")}>
               <div>{step === "details" ? detailsView : cartView}</div>
               {/* the summary stays beside the products (under them on a phone) */}
-              <aside className="self-start rounded-[var(--sf-r2,16px)] border border-[color-mix(in_srgb,var(--sf-accent)_28%,transparent)] bg-sf-text/[0.03] p-5 md:sticky md:top-0">
+              <aside className={wide(compact, "self-start rounded-[var(--sf-r2,16px)] border border-[color-mix(in_srgb,var(--sf-accent)_28%,transparent)] bg-sf-text/[0.03] p-5 md:sticky md:top-0")}>
                 <h3 className="text-lg" style={heading}>{w.summary}</h3>
                 {step === "details" && (
                   <ul className="mt-3 space-y-2 border-b border-sf-text/10 pb-3">

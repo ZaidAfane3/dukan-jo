@@ -35,6 +35,8 @@ export type PublicStoreOpen = {
   /* the store's published pages, checked; null when it never saved its pages (then it has the starting ones) */
   pages: unknown[] | null;
   freeDelivery: { on: boolean; min: number };
+  /* the thank-you words under "Order placed" (Customer messages); the default words when he never saved them; left out by an older server */
+  thanks?: { on: boolean; text: { en: string; ar: string } } | null;
 };
 
 /** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Dukkan suspended */
