@@ -1,12 +1,890 @@
 {
   "agent": "seo",
-  "area_summary": "",
-  "tests": [],
-  "bugs": [],
-  "connections": [],
-  "features": [],
-  "suggestions": [],
-  "not_tested": [],
+  "area_summary": "I built two QA-TEST stores through the normal sign-up and onboarding (5 products with Arabic and English names, 3 categories, a custom page, a hidden product and a draft page) and checked them as a visitor. Basic titles and descriptions exist for the marketing home and the store home, the html lang/dir switch correctly between Arabic and English, and unpublished, paused, hidden and draft content is correctly kept away from visitors and from the public API. The main SEO weaknesses: a missing store link answers HTTP 200 instead of 404 (the middleware's 404 rewrite is lost), store content is drawn only by JavaScript so the server HTML of a product page carries just the store name and store description, product and page links are not real links (href=\"#\" or click handlers), and there is no Open Graph/Twitter, canonical, hreflang, robots.txt or sitemap at all (robots.txt and sitemap.xml return a 200 'store not found' web page). Language coverage is very good (no untranslated UI text found on 20 dashboard pages, 21 Diwan pages and the storefront); the issues are small bidi/RTL details (reversed store address and non-mirrored back arrow in Diwan, a missing space on the 404 button, mixed digit systems in the Mada theme, untranslated city names in Diwan, English-only dark-mode label). On phones the marketing home can be panned sideways and has no menu or Log in link; the dashboard, Diwan and storefront menus work at 390 and 768 px. Suspending a store via Diwan was blocked because the dev-mode Diwan owner has no password.",
+  "tests": [
+    {
+      "id": "SEO-001",
+      "area": "SEO",
+      "test": "Marketing home title and meta description (AR and EN)",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Clear title and description in the page language",
+      "actual": "AR: \"دكان | أطلق متجرك الإلكتروني في دقائق\" + Arabic description; EN (after EN button): \"Dukkan | Launch your online store in minutes\" + English description; one h1",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "GET / -> 200; rendered title/description checked in both languages",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-002",
+      "area": "SEO",
+      "test": "Storefront home title and meta description",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Store name as title, store description as meta description",
+      "actual": "Title \"QA-TEST SEO Store\", description = the store description (cut to 160 chars). No robots noindex on an open store",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "GET /qa-test-seo-shop -> 200 (server HTML has <title> and description)",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-003",
+      "area": "SEO",
+      "test": "Product and content page title/description in the server HTML",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Each product/page address sends its own title and description (what Google and link previews read)",
+      "actual": "Server HTML of /qa-test-seo-shop?p=2 has <title>QA-TEST SEO Store</title> and the store description, same as every other product and page. The product title (\"QA-TEST Extra Virgin Olive Oil 1L · QA-TEST SEO Store\") is only set later by JavaScript; meta description never changes to the product description",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "curl /qa-test-seo-shop?p=2 -> <title>QA-TEST SEO Store</title>; rendered document.title is the product name; meta description stays the store description on ?p= and ?page=",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-004",
+      "area": "SEO",
+      "test": "Store content present in server HTML",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Product names, prices and headings in the HTML the server sends",
+      "actual": "Server HTML of the store and of a product page contains only a loading skeleton: no h1, no product name or price as visible HTML (data is only inside the script payload). Bots that do not run JavaScript (link preview bots, some crawlers) see an empty page",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "curl /qa-test-seo-shop?p=2: 0 h1 in raw body, product name only in script payload (app/[slug]/PublicStore.tsx builds the design in useEffect)",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-005",
+      "area": "SEO",
+      "test": "Category pages",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Each category has its own page/address with its own title",
+      "actual": "Clicking a category in the store menu opens a text search /qa-test-seo-shop?q=QA-TEST+Pantry titled \"Search results for «QA-TEST Pantry»\"; tab title stays the store name; results were correct for all 4 categories incl. \"أخرى\"",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "Side menu -> category -> URL ?q=<category name>; document.title \"QA-TEST SEO Store\"",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-006",
+      "area": "SEO",
+      "test": "Clean, readable product URLs",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Readable product address (e.g. /store/olive-oil)",
+      "actual": "Products are /qa-test-seo-shop?p=2 and pages /qa-test-seo-shop?page=29014338 (numeric ids). They work on reload and when shared, but are not readable and contain no keywords",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "Product click -> /qa-test-seo-shop?p=4; About page -> ?page=29014338",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-007",
+      "area": "SEO",
+      "test": "Crawl marketing site and storefront for broken internal links",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "No internal link answers 4xx/5xx",
+      "actual": "Playwright crawler (rendered pages, every <a href>) from / and /qa-test-seo-shop: 6 internal addresses found, all 200 (/, /signup, /signup?tab=login, /demo, /store?theme=mada, store). No broken links. Only one external host (ccr.mit.gov.jo). Note: the crawl finds very few pages because product/page links are not real links (SEO-008)",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "crawl-ar.json: 6 links, 0 broken",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-008",
+      "area": "SEO",
+      "test": "Product and page links are crawlable",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Product cards, footer page links and category links are <a href> to their addresses",
+      "actual": "Footer page links are <a href=\"#\"> (JS opens ?page=N); product cards and category entries are click handlers / buttons with no href. A crawler following links reaches no product or page address; \"open in new tab\" on a footer link opens the store home",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "SEO-008.png; storefront anchors: only store home, #products, 4x href=\"#\", tel:, wa.me",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-009",
+      "area": "SEO",
+      "test": "Wrong store link returns a real 404",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "\"Store not found\" page with HTTP 404",
+      "actual": "The \"store not found\" page is shown but the HTTP status is 200. /api/store-exists/<slug> correctly answers 404 and the middleware asks for a 404 rewrite, but the response the visitor/crawler gets is 200",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "SEO-009.png; curl /nonexistent-store-abc1 -> 200; log: \"GET /api/store-exists/nonexistent-store-abc1 404\" then \"GET /nonexistent-store-abc1 200\"",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-010",
+      "area": "SEO",
+      "test": "Wrong product / page link",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "A \"product not found\" message (and ideally a 404) for ?p=<missing id>",
+      "actual": "/qa-test-seo-shop?p=99999 and ?page=999 silently change the address to the store home and show it with 200; no message that the product no longer exists. Same for a hidden product (?p=5), which is correct for privacy but gives the visitor no explanation",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "SEO-010.png; final URL http://127.0.0.1:3000/qa-test-seo-shop",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-011",
+      "area": "SEO",
+      "test": "Wrong path inside a store (/store/foo)",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "404 page with 404 status",
+      "actual": "/qa-test-seo-shop/foo -> HTTP 404, \"الصفحة غير موجودة\" page with \"Back to QA-TEST SEO Store\" and \"Dukkan home\" buttons, noindex. (Two robots meta tags are sent: \"noindex\" and \"noindex, nofollow\")",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "GET /qa-test-seo-shop/foo -> 404",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-012",
+      "area": "SEO",
+      "test": "robots.txt, sitemap.xml, favicon.ico addresses",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "robots.txt/sitemap as text/XML, or a plain 404",
+      "actual": "/robots.txt, /sitemap.xml and /favicon.ico all return HTTP 200 with the HTML \"store not found\" page (they are treated as store links). A crawler reads an HTML page as robots.txt; /qa-test-seo-shop/robots.txt and /sitemap.xml -> 404. No platform or store sitemap exists",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "curl /robots.txt -> 200 text/html, title \"المتجر غير موجود · دكان\"",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-015",
+      "area": "SEO",
+      "test": "Metadata language matches the page language (server HTML)",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Title and description in the same language as lang attribute",
+      "actual": "Several pages are sent with lang=\"ar\", an Arabic title and an English description: /signup (\"دكان | إنشاء حساب\" + \"Create your Dukkan account...\"), /themes, /from-dukkan, /store?theme=mada, /preview and all dashboard pages. In English mode the store-not-found and 404 pages keep the Arabic platform description",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "curl /signup: <title>دكان | إنشاء حساب</title> <meta name=\"description\" content=\"Create your Dukkan account...\">",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-016",
+      "area": "SEO",
+      "test": "Unpublished store not publicly visible",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Visitors see no products; page kept out of search",
+      "actual": "Before publishing, /qa-test-seo-two showed \"This store is coming soon\" with noindex,nofollow; /api/public/store/qa-test-seo-two returned only {status:\"soon\", name}. Product name not in HTML. (HTTP 200)",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "GET /api/public/store/qa-test-seo-two -> {\"status\":\"soon\",\"name\":\"QA-TEST SEO Store Two\"}",
+      "db_check": "shops account_id 10: published=f at that time"
+    },
+    {
+      "id": "SEO-017",
+      "area": "SEO",
+      "test": "Merchant-paused (disabled) store not publicly visible",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Maintenance page, no products, noindex",
+      "actual": "After the merchant switched \"Store published\" off: maintenance page \"المتجر تحت الصيانة\", noindex,nofollow, API returns only name/logo/colour; ?p=1 also shows the maintenance page. Store re-opened afterwards",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "SEO-017.png; API {\"status\":\"paused\",...}",
+      "db_check": "shops account_id 10: paused=t, then f after re-opening"
+    },
+    {
+      "id": "SEO-018",
+      "area": "SEO",
+      "test": "Suspended store (via Diwan) not publicly visible",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Diwan suspends my store; visitors get \"store unavailable\" with 404",
+      "actual": "Could not suspend: Diwan asks for \"your own password\" and the dev-mode owner \"Local dev\" has no password (\"هذا الحساب بلا كلمة مرور\"). No suspended shop existed to observe",
+      "status": "BLOCKED",
+      "severity": "",
+      "evidence": "POST /api/diwan/shops/10/status -> 403 (no-password)",
+      "db_check": "staff: Local dev password_hash = none; shops with status=suspended: 0"
+    },
+    {
+      "id": "SEO-019",
+      "area": "SEO",
+      "test": "Hidden product and draft page not public",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Not in store, not in public API, not reachable by address",
+      "actual": "Hidden product (id 5) and draft page are absent from /api/public/store; /qa-test-seo-shop?p=5 falls back to the store home",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "GET /api/public/store/qa-test-seo-shop: 4 products, 4 published pages",
+      "db_check": ""
+    },
+    {
+      "id": "SEO-020",
+      "area": "SEO",
+      "test": "Image alt text",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Product and informative images have alt text",
+      "actual": "Store product images use the product name as alt (good). Marketing home images (ministry logo, Visa/Apple Pay/CliQ logos, theme preview) have empty alt",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "img alt check on /, /qa-test-seo-shop, ?p=2",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-001",
+      "area": "Language",
+      "test": "Storefront Arabic <-> English (home, product, cart, checkout, pages)",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "All UI text translated; lang/dir switch",
+      "actual": "With the merchant-enabled language button: lang/dir switch ar/rtl <-> en/ltr, choice kept across product pages; no untranslated UI text found on home, product, cart drawer, checkout (scripted scan of visible text). Merchant content stays in the language it was written (by design). Currency \"د.أ\" / \"JOD\"",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "langscan: 0 hits in AR and EN",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-002",
+      "area": "Language",
+      "test": "Merchant dashboard Arabic <-> English (20 pages)",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "No English text in Arabic mode and vice versa",
+      "actual": "Switched with account menu > Language. 0 untranslated strings on dashboard, products, orders, invoices, reports, settings, notifications, pages, coupons, abandoned carts, campaigns, free delivery, store link, support, themes, design, delivery, from-dukkan, onboarding. Invoice preview stays Arabic in English mode because the invoice language setting is Arabic (correct)",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "scan-dash-ar.json / scan-dash-en.json",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-003",
+      "area": "Language",
+      "test": "Diwan Arabic <-> English (21 pages)",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "No untranslated text",
+      "actual": "Only issues: stored city names shown untranslated (LANG-007) and the dark-mode button label (LANG-011). All other labels translated in both languages",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "scan-diwan-ar.json / scan-diwan-en.json",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-004",
+      "area": "Language",
+      "test": "Store 404 page button text spacing (Arabic)",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "\"العودة إلى QA-TEST SEO Store\"",
+      "actual": "Button reads \"العودة إلىQA-TEST SEO Store\" with no space before the store name",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "LANG-004.png; /qa-test-seo-shop/foo",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-005",
+      "area": "Language",
+      "test": "Preview tab titles follow the language",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "English tab title in English mode",
+      "actual": "On direct load in English, /preview (merchant) and /store?theme=mada (public theme demo linked from the marketing home) keep the Arabic tab title \"دكان | معاينة المتجر\" (3/3 tries). In Arabic /preview correctly shows \"معاينة | QA-TEST SEO Store\"",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "document.title after 3 s in en mode = \"دكان | معاينة المتجر\"",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-006",
+      "area": "Language",
+      "test": "Number formatting in the Mada theme",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "One digit system per language",
+      "actual": "The Mada theme demo mixes Arabic-Indic digits (٣٠, ١٤, ٢٠٢٦, ٥٠٪, ٧) in its default texts with Western digits for prices, sizes and \"© 2026\" on the same page",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "LANG-006.png; /store?theme=mada",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-007",
+      "area": "Language",
+      "test": "City names in Diwan follow the language",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "City shown in the UI language",
+      "actual": "In English Diwan, the shop detail (pickup city) and Dukkan Ship list show \"عمّان\" / \"إربد\" in Arabic. The merchant dashboard in English translates the same city",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "LANG-007.png; /diwan/shops/6 (en)",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-008",
+      "area": "Language",
+      "test": "Store address in Diwan shop header (RTL)",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "\"127.0.0.1:3000/qa-test-seo-shop\" left-to-right",
+      "actual": "Shown reversed as \"qa-test-seo-shop/127.0.0.1:3000\" under the shop name (desktop and mobile). The merchant dashboard shows it correctly (dir=ltr)",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "LANG-008.png; <p> without dir=\"ltr\" in app/diwan/(console)/shops/[id]/page.tsx",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-009",
+      "area": "Language",
+      "test": "Mirrored back arrow in Diwan (RTL)",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Back arrow points right in Arabic",
+      "actual": "\"← المتاجر\" on the shop page (and the ticket chat back link) points left (forward) in Arabic. Other pages (Diwan pages, storefront, dashboard) mirror it correctly",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "LANG-009.png; app/diwan/(console)/shops/[id]/page.tsx:146, components/diwan/TicketChat.tsx:320",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-010",
+      "area": "Language",
+      "test": "Price formatting consistency",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Same number of decimals for every price",
+      "actual": "Storefront shows \"3 د.أ\" for the soap and \"6.50 / 9.75 / 12.50\" for the others; the dashboard shows \"3.00 د.أ\" for the same product",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "LANG-010.png",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-011",
+      "area": "Language",
+      "test": "Accessible labels in Arabic mode",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Screen-reader labels in Arabic",
+      "actual": "The dark-mode button is always labelled \"Switch to dark mode\" / \"Switch to light mode\" in English (marketing header, Diwan header) even in Arabic mode; the language button is correctly bilingual",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "components/Prefs.tsx:341",
+      "db_check": ""
+    },
+    {
+      "id": "LANG-012",
+      "area": "Language",
+      "test": "html lang/dir attributes",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "lang/dir follow the chosen language",
+      "actual": "lang=\"ar\" dir=\"rtl\" in Arabic, lang=\"en\" dir=\"ltr\" in English on marketing, dashboard, Diwan and storefront. Note: the server always sends lang=\"ar\"; English is applied by script before paint",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "document.documentElement checks on all scanned pages",
+      "db_check": ""
+    },
+    {
+      "id": "MOB-001",
+      "area": "Mobile",
+      "test": "Marketing home at 390x844: horizontal scroll",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "No sideways scroll",
+      "actual": "The page is wider than the phone (scrollWidth 395-422 px for 390 px) and can be panned sideways; text gets cut off at the right edge. Caused by decorative blurred circles (absolute -start-6 / -end-4) in a section that does not clip overflow. Happens on most loads",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "MOB-001.png; scrollWidth 409-422, scrollX -19..-24",
+      "db_check": ""
+    },
+    {
+      "id": "MOB-002",
+      "area": "Mobile",
+      "test": "Marketing header on phone: menu and log in",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "A menu or at least a Log in link on phones",
+      "actual": "At 390 px the header shows only logo, EN, dark mode and \"ابدأ مجانًا\". No menu button; Solutions/Industries/Themes/Resources and \"تسجيل دخول\" are hidden and no Log in link is visible anywhere on the page (returning merchants must use Start free > Log in tab)",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "MOB-002.png; visible a[href=\"/signup?tab=login\"] = 0",
+      "db_check": ""
+    },
+    {
+      "id": "MOB-003",
+      "area": "Mobile",
+      "test": "Marketing header at 768x1024",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "Readable header with spacing",
+      "actual": "Logo \"دكان\" touches the first link \"الحلول\" (gap 1.5 px), reading as one word \"دكانالحلول\"",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "MOB-003.png",
+      "db_check": ""
+    },
+    {
+      "id": "MOB-004",
+      "area": "Mobile",
+      "test": "Storefront at 390x844 and 768x1024",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "No layout breaks; menu, cart, checkout usable",
+      "actual": "No horizontal scroll; side menu (categories, pages), cart drawer and checkout form open and fit. Footer text links are small tap targets (18 px tall)",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "mob-pub390.json, mob-pub768.json",
+      "db_check": ""
+    },
+    {
+      "id": "MOB-005",
+      "area": "Mobile",
+      "test": "Merchant dashboard at 390x844",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "No horizontal scroll; navigation drawer opens",
+      "actual": "12 pages: no horizontal scroll; \"فتح القائمة\" opens the drawer and navigation works (Marketing > Coupons). Some icon buttons are 26-30 px (below 44 px guidance)",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "mob-dash390.json",
+      "db_check": ""
+    },
+    {
+      "id": "MOB-006",
+      "area": "Mobile",
+      "test": "Diwan at 390x844",
+      "timestamp": "2026-12-02 23:05",
+      "expected": "No horizontal scroll; tables usable",
+      "actual": "8 pages: no page-level horizontal scroll; the shops table scrolls inside its box (owner column starts off-screen). Only issue found is LANG-008 (reversed address)",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "mob-diwan390.json",
+      "db_check": ""
+    }
+  ],
+  "bugs": [
+    {
+      "id": "SEO-003",
+      "area": "SEO",
+      "title": "Product and page addresses send only the store title and store description to search engines",
+      "severity": "Medium",
+      "steps": [
+        "Open http://127.0.0.1:3000/qa-test-seo-shop?p=2 with curl or view-source",
+        "Read <title> and meta description"
+      ],
+      "expected": "Product name as title and product description as meta description in the server HTML",
+      "actual": "<title>QA-TEST SEO Store</title> and the store description for every product and page; the product title is only set by JavaScript and the description never changes",
+      "screenshot": "",
+      "evidence": "curl /qa-test-seo-shop?p=2 and ?page=1: same title/description as the home",
+      "root_cause_hint": "app/[slug]/page.tsx generateMetadata ignores searchParams (p / page)"
+    },
+    {
+      "id": "SEO-004",
+      "area": "SEO",
+      "title": "Store pages have no content in the server HTML (only a loading skeleton)",
+      "severity": "Medium",
+      "steps": [
+        "curl http://127.0.0.1:3000/qa-test-seo-shop?p=2",
+        "Look for the product name or an h1 in the body"
+      ],
+      "expected": "Product name, price and description in the HTML",
+      "actual": "No h1 and no visible product text; everything is drawn by JavaScript after load",
+      "screenshot": "",
+      "evidence": "raw body text has no \"Extra Virgin\"; only in the script payload",
+      "root_cause_hint": "app/[slug]/PublicStore.tsx: OpenStore builds config in useEffect and returns StoreSkeleton until then"
+    },
+    {
+      "id": "SEO-005",
+      "area": "SEO",
+      "title": "Categories have no page of their own (they open a text search)",
+      "severity": "Low",
+      "steps": [
+        "Open the store side menu",
+        "Click a category"
+      ],
+      "expected": "A category page/address with its own title",
+      "actual": "Opens ?q=<category name> titled \"Search results for ...\"; tab title stays the store name",
+      "screenshot": "",
+      "evidence": "URL /qa-test-seo-shop?q=QA-TEST+Pantry",
+      "root_cause_hint": ""
+    },
+    {
+      "id": "SEO-006",
+      "area": "SEO",
+      "title": "Product and page addresses are numeric ids, not readable names",
+      "severity": "Low",
+      "steps": [
+        "Click a product in the store"
+      ],
+      "expected": "A readable address such as /qa-test-seo-shop/olive-oil",
+      "actual": "/qa-test-seo-shop?p=4 and ?page=29014338",
+      "screenshot": "",
+      "evidence": "components/storefront/StorefrontTheme.tsx addressOf()",
+      "root_cause_hint": ""
+    },
+    {
+      "id": "SEO-008",
+      "area": "SEO",
+      "title": "Product cards and footer page links are not real links, so crawlers cannot find products or pages",
+      "severity": "Medium",
+      "steps": [
+        "Open the store",
+        "Inspect footer links and product cards"
+      ],
+      "expected": "<a href=\"/qa-test-seo-shop?p=4\"> style links",
+      "actual": "Footer page links are href=\"#\", product cards and categories are click handlers; \"open in new tab\" opens the store home",
+      "screenshot": "SEO-008.png",
+      "evidence": "crawler found 6 internal addresses only",
+      "root_cause_hint": "components/storefront/StorefrontTheme.tsx (footer links href=\"#\", cards onClick)"
+    },
+    {
+      "id": "SEO-009",
+      "area": "SEO",
+      "title": "A store link that does not exist answers HTTP 200 instead of 404",
+      "severity": "Medium",
+      "steps": [
+        "curl -i http://127.0.0.1:3000/nonexistent-store-xyz"
+      ],
+      "expected": "HTTP 404 with the \"store not found\" page",
+      "actual": "HTTP 200 with the \"store not found\" page (soft 404; search engines may index it)",
+      "screenshot": "SEO-009.png",
+      "evidence": "log: GET /api/store-exists/nonexistent-store-abc1 404, then GET /nonexistent-store-abc1 200",
+      "root_cause_hint": "middleware.ts NextResponse.rewrite(to, { status: 404 }) — the status is not kept by Next 16 (runs as proxy.ts); the page itself renders with 200"
+    },
+    {
+      "id": "SEO-010",
+      "area": "SEO",
+      "title": "Wrong or removed product link silently shows the store home",
+      "severity": "Low",
+      "steps": [
+        "Open http://127.0.0.1:3000/qa-test-seo-shop?p=99999"
+      ],
+      "expected": "A \"this product is no longer available\" message (and a 404 status)",
+      "actual": "Address changes to the store home with no message; status 200",
+      "screenshot": "SEO-010.png",
+      "evidence": "final URL /qa-test-seo-shop; same for ?page=999",
+      "root_cause_hint": ""
+    },
+    {
+      "id": "SEO-012",
+      "area": "SEO",
+      "title": "/robots.txt, /sitemap.xml and /favicon.ico return a 200 \"store not found\" web page",
+      "severity": "Low",
+      "steps": [
+        "curl -i http://127.0.0.1:3000/robots.txt"
+      ],
+      "expected": "A text robots file, or at least a 404",
+      "actual": "200 text/html, page titled \"المتجر غير موجود · دكان\"",
+      "screenshot": "",
+      "evidence": "same for /sitemap.xml and /favicon.ico",
+      "root_cause_hint": "treated as store links by app/[slug]; combined with SEO-009 the 404 is lost"
+    },
+    {
+      "id": "SEO-015",
+      "area": "SEO",
+      "title": "Pages are sent with an Arabic title but an English description",
+      "severity": "Low",
+      "steps": [
+        "curl http://127.0.0.1:3000/signup and read <title> and description"
+      ],
+      "expected": "Title and description in the same language as lang=\"ar\"",
+      "actual": "\"دكان | إنشاء حساب\" with \"Create your Dukkan account and launch your online store in minutes.\" (also /themes, /from-dukkan, /store, /preview, dashboard pages)",
+      "screenshot": "",
+      "evidence": "raw HTML head",
+      "root_cause_hint": "each app/<page>/page.tsx metadata: Arabic title, English description"
+    },
+    {
+      "id": "LANG-004",
+      "area": "Language",
+      "title": "404 page button: no space between \"العودة إلى\" and the store name",
+      "severity": "Low",
+      "steps": [
+        "Open http://127.0.0.1:3000/qa-test-seo-shop/foo in Arabic"
+      ],
+      "expected": "\"العودة إلى QA-TEST SEO Store\"",
+      "actual": "\"العودة إلىQA-TEST SEO Store\"",
+      "screenshot": "LANG-004.png",
+      "evidence": "",
+      "root_cause_hint": "components/StoreNotice.tsx:124-125: the trailing space of the text before <bdi> is dropped because the link is inline-flex"
+    },
+    {
+      "id": "LANG-005",
+      "area": "Language",
+      "title": "Store preview pages keep the Arabic tab title in English",
+      "severity": "Low",
+      "steps": [
+        "Set language to English",
+        "Open /preview (merchant) or /store?theme=mada (public)"
+      ],
+      "expected": "English tab title",
+      "actual": "\"دكان | معاينة المتجر\"",
+      "screenshot": "",
+      "evidence": "3/3 direct loads",
+      "root_cause_hint": "app/store/StorePreview.tsx sets document.title once in an effect; Next metadata replaces it (does not use usePageTitle)"
+    },
+    {
+      "id": "LANG-006",
+      "area": "Language",
+      "title": "Mada theme mixes Arabic-Indic and Western digits on one page",
+      "severity": "Low",
+      "steps": [
+        "Open /store?theme=mada in Arabic"
+      ],
+      "expected": "One digit style",
+      "actual": "\"٣٠ د.أ\", \"١٤ يوماً\", \"٢٠٢٦\" next to prices \"20 د.أ\", \"-30%\" and \"© 2026\"",
+      "screenshot": "LANG-006.png",
+      "evidence": "",
+      "root_cause_hint": "components/storefront/madaTheme.ts / madaPages.ts default texts"
+    },
+    {
+      "id": "LANG-007",
+      "area": "Language",
+      "title": "Diwan shows city names untranslated (Arabic city in English mode)",
+      "severity": "Low",
+      "steps": [
+        "Diwan in English",
+        "Open /diwan/shops/6 or /diwan/ship"
+      ],
+      "expected": "\"Amman\"",
+      "actual": "\"عمّان\" / \"إربد\"",
+      "screenshot": "LANG-007.png",
+      "evidence": "merchant dashboard in English shows the city translated",
+      "root_cause_hint": ""
+    },
+    {
+      "id": "LANG-008",
+      "area": "Language",
+      "title": "Diwan shop page shows the store address reversed in Arabic",
+      "severity": "Low",
+      "steps": [
+        "Open /diwan/shops/6 in Arabic"
+      ],
+      "expected": "127.0.0.1:3000/qa-test-seo-shop",
+      "actual": "qa-test-seo-shop/127.0.0.1:3000",
+      "screenshot": "LANG-008.png",
+      "evidence": "element is <p> with direction rtl, no dir=\"ltr\"",
+      "root_cause_hint": "app/diwan/(console)/shops/[id]/page.tsx header address paragraph"
+    },
+    {
+      "id": "LANG-009",
+      "area": "Language",
+      "title": "Diwan back arrow is not mirrored in Arabic",
+      "severity": "Low",
+      "steps": [
+        "Open /diwan/shops/6 in Arabic",
+        "Look at \"← المتاجر\""
+      ],
+      "expected": "Arrow pointing right (back) in RTL",
+      "actual": "Arrow points left",
+      "screenshot": "LANG-009.png",
+      "evidence": "",
+      "root_cause_hint": "app/diwan/(console)/shops/[id]/page.tsx:146 and components/diwan/TicketChat.tsx:320 use a plain \"←\" (pages/page.tsx uses rtl:-scale-x-100 correctly)"
+    },
+    {
+      "id": "LANG-010",
+      "area": "Language",
+      "title": "Whole-number prices show without decimals on the storefront",
+      "severity": "Low",
+      "steps": [
+        "Open the store home"
+      ],
+      "expected": "\"3.00 د.أ\" like the other prices and the dashboard",
+      "actual": "\"3 د.أ\" next to \"6.50\", \"9.75\", \"12.50\"",
+      "screenshot": "LANG-010.png",
+      "evidence": "dashboard shows 3.00 د.أ",
+      "root_cause_hint": ""
+    },
+    {
+      "id": "LANG-011",
+      "area": "Language",
+      "title": "Dark-mode button label is always English",
+      "severity": "Low",
+      "steps": [
+        "Arabic mode, marketing or Diwan header",
+        "Read the dark-mode button aria-label"
+      ],
+      "expected": "Arabic label",
+      "actual": "\"Switch to dark mode\"",
+      "screenshot": "",
+      "evidence": "",
+      "root_cause_hint": "components/Prefs.tsx:341"
+    },
+    {
+      "id": "MOB-001",
+      "area": "Mobile",
+      "title": "Marketing home can be scrolled sideways on phones; text cut off",
+      "severity": "Medium",
+      "steps": [
+        "Open / at 390x844",
+        "Scroll down and swipe sideways"
+      ],
+      "expected": "Page fits the screen width",
+      "actual": "Page is 395-422 px wide; content shifts and text is cut at the right edge",
+      "screenshot": "MOB-001.png",
+      "evidence": "scrollWidth 409-422 vs 390; scrollX -19..-24",
+      "root_cause_hint": "decorative spans \"absolute -start-6 ... h-44 w-44 blur-2xl\" and \"-end-4 ... h-40 w-40\" in a marketing section without overflow-hidden (components/Sections.tsx)"
+    },
+    {
+      "id": "MOB-002",
+      "area": "Mobile",
+      "title": "No menu and no Log in link on the marketing home on phones",
+      "severity": "Medium",
+      "steps": [
+        "Open / at 390x844",
+        "Look for a menu or \"تسجيل دخول\""
+      ],
+      "expected": "A menu button or a visible Log in link",
+      "actual": "Only logo, EN, dark mode and Start free; nav links and Log in are hidden with no alternative",
+      "screenshot": "MOB-002.png",
+      "evidence": "visible login links = 0",
+      "root_cause_hint": ""
+    },
+    {
+      "id": "MOB-003",
+      "area": "Mobile",
+      "title": "Tablet header: logo touches the first menu link",
+      "severity": "Low",
+      "steps": [
+        "Open / at 768x1024"
+      ],
+      "expected": "Spacing between \"دكان\" and \"الحلول\"",
+      "actual": "Gap of 1.5 px, reads \"دكانالحلول\"",
+      "screenshot": "MOB-003.png",
+      "evidence": "",
+      "root_cause_hint": ""
+    }
+  ],
+  "connections": [
+    {
+      "action": "Merchant enables the visitor language button in the designer",
+      "merchant": "PASS",
+      "storefront": "PASS",
+      "diwan": "N/A",
+      "database": "N/A",
+      "note": "Saved in design; EN/ع button appears in store header",
+      "test_id": "LANG-001"
+    },
+    {
+      "action": "Merchant turns \"store published\" off / on",
+      "merchant": "PASS",
+      "storefront": "PASS",
+      "diwan": "PASS",
+      "database": "PASS",
+      "note": "Maintenance page + noindex; Diwan shows \"تحت الصيانة\"; shops.paused t/f",
+      "test_id": "SEO-017"
+    },
+    {
+      "action": "Merchant hides a product / saves a page as draft",
+      "merchant": "PASS",
+      "storefront": "PASS",
+      "diwan": "N/A",
+      "database": "N/A",
+      "note": "Excluded from store and public API (store_data is sealed, checked via API)",
+      "test_id": "SEO-019"
+    },
+    {
+      "action": "Diwan suspends a store",
+      "merchant": "N/A",
+      "storefront": "N/A",
+      "diwan": "N/A",
+      "database": "N/A",
+      "note": "BLOCKED: dev owner has no password to confirm",
+      "test_id": "SEO-018"
+    }
+  ],
+  "features": [
+    {
+      "part": "Storefront",
+      "feature": "Open Graph / Twitter card tags for sharing stores and products",
+      "status": "MISSING",
+      "note": "No og:* or twitter:* tags anywhere; shared WhatsApp/Facebook links get no image or product name"
+    },
+    {
+      "part": "Storefront",
+      "feature": "Canonical and hreflang tags",
+      "status": "MISSING",
+      "note": "None on any page; ?q= search variants are indexable duplicates"
+    },
+    {
+      "part": "Storefront",
+      "feature": "robots.txt and sitemap.xml (platform and per store)",
+      "status": "MISSING",
+      "note": "Neither exists; the addresses fall into the store page (SEO-012)"
+    },
+    {
+      "part": "Storefront",
+      "feature": "Per-product server-side title/description (SEO fields)",
+      "status": "MISSING",
+      "note": "No SEO title/description fields for products or pages; server title is always the store name"
+    },
+    {
+      "part": "Storefront",
+      "feature": "Category pages",
+      "status": "PARTIAL",
+      "note": "Categories exist but open a text search, not a category page"
+    },
+    {
+      "part": "Storefront",
+      "feature": "Visitor language switch",
+      "status": "EXISTS",
+      "note": "Off by default; merchant enables \"زر تغيير اللغة\" in the designer header settings"
+    },
+    {
+      "part": "Storefront",
+      "feature": "Platform legal pages (terms, privacy) on the marketing site",
+      "status": "MISSING",
+      "note": "Marketing site footer has no terms or privacy page links"
+    }
+  ],
+  "suggestions": [
+    {
+      "part": "Storefront",
+      "title": "Render product/page title, description and content on the server, add OG/Twitter tags with the product image",
+      "priority": "Must",
+      "reason": "Shared links and search results currently show only the store name",
+      "screenshot": ""
+    },
+    {
+      "part": "Storefront",
+      "title": "Readable product addresses (/store/p/olive-oil-1l) with real <a href> links and a canonical",
+      "priority": "Should",
+      "reason": "Lets search engines discover and rank product pages",
+      "screenshot": "SEO-008.png"
+    },
+    {
+      "part": "Storefront",
+      "title": "Generate robots.txt and a per-store sitemap.xml",
+      "priority": "Should",
+      "reason": "Standard for e-commerce SEO; trivial for crawlers to use",
+      "screenshot": ""
+    },
+    {
+      "part": "Storefront",
+      "title": "Show \"product no longer available\" for removed/hidden products instead of silently opening the home",
+      "priority": "Should",
+      "reason": "Old shared links currently confuse customers",
+      "screenshot": "SEO-010.png"
+    },
+    {
+      "part": "Merchant",
+      "title": "Let the merchant write the store description and page titles in both languages when the language button is on",
+      "priority": "Nice to have",
+      "reason": "English visitors see the Arabic description and Arabic-only page titles",
+      "screenshot": ""
+    },
+    {
+      "part": "Storefront",
+      "title": "Maintenance page CTA \"افتح متجرك الآن\" can read as \"open this store now\" to a visitor",
+      "priority": "Nice to have",
+      "reason": "Wording could say \"Create your own store with Dukkan\"",
+      "screenshot": "SEO-017.png"
+    },
+    {
+      "part": "Merchant",
+      "title": "Add noindex to logged-in dashboard pages (/dashboard, /products ...)",
+      "priority": "Nice to have",
+      "reason": "They answer 200 to anonymous visitors without a robots noindex",
+      "screenshot": ""
+    },
+    {
+      "part": "Storefront",
+      "title": "Bigger tap targets for footer links on phones (18 px tall now)",
+      "priority": "Nice to have",
+      "reason": "Below the 44 px touch guideline",
+      "screenshot": ""
+    }
+  ],
+  "not_tested": [
+    {
+      "item": "Suspended store public behaviour",
+      "reason": "Diwan suspend needs the staff member's own password; the dev-mode \"Local dev\" owner has none; no other suspended shop existed"
+    },
+    {
+      "item": "Real social share previews (WhatsApp/Facebook/X)",
+      "reason": "Localhost cannot be fetched by preview bots; tags are absent anyway"
+    },
+    {
+      "item": "Store \"moved\" page (old slug after a link change)",
+      "reason": "Out of time; not changed"
+    },
+    {
+      "item": "Google rendering / indexing",
+      "reason": "No external search engine access from localhost"
+    }
+  ],
   "accounts": [
     {
       "role": "merchant",
@@ -33,5 +911,5 @@
       "notes": "Diwan opens without sign-in in dev mode"
     }
   ],
-  "setup_notes": ""
+  "setup_notes": "Server shared with other agents; all my browser contexts used x-forwarded-for 10.5.x.y. Product/page content in store_data is sealed (encrypted) in the DB by design, so DB checks were done on shops columns plus the public API. Diwan suspension could not be done in dev mode (no password for the dev owner). The marketing home horizontal-scroll issue is timing dependent (seen on most but not all loads). Crawler, scan and screenshot scripts are in /home/user/qa-run/work/seo/."
 }

@@ -289,6 +289,114 @@
    "evidence": "BUILD-007-own-shipping.png (Optional label), CONN-012-proof-upload.png, CONN-012-diwan-docs.png",
    "db_check": "documents id=5 status waiting -> approved, reviewed_by=1, approved_phone sealed",
    "timestamp": "2026-12-02 23:01"
+  },
+  {
+   "id": "BUILD-025",
+   "area": "Build: order",
+   "test": "Customer browses product page (sizes, images, out-of-stock size)",
+   "expected": "Correct price, discount, 3 images, size L marked out of stock",
+   "actual": "Product page shows 9.99 (was 12, -17%, you save 2.01), 3 images, L (out of stock), add-to-cart total updates with quantity (19.98 for 2).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-025-product-page.png",
+   "db_check": "n/a",
+   "timestamp": "2026-12-02 23:06"
+  },
+  {
+   "id": "BUILD-026",
+   "area": "Build: order",
+   "test": "Cart totals",
+   "expected": "Subtotal = sum of sale prices x qty, delivery fee 2.500",
+   "actual": "Cart: watch 49.50 + t-shirt M x2 19.98 + shoe 41 45 = 114.48, delivery 2.50, total 116.98.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-026-cart.png; cart saved to store_carts",
+   "db_check": "store_carts row for account 3 with the 3 items, subtotal 114.480",
+   "timestamp": "2026-12-02 23:06"
+  },
+  {
+   "id": "BUILD-027",
+   "area": "Build: order",
+   "test": "Checkout form: validation, delivery cities, payment choices",
+   "expected": "Required fields enforced; only the merchant cities offered; payment methods = merchant choice",
+   "actual": "Empty submit shows name/phone/email/city/address errors. City list = Amman, Zarqa, Irbid only. Delivery + pickup offered (after courier approval). CliQ / COD / Card offered. No tax line (no tax feature).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-027-checkout.png, BUILD-027-checkout-filled.png",
+   "db_check": "n/a",
+   "timestamp": "2026-12-02 23:06"
+  },
+  {
+   "id": "BUILD-028",
+   "area": "Build: order",
+   "test": "Place order (cash on delivery)",
+   "expected": "Order saved once with server-computed prices and the customer details",
+   "actual": "Thank-you page shows order #1001 with lines and total 116.98. POST /api/public/store/qa-test-build-shop/orders 200.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-028-order-placed.png",
+   "db_check": "store_orders id=1085 number=1001 items(3) subtotal 114.480 delivery 2.500 total 116.980, payment cash/test, fulfil delivery, ship_by own, city/address/note/phone(+962786624157) as typed, attempt_key set, stock_taken=false (by design until confirmed)",
+   "timestamp": "2026-12-02 23:06"
+  },
+  {
+   "id": "BUILD-029",
+   "area": "Build: order",
+   "test": "Order appears in the merchant dashboard",
+   "expected": "New order visible with all details",
+   "actual": "Orders page lists #1001 (New 1) with customer, phone, email, address, note, lines and sizes, totals. The bell on an already-open page did not change for ~20s; it updates on the 60-second poll or on navigation (8 after navigation).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-029-merchant-orders.png, BUILD-029-order-detail.png",
+   "db_check": "matches store_orders row",
+   "timestamp": "2026-12-02 23:06"
+  },
+  {
+   "id": "BUILD-030",
+   "area": "Build: order",
+   "test": "Merchant confirms order (processing): stock taken",
+   "expected": "Stock drops for the ordered sizes only",
+   "actual": "PATCH /api/orders/1085 200; watch 5->4, shoe size 41 6->5, t-shirt M 10->8; products page shows the new stock.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-030-confirm.png",
+   "db_check": "store_orders.status=processing, stock_taken=t; seen-products sizes and soldOnline updated",
+   "timestamp": "2026-12-02 23:06"
+  },
+  {
+   "id": "BUILD-031",
+   "area": "Build: order",
+   "test": "Merchant marks order shipping then delivered",
+   "expected": "Status saved, cash marked paid, counts update",
+   "actual": "Statuses saved (PATCH 200 x2); list shows Delivered, Paid (cash).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-031-delivered.png",
+   "db_check": "status=delivered, payment_status=paid",
+   "timestamp": "2026-12-02 23:06"
+  },
+  {
+   "id": "BUILD-032",
+   "area": "Build: order",
+   "test": "Order shows in Diwan and merchant dashboard numbers",
+   "expected": "Diwan shop row/detail: 1 order, sales 116.98 after delivery; dashboard sales/orders/visitors",
+   "actual": "Diwan detail: storefront orders 1, visitors 1, sales 0 while processing then 116.98 after delivered, first order date set; Diwan list row shows 11 products, 1 order, 116.98. Dashboard: net sales 116.98, 1 order, 1 visitor. Note: net sales include the 2.50 delivery fee.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-032-diwan-after-order.png, BUILD-033-dashboard-after-order.png",
+   "db_check": "store_orders delivered/paid; shops.order_count stays 0 by design (it counts merchant-added orders)",
+   "timestamp": "2026-12-02 23:06"
+  },
+  {
+   "id": "BUILD-034",
+   "area": "Build: preview",
+   "test": "Preview the store (/preview) after launch",
+   "expected": "Preview of the live store; banner reflects the real state",
+   "actual": "Preview shows the store correctly, but the top banner says Your store is under construction, finish the launch steps, although setup is 6/6, the store is published and already has a delivered order.",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "BUILD-034.png",
+   "db_check": "shops.setup_done=6, published=t",
+   "timestamp": "2026-12-02 23:06"
   }
  ],
  "bugs": [
@@ -370,6 +478,21 @@
    "screenshot": "BUILD-007-own-shipping.png",
    "evidence": "/delivery page shows the warning, onboarding does not",
    "root_cause_hint": "components/Onboarding.tsx shipping step label"
+  },
+  {
+   "id": "BUILD-034",
+   "area": "Build: preview",
+   "title": "Preview page says the store is under construction after it is live",
+   "severity": "Low",
+   "steps": [
+    "Finish all 6 setup steps and publish",
+    "Open /preview"
+   ],
+   "expected": "No under-construction banner (or a banner saying this is a preview of your live store)",
+   "actual": "Banner: Your store is under construction. Finish the launch steps",
+   "screenshot": "BUILD-034.png",
+   "evidence": "setup 6/6, published",
+   "root_cause_hint": "app/store/StorePreview.tsx:20-29 banner is always shown"
   }
  ],
  "connections": [
@@ -462,6 +585,33 @@
    "database": "PASS",
    "note": "Merchant sees Accepted + notification; delivery perk shows on store; documents.status=approved",
    "test_id": "CONN-012"
+  },
+  {
+   "action": "Customer places order",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Order #1001 in dashboard (bell updates on 60s poll), Diwan orders 1, store_orders row exact",
+   "test_id": "CONN-013"
+  },
+  {
+   "action": "Merchant confirms order (stock taken)",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "Stock 5->4 / 6->5 / 10->8 in DB and products page; storefront stock follows",
+   "test_id": "CONN-014"
+  },
+  {
+   "action": "Merchant marks order delivered",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Diwan sales 0 -> 116.98, dashboard net sales 116.98, payment_status paid",
+   "test_id": "CONN-015"
   }
  ],
  "features": [],
