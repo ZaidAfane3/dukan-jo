@@ -169,6 +169,90 @@
       "severity": "",
       "evidence": "EDGE-033.png, EDGE-033-b.png; PUT /api/store -> 401, then after login PUT -> 200",
       "db_check": "seen-products product 5 name = 'QA-TEST negqty EDITED-AFTER-COOKIE-CLEARED' after re-login"
+    },
+    {
+      "id": "EDGE-040",
+      "area": "Edge cases",
+      "test": "Merchant deletes a product while it is in a customer's cart; customer then confirms the order",
+      "timestamp": "2026-12-02 23:04",
+      "expected": "Order refused or adjusted with a clear message; no order with the deleted product",
+      "actual": "Server answered 409 'changed'; customer saw 'Some products in your cart changed... «QA-TEST zero EDIT-A» just sold out or is no longer available, so it was removed from your cart' and the total was recalculated. No order made",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "EDGE-040.png, EDGE-040-b.png; POST /orders -> 409 {result:'changed'}",
+      "db_check": "store_orders: no new row; seen-products product 4 has deletedAt (in bin)"
+    },
+    {
+      "id": "EDGE-041",
+      "area": "Edge cases",
+      "test": "Out-of-stock product: storefront button, and ordering it / more than the stock directly through the API",
+      "timestamp": "2026-12-02 23:04",
+      "expected": "Cannot be ordered",
+      "actual": "Storefront shows 'Remind me when available' instead of Add to cart. Direct POST for the sold-out product -> 409 changed (items empty). Direct POST for 50 of a product with 3 left -> 409 changed, capped to 3",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "POST /orders -> 409 x2",
+      "db_check": "store_orders: no new rows"
+    },
+    {
+      "id": "SEC-010",
+      "area": "Security",
+      "test": "Out-of-range coupons saved by skipping the form (150%, -50 JOD, 999 JOD) and used at checkout",
+      "timestamp": "2026-12-02 23:04",
+      "expected": "Server clamps or refuses; total never below delivery fee or negative",
+      "actual": "Coupon check answered 150% as 100% and -50 as 0. Orders: 999 JOD coupon on a 5 JOD item gave discount 5 (total = delivery 3); -50 coupon gave discount 0",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "POST /coupon -> value 100 / 0; POST /orders -> #1006 total 3.000, #1007 total 8.000",
+      "db_check": "store_orders 1006 discount 5.000 total 3.000; 1007 discount 0 total 8.000"
+    },
+    {
+      "id": "FORM-010",
+      "area": "Forms",
+      "test": "Coupon form: empty, duplicate code (other case), 150%, 0, -10, Arabic/emoji code, end date before start, negative limit, HTML in name/code",
+      "timestamp": "2026-12-02 23:04",
+      "expected": "Clear errors; bad values never saved",
+      "actual": "Errors shown for empty, duplicate ('You have another coupon with the same code', case-insensitive), 150% ('between 1 and 100'), 0, Arabic/emoji code ('3 to 16 letters or digits'), end before start. BUT the minus sign is silently dropped while typing: '-10' saved as 10%, usage limit '-1' saved as 1 (coupon dies after one use). HTML is stripped: code '<img src=x>' became 'IMGSRCX'",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "FORM-cp-dup-code.png, FORM-cp-pct-150.png, FORM-cp-end-before-start.png",
+      "db_check": "seen-coupons: QAEDGENEG value 10, QAEDGELIM limit 1, IMGSRCX"
+    },
+    {
+      "id": "FORM-001",
+      "area": "Forms",
+      "test": "Product form: empty, price '-5', 'abc', 0, 99999999999, quantity -3, 5,100-character name, HTML/script in name/description",
+      "timestamp": "2026-12-02 23:04",
+      "expected": "Clear errors for bad values; text shown safely",
+      "actual": "Empty: errors on name, picture, price, quantity. 'abc' and 99999999999: 'Enter a valid price'. Name capped at 80 characters by the field. HTML tags are stripped (<,> removed) on save. Price 0 is accepted (product sold for free with no warning). '-5' and '-3' silently become 5 and 3 (see FORM-010)",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "FORM-prod-empty.png, FORM-prod-neg-price.png, FORM-prod-zero-price.png",
+      "db_check": "seen-products: 'QA-TEST zero' price 0; 'QA-TEST neg' price 5"
+    },
+    {
+      "id": "SEC-001",
+      "area": "Security",
+      "test": "Stored XSS: product name/description/badge/images with <script>, <img onerror>, <svg onload>, javascript: links saved directly through PUT /api/store (form skipped); viewed on storefront, product page, dashboard, editor, Diwan",
+      "timestamp": "2026-12-02 23:04",
+      "expected": "Shown as text, never executed",
+      "actual": "Server stores the raw text (no server-side cleaning of store_data), but every reader cleans it: storefront and public API strip < and >, javascript: and external image URLs are dropped. No alert fired on any page; no <img src=x> or <svg onload> in the DOM",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "SEC-001.png, SEC-001-storefront-product.png, SEC-001-diwan.png; page.on('dialog') saw none",
+      "db_check": "store_data seen-products (decrypted) holds the raw payload; GET /api/public/store/qa-test-edge-store returns it stripped"
+    },
+    {
+      "id": "FORM-002",
+      "area": "Forms",
+      "test": "Product saved through the API with price -5 / 'abc' and quantity -10",
+      "timestamp": "2026-12-02 23:04",
+      "expected": "Server refuses or the store never sells at a wrong price",
+      "actual": "PUT accepted (no server validation of store_data values). Public store API returned price -5 and 'abc' as-is, but ordering is safe: the order code refuses a price that is not 0..max (money()) and stock -10 counts as 0 ('Remind me')",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "PUT /api/store -> 200; GET /api/public/store -> price -5; POST /orders -> 409 changed",
+      "db_check": "seen-products product 3 price -5 qty -10 (until the dashboard re-saved it as null)"
     }
   ],
   "bugs": [
@@ -236,6 +320,22 @@
       "screenshot": "EDGE-032.png",
       "evidence": "/api/auth/me answers {why:'elsewhere'} but the tab left via a save/poll 401 path",
       "root_cause_hint": "components/accounts.ts leaveForSignIn() called without 'elsewhere' from lines ~518/545/620"
+    },
+    {
+      "id": "FORM-010",
+      "area": "Forms",
+      "title": "Number fields silently drop the minus sign, so '-1' or '-10' is saved as 1 or 10",
+      "severity": "Low",
+      "steps": [
+        "Marketing > Coupons > New custom coupon",
+        "Type usage limit -1 (or value -10)",
+        "Save"
+      ],
+      "expected": "An error such as 'Enter a positive number' (the merchant may have meant 'no limit')",
+      "actual": "Saved as limit 1 / 10% with no message; the coupon stops working after one use. Same in the product form: price -5 becomes 5, quantity -3 becomes 3",
+      "screenshot": "",
+      "evidence": "seen-coupons QAEDGELIM limit 1; seen-products product 3/5 price 5 qty 3",
+      "root_cause_hint": "input filtering strips non-digits while typing"
     }
   ],
   "connections": [],

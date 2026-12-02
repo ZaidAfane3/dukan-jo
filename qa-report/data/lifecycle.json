@@ -171,6 +171,42 @@
    "db_check": "orphan count 0 for all 31 tables"
   },
   {
+   "id": "LIFE-015",
+   "area": "Lifecycle",
+   "test": "Merchant saving a change at the moment the store is suspended",
+   "timestamp": "2026-12-02 22:51",
+   "expected": "The save is refused, nothing half-saved; after reactivation the store is as it was",
+   "actual": "Product editor open, Diwan suspended the store, the merchant then renamed the product and pressed Save: PUT /api/store -> 401 and the tab jumped to the suspended page. The server kept the old name; nothing was half-saved. After reactivation and sign-in the product shows the old name. The merchant is not told that this last edit was dropped (see suggestions).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "LIFE-015.png; PUT /api/store -> 401; GET /api/auth/me -> 403",
+   "db_check": "store_data seen-products name still 'QA-TEST Lifecycle Mug' (decrypted read-only)"
+  },
+  {
+   "id": "LIFE-016",
+   "area": "Lifecycle",
+   "test": "Old store and product links after the store link changes",
+   "timestamp": "2026-12-02 23:00",
+   "expected": "Old links keep working for a while or point to the new address; no other store can grab the old link at once",
+   "actual": "After changing qa-test-lifecycle-one -> qa-test-lifecycle-renamed (with a clear warning), the old store link and the old product link (?p=1) show 'انتقل هذا المتجر' with a button to the new address; the old link is held for 2 days. The old product link's button goes to the new store's home, not to the product.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "LIFE-016.png; PUT /api/store -> 200",
+   "db_check": "slug_holds: qa-test-lifecycle-one held until 2026-12-04; shops.slug updated"
+  },
+  {
+   "id": "LIFE-017",
+   "area": "Lifecycle",
+   "test": "Diwan store page: store link under the title",
+   "timestamp": "2026-12-02 23:01",
+   "expected": "Link reads 127.0.0.1:3000/<slug> as everywhere else",
+   "actual": "In the Arabic (RTL) page the link under the store name reads 'qa-test-lifecycle-renamed/127.0.0.1:3000' (reversed order); the same link in the 'المتجر' card below is shown correctly.",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "LIFE-017.png",
+   "db_check": ""
+  },
+  {
    "id": "NOTIF-001",
    "area": "Notifications",
    "test": "Sign-up code: shown in dev log, single use",
@@ -229,6 +265,18 @@
    "severity": "",
    "evidence": "POST /api/auth/reset/set -> 200 then 410; /api/auth/reset/verify -> 410 x2; /api/auth/login old pw -> 401",
    "db_check": "sessions of account 33 deleted; merchant_log password.reset + signin"
+  },
+  {
+   "id": "NOTIF-006",
+   "area": "Notifications",
+   "test": "Password reset: code expires after 10 minutes",
+   "timestamp": "2026-12-02 22:53",
+   "expected": "A code older than 10 minutes is refused",
+   "actual": "Code requested 22:43:05, typed 22:53:22 -> 'انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.' (410). An unknown email gets the same screen and no code is logged; a mobile number gets the code in the dev log ('[dev] reset code for phone +96277…01').",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "NOTIF-006.png; POST /api/auth/reset/verify -> 410",
+   "db_check": "password_resets expires_at = created_at + 10 min"
   },
   {
    "id": "NOTIF-007",
@@ -351,36 +399,12 @@
    "db_check": "accounts.lang ar -> en"
   },
   {
-   "id": "LIFE-015",
-   "area": "Lifecycle",
-   "test": "Merchant saving a change at the moment the store is suspended",
-   "timestamp": "2026-12-02 22:51",
-   "expected": "The save is refused, nothing half-saved; after reactivation the store is as it was",
-   "actual": "Product editor open, Diwan suspended the store, the merchant then renamed the product and pressed Save: PUT /api/store -> 401 and the tab jumped to the suspended page. The server kept the old name; nothing was half-saved. After reactivation and sign-in the product shows the old name. The merchant is not told that this last edit was dropped (see suggestions).",
-   "status": "PASS",
-   "severity": "",
-   "evidence": "LIFE-015.png; PUT /api/store -> 401; GET /api/auth/me -> 403",
-   "db_check": "store_data seen-products name still 'QA-TEST Lifecycle Mug' (decrypted read-only)"
-  },
-  {
-   "id": "NOTIF-006",
-   "area": "Notifications",
-   "test": "Password reset: code expires after 10 minutes",
-   "timestamp": "2026-12-02 22:53",
-   "expected": "A code older than 10 minutes is refused",
-   "actual": "Code requested 22:43:05, typed 22:53:22 -> 'انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا.' (410). An unknown email gets the same screen and no code is logged; a mobile number gets the code in the dev log ('[dev] reset code for phone +96277…01').",
-   "status": "PASS",
-   "severity": "",
-   "evidence": "NOTIF-006.png; POST /api/auth/reset/verify -> 410",
-   "db_check": "password_resets expires_at = created_at + 10 min"
-  },
-  {
    "id": "NOTIF-017",
    "area": "Notifications",
    "test": "Password reset by mobile: wording of the code step",
    "timestamp": "2026-12-02 22:53",
    "expected": "After typing a mobile number the text talks about the number",
-   "actual": "Text says 'If this email has an account, enter the 6-digit code we sent to 077 ••• ••01' (Arabic: 'إذا كان لهذا البريد حساب…') although a mobile number was typed.",
+   "actual": "Text says 'If this email has an account, enter the 6-digit code we sent to 077 ••• ••01' (Arabic: 'إذا كان لهذا البريد حساب…') although a mobile number was typed. In Arabic the masked number also appears reversed ('01•• ••• 077').",
    "status": "FAIL",
    "severity": "Low",
    "evidence": "NOTIF-017.png (Arabic), NOTIF-018.png (English)",
@@ -397,18 +421,6 @@
    "severity": "Low",
    "evidence": "NOTIF-018.png",
    "db_check": ""
-  },
-  {
-   "id": "LIFE-016",
-   "area": "Lifecycle",
-   "test": "Old store and product links after the store link changes",
-   "timestamp": "2026-12-02 23:00",
-   "expected": "Old links keep working for a while or point to the new address; no other store can grab the old link at once",
-   "actual": "After changing qa-test-lifecycle-one -> qa-test-lifecycle-renamed (with a clear warning), the old store link and the old product link (?p=1) show 'انتقل هذا المتجر' with a button to the new address; the old link is held for 2 days. The old product link's button goes to the new store's home, not to the product.",
-   "status": "PASS",
-   "severity": "",
-   "evidence": "LIFE-016.png; PUT /api/store -> 200",
-   "db_check": "slug_holds: qa-test-lifecycle-one held until 2026-12-04; shops.slug updated"
   },
   {
    "id": "NOTIF-019",
@@ -459,18 +471,6 @@
    "db_check": ""
   },
   {
-   "id": "LIFE-017",
-   "area": "Lifecycle",
-   "test": "Diwan store page: store link under the title",
-   "timestamp": "2026-12-02 23:01",
-   "expected": "Link reads 127.0.0.1:3000/<slug> as everywhere else",
-   "actual": "In the Arabic (RTL) page the link under the store name reads 'qa-test-lifecycle-renamed/127.0.0.1:3000' (reversed order); the same link in the 'المتجر' card below is shown correctly.",
-   "status": "FAIL",
-   "severity": "Low",
-   "evidence": "LIFE-017.png",
-   "db_check": ""
-  },
-  {
    "id": "NOTIF-023",
    "area": "Notifications",
    "test": "Support ticket reply and 'solved' notices",
@@ -481,6 +481,18 @@
    "severity": "",
    "evidence": "POST /api/diwan/tickets/1003/reply -> 200; PATCH /api/diwan/tickets/1003 -> 200",
    "db_check": "notifications 248 ticketReplied, 250 ticketStatus resolved"
+  },
+  {
+   "id": "NOTIF-024",
+   "area": "Notifications",
+   "test": "Email change: code to the new address, cancel, late code",
+   "timestamp": "2026-12-02 23:05",
+   "expected": "Code goes to the new email (dev log), the old email stays until confirmed, a cancelled change's code no longer works",
+   "actual": "Changing the email in Settings (password required) sent a 'change' code to the new address (dev log) and the page said 'Until then you keep signing in with qa-test-lifecycle-2@example.com'. After 'Keep my current email', typing that code -> 410 expired; the account email stayed the old one.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "PUT /api/account -> 200; POST /api/account/email {cancel} -> 200; {code} -> 410",
+   "db_check": "accounts 33 email unchanged (decrypted read-only)"
   }
  ],
  "bugs": [
@@ -526,7 +538,7 @@
     "Press Send code"
    ],
    "expected": "Text about the mobile number",
-   "actual": "'If this email has an account, enter the 6-digit code we sent to 077 ••• ••01'",
+   "actual": "'If this email has an account, enter the 6-digit code we sent to 077 ••• ••01'. In Arabic the masked number is also shown in the wrong order ('01•• ••• 077').",
    "screenshot": "NOTIF-017.png",
    "evidence": "",
    "root_cause_hint": "components/ForgotPassword.tsx:33 codeIntro has one wording for email and mobile"
@@ -831,6 +843,10 @@
   {
    "item": "Merchant bell in Arabic on a phone",
    "reason": "Language switch in the mobile profile menu did not take in the time available; English checked"
+  },
+  {
+   "item": "Abandoned-cart reminder email (Marketing > Abandoned carts > remind)",
+   "reason": "A cart only counts as abandoned after 60 minutes idle; a QA-TEST cart was left at 22:49 (customer qa-test-lifecycle-c5@example.com, store_carts id 28) but I did not wait the hour. Code: email only, 1/day, max 3 per cart; with email off the dev log prints '[dev] cart reminder … (email is off, nothing was sent)'."
   }
  ],
  "accounts": [
