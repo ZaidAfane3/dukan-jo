@@ -85,9 +85,159 @@
       "severity": "",
       "evidence": "PATCH /api/orders/1055 -> 200 x1, 409 x4",
       "db_check": "store_orders 1001/1002 status processing, stock_taken true; seen-products product 1 quantity 3"
+    },
+    {
+      "id": "EDGE-020",
+      "area": "Edge cases",
+      "test": "Double/triple-click on 'Save coupon'",
+      "timestamp": "2026-12-02 23:02",
+      "expected": "One coupon saved",
+      "actual": "One PUT /api/store, one coupon QAEDGE10 in the list",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "EDGE-020.png; PUT /api/store -> 200 (x1)",
+      "db_check": "store_data seen-coupons (decrypted): one QAEDGE10 row"
+    },
+    {
+      "id": "EDGE-030",
+      "area": "Edge cases",
+      "test": "Same browser, second tab of the dashboard",
+      "timestamp": "2026-12-02 23:02",
+      "expected": "Second tab is told the dashboard is open elsewhere and does not save",
+      "actual": "Second tab shows 'Dukkan is open in another tab' with 'Use here'; first tab keeps working",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "EDGE-030.png",
+      "db_check": "n/a"
+    },
+    {
+      "id": "EDGE-031",
+      "area": "Edge cases",
+      "test": "Two browser windows (same merchant session) edit the SAME product: A renames it, B (older copy) changes its price",
+      "timestamp": "2026-12-02 23:02",
+      "expected": "Both changes kept, or the second person told that the product changed",
+      "actual": "A's save OK. B's save got 'stale' from the server, the browser merged silently and B's whole copy of the item won: A's new name was thrown away. Neither window was told. Editing two DIFFERENT products from the two windows merged correctly. Window A also kept showing old data after a reload (store is only re-read from the server at sign-in / new tab)",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "EDGE-031.png; PUT /api/store -> 200 {stale:...} then 200",
+      "db_check": "seen-products product 5: name back to 'QA-TEST negqty' (A's rename lost), price 6.25 (B's)"
+    },
+    {
+      "id": "EDGE-034",
+      "area": "Edge cases",
+      "test": "Old device signed out by a new sign-in while editing; new device changes the price of the same product; old device saves, signs in again",
+      "timestamp": "2026-12-02 23:02",
+      "expected": "New device's price change is not undone; or the merchant is asked which version to keep",
+      "actual": "Old device's save went to its outbox (401). After it signed in again the outbox was sent, the server answered 'stale', and the old device's whole product won: the price set on the new device (8.75) silently went back to 7.50. Nobody was told",
+      "status": "FAIL",
+      "severity": "High",
+      "evidence": "EDGE-034.png; PUT /api/store -> 401, then 200 {stale}, then 200",
+      "db_check": "seen-products product 2: after new device price 8.75; after old device re-login name changed and price back to 7.5"
+    },
+    {
+      "id": "EDGE-035",
+      "area": "Edge cases",
+      "test": "Two windows (same merchant) change the store design and both press Save",
+      "timestamp": "2026-12-02 23:02",
+      "expected": "Second save warns that the design changed, or both changes kept",
+      "actual": "Last save wins with no warning: A moved the hero down and saved; B (older copy) moved Reviews up and saved; A's change disappeared",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "EDGE-035.png; PUT /api/store -> 200 (both, no 'stale')",
+      "db_check": "seen-storefront sections: after A perks,hero,...; after B hero,perks,...,reviews,products (A's move lost)"
+    },
+    {
+      "id": "EDGE-032",
+      "area": "Edge cases",
+      "test": "Merchant signs in on a second device: what does the first device show?",
+      "timestamp": "2026-12-02 23:02",
+      "expected": "First device is told the account was opened on another device",
+      "actual": "First device is sent to the sign-in page within seconds, but the banner says only 'You were signed out. Sign in again' (generic), not the existing 'opened on another device' message, and the page opens on the Create account tab instead of Sign in",
+      "status": "FAIL",
+      "severity": "Low",
+      "evidence": "EDGE-032.png; GET /api/auth/me -> 401 {why:'elsewhere'} but generic text shown",
+      "db_check": "sessions: old session marked replaced (/api/auth/me answers why=elsewhere)"
+    },
+    {
+      "id": "EDGE-033",
+      "area": "Edge cases",
+      "test": "Session cookie lost (expired) while editing a product, then Save, then sign in again",
+      "timestamp": "2026-12-02 23:02",
+      "expected": "Change not lost; merchant asked to sign in",
+      "actual": "Save got 401, page went to sign-in; the change was kept in the browser outbox and sent right after signing in again; product shows the new name",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "EDGE-033.png, EDGE-033-b.png; PUT /api/store -> 401, then after login PUT -> 200",
+      "db_check": "seen-products product 5 name = 'QA-TEST negqty EDITED-AFTER-COOKIE-CLEARED' after re-login"
     }
   ],
-  "bugs": [],
+  "bugs": [
+    {
+      "id": "EDGE-034",
+      "area": "Edge cases",
+      "title": "A change made on another device is silently undone when an older device's unsent edit of the same product is sent later",
+      "severity": "High",
+      "steps": [
+        "Device A: open Products, open product X, change its name (do not save yet)",
+        "Device B: sign in (A is signed out), change product X's price to 8.75, save",
+        "Device A: press Save (goes to its outbox), sign in again",
+        "Look at product X"
+      ],
+      "expected": "Price stays 8.75 (only the name changes), or the merchant is asked which version to keep",
+      "actual": "Price goes back to the old 7.50 with no message on either device",
+      "screenshot": "EDGE-034.png",
+      "evidence": "PUT /api/store 401 -> after re-login PUT 200 {stale} -> merged -> PUT 200; DB price 8.75 -> 7.5",
+      "root_cause_hint": "components/listMerge.ts: an item changed on both sides takes the saving side's whole item ('the one saved now wins, for that item only'); merge is per item, not per field, and no notice is shown"
+    },
+    {
+      "id": "EDGE-031",
+      "area": "Edge cases",
+      "title": "Two windows editing the same product: the second save silently drops the first window's changes",
+      "severity": "Medium",
+      "steps": [
+        "Open the dashboard in two browser windows with the same session (window A and B)",
+        "A: rename product X, save",
+        "B (still showing the old list): change product X's price, save"
+      ],
+      "expected": "Both changes kept, or B told the product changed",
+      "actual": "A's rename is lost; nobody is told. Window A also keeps showing its old list after reload",
+      "screenshot": "EDGE-031.png",
+      "evidence": "B's PUT -> 200 {stale}, client merge, PUT -> 200",
+      "root_cause_hint": "components/listMerge.ts item-level merge; components/accounts.ts SYNCED in sessionStorage (store is only re-read from server once per tab)"
+    },
+    {
+      "id": "EDGE-035",
+      "area": "Edge cases",
+      "title": "Store design: the last Save wins and silently removes another window's saved design change",
+      "severity": "Medium",
+      "steps": [
+        "Open /design in two windows of the same merchant",
+        "Window A: move the hero section down, Save",
+        "Window B (loaded before A saved): move Reviews up, Save"
+      ],
+      "expected": "B is told the design changed since it opened, or both changes kept",
+      "actual": "A's change is gone; no warning",
+      "screenshot": "EDGE-035.png",
+      "evidence": "both PUT /api/store -> 200, no 'stale' (seen-storefront sends no base version unless from the outbox)",
+      "root_cause_hint": "components/listMerge.ts VERSION_KEYS: version only checked for outbox saves; app/api/store/route.ts 'base'"
+    },
+    {
+      "id": "EDGE-032",
+      "area": "Edge cases",
+      "title": "Device signed out by a newer sign-in sees a generic 'signed out' message on the Create-account tab",
+      "severity": "Low",
+      "steps": [
+        "Sign in on device A, open Products",
+        "Sign in with the same account on device B",
+        "Watch device A"
+      ],
+      "expected": "'Your account was opened on another device...' message (it exists in SaveNotice) and the Sign in tab",
+      "actual": "'You were signed out. Sign in again to continue' on the Create account tab",
+      "screenshot": "EDGE-032.png",
+      "evidence": "/api/auth/me answers {why:'elsewhere'} but the tab left via a save/poll 401 path",
+      "root_cause_hint": "components/accounts.ts leaveForSignIn() called without 'elsewhere' from lines ~518/545/620"
+    }
+  ],
   "connections": [],
   "features": [],
   "suggestions": [],

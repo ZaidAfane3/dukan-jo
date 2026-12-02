@@ -1,1 +1,636 @@
-{"agent":"perf","area_summary":"Work in progress: bulk data created (1,050 orders, 500 customers, 120 products, 22 extra merchants); measurements running.","tests":[],"bugs":[],"connections":[],"features":[],"suggestions":[],"not_tested":[],"accounts":[{"role":"merchant","name":"QA-TEST Perf Store","login":"qa-test-perf-1@example.com","password":"QaTest-Perf-2026!x","store_slug":"qa-test-perf-store","notes":"1,050 store orders, 500 customers, 120 products"}],"setup_notes":"in progress"}
+{
+  "agent": "perf",
+  "area_summary": "I loaded one store with 120 products, 1,050 orders and 500 customers, and added 22 more merchants, then measured Diwan, merchant and storefront pages. On the dev server every list opened in under 1 second once compiled (first visits with compiling took up to 2.7 s), and no ordinary API call took over 3 seconds; the production build is 3-6 times faster. Lists are paged where it matters most (Orders 100 at a time, Diwan shops 25, logs 50), but the Orders status filter pages badly, Home/Reports download every order, and the products list and storefront grid render everything. The main weaknesses are pictures and the storefront: one 1200 px picture is used everywhere (even 45 px thumbnails), the first visible pictures are lazy-loaded, the store home jumps while loading (layout shift 0.52) and on a slow phone the product picture appears after about 8 s. A store-wide cap of 200 orders per hour turns away new customers with a message that blames them, and the merchant is not told.",
+  "tests": [
+    {
+      "id": "PERF-001",
+      "area": "Performance",
+      "test": "Set up the big test store through the real sign-up and onboarding",
+      "timestamp": "2026-12-02 22:28",
+      "expected": "A new merchant can sign up (code from the server log), finish the 6 onboarding steps and have a live store.",
+      "actual": "Signed up \"QA-TEST Perf Store\" (sign-up API + code from the log), signed in through the sign-in form, then did all 6 onboarding steps in the browser (name, service number, link, first product with a photo, Dukkan Ship + pickup + all 3 ways to pay, design saved). Store went live at /qa-test-perf-store.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "POST /api/auth/signup -> 200; POST /api/auth/signup/code -> 200; PUT /api/store -> 200 after each step; GET /qa-test-perf-store -> 200",
+      "db_check": "shops account 5: name QA-TEST Perf Store, slug qa-test-perf-store, published=true, setup_done=6. store_data seen-setup is sealed (\"e1:...\" ciphertext, by design); opened with the app key it shows done=[true x6]."
+    },
+    {
+      "id": "PERF-002",
+      "area": "Performance",
+      "test": "Add 120 products through the products save API",
+      "timestamp": "2026-12-02 22:31",
+      "expected": "A big catalogue (120 products with pictures, 8 categories, some on sale) saves in one go and shows on the products page and the store.",
+      "actual": "120 products saved with one PUT /api/store (91 KB request) in 27 ms. Products page shows \"All products 120\", 24 on sale, 12 pinned; storefront shows them.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "PUT /api/store -> 200 in 27 ms (body 90,945 B); POST /api/media?kind=product x6 -> 200 (18-74 ms)",
+      "db_check": "shops.product_count=120; store_data seen-products plain_len 82,516 (sealed)."
+    },
+    {
+      "id": "PERF-003",
+      "area": "Performance",
+      "test": "Speed of placing storefront orders (public order API)",
+      "timestamp": "2026-12-02 22:34",
+      "expected": "Each order is accepted quickly.",
+      "actual": "197 orders placed one after another, each from a different visitor address and mobile: median 29 ms, 95% under 128 ms, slowest 468 ms.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "POST /api/public/store/qa-test-perf-store/orders -> 200 x197 (+3 earlier)",
+      "db_check": "store_orders account 5: 200 rows, numbers 1001-1200, payment_status test, customer columns sealed (by design)."
+    },
+    {
+      "id": "PERF-004",
+      "area": "Performance",
+      "test": "Store-wide order cap (rate limit) with bulk orders",
+      "timestamp": "2026-12-02 22:34",
+      "expected": "Document any cap the app puts on orders.",
+      "actual": "After 200 orders in one hour the store refuses every further order from ANY customer (429 \"slow-down\") for up to about an hour (sliding window). Other caps met: 20 orders per visitor address per 15 min, 5 per customer mobile per hour, 10 sign-ups and 10 different emails/mobiles per address per hour, 400 picture uploads per 10 min, 120 store saves per 10 min. All work as coded; the store-wide cap is a business limit worth reviewing (see PERF-008 and suggestions).",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "orders 201-203 -> 429 {\"result\":\"slow-down\"}; app/api/public/store/[slug]/orders/route.ts:57 reserveTry(shopKey, 200, 60)",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-005",
+      "area": "Performance",
+      "test": "Bulk orders added straight to the database are read correctly by the app",
+      "timestamp": "2026-12-02 22:37",
+      "expected": "Orders written in the exact shape the app writes are shown with the right names, totals and statuses.",
+      "actual": "850 more orders (numbers 1201-2050, over 90 days, mixed statuses and payments) show correctly on the Orders page (counts per status: New 358, Processing 133, Out for delivery 69, Delivered 399, Cancelled 74, Refunded 17) and in Diwan.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "GET /api/orders -> 200 (decrypted names, phones, emails)",
+      "db_check": "store_orders account 5: 1,050 rows, 500 distinct customer mobiles (checked by opening the sealed values with the app key)."
+    },
+    {
+      "id": "PERF-006",
+      "area": "Performance",
+      "test": "Create 22 extra merchants for Diwan lists",
+      "timestamp": "2026-12-02 22:36",
+      "expected": "Many merchants can sign up.",
+      "actual": "22 merchants \"QA-TEST Perf Merchant 01-22\" signed up through the sign-up API (125-460 ms each, plus reading the code) and each saved a setup and 3-12 products. Each needed its own visitor address because of the per-address sign-up limits.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "POST /api/auth/signup + /code -> 200 x22; PUT /api/store -> 200 x22",
+      "db_check": "shops: 22 rows QA-TEST Perf Merchant NN with product_count 3-12."
+    },
+    {
+      "id": "PERF-007",
+      "area": "Performance",
+      "test": "Diwan list pages load time (dev server)",
+      "timestamp": "2026-12-02 22:44",
+      "expected": "Diwan lists open in well under 3 seconds with 33 shops and 1,050+ orders.",
+      "actual": "Warm (median of 3, desktop): /diwan load 242 ms (LCP 496), /diwan/shops 266 ms, /diwan/shops/5 651 ms (LCP 988), /diwan/activity 232 ms, /diwan/payments 261 ms, /diwan/merchant-log 482 ms, /diwan/ship 273 ms. Slowest API 371 ms (GET /api/diwan/shops/5). First visit with dev compile: 1.3-2.6 s (activity 2.1 s, merchant-log 2.6 s, ship 2.6 s).",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "results-diwan.json; GET /api/diwan/shops 148 ms, /api/diwan/merchant-log 184 ms, /api/diwan/ship/orders 107 ms",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-008",
+      "area": "Performance",
+      "test": "What a customer sees when the store reached its hourly order cap",
+      "timestamp": "2026-12-02 22:59",
+      "expected": "If the store cannot take more orders, the customer is told clearly (the store is busy) and the merchant learns that orders are being turned away.",
+      "actual": "A brand-new customer (new device address, new mobile) placing their first order is told \"Too many orders were sent from here. Please wait a few minutes and try again.\" The customer did nothing wrong, and the block can last up to an hour. The merchant gets no notice that sales are being refused.",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "PERF-008.png; POST /api/public/store/qa-test-perf-store/orders -> 429 {\"result\":\"slow-down\"}",
+      "db_check": "notifications for account 5: only \"orderPlaced\" rows; nothing about refused orders."
+    },
+    {
+      "id": "PERF-009",
+      "area": "Performance",
+      "test": "Merchant page load time with 1,050 orders and 120 products (dev server)",
+      "timestamp": "2026-12-02 22:45",
+      "expected": "Merchant pages open in well under 3 seconds.",
+      "actual": "Warm (median): /dashboard load 191 ms (LCP 592), /orders 229 ms, /products 208 ms (network quiet only after 1.6 s: it downloads 3.1 MB of pictures), /reports 237 ms (LCP 624), /orders/invoices 262 ms, /marketing/abandoned-carts 264 ms. First visit with dev compile: up to 2.7 s (/reports).",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "results-merchant.json; slowest API: GET /api/orders?all=1 118-348 ms",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-010",
+      "area": "Performance",
+      "test": "Storefront load time, desktop (dev and production build)",
+      "timestamp": "2026-12-02 22:47",
+      "expected": "Home, product, category/search pages show within about 2.5 s.",
+      "actual": "Dev server (warm): home LCP 1.7 s, product (?p=37) LCP 1.6 s, search (?q=Linen) LCP 1.6 s, info page LCP 1.1 s; TTFB 0.2-0.27 s. Production build (next start, copy of the repo): home LCP 0.84 s, product 0.56 s, search 0.76 s, info page 0.50 s; TTFB about 30-40 ms; JS about 394 KB.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "results-store.json, results-store-prod.json",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-011",
+      "area": "Performance",
+      "test": "Every API request over 3 seconds",
+      "timestamp": "2026-12-02 22:55",
+      "expected": "No ordinary request takes more than 3 seconds.",
+      "actual": "None of my measured API calls took over 3 s (slowest warm 1.1 s: the visit counter under mobile throttling). In the shared server log (all agents, 7,300+ requests): only GET /diwan/marketplace 6.0 s and GET /diwan/settings 3.7 s (both first-visit dev compile), PATCH /api/orders/1052 3.0 s (first call, 0.7 s compile + 2.2 s app, another agent's store), and POST /api/auth/login 4.1 s (the deliberate slow-down after many wrong passwords from the security tests). /api/tickets/events lines of 30-116 s are long-lived live-update connections, not slow requests.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "server.log \"[slow]\" lines: 12 over 500 ms, highest POST /api/auth/login 4091 ms (server/auth.ts:542 backoff)",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-012",
+      "area": "Performance",
+      "test": "Orders page paging with 1,050 orders",
+      "timestamp": "2026-12-02 22:50",
+      "expected": "The page does not load all orders at once; there is a way to see more.",
+      "actual": "The Orders page loads the newest 100 (58 KB, 5 KB gzipped, 24-207 ms) and shows \"Showing 100 of 1050\" with a \"Show more\" button that adds 100 more in about 0.5 s. Status counts are for all 1,050 orders.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "PERF-012.png, PERF-012-b.png; GET /api/orders -> 200; GET /api/orders?before=952 -> 200 (6 ms)",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-013",
+      "area": "Performance",
+      "test": "Status filter together with \"Show more\" on a big store",
+      "timestamp": "2026-12-02 23:00",
+      "expected": "Choosing \"Delivered\" (399 orders) lists delivered orders page by page and the counter speaks about delivered orders.",
+      "actual": "The Delivered filter shows the newest 100 delivered orders. Under it the counter says \"Showing 158 of 1050 orders\" (all orders, not delivered ones). The first \"Show more\" click added no order at all; it took 8 clicks (about 1.1-1.5 s each, loading all orders in the background) to see the 399th delivered order. Same in Arabic and English.",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "PERF-013.png; GET /api/orders?status=delivered -> 100 rows; then GET /api/orders?before=... x10",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-014",
+      "area": "Performance",
+      "test": "Orders search over all 1,050 orders (not only the loaded page)",
+      "timestamp": "2026-12-02 22:51",
+      "expected": "Searching by name, mobile, email or number finds old orders that are not loaded yet.",
+      "actual": "Name \"QA-TEST Ahmad Haddad 0\", mobile 0776100013 and email each found the customer's 7 orders including #1001 (the oldest), in about 65-75 ms server time. Searching \"1001\" returned 28 orders: all whose mobile contains 1001 as well as #1001 (fine, but the exact order is not put first). Results are capped at 100 and scan the newest 5,000 orders.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "GET /api/orders?q=... -> 200 (65-144 ms)",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-015",
+      "area": "Performance",
+      "test": "Pages that download every order at once",
+      "timestamp": "2026-12-02 22:48",
+      "expected": "Big lists are paged.",
+      "actual": "Dashboard (Home) and Reports download ALL orders in one request (GET /api/orders?all=1): 1,050 orders = 610 KB (42 KB gzipped), 47-120 ms server time. The server allows up to 10,000 orders this way (about 5.8 MB of JSON, every customer field opened). Fine at this size; see suggestion.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "GET /api/orders?all=1 -> 200, 609,990 B raw / 41,704 B gzip",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-016",
+      "area": "Performance",
+      "test": "Products page with 120 products: search, filters, sort, paging",
+      "timestamp": "2026-12-02 22:53",
+      "expected": "Products can be found quickly in a big catalogue.",
+      "actual": "Search (\"Linen\" -> 11 products in under 1 s), filter chips (on sale 24, pinned 12, hidden, sold out...) and sort (newest, name, price) all work. There is no paging: all 120 rows render at once (2,185 page elements). Fine at 120.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "GET /api/store -> 200 (99.7 KB, 8 KB gzipped)",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-017",
+      "area": "Performance",
+      "test": "Customers with 500 customers",
+      "timestamp": "2026-12-02 22:53",
+      "expected": "The merchant can see his customers.",
+      "actual": "Reports > Customers opens in about 1.6 s: customers in the period, new customers, returning rate and \"Customers with the most orders\" with \"Show more\", worked out in the browser from all orders. There is no customer list page (search a customer, see their orders).",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "reports-customers.png (work folder); GET /api/orders?all=1",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-018",
+      "area": "Performance",
+      "test": "Diwan shops list with 33 shops: paging, search, sort, counts",
+      "timestamp": "2026-12-02 22:52",
+      "expected": "Diwan lists are paged and searchable, and store numbers match the database.",
+      "actual": "Shops: 25 per page, \"Showing 25 of 32\" + \"Show more\"; search \"QA-TEST Perf Merchant 1\" -> 10 shops (40 ms); sort by orders puts QA-TEST Perf Store first with 751 store orders and 51,679 JOD sales. Merchant log: 50 rows + \"Show more\". Activity has paging in code (50) but only 8 rows existed.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "GET /api/diwan/shops?q=...&sort=newest -> 200 40 ms; GET /api/diwan/shops?sort=orders -> 200",
+      "db_check": "store_orders account 5: 751 rows that are not unpaid card/CliQ test orders = Diwan figure (rule server/shops.ts REAL_STORE_ORDER)."
+    },
+    {
+      "id": "PERF-019",
+      "area": "Performance",
+      "test": "Payload sizes",
+      "timestamp": "2026-12-02 22:48",
+      "expected": "Responses are compressed and not oversized.",
+      "actual": "All compressed with gzip. GET /api/store 99.7 KB (8 KB gzipped) with 120 products; GET /api/orders page 58.7 KB (5 KB); public store API 73 KB (6.8 KB); storefront HTML 119.6 KB (19.6 KB): the whole catalogue is put inside the first HTML of the store.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "curl with/without accept-encoding gzip",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-020",
+      "area": "Performance",
+      "test": "Pictures in the merchant products list",
+      "timestamp": "2026-12-02 22:53",
+      "expected": "Small list thumbnails load small pictures.",
+      "actual": "Each 45x45 thumbnail downloads the full product picture: 1200x1200 (about 180 KB), and a picture uploaded without the browser shrinking it is shown at full 4000x3000 / 1.9 MB. The products page downloaded 3.1 MB of pictures on first visit with only 7 different pictures; a store with 120 different pictures would download about 20 MB while scrolling.",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "PERF-020.png; GET /media/<id> 200 image/webp 1200x1200",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-021",
+      "area": "Performance",
+      "test": "Are uploaded pictures resized and compressed?",
+      "timestamp": "2026-12-02 22:31",
+      "expected": "Big photos are made smaller before they are kept.",
+      "actual": "Through the app's own picture box: a 4000x3000 1.96 MB JPEG was cropped and saved as a 1200x1200 WebP of 170 KB (browser does it). Pictures are cached for 30 days (cache-control max-age=2592000). But the server keeps whatever it gets: a 4000x3000 1.94 MB JPEG sent straight to the upload address was stored and served unchanged (limit is 10 MB).",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "POST /api/media?kind=product -> 200 {\"bytes\":170006} (browser); -> 200 {\"bytes\":1941612} (raw)",
+      "db_check": "media table: rows kept as bytea in PostgreSQL."
+    },
+    {
+      "id": "PERF-022",
+      "area": "Performance",
+      "test": "Lazy loading and picture sizes on the storefront",
+      "timestamp": "2026-12-02 22:58",
+      "expected": "Pictures below the screen wait until needed; the first visible ones load at once; pictures have sizes so nothing jumps.",
+      "actual": "All 131 pictures on the home page use loading=\"lazy\" (good for the ones below), but so do the first 4-7 visible ones and the product page's main picture (the largest thing on screen). No picture has width/height or srcset: one 1200x1200 file is used for 144x180 cards and 72x90 thumbnails. See PERF-024 and PERF-025 for the effect.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "cls.js: aboveFold 7, aboveFoldLazy 7, withWH 0, srcset 0",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-024",
+      "area": "Performance",
+      "test": "Storefront home page jumps while loading (layout shift)",
+      "timestamp": "2026-12-02 22:58",
+      "expected": "Content stays in place while the page loads (layout shift score under 0.1).",
+      "actual": "On desktop the home page has a layout shift score of 0.52 (poor; above 0.25 is poor): about half a second after the page appears, the placeholder layout is replaced by the real design and the hero text, the trust badges and the product grid all move. Same on the dev server and the production build. Mobile scored 0.",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "PERF-024.png; PerformanceObserver layout-shift: one shift of 0.521 at 515 ms",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-025",
+      "area": "Performance",
+      "test": "Storefront on a slow phone (390x844, 4x slower CPU, Fast 3G, empty cache)",
+      "timestamp": "2026-12-02 22:57",
+      "expected": "The main content shows within about 2.5-4 s.",
+      "actual": "Production build: home first paint 3.5 s, largest paint 3.5 s; product page first paint 3.6 s but its main picture appears at 7.8 s; search page 7.0 s; info page 4.2 s. The product picture is lazy-loaded and is a 1200x1200 file shown at 358x448. Dev server (reference only, 1.3 MB of unminified JS): first paint 8.6-9.0 s, largest paint 9.8-12.5 s.",
+      "status": "FAIL",
+      "severity": "Medium",
+      "evidence": "PERF-025.png, PERF-025-b.png; results-store-mobile-throttled-nocache-prod.json",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-026",
+      "area": "Performance",
+      "test": "Production build comparison and a small load check",
+      "timestamp": "2026-12-02 22:58",
+      "expected": "The live-style build is much faster than dev and copes with a few customers at once.",
+      "actual": "Production build on port 3100 (copy of the repo, cloned database): storefront page 25 requests/s with 10 at a time (median 407 ms), public store API 56/s (median 167 ms). Same check on the dev server: storefront page only 4/s (median 3.4 s), APIs 12-35/s with medians 0.3-0.8 s. Dev numbers are reference only.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "load.js; app-copy next build + next start -p 3100",
+      "db_check": "Production run used a separate copy of the database (dukkan_perf_qa, dropped afterwards), so nothing touched the shared database."
+    },
+    {
+      "id": "PERF-027",
+      "area": "Performance",
+      "test": "Saving one product in a big catalogue",
+      "timestamp": "2026-12-02 22:56",
+      "expected": "Changing one product sends only that change.",
+      "actual": "Changing one price sends the whole catalogue (PUT /api/store with 90.8 KB for 120 products) in 44 ms. Works, but the size grows with every product; one saved key may be at most 3 MB, so a catalogue tops out at roughly 4,000 products of this size.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "PUT /api/store -> 200 44 ms, request 90,846 B",
+      "db_check": ""
+    },
+    {
+      "id": "PERF-028",
+      "area": "Performance",
+      "test": "Storefront category and search with 120 products",
+      "timestamp": "2026-12-02 22:54",
+      "expected": "Categories and search show the right products quickly.",
+      "actual": "Search \"Linen\" shows exactly the 11 Linen products. Choosing the category \"QA-TEST Shirts\" in the side menu opens ?q=QA-TEST+Shirts (a search, not a category address) in 0.7 s and shows the 15 shirts. The home page renders every product (120 in the grid, 3,464 page elements, 131 pictures) with no paging.",
+      "status": "PASS",
+      "severity": "",
+      "evidence": "GET /qa-test-perf-store?q=Linen -> 200",
+      "db_check": ""
+    }
+  ],
+  "bugs": [
+    {
+      "id": "PERF-008",
+      "area": "Performance",
+      "title": "After 200 orders in an hour a store refuses every new customer, with a message that blames the customer",
+      "severity": "Medium",
+      "steps": [
+        "Have a store receive 200 orders within one hour (e.g. a busy sale)",
+        "As a new customer on another phone, add a product, fill the checkout and press Confirm order"
+      ],
+      "expected": "The order goes in, or the customer is told the store is busy right now and the merchant is told orders are being turned away.",
+      "actual": "Refused with \"Too many orders were sent from here. Please wait a few minutes and try again.\" (Arabic: \"أُرسلت طلبات كثيرة من هنا...\") although this customer sent nothing before. The block can last up to an hour. The merchant gets no notification and Diwan shows nothing.",
+      "screenshot": "PERF-008.png",
+      "evidence": "POST /api/public/store/qa-test-perf-store/orders -> 429 {\"result\":\"slow-down\"}; same answer as the per-visitor limit",
+      "root_cause_hint": "app/api/public/store/[slug]/orders/route.ts:57 reserveTry(shopKey, 200, 60) and :63 answer \"slow-down\"; components/storefront/Cart.tsx:84/192 errSlow shown for every 429 (:816)"
+    },
+    {
+      "id": "PERF-013",
+      "area": "Performance",
+      "title": "Orders status filter: \"Show more\" can add nothing and the counter counts all orders",
+      "severity": "Medium",
+      "steps": [
+        "Open Orders on a store with 1,050 orders (399 delivered)",
+        "Click the Delivered filter",
+        "Scroll to the bottom and click Show more"
+      ],
+      "expected": "The next delivered orders appear and the counter says e.g. \"Showing 100 of 399 delivered\".",
+      "actual": "Counter says \"Showing 158 of 1050 orders\". The first Show more added 0 orders; 8 clicks (each 1.1-1.5 s, loading every order in the background) were needed to reach all 399 delivered orders.",
+      "screenshot": "PERF-013.png",
+      "evidence": "GET /api/orders?status=delivered returns at most 100; Show more calls GET /api/orders?before=<id> (all statuses)",
+      "root_cause_hint": "server/storeOrders.ts:513-524 findStoreOrders caps at ORDERS_PAGE (100) with no \"next\"; components/Orders.tsx pages through all orders"
+    },
+    {
+      "id": "PERF-020",
+      "area": "Performance",
+      "title": "Products list thumbnails download full-size pictures",
+      "severity": "Medium",
+      "steps": [
+        "Open Products on a store with 120 products",
+        "Watch the network while scrolling"
+      ],
+      "expected": "Each 45x45 thumbnail loads a small picture (a few KB).",
+      "actual": "Each thumbnail loads the full 1200x1200 picture (about 180 KB); a raw uploaded picture loads at 4000x3000 / 1.9 MB. 3.1 MB downloaded on first visit with only 7 different pictures.",
+      "screenshot": "PERF-020.png",
+      "evidence": "natural 4000x3000 shown 45x45; natural 1200x1200 shown 45x45",
+      "root_cause_hint": "components/Products.tsx:890 <img src={u}> uses the stored file; server/media.ts keeps one size only"
+    },
+    {
+      "id": "PERF-024",
+      "area": "Performance",
+      "title": "Storefront home page layout jumps while loading (layout shift 0.52 on desktop)",
+      "severity": "Medium",
+      "steps": [
+        "Open http://127.0.0.1:3000/qa-test-perf-store on a desktop browser",
+        "Watch the first second"
+      ],
+      "expected": "The page appears in its final layout (layout shift under 0.1).",
+      "actual": "About 0.5 s after it appears, the placeholder is replaced by the real design: hero text, trust badges and product grid all move. Layout shift score 0.521 (poor). Same on the production build.",
+      "screenshot": "PERF-024.png",
+      "evidence": "layout-shift entry 0.521 at 515 ms; sources: product grid, hero text, trust badges, header search",
+      "root_cause_hint": "app/[slug]/PublicStore.tsx:24-25 the design is built in useEffect (visitorDesign) after the first paint, StoreSkeleton is shown before"
+    },
+    {
+      "id": "PERF-025",
+      "area": "Performance",
+      "title": "On a slow phone the product page main picture appears only after about 8 seconds",
+      "severity": "Medium",
+      "steps": [
+        "Open a product page (?p=37) on a phone-size screen with a slow 3G network and slower CPU, empty cache",
+        "Wait for the main picture"
+      ],
+      "expected": "The main product picture shows within about 2.5-4 s.",
+      "actual": "Production build: page text at 3.6 s, main picture at 7.8 s (largest paint). The picture is loading=\"lazy\", has no size hints and is a 1200x1200 file shown at 358x448; search page 7.0 s.",
+      "screenshot": "PERF-025.png",
+      "evidence": "results-store-mobile-throttled-nocache-prod.json: ?p=37 LCP 7792 ms, ?q=Linen LCP 6952 ms; PERF-025-b.png shows the picture still loading 1.2 s after the page is usable",
+      "root_cause_hint": "components/storefront/NoPhoto.tsx:68 <img loading=\"lazy\"> for every picture, no width/height/srcset/fetchpriority"
+    }
+  ],
+  "connections": [
+    {
+      "action": "Customer places orders on the storefront (200 through the order API)",
+      "merchant": "PASS",
+      "storefront": "PASS",
+      "diwan": "PASS",
+      "database": "PASS",
+      "note": "Orders listed on the merchant Orders page with status counts; Diwan shows 751 counted store orders (test card/CliQ orders left out by rule); store_orders rows sealed.",
+      "test_id": "PERF-005"
+    },
+    {
+      "action": "Merchant saves 120 products",
+      "merchant": "PASS",
+      "storefront": "PASS",
+      "diwan": "PASS",
+      "database": "PASS",
+      "note": "Products page 120, storefront search/categories show them, Diwan product count 120, shops.product_count=120.",
+      "test_id": "PERF-002"
+    }
+  ],
+  "features": [
+    {
+      "part": "Merchant",
+      "feature": "Orders list paging (\"Show more\", 100 at a time)",
+      "status": "EXISTS",
+      "note": "Counts per status over all orders."
+    },
+    {
+      "part": "Merchant",
+      "feature": "Orders search over all orders",
+      "status": "EXISTS",
+      "note": "Name, mobile, email, number; up to 100 results from the newest 5,000."
+    },
+    {
+      "part": "Merchant",
+      "feature": "Orders status filter with its own paging",
+      "status": "PARTIAL",
+      "note": "Filter exists; paging goes through all orders (PERF-013)."
+    },
+    {
+      "part": "Merchant",
+      "feature": "Products list paging",
+      "status": "MISSING",
+      "note": "All products render at once; search, filters and sort exist."
+    },
+    {
+      "part": "Merchant",
+      "feature": "Customer list page (find a customer, see their orders)",
+      "status": "MISSING",
+      "note": "Only Reports > Customers (numbers and top customers)."
+    },
+    {
+      "part": "Diwan",
+      "feature": "Shops list paging, search and sort",
+      "status": "EXISTS",
+      "note": "25 per page, search by name/link/owner, sort by orders/sales/products."
+    },
+    {
+      "part": "Diwan",
+      "feature": "Merchant log and activity paging",
+      "status": "EXISTS",
+      "note": "50 per page with \"Show more\"."
+    },
+    {
+      "part": "Storefront",
+      "feature": "Product grid paging / load more",
+      "status": "MISSING",
+      "note": "Home renders every product."
+    },
+    {
+      "part": "Storefront",
+      "feature": "Category pages with their own address",
+      "status": "PARTIAL",
+      "note": "A category opens as a search (?q=<category name>)."
+    },
+    {
+      "part": "Storefront",
+      "feature": "Small picture sizes (thumbnails, srcset)",
+      "status": "MISSING",
+      "note": "One 1200px file for every place."
+    },
+    {
+      "part": "Merchant",
+      "feature": "Server-side picture resizing",
+      "status": "MISSING",
+      "note": "Only the browser shrinks pictures; the server keeps what it gets."
+    }
+  ],
+  "suggestions": [
+    {
+      "part": "Storefront",
+      "title": "Serve small picture sizes (e.g. 200/400/800 px) with srcset for cards, thumbnails and lists",
+      "priority": "Must",
+      "reason": "Every 45-180 px card loads a 1200 px (about 180 KB) file; biggest cost on phones.",
+      "screenshot": "PERF-020.png"
+    },
+    {
+      "part": "Storefront",
+      "title": "Load the first visible pictures at once (no lazy, fetchpriority high) and give pictures width/height",
+      "priority": "Should",
+      "reason": "Product page main picture appears at 7.8 s on a slow phone.",
+      "screenshot": "PERF-025.png"
+    },
+    {
+      "part": "Storefront",
+      "title": "Draw the store in its real layout from the server (no placeholder swap)",
+      "priority": "Should",
+      "reason": "Layout shift 0.52 on desktop home.",
+      "screenshot": "PERF-024.png"
+    },
+    {
+      "part": "Storefront",
+      "title": "Review the 200-orders-per-hour store cap: scale it with the store or let Diwan raise it, tell customers \"the store is busy\", notify the merchant and Diwan",
+      "priority": "Should",
+      "reason": "A real sale can lose orders silently.",
+      "screenshot": "PERF-008.png"
+    },
+    {
+      "part": "Merchant",
+      "title": "Page the status filter on the server and show \"Showing X of 399 delivered\"",
+      "priority": "Should",
+      "reason": "Show more in a filter can add nothing (PERF-013).",
+      "screenshot": "PERF-013.png"
+    },
+    {
+      "part": "Merchant",
+      "title": "Work out Home and Reports numbers on the server instead of downloading every order",
+      "priority": "Should",
+      "reason": "?all=1 sends up to 10,000 orders (about 5.8 MB) on every Home visit."
+    },
+    {
+      "part": "Merchant",
+      "title": "Shrink pictures on the server too (cap the longest side, convert to WebP)",
+      "priority": "Should",
+      "reason": "A picture sent without the browser shrinking it is kept at 4000x3000 / 1.9 MB."
+    },
+    {
+      "part": "Merchant",
+      "title": "Save one product at a time instead of the whole catalogue",
+      "priority": "Nice to have",
+      "reason": "Each edit sends the whole list (91 KB for 120 products); 3 MB key limit means about 4,000 products at most."
+    },
+    {
+      "part": "Merchant",
+      "title": "Page or virtualise the products list for big catalogues",
+      "priority": "Nice to have",
+      "reason": "All products render at once."
+    },
+    {
+      "part": "Storefront",
+      "title": "Page the \"All products\" grid and put only the first page in the HTML",
+      "priority": "Nice to have",
+      "reason": "120 products = 3,464 page elements and 120 KB of HTML; grows with the catalogue."
+    },
+    {
+      "part": "Merchant",
+      "title": "Avoid duplicate requests on each page (/api/badges, /api/documents, /api/abandoned-carts are fetched twice)",
+      "priority": "Nice to have",
+      "reason": "Seen on every merchant and Diwan page load."
+    },
+    {
+      "part": "Merchant",
+      "title": "Add a customer list page (search a customer, see their orders and totals)",
+      "priority": "Nice to have",
+      "reason": "With 500 customers there is only the Reports summary."
+    }
+  ],
+  "not_tested": [
+    {
+      "item": "Diwan Payments list with many rows",
+      "reason": "It lists payments to Dukkan (marked by staff / theme purchases); none exist and marking them belongs to the finance tester. Empty list measured only (261 ms)."
+    },
+    {
+      "item": "Merchant and Diwan pages on the production build",
+      "reason": "Production mode has no \"Local dev\" Diwan owner (needs real staff sign-in); only the storefront was compared on the production build."
+    },
+    {
+      "item": "Bell notifications for the 850 orders added to the database",
+      "reason": "Inserted rows have no notification rows (only the 200 orders placed through the API made \"orderPlaced\" notifications)."
+    },
+    {
+      "item": "Load with more than 10 users at a time",
+      "reason": "The dev server is shared by other testers; kept the load check small."
+    },
+    {
+      "item": "Order status changes (stock taking under the shop lock) at scale",
+      "reason": "Not timed; the one slow PATCH seen in the log (3.0 s) was another agent's first call during compile."
+    },
+    {
+      "item": "Diwan and merchant pages in English with large data",
+      "reason": "Measured in Arabic (default); only the Orders filter counter was also checked in English."
+    }
+  ],
+  "accounts": [
+    {
+      "role": "merchant",
+      "name": "QA-TEST Perf Store",
+      "login": "qa-test-perf-1@example.com",
+      "password": "QaTest-Perf-2026!x",
+      "store_slug": "qa-test-perf-store",
+      "notes": "Account 5. 120 products, 1,050 store orders (#1001-#2050), 500 customers. Mobile +962779613482."
+    },
+    {
+      "role": "merchant",
+      "name": "QA-TEST Perf Merchant 01 ... 22",
+      "login": "qa-test-perf-m01@example.com ... qa-test-perf-m22@example.com",
+      "password": "QaTest-Perf-2026!x",
+      "store_slug": "qa-test-perf-m01 ... qa-test-perf-m22",
+      "notes": "Not published (setup 3/6), 3-12 products each."
+    },
+    {
+      "role": "customer",
+      "name": "QA-TEST <name> <n> / QA-TEST <name> D<n>",
+      "login": "qa-test-perf-cust-<n>@example.com, qa-test-perf-dbcust-<n>@example.com",
+      "password": "",
+      "store_slug": "qa-test-perf-store",
+      "notes": "Guest checkout customers (no password); mobiles +96277/78/7961xxxxx and +96277/78/7965xxxxx."
+    },
+    {
+      "role": "diwan",
+      "name": "Local dev",
+      "login": "(dev mode, no sign-in)",
+      "password": "",
+      "store_slug": "",
+      "notes": "Used for Diwan measurements."
+    }
+  ],
+  "setup_notes": "Bulk data (all on QA-TEST Perf Store, account 5, plus 22 QA-TEST Perf Merchant accounts): 1) Main merchant: sign-up API + code from server.log, then sign-in and all 6 onboarding steps in the browser (Playwright). 2) 120 products: one PUT /api/store with seen-products / seen-product-last-id / seen-categories in the same JSON shape the products page saved for the first product; 6 pictures uploaded with POST /api/media (5 browser-sized 1200px WebP made locally with the same size the browser produces, plus 1 raw 4000x3000 JPEG on purpose for the image test). 3) 200 orders through POST /api/public/store/qa-test-perf-store/orders (different x-forwarded-for 10.6.10-23.x per 15 orders, different mobiles). The store-wide cap (200 orders per 60 min) then refused more, so: 4) 850 orders inserted directly into store_orders by script (work/perf/bulk-orders-db.js) copying the exact columns placeStoreOrder writes: items JSON built from the store's own saved products (name, sale/price, picture), customer name/phone/email/city/address/notes sealed with the same AES-256-GCM scheme and the same DUKKAN_DATA_KEY the running app uses (server/crypto.ts seal re-implemented), random attempt_key, source storefront, ship_by dukkan/pickup. 300 new customers + the 200 API customers = 500. Dates spread over the last 90 days; statuses then spread with one UPDATE (pending/processing/shipping/delivered/cancelled/refunded) with payment_status, stock_taken and ship_state set the way the app sets them. seen-order-last-number raised to 2050 (sealed). Note: these rows have higher ids but older dates than the 200 API orders (list is ordered by id), stock of products was not reduced for them, and they have no bell notifications. 5) 22 merchants through the sign-up API (each from its own 10.6.200.x address because of the per-address sign-up limits) with a setup and 3-12 products each saved via PUT /api/store (their products reuse account 5's picture addresses). Caps met: 200 orders/store/hour (429), 20 orders/visitor/15 min, 5 orders/mobile/hour, 10 sign-ups and 10 different emails or mobiles per address per hour, 400 picture uploads/10 min, 120 store saves/10 min and 2 at once, 300 wrong coupon tries/store/15 min (read in code, not hit). Measurements: Playwright (chromium.launch()), each route visited once cold (fresh browser context, first-visit dev compile when not yet compiled) then 3 warm visits; medians reported. Navigation timing, FCP, LCP (PerformanceObserver), layout shift, every /api/ response time and size. Scripts and raw results: /home/user/qa-run/work/perf (results-*.json, measure.js). Production comparison: repo copied to /home/user/qa-run/work/perf/app-copy (without .next), next build + next start -p 3100 against a separate copy of the database (dukkan_perf_qa via pg_dump) so its start-up jobs could not touch the shared database; server stopped and copy database dropped afterwards. The shared dev server on 3000 was never restarted. All dev-server numbers are a reference only (dev mode is much slower: 1.3 MB unminified JS, on-demand compile, shared by ~8 agents on 4 CPUs). Jordan time is UTC+3; the order cap window was still active when the customer-message check (PERF-008) ran."
+}

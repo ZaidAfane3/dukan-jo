@@ -253,6 +253,162 @@
    "severity": "",
    "evidence": "PATCH /api/orders/1054 -> 200; PUT /api/store from stale tab",
    "db_check": "seen-products Nine995 quantity 8, description 'QA-TEST edited from a stale tab'"
+  },
+  {
+   "id": "FIN-022",
+   "area": "Financial",
+   "test": "Free delivery above an amount (Marketing > Free delivery, 19.11): exact boundary and after a coupon",
+   "timestamp": "2026-12-02 23:00",
+   "expected": "Cart of exactly 19.110 -> free delivery (reaches the amount); same cart with 15% coupon (16.243 after discount) -> pays 3",
+   "actual": "19.11 cart: 'your order gets free delivery', delivery Free, total 19.11 (order 1014, delivery_fee 0). With QAPCT15: '2.867 JOD left for free delivery', delivery 3, total 19.243. Rule counted after the coupon as the page says. (Page text says 'orders above 19.11' although exactly 19.11 qualifies.)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-022-cart.png, FIN-022.png; POST .../orders -> 200 order 1014",
+   "db_check": "seen-freedelivery {on:true,min:19.11}; store_orders 1014 subtotal 19.110 delivery_fee 0 total 19.110"
+  },
+  {
+   "id": "FIN-023",
+   "area": "Financial",
+   "test": "Double-click on 'Confirm order' in the storefront checkout",
+   "timestamp": "2026-12-02 23:00",
+   "expected": "One request, one order",
+   "actual": "One POST sent, one order (1015, 3.333)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "order.js dblclick: 1 request captured -> 200",
+   "db_check": "only one new store_orders row (1015)"
+  },
+  {
+   "id": "FIN-024",
+   "area": "Financial",
+   "test": "Merchant dashboard totals vs DB",
+   "timestamp": "2026-12-02 23:00",
+   "expected": "Sales = delivered cash + paid card/CliQ = 22.776+8+0.503+19.243+12.345 = 62.867; expected (cash on its way) = 12.995+12.995+3.3+8+19.11 = 56.40; 13 orders (1 card test order not counted)",
+   "actual": "Dashboard: Net sales 62.867, Orders 13, 'Orders waiting for delivery: 5 - expected 56.40', test orders not counted: 1, average order 12.573 (62.867/5)",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-024.png",
+   "db_check": "store_orders for account 8 summed by status/payment by hand (14 rows)"
+  },
+  {
+   "id": "FIN-025",
+   "area": "Financial",
+   "test": "Reports (Sales) totals vs DB",
+   "timestamp": "2026-12-02 23:00",
+   "expected": "Total sales 66.236 (before coupons), discounts 3.369 (2.867+0.502), net 62.867, shipping 9.00 (3+3+3), COGS 10 (2 x Nine995 at cost 5)",
+   "actual": "All figures match exactly: 66.236 / 3.369 / 62.867 / 9.00 / 10.00; profit 8.49 from the one product with a cost; 'Not in the profit: 35.377' adds up (62.867-9-18.490). Taxes and payment fees show 'Not tracked yet'. Refunded and cancelled orders excluded.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-025.png",
+   "db_check": "same 14 rows; free-shipping coupon order 1010 records discount 0 (shipping coupons are not counted as a discount)"
+  },
+  {
+   "id": "FIN-026",
+   "area": "Financial",
+   "test": "Merchant marks a Dukkan Ship cash order Delivered: Diwan and the merchant page agree?",
+   "timestamp": "2026-12-02 23:00",
+   "expected": "One delivery state: either the merchant can't mark a Dukkan Ship order delivered, or Dukkan Ship's state follows",
+   "actual": "Order 1012 shows 'Delivered' and 'Paid (cash)' on the merchant page and counts in Net sales, while the same page says 'Waiting for Dukkan Ship to deliver it'; Diwan > Dukkan Ship still lists it as waiting with 'Cash on delivery: collect 8 JOD'. Money is counted as received before the courier has even collected it, and the courier is still told to collect it.",
+   "status": "FAIL",
+   "severity": "High",
+   "evidence": "FIN-026.png (merchant), FIN-026-b.png (Diwan); PATCH /api/orders/1078 -> 200",
+   "db_check": "store_orders 1012: status delivered, payment_status paid, ship_by dukkan, ship_state waiting"
+  },
+  {
+   "id": "FIN-027",
+   "area": "Financial",
+   "test": "Diwan shop detail for the finance store vs merchant dashboard",
+   "timestamp": "2026-12-02 23:00",
+   "expected": "Same order count and sales as the merchant sees",
+   "actual": "Diwan /diwan/shops/8: store orders 13, test orders not counted 1, sales via store page 62.867 JOD: same as the merchant dashboard and Reports",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /diwan/shops/8 -> 200 (text checked)",
+   "db_check": "matches store_orders sums for account 8"
+  },
+  {
+   "id": "FIN-028",
+   "area": "Financial",
+   "test": "Stock after an abandoned checkout and after refused (failed) orders",
+   "timestamp": "2026-12-02 23:00",
+   "expected": "No stock taken",
+   "actual": "Stock identical before/after a checkout left on the details step, and after the 14 refused tamper requests; stock only moves on confirmation/payment",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "stock snapshots before/after",
+   "db_check": "seen-products quantities unchanged"
+  },
+  {
+   "id": "FIN-029",
+   "area": "Financial",
+   "test": "Own courier: flat fee 2.555 per order, cities Amman + Irbid, after Diwan approves the courier proof",
+   "timestamp": "2026-12-02 23:03",
+   "expected": "Before approval: no home delivery. After: 2.555 charged, only Amman/Irbid offered, other cities refused",
+   "actual": "Before approval: POST .../orders delivery -> 409 no-delivery (pickup only). After Diwan approved proof: checkout offers Amman and Irbid only, order 1016 (3 x 0.333) = 0.999 + 2.555 = 3.554. City Salt -> 400 city. Fee 0 -> delivery 0 (order 1018).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-029-cart.png, FIN-029.png; POST .../orders -> 409 no-delivery, 200, 400",
+   "db_check": "documents id 6 approved; seen-setup shipping {mode:own, fee:2.555, cities:[Amman,Irbid]}; store_orders 1016 delivery_fee 2.555 total 3.554; 1018 delivery_fee 0"
+  },
+  {
+   "id": "FIN-030",
+   "area": "Financial",
+   "test": "Delivery fee changed by the merchant while a customer is on the checkout",
+   "timestamp": "2026-12-02 23:03",
+   "expected": "Customer is never charged a total he did not see; he is told and can confirm the new total",
+   "actual": "First confirm -> 409 changed; cart shows 'Delivery price changed to 3.105 JOD, check the new total' and the new total 13.10; confirming again places order 1017 at 13.10",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "FIN-030.png; POST .../orders -> 409 changed, then 200",
+   "db_check": "store_orders 1017 delivery_fee 3.105 total 13.100"
+  },
+  {
+   "id": "FIN-031",
+   "area": "Financial",
+   "test": "Delivery fee per city / zone and by weight",
+   "timestamp": "2026-12-02 23:03",
+   "expected": "Different fees per zone or weight if supported",
+   "actual": "Not supported: one flat fee per order (own courier) or Dukkan Ship's flat 3 JOD for all cities; products have no weight field",
+   "status": "BLOCKED",
+   "severity": "",
+   "evidence": "Delivery page: single 'Delivery fee per order' field; components/safeOrder.ts storeDelivery",
+   "db_check": "n/a"
+  },
+  {
+   "id": "FIN-032",
+   "area": "Financial",
+   "test": "Tax / VAT on orders",
+   "timestamp": "2026-12-02 23:03",
+   "expected": "Tax computed if the app supports it",
+   "actual": "No tax anywhere in checkout or orders. Reports say 'Taxes: Not tracked yet'. The invoice designer's sample shows 'Tax 16%' added on top of a sample order, which does not match what real orders do.",
+   "status": "BLOCKED",
+   "severity": "",
+   "evidence": "Reports page; /orders/invoices sample",
+   "db_check": "store_orders has no tax column"
+  },
+  {
+   "id": "FIN-033",
+   "area": "Financial",
+   "test": "Merchant 'Payment received' replayed, and on a cancelled order",
+   "timestamp": "2026-12-02 23:04",
+   "expected": "Second confirmation changes nothing (no second stock take); cancelled order refused",
+   "actual": "POST /api/orders/1076/paid twice -> 200 {moved:false} both times, stock unchanged; cancelled order 1007 -> 400 invalid",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/orders/1076/paid -> 200 x2; POST /api/orders/1067/paid -> 400",
+   "db_check": "seen-products identical before/after; 1076 payment_status paid"
+  },
+  {
+   "id": "FIN-034",
+   "area": "Financial",
+   "test": "Invoice for a real order (view / print / automatic send on Delivered)",
+   "timestamp": "2026-12-02 23:04",
+   "expected": "Delivered orders produce an invoice with the right lines, discount, delivery and total, as the invoice settings promise ('sent automatically' at Delivered)",
+   "actual": "No invoice can be opened or printed for any order (Orders detail has no invoice action). Invoice customization only shows a fixed sample order (30 + 3 shipping + 16% tax = 37.80) that does not use real data. The setting 'When is the invoice sent: Delivered' has no effect: the server has no invoice code at all (emails can't be observed here anyway).",
+   "status": "FAIL",
+   "severity": "Medium",
+   "evidence": "FIN-032.png (sample invoice); Orders detail for delivered orders 1002/1006/1012 has no invoice",
+   "db_check": "seen-invoice settings exist only in store_data; no invoice table"
   }
  ],
  "bugs": [
@@ -272,6 +428,40 @@
    "screenshot": "FIN-007.png",
    "evidence": "order 1006: discount 0.502 on 1.005 at 50%",
    "root_cause_hint": "components/records.ts:427 checkCoupon uses Math.round(x*1000)/1000 on a float product (subtotal*value/100); compute in integer fils (e.g. Math.round(fils*value/100)) instead"
+  },
+  {
+   "id": "FIN-026",
+   "area": "Financial",
+   "title": "A Dukkan Ship order the merchant marks Delivered counts as paid while Dukkan Ship still waits to deliver and collect the cash",
+   "severity": "High",
+   "steps": [
+    "Store delivers with Dukkan Ship; customer places a cash-on-delivery order (1012, 8.000 JOD)",
+    "Merchant opens Orders and sets the status to Delivered",
+    "Look at the order: it says Delivered / Paid (cash) and also 'Waiting for Dukkan Ship to deliver it'",
+    "Open Diwan > Dukkan Ship: the order is still 'waiting' with 'Cash on delivery: collect 8 JOD'",
+    "Dashboard/Reports count the 8 JOD as net sales already received"
+   ],
+   "expected": "For Dukkan Ship orders the delivered/paid state should come from Dukkan Ship (or the merchant's mark should update Dukkan Ship), so money is counted once and at the right time",
+   "actual": "Two contradictory states; sales counted as received cash before Dukkan Ship collected it; courier still told to collect",
+   "screenshot": "FIN-026.png",
+   "evidence": "store_orders 1012 status delivered, payment_status paid, ship_state waiting; FIN-026-b.png",
+   "root_cause_hint": "server/storeOrders.ts setStoreOrderStatus sets status/paid without looking at ship_by/ship_state; server/shipOrders.ts TAB_SQL waiting only checks ship_state"
+  },
+  {
+   "id": "FIN-034",
+   "area": "Financial",
+   "title": "Invoice settings promise invoices on Delivered, but no invoice exists for any real order",
+   "severity": "Medium",
+   "steps": [
+    "Orders > Invoice customization: 'When is the invoice sent' = Delivered",
+    "Mark an order Delivered (e.g. 1002, 22.776 JOD)",
+    "Look for the invoice on the order, or any invoice output"
+   ],
+   "expected": "An invoice for the order (lines, coupon, delivery, total) can be viewed/printed and is sent at the chosen status",
+   "actual": "No invoice anywhere; only a fixed sample with made-up numbers and a 16% tax line that real orders never have",
+   "screenshot": "FIN-032.png",
+   "evidence": "grep: no server/app api code reads 'seen-invoice' or builds invoices",
+   "root_cause_hint": "components/Invoices.tsx is a designer only (sample order at lines ~250-256); nothing in server/ uses the settings"
   }
  ],
  "connections": [],

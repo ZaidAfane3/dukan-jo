@@ -193,6 +193,102 @@
    "evidence": "BUILD-016-menu-links.png, BUILD-016.png; PUT /api/store 200",
    "db_check": "seen-pages: all 5 pages footer=true; design footer column links hidden until switched on",
    "timestamp": "2026-12-02 22:44"
+  },
+  {
+   "id": "BUILD-017",
+   "area": "Build: products",
+   "test": "Add 12 products: sizes (clothing, shoes), discounts, out of stock, several images, categories, digital, service, hidden, pinned",
+   "expected": "Each saves once with exactly the entered values; images uploaded and resized",
+   "actual": "All 12 saved (POST /api/media?kind=product 200 for 15 images, PUT /api/store 200). Variants exist only as sizes with per-size stock (no colour/price variants). Validation: empty form shows name/image/price errors; service type with no quantity shows Enter quantity or choose unlimited.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-017-new-product-form.png, BUILD-017-multi-img.png, BUILD-017-p2-filled.png, BUILD-017-p2-saved.png",
+   "db_check": "seen-products: 12 items ids 1..12, no duplicates; prices/sale/cost/sizes/quantities/categories/hidden/featured match input; seen-categories = 4 QA-TEST categories; shops.product_count=12; media: 15 product rows (JPEG max side 1200-1600)",
+   "timestamp": "2026-12-02 22:58"
+  },
+  {
+   "id": "BUILD-018",
+   "area": "Build: products",
+   "test": "Edit products (price 15.500 -> 14.750, add category) and delete one",
+   "expected": "Edits saved; deleted product leaves the store and counts drop",
+   "actual": "Edits saved (toast Changes saved); delete moves product to Deleted products (soft delete, deletedAt set). Dashboard All products 11, Deleted 1.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "CONN-010-product-edit.png; PUT /api/store 200",
+   "db_check": "product 1 price=14.75, categories=[QA-TEST رجالي]; product 12 has deletedAt; shops.product_count 12 -> 11",
+   "timestamp": "2026-12-02 22:58"
+  },
+  {
+   "id": "BUILD-019",
+   "area": "Build: publish",
+   "test": "Dashboard after setup: store status",
+   "expected": "Dashboard shows the store is live with its link",
+   "actual": "Home shows Your store is open now, link 127.0.0.1:3000/qa-test-build-shop, setup 6/6.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-019-dashboard.png",
+   "db_check": "shops.published=t, setup_done=6",
+   "timestamp": "2026-12-02 22:58"
+  },
+  {
+   "id": "BUILD-020",
+   "area": "Build: storefront",
+   "test": "Live storefront as a logged-out visitor (Arabic)",
+   "expected": "Shows exactly what the merchant built: announcement, menu links, hero texts, logo, colour, products, footer pages, social link; images load",
+   "actual": "All design edits present (announcement, 2 menu links, hero title/subtitle/button, logo, purple colour, Instagram link, footer pages). Images load (logo 256px, products 1200px, banner 1600px). Pages open at ?page=<id> with the Arabic text. Homepage of this theme shows only 4 products; the rest are only reachable through search (no All products grid / category browsing by default).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-020-storefront-ar.png, CONN-005-about-page.png; POST /api/public/store/qa-test-build-shop/visit 204",
+   "db_check": "n/a (reads public store)",
+   "timestamp": "2026-12-02 22:58"
+  },
+  {
+   "id": "BUILD-021",
+   "area": "Build: storefront",
+   "test": "Storefront product list via search: prices, discounts, out of stock, hidden, deleted",
+   "expected": "Visible products only, correct prices and discount %, out-of-stock marked",
+   "actual": "Search QA-TEST shows 11 then 10 products after delete; hidden cap and deleted product not shown; -18% watch, -20% dress, struck-through old prices; perfume shows Out of stock + Notify me; sized products show Choose size.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-021-search.png",
+   "db_check": "matches seen-products (hidden=true and deletedAt excluded)",
+   "timestamp": "2026-12-02 22:58"
+  },
+  {
+   "id": "BUILD-022",
+   "area": "Build: storefront",
+   "test": "Storefront in English for an English-speaking visitor",
+   "expected": "Merchant wrote English texts; an English visitor can see them. The designer hint says the store shows in the visitor language",
+   "actual": "A first-time visitor with an en-US browser gets the Arabic store, and the language button is OFF by default, so English visitors could never reach the English texts. The designer hint under Language button says: the store shows in the visitor language without a button, which is not what happens. After turning the button on, English works: hero, announcement, footer pages, JOD prices. Menu link names typed only in Arabic stay Arabic; product names/descriptions have only one language field.",
+   "status": "FAIL",
+   "severity": "Medium",
+   "evidence": "BUILD-022.png (hint), BUILD-022-storefront-en.png; navigator.language=en-US, document lang=ar",
+   "db_check": "n/a",
+   "timestamp": "2026-12-02 23:01"
+  },
+  {
+   "id": "BUILD-023",
+   "area": "Build: settings",
+   "test": "Shipping zones, tax, currency, payments in store settings",
+   "expected": "Merchant can set delivery cities/fee, tax, currency and payment methods",
+   "actual": "Delivery options page: own courier or Dukkan Ship, one fee for all cities, city list, pickup, payments CliQ/COD/Card. No per-zone prices, no tax setting for checkout (only a tax number and a 16% line on the sample invoice), no currency choice (JOD only), no default store language setting.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "BUILD-024-delivery.png, BUILD-023-settings.png",
+   "db_check": "seen-setup.shipping/pays as entered",
+   "timestamp": "2026-12-02 23:01"
+  },
+  {
+   "id": "BUILD-024",
+   "area": "Build: shipping",
+   "test": "Own courier needs Diwan approval before delivery is offered",
+   "expected": "Merchant is told during onboarding that proof is needed; after Diwan approves, delivery appears",
+   "actual": "Onboarding shows Proofs as Optional with no warning, ticks the shipping step and lets the store go live, but the store then offers pickup only (delivery perk hidden). Only the Delivery options page explains approval is required. After uploading a proof (POST /api/documents 200) and approving it in Diwan > Documents (POST /api/diwan/documents/<id> 200), merchant page shows Accepted, notification count +1, and the storefront delivery perk appears.",
+   "status": "FAIL",
+   "severity": "Medium",
+   "evidence": "BUILD-007-own-shipping.png (Optional label), CONN-012-proof-upload.png, CONN-012-diwan-docs.png",
+   "db_check": "documents id=5 status waiting -> approved, reviewed_by=1, approved_phone sealed",
+   "timestamp": "2026-12-02 23:01"
   }
  ],
  "bugs": [
@@ -243,9 +339,131 @@
    "screenshot": "BUILD-016.png",
    "evidence": "Designer > Footer settings: Important links switch off after theme",
    "root_cause_hint": "theme config in components/storefront/madaTheme.ts footer columns"
+  },
+  {
+   "id": "BUILD-022",
+   "area": "Build: storefront",
+   "title": "English visitors always get the Arabic store unless the merchant finds the language button",
+   "severity": "Medium",
+   "steps": [
+    "Write English texts in the designer",
+    "Open the store in a browser set to English (en-US), first visit"
+   ],
+   "expected": "Store in English (the designer hint says it shows in the visitor language), or a language button by default",
+   "actual": "Store is Arabic; the language button is off by default, so the English texts are unreachable",
+   "screenshot": "BUILD-022.png",
+   "evidence": "navigator.language=en-US; <html lang=ar dir=rtl>",
+   "root_cause_hint": "components/Prefs.tsx:105 starts every first visit in Arabic; components/storefront/config.ts:314 showLanguage:false"
+  },
+  {
+   "id": "BUILD-024",
+   "area": "Build: shipping",
+   "title": "Onboarding calls the courier proof optional, but without it the store cannot deliver",
+   "severity": "Medium",
+   "steps": [
+    "Onboarding step 5: own courier, fee, cities; skip Proofs (marked Optional)",
+    "Save and publish",
+    "Open the store checkout"
+   ],
+   "expected": "Clear warning that delivery stays off until Dukkan approves a proof",
+   "actual": "Step is ticked and store goes live; delivery is silently unavailable (pickup only) until a proof is sent and approved in Diwan",
+   "screenshot": "BUILD-007-own-shipping.png",
+   "evidence": "/delivery page shows the warning, onboarding does not",
+   "root_cause_hint": "components/Onboarding.tsx shipping step label"
   }
  ],
- "connections": [],
+ "connections": [
+  {
+   "action": "Merchant signs up and verifies email",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "New row in Diwan shops list (no name yet, setup 0/6, owner name right, signup time, 1 login); accounts row with sealed email/phone",
+   "test_id": "CONN-002"
+  },
+  {
+   "action": "Merchant sets store name, colour, slug",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Diwan detail shows name, link, colour #7a3ea1, setup 6/6; shops.name/slug/color updated",
+   "test_id": "CONN-003"
+  },
+  {
+   "action": "Merchant chooses theme",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Diwan shows theme Dukkan Founders (free); shops.theme_id=mada; but see BUILD-008 message",
+   "test_id": "CONN-004"
+  },
+  {
+   "action": "Merchant adds pages and links them in menus",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "Header links and footer column work after manually enabling the footer column (BUILD-016)",
+   "test_id": "CONN-005"
+  },
+  {
+   "action": "Merchant saves design (first save publishes)",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Diwan: Open, published since 2 Dec; shops.published=t",
+   "test_id": "CONN-006"
+  },
+  {
+   "action": "Merchant sets shipping + payments",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Diwan shows own courier + pickup and CliQ/COD/Card; storefront hides the delivery perk because own courier proof not approved (by design)",
+   "test_id": "CONN-007"
+  },
+  {
+   "action": "Merchant adds 12 products",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Diwan product count 12 (includes hidden), storefront 11 visible",
+   "test_id": "CONN-008"
+  },
+  {
+   "action": "Merchant changes product price / category",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "15.50 -> 14.75 on storefront after page load",
+   "test_id": "CONN-010"
+  },
+  {
+   "action": "Merchant deletes product",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Diwan 12 -> 11, storefront 11 -> 10, product soft-deleted (deletedAt)",
+   "test_id": "CONN-011"
+  },
+  {
+   "action": "Diwan approves merchant courier proof",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Merchant sees Accepted + notification; delivery perk shows on store; documents.status=approved",
+   "test_id": "CONN-012"
+  }
+ ],
  "features": [],
  "suggestions": [],
  "not_tested": [],

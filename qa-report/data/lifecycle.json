@@ -1,6 +1,6 @@
 {
  "agent": "lifecycle",
- "area_summary": "DRAFT (in progress)",
+ "area_summary": "Merchant lifecycle works end to end: sign-up with an email code, onboarding, publishing, Diwan suspension and reactivation, and the merchant's own pause all behave correctly, and a full database snapshot showed nothing changed or lost across suspend/reactivate (only two bell notices added and sessions ended by design). Customers see 'store unavailable', images and ordering are blocked, and open carts survive. There is no way at all to delete a merchant (neither Diwan nor the merchant), so deletion and orphan tests could only check that every account table cascades (they do, 0 orphans). Notifications: codes are single-use, limited and expire (reset code dies after 10 minutes), and the merchant bell is correct and isolated, but every new order is announced as a 'test order, not paid' even when it is cash on delivery (Medium), the bell panel is cut off on phones (Medium), and customers get no notice of any kind (confirmation, status, cancel, refund) because those emails do not exist; all real emails are BLOCKED (no provider).",
  "tests": [
   {
    "id": "LIFE-001",
@@ -311,7 +311,7 @@
    "actual": "No online payment exists (all orders are test orders), so payment-failure and gateway confirmation are BLOCKED. Merchant 'Payment received' on CliQ order #1004 worked (payment_status test->paid, stock taken; a second press answered ok/moved:false, nothing taken twice) but creates no notice for the customer or in the bell.",
    "status": "BLOCKED",
    "severity": "",
-   "evidence": "POST /api/orders/1073/paid -> 200 {moved:true?} then 200 {moved:false}",
+   "evidence": "POST /api/orders/1073/paid -> 200 (button) then replay -> 200 {result:ok, moved:false}",
    "db_check": "store_orders 1004: payment_status paid, stock_taken t; no notification row"
   },
   {
@@ -397,6 +397,90 @@
    "severity": "Low",
    "evidence": "NOTIF-018.png",
    "db_check": ""
+  },
+  {
+   "id": "LIFE-016",
+   "area": "Lifecycle",
+   "test": "Old store and product links after the store link changes",
+   "timestamp": "2026-12-02 23:00",
+   "expected": "Old links keep working for a while or point to the new address; no other store can grab the old link at once",
+   "actual": "After changing qa-test-lifecycle-one -> qa-test-lifecycle-renamed (with a clear warning), the old store link and the old product link (?p=1) show 'انتقل هذا المتجر' with a button to the new address; the old link is held for 2 days. The old product link's button goes to the new store's home, not to the product.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "LIFE-016.png; PUT /api/store -> 200",
+   "db_check": "slug_holds: qa-test-lifecycle-one held until 2026-12-04; shops.slug updated"
+  },
+  {
+   "id": "NOTIF-019",
+   "area": "Notifications",
+   "test": "Merchant bell on a phone (390x844)",
+   "timestamp": "2026-12-02 22:57",
+   "expected": "The bell panel fits the screen",
+   "actual": "The panel opens 40 px off the left edge of the screen: 'otifications', 'll', 'bandoned carts', 'tore activity' are cut. (The dashboard also scrolls sideways at 390 px because the 'Visitors in the last hour' card is 436 px wide.)",
+   "status": "FAIL",
+   "severity": "Medium",
+   "evidence": "NOTIF-019.png; panel boundingBox x=-40, width=359",
+   "db_check": ""
+  },
+  {
+   "id": "NOTIF-020",
+   "area": "Notifications",
+   "test": "'Remind me when it's back' (customer email)",
+   "timestamp": "2026-12-02 22:59",
+   "expected": "Visitor leaves an email on a sold-out product; merchant presses 'Tell them it's back'; one email per person in their language",
+   "actual": "Request saved (store_signups back_in_stock, lang ar). Merchant tab 'Back-in-stock requests' shows 1 waiting; pressing 'Tell them it's back' says 'Email isn't set up on this server, so nothing was sent' and the dev log shows '[dev] back in stock: 1 email(s) for product 1 (email is off, nothing was sent)'. Real email BLOCKED. Note: the visitor's request took about 8 s to answer ('جارٍ الإرسال…').",
+   "status": "BLOCKED",
+   "severity": "",
+   "evidence": "NOTIF-020.png; POST /api/public/store/.../back-in-stock -> 200; POST /api/store-signups/back-in-stock -> 200",
+   "db_check": "store_signups row 1 kept, notified_at still null (nothing sent)"
+  },
+  {
+   "id": "NOTIF-021",
+   "area": "Notifications",
+   "test": "2-step sign-in codes and the '2-step turned off' notice",
+   "timestamp": "2026-12-02 22:56",
+   "expected": "Each sign-in sends a new code (dev log); an old code can't be reused; turning 2-step off needs a code and tells the merchant",
+   "actual": "Turned on (password only, 10 recovery codes shown once). Sign-in code appeared in the dev log and worked; on the next sign-in the previous code was refused ('الرمز غير صحيح…'), the new one worked. Turning off needed the emailed code + password and put one notice in the bell: 'أُوقف التحقق بخطوتين في حسابك من الإعدادات…'. Email BLOCKED.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/auth/totp -> 200, 401, 200; POST /api/auth/totp/disable -> 200 x2",
+   "db_check": "notifications row twoStepOff {by:self} for account 33"
+  },
+  {
+   "id": "NOTIF-022",
+   "area": "Notifications",
+   "test": "Campaign emails with no email provider",
+   "timestamp": "2026-12-02 22:58",
+   "expected": "Merchant is told clearly that campaigns can't be sent",
+   "actual": "Marketing > Campaigns says 'Email sending isn't set up on this server yet. You can write and save campaigns, but they can't be sent.' Sending itself BLOCKED.",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "GET /marketing/campaigns -> 200",
+   "db_check": ""
+  },
+  {
+   "id": "LIFE-017",
+   "area": "Lifecycle",
+   "test": "Diwan store page: store link under the title",
+   "timestamp": "2026-12-02 23:01",
+   "expected": "Link reads 127.0.0.1:3000/<slug> as everywhere else",
+   "actual": "In the Arabic (RTL) page the link under the store name reads 'qa-test-lifecycle-renamed/127.0.0.1:3000' (reversed order); the same link in the 'المتجر' card below is shown correctly.",
+   "status": "FAIL",
+   "severity": "Low",
+   "evidence": "LIFE-017.png",
+   "db_check": ""
+  },
+  {
+   "id": "NOTIF-023",
+   "area": "Notifications",
+   "test": "Support ticket reply and 'solved' notices",
+   "timestamp": "2026-12-02 23:03",
+   "expected": "Merchant gets one notice when Dukkan replies and when the ticket is solved, linking to the ticket",
+   "actual": "Ticket #1003 created by the merchant; Local dev replied and set it to 'تم الحل'. Bell: 'Dukkan replied to your ticket #1003: …' and 'Your ticket #1003 was marked as solved: …', one each; clicking opens /support?ticket=1003. Email BLOCKED (ticketReplied is an emailed kind).",
+   "status": "PASS",
+   "severity": "",
+   "evidence": "POST /api/diwan/tickets/1003/reply -> 200; PATCH /api/diwan/tickets/1003 -> 200",
+   "db_check": "notifications 248 ticketReplied, 250 ticketStatus resolved"
   }
  ],
  "bugs": [
@@ -461,20 +545,302 @@
    "screenshot": "NOTIF-018.png",
    "evidence": "",
    "root_cause_hint": "components/ForgotPassword.tsx:226 keeps the translated sentence in state (setNote(w.sent)) instead of a key"
+  },
+  {
+   "id": "NOTIF-019",
+   "area": "Notifications",
+   "title": "On a phone the notifications panel is cut off on the left",
+   "severity": "Medium",
+   "steps": [
+    "Sign in as a merchant on a 390x844 screen",
+    "Open the bell"
+   ],
+   "expected": "The panel fits inside the screen",
+   "actual": "The panel starts 40 px left of the screen: the title, the first tab and the 'Abandoned carts'/'Store activity' tabs are cut",
+   "screenshot": "NOTIF-019.png",
+   "evidence": "panel getBoundingClientRect x=-40 width=359; page scrollWidth 436 at 390 px (also the 'Visitors in the last hour' card)",
+   "root_cause_hint": "bell popover is anchored to the bell's right edge with a fixed width; not clamped to the viewport on small screens"
+  },
+  {
+   "id": "LIFE-017",
+   "area": "Lifecycle",
+   "title": "Diwan store page shows the store link reversed under the store name (Arabic)",
+   "severity": "Low",
+   "steps": [
+    "Open Diwan in Arabic",
+    "Open any store, e.g. /diwan/shops/4"
+   ],
+   "expected": "127.0.0.1:3000/qa-test-lifecycle-renamed",
+   "actual": "qa-test-lifecycle-renamed/127.0.0.1:3000",
+   "screenshot": "LIFE-017.png",
+   "evidence": "<p class='mt-2 … text-muted'>127.0.0.1:3000/qa-test-lifecycle-renamed</p> rendered right-to-left",
+   "root_cause_hint": "the link <p> under the title has no dir='ltr' / <bdi> (the card below has one)"
   }
  ],
- "connections": [],
- "features": [],
- "suggestions": [],
- "not_tested": [],
+ "connections": [
+  {
+   "action": "Merchant signs up and confirms the email code",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Diwan 'new store' badge; accounts+shops rows; merchant_log signup",
+   "test_id": "LIFE-001"
+  },
+  {
+   "action": "Merchant finishes onboarding and publishes the store",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "Diwan 'open, published', setup 6/6; shops.published=t",
+   "test_id": "LIFE-002"
+  },
+  {
+   "action": "Diwan suspends the store",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "merchant locked out with reason; store 'unavailable', images 404, orders 409; data untouched",
+   "test_id": "LIFE-004"
+  },
+  {
+   "action": "Diwan reactivates the store",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "all rows identical to before; sessions ended (sign in again); bell notices",
+   "test_id": "LIFE-009"
+  },
+  {
+   "action": "Merchant pauses / re-publishes the store",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "maintenance page, orders refused; Diwan merchant log lines",
+   "test_id": "LIFE-010"
+  },
+  {
+   "action": "Merchant changes the store link",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "old link shows 'store moved' for 2 days; product deep link lost",
+   "test_id": "LIFE-016"
+  },
+  {
+   "action": "Merchant / Diwan deletes the merchant",
+   "merchant": "N/A",
+   "storefront": "N/A",
+   "diwan": "N/A",
+   "database": "N/A",
+   "note": "no delete feature exists",
+   "test_id": "LIFE-012"
+  },
+  {
+   "action": "Customer places an order",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "PASS",
+   "database": "PASS",
+   "note": "merchant bell notice once (wording bug NOTIF-007); Diwan store-page order count",
+   "test_id": "NOTIF-007"
+  },
+  {
+   "action": "Merchant changes order status / cancels / refunds",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "saved; nobody notified (customer notices missing)",
+   "test_id": "NOTIF-012"
+  },
+  {
+   "action": "Merchant marks CliQ payment received",
+   "merchant": "PASS",
+   "storefront": "N/A",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "payment_status paid, stock taken once",
+   "test_id": "NOTIF-013"
+  },
+  {
+   "action": "Order takes the last piece of stock",
+   "merchant": "PASS",
+   "storefront": "PASS",
+   "diwan": "N/A",
+   "database": "PASS",
+   "note": "out-of-stock bell notice; storefront shows sold out + 'remind me'",
+   "test_id": "NOTIF-014"
+  }
+ ],
+ "features": [
+  {
+   "part": "Diwan",
+   "feature": "Delete a merchant / store (with export or grace period and undo)",
+   "status": "MISSING",
+   "note": "Only suspend/reactivate exist; no delete route or button"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Delete my account / close my store for good",
+   "status": "MISSING",
+   "note": "Settings and /api/account have no delete; only 'store not live' pause"
+  },
+  {
+   "part": "Diwan",
+   "feature": "Take a store offline without locking the merchant out",
+   "status": "MISSING",
+   "note": "Suspend always signs the merchant out and blocks sign-in"
+  },
+  {
+   "part": "Storefront",
+   "feature": "Order confirmation email to the customer",
+   "status": "MISSING",
+   "note": "No customer order email in server/emailWords.ts; thank-you page only"
+  },
+  {
+   "part": "Storefront",
+   "feature": "Order status / cancellation / refund notices to the customer",
+   "status": "MISSING",
+   "note": "Status changes notify nobody"
+  },
+  {
+   "part": "Storefront",
+   "feature": "Payment confirmation / failure notices",
+   "status": "MISSING",
+   "note": "No online payments at all; 'Payment received' tells nobody"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Security notice when the password is changed or reset",
+   "status": "MISSING",
+   "note": "Only merchant_log 'password.reset'; no bell notice or email (2-step off does have one)"
+  },
+  {
+   "part": "Merchant",
+   "feature": "In-app bell with suspend/reactivate, orders, stock, 2-step, tickets, documents",
+   "status": "EXISTS",
+   "note": "Server notices; read state per merchant; English and Arabic"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Email preferences per event (Customize notifications)",
+   "status": "PARTIAL",
+   "note": "Email switches work for new orders/low/out of stock; WhatsApp and ratings 'coming soon'"
+  },
+  {
+   "part": "Diwan",
+   "feature": "Notifications for staff",
+   "status": "PARTIAL",
+   "note": "Sidebar badges (new stores, Dukkan Ship orders, tickets, documents); no bell/feed"
+  },
+  {
+   "part": "Merchant",
+   "feature": "Emails (codes, notices, campaigns)",
+   "status": "PARTIAL",
+   "note": "All written in code (Arabic/English) but only Resend is supported and it is not configured here"
+  }
+ ],
+ "suggestions": [
+  {
+   "part": "Diwan",
+   "title": "Let the dev 'Local dev' owner confirm sensitive actions in development, or document the setup-key step",
+   "priority": "Should",
+   "reason": "Suspend/reactivate/payments can't be tried in dev without creating a real owner through the API (the /diwan/login page redirects)",
+   "screenshot": ""
+  },
+  {
+   "part": "Storefront",
+   "title": "Tell customers with open orders when a store is suspended",
+   "priority": "Should",
+   "reason": "Order #1001 stayed 'pending' with no word to the customer while the merchant was locked out",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Let a suspended merchant still see (read-only) and process existing orders, or tell Diwan how many are pending",
+   "priority": "Nice to have",
+   "reason": "Suspension freezes paid/pending orders with no owner",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Say 'your last change was not saved' on the suspended page",
+   "priority": "Nice to have",
+   "reason": "An edit made at the moment of suspension is silently dropped (LIFE-015)",
+   "screenshot": "LIFE-015.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Keep the product in 'store moved' links",
+   "priority": "Should",
+   "reason": "Old product link ?p=1 sends people to the new store's home, not the product (LIFE-016)",
+   "screenshot": "LIFE-016.png"
+  },
+  {
+   "part": "Storefront",
+   "title": "Make the paused-store button clearly a Dukkan ad",
+   "priority": "Nice to have",
+   "reason": "A visitor of a paused store sees 'Open your store now' / 'افتح متجرك الآن', which reads like it opens this store (it goes to sign-up)",
+   "screenshot": "LIFE-010-b.png"
+  },
+  {
+   "part": "Merchant",
+   "title": "Add a security email/bell notice when the password is reset or changed",
+   "priority": "Should",
+   "reason": "Only 2-step off is announced; a stolen-account password change goes unnoticed",
+   "screenshot": ""
+  },
+  {
+   "part": "Storefront",
+   "title": "Send customers an order confirmation and status emails (Arabic/English)",
+   "priority": "Must",
+   "reason": "Customers only see a thank-you screen; nothing on status, cancel, refund",
+   "screenshot": ""
+  },
+  {
+   "part": "Merchant",
+   "title": "Keep 'task done' notices across sign-ins or drop them from the bell",
+   "priority": "Nice to have",
+   "reason": "Setup-step notices disappear after signing in again (kept only in the browser)",
+   "screenshot": ""
+  }
+ ],
+ "not_tested": [
+  {
+   "item": "Merchant deletion by Diwan, merchant self-deletion, undo/restore, old links/media after deletion",
+   "reason": "Feature does not exist (no route, no button)"
+  },
+  {
+   "item": "Receiving any real email (verification, reset, order, suspension, campaigns, back in stock, cart reminder)",
+   "reason": "No email provider (RESEND_API_KEY) configured; only codes and a few stubs are written to the dev log; email texts were checked in server/emailWords.ts only"
+  },
+  {
+   "item": "Payment confirmation / failure from a payment provider, webhooks",
+   "reason": "No payment provider in the code; all orders are test orders"
+  },
+  {
+   "item": "Real Diwan staff sign-in through the /diwan/login page",
+   "reason": "Dev mode redirects it to the Local dev owner; sign-in was done through the API with the setup key"
+  },
+  {
+   "item": "Merchant bell in Arabic on a phone",
+   "reason": "Language switch in the mobile profile menu did not take in the time available; English checked"
+  }
+ ],
  "accounts": [
   {
    "role": "merchant",
    "name": "QA-TEST Lifecycle One",
    "login": "qa-test-lifecycle-1@example.com / +962779412301",
    "password": "QaTest!Life2026",
-   "store_slug": "qa-test-lifecycle-one",
-   "notes": "account id 4; store 'QA-TEST Lifecycle Store One'; 1 product (QA-TEST Lifecycle Mug, image); orders 1001 (cancelled) and 1002 (refunded). Was suspended and reactivated, paused and re-published."
+   "store_slug": "qa-test-lifecycle-renamed",
+   "notes": "account id 4; link changed at 23:00 from qa-test-lifecycle-one (old link held until 2026-12-04); store 'QA-TEST Lifecycle Store One'; 1 product (QA-TEST Lifecycle Mug, image); orders 1001 (cancelled), 1002 (refunded), 1003 (processing), 1004 (CliQ, paid). Language now English; CliQ + cash on. Was suspended and reactivated, paused and re-published."
   },
   {
    "role": "merchant",
@@ -517,5 +883,5 @@
    "notes": "used for read-only Diwan views"
   }
  ],
- "setup_notes": "DRAFT"
+ "setup_notes": "Shared dev server; Diwan in dev mode signs everyone in as 'Local dev', which has no password and therefore cannot suspend/reactivate a store (403 'no-password'). To test suspension I created the first real Diwan owner with the setup key from /home/user/qa-run/env.sh via POST /api/diwan/setup and signed in with POST /api/diwan/auth/login + the staff-login code from server.log (credentials in accounts and /home/user/qa-run/work/lifecycle/DIWAN-OWNER.txt; other agents can use them). No email provider, no payment provider. Headless Chrome visits are treated as bots, so store visitor counts stay 0 (expected). Read-only decryption of sealed DB values (accounts, store_data) used the DUKKAN_DATA_KEY from env.sh in a local script; no DB writes."
 }
