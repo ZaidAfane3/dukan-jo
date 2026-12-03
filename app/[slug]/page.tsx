@@ -99,8 +99,8 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const description = (product && typeof product.description === "string" && product.description ? product.description : cat ? [cat, store.setup.description].filter(Boolean).join(" · ") : store.setup.description).slice(0, 160);
   const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${pid ? `?p=${pid}` : ""}`, width: 1200, height: 630, alt: title };
   return {
-    /* the tab: a category's name before the store's (as the page writes it once it runs: StorefrontTheme) */
-    title: cat ? `${cat} · ${storeName}` : storeName,
+    /* the tab: a product's or a category's name before the store's (as the page writes it once it runs: StorefrontTheme) */
+    title: product && typeof product.name === "string" && product.name ? `${product.name} · ${storeName}` : cat ? `${cat} · ${storeName}` : storeName,
     description: (cat ? description : store.setup.description.slice(0, 160)) || undefined,
     alternates: { canonical },
     ...shareMeta({ title, description: description || storeName, url: canonical, image, siteName: storeName }),
