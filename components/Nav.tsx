@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { brandName } from "./content";
 import { LangSwitch, ThemeToggle } from "./Prefs";
 import { linkAttrs, withSupport } from "./siteContent";
@@ -79,10 +80,19 @@ function ResourcesMenu() {
   );
 }
 
+/** The nav's and the footer's links to a part of the landing page ("#industries") are written for the landing page
+    itself (/ and /en). Another page that shows them (app/your-store) sends them to that part of the landing page. */
+export function useHomeHref(): (href: string) => string {
+  const path = usePathname();
+  const home = path === "/" || path === "/en";
+  return (href) => (!home && href.startsWith("#") ? `/${href}` : href);
+}
+
 export function Nav() {
   const [scrolled, setScrolled] = useState(false);
   const { s } = useSite();
   const nav = s.nav;
+  const homeHref = useHomeHref();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -102,7 +112,7 @@ export function Nav() {
         <ul className="hidden items-center gap-8 text-sm font-medium text-muted md:flex">
           {nav.links.filter((l) => l.href && l.label).map((l, i) => (
             <li key={i} data-nav-item>
-              <a {...linkAttrs(l.href)} className="transition-colors hover:text-fg">
+              <a {...linkAttrs(homeHref(l.href))} className="transition-colors hover:text-fg">
                 {l.label}
               </a>
             </li>

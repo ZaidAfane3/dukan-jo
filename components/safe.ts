@@ -606,8 +606,9 @@ export const isSlug = (s: unknown): s is string => typeof s === "string" && SLUG
 
 /* Pages of the platform added at the top of the site after stores could already choose names. Nobody can choose one
    from now on, but a store that took one before keeps it in its setup (it is never erased) and is asked on its Store link
-   page to choose another, since the platform's page wins at that address. */
-const PAGES_ADDED_LATER = ["store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe"];
+   page to choose another, since the platform's page wins at that address. "your-store" is the example address the site
+   shows everywhere: it has a page of its own (app/your-store), and "yourstore" is sent on to it (next.config.mjs). */
+const PAGES_ADDED_LATER = ["store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe", "your-store", "yourstore"];
 
 /** A name that is one of the platform's own pages at the top of the site (each folder in app/), not a store's address */
 export const isPlatformPage = (name: string): boolean => RESERVED_SLUGS.has(name) || PAGES_ADDED_LATER.includes(name);
@@ -620,9 +621,9 @@ export function isStoreAddress(pathname: string): boolean {
 }
 
 /* Names reserved later, for new choices only: a store that already took one keeps it (saved setups are read with isSlug,
-   so its link never disappears), but nobody can choose it from now on. The later pages above, and "your-store": the
-   example address the site shows everywhere (and the tour's sample store), so no real store may own it. */
-const RESERVED_FOR_NEW = new Set([...PAGES_ADDED_LATER, "your-store", "yourstore"]);
+   so its link never disappears), but nobody can choose it from now on: the later pages above (among them "your-store",
+   the example address the site shows everywhere and the tour's sample store, so no real store may own it). */
+const RESERVED_FOR_NEW = new Set(PAGES_ADDED_LATER);
 /* Rude words a store link may not hold, in English and in Arabic written in Latin letters (Arabic letters can't be typed
    at all: a link is English letters, digits and dashes). Long words are found anywhere in the link, dashes ignored
    ("my-fuck-shop", "sharmoota"); short ones only as a whole part between dashes, so "glass" or "sussex" stay allowed. */

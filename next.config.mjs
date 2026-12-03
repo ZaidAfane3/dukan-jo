@@ -27,6 +27,9 @@ const nextConfig = {
       { source: "/domain", destination: "/store-link", permanent: false },
       { source: "/diwan/domains", destination: "/diwan/shops", permanent: false },
       { source: "/diwan/plans", destination: "/diwan/payments", permanent: false },
+      /* the example store address written without its dash goes to its page (app/your-store). Both names are kept from
+         stores for good (components/safe.ts), so this one can be permanent. */
+      { source: "/yourstore", destination: "/your-store", permanent: true },
     ];
   },
   async headers() {
