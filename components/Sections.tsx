@@ -10,6 +10,7 @@ import { useHomeLink, useSite, useSiteLang } from "./useSiteContent";
 import { SeenShipMark } from "./SeenShip";
 import { Reveal, Tilt, Typed } from "./ui";
 import { STORE_PREFIX } from "./siteAddress";
+import { pictureProps } from "./picture";
 
 /* hover effects (here and on the other buttons that lift) only where there is a real pointer: on a phone a tap left
    the button lifted and darkened until the next tap elsewhere */
@@ -42,6 +43,12 @@ const detailIcons = [
   <path key="b" d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2s0-2 1.5-2h2a3 3 0 0 0 3-3A9 9 0 0 0 12 3ZM7.5 11h.01M10 7.5h.01M14.5 7.5h.01" />,
   <path key="c" d="M4 4h16v16H4zM4 15l5-4 4 3 3-2 4 3M8.5 8.5h.01" />,
 ];
+
+/* How wide a store's window is (the card's big window, or the small one over it), so a phone gets a copy of the store's
+   picture made for its width (components/picture.ts). The hidden pictures that load ahead use the same, so they fetch
+   the very copy the window will show. */
+const SHOT_SIZES = "(min-width: 1024px) 760px, 92vw";
+const SHOT_SMALL_SIZES = "(min-width: 1024px) 340px, 44vw";
 
 /* A few stores of an industry taking turns in one window: the first scrolls down its whole page, then the next fades in and does
    the same, and round again, without ever stopping. The address bar shows the store on screen. With less motion asked for, the
@@ -83,14 +90,14 @@ function StoreTurns({ stores, name }: { stores: { src: string; address: string; 
       </div>
       <div className="relative h-[var(--box)] overflow-hidden [--box:22rem] sm:[--box:30rem] lg:[--box:36rem]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img key={`${st.src}-${i}`} src={st.src} alt={shotAlt(lang, name)} draggable={false} className="dk-shot-once block w-full select-none" onAnimationEnd={(e) => e.animationName === "dk-shot-once" && next()} />
+        <img key={`${st.src}-${i}`} {...pictureProps(st.src, SHOT_SIZES)} alt={shotAlt(lang, name)} draggable={false} className="dk-shot-once block w-full select-none" onAnimationEnd={(e) => e.animationName === "dk-shot-once" && next()} />
         {gone && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={`gone-${gone}-${i}`} src={gone} alt="" aria-hidden draggable={false} className="dk-shot-gone pointer-events-none absolute inset-x-0 top-0 block w-full select-none" onAnimationEnd={() => setGone(null)} />
+          <img key={`gone-${gone}-${i}`} {...pictureProps(gone, SHOT_SIZES)} alt="" aria-hidden draggable={false} className="dk-shot-gone pointer-events-none absolute inset-x-0 top-0 block w-full select-none" onAnimationEnd={() => setGone(null)} />
         )}
         {/* the next store's picture loads now, so it appears at once */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {after.src !== st.src && <img src={after.src} alt="" aria-hidden className="hidden" />}
+        {after.src !== st.src && <img {...pictureProps(after.src, SHOT_SIZES)} alt="" aria-hidden className="hidden" />}
       </div>
     </div>
   );
@@ -142,7 +149,7 @@ function IndustryCard({ d, name }: { d: Detail; /* the industry's name */ name: 
               </div>
               <div className="h-[var(--box)] overflow-hidden [--box:22rem] sm:[--box:30rem] lg:[--box:36rem]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={shot.src} alt={shotAlt(lang, name)} draggable={false} className="dk-shot block w-full select-none" />
+                <img {...pictureProps(shot.src, SHOT_SIZES)} alt={shotAlt(lang, name)} draggable={false} className="dk-shot block w-full select-none" />
               </div>
             </div>
             {/* A second page of the same store, in a smaller window that overlaps the first, scrolling on its own */}
@@ -153,7 +160,7 @@ function IndustryCard({ d, name }: { d: Detail; /* the industry's name */ name: 
                 </div>
                 <div className="h-[var(--box)] overflow-hidden [--box:9rem] sm:[--box:12rem] lg:[--box:14rem]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={d.shots[1].src} alt={shotAlt(lang, name, true)} draggable={false} className="dk-shot block w-full select-none" style={{ animationDelay: "-18s", animationDuration: "40s" }} />
+                  <img {...pictureProps(d.shots[1].src, SHOT_SMALL_SIZES)} alt={shotAlt(lang, name, true)} draggable={false} className="dk-shot block w-full select-none" style={{ animationDelay: "-18s", animationDuration: "40s" }} />
                 </div>
               </div>
             )}
@@ -229,7 +236,7 @@ export function Industries() {
     <section id="industries" className="mx-auto max-w-6xl px-5 py-20 max-sm:py-[clamp(3.5rem,3rem+3vw,4.5rem)]">
       {/* The picture of the card open now and of the next one load ahead, so a card has its picture the moment it opens
           (not every card's at once: each is a whole store page) */}
-      {items.map((x, i) => x.detail?.shots[0] && (i === active || i === (active + 1) % items.length) && <img key={i} src={x.detail.shots[0].src} alt="" aria-hidden className="hidden" />)}
+      {items.map((x, i) => x.detail?.shots[0] && (i === active || i === (active + 1) % items.length) && <img key={i} {...pictureProps(x.detail.shots[0].src, SHOT_SIZES)} alt="" aria-hidden className="hidden" />)}
       <Reveal>
         <h2 className="text-center text-[clamp(1.625rem,0.75rem+4vw,1.875rem)] font-extrabold tracking-tight sm:text-4xl">{s.industries.title}</h2>
       </Reveal>

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { checkImageBytes } from "@/components/safe";
 import { dataUrlBytes, isMovablePicture, MEDIA_ID, MEDIA_LIMITS, mediaIdsIn, mediaRule, mediaUrl, PICTURE_KEYS, swapInSaved, type MediaKind } from "@/components/mediaRules";
+import { MEDIA_WIDTHS } from "@/components/picture";
 import { SITE_HOST } from "@/components/siteAddress";
 import { openBytes, seal, sealBytes } from "./crypto";
 import { kindOfMime, stripMetadata, stripPdf, videoLooksReal } from "./mediaBytes";
@@ -478,7 +479,8 @@ export async function purgeFromCache(ids: string[]): Promise<void> {
   const zone = process.env.CLOUDFLARE_ZONE_ID?.trim();
   const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
   if (!zone || !token || !ids.length) return;
-  const urls = ids.map((id) => `https://${SITE_HOST}${mediaUrl(id)}`);
+  /* with its smaller copies for phones (?w=, server/mediaSizes.ts), which Cloudflare keeps as addresses of their own */
+  const urls = ids.flatMap((id) => [mediaUrl(id), ...MEDIA_WIDTHS.map((w) => `${mediaUrl(id)}?w=${w}`)].map((u) => `https://${SITE_HOST}${u}`));
   /* Cloudflare takes at most 30 addresses in one request */
   for (let i = 0; i < urls.length; i += 30) {
     try {

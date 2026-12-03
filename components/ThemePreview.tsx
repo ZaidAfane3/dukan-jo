@@ -7,6 +7,7 @@ import { StorefrontTheme } from "./storefront/StorefrontTheme";
 import { composeDesign, DEFAULT_THEME_ID, lookOf, previewProducts, type ThemeInfo } from "./themes";
 import { loadConfig } from "./storefront/storage";
 import { storeAddress } from "./siteAddress";
+import { pictureProps } from "./picture";
 
 /* A live preview is laid out as on a wide screen and shrunk to fit, so it shows a lot of the page, not a zoomed-in corner */
 const WIDTH = 1920;
@@ -205,7 +206,7 @@ export function ThemePreview({ theme, height, scroll = false, sample = false }: 
         >
           {theme.shot ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={theme.shot} alt={theme.name[lang]} className="block w-full" draggable={false} loading={scroll ? undefined : "lazy"} decoding="async" />
+            <img {...pictureProps(theme.shot, "(min-width: 1024px) 720px, 100vw")} alt={theme.name[lang]} className="block w-full" draggable={false} loading={scroll ? undefined : "lazy"} decoding="async" />
           ) : (
             /* only a picture: its links and buttons can't be reached with the mouse or the keys (inert) */
             <div ref={still} aria-hidden className="pointer-events-none" style={{ width: WIDTH, zoom: w / WIDTH }}>

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { tooMany } from "@/server/auth";
 import { db } from "@/server/db";
 import { mediaInfo, SERVED_MIME, streamMedia, type ByteRange } from "@/server/media";
+import { mediaAtWidth, mediaWidth } from "@/server/mediaSizes";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,9 @@ export const dynamic = "force-dynamic";
    sent as the picture or video type read from its bytes when it was kept, never sniffed as anything else, and
    sandboxed, so even a strange file can't run anything as a Dukkan page. A video can be asked for in parts (Range),
    which browsers need to start playing and to jump ahead. The bytes are streamed from the database a piece at a time
-   (server/media.ts streamMedia), never held whole in memory. */
+   (server/media.ts streamMedia), never held whole in memory.
+   ?w=320, 640 or 1280 asks for a still picture made smaller, for a phone (server/mediaSizes.ts): a WebP drawn once and
+   kept, with its own tag. Any other ?w= is ignored, and a file that can't be made smaller is sent as it is. */
 
 const headersFor = (mime: string, etag: string) => ({
   "Content-Type": mime,
@@ -53,11 +56,16 @@ async function serve(req: NextRequest, id: string, head: boolean): Promise<NextR
     const file = await mediaInfo(pool, id);
     /* a suspended store's files are not shown while it is suspended (they come back with it) */
     if (!file || !SERVED_MIME.has(file.mime) || file.suspended) return missing();
-    const etag = `"${file.sha256}"`;
-    const base = headersFor(file.mime, etag);
+    /* a smaller copy for a phone: the whole copy, never in parts (only videos are asked for in parts) */
+    const w = mediaWidth(req.nextUrl.searchParams.get("w"));
+    const small = w ? await mediaAtWidth(pool, file, w) : null;
+    const etag = small ? `"${file.sha256}-w${w}"` : `"${file.sha256}"`;
+    const base = headersFor(small ? "image/webp" : file.mime, etag);
     /* the browser (or Cloudflare) already holds these bytes: the tag is the file's sha256, so it matches only them */
     const tags = req.headers.get("if-none-match");
     if (tags && (tags.trim() === "*" || tags.split(",").some((t) => t.trim().replace(/^W\//, "") === etag))) return new NextResponse(null, { status: 304, headers: base });
+
+    if (small) return new NextResponse(head ? null : new Uint8Array(small), { status: 200, headers: { ...base, "Content-Length": String(small.length) } });
 
     /* an If-Range that does not match this file asks for all of it */
     const ifRange = req.headers.get("if-range");
