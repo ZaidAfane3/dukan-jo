@@ -6,6 +6,11 @@ Keep this list up to date: add an item whenever something is left "for launch".
 
 ## 1. Domain and server (whoever runs the server / Cloudflare)
 
+- [ ] **Settle the name and the final domain**, keeping in mind the clash with dukkanjo.com (QA report, launch checklist).
+- [ ] **A working mailbox** on the final domain with SPF, DKIM and DMARC records, so Dukkan's emails (Resend) aren't marked
+      as spam and the support address really receives mail.
+- [ ] **Move n8n off the main domain** (it answers on dukkan.store today, see below).
+
 - [ ] **Set the site address**: `NEXT_PUBLIC_SITE_HOST=<final domain>` at build time (components/siteAddress.ts). It feeds
       metadataBase (canonical tags, share cards), robots.txt's Sitemap line, sitemap.xml, the JSON-LD and the store
       addresses shown to merchants.
@@ -38,6 +43,10 @@ Keep this list up to date: add an item whenever something is left "for launch".
 - [ ] Check the Rich Results test on the home page (Organization, FAQPage) and on one product address (`/<store>?p=<id>`).
 - [ ] After a week: look at "Pages" in Search Console for 404s and "Duplicate without canonical".
 
+- [ ] Analytics: choose a tool (privacy-friendly, no cookie banner needed if possible) and add it at launch.
+- [ ] Free link and listing work (QA report section 07: directories, listings, profiles), then re-test what AI assistants
+      answer about Dukkan about a month after launch.
+
 ## 4. Content that waits for the owner
 
 - [ ] Testimonials: the six reviews use the same first names as the sample orders (عمر ك.، ليلى أ.، سارة م.). Replace
@@ -46,6 +55,10 @@ Keep this list up to date: add an item whenever something is left "for launch".
 - [ ] Privacy policy and terms (/privacy, /terms) are a starting version: have them checked by a lawyer before launch.
 
 ## 5. Later improvements (not needed for launch)
+
+- [ ] Pages still missing from the QA launch checklist: help pages, one page per industry, one page per feature, one honest
+      comparison page, and a public page per theme (today a theme is only a preview at /store?theme=, which robots.txt
+      keeps closed). Pricing page: not wanted for now (owner, 3 Dec 2026).
 
 - [ ] English pages are rendered in the browser: /en is its own address with hreflang, but the server's first HTML is
       still drawn in Arabic and switched before the first paint. Drawing English on the server would help search engines
