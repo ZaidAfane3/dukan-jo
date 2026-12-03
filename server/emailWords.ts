@@ -89,36 +89,49 @@ export const resetCodeEmail = (lang: EmailLang): EmailWords =>
 
 /* ---------------- the merchant's notices (server/notify.ts) ---------------- */
 
-/** New orders on the store. `count` > 1: several came in within a few minutes, grouped into one email; `number` and
-    `total` are then the newest one's. */
-export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; total: string | number; count: number }): EmailWords {
+/* how a new order is paid, as its email says it: a cash order is a real order (cash on delivery, or on pickup), a card
+   or CliQ one waits for the customer to pay the merchant. Never "a test order": the Orders page, Diwan and the sales
+   count a cash order as a real one (NOTIF-007). The same words as the bell (components/content.ts orderHow). Empty
+   when it isn't known. */
+const orderHow = (lang: EmailLang, pay: string | undefined, fulfil: string | undefined) => {
+  const ar = lang === "ar";
+  if (pay === "cash") return fulfil === "pickup" ? (ar ? "الدفع نقدًا عند الاستلام من المتجر" : "cash on pickup") : ar ? "الدفع عند الاستلام" : "cash on delivery";
+  if (pay === "cliq") return ar ? "بانتظار الدفع عبر كليك" : "awaiting payment by CliQ";
+  if (pay === "card") return ar ? "بانتظار الدفع بالبطاقة" : "awaiting payment by card";
+  return "";
+};
+
+/** New orders on the store. `count` > 1: several came in within a few minutes, grouped into one email; `number`,
+    `total`, `pay` and `fulfil` are then the newest one's. */
+export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; total: string | number; count: number; pay?: string; fulfil?: string }): EmailWords {
   const many = p.count > 1;
+  const how = orderHow(lang, p.pay, p.fulfil);
   const button = { label: lang === "ar" ? "افتح الطلب" : "Open the order", url: link(`/orders?open=${p.number}`) };
   if (lang === "ar")
     return many
       ? {
           subject: `${arOrders(p.count)} على متجرك`,
           heading: "طلبات جديدة",
-          text: `وصل إلى متجرك ${arOrders(p.count)} في الدقائق الأخيرة.\nأحدثها الطلب رقم ${p.number} بمبلغ ${jod(p.total, lang)}، وهو طلب تجريبي غير مدفوع.`,
+          text: `وصل إلى متجرك ${arOrders(p.count)} في الدقائق الأخيرة.\nأحدثها الطلب رقم ${p.number} بمبلغ ${jod(p.total, lang)}${how ? `، ${how}` : ""}.`,
           button: { label: "افتح الطلبات", url: link("/orders") },
         }
       : {
           subject: `طلب جديد رقم ${p.number}`,
           heading: "طلب جديد",
-          text: `وصل طلب جديد رقم ${p.number} على متجرك بمبلغ ${jod(p.total, lang)}.\nهذا طلب تجريبي غير مدفوع.`,
+          text: `وصل طلب جديد رقم ${p.number} على متجرك بمبلغ ${jod(p.total, lang)}.${how ? `\n${how}.` : ""}`,
           button,
         };
   return many
     ? {
         subject: `${p.count} new orders on your store`,
         heading: "New orders",
-        text: `${p.count} new orders came in on your store in the last few minutes.\nThe newest is order #${p.number}, ${jod(p.total, lang)}, a test order, not paid.`,
+        text: `${p.count} new orders came in on your store in the last few minutes.\nThe newest is order #${p.number}, ${jod(p.total, lang)}${how ? `, ${how}` : ""}.`,
         button: { label: "Open your orders", url: link("/orders") },
       }
     : {
         subject: `New order #${p.number}`,
         heading: "New order",
-        text: `A new order #${p.number} came in on your store: ${jod(p.total, lang)}.\nIt is a test order, not paid.`,
+        text: `A new order #${p.number} came in on your store: ${jod(p.total, lang)}.${how ? `\n${how[0].toUpperCase()}${how.slice(1)}.` : ""}`,
         button,
       };
 }

@@ -150,6 +150,8 @@ export type Content = {
       phoneInvalid: string;
       proofLabel: string;
       proofHint: string;
+      /* his own shipping waits for Dukkan's team to approve a proof (the Delivery page says the same) */
+      deliveryWaits: string;
       proofAdd: string;
       proofLimit: string;
       proofTooBig: string;
@@ -388,8 +390,11 @@ export type Content = {
       shopSuspended: string; shopReactivated: string;
       paymentReceived: string; methods: { bank: string; cliq: string; cash: string; card: string };
       supportViewed: string;
-      /* a customer placed an order on the public store (a test order: nothing was paid) */
+      /* a customer placed an order on the public store; {how}: how it is paid (orderHow, after ", "), empty in older
+         notices that don't say. Never "test order": a cash order is a real order the Orders page and the sales count
+         (NOTIF-007); a card or CliQ one waits for the customer to pay the merchant */
       orderPlaced: string;
+      orderHow: { cash: string; pickup: string; card: string; cliq: string };
       /* Dukkan Ship delivered one of his orders, or could not ({note}: why, with its separator) */
       shipDelivered: string;
       shipFailed: string;
@@ -657,6 +662,7 @@ export const content: Record<Lang, Content> = {
         phoneInvalid: "Enter a valid mobile number, e.g. 0791234567",
         proofLabel: "Proof for this partner",
         proofHint: "Add any documents that show who they are, such as a commercial registration, ID, a contract or delivery receipts.",
+        deliveryWaits: "Customers can't choose delivery with your own shipping until the Dukkan team approves a proof for this partner. Until then your checkout offers pickup only, if you turn it on above. You can send the proof now or later from Delivery options.",
         proofAdd: "Upload your documents",
         proofLimit: "Up to 5 files, 5 MB each. PNG, JPG, WebP or PDF. Files that were not accepted don't count, so you can send new ones any time.",
         proofTooBig: "That file is larger than 5 MB.",
@@ -992,7 +998,8 @@ export const content: Record<Lang, Content> = {
         paymentReceived: "Dukkan received your payment of {amount} JOD by {method}",
         methods: { bank: "bank transfer", cliq: "CliQ", cash: "cash", card: "card" },
         supportViewed: "Dukkan support opened your store to help you",
-        orderPlaced: "New test order #{number} from {name}: {total} JOD, not paid",
+        orderPlaced: "New order #{number} from {name}: {total} JOD{how}",
+        orderHow: { cash: "cash on delivery", pickup: "cash on pickup", card: "awaiting payment by card", cliq: "awaiting payment by CliQ" },
         shipDelivered: "Dukkan Ship delivered order #{number}",
         shipFailed: "Dukkan Ship couldn't deliver order #{number}{note}",
         shipCityGone: "Dukkan Ship no longer picks up from {city}. Choose another pickup city on Delivery options so your orders can be collected.",
@@ -1249,6 +1256,7 @@ export const content: Record<Lang, Content> = {
         phoneInvalid: "أدخل رقم جوال صحيح، مثل 0791234567",
         proofLabel: "إثباتات هذه الجهة",
         proofHint: "أضف أي مستندات تثبت هويتهم، مثل السجل التجاري أو الهوية أو عقد التعاون أو إيصالات التسليم.",
+        deliveryWaits: "لا يستطيع العملاء اختيار التوصيل بطريقة شحنك الخاصة حتى يوافق فريق دكان على إثبات لهذه الجهة. حتى ذلك الحين يعرض متجرك عند الطلب الاستلام من المتجر فقط، إن فعّلته في الأعلى. يمكنك إرسال الإثبات الآن أو لاحقًا من خيارات التوصيل.",
         proofAdd: "ارفع مستنداتك",
         proofLimit: "حتى 5 ملفات، 5 ميغابايت لكل ملف، بصيغة PNG أو JPG أو WebP أو PDF. الملفات غير المقبولة لا تُحسب، فيمكنك إرسال ملفات جديدة في أي وقت.",
         proofTooBig: "حجم الملف أكبر من 5 ميغابايت.",
@@ -1582,7 +1590,8 @@ export const content: Record<Lang, Content> = {
         paymentReceived: "استلم دكان دفعتك بقيمة {amount} د.أ عبر {method}",
         methods: { bank: "تحويل بنكي", cliq: "كليك", cash: "نقدًا", card: "بطاقة" },
         supportViewed: "فتح فريق دعم دكان متجرك لمساعدتك",
-        orderPlaced: "طلب تجريبي جديد رقم {number} من {name}: {total} د.أ، غير مدفوع",
+        orderPlaced: "طلب جديد رقم {number} من {name}: {total} د.أ{how}",
+        orderHow: { cash: "الدفع عند الاستلام", pickup: "الدفع نقدًا عند الاستلام من المتجر", card: "بانتظار الدفع بالبطاقة", cliq: "بانتظار الدفع عبر كليك" },
         shipDelivered: "سلّم شحن دكان الطلب رقم {number}",
         shipFailed: "تعذّر على شحن دكان تسليم الطلب رقم {number}{note}",
         shipCityGone: "لم يعد شحن دكان يستلم الطلبات من {city}. اختر مدينة استلام أخرى في خيارات التوصيل ليتمكّن من استلام طلباتك.",

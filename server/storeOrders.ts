@@ -366,9 +366,12 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        (`cart`, its basket's key) and any other with his email or mobile, in this same transaction */
     await cartsRecovered(c, id, { key: body.cart, email: v.email, phone: v.phone, number });
 
-    /* the merchant's bell: kept only if the order is */
-    await notify(id, "orderPlaced", { number, total: total.toFixed(3), name: v.customer }, c);
-    after.notice = () => emailNotice(id, "orderPlaced", { number, total: total.toFixed(3) });
+    /* the merchant's bell: kept only if the order is. `pay` and `fulfil` let the bell and the email say how it is paid (a
+       cash order is a real order, cash on delivery or on pickup; a card or CliQ one waits for its payment), never "test":
+       payment_status 'test' above only means nothing was taken online (NOTIF-007) */
+    const how = { pay: v.pay, fulfil: v.fulfil };
+    await notify(id, "orderPlaced", { number, total: total.toFixed(3), name: v.customer, ...how }, c);
+    after.notice = () => emailNotice(id, "orderPlaced", { number, total: total.toFixed(3), ...how });
 
     return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, fulfil: v.fulfil, pay: v.pay, feeOpen, ...(big ? { review: true } : {}) } } };
   });

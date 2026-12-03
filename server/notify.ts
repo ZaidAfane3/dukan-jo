@@ -17,7 +17,9 @@ import type { StockAlert } from "./stockAlerts";
      shopSuspended   { reason }                 the store was suspended
      shopReactivated {}                         the store is back
      paymentReceived { amount, method }         Dukkan marked a payment as received
-     orderPlaced     { number, total, name }    a customer placed an order on the store's page (server/storeOrders.ts)
+     orderPlaced     { number, total, name,     a customer placed an order on the store's page (server/storeOrders.ts);
+                       pay, fulfil }            how it is paid (cash, card, cliq) and taken (delivery, pickup); older
+                                                notices have neither
      shipDelivered   { number }                 Dukkan Ship delivered one of the store's orders (server/shipOrders.ts)
      shipFailed      { number, note }           Dukkan Ship could not deliver it, and why
      shipCityGone    { city }                   Dukkan Ship no longer picks up from the store's pickup city (Diwan took
@@ -130,7 +132,7 @@ function sendToOwner(accountId: string, pick: (prefs: NotifyPrefs) => Words | nu
 }
 
 function emailOwner(accountId: string, kind: NotifyKind, p: Params) {
-  if (kind === "orderPlaced") return orderPlaced(accountId, Number(p.number), String(p.total ?? "0"));
+  if (kind === "orderPlaced") return orderPlaced(accountId, { number: Number(p.number), total: String(p.total ?? "0"), pay: String(p.pay ?? ""), fulfil: String(p.fulfil ?? "") });
   const words = wordsFor(kind, p);
   if (words) sendToOwner(accountId, allowed(kind, words), `the ${kind} email`);
 }
@@ -140,33 +142,36 @@ function emailOwner(accountId: string, kind: NotifyKind, p: Params) {
    newest one's number and total). Kept in this server's memory: after a restart the next order is emailed at once,
    and orders waiting to be grouped at that moment are not emailed (the bell still has every one). */
 const ORDER_GAP_MS = 5 * 60_000;
-type OrderBatch = { lastSent: number; count: number; number: number; total: string; timer?: ReturnType<typeof setTimeout> };
+/* `pay`, `fulfil`: how the newest order is paid and taken, so its email says "cash on delivery" or "awaiting payment" */
+type NewOrder = { number: number; total: string; pay: string; fulfil: string };
+type OrderBatch = NewOrder & { lastSent: number; count: number; timer?: ReturnType<typeof setTimeout> };
 const g = globalThis as unknown as { dukkanOrderEmails?: Map<string, OrderBatch> };
 const batches = (g.dukkanOrderEmails ??= new Map());
 
-const sendOrders = (accountId: string, b: { number: number; total: string; count: number }) =>
+const sendOrders = (accountId: string, b: NewOrder & { count: number }) =>
   sendToOwner(accountId, allowed("orderPlaced", (l) => orderPlacedEmail(l, b)), "the orderPlaced email");
 
-function orderPlaced(accountId: string, number: number, total: string) {
+function orderPlaced(accountId: string, o: NewOrder) {
+  const { number } = o;
   if (!Number.isFinite(number)) return;
   const now = Date.now();
   /* the stores that had no order for a while are forgotten, so the list stays small */
   if (batches.size > 2_000) for (const [id, b] of batches) if (!b.timer && now - b.lastSent >= ORDER_GAP_MS) batches.delete(id);
   const b = batches.get(accountId);
   if (!b || (!b.timer && now - b.lastSent >= ORDER_GAP_MS)) {
-    batches.set(accountId, { lastSent: now, count: 0, number, total });
-    sendOrders(accountId, { number, total, count: 1 });
+    batches.set(accountId, { ...o, lastSent: now, count: 0 });
+    sendOrders(accountId, { ...o, count: 1 });
     return;
   }
   b.count += 1;
-  if (number >= b.number) Object.assign(b, { number, total });
+  if (number >= b.number) Object.assign(b, o);
   if (b.timer) return;
   b.timer = setTimeout(() => {
     const count = b.count;
     b.count = 0;
     b.timer = undefined;
     b.lastSent = Date.now();
-    if (count > 0) sendOrders(accountId, { number: b.number, total: b.total, count });
+    if (count > 0) sendOrders(accountId, { number: b.number, total: b.total, pay: b.pay, fulfil: b.fulfil, count });
   }, Math.max(0, b.lastSent + ORDER_GAP_MS - now));
   b.timer.unref?.();
 }

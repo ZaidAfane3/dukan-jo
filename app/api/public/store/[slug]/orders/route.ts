@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
    orders per visitor and per store in a while, so a script can't fill a store with orders or empty its stock.
    Answers: 200 { result: "ok", order }, 400 "invalid" (with the fields), 404 "none", 409 "closed" / "no-delivery" (no delivery choice and no pickup) / "changed" (with the
    cart priced again) / "coupon" (with why) / "too-big" (the order comes to more than a store amount can be), 403 "forbidden", 413 "too-big"
-   (the request itself), 429 "slow-down". */
+   (the request itself), 429 "slow-down" (this visitor or this mobile sent too many) / "store-busy" (the store as a whole
+   took as many orders as it can in an hour: said apart, so the checkout doesn't blame a customer who sent nothing). */
 
 const MAX_BODY = 16_000;
 
@@ -55,10 +56,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     const nothing = () => {};
     const hasCoupon = typeof body.coupon === "string" && body.coupon.slice(0, 40).trim() !== "";
     const backShop = reserveTry(shopKey, 200, 60);
-    const backPhone = backShop && (phoneKey ? reserveTry(phoneKey, 5, 60) : nothing);
+    /* the store's own allowance is used up by every customer together (PERF-008): "store-busy", not "slow-down", which the
+       checkout says as "too many orders were sent from here" */
+    if (!backShop) return answer({ result: "store-busy" }, 429);
+    const backPhone = phoneKey ? reserveTry(phoneKey, 5, 60) : nothing;
     const backCoupon = backPhone && (hasCoupon ? reserveCouponGuess(p.slug) : nothing);
-    if (!backShop || !backPhone || !backCoupon) {
-      backShop?.();
+    if (!backPhone || !backCoupon) {
+      backShop();
       backPhone?.();
       return answer({ result: "slow-down" }, 429);
     }
