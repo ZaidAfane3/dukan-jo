@@ -6,6 +6,7 @@
 
 import { STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
 import { latin } from "./digits";
+import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
 import { isKnownCity, isUnlimited, kindHasSizes, productKind, productSizes, soldOnline, visitorEmail, type ProductKind, type SizeStock } from "./safeOrder";
 
@@ -423,8 +424,9 @@ export function checkCoupon(code: unknown, coupons: Coupon[], subtotal: number, 
   if (nextOrderEnded(c, today)) return { ok: false, why: "ended" };
   if (c.limit > 0 && c.used >= c.limit) return { ok: false, why: "usedUp" };
   if (c.minOrder > 0 && subtotal < c.minOrder) return { ok: false, why: "min" };
-  const off = c.kind === "percent" ? (subtotal * c.value) / 100 : c.kind === "fixed" ? c.value : 0;
-  return { ok: true, coupon: c, discount: Math.round(Math.min(subtotal, Math.max(0, off)) * 1000) / 1000, freeDelivery: c.kind === "shipping" };
+  /* a percent is worked out in whole fils, half a fils going up (moneyText.ts percentOf): the same in the cart and on the server */
+  const off = c.kind === "percent" ? percentOf(subtotal, c.value) : c.kind === "fixed" ? c.value : 0;
+  return { ok: true, coupon: c, discount: roundFils(Math.min(subtotal, Math.max(0, off))), freeDelivery: c.kind === "shipping" };
 }
 
 /** The saved coupons after an order used one: that code counts one more use (its limit is checked against this).

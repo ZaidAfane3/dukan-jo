@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import { jordanMobile } from "@/components/phone";
 import { cleanText } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
-import { ORDER_LIMITS, priceCart, visitorEmail } from "@/components/safeOrder";
+import { ORDER_LIMITS, priceCart, toFils, visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
@@ -324,9 +324,9 @@ export async function listStoreCarts(
     next,
     count,
     recovered: count ? Math.round((Number(s.back) / count) * 1000) / 10 : 0,
-    average: Math.round(Number(s.avg) * 1000) / 1000,
+    average: toFils(Number(s.avg)),
     open: Number(s.open) || 0,
-    openValue: Math.round(Number(s.open_value) * 1000) / 1000,
+    openValue: toFils(Number(s.open_value)),
     recoveredCarts: Number(s.back) || 0,
     remindersSent: Number(s.sent) || 0,
   };
