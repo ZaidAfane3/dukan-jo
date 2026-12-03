@@ -164,6 +164,14 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
   const [basketLost, setBasketLost] = useState<LostLine[]>([]);
   const noticeSeen = useCallback(() => setBasketLost([]), []);
 
+  /* The store's width is measured before it is first shown, not only when the observer below first answers: that came a
+     frame later, so a phone first showed the computer's layout (its tall cover and wide header) and then jumped to the
+     phone's, which moved the whole page (layout shift 0.25 on a phone). */
+  useLayoutEffect(() => {
+    /* its layout width, like the observer's (a scaled preview in the designer is not measured smaller) */
+    const w = root.current?.clientWidth;
+    if (w) setWidth(w);
+  }, []);
   useEffect(() => {
     const el = root.current;
     if (!el) return;

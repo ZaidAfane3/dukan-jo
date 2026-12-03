@@ -13,6 +13,7 @@ import type { CartStyle } from "./config";
 import { basketMost, currency, freeWord, icons, moneyIn, mostWords, priceOf, ProductImage } from "./parts";
 import { categoriesOf, type StoreProduct } from "./useStoreData";
 import { cartKey, useServerCart } from "./visitorCart";
+import { PIC_SIZES } from "../picture";
 import { useVisitorRefresh } from "./visitorStore";
 
 /* The customer's basket: what is in it, the free delivery progress and a few suggestions, then the checkout (who, where,
@@ -957,7 +958,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const iconRemove = look === "drawer" || look === "pop";
   const item = ({ p, qty, size }: Line) => (
     <li key={`${p.id}|${size ?? ""}`} className={s.item} style={s.itemStyle}>
-      <ProductImage p={p} className={`shrink-0 ${s.img}`} />
+      <ProductImage p={p} className={`shrink-0 ${s.img}`} sizes={PIC_SIZES.small} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-2">
           {/* a product's name keeps its own direction, so a long Arabic name in English (or the other way) is cut at its end */}
@@ -990,7 +991,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         {suggestions.map((p) => (
           <div key={p.id} className={s.sCard} style={s.itemStyle}>
             <div className="relative">
-              <ProductImage p={p} className={`w-full ${s.sImg}`} />
+              <ProductImage p={p} className={`w-full ${s.sImg}`} sizes={PIC_SIZES.small} />
               {iconRemove && (
                 <button type="button" onClick={() => setQty(p, 1)} aria-label={`${w.add}: ${p.name}`} className={s.sPlus}>+</button>
               )}
@@ -1310,7 +1311,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
                   <ul className="mt-3 space-y-2 border-b border-sf-text/10 pb-3">
                     {lines.map(({ p, qty }) => (
                       <li key={p.id} className="flex items-center gap-2.5 text-sm">
-                        <ProductImage p={p} className="h-11 w-11 shrink-0 rounded-[var(--sf-ri,8px)]" />
+                        <ProductImage p={p} className="h-11 w-11 shrink-0 rounded-[var(--sf-ri,8px)]" sizes={PIC_SIZES.small} />
                         <span dir="auto" className="min-w-0 flex-1 truncate ltr:text-left rtl:text-right"><bdi>{p.name}</bdi> <span className="opacity-60">× {qty}</span></span>
                         <span dir="auto" className="shrink-0 font-semibold">{itemAmount(qty * priceAt(p))}</span>
                       </li>

@@ -15,6 +15,7 @@ import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix
 import { onShowSlide } from "./slideSignal";
 import { useSpots } from "./spotSignal";
 import { initialOf, isBlank } from "../safe";
+import { pictureProps, PIC_SIZES } from "../picture";
 import { shipCityLists, storePays, type StorePay } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
 
@@ -723,7 +724,7 @@ function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPag
     <div role="group" aria-label={w.picture(i + 1, pics.length)} className={side ? "flex w-16 shrink-0 flex-col gap-2.5" : `mt-3 flex gap-2.5 overflow-x-auto pb-1 ${look === "luxe" ? "justify-center" : ""}`}>
       {pics.map((src, n) => (
         <button key={src + n} type="button" onClick={() => setAt(n)} aria-label={w.picture(n + 1, pics.length)} aria-pressed={n === i} className={`shrink-0 transition ${side ? "w-16" : "w-16 sm:w-[72px]"} ${s.thumb} ${n === i ? s.thumbOn : ""}`}>
-          <ProductImage p={{ ...pic(n), name: "" }} flat={look === "pop"} className={s.ratio} />
+          <ProductImage p={{ ...pic(n), name: "" }} flat={look === "pop"} className={s.ratio} sizes={PIC_SIZES.small} />
         </button>
       ))}
     </div>
@@ -742,7 +743,7 @@ function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPag
         <div className={`transition-transform duration-300 motion-reduce:!transform-none ${origin ? "scale-[1.6]" : ""}`} style={origin ? { transformOrigin: origin } : undefined}>
           {/* the picture the page is about: fetched at once, ahead of the small ones (ProductPhoto priority); its box keeps
               the look's aspect ratio, so nothing moves when it arrives */}
-          <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} priority />
+          <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} priority sizes={PIC_SIZES.half} />
         </div>
       </div>
       {many && (
@@ -1666,13 +1667,13 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             <div onClick={open("photo")} className={`absolute right-[7%] top-[9%] w-[47%] overflow-hidden border-2 bg-[#ece4dc] ${ctx.design ? "cursor-pointer" : ""}`} style={{ aspectRatio: "3/4", borderColor: ink, borderRadius: "999px 999px var(--sf-ri) var(--sf-ri)" }}>
               {s.photo && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img {...imgLoad} src={s.photo} alt="" className="h-full w-full object-cover" style={picStyle(s.photoPos)} />
+                <img {...imgLoad} {...pictureProps(s.photo, PIC_SIZES.card)} alt="" className="h-full w-full object-cover" style={picStyle(s.photoPos)} />
               )}
             </div>
             <div onClick={open("photo2")} className={`absolute bottom-[8%] left-[6%] w-[38%] overflow-hidden border-2 ${ctx.design ? "cursor-pointer" : ""}`} style={{ aspectRatio: "3/4", background: "#bfe36a", borderColor: ink, borderRadius: "var(--sf-ri)", transform: "rotate(-7deg)" }}>
               {s.photo2 && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img {...imgLoad} src={s.photo2} alt="" className="h-full w-full object-cover" style={picStyle(s.photo2Pos)} />
+                <img {...imgLoad} {...pictureProps(s.photo2, PIC_SIZES.card)} alt="" className="h-full w-full object-cover" style={picStyle(s.photo2Pos)} />
               )}
             </div>
             {sticker && (
@@ -1751,7 +1752,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
               <div onClick={open("photo")} className={`absolute inset-0 overflow-hidden rounded-full ${ctx.design ? "cursor-pointer" : ""}`} style={{ outline: `1px solid ${ringColor}`, outlineOffset: 8, background: "color-mix(in srgb, var(--sf-text) 6%, var(--sf-bg))" }}>
                 {s.photo && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img {...imgLoad} src={s.photo} alt={label || pick(s.title)} className="h-full w-full object-cover" style={picFill(s.photoPos)} />
+                  <img {...imgLoad} {...pictureProps(s.photo, PIC_SIZES.half)} alt={label || pick(s.title)} className="h-full w-full object-cover" style={picFill(s.photoPos)} />
                 )}
               </div>
               {(label || s.price) && (
@@ -1792,7 +1793,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           <div className={`relative overflow-hidden ${ctx.compact ? "aspect-[4/3]" : full ? "min-h-[720px]" : "min-h-[26rem]"} ${photoFirst ? "" : "md:order-2"}`}>
             {s.photo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img {...imgLoad} src={s.photo} alt="" className="absolute inset-0 h-full w-full object-cover" style={picFill(s.photoPos)} />
+              <img {...imgLoad} {...pictureProps(s.photo, PIC_SIZES.half)} alt="" className="absolute inset-0 h-full w-full object-cover" style={picFill(s.photoPos)} />
             ) : (
               <span className="absolute inset-0 grid place-items-center bg-black/10 px-6 text-center text-sm font-semibold opacity-80">
                 {ctx.design ? (l === "ar" ? "أضف صورة الغلاف من القائمة الجانبية" : "Add the cover photo from the side panel") : ""}
@@ -1871,7 +1872,8 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
-        {/* The backgrounds, stacked: the current one is visible and the others fade in and out */}
+        {/* The backgrounds, stacked: the current one is visible and the others fade in and out. Only the first is fetched
+            with the section (first in line when it is the page's top); the others are not seen until later. */}
         {bgs.map((b, i) => (
           <span
             key={i}
@@ -1885,7 +1887,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             {b.kind === "image" && b.image && (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img {...imgLoad} src={b.image} alt="" className="h-full w-full object-cover" style={picFill(b.pos)} />
+                <img {...(i === 0 ? imgLoad : LATER_IMG)} {...pictureProps(b.image, PIC_SIZES.full)} alt="" className="h-full w-full object-cover" style={picFill(b.pos)} />
                 {/* a dark fade keeps the words readable; it is deepest on the side where the words sit */}
                 <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0.05))" : "linear-gradient(to top, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2))" }} />
               </>
@@ -2087,7 +2089,7 @@ function Perks({ s, ctx }: { s: Extract<SectionConfig, { type: "perks" }>["setti
             <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-2xl" style={onTint(ctx, 11)}>
               {p.icon === "image" && p.image ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img {...imgLoad} src={p.image} alt="" className="h-full w-full object-cover" />
+                <img {...imgLoad} {...pictureProps(p.image, PIC_SIZES.small)} alt="" className="h-full w-full object-cover" />
               ) : (
                 ic[p.icon as keyof typeof ic] ?? icons.truck
               )}
@@ -2172,7 +2174,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
               <div className={`group flex flex-col items-center ${dense ? "px-1" : "px-3"}`}>
                 <div className="aspect-square w-full overflow-hidden rounded-full" style={{ outline: `1px solid ${ringColor}`, outlineOffset: dense ? 4 : 8 }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img {...imgLoad} src={x.image} alt={label} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" style={picFill(x.pos)} />
+                  <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" style={picFill(x.pos)} />
                 </div>
                 {label && <span className={`${dense ? "mt-3" : "mt-5"} text-center`} style={{ fontFamily: "var(--sf-heading)", fontSize: dense ? (ctx.compact ? 13 : 16) : ctx.compact ? 18 : 22 }}><Say>{label}</Say></span>}
               </div>
@@ -2193,7 +2195,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
           const body = (
             <div className={`group relative overflow-hidden bg-black/5 ${editorial ? `rounded-[4px] ${ctx.compact ? "h-[200px]" : "h-[260px]"}` : "aspect-[4/5] rounded-[var(--sf-r)]"}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img {...imgLoad} src={x.image} alt={label} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" style={picFill(x.pos)} />
+              <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" style={picFill(x.pos)} />
               {label &&
                 (editorial ? (
                   <span
@@ -2239,6 +2241,9 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
   /* Color cards sit two by two (an odd last one takes the whole row); photo banners sit up to three in a row */
   const cardMode = list.every((b) => b.variant === "card");
   const cols = ctx.compact ? 1 : cardMode ? 2 : Math.min(list.length, 3);
+  /* how wide a banner's photo is on a computer (one, two or three in a row); a phone's are the screen's width */
+  const wide = cardMode ? 2 : Math.min(list.length, 3);
+  const bannerSizes = wide === 1 ? PIC_SIZES.full : wide === 2 ? PIC_SIZES.half : "(min-width: 768px) 400px, 100vw";
   const ratio = list.length === 1 ? "aspect-[21/9]" : list.length === 2 ? "aspect-[4/3]" : "aspect-[4/5]";
   const tall = s.height === "tall";
   const primary = ctx.config.theme.primary || ctx.data.color;
@@ -2261,7 +2266,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
           const sizeClass = tall ? (ctx.compact ? "h-[420px]" : "h-[600px]") : ctx.compact ? "aspect-[4/3]" : ratio;
           const photo = b.image && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img {...imgLoad} src={b.image} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" style={picStyle(b.pos)} />
+            <img {...imgLoad} {...pictureProps(b.image, bannerSizes)} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" style={picStyle(b.pos)} />
           );
           const shell = `relative isolate overflow-hidden rounded-[var(--sf-r)] ${sizeClass}`;
           /* no picture (or he removed his): the default Dukkan look, in the store's own color, whatever theme is on */
@@ -2335,7 +2340,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                           >
                             {src && (
                               // eslint-disable-next-line @next/next/no-img-element
-                              <img {...imgLoad} src={src} alt="" className="h-full w-full object-cover" style={k === 0 ? picStyle(b.pos) : picFill(b.imagesPos?.[k - 1])} />
+                              <img {...imgLoad} {...pictureProps(src, PIC_SIZES.card)} alt="" className="h-full w-full object-cover" style={k === 0 ? picStyle(b.pos) : picFill(b.imagesPos?.[k - 1])} />
                             )}
                           </div>
                         );
@@ -2475,7 +2480,7 @@ function Slides({ s, ctx }: { s: Extract<SectionConfig, { type: "slides" }>["set
         {list.map((x, n) => {
           const img = (
             // eslint-disable-next-line @next/next/no-img-element
-            <img {...imgLoad} src={x.image} alt="" className="h-full w-full object-cover" style={picFill(x.pos)} />
+            <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.full)} alt="" className="h-full w-full object-cover" style={picFill(x.pos)} />
           );
           return (
             <div key={n} className="absolute inset-0 transition-opacity duration-700" style={{ opacity: n === idx ? 1 : 0 }} aria-hidden={n !== idx}>
@@ -3183,7 +3188,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
             </button>
             {pp?.image && (
               // eslint-disable-next-line @next/next/no-img-element
-              <div className="h-44 w-full overflow-hidden"><img {...imgLoad} src={pp.image} alt="" className="h-full w-full object-cover" style={picFill(pp.imagePos)} /></div>
+              <div className="h-44 w-full overflow-hidden"><img {...imgLoad} {...pictureProps(pp.image, PIC_SIZES.half)} alt="" className="h-full w-full object-cover" style={picFill(pp.imagePos)} /></div>
             )}
             <div className="px-8 pb-8 pt-9">
               <h3 className="text-3xl font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)" }}>{popTitle}</h3>

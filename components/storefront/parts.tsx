@@ -2,6 +2,7 @@
 
 import { focusStyle } from "../FocusPicker";
 import { noPhotoHue, ProductPhoto } from "./NoPhoto";
+import { pictureProps } from "../picture";
 import { initialOf } from "../safe";
 import { lineMost, ORDER_LIMITS, UNLIMITED_STOCK, unitPrice } from "../safeOrder";
 import type { Lang } from "../content";
@@ -151,9 +152,10 @@ export const icons = {
 };
 
 /** The picture of a product. Without a real photo (or when it fails to load) it is the one placeholder every page uses (NoPhoto):
-    a soft wash in the product's color with a bag. `priority`: the page's main picture, loaded at once (ProductPhoto). */
-export function ProductImage({ p, className = "", flat = false, priority = false }: { p: StoreProduct; className?: string; flat?: boolean; priority?: boolean }) {
-  return <ProductPhoto src={p.image} hue={p.hue ?? noPhotoHue(p.id)} flat={flat} alt={p.name} className={className} imgStyle={focusStyle(p.focus)} priority={priority} />;
+    a soft wash in the product's color with a bag. `priority`: the page's main picture, loaded at once (ProductPhoto).
+    `sizes`: how wide its box is (components/picture.ts PIC_SIZES; a product card's when not given). */
+export function ProductImage({ p, className = "", flat = false, priority = false, sizes }: { p: StoreProduct; className?: string; flat?: boolean; priority?: boolean; sizes?: string }) {
+  return <ProductPhoto src={p.image} hue={p.hue ?? noPhotoHue(p.id)} flat={flat} alt={p.name} className={className} imgStyle={focusStyle(p.focus)} priority={priority} sizes={sizes} />;
 }
 
 /** The style that puts a picture where he dragged it inside its frame (nothing when he never moved it) */
@@ -230,7 +232,8 @@ export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-l
       /* his picture fills its place edge to edge: no white tile, line or padding around it (a dark logo got a white edge) */
       <span className={base}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo.image} alt="" className="h-full w-full object-contain" />
+        {/* a stored logo is kept up to 1600 pixels wide: the small mark asks for a copy near its size (components/picture.ts) */}
+        <img {...pictureProps(logo.image, "240px")} alt="" className="h-full w-full object-contain" />
       </span>
     );
   }
