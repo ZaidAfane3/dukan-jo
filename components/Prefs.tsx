@@ -105,19 +105,24 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>("ar");
   const [theme, setTheme] = useState<Theme>("light");
 
+  /* the language a page showed quietly (setLang's quiet): never written into the cookie, as it isn't the visitor's choice */
+  const quietLang = useRef<Lang | null>(null);
+
   /* Runs before paint so a saved English page never flashes Arabic first. The English text is drawn before the browser
      paints again, so the page hidden by app/layout.tsx is shown here, already switched. */
   useIsoLayoutEffect(() => {
     const savedLang = safeGet("seen-lang");
-    if (savedLang === "ar" || savedLang === "en") setLangState(savedLang);
+    /* an address in a language of its own (/en, components/PageLang.tsx) opens in it, quietly: the saved choice stays */
+    const p = location.pathname;
+    if (p === "/en" || p.startsWith("/en/")) {
+      quietLang.current = "en";
+      setLangState("en");
+    } else if (savedLang === "ar" || savedLang === "en") setLangState(savedLang);
     setTheme(safeGet("seen-theme") === "dark" ? "dark" : "light");
     delete document.documentElement.dataset.boot;
     /* the page's code is running: a file that fails from now on is left to the pages' error pages (components/loadFailScript.ts) */
     (window as unknown as Record<string, unknown>)[UP] = true;
   }, []);
-
-  /* the language a page showed quietly (setLang's quiet): never written into the cookie, as it isn't the visitor's choice */
-  const quietLang = useRef<Lang | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = lang;

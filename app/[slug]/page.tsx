@@ -5,6 +5,7 @@ import { MissingPage, MovedPage } from "@/components/StoreNotice";
 import { movedStore } from "@/server/slugHolds";
 import { PublicStore } from "./PublicStore";
 import { JsonLd, productJsonLd } from "@/components/jsonLd";
+import { shareMeta } from "@/components/shareMeta";
 
 /* Every store lives at Dukkan's address followed by its link name (components/siteAddress.ts): this page is that
    address. The platform's own pages are folders next to this one and always win over it, and no store may take one of
@@ -41,7 +42,20 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
        what happened (in Arabic first, then the visitor's language: components/StoreNotice.tsx Notice) */
     return { title: name || (store.status === "unavailable" ? "هذا المتجر غير متاح · دكان" : "دكان"), robots: { index: false, follow: false } };
   }
-  return { title: store.setup.name || "Dukkan", description: store.setup.description.slice(0, 160) || undefined, alternates: { canonical: storeCanonical(store, await props.searchParams) } };
+  const canonical = storeCanonical(store, await props.searchParams);
+  /* a shared link shows the store's own card, or its product's (app/[slug]/og.png): the product's name as the title */
+  const pid = canonical.match(/\?p=([^&]+)/)?.[1];
+  const product = pid ? store.products.find((x) => encodeURIComponent(String(x.id)) === pid) : undefined;
+  const storeName = store.setup.name || "Dukkan";
+  const title = product && typeof product.name === "string" && product.name ? `${product.name} | ${storeName}` : storeName;
+  const description = (product && typeof product.description === "string" && product.description ? product.description : store.setup.description).slice(0, 160);
+  const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${pid ? `?p=${pid}` : ""}`, width: 1200, height: 630, alt: title };
+  return {
+    title: storeName,
+    description: store.setup.description.slice(0, 160) || undefined,
+    alternates: { canonical },
+    ...shareMeta({ title, description: description || storeName, url: canonical, image, siteName: storeName }),
+  };
 }
 
 export default async function StorePage(props: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {

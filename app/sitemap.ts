@@ -16,7 +16,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = `https://${SITE_HOST}`;
   /* Dukkan's own public pages. A new public page at the top of the site (one robots.txt leaves open) is added here. */
   const home: MetadataRoute.Sitemap = [
-    { url: `${base}/`, changeFrequency: "weekly", priority: 1 },
+    { url: `${base}/`, changeFrequency: "weekly", priority: 1, alternates: { languages: { ar: `${base}/`, en: `${base}/en` } } },
+    { url: `${base}/en`, changeFrequency: "weekly", priority: 0.9, alternates: { languages: { ar: `${base}/`, en: `${base}/en` } } },
     { url: `${base}/signup`, changeFrequency: "monthly", priority: 0.5 },
   ];
   try {
