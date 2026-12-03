@@ -5,7 +5,7 @@ import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } fr
 import { loadDrafts } from "./ticketDrafts";
 import { releaseTab, tabState } from "./oneTab";
 import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } from "./suspended";
-import { isSitePage } from "./safe";
+import { isSitePage, pageAccess, signInAddress } from "./safe";
 
 /* The merchants' accounts. They live on the server (app/api/auth, the passwords hashed with scrypt, in a session cookie
    the page can't read). Each account has its own store: everything the dashboard saves is kept in this browser under
@@ -427,8 +427,15 @@ function leaveForSignIn(elsewhere = false) {
     } catch {
       /* storage blocked */
     }
-    window.location.replace("/signup");
+    window.location.replace(signInPage());
   } else if (path === "/") window.location.reload();
+}
+
+/* Where a tab leaving for sign-in goes: the sign-in form, which comes back to this page once signed in when it is a page
+   of the dashboard (safe.ts pageAccess, the same list middleware.ts sends signed-out visitors to sign in from) */
+function signInPage(): string {
+  const { pathname, search } = window.location;
+  return pageAccess(pathname, search) === "merchant" ? signInAddress(`${pathname}${search}`) : "/signup";
 }
 
 /* Asks the server whose session this browser has, and leaves when it is not this tab's account any more. `lost`: a save
@@ -573,6 +580,14 @@ export async function syncOnOpen() {
        A dashboard page then never shows the empty store of no account under that name: it goes to sign in, like any
        ended session */
     if (tabHadAccount() && onDashboard(window.location.pathname)) leaveForSignIn();
+    /* Nobody was ever signed in here: a dashboard page is for a signed-in merchant only (there is no store of no account
+       to show). middleware.ts sends a visitor without a session cookie to sign in before the page is sent; this covers a
+       browser that still has the cookie but names no account (its site data cleared). The tour never comes here (it
+       returns above), and it starts only after signing in (app/demo). */
+    else if (onDashboard(window.location.pathname) && pageAccess(window.location.pathname, window.location.search) === "merchant") {
+      leaving = true;
+      window.location.replace(signInPage());
+    }
     return;
   }
   watchSession();
