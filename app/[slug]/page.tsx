@@ -18,7 +18,18 @@ const load = cache((slug: string) => publicStore(slug));
 /* a link no shop has now: a store that gave it up lately says where it moved (server/slugHolds.ts) */
 const moved = cache((slug: string) => movedStore(slug).catch(() => null));
 
-export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+/* The canonical address of a store's page: a product (?p=<id>) or an info page (?page=<id>) the store really shows is its
+   own address; anything else (a search, a cart link, made-up or old parts) is the store's home. The store's link name as
+   saved, so /My-Store and /my-store count as one. */
+function storeCanonical(store: { setup: { slug: string }; products: Record<string, unknown>[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>): string {
+  const home = `/${encodeURIComponent(store.setup.slug)}`;
+  const has = (list: unknown[] | null, id: string) => !!list?.some((x) => !!x && typeof x === "object" && String((x as { id?: unknown }).id) === id);
+  if (typeof q.p === "string" && has(store.products, q.p)) return `${home}?p=${encodeURIComponent(q.p)}`;
+  if (typeof q.page === "string" && has(store.pages, q.page)) return `${home}?page=${encodeURIComponent(q.page)}`;
+  return home;
+}
+
+export async function generateMetadata(props: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<Metadata> {
   const params = await props.params;
   /* a link name no shop has: the page below says so (middleware.ts gives it the 404) */
   const store = await load(params.slug);
@@ -30,7 +41,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
        what happened (in Arabic first, then the visitor's language: components/StoreNotice.tsx Notice) */
     return { title: name || (store.status === "unavailable" ? "هذا المتجر غير متاح · دكان" : "دكان"), robots: { index: false, follow: false } };
   }
-  return { title: store.setup.name || "Dukkan", description: store.setup.description.slice(0, 160) || undefined };
+  return { title: store.setup.name || "Dukkan", description: store.setup.description.slice(0, 160) || undefined, alternates: { canonical: storeCanonical(store, await props.searchParams) } };
 }
 
 export default async function StorePage(props: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {

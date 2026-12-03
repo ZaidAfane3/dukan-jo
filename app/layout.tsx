@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SITE_HOST } from "@/components/siteAddress";
 import { Almarai, Amiri, Aref_Ruqaa, Baloo_Bhaijaan_2, Cairo, Cormorant_Garamond, El_Messiri, IBM_Plex_Sans_Arabic, Lemonada, Noto_Kufi_Arabic, Readex_Pro, Tajawal } from "next/font/google";
 import { BuildTimeLogger } from "@/components/BuildTimeLogger";
 import { DemoBoot, DemoRemount } from "@/components/DemoBoot";
@@ -37,6 +38,9 @@ const kufi = Noto_Kufi_Arabic({ subsets: ["arabic", "latin"], weight: ["300", "4
    agree while it loads (an English tab over an Arabic page looked broken on slow loads). The pages then show their own
    title in the visitor's language (SiteMeta in components/useSiteContent.ts; each dashboard page sets its own). */
 export const metadata: Metadata = {
+  /* every canonical address and every other address in a page's metadata is made on the site's address
+     (components/siteAddress.ts SITE_HOST, or NEXT_PUBLIC_SITE_HOST): moving to the final domain changes them all */
+  metadataBase: new URL(`https://${SITE_HOST}`),
   title: "دكان | أطلق متجرك الإلكتروني في دقائق",
   description: "دكان منصة التجارة الإلكترونية المتكاملة: إنشاء المتجر والمدفوعات والشحن والتسويق والمزيد.",
 };

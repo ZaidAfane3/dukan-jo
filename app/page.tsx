@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { Hero } from "@/components/Hero";
 import { Nav } from "@/components/Nav";
@@ -11,6 +12,9 @@ import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
    being built there is no database to ask: that first copy carries the starting email and is replaced on the first
    visit after the hour. */
 export const revalidate = 3600;
+
+/* the one address search engines should keep for this page (also when it is opened as /?ref=... or /#faq) */
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 async function supportEmail(): Promise<string> {
   if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) return SETTING_DEFAULTS.support_contact.email;
