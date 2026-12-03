@@ -82,6 +82,8 @@ const words = {
     stillPlacing: "Still sending your order. Keep this page open, it can take a few seconds.",
     errNet: "Your order couldn't be sent. Check your connection and try again.",
     errSlow: "Too many orders were sent from here. Please wait a few minutes and try again.",
+    /* the store as a whole took as many orders as it can in an hour (PERF-008): not this customer's doing */
+    errBusy: "This store is getting a lot of orders right now. Please try again in a few minutes.",
     errClosed: "This store isn't taking orders right now. Please try again later.",
     /* the other answers, each said as it is */
     errGone: "This store is no longer at this address, so your order was not placed.",
@@ -190,6 +192,7 @@ const words = {
     stillPlacing: "ما زلنا نرسل طلبك. أبقِ هذه الصفحة مفتوحة، قد يستغرق ذلك بضع ثوانٍ.",
     errNet: "تعذّر إرسال طلبك. تأكد من اتصالك وحاول مرة أخرى.",
     errSlow: "أُرسلت طلبات كثيرة من هنا. انتظر بضع دقائق ثم حاول مرة أخرى.",
+    errBusy: "يستقبل هذا المتجر طلبات كثيرة الآن. حاول مرة أخرى بعد بضع دقائق.",
     errClosed: "لا يستقبل هذا المتجر طلبات الآن. حاول مرة أخرى لاحقًا.",
     errGone: "لم يعد هذا المتجر على هذا العنوان، فلم يُرسل طلبك.",
     errForbidden: "تعذّر إرسال طلبك من هذه الصفحة. أعد تحميل الصفحة ثم حاول مرة أخرى.",
@@ -813,7 +816,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     }
     /* what really happened, not always "check your connection" */
     setSendErr(
-      status === 429 ? w.errSlow
+      j.result === "store-busy" ? w.errBusy
+      : status === 429 ? w.errSlow
       : j.result === "closed" ? w.errClosed
       : status === 409 && j.result === "too-big" ? w.errTooBig
       : status === 404 ? w.errGone

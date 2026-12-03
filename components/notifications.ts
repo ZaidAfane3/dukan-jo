@@ -245,8 +245,11 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return fill(w.paymentReceived, { amount: amount(p.amount), method: w.methods[p.method as keyof typeof w.methods] ?? p.method ?? "" });
     case "supportViewed":
       return w.supportViewed;
-    case "orderPlaced":
-      return fill(w.orderPlaced, { total: amount(p.total) });
+    case "orderPlaced": {
+      /* how it is paid: cash on delivery (or on pickup), or waiting for a card or CliQ payment; nothing in older notices */
+      const how = p.pay === "cash" ? w.orderHow[p.fulfil === "pickup" ? "pickup" : "cash"] : p.pay === "card" || p.pay === "cliq" ? w.orderHow[p.pay] : "";
+      return fill(w.orderPlaced, { total: amount(p.total), how: how ? `${lang === "ar" ? "، " : ", "}${how}` : "" });
+    }
     case "shipDelivered":
       return fill(w.shipDelivered);
     case "shipFailed":

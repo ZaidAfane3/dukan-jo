@@ -26,7 +26,7 @@ import { ImageCropper } from "./ImageCropper";
 import { keepPicture } from "./media";
 import { DitherPicture, DitherScan } from "./DitherUpload";
 import { merchantCall, onServer } from "./merchantApi";
-import { MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
+import { approvedForPhone, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
 import { liveMissing, SellNeeds, sellWords, ShipDefaultNote, storeLiveNow, useSellReady } from "./ReadyToSell";
 import { ProductPhoto } from "./storefront/NoPhoto";
@@ -1597,6 +1597,12 @@ function ShippingStep({ store, onSave }: StepProps) {
 
         <div>
           <Label title={s.proofLabel} hint={s.proofHint} optional={c.optional} />
+          {/* the proof is optional to finish this step, but his own shipping is offered to customers only once Dukkan's team
+              approved a proof for this courier (server/courierProof.ts, by its phone as typed here): said here as on the
+              Delivery page, so he doesn't go live thinking customers can order delivery (BUILD-024) */}
+          {proofsSent && proofsReady && !proofs.some((f) => approvedForPhone(f, phone)) && (
+            <p role="status" className="mb-3 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">{s.deliveryWaits}</p>
+          )}
           <input ref={fileInput} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" onChange={onFiles} className="hidden" />
           <button type="button" onClick={() => fileInput.current?.click()} disabled={busy || !proofsReady || proofsInPlay(proofs) >= MAX_PROOFS} className="grid h-24 w-full place-items-center rounded-2xl border-2 border-dashed border-primary/40 text-sm font-semibold text-primary transition hover:border-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50">
             <span>
