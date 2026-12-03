@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { cache } from "react";
+import { cookies, headers } from "next/headers";
 import { publicStore } from "@/server/publicStore";
 import { MissingPage, MovedPage } from "@/components/StoreNotice";
 import { movedStore } from "@/server/slugHolds";
 import { PublicStore } from "./PublicStore";
-import { JsonLd, productJsonLd } from "@/components/jsonLd";
+import { categoryJsonLd, JsonLd, productJsonLd } from "@/components/jsonLd";
+import { productCategories } from "@/components/records";
+import { LANG_COOKIE } from "@/server/lang";
 import { shareMeta } from "@/components/shareMeta";
 
 /* Every store lives at Dukkan's address followed by its link name (components/siteAddress.ts): this page is that
@@ -19,15 +22,58 @@ const load = cache((slug: string) => publicStore(slug));
 /* a link no shop has now: a store that gave it up lately says where it moved (server/slugHolds.ts) */
 const moved = cache((slug: string) => movedStore(slug).catch(() => null));
 
-/* The canonical address of a store's page: a product (?p=<id>) or an info page (?page=<id>) the store really shows is its
-   own address; anything else (a search, a cart link, made-up or old parts) is the store's home. The store's link name as
-   saved, so /My-Store and /my-store count as one. */
+/* The category an address names (?category=<name>, the store's own: StorefrontTheme), in the store's spelling, when
+   one of its products is in it (any case; "Other"/"أخرى" is the group of products with none, as the store shows it) */
+function storeCategory(products: Record<string, unknown>[], name: unknown): string | null {
+  if (typeof name !== "string") return null;
+  const k = name.trim().toLowerCase();
+  if (!k) return null;
+  for (const p of products) for (const c of productCategories(p)) if (c.trim().toLowerCase() === k) return c;
+  const other = k === "other" ? "Other" : k === "أخرى" ? "أخرى" : null;
+  return other && products.some((p) => productCategories(p).length === 0) ? other : null;
+}
+
+/* The canonical address of a store's page: a product (?p=<id>), an info page (?page=<id>) or a category
+   (?category=<name>) the store really shows is its own address; anything else (a search, a cart link, made-up or old
+   parts) is the store's home. The store's link name as saved, so /My-Store and /my-store count as one, and a category
+   in the store's own spelling. */
 function storeCanonical(store: { setup: { slug: string }; products: Record<string, unknown>[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>): string {
   const home = `/${encodeURIComponent(store.setup.slug)}`;
   const has = (list: unknown[] | null, id: string) => !!list?.some((x) => !!x && typeof x === "object" && String((x as { id?: unknown }).id) === id);
   if (typeof q.p === "string" && has(store.products, q.p)) return `${home}?p=${encodeURIComponent(q.p)}`;
   if (typeof q.page === "string" && has(store.pages, q.page)) return `${home}?page=${encodeURIComponent(q.page)}`;
+  const cat = storeCategory(store.products, q.category);
+  if (cat) return `${home}?category=${encodeURIComponent(cat)}`;
   return home;
+}
+
+/* What the address opens, for the store's first drawing on the server (StorefrontTheme checks it again in the browser) */
+function firstView(store: { products: Record<string, unknown>[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>) {
+  const id = (v: unknown) => (typeof v === "string" && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : null);
+  const has = (list: unknown[] | null, n: number | null) => n !== null && !!list?.some((x) => !!x && typeof x === "object" && Number((x as { id?: unknown }).id) === n);
+  const product = has(store.products, id(q.p)) ? id(q.p) : null;
+  const page = product === null && has(store.pages, id(q.page)) ? id(q.page) : null;
+  const cat = product === null && page === null ? storeCategory(store.products, q.category) : null;
+  return { product, page, cat };
+}
+
+/* The store is drawn on the server in the visitor's language: the one their browser keeps in its cookie
+   (components/Prefs.tsx, server/lang.ts), Arabic when they never chose one (the site's first language) */
+async function visitorLang(): Promise<"en" | "ar"> {
+  return (await cookies()).get(LANG_COOKIE)?.value === "en" ? "en" : "ar";
+}
+
+/* app/layout.tsx hides the page of a visitor who reads English until the page's code has put English on it (so the
+   Arabic it is sent in never shows). A store drawn in English is already in English: shown at once when this
+   browser's choice is English too. A browser whose choice is not English (its cookie was older) stays hidden until
+   the page's code switches it, like any page (Prefs shows it then, or 3 s after everything has loaded). */
+const showEnglish = `try{var d=document.documentElement;if(localStorage.getItem("seen-lang")==="en"){delete d.dataset.boot}else{d.dataset.boot="1";addEventListener("load",function(){setTimeout(function(){delete d.dataset.boot},3000)})}}catch(e){}`;
+
+/* A phone, from the browser's name (or its hint), so the store's first drawing is the phone layout */
+async function onPhone(): Promise<boolean> {
+  const h = await headers();
+  if (h.get("sec-ch-ua-mobile") === "?1") return true;
+  return /Mobi|iPhone|iPod|Android.+Mobile|Windows Phone/i.test(h.get("user-agent") ?? "");
 }
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<Metadata> {
@@ -46,13 +92,16 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   /* a shared link shows the store's own card, or its product's (app/[slug]/og.png): the product's name as the title */
   const pid = canonical.match(/\?p=([^&]+)/)?.[1];
   const product = pid ? store.products.find((x) => encodeURIComponent(String(x.id)) === pid) : undefined;
+  /* a category's address: its name in the title, the description and the shared card's title */
+  const cat = canonical.includes("?category=") ? storeCategory(store.products, (await props.searchParams).category) : null;
   const storeName = store.setup.name || "Dukkan";
-  const title = product && typeof product.name === "string" && product.name ? `${product.name} | ${storeName}` : storeName;
-  const description = (product && typeof product.description === "string" && product.description ? product.description : store.setup.description).slice(0, 160);
+  const title = product && typeof product.name === "string" && product.name ? `${product.name} | ${storeName}` : cat ? `${cat} | ${storeName}` : storeName;
+  const description = (product && typeof product.description === "string" && product.description ? product.description : cat ? [cat, store.setup.description].filter(Boolean).join(" · ") : store.setup.description).slice(0, 160);
   const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${pid ? `?p=${pid}` : ""}`, width: 1200, height: 630, alt: title };
   return {
-    title: storeName,
-    description: store.setup.description.slice(0, 160) || undefined,
+    /* the tab: a category's name before the store's (as the page writes it once it runs: StorefrontTheme) */
+    title: cat ? `${cat} · ${storeName}` : storeName,
+    description: (cat ? description : store.setup.description.slice(0, 160)) || undefined,
     alternates: { canonical },
     ...shareMeta({ title, description: description || storeName, url: canonical, image, siteName: storeName }),
   };
@@ -68,13 +117,18 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
   }
   /* a product's own address (?p=<id>) carries its structured data (components/jsonLd.tsx): the product, its offer and
      where it sits in the store, for search engines, in the page's first HTML */
-  const p = (await props.searchParams).p;
-  const product = store.status === "open" && typeof p === "string" ? store.products.find((x) => String(x.id) === p) : undefined;
-  const ld = product && store.status === "open" ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, product) : null;
+  const q = await props.searchParams;
+  const view = store.status === "open" ? firstView(store, q) : undefined;
+  const product = store.status === "open" && view?.product != null ? store.products.find((x) => Number(x.id) === view.product) : undefined;
+  const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, product) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;
+  /* the store is drawn on the server with its products (PublicStore), on the product, page or category of the address,
+     in the visitor's language */
+  const lang = store.status === "open" ? await visitorLang() : "ar";
   return (
     <>
       {ld && <JsonLd data={ld} />}
-      <PublicStore store={store} />
+      {lang === "en" && <script dangerouslySetInnerHTML={{ __html: showEnglish }} />}
+      <PublicStore store={store} view={view} phone={store.status === "open" ? await onPhone() : false} lang={lang} />
     </>
   );
 }

@@ -22,7 +22,8 @@ const banner = {
   ar: { title: "متجرك حاليًا قيد الإنشاء", body: "كل ما عليك هو إتمام خطوات التدشين اليوم لبدء رحلتك في التجارة مع دكان.", button: "استكمل خطوات التدشين", preview: "معاينة" },
 };
 
-/* The merchant's store as visitors see it: his saved design with the products he has added.
+/* The merchant's store as visitors see it: his saved design with the products he has added. Like the public store, the
+   address follows the product, page or category he opens (StorefrontTheme `addressed`), so Back closes it.
    `owner` turns the empty state into a shortcut to add the first product. The browser tab
    shows his store name and his tab icon (favicon).
    `preview` is the owner's own look at the store before it is launched: the same store, with
@@ -152,9 +153,9 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
       {/* Like a real website, the store keeps a comfortable width on a big screen */}
       <div className="mx-auto max-w-[1180px] bg-white shadow-sm">
         {showcase ? (
-          <StorefrontTheme config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
+          <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
         ) : (
-          <StorefrontTheme config={config} owner={!demo} sample={demo} />
+          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} />
         )}
       </div>
     </div>

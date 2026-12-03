@@ -9,7 +9,7 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
-import { categoriesOf, inCategory, type StoreData, type StoreProduct } from "./useStoreData";
+import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { productCount, searchCopy } from "./search";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
 import { onShowSlide } from "./slideSignal";
@@ -51,6 +51,11 @@ export type Ctx = {
   showSection?: (id: string) => void;
   /* Opens the page of a product */
   openProduct?: (id: number) => void;
+  /* Opens the page of a category of the store (its products only); not in the designer */
+  openCategory?: (name: string) => void;
+  /* Where the store has addresses of its own (the public store, the merchant's preview): the address of a product and
+     of a category, so their links are real links (a new tab, a shared or crawled link opens them) */
+  hrefs?: { product: (id: number) => string | undefined; category: (name: string) => string | undefined };
   /* what the store really offers now, for the promises its parts make (sellsOf) */
   sells: Sells;
 };
@@ -136,7 +141,32 @@ const pageOf = (l: string) => {
   const m = /^page:(\d+)$/.exec((l ?? "").trim());
   return m ? Number(m[1]) : null;
 };
-export function linkProps(l: string, ctx: Ctx) {
+/** A link the merchant wrote that leads to a part of the page, with words that name one of the store's categories (in
+    either language: "Women" to the products), leads to that category's own page instead (the menu's rule,
+    StorefrontTheme linkCategory). Null for any other link, in the designer, and where no category page opens. */
+export function linkCategory(labels: (string | undefined)[] | undefined, link: string | undefined, ctx: Ctx): string | null {
+  const l = (link ?? "").trim();
+  if (!labels || !l || ctx.design || !ctx.openCategory || pageOf(l) !== null || outsideLink(l) !== null) return null;
+  for (const x of labels) {
+    const c = matchCategory(x, ctx.data.categories);
+    if (c) return c;
+  }
+  return null;
+}
+/** A click on a real link that the store opens in place: a plain click opens it here; Ctrl/Cmd/Shift or another button
+    leaves it to the browser (a new tab or window), as any link */
+export const inPlace = (e: React.MouseEvent, open: () => void, real = true) => {
+  if (real && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button > 0)) return;
+  e.preventDefault();
+  open();
+};
+/* `labels`: the link's words, in both languages, so a link that names a category leads to it (linkCategory) */
+export function linkProps(l: string, ctx: Ctx, labels?: (string | undefined)[]) {
+  const cat = linkCategory(labels, l, ctx);
+  if (cat) {
+    const href = ctx.hrefs?.category(cat);
+    return { href: href ?? "#", onClick: (e: React.MouseEvent) => inPlace(e, () => ctx.openCategory?.(cat), !!href) };
+  }
   const id = pageOf(l);
   if (id !== null) return { href: "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); ctx.openPage?.(id); } };
   /* An email, a phone number or a web address opens it; the name of a part of this page scrolls there */
@@ -398,6 +428,8 @@ function ProductCard({ p, ctx }: { p: StoreProduct; ctx: Ctx }) {
   const off = p.sale !== null && p.price ? Math.round((1 - p.sale / p.price) * 100) : 0;
   const out = p.quantity <= 0;
   const k = ctx.config.cards;
+  /* the product's own address, where the store has addresses (sample products have none) */
+  const href = !ctx.design && ctx.openProduct && p.id > 0 ? ctx.hrefs?.product(p.id) : undefined;
   const ratio = { portrait: "aspect-[4/5]", square: "aspect-square", wide: "aspect-[4/3]" }[k.image ?? "portrait"];
   const look = {
     shadow: `${card} p-2.5 hover:shadow-[0_18px_40px_-18px_rgba(18,38,43,0.35)]`,
@@ -425,7 +457,11 @@ function ProductCard({ p, ctx }: { p: StoreProduct; ctx: Ctx }) {
       onClick={(e) => {
         if (ctx.design) { e.stopPropagation(); ctx.design.select("cards"); return; }
         /* the buttons of the card (add, +, -, heart) keep their own job */
-        if (ctx.openProduct && !(e.target as HTMLElement).closest("button")) ctx.openProduct(p.id);
+        if (!ctx.openProduct || (e.target as HTMLElement).closest("button")) return;
+        /* the name and the picture are real links to the product's address: Ctrl/Cmd/Shift+click opens it in a new tab */
+        const a = (e.target as HTMLElement).closest("a");
+        if (a) return inPlace(e, () => ctx.openProduct?.(p.id), !!href);
+        ctx.openProduct(p.id);
       }}
       className={`group relative overflow-hidden transition duration-300 hover:-translate-y-1 ${look} ${ctx.design || ctx.openProduct ? "cursor-pointer" : ""}`}
       /* its words in colors that read on the card (white), or on what is behind a flat card */
@@ -442,7 +478,14 @@ function ProductCard({ p, ctx }: { p: StoreProduct; ctx: Ctx }) {
           }
         }}
       >
-        <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} />
+        {href ? (
+          /* the same address as the name's link, once for the screen reader (the name), so it is skipped here */
+          <a href={href} tabIndex={k.showName ? -1 : undefined} aria-hidden={k.showName ? true : undefined} aria-label={k.showName ? undefined : p.name} className="block">
+            <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} />
+          </a>
+        ) : (
+          <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} />
+        )}
         {k.showBadge &&
           (p.badge ? (
             <span className="absolute start-2.5 top-2.5 rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-[#1c1a17] shadow-sm">{p.badge}</span>
@@ -464,9 +507,9 @@ function ProductCard({ p, ctx }: { p: StoreProduct; ctx: Ctx }) {
         <div className="min-w-0">
         {p.category && k.showCategory && <p className="text-xs text-sf-text/75">{p.category}</p>}
         {k.showName && (centered ? (
-          <h3 dir="auto" className="line-clamp-1 font-semibold" style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? 18 : 22 }}><Say>{p.name}</Say></h3>
+          <h3 dir="auto" className="line-clamp-1 font-semibold" style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? 18 : 22 }}>{href ? <a href={href}><Say>{p.name}</Say></a> : <Say>{p.name}</Say>}</h3>
         ) : (
-          <h3 dir="auto" className={`mt-0.5 text-sm font-bold ltr:text-left rtl:text-right ${plus && inBasket > 0 ? "line-clamp-2" : "line-clamp-1"}`}><Say>{p.name}</Say></h3>
+          <h3 dir="auto" className={`mt-0.5 text-sm font-bold ltr:text-left rtl:text-right ${plus && inBasket > 0 ? "line-clamp-2" : "line-clamp-1"}`}>{href ? <a href={href}><Say>{p.name}</Say></a> : <Say>{p.name}</Say>}</h3>
         ))}
         {/* the short line ("cotton · soft · light") is not on the card: it shows on the product page, under "Features" */}
         {atMost ? <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(p.quantity, ctx.lang)}</p> : low && <p className="mt-0.5 text-xs font-semibold text-amber-600">{ctx.lang === "ar" ? `بقي ${p.quantity} فقط` : `Only ${p.quantity} left`}</p>}
@@ -1205,7 +1248,12 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           {p.category && (
             <>
               <span aria-hidden className="text-sf-text/35">/</span>
-              <span dir="auto" className="max-w-[40%] shrink-0 truncate text-sf-text/70 ltr:text-left rtl:text-right"><Say>{p.category}</Say></span>
+              {/* the category leads to its own page (the address the product's breadcrumb gives search engines: jsonLd.tsx) */}
+              {ctx.openCategory && !ctx.design ? (
+                <a href={ctx.hrefs?.category(p.category) ?? "#"} onClick={(e) => inPlace(e, () => ctx.openCategory?.(p.category), !!ctx.hrefs?.category(p.category))} dir="auto" className="max-w-[40%] shrink-0 truncate text-sf-text/70 transition hover:opacity-70 ltr:text-left rtl:text-right"><Say>{p.category}</Say></a>
+              ) : (
+                <span dir="auto" className="max-w-[40%] shrink-0 truncate text-sf-text/70 ltr:text-left rtl:text-right"><Say>{p.category}</Say></span>
+              )}
             </>
           )}
           <span aria-hidden className="text-sf-text/35">/</span>
@@ -2177,7 +2225,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
                 {label && <span className={`${dense ? "mt-3" : "mt-5"} text-center`} style={{ fontFamily: "var(--sf-heading)", fontSize: dense ? (ctx.compact ? 13 : 16) : ctx.compact ? 18 : 22 }}><Say>{label}</Say></span>}
               </div>
             );
-            return x.link && !ctx.design ? <a key={n} {...linkProps(x.link, ctx)} className="block">{body}</a> : <div key={n} onClick={designOpen(x.link, ctx)}>{body}</div>;
+            return x.link && !ctx.design ? <a key={n} {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block">{body}</a> : <div key={n} onClick={designOpen(x.link, ctx)}>{body}</div>;
           })}
         </div>
       </section>
@@ -2208,7 +2256,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
             </div>
           );
           return x.link && !ctx.design ? (
-            <a key={n} {...linkProps(x.link, ctx)} className="block">
+            <a key={n} {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block">
               {body}
             </a>
           ) : (
@@ -2307,7 +2355,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                       {text && <p className="mt-2 leading-relaxed" style={{ color: ownC(b.textColor) || ink, fontSize: b.textSize ?? 15, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                       {button &&
                         (go ? (
-                          <a {...linkProps(b.link, ctx)} className={pill} style={pillStyle}><Say>{button}</Say> {arrow}</a>
+                          <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={pill} style={pillStyle}><Say>{button}</Say> {arrow}</a>
                         ) : (
                           <span className={pill} style={pillStyle} onClick={dgo}><Say>{button}</Say> {arrow}</span>
                         ))}
@@ -2390,7 +2438,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                   {text && <p className="mt-2 leading-relaxed" style={{ fontFamily: small, color: ownC(b.textColor), fontSize: b.textSize ?? (b.textFont && b.textFont !== "default" ? 20 : 15) , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                   {button &&
                     (go ? (
-                      <a {...linkProps(b.link, ctx)} className={btn} style={btnStyle}>
+                      <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={btn} style={btnStyle}>
                         <Say>{button}</Say>
                       </a>
                     ) : (
@@ -2419,7 +2467,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                 {text && <p className={`mt-1.5 max-w-[85%] text-sm leading-relaxed opacity-90 ${middle ? "drop-shadow" : ""}`}><Say>{text}</Say></p>}
                 {button &&
                   (go ? (
-                    <a {...linkProps(b.link, ctx)} className={`${plainBtn} transition hover:-translate-y-0.5`} style={plainBtnStyle}>
+                    <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={`${plainBtn} transition hover:-translate-y-0.5`} style={plainBtnStyle}>
                       <Say>{button}</Say>
                       {icons.arrow}
                     </a>
@@ -2851,6 +2899,32 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
   );
 }
 
+/** A category of the store on its own page (its address: ?category=<name>): the way back to the store, the category's
+    name as the heading, how many products it has, and its products (every product in it, in the store's order). */
+export function CategoryPage({ name, items, ctx, onBack }: { name: string; items: StoreProduct[]; ctx: Ctx; onBack: () => void }) {
+  const cols = ctx.compact ? 2 : 4;
+  return (
+    <section data-category-page aria-label={name} className={section(ctx.compact)}>
+      <button type="button" onClick={onBack} className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
+        <span className="rotate-180">{icons.arrow}</span>
+        {ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store"}
+      </button>
+      {/* the page's own title: the one heading of the first level on it */}
+      <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${ctx.compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+        <bdi>{name}</bdi>
+      </h1>
+      <p className="mb-6 text-sm font-semibold text-sf-text/65">{items.length ? productCount(items.length, ctx.lang) : ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now."}</p>
+      {items.length > 0 && (
+        <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
+          {items.map((p) => (
+            <ProductCard key={p.id} p={p} ctx={ctx} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 /* ---------------- Notes ribbon: a dark strip of short words ---------------- */
 
 function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["settings"]; ctx: Ctx }) {
@@ -2913,7 +2987,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
     lg: ctx.compact ? "px-6 py-2.5 text-base" : "px-9 py-4 text-xl",
   }[s.size ?? "md"];
   /* A link is a link to another site, or the name of a part of this page */
-  const go = (e: React.MouseEvent, link: string) => {
+  const go = (e: React.MouseEvent, link: string, label?: { en: string; ar: string }) => {
     if (justDragged.current) { e.preventDefault(); justDragged.current = false; return; }
     if (ctx.design) {
       e.preventDefault();
@@ -2922,6 +2996,9 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
       return;
     }
     if (!link.trim()) { e.preventDefault(); return; }
+    /* a chip that names a category (the menu's rule) opens the category's own page */
+    const cat = linkCategory([label?.en, label?.ar], link, ctx);
+    if (cat) return inPlace(e, () => ctx.openCategory?.(cat), !!ctx.hrefs?.category(cat));
     const pg = pageOf(link);
     if (pg !== null) { e.preventDefault(); ctx.openPage?.(pg); return; }
     const out = outsideLink(link);
@@ -2937,6 +3014,8 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
           <a
             key={i}
             href={(() => {
+              const cat = linkCategory([x.label.en, x.label.ar], x.link, ctx);
+              if (cat) return ctx.hrefs?.category(cat) ?? "#";
               const out = x.link.trim() ? outsideLink(x.link) : "never";
               return out === "never" ? "#" : out ? out.href : `#${x.link.trim()}`;
             })()}
@@ -2945,7 +3024,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
               return out && out !== "never" && out.blank && !ctx.design ? "_blank" : undefined;
             })()}
             rel="noreferrer"
-            onClick={(e) => go(e, x.link)}
+            onClick={(e) => go(e, x.link, x.label)}
             ref={(el) => { refs.current[i] = el; }}
             onDragStart={(e) => e.preventDefault()}
             onPointerDown={(e) => {
