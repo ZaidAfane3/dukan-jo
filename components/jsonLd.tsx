@@ -7,7 +7,8 @@ import { SITE_HOST } from "./siteAddress";
    - the landing page: Dukkan as an Organization, the app as a SoftwareApplication, and the FAQ section as an FAQPage
      (in Arabic, the language the page is first drawn in, so the words match what a crawler sees);
    - a store's product address (/<link>?p=<id>): the Product, its Offer (the price a customer pays now, in JOD, and
-     whether it can be bought) and a BreadcrumbList (store > category > product).
+     whether it can be bought) and a BreadcrumbList (store > category > product);
+   - a store's category address (/<link>?category=<name>): a BreadcrumbList (store > category).
    No React hooks and no browser APIs: drawn by server components (app/page.tsx, app/[slug]/page.tsx). Addresses are
    absolute, on the site's address (components/siteAddress.ts). Dukkan's own prices are never given (it shows none). */
 
@@ -71,6 +72,22 @@ export function homeJsonLd(email: string): Json {
 
 const abs = (src: string) => (/^https?:\/\//.test(src) ? src : `${SITE_URL}${src.startsWith("/") ? "" : "/"}${src}`);
 
+/* a category's own address in the store (StorefrontTheme: ?category=<name>; an old ?q=<name> search still works) */
+const categoryUrl = (storeUrl: string, category: string) => `${storeUrl}?category=${encodeURIComponent(category)}`;
+
+/** A category of an open store, as its own address shows it: where it sits in the store */
+export function categoryJsonLd(store: { slug: string; name: string }, category: string): Json {
+  const storeUrl = `${SITE_URL}/${encodeURIComponent(store.slug)}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: store.name || store.slug, item: storeUrl },
+      { "@type": "ListItem", position: 2, name: category, item: categoryUrl(storeUrl, category) },
+    ],
+  };
+}
+
 /** One product of an open store, as its own address shows it (null when it has no name or no real price) */
 export function productJsonLd(store: { slug: string; name: string }, p: Record<string, unknown>): Json | null {
   const name = typeof p.name === "string" ? p.name.trim() : "";
@@ -84,7 +101,7 @@ export function productJsonLd(store: { slug: string; name: string }, p: Record<s
   const inStock = isUnlimited(p) || sellableStock(p) > 0;
   const crumbs = [
     { name: store.name || store.slug, item: storeUrl },
-    ...(category ? [{ name: category, item: `${storeUrl}?q=${encodeURIComponent(category)}` }] : []),
+    ...(category ? [{ name: category, item: categoryUrl(storeUrl, category) }] : []),
     { name, item: url },
   ];
   return {

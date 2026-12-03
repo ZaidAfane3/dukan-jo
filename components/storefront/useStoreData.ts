@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
+import { usePublicSettings } from "../platformPublic";
+import { starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
 import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import type { SectionConfig } from "./config";
@@ -185,6 +187,14 @@ export const inCategory = (p: { category: string; categories?: string[] }, c: st
   return categoriesOf(p).some((x) => (isOther(k) ? isOther(x) : x.trim().toLowerCase() === k));
 };
 
+/** The store's own spelling of a category a link or an address names (any case, spaces around it), or null when the
+    store has no such category. "Other" and "أخرى" both name the group of products with none. */
+export function matchCategory(name: string | null | undefined, categories: string[]): string | null {
+  const k = (name ?? "").trim().toLowerCase();
+  if (!k) return null;
+  return categories.find((c) => c.trim().toLowerCase() === k) ?? (isOther(k) ? categories.find((c) => isOther(c)) ?? null : null);
+}
+
 /** Every product with a category to show: no category (or "Other") becomes the "Other" group of this language. */
 export function withOtherCategory<T extends { category: string }>(products: T[], lang: Lang): T[] {
   return products.map((p) => (isOther(p.category) ? { ...p, category: OTHER_CATEGORY[lang] } : p));
@@ -199,7 +209,7 @@ export function storeCategories(products: { category: string; categories?: strin
 
 /* `visitor`: the public store (app/[slug]), built from what the server sent instead of this browser's storage. Its
    name and phone then never fall back to the signed-in account's own (that would be the visitor's account). */
-function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null): StoreData {
+function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"]): StoreData {
   const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
@@ -212,7 +222,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
 
   const other = lang === "ar" ? "en" : "ar";
   /* the same list the Info pages dashboard and the designer's page menu show: a store that never saved its pages has the starting ones */
-  const allPages = ((visitor ? visitor.pages ?? starterPages() : loadPages()) as { id: number; published: boolean; footer: boolean; title: Bi; content?: Bi; sections?: SectionConfig[] }[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
+  const allPages = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : loadPages()) as { id: number; published: boolean; footer: boolean; title: Bi; content?: Bi; sections?: SectionConfig[] }[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
   const pages = allPages.filter((p) => p.footer).map((p) => ({ id: p.id, title: p.title[lang] || p.title[other] }));
   const pageList = allPages.map((p) => ({ id: p.id, title: p.title[lang] || p.title[other], content: p.content?.[lang] || p.content?.[other] || "", sections: Array.isArray(p.sections) ? p.sections : [] }));
 
@@ -256,20 +266,32 @@ const empty: StoreData = { name: "", description: "", color: "#e67726", phone: "
 export const storeDataReady = (d: StoreData) => d !== empty;
 
 export function useStoreData(lang: Lang, sample = false): StoreData {
-  const [data, setData] = useState<StoreData>(empty);
   const visitor = useVisitorStore();
+  /* the public store's legal pages when it never saved its own: Diwan's text, the same on the server's drawing and the
+     browser's first one (usePublicSettings gives the starting values until the page is in the browser) */
+  const platform = usePublicSettings();
+  const legal = visitor && !visitor.pages ? platform.store_legal_templates : undefined;
+  /* The public store has its data at once, from what the server sent: the server draws the store's products in the
+     page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
+     code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
+  const [data, setData] = useState<StoreData>(() => (visitor ? build(lang, sample, visitor, legal) : empty));
+  const built = useRef(visitor ? { lang, sample, visitor, legal } : null);
   useEffect(() => {
-    /* the public store: the server's copy, which this browser's storage can't change */
+    /* the public store: the server's copy, which this browser's storage can't change (already built for the first drawing) */
     if (visitor) {
-      setData(build(lang, sample, visitor));
+      const b = built.current;
+      if (b && b.lang === lang && b.sample === sample && b.visitor === visitor && b.legal === legal) return;
+      built.current = { lang, sample, visitor, legal };
+      setData(build(lang, sample, visitor, legal));
       return;
     }
+    built.current = null;
     setData(build(lang, sample));
     /* Other tabs (the dashboard) can change the data while the storefront is open. */
     const onStorage = () => setData(build(lang, sample));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [lang, sample, visitor]);
+  }, [lang, sample, visitor, legal]);
   return data;
 }
 
