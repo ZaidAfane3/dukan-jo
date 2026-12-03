@@ -1,0 +1,38 @@
+import type { MetadataRoute } from "next";
+import { SITE_HOST } from "@/components/siteAddress";
+import { db } from "@/server/db";
+
+/* /sitemap.xml, named in /robots.txt (app/robots.ts): the landing page and every store a visitor can actually shop in
+   (published, not paused by its merchant, not suspended by Dukkan), read from the database on each request so a store
+   that opens, changes its link or closes shows here at once. A store's own products and pages are not listed yet: they
+   live at ?p= and ?page= addresses inside the store (a later step, with readable product addresses). At most 50,000
+   addresses, the most one sitemap file may hold. If the database can't be read, the landing page alone is given rather
+   than an error, so crawlers never get a broken file. */
+export const dynamic = "force-dynamic";
+
+const MAX = 50_000;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const base = `https://${SITE_HOST}`;
+  const home: MetadataRoute.Sitemap = [{ url: `${base}/`, changeFrequency: "weekly", priority: 1 }];
+  try {
+    const { rows } = await (await db()).query(
+      `SELECT slug, updated_at FROM shops
+        WHERE published AND NOT paused AND status <> 'suspended' AND slug IS NOT NULL AND slug <> ''
+        ORDER BY published_at DESC NULLS LAST LIMIT $1`,
+      [MAX - 1],
+    );
+    return [
+      ...home,
+      ...rows.map((r: { slug: string; updated_at: Date | null }) => ({
+        url: `${base}/${encodeURIComponent(r.slug)}`,
+        lastModified: r.updated_at ?? undefined,
+        changeFrequency: "daily" as const,
+        priority: 0.8,
+      })),
+    ];
+  } catch (e) {
+    console.error("[sitemap]", (e as Error)?.message ?? e);
+    return home;
+  }
+}

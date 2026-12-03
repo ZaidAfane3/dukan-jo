@@ -1,0 +1,55 @@
+import type { MetadataRoute } from "next";
+import { SITE_HOST } from "@/components/siteAddress";
+
+/* /robots.txt for search engines and AI crawlers. Before this, /robots.txt fell through to the store-link page and came
+   back as a "store not found" web page, which crawlers (and Lighthouse) read as a broken robots file.
+
+   Open to crawlers: the landing page, every store at /<link name> (with its products ?p= and pages ?page=), the store
+   pictures under /media, and the sign-up page. A new store needs no change here: only the platform's own private pages
+   are listed, everything else is allowed.
+   Closed: the API, Diwan, the merchant dashboard and its pages, onboarding, previews, the demo and the theme samples
+   (sample data, not real stores), Dukkan's pages for merchants (signed in only), and the suspended/unsubscribe pages.
+   Keep this list in step with the platform's pages in components/safe.ts (RESERVED_SLUGS, PAGES_ADDED_LATER) when a new
+   private page is added at the top of the site.
+
+   AI crawlers (OpenAI, Perplexity, Anthropic, Google's AI training) get the same access as everyone, named on purpose so
+   a later change for them is one line. The sitemap lists the live stores (app/sitemap.ts). */
+const PAGES = [
+  "/api",
+  "/diwan",
+  "/dashboard",
+  "/onboarding",
+  "/orders",
+  "/products",
+  "/reports",
+  "/settings",
+  "/design",
+  "/themes",
+  "/pages",
+  "/marketing",
+  "/delivery",
+  "/store-link",
+  "/support",
+  "/preview",
+  "/store",
+  "/demo",
+  "/from-dukkan",
+  "/suspended",
+  "/unsubscribe",
+];
+/* A Disallow line matches by its start: "/store" alone would also close a merchant's store at "/store-ahmad" or
+   "/demo-perfumes". So each page is closed as itself ("$": the address ends there; Google and Bing read it), with its query
+   ("?") and with anything under it ("/"), never a store whose link only starts with the same letters. */
+const PRIVATE = PAGES.flatMap((p) => [`${p}$`, `${p}?`, `${p}/`]);
+
+const AI_CRAWLERS = ["GPTBot", "PerplexityBot", "ClaudeBot", "Google-Extended"];
+
+export default function robots(): MetadataRoute.Robots {
+  return {
+    rules: [
+      { userAgent: "*", allow: "/", disallow: PRIVATE },
+      { userAgent: AI_CRAWLERS, allow: "/", disallow: PRIVATE },
+    ],
+    sitemap: `https://${SITE_HOST}/sitemap.xml`,
+  };
+}
