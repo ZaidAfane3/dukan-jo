@@ -17,7 +17,7 @@
 
 import { accountFrozen, accountValue, replaceAccountValue, restoreAccountValue, signedInAs } from "./demoSandbox";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
-import { LIST_KEYS, listMarks, mergeList, VERSION_KEYS, type ItemMarks } from "./listMerge";
+import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, type ListMarks } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
 import { timeoutSignal } from "./timeoutSignal";
 
@@ -81,7 +81,7 @@ export async function pullOnlineKeys(): Promise<void> {
         setOnlineRev(j.rev, [k]);
         const ver = j.versions?.[k];
         const me = signedInAs();
-        if (me && typeof ver === "string") writeBases(me, { [k]: { v: ver, m: listMarks(v) ?? {} } });
+        if (me && typeof ver === "string") writeBases(me, { [k]: baseOf(k, ver, v) });
         showAgain(k);
       }
     }
@@ -484,9 +484,16 @@ type Reply = { status: number; result: string; rewritten?: Record<string, string
 /* ---------------- the lists' versions (listMerge.ts) ----------------
    Per account, for each list of LIST_KEYS: the version of the server's copy this browser's copy goes on from, and the
    marks of its items then. Each save of a list names that version; a list the server has changed since comes back
-   "stale" with its current copy, is merged item by item and sent again (at most 3 times, then the page says so). */
-type Base = { v: string; m: ItemMarks };
+   "stale" with its current copy, is merged item by item (and field by field) and sent again (at most 3 times, then the
+   page says so). */
+type Base = { v: string } & ListMarks;
 const basesKey = (owner: string) => `dukkan-base:${owner}`;
+
+/* A key's base: its version, and for a list the marks of its items and of their fields as in `text` */
+function baseOf(k: string, v: string, text: string | null | undefined): Base {
+  const marks = LIST_KEYS.has(k) ? marksOf(text) : null;
+  return marks ? { v, ...marks } : { v, m: {} };
+}
 
 function readBases(owner: string): Record<string, Base> {
   try {
@@ -501,10 +508,17 @@ function writeBases(owner: string, change: Record<string, Base>) {
   /* only for the account signed in here: a save answered after a log out (accounts.ts forgetAccount) never writes
      anything of the account back into this browser. A change still waiting keeps the version it was made from. */
   if (owner !== signedInAs() || accountFrozen()) return;
+  const all = { ...readBases(owner), ...change };
   try {
-    localStorage.setItem(basesKey(owner), JSON.stringify({ ...readBases(owner), ...change }));
+    localStorage.setItem(basesKey(owner), JSON.stringify(all));
   } catch {
-    /* storage full: the next save of these lists goes whole, as before */
+    /* storage full: kept without the field marks (an item both sides changed is then taken whole from the side saved
+       now, as before they were kept); if even that does not fit, the next save of these lists goes whole */
+    try {
+      localStorage.setItem(basesKey(owner), JSON.stringify(Object.fromEntries(Object.entries(all).map(([k, b]) => [k, { v: b.v, m: b.m }]))));
+    } catch {
+      /* storage full */
+    }
   }
 }
 
@@ -517,7 +531,7 @@ export function adoptVersions(data: Record<string, string>, versions: unknown, k
   const change: Record<string, Base> = {};
   [...Array.from(LIST_KEYS), ...Array.from(VERSION_KEYS)].forEach((k) => {
     if (keep.has(k)) return;
-    if (typeof v[k] === "string") change[k] = { v: v[k] as string, m: (LIST_KEYS.has(k) && listMarks(data[k])) || {} };
+    if (typeof v[k] === "string") change[k] = baseOf(k, v[k] as string, data[k]);
     /* none on the server: a save of it must find none there either */
     else if (!(k in data)) change[k] = { v: "", m: {} };
   });
@@ -542,14 +556,14 @@ function noteSent(owner: string, set: Record<string, string>) {
     sentItems.set(sentKey(owner, k), ids);
   }
 }
-/* the base marks, with each server item that is a copy this tab sent counted as the base */
-function withOwnCopies(owner: string, k: string, base: ItemMarks, theirs: string | null): ItemMarks {
+/* the base marks, with each server item that is a copy this tab sent counted as the base (its fields' marks too) */
+function withOwnCopies(owner: string, k: string, base: ListMarks, theirs: string | null): ListMarks {
   const ids = sentItems.get(sentKey(owner, k));
   const now = ids && listMarks(theirs);
   if (!ids || !now) return base;
-  const out = { ...base };
-  for (const [id, h] of Object.entries(now)) if (ids.get(id)?.has(h)) out[id] = h;
-  return out;
+  const own = new Set<string>();
+  for (const [id, h] of Object.entries(now)) if (ids.get(id)?.has(h)) own.add(id);
+  return withItemsOf(base, theirs, own);
 }
 
 /* The server's list changed since this copy (another device saved it): merged item by item with this browser's newest
@@ -575,9 +589,9 @@ function mergeStale(who: string | null, k: string, sent: string, theirs: Stale):
   staleTries.set(k, tries);
   const mine = accountValue(k) ?? sent;
   const base = readBases(owner)[k];
-  const next = (base && mergeList(k, withOwnCopies(owner, k, base.m, theirs.value), mine, theirs.value)) ?? mine;
+  const next = (base && mergeList(k, withOwnCopies(owner, k, base, theirs.value), mine, theirs.value)) ?? mine;
   if (next === mine || replaceAccountValue(k, next, mine)) {
-    writeBases(owner, { [k]: { v: theirs.v, m: listMarks(theirs.value) ?? {} } });
+    writeBases(owner, { [k]: baseOf(k, theirs.v, theirs.value) });
     /* the pages showing it read it again: the other device's items appear */
     if (next !== mine) showAgain(k);
     pending.set(k, next);
@@ -794,7 +808,7 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
       if (typeof v !== "string" || typeof sent[k] !== "string") continue;
       staleTries.delete(k);
       if (me) sentItems.delete(sentKey(me, k));
-      kept[k] = { v, m: (LIST_KEYS.has(k) && listMarks(r.rewritten?.[k] ?? sent[k])) || {} };
+      kept[k] = baseOf(k, v, r.rewritten?.[k] ?? sent[k]);
     }
     /* removed on the server: a later save of it must find none there */
     for (const k of removed) if ((LIST_KEYS.has(k) || VERSION_KEYS.has(k)) && !r.refused?.[k]) kept[k] = { v: "", m: {} };
@@ -1129,7 +1143,7 @@ export async function takeServerCopy(key: string): Promise<boolean> {
     const v = j.data?.[key];
     if (typeof v !== "string" || !restoreAccountValue(key, v, null)) return false;
     const ver = j.versions?.[key];
-    if (typeof ver === "string") writeBases(owner, { [key]: { v: ver, m: (LIST_KEYS.has(key) && listMarks(v)) || {} } });
+    if (typeof ver === "string") writeBases(owner, { [key]: baseOf(key, ver, v) });
     return true;
   } catch {
     return false;

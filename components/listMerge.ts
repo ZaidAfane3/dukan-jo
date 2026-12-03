@@ -1,17 +1,24 @@
 /* The store's lists that two devices (or a device and the public store) can both change: kept item by item, never as
    one piece. Each device remembers, per list, a short mark (hash) of every item as the server had it when its copy was
-   taken (its "base"). When its save finds the server's list changed since (serverSync.ts, app/api/store "stale"), the
-   three are merged by item id:
+   taken (its "base"), and a mark of each of the item's fields (its name, its price, ...). When its save finds the
+   server's list changed since (serverSync.ts, app/api/store "stale"), the three are merged by item id:
 
-   - an item only one side changed takes that side's version; both changed it: the one saved now wins, for that item only;
+   - an item only one side changed takes that side's version;
+   - an item both sides changed is merged field by field: a field only one side changed takes that side's value, so a
+     new name typed on one device and a new price saved on another are both kept (and so is the stock a store order took
+     on the server while the merchant renamed the product); a field both changed: the one saved now wins, for that field
+     only. A base kept by an older version of the app has no field marks: such an item is taken whole from the side
+     saved now, as before;
    - an item only one side added is kept (both added one with the same id but not the same: both are kept, this one gets
      a new id; unless both were made at the same moment: that is this side's own addition saved before, kept once);
    - an item one side deleted and the other did not touch is deleted;
    - one side deleted it and the other changed it: in a list with a bin (products), the delete wins but the item goes
-     to the bin with the change in it, so one click brings it back; in a list without one, the changed item is kept
-     (losing an edit is worse than keeping an item).
+     to the bin with the change in it, so one click brings it back (put in the bin is a change of its "deletedAt"
+     field, so the field by field merge carries the other side's edits into the bin the same way); in a list without
+     one, the changed item is kept (losing an edit is worse than keeping an item).
 
-   O(n) by id: one pass over each list, Maps, one hash of each item. No React and no browser APIs. */
+   O(n) by id: one pass over each list, Maps, one hash of each item (and of the fields of the items both changed). No
+   React and no browser APIs. */
 
 /** The lists merged item by item; any other key is saved whole, the last save winning */
 export const LIST_KEYS = new Set([
@@ -37,6 +44,15 @@ const BIN_KEYS = new Set(["seen-products"]);
 /** id of a list item -> mark of the item, as the server had the list */
 export type ItemMarks = Record<string, number>;
 
+/** The marks of the items' fields, kept small (a list of products can hold hundreds, orders thousands, in the browser's
+    storage): the names of the fields once for the whole list (`n`), and per item id one text of 4 letters per field, in
+    that order (`h`; "0000" for a field the item does not have, and those at the end left out) */
+export type FieldMarks = { n: string[]; h: Record<string, string> };
+
+/** What a list's merge goes on from: the marks of its items as the server had them, and of their fields (none in a
+    base kept by an older version of the app) */
+export type ListMarks = { m: ItemMarks; f?: FieldMarks };
+
 /* An item's id: its id (or an email or a code for lists keyed by those), or the item itself for a list of names */
 function itemId(x: unknown): string | null {
   if (typeof x === "string" || typeof x === "number") return `v:${x}`;
@@ -56,6 +72,17 @@ function mark(x: unknown): number {
   }
   return h >>> 0;
 }
+
+/* The mark of one field's value in 4 letters (24 bits of its hash, 6 per letter): about 1 in 16 million that a changed
+   value gets the same mark, and only a field of an item both sides changed is compared. Never "0000" (NO_FIELD). */
+const LETTERS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_";
+const NO_FIELD = "0000";
+function fieldMark(v: unknown): string {
+  const h = mark(v) & 0xffffff || 1;
+  return LETTERS[h >>> 18] + LETTERS[(h >>> 12) & 63] + LETTERS[(h >>> 6) & 63] + LETTERS[h & 63];
+}
+
+const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
 /* id -> item, or null when an item has no id or two share one (such a list is saved whole) */
 function byId(list: unknown[]): Map<string, unknown> | null {
@@ -78,6 +105,22 @@ const asList = (text: string | null | undefined): unknown[] | null => {
   }
 };
 
+/* An item's field marks, in the order of `names` (`at`: name -> place), adding the names it has that are not there yet */
+function fieldsOf(x: Record<string, unknown>, names: string[], at: Map<string, number>): string {
+  const out: string[] = [];
+  for (const k of Object.keys(x)) {
+    let i = at.get(k);
+    if (i === undefined) {
+      i = names.length;
+      names.push(k);
+      at.set(k, i);
+    }
+    while (out.length < i) out.push(NO_FIELD);
+    out[i] = fieldMark(x[k]);
+  }
+  return out.join("");
+}
+
 /** The marks of a saved list's items (null: not a list that can be merged) */
 export function listMarks(text: string | null | undefined): ItemMarks | null {
   const list = asList(text);
@@ -88,12 +131,57 @@ export function listMarks(text: string | null | undefined): ItemMarks | null {
   return out;
 }
 
+/** The marks of a saved list's items and of their fields (null: not a list that can be merged) */
+export function marksOf(text: string | null | undefined): Required<ListMarks> | null {
+  const list = asList(text);
+  const m = list && byId(list);
+  if (!m) return null;
+  const out: ItemMarks = {};
+  const f: FieldMarks = { n: [], h: {} };
+  const at = new Map<string, number>();
+  m.forEach((x, id) => {
+    out[id] = mark(x);
+    if (isRecord(x)) f.h[id] = fieldsOf(x, f.n, at);
+  });
+  return { m: out, f };
+}
+
+/** `base` with the items of `ids` taken as they are in the list `text` (a copy of them this browser sent itself, which
+    is what its newer copy goes on from): their marks, and their field marks */
+export function withItemsOf(base: ListMarks, text: string | null, ids: Set<string>): ListMarks {
+  if (!ids.size) return base;
+  const list = asList(text);
+  const items = list && byId(list);
+  if (!items) return base;
+  const m = { ...base.m };
+  /* the field names stay in their places, new ones go at the end: the other items' field marks still read right */
+  const f = base.f && isFieldMarks(base.f) ? { n: [...base.f.n], h: { ...base.f.h } } : undefined;
+  const at = f && new Map(f.n.map((k, i) => [k, i]));
+  for (const id of ids) {
+    const x = items.get(id);
+    if (x === undefined) continue;
+    m[id] = mark(x);
+    if (f && at) {
+      if (isRecord(x)) f.h[id] = fieldsOf(x, f.n, at);
+      else delete f.h[id];
+    }
+  }
+  return f ? { m, f } : { m };
+}
+
+/* field marks as kept in the browser's storage, checked (they may be from another version of the app) */
+function isFieldMarks(f: unknown): f is FieldMarks {
+  const x = f as FieldMarks | null;
+  return !!x && Array.isArray(x.n) && isRecord(x.h);
+}
+
 const withDeleted = (x: unknown, at: number): unknown => {
   const o = x as Record<string, unknown>;
   return o && typeof o === "object" && !o.deletedAt ? { ...o, deletedAt: at } : x;
 };
 
-/* both sides changed it: the change saved now wins, but a delete (into the bin) wins over an edit, carrying the edit */
+/* both sides changed it, and the base has no marks of its fields (kept by an older version of the app): the change saved
+   now wins, but a delete (into the bin) wins over an edit, carrying the edit */
 function bothChanged(mine: unknown, theirs: unknown, bin: boolean): unknown {
   if (!bin) return mine;
   const m = mine as Record<string, unknown>;
@@ -101,6 +189,31 @@ function bothChanged(mine: unknown, theirs: unknown, bin: boolean): unknown {
   if (m?.deletedAt && !t?.deletedAt) return { ...t, deletedAt: m.deletedAt };
   if (t?.deletedAt && !m?.deletedAt) return { ...m, deletedAt: t.deletedAt };
   return mine;
+}
+
+/* Both sides changed the item and the base has its fields' marks (`base`: the item's field marks, `at`: field name ->
+   place): field by field, a field only one side changed takes that side's value, one both changed takes this side's.
+   The fields come in this side's order, then the ones only the other side has. Putting it in the bin (or taking it
+   out) is a change of "deletedAt" like any other, so a delete still carries the other side's edits. */
+function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>, base: string, at: Map<string, number>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const baseOf = (k: string) => {
+    const i = at.get(k);
+    return (i !== undefined && base.slice(4 * i, 4 * i + 4)) || NO_FIELD;
+  };
+  const take = (k: string) => {
+    const inMine = Object.prototype.hasOwnProperty.call(mine, k);
+    const inTheirs = Object.prototype.hasOwnProperty.call(theirs, k);
+    const mh = inMine ? fieldMark(mine[k]) : NO_FIELD;
+    const th = inTheirs ? fieldMark(theirs[k]) : NO_FIELD;
+    /* only theirs changed it: their value (or none, when they removed the field) */
+    if (mh !== th && mh === baseOf(k)) {
+      if (inTheirs) out[k] = theirs[k];
+    } else if (inMine) out[k] = mine[k];
+  };
+  for (const k of Object.keys(mine)) take(k);
+  for (const k of Object.keys(theirs)) if (!Object.prototype.hasOwnProperty.call(mine, k)) take(k);
+  return out;
 }
 
 /* Two items with the same id made at the same moment (their "created" time, to the millisecond): one item, saved twice.
@@ -127,13 +240,23 @@ function topId(lists: Map<string, unknown>[]): number {
 
 /** This device's list (`mine`) merged with the server's (`theirs`), both changed since `base`. The text to save, or null
     when the lists can't be merged item by item (then this device's list is saved whole, as before). */
-export function mergeList(key: string, base: ItemMarks, mineText: string, theirsText: string | null, now = Date.now()): string | null {
+export function mergeList(key: string, marks: ListMarks, mineText: string, theirsText: string | null, now = Date.now()): string | null {
   const mineList = asList(mineText);
   const theirsList = theirsText === null ? [] : asList(theirsText);
   const mine = mineList && byId(mineList);
   const theirs = theirsList && byId(theirsList);
   if (!mineList || !mine || !theirs) return null;
   const bin = BIN_KEYS.has(key);
+  const base = marks.m;
+  const fields = marks.f && isFieldMarks(marks.f) ? marks.f : null;
+  /* field name -> place in the base's field marks, made once, when the first item both sides changed needs it */
+  let at: Map<string, number> | null = null;
+  const changedBoth = (id: string, m: unknown, t: unknown): unknown => {
+    const fb = fields?.h[id];
+    if (!fields || typeof fb !== "string" || !isRecord(m) || !isRecord(t)) return bothChanged(m, t, bin);
+    at ??= new Map(fields.n.map((k, i) => [k, i]));
+    return byField(m, t, fb, at);
+  };
   const out: unknown[] = [];
   let top: number | null = null;
   /* both sides added an item with the same id, not the same item: both are kept, this side's under a new id */
@@ -165,7 +288,7 @@ export function mergeList(key: string, base: ItemMarks, mineText: string, theirs
         }
       } else if (mh === b) out.push(t);
       else if (th === b) out.push(m);
-      else out.push(bothChanged(m, t, bin));
+      else out.push(changedBoth(id, m, t));
     } else if (b === undefined) out.push(m);
     /* they deleted it: gone, unless this side changed it */
     else if (mark(m) !== b) out.push(bin ? withDeleted(m, now) : m);
