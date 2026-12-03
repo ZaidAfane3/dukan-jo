@@ -1,0 +1,447 @@
+import type { Bi } from "./siteContent";
+/* The words of Dukkan's own privacy policy (/privacy) and terms of use (/terms): Dukkan the platform, for merchants and
+   for the customers of their stores. A store's own return, terms and privacy pages are something else: each merchant
+   edits his own (Diwan > Platform settings > store legal templates, components/diwan/platformSettings.ts).
+
+   Like the rest of the website's copy (components/siteContent.ts), this is changed here in the code and shipped. When a
+   page changes, change its `updated` date too (YYYY-MM-DD): the page shows it as "Last updated".
+
+   Every line must match what Dukkan really does. The facts behind them, so a later edit can check them again:
+   - passwords: scrypt with a salt per password (server/auth.ts hashPassword); sessions: cookie "dukkan-session",
+     60 days, one device at a time (server/auth.ts)
+   - sealed data: AES-256-GCM, "e1:" values, the key in the server's environment only (server/crypto.ts, the tables in
+     server/encryptData.ts SEALED)
+   - emails: Resend (server/email.ts); traffic: Cloudflare in front of the site (server/auth.ts visitorIp, server/media.ts)
+   - abandoned carts: 3 reminders at most, kept 30 days (server/storeCarts.ts); newsletter and back-in-stock addresses
+     are never shown to the merchant (server/storeSignups.ts)
+   - visits: no cookie, no IP kept, a daily keyed code per store, raw rows for 2 days (server/storeVisits.ts)
+   - sign-in places: a keyed code of the address, 90 days (server/auth.ts noteSigninPlace)
+   - Diwan: own sign-in with an emailed code every time, roles, an activity log (server/staff.ts); customers' details
+     only on Dukkan Ship orders (server/shipOrders.ts)
+   - ways to pay at a store: CliQ, cash on delivery, and "card" which asks for no card details (components/safeOrder.ts
+     PAYMENTS, components/storefront/Cart.tsx)
+
+   Text may hold {email} (Dukkan support's email as staff set it in Diwan, shown as a link), {number} (the commercial
+   registration number in siteContent.ts legal), {privacy} and {terms} (links to the other page). */
+
+/** A paragraph, or a list of points */
+export type LegalBlock = Bi | { list: Bi[] };
+export type LegalSection = { title: Bi; body: LegalBlock[] };
+export type LegalDoc = {
+  /* the date of the version on the page, YYYY-MM-DD */
+  updated: string;
+  title: Bi;
+  /* the search engines' description, and the line under the title */
+  description: Bi;
+  intro: Bi;
+  sections: LegalSection[];
+};
+export type LegalKind = "privacy" | "terms";
+
+const bi = (en: string, ar: string): Bi => ({ en, ar });
+const list = (...items: Bi[]) => ({ list: items });
+
+/** The words around both pages */
+export const LEGAL_WORDS = {
+  updated: bi("Last updated", "آخر تحديث"),
+  /* the short note that these are the first version */
+  draft: bi(
+    "This is a starting version. We will add to it as Dukkan grows, and the date above changes each time we do.",
+    "هذه نسخة أولى. سنضيف إليها مع نموّ دكان، ويتغيّر التاريخ أعلاه في كل مرة نحدّثها.",
+  ),
+  privacy: bi("Privacy policy", "سياسة الخصوصية"),
+  terms: bi("Terms of use", "شروط الاستخدام"),
+  /* the link at the end of each page to the other one */
+  seeAlso: bi("See also:", "اطّلع أيضًا على:"),
+  /* the line under the "Create account" button on /signup: {terms} and {privacy} become links */
+  signupAgree: bi("By creating an account you agree to the {terms} and the {privacy}.", "بإنشائك حسابًا فإنك توافق على {terms} و{privacy}."),
+};
+
+export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
+  privacy: {
+    updated: "2026-12-03",
+    title: bi("Privacy policy", "سياسة الخصوصية"),
+    description: bi(
+      "What personal data Dukkan collects from merchants and their customers, why, how it is protected, and what you can ask of us.",
+      "ما البيانات الشخصية التي يجمعها دكان من التجّار وعملائهم، ولماذا، وكيف نحميها، وما الذي يحق لك أن تطلبه منّا.",
+    ),
+    intro: bi(
+      "Dukkan is a platform for building and running online stores, run by Dukkan, a company registered in Jordan (commercial registration {number}) and based in Amman. This policy explains what personal data we collect, why we collect it, who sees it, and what you can ask of us. We follow Jordan's Personal Data Protection Law No. 24 of 2023.",
+      "دكان منصة لإنشاء المتاجر الإلكترونية وإدارتها، تديرها شركة دكان المسجّلة في الأردن (رقم السجل التجاري {number}) ومقرّها عمّان. توضّح هذه السياسة ما نجمعه من بيانات شخصية، ولماذا نجمعها، ومن يطّلع عليها، وما الذي يحق لك أن تطلبه منّا. نلتزم بقانون حماية البيانات الشخصية الأردني رقم 24 لسنة 2023.",
+    ),
+    sections: [
+      {
+        title: bi("Who this policy is for", "لمن هذه السياسة"),
+        body: [
+          list(
+            bi(
+              "Merchants: people who create an account on Dukkan to run a store. For your account and your store, Dukkan decides how the data is used.",
+              "التجّار: من ينشئ حسابًا في دكان ليدير متجرًا. بالنسبة لحسابك ومتجرك، يحدّد دكان كيفية استخدام البيانات.",
+            ),
+            bi(
+              "Customers: people who visit a store on Dukkan or order from it. Each store's merchant decides how their customers' data is used, and Dukkan keeps and processes it on the merchant's behalf. Every store also has its own privacy page, and questions about an order go to that store first.",
+              "العملاء: من يزور متجرًا على دكان أو يطلب منه. يحدّد تاجر كل متجر كيفية استخدام بيانات عملائه، ويحفظها دكان ويعالجها نيابةً عنه. ولكل متجر صفحة خصوصية خاصة به، والأسئلة المتعلقة بطلبٍ ما توجَّه إلى المتجر أولًا.",
+            ),
+          ),
+        ],
+      },
+      {
+        title: bi("What we collect from merchants", "ما نجمعه من التجّار"),
+        body: [
+          list(
+            bi(
+              "When you sign up: your name, email, Jordan mobile number and a password. We confirm your email with a code. Your password is never kept as you typed it: we keep only a one-way hash of it (scrypt), which can't be turned back into the password.",
+              "عند إنشاء الحساب: اسمك وبريدك الإلكتروني ورقم هاتفك الأردني وكلمة مرور. نؤكّد بريدك برمز نرسله إليه. لا نحفظ كلمة المرور كما كتبتها أبدًا، بل نحفظ بصمة مشفّرة باتجاه واحد (scrypt) لا يمكن إرجاعها إلى كلمة المرور.",
+            ),
+            bi(
+              "Details you choose to add in Settings: your date of birth, gender and city.",
+              "بيانات تختار إضافتها في الإعدادات: تاريخ ميلادك وجنسك ومدينتك.",
+            ),
+            bi(
+              "Your store: its name and link, design, products and prices, the pictures and files you upload, its pages, its delivery and payment choices, and the other settings you save.",
+              "متجرك: اسمه ورابطه وتصميمه ومنتجاته وأسعاره، والصور والملفات التي ترفعها، وصفحاته، وخيارات التوصيل والدفع، وسائر الإعدادات التي تحفظها.",
+            ),
+            bi(
+              "Papers you send us to check, such as proof for your own delivery courier.",
+              "المستندات التي ترسلها إلينا للتحقق منها، مثل إثبات مندوب التوصيل الخاص بك.",
+            ),
+            bi(
+              "Support tickets, bug reports and ideas you send us, with any pictures you attach.",
+              "تذاكر الدعم وبلاغات الأخطاء والأفكار التي ترسلها إلينا، مع أي صور ترفقها.",
+            ),
+            bi(
+              "A record of the main actions on your account (signing in and out, changing your password, email or store link), to help you and to keep the account safe. It never holds your products, orders or customers.",
+              "سجلّ بأهم ما يجري على حسابك (تسجيل الدخول والخروج، وتغيير كلمة المرور أو البريد أو رابط المتجر)، لنساعدك ونحافظ على أمان حسابك. لا يتضمن هذا السجل منتجاتك أو طلباتك أو عملاءك أبدًا.",
+            ),
+          ),
+        ],
+      },
+      {
+        title: bi("What stores collect from their customers", "ما تجمعه المتاجر من عملائها"),
+        body: [
+          bi(
+            "Dukkan keeps these for the store's merchant, on the merchant's behalf:",
+            "يحفظ دكان هذه البيانات لتاجر المتجر ونيابةً عنه:",
+          ),
+          list(
+            bi(
+              "When you order: your name, mobile number, email if you give one, city and delivery address, any note you add, and what you bought.",
+              "عند الطلب: اسمك ورقم هاتفك وبريدك الإلكتروني إن أدخلته، ومدينتك وعنوان التوصيل، وأي ملاحظة تضيفها، وما اشتريته.",
+            ),
+            bi(
+              "Your basket, once you type an email or mobile at checkout, so the store can see baskets left without an order and email you a reminder (3 at most). Baskets untouched for 30 days are deleted.",
+              "سلّتك، بعد أن تكتب بريدًا أو رقم هاتف عند إتمام الطلب، ليرى المتجر السلال التي تُركت دون طلب ويرسل إليك تذكيرًا بالبريد (3 مرات على الأكثر). تُحذف السلال التي لم تتغيّر منذ 30 يومًا.",
+            ),
+            bi(
+              "Your email, if you join a store's newsletter or ask to be told when a product is back in stock. The merchant sees only how many people signed up, never the addresses: Dukkan uses them only to send the store's emails, and each email has a link to stop them.",
+              "بريدك الإلكتروني، إن اشتركت في النشرة البريدية لمتجر أو طلبت إشعارك عند توفّر منتج. لا يرى التاجر إلا عدد المشتركين دون عناوينهم، ويستخدمها دكان فقط لإرسال رسائل المتجر، وفي كل رسالة رابط لإيقافها.",
+            ),
+            bi(
+              "A report you send us about a store, with your contact details if you give them.",
+              "البلاغ الذي ترسله إلينا عن متجر، مع بيانات التواصل إن أدخلتها.",
+            ),
+            bi(
+              "Visit counts: when you open a store's pages, Dukkan counts the visit for its merchant without a cookie and without keeping your IP address. We keep only a code made from it that can't be traced back, and that changes every day and in every store. Detailed visit records are kept for 2 days, then only daily totals.",
+              "عدد الزيارات: عندما تفتح صفحات متجر، يحسب دكان الزيارة لتاجره دون ملفات تعريف ارتباط ودون حفظ عنوان IP الخاص بك. نحفظ فقط رمزًا مشتقًّا منه لا يمكن تتبّعه إليك، ويتغيّر كل يوم وفي كل متجر. تُحفظ سجلات الزيارة التفصيلية يومين، ثم المجاميع اليومية فقط.",
+            ),
+          ),
+        ],
+      },
+      {
+        title: bi("How we use it", "كيف نستخدمها"),
+        body: [
+          list(
+            bi("To run your account and your store, and to take, show and deliver orders.", "لتشغيل حسابك ومتجرك، ولاستقبال الطلبات وعرضها وتوصيلها."),
+            bi(
+              "To send the emails the service needs: sign-in and confirmation codes, password resets, notices about orders and support tickets, and each store's emails to its customers (order updates, basket reminders, newsletters, back-in-stock notices).",
+              "لإرسال الرسائل التي تحتاجها الخدمة: رموز الدخول والتأكيد، واستعادة كلمة المرور، وإشعارات الطلبات وتذاكر الدعم، ورسائل كل متجر إلى عملائه (تحديثات الطلب، وتذكير السلّة، والنشرات، وإشعارات توفّر المنتجات).",
+            ),
+            bi(
+              "To keep Dukkan safe: limiting repeated sign-in attempts, spotting misuse, and checking stores that customers report.",
+              "للحفاظ على أمان دكان: الحدّ من محاولات الدخول المتكررة، وكشف إساءة الاستخدام، والتحقق من المتاجر التي يبلّغ عنها العملاء.",
+            ),
+            bi("To answer your support tickets.", "للردّ على تذاكر الدعم."),
+            bi(
+              "To send merchants news from Dukkan's team. You can pause or stop these from the link in any of them; emails about your account, such as codes and new orders, still come.",
+              "لإرسال أخبار فريق دكان إلى التجّار. يمكنك إيقافها مؤقتًا أو نهائيًا من الرابط الموجود في أيٍّ منها، وتبقى رسائل حسابك، مثل الرموز والطلبات الجديدة، تصلك.",
+            ),
+          ),
+          bi(
+            "We do not sell personal data, and we do not use advertising or tracking cookies.",
+            "لا نبيع البيانات الشخصية، ولا نستخدم ملفات تعريف ارتباط إعلانية أو للتتبّع.",
+          ),
+        ],
+      },
+      {
+        title: bi("Who else sees it", "من يطّلع عليها أيضًا"),
+        body: [
+          list(
+            bi(
+              "The merchant: sees the orders and customers of their own store only.",
+              "التاجر: يرى طلبات متجره وعملاءه فقط.",
+            ),
+            bi(
+              "Dukkan's staff: a small team works in Dukkan's staff console (Diwan), each with their own sign-in, an emailed code at every sign-in, and access limited by role. Their actions are logged. Staff see merchants' accounts and stores, and mostly counts about orders; they see a customer's name, phone and address only for orders delivered by Dukkan Ship, so the order can be delivered.",
+              "فريق دكان: فريق صغير يعمل في لوحة موظفي دكان (ديوان)، لكلٍّ منهم دخوله الخاص، مع رمز يصله بالبريد عند كل دخول، وصلاحيات محدودة بحسب دوره. تُسجَّل أعمالهم. يرى الفريق حسابات التجّار ومتاجرهم، وأعدادًا عن الطلبات في الغالب، ولا يرى اسم العميل وهاتفه وعنوانه إلا في الطلبات التي يوصلها دكان شيب، كي يتمكن من توصيلها.",
+            ),
+            bi(
+              "Couriers: for Dukkan Ship orders, the courier gets what is needed to pick the order up and deliver it. A merchant who uses their own courier shares the order with them.",
+              "مندوبو التوصيل: في طلبات دكان شيب، يحصل المندوب على ما يلزم لاستلام الطلب وتوصيله. والتاجر الذي يستخدم مندوبه الخاص هو من يشارك الطلب معه.",
+            ),
+            bi(
+              "Companies that help us run Dukkan: Cloudflare, which carries traffic to Dukkan and protects it from attacks, and Resend, which delivers Dukkan's emails. They get only what they need for this.",
+              "شركات تساعدنا في تشغيل دكان: Cloudflare التي تنقل حركة الزيارات إلى دكان وتحميها من الهجمات، وResend التي توصل رسائل دكان البريدية. ولا تحصل إلا على ما تحتاجه لذلك.",
+            ),
+            bi("Authorities, when Jordanian law requires it.", "الجهات الرسمية، عندما يفرض القانون الأردني ذلك."),
+          ),
+        ],
+      },
+      {
+        title: bi("How we protect it", "كيف نحميها"),
+        body: [
+          list(
+            bi("Every connection to Dukkan is encrypted (HTTPS).", "كل اتصال بدكان مشفّر (HTTPS)."),
+            bi(
+              "Private data in our database (names, emails, phones, store data, orders, tickets and papers) is encrypted, with a key kept outside the database.",
+              "البيانات الخاصة في قاعدة بياناتنا (الأسماء والبريد والهواتف وبيانات المتاجر والطلبات والتذاكر والمستندات) مشفّرة، بمفتاح يُحفظ خارج قاعدة البيانات.",
+            ),
+            bi("Passwords are kept only as a one-way hash.", "تُحفظ كلمات المرور كبصمة مشفّرة باتجاه واحد فقط."),
+            bi(
+              "You can turn on 2-step sign-in: a code sent to your email at every sign-in.",
+              "يمكنك تفعيل الدخول بخطوتين: رمز يُرسل إلى بريدك عند كل تسجيل دخول.",
+            ),
+            bi(
+              "An account is signed in on one device at a time: signing in on another one signs the first out.",
+              "يبقى الحساب مسجّلًا على جهاز واحد في كل مرة: تسجيل الدخول من جهاز آخر يُخرج الجهاز الأول.",
+            ),
+          ),
+          bi(
+            "No system is perfectly safe. If a breach affects your data, we will tell you and the authorities as the law requires.",
+            "لا يوجد نظام آمن تمامًا. إذا تعرّضت بياناتك لاختراق، فسنُبلغك ونُبلغ الجهات المختصة وفق ما يفرضه القانون.",
+          ),
+        ],
+      },
+      {
+        title: bi("Cookies and your browser", "ملفات تعريف الارتباط ومتصفحك"),
+        body: [
+          list(
+            bi("A sign-in cookie that keeps you signed in, for up to 60 days.", "ملف تعريف ارتباط لتسجيل الدخول يُبقيك مسجّلًا لمدة تصل إلى 60 يومًا."),
+            bi("Short-lived cookies while you sign up or enter a code.", "ملفات قصيرة الأجل أثناء إنشاء الحساب أو إدخال رمز."),
+            bi("A cookie that remembers the language you chose, for a year.", "ملف يتذكّر اللغة التي اخترتها، لمدة سنة."),
+            bi(
+              "Your light or dark choice, a store's basket, and, while you are signed in, a working copy of your store are kept in your browser. Logging out removes your store's copy.",
+              "يُحفظ في متصفحك اختيارك للوضع الفاتح أو الداكن، وسلّة التسوّق في المتجر، ونسخة عمل من متجرك أثناء تسجيل دخولك. تسجيل الخروج يحذف نسخة متجرك.",
+            ),
+          ),
+          bi("There are no advertising or analytics cookies.", "لا توجد ملفات تعريف ارتباط إعلانية أو تحليلية."),
+        ],
+      },
+      {
+        title: bi("How long we keep it", "مدة الاحتفاظ بها"),
+        body: [
+          list(
+            bi("Your account and store: while your account is open.", "حسابك ومتجرك: ما دام حسابك مفتوحًا."),
+            bi("Baskets left without an order: 30 days.", "السلال المتروكة دون طلب: 30 يومًا."),
+            bi("Detailed visit records: 2 days; after that only daily totals.", "سجلات الزيارة التفصيلية: يومان، ثم المجاميع اليومية فقط."),
+            bi(
+              "Where you signed in from, kept as a code and never as your address: 90 days, to spot sign-ins from unusual places.",
+              "الأماكن التي سجّلت الدخول منها، محفوظة كرمز وليس كعنوان: 90 يومًا، لكشف محاولات الدخول من أماكن غير معتادة.",
+            ),
+          ),
+          bi(
+            "When you ask us to close your account, we delete your data, except what the law requires us to keep.",
+            "عندما تطلب منّا إغلاق حسابك، نحذف بياناتك، باستثناء ما يُلزمنا القانون بالاحتفاظ به.",
+          ),
+        ],
+      },
+      {
+        title: bi("Your rights", "حقوقك"),
+        body: [
+          bi(
+            "Under Jordan's Personal Data Protection Law you can ask to know what data we hold about you, get a copy, correct it, have it deleted, withdraw your consent (for example to marketing emails), or object to how it is used.",
+            "بموجب قانون حماية البيانات الشخصية الأردني، يحق لك أن تطلب معرفة البيانات التي نحتفظ بها عنك، والحصول على نسخة منها، وتصحيحها، وحذفها، وسحب موافقتك (على الرسائل التسويقية مثلًا)، والاعتراض على طريقة استخدامها.",
+          ),
+          bi(
+            "Merchants can change most of their details themselves in Settings. Customers should ask the store first, since the merchant decides about their data; you can also write to us at {email}. You may also complain to the authority responsible for personal data protection in Jordan.",
+            "يستطيع التاجر تعديل معظم بياناته بنفسه من الإعدادات. أما العميل فيتوجّه إلى المتجر أولًا لأن التاجر هو من يقرّر بشأن بياناته، ويمكنه أيضًا مراسلتنا على {email}. كما يحق لك تقديم شكوى إلى الجهة المسؤولة عن حماية البيانات الشخصية في الأردن.",
+          ),
+        ],
+      },
+      {
+        title: bi("Changes to this policy", "التغييرات على هذه السياسة"),
+        body: [
+          bi(
+            "When we change this policy, we update this page and the date at the top. We tell merchants about important changes by email or in their dashboard.",
+            "عندما نغيّر هذه السياسة، نحدّث هذه الصفحة والتاريخ في أعلاها. ونُبلغ التجّار بالتغييرات المهمة عبر البريد أو في لوحة التحكم.",
+          ),
+        ],
+      },
+      {
+        title: bi("Contact us", "تواصل معنا"),
+        body: [
+          bi(
+            "Dukkan, Amman, Jordan. Commercial registration {number}. Email: {email}.",
+            "دكان، عمّان، الأردن. رقم السجل التجاري {number}. البريد الإلكتروني: {email}.",
+          ),
+        ],
+      },
+    ],
+  },
+
+  terms: {
+    updated: "2026-12-03",
+    title: bi("Terms of use", "شروط الاستخدام"),
+    description: bi(
+      "The terms for using Dukkan to create an account and run an online store: accounts, what merchants sell, payments, delivery, suspension and the law that applies.",
+      "شروط استخدام دكان لإنشاء حساب وإدارة متجر إلكتروني: الحسابات، وما يبيعه التجّار، والدفع، والتوصيل، والإيقاف، والقانون المعمول به.",
+    ),
+    intro: bi(
+      "These terms apply when you use Dukkan to create an account and run an online store. Dukkan is run by Dukkan, a company registered in Jordan (commercial registration {number}) and based in Amman. By creating an account you agree to these terms and to our {privacy}.",
+      "تسري هذه الشروط عند استخدامك دكان لإنشاء حساب وإدارة متجر إلكتروني. تدير دكان شركة دكان المسجّلة في الأردن (رقم السجل التجاري {number}) ومقرّها عمّان. بإنشائك حسابًا فإنك توافق على هذه الشروط وعلى {privacy}.",
+    ),
+    sections: [
+      {
+        title: bi("What Dukkan is", "ما هو دكان"),
+        body: [
+          bi(
+            "Dukkan lets you build an online store at Dukkan's address followed by your store's link, take orders, and manage your products, delivery and marketing. Dukkan is the platform, not the seller: each sale is between the store's merchant and the customer. We keep improving Dukkan, so features may change.",
+            "يتيح لك دكان إنشاء متجر إلكتروني على عنوان دكان متبوعًا برابط متجرك، واستقبال الطلبات، وإدارة منتجاتك والتوصيل والتسويق. دكان هو المنصة وليس البائع: كل عملية بيع تتم بين تاجر المتجر والعميل. نطوّر دكان باستمرار، لذا قد تتغيّر بعض الميزات.",
+          ),
+        ],
+      },
+      {
+        title: bi("Your account", "حسابك"),
+        body: [
+          list(
+            bi("Give true details: your name, email and Jordan mobile number.", "أدخل بيانات صحيحة: اسمك وبريدك الإلكتروني ورقم هاتفك الأردني."),
+            bi(
+              "Keep your password to yourself. You are responsible for what is done with your account; we recommend turning on 2-step sign-in.",
+              "احتفظ بكلمة المرور لنفسك. أنت مسؤول عمّا يتم عبر حسابك، وننصحك بتفعيل الدخول بخطوتين.",
+            ),
+            bi("Tell us at once at {email} if you think someone else used your account.", "أبلغنا فورًا على {email} إذا اعتقدت أن شخصًا آخر استخدم حسابك."),
+          ),
+        ],
+      },
+      {
+        title: bi("Your store and what you sell", "متجرك وما تبيعه"),
+        body: [
+          list(
+            bi(
+              "Sell only goods and services that are lawful in Jordan. No fake, stolen or banned goods, and no misleading descriptions or pictures.",
+              "بِع فقط السلع والخدمات المسموح بها قانونًا في الأردن. لا سلع مقلّدة أو مسروقة أو محظورة، ولا أوصاف أو صور مضلّلة.",
+            ),
+            bi("Keep your prices and product details accurate. Prices are in Jordanian dinars.", "حافظ على دقة أسعارك وتفاصيل منتجاتك. الأسعار بالدينار الأردني."),
+            bi(
+              "Deliver what you sell as promised, with Dukkan Ship, your own courier, or pickup from your store.",
+              "سلّم ما تبيعه كما وعدت، عبر دكان شيب أو مندوبك الخاص أو الاستلام من متجرك.",
+            ),
+            bi(
+              "Publish a return policy and keep to it. Your store starts with return, terms and privacy pages that you can edit; what they say is your responsibility.",
+              "انشر سياسة إرجاع والتزم بها. يبدأ متجرك بصفحات للإرجاع والشروط والخصوصية يمكنك تعديلها، وأنت مسؤول عن مضمونها.",
+            ),
+            bi(
+              "Use your customers' details only to serve their orders and for messages they can stop, in line with the law and your store's privacy page.",
+              "استخدم بيانات عملائك فقط لخدمة طلباتهم ولرسائل يمكنهم إيقافها، وفق القانون وصفحة الخصوصية في متجرك.",
+            ),
+            bi(
+              "Your store's link can't be offensive or look like one of Dukkan's own pages.",
+              "لا يجوز أن يكون رابط متجرك مسيئًا أو أن يشبه إحدى صفحات دكان نفسها.",
+            ),
+          ),
+        ],
+      },
+      {
+        title: bi("Payments", "الدفع"),
+        body: [
+          bi(
+            "Customers pay the store in the ways it offers, such as cash on delivery or a CliQ transfer. The merchant confirms when a payment has arrived, and refunds are between the merchant and the customer. Dukkan does not ask for or keep customers' card details.",
+            "يدفع العملاء للمتجر بالطرق التي يوفّرها، مثل الدفع عند الاستلام أو التحويل عبر كليك (CliQ). يؤكّد التاجر وصول الدفعة، والاسترداد يتم بين التاجر والعميل. لا يطلب دكان بيانات بطاقات العملاء ولا يحتفظ بها.",
+          ),
+        ],
+      },
+      {
+        title: bi("Dukkan Ship and couriers", "دكان شيب ومندوبو التوصيل"),
+        body: [
+          list(
+            bi(
+              "Dukkan Ship is Dukkan's delivery service in the cities it serves, at the price shown in your dashboard. Dukkan's team marks each order delivered or not delivered, and you see it on the order.",
+              "دكان شيب هي خدمة التوصيل التابعة لدكان في المدن التي تخدمها، بالسعر الظاهر في لوحة تحكمك. يحدّد فريق دكان لكل طلب ما إذا سُلّم أو لم يُسلَّم، وتظهر لك الحالة على الطلب.",
+            ),
+            bi(
+              "To offer home delivery with your own courier, send us proof for that courier first: customers can choose it once Dukkan's team approves it. You are responsible for your own courier.",
+              "لتوفير التوصيل إلى المنزل عبر مندوبك الخاص، أرسل إلينا إثباتًا لهذا المندوب أولًا: يمكن للعملاء اختياره بعد موافقة فريق دكان. وأنت المسؤول عن مندوبك.",
+            ),
+          ),
+        ],
+      },
+      {
+        title: bi("Content and ownership", "المحتوى والملكية"),
+        body: [
+          bi(
+            "What you put in your store (text, pictures, logos, products) stays yours. You allow Dukkan to store, copy and show it as needed to run your store, for example showing your pictures in your store and in previews of links to it. Only upload what you have the right to use.",
+            "ما تضعه في متجرك (النصوص والصور والشعارات والمنتجات) يبقى ملكك. وتسمح لدكان بحفظه ونسخه وعرضه بالقدر اللازم لتشغيل متجرك، مثل عرض صورك في متجرك وفي معاينات روابطه. لا ترفع إلا ما يحق لك استخدامه.",
+          ),
+          bi(
+            "Dukkan's name, logo, themes and software belong to Dukkan. Using a theme lets you use it in your store; it does not make it yours.",
+            "اسم دكان وشعاره وثيماته وبرمجياته ملك لدكان. استخدامك لثيم يتيح لك استعماله في متجرك، ولا يجعله ملكًا لك.",
+          ),
+        ],
+      },
+      {
+        title: bi("What is not allowed", "ما هو غير مسموح"),
+        body: [
+          list(
+            bi("Pretending to be Dukkan, or using a store to collect passwords or payment details by deceit.", "انتحال صفة دكان، أو استخدام متجر لجمع كلمات المرور أو بيانات الدفع بالخداع."),
+            bi("Sending spam, or messages to people who did not agree to get them.", "إرسال رسائل مزعجة، أو رسائل لأشخاص لم يوافقوا على تلقّيها."),
+            bi("Attacking, overloading or copying Dukkan in bulk, or getting into what isn't yours.", "مهاجمة دكان أو إثقاله أو نسخه على نطاق واسع، أو الدخول إلى ما لا يخصّك."),
+          ),
+        ],
+      },
+      {
+        title: bi("Suspension", "الإيقاف"),
+        body: [
+          bi(
+            "Dukkan may suspend a store or an account that breaks these terms or the law, including after checking reports from customers. A suspended store can't be visited, and you can contact us at {email} about it. You can pause your own store at any time, and you can ask us to close your account.",
+            "يحق لدكان إيقاف متجر أو حساب يخالف هذه الشروط أو القانون، بما في ذلك بعد التحقق من بلاغات العملاء. لا يمكن زيارة المتجر الموقوف، ويمكنك التواصل معنا بشأنه على {email}. ويمكنك إيقاف متجرك مؤقتًا في أي وقت، وأن تطلب منّا إغلاق حسابك.",
+          ),
+        ],
+      },
+      {
+        title: bi("Limits of our responsibility", "حدود مسؤوليتنا"),
+        body: [
+          bi(
+            "We work to keep Dukkan running and your data safe, but we can't promise it will never be interrupted. Dukkan is not a party to sales between merchants and customers, and is not responsible for the goods, their delivery by a merchant's own courier, or what a store says about them. As far as the law allows, Dukkan is not liable for indirect losses such as lost profits.",
+            "نعمل على إبقاء دكان متاحًا وبياناتك آمنة، لكن لا يمكننا أن نضمن عدم انقطاعه أبدًا. دكان ليس طرفًا في البيع بين التجّار والعملاء، وليس مسؤولًا عن السلع، ولا عن توصيلها عبر مندوب التاجر الخاص، ولا عمّا يقوله المتجر عنها. وفي الحدود التي يسمح بها القانون، لا يتحمّل دكان المسؤولية عن الخسائر غير المباشرة مثل فوات الأرباح.",
+          ),
+        ],
+      },
+      {
+        title: bi("Changes to these terms", "التغييرات على هذه الشروط"),
+        body: [
+          bi(
+            "When we change these terms, we update this page and the date at the top, and tell merchants about important changes by email or in their dashboard. Using Dukkan after a change means you accept the new terms.",
+            "عندما نغيّر هذه الشروط، نحدّث هذه الصفحة والتاريخ في أعلاها، ونُبلغ التجّار بالتغييرات المهمة عبر البريد أو في لوحة التحكم. استمرارك في استخدام دكان بعد التغيير يعني قبولك للشروط الجديدة.",
+          ),
+        ],
+      },
+      {
+        title: bi("Law and courts", "القانون والمحاكم"),
+        body: [
+          bi(
+            "These terms are governed by the laws of the Hashemite Kingdom of Jordan, and the courts of Amman decide any dispute about them.",
+            "تخضع هذه الشروط لقوانين المملكة الأردنية الهاشمية، وتختص محاكم عمّان بالنظر في أي نزاع بشأنها.",
+          ),
+        ],
+      },
+      {
+        title: bi("Contact us", "تواصل معنا"),
+        body: [
+          bi(
+            "Dukkan, Amman, Jordan. Commercial registration {number}. Email: {email}.",
+            "دكان، عمّان، الأردن. رقم السجل التجاري {number}. البريد الإلكتروني: {email}.",
+          ),
+        ],
+      },
+    ],
+  },
+};

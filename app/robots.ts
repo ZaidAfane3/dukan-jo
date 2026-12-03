@@ -5,7 +5,8 @@ import { SITE_HOST } from "@/components/siteAddress";
    back as a "store not found" web page, which crawlers (and Lighthouse) read as a broken robots file.
 
    Open to crawlers: the landing page, every store at /<link name> (with its products ?p= and pages ?page=), the store
-   pictures under /media, and the sign-up page. A new store needs no change here: only the platform's own private pages
+   pictures under /media, the sign-up page and the example store
+   address's page (/your-store). A new store needs no change here: only the platform's own private pages
    are listed, everything else is allowed.
    Closed: the API, Diwan, the merchant dashboard and its pages, onboarding, previews, the demo and the theme samples
    (sample data, not real stores), Dukkan's pages for merchants (signed in only), and the suspended/unsubscribe pages.
@@ -44,7 +45,14 @@ const PRIVATE = PAGES.flatMap((p) => [`${p}$`, `${p}?`, `${p}/`]);
 
 const AI_CRAWLERS = ["GPTBot", "PerplexityBot", "ClaudeBot", "Google-Extended"];
 
+/* Only the real, launched site may be crawled. Any other copy (the demo at dukkan-demo.afaneh.dev today, a test server,
+   a preview) answers "Disallow: /" for every crawler, so search engines never list a site that will move or close. The
+   launched server sets SEARCH_INDEXING=on in its environment (docs/ON-LAUNCH.md). Read when asked, not when the app is
+   built, so turning it on needs only that setting and a restart. */
+export const dynamic = "force-dynamic";
+
 export default function robots(): MetadataRoute.Robots {
+  if (process.env.SEARCH_INDEXING !== "on") return { rules: [{ userAgent: "*", disallow: "/" }] };
   return {
     rules: [
       { userAgent: "*", allow: "/", disallow: PRIVATE },

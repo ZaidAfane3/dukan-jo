@@ -606,8 +606,70 @@ export const isSlug = (s: unknown): s is string => typeof s === "string" && SLUG
 
 /* Pages of the platform added at the top of the site after stores could already choose names. Nobody can choose one
    from now on, but a store that took one before keeps it in its setup (it is never erased) and is asked on its Store link
-   page to choose another, since the platform's page wins at that address. */
-const PAGES_ADDED_LATER = ["store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe"];
+   page to choose another, since the platform's page wins at that address. "privacy" and "terms": Dukkan's own privacy
+   policy and terms of use (app/privacy, app/terms), added 2026-12-03. "your-store" is the example address the site shows
+   everywhere: it has a page of its own (app/your-store), and "yourstore" is sent on to it (next.config.mjs). */
+const PAGES_ADDED_LATER = ["store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe", "privacy", "terms", "your-store", "yourstore"];
+
+/* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
+   (or a page inside a route group, like Diwan's). A reserved name that is not one of these ("login", "blog", "api",
+   "marketing" whose pages are only under it) has no page: middleware.ts answers it with the not-found page and a 404,
+   rather than letting it fall into app/[slug] as "store not found" with a 200. Add a new top-level page here. */
+export const APP_PAGES = new Set([
+  "dashboard", "delivery", "demo", "design", "diwan", "en", "from-dukkan", "onboarding", "orders", "pages", "preview",
+  "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
+  "unsubscribe", "your-store",
+]);
+
+/** Dukkan's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy,
+    the terms and the example store address's page. Not a page of the merchant's dashboard: a signed-out tab is not sent from it to sign in (accounts.ts),
+    and it never takes the account's one working tab (oneTab.ts). */
+export const isSitePage = (pathname: string): boolean => ["/", "/en", "/privacy", "/terms", "/your-store"].includes(pathname.replace(/(.)\/+$/, "$1"));
+
+/* The merchant's dashboard: the pages (and every page under them) only a signed-in merchant may open. Each one shows
+   that merchant's own store, so a visitor with no session is sent to sign in (middleware.ts before the page is sent,
+   accounts.ts syncOnOpen once it is open) and comes back to it afterwards (SignupForm.tsx ?next=). "marketing" has
+   pages only under it. Everything else stays open to anyone: the website (isSitePage), sign-in and sign-up, the tour's
+   start (/demo, which sends to sign-in itself), the stores at their links, Diwan, the suspended and unsubscribe pages. */
+const DASHBOARD_PAGES = new Set([
+  "dashboard", "delivery", "design", "from-dukkan", "marketing", "onboarding", "orders", "pages", "preview", "products",
+  "reports", "settings", "store", "store-link", "support", "themes",
+]);
+
+/** Who may open a page: "merchant" (a dashboard page: signed-in merchants only), "staff" (the starter template and theme
+    designer Diwan opens, /design?template=1 or ?catalog=, and its previews, /store?original=1 or ?starter=1: Diwan staff
+    only) or "anyone". A theme's sample store (/store?theme=..., shown on the landing page and in the theme store) is for
+    anyone. */
+export function pageAccess(pathname: string, search: string | URLSearchParams): "merchant" | "staff" | "anyone" {
+  const parts = pathname.replace(/^\/+|\/+$/g, "").split("/");
+  const top = parts[0];
+  if (!DASHBOARD_PAGES.has(top) || (top === "marketing" && parts.length < 2)) return "anyone";
+  const q = typeof search === "string" ? new URLSearchParams(search) : search;
+  if (parts.length === 1 && top === "design" && (q.get("template") === "1" || !!q.get("catalog"))) return "staff";
+  if (parts.length === 1 && top === "store") {
+    if (q.get("original") === "1" || q.get("starter") === "1") return "staff";
+    if (q.get("theme")) return "anyone";
+  }
+  return "merchant";
+}
+
+/** The sign-in form, coming back to `next` (a page's path and query) once signed in (SignupForm.tsx, dashboardNext) */
+export const signInAddress = (next: string) => `/signup?tab=login&next=${encodeURIComponent(next)}`;
+
+/** The page to go to after signing in, from the sign-in form's ?next=: only a dashboard page of this same site (never
+    another site, "//host", a backslash trick, or a page that isn't the merchant's), else null */
+export function dashboardNext(raw: string | null | undefined): string | null {
+  if (!raw || raw.length > 2000 || !raw.startsWith("/") || raw.startsWith("//") || /[\\\u0000-\u001f]/.test(raw)) return null;
+  try {
+    /* any fixed site will do: the address is read against it only to see that it stays on it */
+    const base = "http://dukkan.invalid";
+    const u = new URL(raw, base);
+    if (u.origin !== base || pageAccess(u.pathname, u.searchParams) !== "merchant") return null;
+    return `${u.pathname}${u.search}${u.hash}`;
+  } catch {
+    return null;
+  }
+}
 
 /** A name that is one of the platform's own pages at the top of the site (each folder in app/), not a store's address */
 export const isPlatformPage = (name: string): boolean => RESERVED_SLUGS.has(name) || PAGES_ADDED_LATER.includes(name);
@@ -620,9 +682,9 @@ export function isStoreAddress(pathname: string): boolean {
 }
 
 /* Names reserved later, for new choices only: a store that already took one keeps it (saved setups are read with isSlug,
-   so its link never disappears), but nobody can choose it from now on. The later pages above, and "your-store": the
-   example address the site shows everywhere (and the tour's sample store), so no real store may own it. */
-const RESERVED_FOR_NEW = new Set([...PAGES_ADDED_LATER, "your-store", "yourstore"]);
+   so its link never disappears), but nobody can choose it from now on: the later pages above (among them "your-store",
+   the example address the site shows everywhere and the tour's sample store, so no real store may own it). */
+const RESERVED_FOR_NEW = new Set(PAGES_ADDED_LATER);
 /* Rude words a store link may not hold, in English and in Arabic written in Latin letters (Arabic letters can't be typed
    at all: a link is English letters, digits and dashes). Long words are found anywhere in the link, dashes ignored
    ("my-fuck-shop", "sharmoota"); short ones only as a whole part between dashes, so "glass" or "sussex" stay allowed. */

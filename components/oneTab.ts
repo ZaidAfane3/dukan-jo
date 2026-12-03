@@ -1,6 +1,6 @@
 import { demoActive, signedInAs } from "./demoSandbox";
 import { isStaffPage } from "./diwan/nav";
-import { isStoreAddress } from "./safe";
+import { isSitePage, isStoreAddress } from "./safe";
 import { flushSaves, gateSaves } from "./serverSync";
 import { SUSPENDED_PATH } from "./suspended";
 
@@ -144,7 +144,8 @@ function storageWorks(): boolean {
   }
 }
 
-/* A signed-in merchant's own page (not the public store, sign-in, the tour, Diwan, the suspended page, the home page) */
+/* A signed-in merchant's own page (not the public store, sign-in, the tour, Diwan, the suspended page, the public
+   website: the home page, the privacy policy and the terms) */
 /** The store as visitors see it (/store) and the design preview (/preview): they only show his store */
 const previewPage = () => window.location.pathname === "/store" || window.location.pathname === "/preview";
 
@@ -154,7 +155,7 @@ function merchantPage(): boolean {
   /* the store as visitors see it (/store, "See what visitors see") and the design preview (/preview) only show, they
      never change his data: they open in a tab of their own next to the dashboard, without asking it to step aside */
   if (previewPage()) return false;
-  return p !== "/" && p !== SUSPENDED_PATH && !p.startsWith("/signup") && !p.startsWith("/demo");
+  return !isSitePage(p) && p !== SUSPENDED_PATH && !p.startsWith("/signup") && !p.startsWith("/demo");
 }
 
 /** Works out (again, after moving to another page) whether this tab may use the account's Dukkan */

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isPlatformPage, isStoreAddress } from "@/components/safe";
+import { APP_PAGES, isStoreAddress, pageAccess, signInAddress } from "@/components/safe";
 
 /* A store's address is the site's address followed by its link name (app/[slug]). A link name no store has must answer
    "404 Not Found", but the page can't say so itself: the root app/loading.tsx starts sending the page (with 200) before
@@ -127,12 +127,43 @@ const BAD_LINK_PAGE = `<!doctype html>
 </html>
 `;
 
+/* The session cookies (server/auth.ts COOKIE for merchants, server/staff.ts STAFF_COOKIE for Diwan staff). Here only
+   whether one is there is looked at, never whether it is still good: that takes the database. A cookie that ran out or
+   was replaced lets the page open, and the page itself then sends the visitor to sign in (accounts.ts syncOnOpen). */
+const MERCHANT_COOKIE = "dukkan-session";
+const STAFF_COOKIE = "dukkan-diwan";
+const hasCookie = (req: NextRequest, name: string) => !!req.cookies.get(name)?.value;
+
+/* A page of the merchant's dashboard (components/safe.ts pageAccess) opened with no session: it is sent to sign in at once
+   (307), and comes back to the page asked for once signed in (?next=, the path and query). Before, the dashboard was
+   drawn for anyone, as an empty store kept in the visitor's browser only. The tour's start (/demo) goes to the sign-in
+   form that leads into the tour (?next=demo). Diwan's starter template and theme designer, and their previews, need a
+   staff session: they go to Diwan's sign-in. The answer is never kept by a cache: it depends on the visitor's cookie. */
+function signInFirst(req: NextRequest): NextResponse | null {
+  const path = req.nextUrl.pathname;
+  let to: string | null = null;
+  if (path === "/demo") {
+    if (!hasCookie(req, MERCHANT_COOKIE)) to = "/signup?next=demo";
+  } else {
+    const access = pageAccess(path, req.nextUrl.searchParams);
+    if (access === "merchant" && !hasCookie(req, MERCHANT_COOKIE)) to = signInAddress(`${path}${req.nextUrl.search}`.slice(0, 2000));
+    else if (access === "staff" && !hasCookie(req, STAFF_COOKIE)) to = "/diwan/login";
+  }
+  if (!to) return null;
+  const res = NextResponse.redirect(new URL(to, req.nextUrl), 307);
+  res.headers.set("Cache-Control", "no-store");
+  res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return res;
+}
+
 export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
   if (unreadable(path)) {
     if (/^\/api\//.test(path)) return NextResponse.json({ result: "invalid" }, { status: 400 });
     return new NextResponse(BAD_LINK_PAGE, { status: 400, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
   }
+  const gate = signInFirst(req);
+  if (gate) return gate;
   if (path.startsWith("/diwan/")) {
     const headers = new Headers(req.headers);
     headers.set(DIWAN_PAGE, `${path}${req.nextUrl.search}`.slice(0, 2000));
@@ -141,8 +172,20 @@ export async function middleware(req: NextRequest) {
   if (req.headers.has(PASSED)) return NextResponse.next();
   if (!isStoreAddress(path)) {
     const name = path.replace(/^\/+|\/+$/g, "");
-    /* one part, not a platform page, not Next's own, not the site's files for search engines (SITE_FILES above) */
-    if (!name || name.includes("/") || name.startsWith("_") || isPlatformPage(name.toLowerCase()) || SITE_FILES.has(name.toLowerCase()) || !pageLoad(req)) return NextResponse.next();
+    /* one part, not Next's own, a page being opened */
+    if (!name || name.includes("/") || name.startsWith("_") || !pageLoad(req)) return NextResponse.next();
+    const lower = name.toLowerCase();
+    /* the platform's real pages (components/safe.ts APP_PAGES) and the site's files for search engines (SITE_FILES) go on */
+    if (APP_PAGES.has(name) || SITE_FILES.has(lower)) return NextResponse.next();
+    /* a real page typed with capitals (/Signup) is sent to its one address, so it is never a second copy of the page */
+    if (APP_PAGES.has(lower)) {
+      const to = req.nextUrl.clone();
+      to.pathname = `/${lower}`;
+      return NextResponse.redirect(to, 301);
+    }
+    /* Anything else here has no page of its own: a reserved name with no page (/blog, /help, /api, /marketing) or a file
+       that doesn't exist (/.env, /wp-login.php). A file the site does serve under such a name is passed on, as
+       notFoundPage only answers for an HTML page. */
     return (await notFoundPage(req, selfBase(req))) ?? NextResponse.next();
   }
   const slug = req.nextUrl.pathname.slice(1).toLowerCase();
@@ -169,8 +212,16 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-/* only addresses with a single part, never inside /api/, /_next/ or /media/ (those exact names: "/mediashop" is a store
-   link like any other). Files and the platform's own pages are passed on by isStoreAddress above. Inside /api/ and
+/* only addresses with a single part, never inside /api/, /_next/ or /media/ ("/api" and "/media" themselves do come here,
+   for their 404, and "/mediashop" is a store link like any other). Files and the platform's own pages are passed on by isStoreAddress above. Inside /api/ and
    /media/ only an address with a percent sign comes here, for the broken-percent check. Diwan's pages come here to hand
-   on the page asked for (DIWAN_PAGE). */
-export const config = { matcher: ["/((?!(?:api|_next|media)(?:/|$))[^/]+)", "/(api|media)/(.*%.*)", "/diwan/:path+"] };
+   on the page asked for (DIWAN_PAGE). The pages under the dashboard's own (/orders/invoices, /marketing/coupons, ...)
+   come here too, for the sign-in check (signInFirst): keep the list in step with components/safe.ts DASHBOARD_PAGES. */
+export const config = {
+  matcher: [
+    "/((?!(?:api|_next|media)/)[^/]+)",
+    "/(api|media)/(.*%.*)",
+    "/diwan/:path+",
+    "/(dashboard|delivery|design|from-dukkan|marketing|onboarding|orders|pages|preview|products|reports|settings|store|store-link|support|themes)/:path+",
+  ],
+};

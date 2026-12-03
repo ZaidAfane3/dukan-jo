@@ -58,8 +58,6 @@ export type Content = {
     loginId: string;
     loginIdPh: string;
     forgot: string;
-    or: string;
-    guest: string;
     errTaken: string;
     errPhoneTaken: string;
     errServer: string;
@@ -559,8 +557,6 @@ export const content: Record<Lang, Content> = {
       loginId: "Email / phone number",
       loginIdPh: "Enter your email or phone number",
       forgot: "Forgot your password?",
-      or: "or",
-      guest: "Continue without an account",
       errTaken: "This email is already in use.",
       errPhoneTaken: "This mobile number is already in use.",
       errServer: "We couldn't reach Dukkan right now. Check your connection and try again.",
@@ -1153,8 +1149,6 @@ export const content: Record<Lang, Content> = {
       loginId: "البريد الإلكتروني / رقم الجوال",
       loginIdPh: "أدخل بريدك الإلكتروني أو رقم جوالك",
       forgot: "نسيت كلمة المرور؟",
-      or: "أو",
-      guest: "المتابعة بدون حساب",
       errTaken: "هذا البريد مستخدم بالفعل.",
       errPhoneTaken: "رقم الجوال هذا مستخدم بالفعل.",
       errServer: "تعذّر الاتصال بدكان الآن. تحقّق من اتصالك وحاول مرة أخرى.",
