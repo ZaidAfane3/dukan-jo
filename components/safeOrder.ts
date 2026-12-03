@@ -7,6 +7,7 @@
 
 import { isJordanMobile, jordanMobile } from "./phone";
 import { cleanParagraph, cleanText, visibleLength } from "./safe";
+import { roundFils } from "./moneyText";
 
 export const ORDER_LIMITS = {
   name: 80,
@@ -184,8 +185,9 @@ export const shipsByDefaultFor = (setup: SellSetup, shipCities: { en: readonly s
 
 /* ============================== catalog ============================== */
 
-/** Amounts in JOD are kept to the fils (3 decimals). */
-export const toFils = (n: number) => Math.round(n * 1000) / 1000;
+/** Amounts in JOD are kept to the fils (3 decimals), half a fils going up: the one rule of moneyText.ts roundFils, so
+    the cart in the browser and the server's order pricing (priceCart, server/storeOrders.ts) round alike. */
+export const toFils = roundFils;
 
 /** A price that can be charged: a finite amount from 0 up to the limit, otherwise null. */
 export function money(v: unknown): number | null {

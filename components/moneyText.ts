@@ -14,16 +14,40 @@ export type MoneyStyle = { fixed?: boolean };
 /** The merchant's own pages' way: "22.00", "18.50", "14.475" */
 export const MERCHANT_MONEY: MoneyStyle = { fixed: true };
 
+/** An amount of JOD rounded to the fils by one rule everywhere (the cart in the browser, the server's order pricing,
+    the reports): half a fils goes up (0.5025 -> 0.503, 0.9995 -> 1.000), and a negative amount mirrors it. A plain
+    Math.round(n * 1000) / 1000 does not keep that rule: most halves are not exact in binary, so 0.5025 * 1000 comes out
+    as 502.49999999999994 and goes down while 0.1665 goes up. The product by 1000 is first cut to 12 significant digits
+    (15 for amounts over a million fils), which drops that binary noise and nothing a real amount has, then rounded. */
+export function roundFils(n: number): number {
+  if (!Number.isFinite(n)) return n;
+  const f = Math.abs(n) * 1000;
+  const whole = Math.round(Number(f.toPrecision(f < 1e9 ? 12 : 15)));
+  return whole === 0 ? 0 : (Math.sign(n) * whole) / 1000;
+}
+
+/** `percent` % of an amount of JOD, to the fils, half a fils going up (roundFils' rule): 50% of 1.005 is 0.503, 50% of
+    0.333 is 0.167, 10% of 9.995 is 1.000. Worked out in whole numbers (the amount in fils times the percent in
+    thousandths, both whole since money has at most 3 decimals) so no binary fraction can tip a half either way. Coupons
+    in the cart and on the server (records.ts checkCoupon) use it. 0 for a negative or empty amount or percent. */
+export function percentOf(amount: number, percent: number): number {
+  if (!(amount > 0) || !(percent > 0)) return 0;
+  const fils = Math.round(roundFils(amount) * 1000);
+  const p = fils * Math.round(percent * 1000); /* amount x percent, in hundred-thousandths of a fils */
+  if (!Number.isSafeInteger(p)) return roundFils((amount * percent) / 100);
+  return (Math.floor(p / 100_000) + (p % 100_000 >= 50_000 ? 1 : 0)) / 1000;
+}
+
 /** How many decimals an amount shows: 0 when whole (2 with `fixed`), 2 when it ends on tens of fils, otherwise 3 */
 export function moneyDecimals(n: number, style: MoneyStyle = {}): 0 | 2 | 3 {
-  const fils = Math.abs(Math.round((Number.isFinite(n) ? n : 0) * 1000)) % 1000;
+  const fils = Math.round(Math.abs(roundFils(Number.isFinite(n) ? n : 0)) * 1000) % 1000;
   return fils % 10 !== 0 ? 3 : fils === 0 && !style.fixed ? 0 : 2;
 }
 
 /** An amount of JOD as it is written, without the currency's word: "22", "18.50", "14.475", "1,250.50" (with `fixed`:
     "22.00", "18.50", "14.475", "1,250.50") */
 export function moneyText(n: number, style: MoneyStyle = {}): string {
-  const v = Number.isFinite(n) ? Math.round(n * 1000) / 1000 : 0;
+  const v = Number.isFinite(n) ? roundFils(n) : 0;
   const d = moneyDecimals(v, style);
   return v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 }

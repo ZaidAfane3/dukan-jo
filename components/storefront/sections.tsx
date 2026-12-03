@@ -740,7 +740,9 @@ function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPag
         onMouseLeave={() => setOrigin(null)}
       >
         <div className={`transition-transform duration-300 motion-reduce:!transform-none ${origin ? "scale-[1.6]" : ""}`} style={origin ? { transformOrigin: origin } : undefined}>
-          <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} />
+          {/* the picture the page is about: fetched at once, ahead of the small ones (ProductPhoto priority); its box keeps
+              the look's aspect ratio, so nothing moves when it arrives */}
+          <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} priority />
         </div>
       </div>
       {many && (

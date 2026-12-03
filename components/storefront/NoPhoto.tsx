@@ -58,14 +58,19 @@ export function NoPhoto({ hue = 190, flat = false, className = "", style, childr
   );
 }
 
-/** A product's photo over its placeholder: no photo (or one that fails to load) shows the placeholder, never an empty picture */
-export function ProductPhoto({ src, hue, flat, alt = "", className = "", imgClassName = "", imgStyle }: { src?: string | null; hue?: number; flat?: boolean; alt?: string; className?: string; imgClassName?: string; imgStyle?: CSSProperties }) {
+/** A product's photo over its placeholder: no photo (or one that fails to load) shows the placeholder, never an empty picture.
+    Pictures load lazily (only once they come near the screen): a store shows many of them in grids and cards. `priority`
+    is for the one picture a page is about, the product page's big picture: it is fetched at once and ahead of the
+    rest (eager, fetchpriority high), since on a slow phone a lazy one only started after the page had settled and
+    showed seconds after the text. The picture never moves the page as it arrives: it fills the box it is drawn in, and
+    that box keeps its own size (the caller's width and aspect ratio) with the placeholder in it until the photo is there. */
+export function ProductPhoto({ src, hue, flat, alt = "", className = "", imgClassName = "", imgStyle, priority = false }: { src?: string | null; hue?: number; flat?: boolean; alt?: string; className?: string; imgClassName?: string; imgStyle?: CSSProperties; priority?: boolean }) {
   const url = typeof src === "string" ? src.trim() : "";
   return (
     <NoPhoto hue={hue} flat={flat} className={className}>
       {url && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img key={url} src={url} alt={alt} loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} className={`absolute inset-0 h-full w-full object-cover ${imgClassName}`} style={imgStyle} />
+        <img key={url} src={url} alt={alt} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} className={`absolute inset-0 h-full w-full object-cover ${imgClassName}`} style={imgStyle} />
       )}
     </NoPhoto>
   );

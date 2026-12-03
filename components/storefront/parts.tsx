@@ -151,9 +151,9 @@ export const icons = {
 };
 
 /** The picture of a product. Without a real photo (or when it fails to load) it is the one placeholder every page uses (NoPhoto):
-    a soft wash in the product's color with a bag. */
-export function ProductImage({ p, className = "", flat = false }: { p: StoreProduct; className?: string; flat?: boolean }) {
-  return <ProductPhoto src={p.image} hue={p.hue ?? noPhotoHue(p.id)} flat={flat} alt={p.name} className={className} imgStyle={focusStyle(p.focus)} />;
+    a soft wash in the product's color with a bag. `priority`: the page's main picture, loaded at once (ProductPhoto). */
+export function ProductImage({ p, className = "", flat = false, priority = false }: { p: StoreProduct; className?: string; flat?: boolean; priority?: boolean }) {
+  return <ProductPhoto src={p.image} hue={p.hue ?? noPhotoHue(p.id)} flat={flat} alt={p.name} className={className} imgStyle={focusStyle(p.focus)} priority={priority} />;
 }
 
 /** The style that puts a picture where he dragged it inside its frame (nothing when he never moved it) */
