@@ -151,8 +151,9 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   for (const k of remove) if (typeof k !== "string" || !okKey(k)) return answer({ result: "invalid" }, 400);
   /* the version each list's copy came from ("" when the browser had none on the server): a list changed since is not
      saved, and the answer gives it as it is now ("stale"), for the browser to merge with its own and send again. The
-     setup, design, pause and themes (VERSION_KEYS) name one only when the browser sends a change it kept waiting from
-     before (its outbox): one another device saved since is not kept either, and the browser takes the server's copy. */
+     setup, pause and themes (VERSION_KEYS) name one only when the browser sends a change it kept waiting from before
+     (its outbox), the design on every save (serverSync.ts request): one another window or device saved since is not
+     kept either, and the browser takes the server's copy (the designer says so and lets him choose). */
   const base: Record<string, string> = {};
   if (body.base && typeof body.base === "object" && !Array.isArray(body.base))
     for (const [k, v] of Object.entries(body.base as Record<string, unknown>)) if (VERSIONED(k) && typeof v === "string" && v.length <= 64) base[k] = v;
@@ -290,6 +291,15 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         const cur = now.get(k) ?? null;
         const v = cur === null ? "" : valueVersion(cur);
         if (v !== base[k]) stale[k] = { value: cur, v };
+      }
+      /* the theme in use goes with the design it was put on with (My themes "Use this theme", or a theme tried in the
+         designer and saved): a design not kept because another window or device saved one since keeps the themes sent
+         with it from being kept too, so the store never says it uses a theme its design is not (QA EDGE-035). They come
+         back "stale" with the server's copy, which the browser takes back, as for the design. */
+      if (stale["seen-storefront"] && !stale["seen-themes"] && set.some(([k]) => k === "seen-themes")) {
+        const th = await client.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-themes' FOR UPDATE`, [a.id]);
+        const cur = (th.rows[0]?.value as string | undefined) ?? null;
+        stale["seen-themes"] = { value: cur, v: cur === null ? "" : valueVersion(cur) };
       }
       for (let i = set.length - 1; i >= 0; i--) if (Object.hasOwn(stale, set[i][0])) set.splice(i, 1);
       for (const k of Object.keys(stale)) delete rewritten[k];

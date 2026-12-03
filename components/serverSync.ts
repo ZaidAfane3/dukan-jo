@@ -625,14 +625,24 @@ function sameButFiles(mine: string, theirs: string): boolean {
 
 /* A key that is not a list (VERSION_KEYS), put back from the outbox, that another device saved after this browser's
    copy was made: the server keeps its newer copy and this browser takes it (a design sent is kept as the designer's
-   draft first), and the page says some changes were not saved. False as for mergeStale: it stays in the outbox. */
-function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale): boolean {
+   draft first), and the page says some changes were not saved. False as for mergeStale: it stays in the outbox.
+   The design comes here from any save (see request: it always names its version), so it is told apart: the page says
+   exactly that the design was changed in another window or device (DESIGN_CHANGED_ELSEWHERE: the designer, when open,
+   says it itself and offers to load the newest design or save its own over it), and its version moves to the server's
+   only once this browser holds the server's copy. A newer change of it made since this one went then still names the
+   older version, comes back "stale" too and is told then: never put over the other window's design without a word. */
+function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale, quiet = false): boolean {
   const owner = follow(who);
   if (!owner || signedInAs() !== owner || halted) return false;
-  writeBases(owner, { [k]: { v: theirs.v, m: {} } });
+  const design = k === DESIGN_KEY;
+  const takeVersion = () => writeBases(owner, { [k]: { v: theirs.v, m: {} } });
+  if (!design) takeVersion();
   /* the server already has exactly this copy: it is this browser's own save (sent as the tab closed, kept, its answer
      lost), not another device's. Saved: it goes on from the server's version, and nothing is said */
-  if (theirs.value === sent) return true;
+  if (theirs.value === sent) {
+    if (design) takeVersion();
+    return true;
+  }
   /* the same, but that save went with its picture data inside (sent as the tab closed, when they are not sent first)
      and the server kept each picture as a file: equal once every picture data of this copy is matched with a file
      address at the same place. This browser takes the server's copy (the files), and nothing is said. */
@@ -640,11 +650,27 @@ function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale):
   withPictureData.delete(k);
   if (typeof theirs.value === "string" && sameButFiles(before && before.out === sent ? before.src : sent, theirs.value)) {
     replaceAccountValue(k, theirs.value, sent);
+    if (design) takeVersion();
     return true;
   }
-  if (k === DESIGN_KEY && accountValue(k) === sent) keepRefusedDesign(sent);
+  if (design) {
+    /* changed again here since it went: that newer copy is told about when it comes back stale (see above) */
+    if (accountValue(k) !== sent) return true;
+    if (!restoreAccountValue(k, typeof theirs.value === "string" ? theirs.value : null, sent)) return true;
+    takeVersion();
+    showAgain(k);
+    /* the designer open in this tab says it itself (it cancels the event), and his work stays on its screen as changes
+       not saved yet (it asks before he leaves them). Any other page (a theme put on from My themes) has the general
+       note, and the design sent is kept as the designer's draft, which opens there next time. */
+    if (window.dispatchEvent(new CustomEvent(DESIGN_CHANGED_ELSEWHERE, { cancelable: true }))) {
+      keepRefusedDesign(sent);
+      refused("design-stale");
+    }
+    return true;
+  }
   if (restoreAccountValue(k, typeof theirs.value === "string" ? theirs.value : null, sent)) showAgain(k);
-  refused("stale");
+  /* the themes not kept only because the design saved with them was not (app/api/store): the design's note says it */
+  if (!quiet) refused("stale");
   return true;
 }
 
@@ -665,7 +691,11 @@ async function request(set: Record<string, string>, remove: string[], owner: str
   /* each list names the version of the server's copy it goes on from, and so does a key that is not a list when it
      comes from the outbox (see replay) */
   const bases = readBases(me);
-  const based = (k: string) => !!bases[k] && (LIST_KEYS.has(k) || (VERSION_KEYS.has(k) && replay.has(k)));
+  /* the design names it on every save, not only from the outbox: two windows (or devices) of the same store each open
+     the designer on the design as it was, and the second Save would put its whole design over the first one's without
+     a word (QA EDGE-035). Named, the server keeps it only when nobody saved the design since, and otherwise answers
+     "stale" (takeTheirs: the designer says so and lets him choose). No version known (a browser from before): as before. */
+  const based = (k: string) => !!bases[k] && (LIST_KEYS.has(k) || (VERSION_KEYS.has(k) && (replay.has(k) || k === DESIGN_KEY)));
   const base = Object.fromEntries(Object.keys(set).filter(based).map((k) => [k, bases[k].v]));
   const body = JSON.stringify(Object.keys(base).length ? { set, remove, base } : { set, remove });
   noteSent(me, set);
@@ -703,6 +733,11 @@ const asObject = <T,>(v: unknown): T | undefined => (v && typeof v === "object" 
    designer's draft (Designer.tsx loadDraft), so the work is not lost and the designer opens on it; once the store can
    sell, its Save publishes it. Only the design: the designer fills the store's name and contact from the setup. */
 const DESIGN_KEY = "seen-storefront";
+/** Fired on window (cancelable) when a save of the design was not kept because the design was saved from another window
+    or device since this browser's copy was made (takeTheirs). This browser now has that newer design. The designer,
+    when open, cancels it and says so itself (his work stays on its screen); otherwise the design sent is kept as the
+    designer's draft and the page says it (SaveNotice.tsx "design-stale"). */
+export const DESIGN_CHANGED_ELSEWHERE = "dukkan-design-changed-elsewhere";
 const DESIGN_DRAFT_KEY = "seen-design-draft";
 function keepRefusedDesign(design: string) {
   try {
@@ -803,7 +838,7 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
        the server's newer copy */
     for (const [k, st] of Object.entries(r.stale ?? {})) {
       if (typeof sent[k] !== "string" || !st || typeof st.v !== "string") continue;
-      const handled = LIST_KEYS.has(k) ? mergeStale(owner, k, sent[k], st) : takeTheirs(owner, k, sent[k], st);
+      const handled = LIST_KEYS.has(k) ? mergeStale(owner, k, sent[k], st) : takeTheirs(owner, k, sent[k], st, k === "seen-themes" && !!r.stale?.[DESIGN_KEY]);
       if (!handled) keep?.add(k);
     }
     /* the server kept some values with their pictures as files: this browser keeps that smaller copy, unless the page
