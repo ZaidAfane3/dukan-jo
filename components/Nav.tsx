@@ -5,7 +5,7 @@ import { brandName } from "./content";
 import { LangSwitch, ThemeToggle } from "./Prefs";
 import { linkAttrs, withSupport } from "./siteContent";
 import { supportLinks, usePublicSettings } from "./platformPublic";
-import { useSite, useSiteLang } from "./useSiteContent";
+import { useHomeLink, useSite, useSiteLang } from "./useSiteContent";
 
 export function Logo({ light = false }: { light?: boolean }) {
   const lang = useSiteLang();
@@ -83,6 +83,7 @@ export function Nav() {
   const [scrolled, setScrolled] = useState(false);
   const { s } = useSite();
   const nav = s.nav;
+  const homeLink = useHomeLink();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -102,7 +103,7 @@ export function Nav() {
         <ul className="hidden items-center gap-8 text-sm font-medium text-muted md:flex">
           {nav.links.filter((l) => l.href && l.label).map((l, i) => (
             <li key={i} data-nav-item>
-              <a {...linkAttrs(l.href)} className="transition-colors hover:text-fg">
+              <a {...linkAttrs(homeLink(l.href))} className="transition-colors hover:text-fg">
                 {l.label}
               </a>
             </li>

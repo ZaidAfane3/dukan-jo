@@ -606,8 +606,9 @@ export const isSlug = (s: unknown): s is string => typeof s === "string" && SLUG
 
 /* Pages of the platform added at the top of the site after stores could already choose names. Nobody can choose one
    from now on, but a store that took one before keeps it in its setup (it is never erased) and is asked on its Store link
-   page to choose another, since the platform's page wins at that address. */
-const PAGES_ADDED_LATER = ["store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe"];
+   page to choose another, since the platform's page wins at that address. "privacy" and "terms": Dukkan's own privacy
+   policy and terms of use (app/privacy, app/terms), added 2026-12-03. */
+const PAGES_ADDED_LATER = ["store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe", "privacy", "terms"];
 
 /* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
    (or a page inside a route group, like Diwan's). A reserved name that is not one of these ("login", "blog", "api",
@@ -615,8 +616,14 @@ const PAGES_ADDED_LATER = ["store-link", "delivery", "diwan", "from-dukkan", "me
    rather than letting it fall into app/[slug] as "store not found" with a 200. Add a new top-level page here. */
 export const APP_PAGES = new Set([
   "dashboard", "delivery", "demo", "design", "diwan", "en", "from-dukkan", "onboarding", "orders", "pages", "preview",
-  "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "themes", "unsubscribe",
+  "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
+  "unsubscribe",
 ]);
+
+/** Dukkan's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy
+    and the terms. Not a page of the merchant's dashboard: a signed-out tab is not sent from it to sign in (accounts.ts),
+    and it never takes the account's one working tab (oneTab.ts). */
+export const isSitePage = (pathname: string): boolean => ["/", "/en", "/privacy", "/terms"].includes(pathname.replace(/(.)\/+$/, "$1"));
 
 /** A name that is one of the platform's own pages at the top of the site (each folder in app/), not a store's address */
 export const isPlatformPage = (name: string): boolean => RESERVED_SLUGS.has(name) || PAGES_ADDED_LATER.includes(name);

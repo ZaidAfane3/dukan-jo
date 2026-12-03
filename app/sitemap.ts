@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { SITE_HOST } from "@/components/siteAddress";
 import { db } from "@/server/db";
 
-/* /sitemap.xml, named in /robots.txt (app/robots.ts): Dukkan's own public pages (the landing page and sign-up) and every store a visitor can actually shop in
+/* /sitemap.xml, named in /robots.txt (app/robots.ts): Dukkan's own public pages (the landing page, sign-up, the privacy policy and the terms) and every store a visitor can actually shop in
    (published, not paused by its merchant, not suspended by Dukkan), read from the database on each request so a store
    that opens, changes its link or closes shows here at once. A store's own products and pages are not listed yet: they
    live at ?p= and ?page= addresses inside the store (a later step, with readable product addresses). At most 50,000
@@ -19,6 +19,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/`, changeFrequency: "weekly", priority: 1, alternates: { languages: { ar: `${base}/`, en: `${base}/en` } } },
     { url: `${base}/en`, changeFrequency: "weekly", priority: 0.9, alternates: { languages: { ar: `${base}/`, en: `${base}/en` } } },
     { url: `${base}/signup`, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${base}/privacy`, changeFrequency: "yearly", priority: 0.3 },
+    { url: `${base}/terms`, changeFrequency: "yearly", priority: 0.3 },
   ];
   try {
     const { rows } = await (await db()).query(

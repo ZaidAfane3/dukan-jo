@@ -5,6 +5,7 @@ import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } fr
 import { loadDrafts } from "./ticketDrafts";
 import { releaseTab, tabState } from "./oneTab";
 import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } from "./suspended";
+import { isSitePage } from "./safe";
 
 /* The merchants' accounts. They live on the server (app/api/auth, the passwords hashed with scrypt, in a session cookie
    the page can't read). Each account has its own store: everything the dashboard saves is kept in this browser under
@@ -380,8 +381,8 @@ export const SIGNED_OUT_NOTE = "dukkan-signed-out";
 export const SIGNED_OUT_ELSEWHERE = "elsewhere";
 const ACCOUNT_MARK = "dukkan-account";
 
-/* A page of the dashboard: the ones a signed-out tab must not stay on */
-const onDashboard = (path: string) => path !== "/" && path !== SUSPENDED_PATH && !path.startsWith("/signup") && !path.startsWith("/demo") && !path.startsWith("/diwan");
+/* A page of the dashboard: the ones a signed-out tab must not stay on (the public website is not: safe.ts isSitePage) */
+const onDashboard = (path: string) => !isSitePage(path) && path !== SUSPENDED_PATH && !path.startsWith("/signup") && !path.startsWith("/demo") && !path.startsWith("/diwan");
 
 let leaving = false;
 /* elsewhere: the account was signed in on another device (one device at a time: server/auth.ts), said on the sign-in page */

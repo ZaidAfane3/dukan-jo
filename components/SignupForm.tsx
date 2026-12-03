@@ -21,6 +21,8 @@ import { resetToStarterDesign } from "./storefront/storage";
 import { SUSPENDED_PATH } from "./suspended";
 import { ForgotPassword } from "./ForgotPassword";
 import { usePageTitle } from "./pageTitle";
+import { LegalText } from "./LegalText";
+import { LEGAL_WORDS } from "./legalContent";
 
 type Tab = "create" | "login";
 
@@ -594,6 +596,13 @@ export function SignupForm() {
             >
               {!ready ? w.loading : tab === "create" ? c.register : c.loginBtn}
             </button>
+            {/* what creating an account agrees to, with Dukkan's own terms and privacy policy (each opens in a new tab, so
+                what was typed here stays) */}
+            {tab === "create" && (
+              <p className="text-center text-xs leading-relaxed text-muted">
+                <LegalText text={LEGAL_WORDS.signupAgree[lang]} newTab />
+              </p>
+            )}
             {formErr && <p role="alert" className="text-center text-sm text-rose-600 dark:text-rose-400">{formErr}</p>}
 
           </form>
@@ -623,8 +632,6 @@ export function SignupForm() {
             {c.guest}
           </button>
           {out.dialog}
-          {/* No "you agree to Dukkan's Terms and Privacy Policy" line: Dukkan has no such pages of its own yet (the landing
-              footer hides those links too), so agreeing to them meant nothing. Bring it back with real links once they exist. */}
           </>
           )}
         </div>

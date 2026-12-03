@@ -6,7 +6,7 @@ import { supportLinks, usePublicSettings } from "./platformPublic";
 import { FlagJO } from "./Flag";
 import { brandName } from "./content";
 import { linkAttrs, SOCIAL_NAMES, withSupport, type IndustryIcon, type SiteView } from "./siteContent";
-import { useSite, useSiteLang } from "./useSiteContent";
+import { useHomeLink, useSite, useSiteLang } from "./useSiteContent";
 import { SeenShipMark } from "./SeenShip";
 import { Reveal, Tilt, Typed } from "./ui";
 import { STORE_PREFIX } from "./siteAddress";
@@ -1152,11 +1152,12 @@ export function Footer() {
   const c = s.footer;
   /* the phone and email as staff set them in Diwan (Platform settings > Support contact); an empty one is left out */
   const support = supportLinks(usePublicSettings());
+  const homeLink = useHomeLink();
   /* A link with no address is left out, and a column left with no links goes too. The industries column lists the
-     industries of the section above and leads to it. */
+     industries of the section above and leads to it (on the landing page from another page: useHomeLink). */
   const cols = [
-    ...c.columns.map((col) => ({ title: col.title, links: col.links.map((l) => ({ ...l, href: withSupport(l.href, support.mailto) })).filter((l) => l.href && l.label) })),
-    { title: c.industriesTitle, links: s.industries.items.map((i) => ({ label: i.name, href: "#industries" })) },
+    ...c.columns.map((col) => ({ title: col.title, links: col.links.map((l) => ({ ...l, href: homeLink(withSupport(l.href, support.mailto)) })).filter((l) => l.href && l.label) })),
+    { title: c.industriesTitle, links: s.industries.items.map((i) => ({ label: i.name, href: homeLink("#industries") })) },
   ].filter((col) => col.links.length);
   /* with up to three link columns, the payment logos and "Available in" keep their own two columns at the far side */
   const placed = cols.length <= 3;
