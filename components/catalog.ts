@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ListingRow } from "./themeListing";
 import { setCatalog } from "./themes";
+import { signedInAs } from "./demoSandbox";
+import { isStaffPage } from "./diwan/nav";
 
 /* Keeps the theme store's list from Dukkan's server (/api/themes/catalog) for the merchant pages: the theme store, My
    themes, the designer and the store preview. A copy is kept in this browser so the pages can show it at once; it is
@@ -24,11 +26,19 @@ function fromCache() {
   }
 }
 
+/* The route gives the list only to a signed-in merchant or to Dukkan's staff, and answers anyone else 401. A visitor who
+   is not signed in (a theme's preview, the shop preview, the platform tour) is not asked for it, so his console has no
+   refused request in it; his pages show the themes written in the code, as they did after the 401. */
+function mayAsk(): boolean {
+  return !!signedInAs() || isStaffPage(window.location.pathname, window.location.search);
+}
+
 let asked: Promise<boolean> | null = null;
 let askedAt = 0;
 /** Asks the server for the list (again only when the last answer is a minute old, or always with force). True when it came. */
 export function refreshCatalog(force = false): Promise<boolean> {
   fromCache();
+  if (!mayAsk()) return Promise.resolve(false);
   if (asked && !force && Date.now() - askedAt < MIN_GAP) return asked;
   askedAt = Date.now();
   /* the browser may answer from its own copy of under a minute (the route says how long); a forced ask never does */

@@ -322,7 +322,8 @@ export function LangSwitch({ onDark = false, iconOnly = false }: { onDark?: bool
     <button
       data-nav-item
       onClick={() => setLang(target)}
-      aria-label={target === "en" ? "Switch language to English" : "التبديل إلى اللغة العربية"}
+      /* the name read out holds the letters shown (EN / AR), so a voice command saying what is on screen finds it */
+      aria-label={target === "en" ? "Switch language to English (EN)" : "التبديل إلى اللغة العربية (AR)"}
       title={target === "en" ? "English" : "العربية"}
       className={`flex h-9 items-center gap-1.5 rounded-lg border text-xs font-semibold transition ${iconOnly ? "w-9 justify-center" : "px-2.5"} ${onDark ? "border-white/30 text-white hover:bg-white/10" : "border-fg/15 text-fg hover:bg-card"}`}
     >

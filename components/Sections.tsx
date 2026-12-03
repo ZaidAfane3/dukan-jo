@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Logo } from "./Nav";
 import { supportLinks, usePublicSettings } from "./platformPublic";
 import { FlagJO } from "./Flag";
-import { brandName } from "./content";
+import { brandName, type Lang } from "./content";
 import { linkAttrs, SOCIAL_NAMES, withSupport, type IndustryIcon, type SiteView } from "./siteContent";
 import { useSite, useSiteLang } from "./useSiteContent";
 import { SeenShipMark } from "./SeenShip";
@@ -44,7 +44,13 @@ const detailIcons = [
 /* A few stores of an industry taking turns in one window: the first scrolls down its whole page, then the next fades in and does
    the same, and round again, without ever stopping. The address bar shows the store on screen. With less motion asked for, the
    stores simply change every few seconds. */
-function StoreTurns({ stores }: { stores: { src: string; address: string; view: string }[] }) {
+/* What a store's picture shows, for readers and search engines, in the page's language (`other`: the second, smaller window) */
+const shotAlt = (lang: Lang, industry: string, other = false) =>
+  lang === "ar"
+    ? other ? `صفحة أخرى من متجر ${industry} نفسه` : `صفحة متجر ${industry} مصمم على دكان`
+    : other ? `Another page of the same ${industry} store` : `A ${industry} store page made with Dukkan`;
+
+function StoreTurns({ stores, name }: { stores: { src: string; address: string; view: string }[]; /* the industry's name */ name: string }) {
   const lang = useSiteLang();
   const [i, setI] = useState(0);
   /* the store that just finished: it stays on top, at the bottom of its page, and fades away while the next one starts */
@@ -75,7 +81,7 @@ function StoreTurns({ stores }: { stores: { src: string; address: string; view: 
       </div>
       <div className="relative h-[var(--box)] overflow-hidden [--box:22rem] sm:[--box:30rem] lg:[--box:36rem]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img key={`${st.src}-${i}`} src={st.src} alt="" draggable={false} className="dk-shot-once block w-full select-none" onAnimationEnd={(e) => e.animationName === "dk-shot-once" && next()} />
+        <img key={`${st.src}-${i}`} src={st.src} alt={shotAlt(lang, name)} draggable={false} className="dk-shot-once block w-full select-none" onAnimationEnd={(e) => e.animationName === "dk-shot-once" && next()} />
         {gone && (
           // eslint-disable-next-line @next/next/no-img-element
           <img key={`gone-${gone}-${i}`} src={gone} alt="" aria-hidden draggable={false} className="dk-shot-gone pointer-events-none absolute inset-x-0 top-0 block w-full select-none" onAnimationEnd={() => setGone(null)} />
@@ -99,7 +105,8 @@ function StartButton({ className }: { className: string }) {
   return <a {...linkAttrs(s.nav.start.href)} className={className}>{s.nav.start.label}</a>;
 }
 
-function IndustryCard({ d }: { d: Detail }) {
+function IndustryCard({ d, name }: { d: Detail; /* the industry's name */ name: string }) {
+  const lang = useSiteLang();
   const shot = d.shots[0];
   return (
     <div className="mt-12" style={{ marginInline: "calc(50% - min(47vw, 42rem))" }}>
@@ -121,7 +128,7 @@ function IndustryCard({ d }: { d: Detail }) {
 
           {/* A few stores of this industry take turns in one window */}
           {d.stores.length ? (
-            <StoreTurns stores={d.stores} />
+            <StoreTurns stores={d.stores} name={name} />
           ) : shot && (
             <div className="relative pb-8 sm:pb-10">
             <div className="group overflow-hidden rounded-2xl bg-white shadow-[0_40px_80px_-30px_rgba(20,20,20,0.55)] ring-1 ring-black/10">
@@ -133,7 +140,7 @@ function IndustryCard({ d }: { d: Detail }) {
               </div>
               <div className="h-[var(--box)] overflow-hidden [--box:22rem] sm:[--box:30rem] lg:[--box:36rem]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={shot.src} alt="" draggable={false} className="dk-shot block w-full select-none" />
+                <img src={shot.src} alt={shotAlt(lang, name)} draggable={false} className="dk-shot block w-full select-none" />
               </div>
             </div>
             {/* A second page of the same store, in a smaller window that overlaps the first, scrolling on its own */}
@@ -144,7 +151,7 @@ function IndustryCard({ d }: { d: Detail }) {
                 </div>
                 <div className="h-[var(--box)] overflow-hidden [--box:9rem] sm:[--box:12rem] lg:[--box:14rem]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={d.shots[1].src} alt="" draggable={false} className="dk-shot block w-full select-none" style={{ animationDelay: "-18s", animationDuration: "40s" }} />
+                  <img src={d.shots[1].src} alt={shotAlt(lang, name, true)} draggable={false} className="dk-shot block w-full select-none" style={{ animationDelay: "-18s", animationDuration: "40s" }} />
                 </div>
               </div>
             )}
@@ -284,7 +291,7 @@ export function Industries() {
       </p>}
 
       {/* An industry with a detail card opens it under the line: pictures of a store like it, and what Dukkan does for it */}
-      {!finale && items[active].detail && <IndustryCard key={`${active}-${lang}`} d={items[active].detail!} />}
+      {!finale && items[active].detail && <IndustryCard key={`${active}-${lang}`} d={items[active].detail!} name={items[active].name} />}
     </section>
   );
 }
@@ -317,7 +324,7 @@ function LoginMock() {
       <p className="mt-4 text-xs text-muted">{m.label}</p>
       <div dir="ltr" className="mt-1.5 flex items-center overflow-hidden rounded-md border border-fg/25 text-xs">
         <span dir="ltr" className="border-e border-fg/15 px-2.5 py-2.5 font-semibold">+962</span>
-        <span dir="ltr" className="flex-1 px-2.5 py-2.5 text-muted/70">7 7123 4567</span>
+        <span dir="ltr" className="flex-1 px-2.5 py-2.5 text-muted">7 7123 4567</span>
       </div>
       <div className="mt-3 rounded-md bg-ink py-2.5 text-center text-xs font-semibold text-white">{m.button}</div>
       <p className="mt-3 text-center text-[11px] text-muted">{m.link}</p>
@@ -329,7 +336,7 @@ function LoginMock() {
  * A white badge with a payment logo from /public/logos. Until the logo file
  * is there it shows a plain text version, so nothing looks broken.
  */
-function FileLogo({ src, fallback, imgClass = "max-h-[58%] max-w-[74%] object-contain", box = "h-8 w-14" }: { src: string; fallback: React.ReactNode; imgClass?: string; box?: string }) {
+function FileLogo({ src, fallback, imgClass = "max-h-[58%] max-w-[74%] object-contain", box = "h-8 w-14", alt = "" }: { src: string; fallback: React.ReactNode; imgClass?: string; box?: string; /* the logo's name where no words beside it say it ("": a logo next to its name) */ alt?: string }) {
   const [ok, setOk] = useState(false);
   useEffect(() => {
     const probe = new Image();
@@ -340,7 +347,7 @@ function FileLogo({ src, fallback, imgClass = "max-h-[58%] max-w-[74%] object-co
     <span className={`grid ${box} shrink-0 place-items-center overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-black/10`} dir="ltr">
       {ok ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className={imgClass} />
+        <img src={src} alt={alt} className={imgClass} />
       ) : (
         fallback
       )}
@@ -363,22 +370,23 @@ function CashHandIcon() {
   );
 }
 
-function VisaLogo({ box, imgClass }: { box?: string; imgClass?: string }) {
+function VisaLogo({ box, imgClass, alt }: { box?: string; imgClass?: string; alt?: string }) {
   return (
     <FileLogo
       src="/logos/visa.png"
       box={box}
       imgClass={imgClass}
+      alt={alt}
       fallback={<span className={`${box ? "text-base" : "text-xs"} font-black italic tracking-tight text-[#1a1f71]`}>VISA</span>}
     />
   );
 }
 
-function PayLogo({ index }: { index: number }) {
+function PayLogo({ index, alt }: { index: number; alt?: string }) {
   if (index === 0) {
     return (
       <span className="flex shrink-0 items-center gap-1">
-        <VisaLogo />
+        <VisaLogo alt={alt} />
       </span>
     );
   }
@@ -386,12 +394,13 @@ function PayLogo({ index }: { index: number }) {
     return (
       <FileLogo
         src="/logos/applepay.png"
+        alt={alt}
         fallback={<span className="text-[10px] font-bold text-black">Apple Pay</span>}
       />
     );
   }
   if (index === 2) {
-    return <FileLogo src="/logos/cliq.png" imgClass="max-h-[80%] max-w-[88%] object-contain" fallback={<span className="text-xs font-extrabold tracking-tight text-[#141923]">CliQ</span>} />;
+    return <FileLogo src="/logos/cliq.png" alt={alt} imgClass="max-h-[80%] max-w-[88%] object-contain" fallback={<span className="text-xs font-extrabold tracking-tight text-[#141923]">CliQ</span>} />;
   }
   return <CashHandIcon />;
 }
@@ -429,7 +438,7 @@ function TrackMock() {
       <ol className="mt-4 space-y-3">
         {m.steps.map((step, i) => (
           <li key={i} className="flex items-center gap-3 text-xs">
-            <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] ${i < done ? "bg-primary text-white" : "border border-fg/25 text-transparent"}`}>✓</span>
+            <span aria-hidden className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] ${i < done ? "bg-primary text-white" : "border border-fg/25"}`}>{i < done && "✓"}</span>
             <span className={i < done ? "font-semibold" : "text-muted"}>{step}</span>
           </li>
         ))}
@@ -593,13 +602,13 @@ function PaymentsMock() {
         {/* Amount received with Apple Pay */}
         <div className="absolute start-[2%] top-[21%] flex w-[34%] items-center justify-between gap-2 rounded-xl bg-card px-3 py-2 shadow-xl" style={{ transform: "translateZ(100px)" }}>
           <span dir="ltr" className="text-xs font-bold text-deep dark:text-primary">30,000 <small className="text-[9px] font-semibold opacity-70">{cur}</small></span>
-          <PayLogo index={1} />
+          <PayLogo index={1} alt={t.methods[1]} />
         </div>
 
         {/* The Visa logo floats just below the card's corner, so it never covers its rows (PayPal is no longer taken, so it is not shown) */}
         <div dir="ltr" className="absolute inset-x-[3%] -bottom-[11%] flex items-center justify-end gap-3" style={{ transform: "translateZ(100px)" }}>
           <div className="flex items-center rounded-2xl bg-card px-3 py-2 shadow-xl">
-            <VisaLogo box="h-11 w-28" imgClass="max-h-[70%] max-w-[80%] object-contain" />
+            <VisaLogo box="h-11 w-28" imgClass="max-h-[70%] max-w-[80%] object-contain" alt={t.methods[0]} />
           </div>
         </div>
       </div>
@@ -971,7 +980,7 @@ export function Trust() {
     <section className="mx-auto max-w-6xl px-5 py-24">
       <Reveal>
         <div className="mx-auto max-w-2xl text-center">
-          <span className="dk-shimmer inline-flex items-center rounded-full bg-primary/10 px-4 py-1.5 text-sm font-bold text-primary">{w.tag}</span>
+          <span className="dk-shimmer inline-flex items-center rounded-full bg-primary/10 px-4 py-1.5 text-sm font-bold text-deep">{w.tag}</span>
           <h2 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">{w.title}</h2>
           <p className="mt-3 text-muted">{w.sub}</p>
         </div>
@@ -984,10 +993,10 @@ export function Trust() {
             <div className="flex items-center gap-5">
               <span className="dk-float grid h-24 w-24 shrink-0 place-items-center rounded-3xl bg-white shadow-[0_18px_40px_-18px_rgb(0_0_0/0.4)] ring-1 ring-black/5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/logos/jo-ministry.png" alt="" className="h-[4.5rem] w-auto" />
+                <img src="/logos/jo-ministry.png" alt={reg.emblem} className="h-[4.5rem] w-auto" />
               </span>
               <div>
-                <span className="dk-shimmer inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+                <span className="dk-shimmer inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-deep">
                   <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12 5 5 9-10" /></svg>
                   {reg.verified}
                 </span>
@@ -999,6 +1008,7 @@ export function Trust() {
                 ) : (
                   <p dir="ltr" className="mt-0.5 w-fit text-4xl font-extrabold tracking-wide">{reg.number}</p>
                 )}
+                {regLink && reg.howTo && <p className="mt-3 max-w-xs text-xs leading-relaxed text-muted">{reg.howTo}</p>}
               </div>
             </div>
             {regLink && <a {...regLink} className="group inline-flex items-center gap-2 rounded-xl bg-ink px-6 py-3 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">
@@ -1122,7 +1132,7 @@ export function FinalCta() {
           ))}
 
           <h2 className="dk-text-sweep text-3xl font-extrabold tracking-tight sm:text-5xl">{c.title}</h2>
-          {c.body && <Typed as="p" text={c.body} speed={24} className="mx-auto mt-4 max-w-xl text-white/70" />}
+          {c.body && <Typed as="p" text={c.body} speed={24} className="mx-auto mt-4 max-w-xl text-white" />}
           {c.button.href && <div className="relative mt-9 inline-block">
             {/* A ring that keeps growing and fading around the button */}
             <span aria-hidden className="dk-ring absolute inset-0 rounded-xl ring-2 ring-white/50" style={{ animationDuration: "5s" }} />
@@ -1213,7 +1223,8 @@ export function Footer() {
         <div className="mt-10 grid gap-10 border-t border-fg/10 py-12 sm:grid-cols-2 md:grid-cols-5">
           {cols.map((col, i) => (
             <div key={i}>
-              <h4 className="text-sm font-bold text-muted">{col.title}</h4>
+              {/* h3: the page's last section title above is an h2, so the footer's column titles come next in order */}
+              <h3 className="text-sm font-bold text-muted">{col.title}</h3>
               <ul className="mt-5 space-y-3 text-sm">
                 {col.links.map((l, j) => (
                   <li key={j}><a {...linkAttrs(l.href)} className="transition-colors hover:text-primary">{l.label}</a></li>

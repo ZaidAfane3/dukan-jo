@@ -62,7 +62,7 @@ function ResourcesMenu() {
           ))}
           {/* The same proof of trust as in the footer */}
           {reg.number && <li role="none" className="mt-1 border-t border-fg/10 pt-1">
-            <a {...(reg.url ? linkAttrs(reg.url) : {})} role="menuitem" onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2.5 transition-colors hover:bg-soft">
+            <a {...(reg.url ? linkAttrs(reg.url) : {})} title={reg.url ? reg.howTo : undefined} role="menuitem" onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2.5 transition-colors hover:bg-soft">
               <span className="flex items-center gap-1.5 text-xs font-bold text-primary">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src="/logos/jo-ministry.png" alt="" className="h-6 w-auto" />

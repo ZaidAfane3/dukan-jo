@@ -45,6 +45,10 @@ export const FOOTER_SIZES = { title: [10, 24], text: [10, 20], name: [12, 40] } 
 /* The announcement bar: the longest a message can be (characters) and how many messages it can have. The designer shows both counts. */
 export const ANNOUNCE_TEXT_MAX = 90;
 export const ANNOUNCE_MESSAGES_MAX = 5;
+/* Written in a message of the announcement bar, this stands for the store's own "free delivery above" amount (Marketing >
+   Free delivery), with its currency, so a message never names another amount than the cart and the product page use. While
+   the offer is off, a message with it is not shown, as it would promise what the store doesn't give. */
+export const FREE_DELIVERY_AMOUNT = "{free}";
 /* The small line under the store name: the longest it can be (characters); the designer shows the count */
 export const TAGLINE_MAX = 40;
 

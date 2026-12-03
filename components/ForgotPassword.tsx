@@ -436,14 +436,14 @@ export function ForgotPassword({
                 aria-required
                 aria-invalid={!!error || undefined}
                 aria-describedby={error ? "fp-error" : "fp-hint"}
-                className={`${inputClass} pe-11 ${error ? bad : ""}`}
+                className={`${inputClass} pe-12 ${error ? bad : ""}`}
               />
               <button
                 type="button"
                 onClick={() => setShow((v) => !v)}
                 aria-label={show ? c.hidePassword : c.showPassword}
                 aria-pressed={show}
-                className="absolute end-3 top-1/2 -translate-y-1/2 text-muted transition hover:text-fg"
+                className="absolute end-0 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center text-muted transition hover:text-fg"
               >
                 {show ? eyeOff : eye}
               </button>

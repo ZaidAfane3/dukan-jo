@@ -1,6 +1,6 @@
 import type { Lang } from "../content";
 import type { Bi, SectionConfig, StorefrontConfig } from "./config";
-import { defaultConfig } from "./config";
+import { defaultConfig, FREE_DELIVERY_AMOUNT } from "./config";
 import { madaLink } from "./madaPages";
 import type { StoreProduct } from "./useStoreData";
 
@@ -43,7 +43,12 @@ export function madaConfig(_lang: Lang, o: { samples: boolean; storeName?: strin
     show: true,
     motion: "fade",
     seconds: 5,
-    messages: [{ text: bi("Free shipping on orders over 30 JOD · Returns within 14 days", "شحن مجاني للطلبات فوق ٣٠ د.أ · إرجاع خلال ١٤ يوماً"), link: "perks", color: MADA_INK, textColor: "#ffffff" }],
+    /* the amount is the store's own free delivery setting (FREE_DELIVERY_AMOUNT), never one written here; a store without
+       the offer shows only the returns message */
+    messages: [
+      { text: bi(`Free shipping on orders over ${FREE_DELIVERY_AMOUNT}`, `شحن مجاني للطلبات فوق ${FREE_DELIVERY_AMOUNT}`), link: "perks", color: MADA_INK, textColor: "#ffffff" },
+      { text: bi("Returns within 14 days", "إرجاع خلال ١٤ يوماً"), link: "perks", color: MADA_INK, textColor: "#ffffff" },
+    ],
   };
   /* Flat cards: the photo, the name, the price and a square add button. No hearts and no category line. */
   c.cards = { ...c.cards, style: "flat", image: "portrait", info: "stack", add: "wide", showName: true, showCategory: false, showPrice: true, showOldPrice: true, showBadge: true, showStock: false, showHeart: false, showAdd: true, showNotes: false, openPage: true, priceColor: "" };

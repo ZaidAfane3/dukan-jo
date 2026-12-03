@@ -395,13 +395,14 @@ export function SignupForm() {
         placeholder={c.passwordPh}
         autoComplete={creating ? "new-password" : "current-password"}
         aria-required aria-invalid={!!errors.password}
-        className={`${inputClass} ps-11 pe-11 ${errors.password ? bad : ""}`}
+        className={`${inputClass} ps-11 pe-12 ${errors.password ? bad : ""}`}
       />
+      {/* the eye is a finger's size (48 px, the field's height); its icon stays where it was */}
       <button
         type="button"
         onClick={() => setShowPassword((v) => !v)}
         aria-label={showPassword ? c.hidePassword : c.showPassword}
-        className="absolute end-3 top-1/2 -translate-y-1/2 text-muted transition hover:text-fg"
+        className="absolute end-0 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center text-muted transition hover:text-fg"
       >
         {showPassword ? icons.eyeOff : icons.eye}
       </button>
@@ -500,6 +501,8 @@ export function SignupForm() {
             />
           ) : (
           <>
+          {/* the page's own heading for readers and search engines; the tabs below already say it on screen */}
+          <h1 className="sr-only">{c.tabs[tab]}</h1>
           <div role="tablist" className="grid grid-cols-2 overflow-hidden rounded-xl border border-primary/30">
             {(["login", "create"] as const).map((id) => (
               <button

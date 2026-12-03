@@ -81,6 +81,11 @@ export type SiteContent = {
     title: Bi;
     sub: Bi;
     check: Bi;
+    /* how to find the record on the ministry's site: its register has no address of its own for one company's record,
+       so the link opens the register and this line says what to search for */
+    howTo: Bi;
+    /* the ministry's emblem beside the registration, for readers and search engines */
+    emblem: Bi;
     cards: { title: Bi; body: Bi }[];
   };
   seo: { title: Bi; description: Bi };
@@ -368,6 +373,11 @@ export const SITE_DEFAULTS: SiteContent = {
       "دكان شركة أردنية مسجّلة. سجلنا التجاري معلن، ويمكنك التحقق منه بنفسك.",
     ),
     check: bi("Check the registration", "تحقق من السجل"),
+    howTo: bi(
+      "To check it, open the ministry's register and enter 016703 in its search by registration number.",
+      "للتحقق، افتح سجل الوزارة واكتب الرقم 016703 في البحث برقم السجل.",
+    ),
+    emblem: bi("Emblem of the Ministry of Industry, Trade and Supply", "شعار وزارة الصناعة والتجارة والتموين"),
     cards: [
       {
         title: bi("Commercial registration", "سجل تجاري"),

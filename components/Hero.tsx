@@ -62,6 +62,10 @@ function Digit({ d }: { d: number }) {
   const [pos, setPos] = useState(d);
   const [instant, setInstant] = useState(false);
   const prev = useRef(d);
+  /* The page the server sends has only the digit itself; the reel comes once the page runs, so the text a search engine
+     reads holds the numbers, not runs of 0 to 9 */
+  const [live, setLive] = useState(false);
+  useEffect(() => setLive(true), []);
 
   useEffect(() => {
     if (d === prev.current) return;
@@ -73,9 +77,11 @@ function Digit({ d }: { d: number }) {
 
   return (
     <span className="relative inline-block h-[1.25em] overflow-hidden align-bottom leading-[1.25em]">
-      {/* The widest digit sets the width, so the number does not wobble while it rolls. */}
-      <span className="invisible">0</span>
-      <span
+      {/* The widest digit sets the width, so the number does not wobble while it rolls (drawn by CSS, so it is no text) */}
+      <span className="invisible before:content-['0']" />
+      {!live ? (
+        <span className="absolute inset-x-0 top-0 block h-[1.25em] text-center">{d}</span>
+      ) : <span
         className="absolute inset-x-0 top-0 flex flex-col"
         style={{ transform: `translateY(-${pos * 1.25}em)`, transition: instant ? "none" : "transform 1.8s cubic-bezier(0.3, 0.7, 0.2, 1)" }}
         onTransitionEnd={() => {
@@ -88,21 +94,26 @@ function Digit({ d }: { d: number }) {
         {reel.map((n, i) => (
           <span key={i} className="block h-[1.25em] text-center">{n}</span>
         ))}
-      </span>
+      </span>}
     </span>
   );
 }
 
-/* A number made of rolling digits. Commas and the decimal point stay still. */
+/* A number made of rolling digits. Commas and the decimal point stay still. Each rolling digit holds the whole 0 to 9
+   reel, so the reels are hidden from screen readers and search engines, and the number itself is written once for them
+   (sr-only), in the page the server sends too. */
 function Roll({ value, decimals = 0 }: { value: number; decimals?: number }) {
   const text = value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   const chars = text.split("");
   return (
-    <span dir="ltr" className="inline-flex" aria-label={text}>
-      {chars.map((ch, i) => {
-        const fromEnd = chars.length - i; /* keep each digit's column when the number gets longer */
-        return /\d/.test(ch) ? <Digit key={`d${fromEnd}`} d={Number(ch)} /> : <span key={`s${fromEnd}`}>{ch}</span>;
-      })}
+    <span dir="ltr" className="inline-flex">
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className="inline-flex">
+        {chars.map((ch, i) => {
+          const fromEnd = chars.length - i; /* keep each digit's column when the number gets longer */
+          return /\d/.test(ch) ? <Digit key={`d${fromEnd}`} d={Number(ch)} /> : <span key={`s${fromEnd}`}>{ch}</span>;
+        })}
+      </span>
     </span>
   );
 }
@@ -293,7 +304,7 @@ export function Hero() {
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center gap-2">
                               <span className="truncate text-sm font-bold">{name}</span>
-                              {r.isNew && <span className="rounded-full border border-rose-400 px-2 text-[10px] font-semibold text-rose-500">{pv.newBadge}</span>}
+                              {r.isNew && <span className="rounded-full border border-rose-400 px-2 text-[10px] font-semibold text-rose-600">{pv.newBadge}</span>}
                             </span>
                             <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
                               <span dir="ltr">#{r.id}</span>
