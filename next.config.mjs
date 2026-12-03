@@ -27,9 +27,14 @@ const nextConfig = {
       { source: "/domain", destination: "/store-link", permanent: false },
       { source: "/diwan/domains", destination: "/diwan/shops", permanent: false },
       { source: "/diwan/plans", destination: "/diwan/payments", permanent: false },
+      /* Addresses people and old tools guess. Permanent (301): there is no /login page, sign-in is a tab of /signup, and
+         /index.html is the home page. */
+      { source: "/login", destination: "/signup?tab=login", statusCode: 301 },
+      { source: "/index.html", destination: "/", statusCode: 301 },
       /* the example store address written without its dash goes to its page (app/your-store). Both names are kept from
-         stores for good (components/safe.ts), so this one can be permanent. */
-      { source: "/yourstore", destination: "/your-store", permanent: true },
+         stores for good (components/safe.ts), so this one is permanent
+         (301). */
+      { source: "/yourstore", destination: "/your-store", statusCode: 301 },
     ];
   },
   async headers() {
