@@ -31,6 +31,10 @@ const nextConfig = {
          /index.html is the home page. */
       { source: "/login", destination: "/signup?tab=login", statusCode: 301 },
       { source: "/index.html", destination: "/", statusCode: 301 },
+      /* the example store address written without its dash goes to its page (app/your-store). Both names are kept from
+         stores for good (components/safe.ts), so this one is permanent
+         (301). */
+      { source: "/yourstore", destination: "/your-store", statusCode: 301 },
     ];
   },
   async headers() {
