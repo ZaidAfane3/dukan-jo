@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isPlatformPage, isStoreAddress } from "@/components/safe";
+import { APP_PAGES, isStoreAddress } from "@/components/safe";
 
 /* A store's address is the site's address followed by its link name (app/[slug]). A link name no store has must answer
    "404 Not Found", but the page can't say so itself: the root app/loading.tsx starts sending the page (with 200) before
@@ -141,8 +141,20 @@ export async function middleware(req: NextRequest) {
   if (req.headers.has(PASSED)) return NextResponse.next();
   if (!isStoreAddress(path)) {
     const name = path.replace(/^\/+|\/+$/g, "");
-    /* one part, not a platform page, not Next's own, not the site's files for search engines (SITE_FILES above) */
-    if (!name || name.includes("/") || name.startsWith("_") || isPlatformPage(name.toLowerCase()) || SITE_FILES.has(name.toLowerCase()) || !pageLoad(req)) return NextResponse.next();
+    /* one part, not Next's own, a page being opened */
+    if (!name || name.includes("/") || name.startsWith("_") || !pageLoad(req)) return NextResponse.next();
+    const lower = name.toLowerCase();
+    /* the platform's real pages (components/safe.ts APP_PAGES) and the site's files for search engines (SITE_FILES) go on */
+    if (APP_PAGES.has(name) || SITE_FILES.has(lower)) return NextResponse.next();
+    /* a real page typed with capitals (/Signup) is sent to its one address, so it is never a second copy of the page */
+    if (APP_PAGES.has(lower)) {
+      const to = req.nextUrl.clone();
+      to.pathname = `/${lower}`;
+      return NextResponse.redirect(to, 301);
+    }
+    /* Anything else here has no page of its own: a reserved name with no page (/blog, /help, /api, /marketing) or a file
+       that doesn't exist (/.env, /wp-login.php). A file the site does serve under such a name is passed on, as
+       notFoundPage only answers for an HTML page. */
     return (await notFoundPage(req, selfBase(req))) ?? NextResponse.next();
   }
   const slug = req.nextUrl.pathname.slice(1).toLowerCase();
@@ -169,8 +181,8 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-/* only addresses with a single part, never inside /api/, /_next/ or /media/ (those exact names: "/mediashop" is a store
-   link like any other). Files and the platform's own pages are passed on by isStoreAddress above. Inside /api/ and
+/* only addresses with a single part, never inside /api/, /_next/ or /media/ ("/api" and "/media" themselves do come here,
+   for their 404, and "/mediashop" is a store link like any other). Files and the platform's own pages are passed on by isStoreAddress above. Inside /api/ and
    /media/ only an address with a percent sign comes here, for the broken-percent check. Diwan's pages come here to hand
    on the page asked for (DIWAN_PAGE). */
-export const config = { matcher: ["/((?!(?:api|_next|media)(?:/|$))[^/]+)", "/(api|media)/(.*%.*)", "/diwan/:path+"] };
+export const config = { matcher: ["/((?!(?:api|_next|media)/)[^/]+)", "/(api|media)/(.*%.*)", "/diwan/:path+"] };

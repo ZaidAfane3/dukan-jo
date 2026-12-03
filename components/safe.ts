@@ -609,6 +609,15 @@ export const isSlug = (s: unknown): s is string => typeof s === "string" && SLUG
    page to choose another, since the platform's page wins at that address. */
 const PAGES_ADDED_LATER = ["store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe"];
 
+/* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
+   (or a page inside a route group, like Diwan's). A reserved name that is not one of these ("login", "blog", "api",
+   "marketing" whose pages are only under it) has no page: middleware.ts answers it with the not-found page and a 404,
+   rather than letting it fall into app/[slug] as "store not found" with a 200. Add a new top-level page here. */
+export const APP_PAGES = new Set([
+  "dashboard", "delivery", "demo", "design", "diwan", "en", "from-dukkan", "onboarding", "orders", "pages", "preview",
+  "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "themes", "unsubscribe",
+]);
+
 /** A name that is one of the platform's own pages at the top of the site (each folder in app/), not a store's address */
 export const isPlatformPage = (name: string): boolean => RESERVED_SLUGS.has(name) || PAGES_ADDED_LATER.includes(name);
 

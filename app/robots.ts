@@ -44,7 +44,14 @@ const PRIVATE = PAGES.flatMap((p) => [`${p}$`, `${p}?`, `${p}/`]);
 
 const AI_CRAWLERS = ["GPTBot", "PerplexityBot", "ClaudeBot", "Google-Extended"];
 
+/* Only the real, launched site may be crawled. Any other copy (the demo at dukkan-demo.afaneh.dev today, a test server,
+   a preview) answers "Disallow: /" for every crawler, so search engines never list a site that will move or close. The
+   launched server sets SEARCH_INDEXING=on in its environment (docs/ON-LAUNCH.md). Read when asked, not when the app is
+   built, so turning it on needs only that setting and a restart. */
+export const dynamic = "force-dynamic";
+
 export default function robots(): MetadataRoute.Robots {
+  if (process.env.SEARCH_INDEXING !== "on") return { rules: [{ userAgent: "*", disallow: "/" }] };
   return {
     rules: [
       { userAgent: "*", allow: "/", disallow: PRIVATE },
