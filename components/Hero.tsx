@@ -170,13 +170,17 @@ export function Hero() {
   return (
     /* The tint fades into the page colour at the bottom, so scrolling down has no hard line where the next section starts */
     <section className="relative overflow-hidden bg-gradient-to-b from-soft from-70% to-page">
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-20 pt-16 lg:grid-cols-2 lg:pt-24">
+      {/* grid-cols-1 (one column of minmax(0, 1fr)) on a phone: a grid's own column is as wide as its widest content
+          by default, and the dashboard picture's top bar (the brand and the tab names on one line) is wider than a
+          phone, so the whole column, the title and the text with it, came out wider than the screen and was cut at its
+          edge. Now the column is the screen's width and only the picture's bar is cut, inside its own rounded box. */}
+      <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-5 pb-20 pt-16 lg:grid-cols-2 lg:pt-24">
         <div>
           <motion.h1
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.1, ease: [0.2, 0.65, 0.3, 0.9] }}
-            className="text-5xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl"
+            className="text-[clamp(2.25rem,1rem+8vw,3rem)] font-extrabold leading-[1.05] tracking-tight sm:text-6xl"
           >
             {h.before}{partGap(h.before, h.highlight)}<span className="text-primary">{h.highlight}</span>{partGap(h.before + h.highlight, h.after)}{h.after}
           </motion.h1>
@@ -196,12 +200,12 @@ export function Hero() {
           >
             {/* a button with no address is left out rather than shown going nowhere */}
             {h.cta1.href && h.cta1.label && (
-              <a {...linkAttrs(h.cta1.href)} className="rounded-xl bg-ink px-6 py-3.5 font-semibold text-white transition hover:-translate-y-0.5 hover:bg-deep">
+              <a {...linkAttrs(h.cta1.href)} className="rounded-xl bg-ink px-6 py-3.5 font-semibold text-white transition [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:bg-deep">
                 {h.cta1.label}
               </a>
             )}
             {h.cta2.href && h.cta2.label && (
-              <a {...linkAttrs(h.cta2.href)} className="rounded-xl border border-fg/20 px-6 py-3.5 font-semibold transition hover:-translate-y-0.5 hover:bg-card">
+              <a {...linkAttrs(h.cta2.href)} className="rounded-xl border border-fg/20 px-6 py-3.5 font-semibold transition [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:bg-card">
                 {h.cta2.label}
               </a>
             )}

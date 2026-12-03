@@ -51,6 +51,12 @@ export const ANNOUNCE_MESSAGES_MAX = 5;
 export const FREE_DELIVERY_AMOUNT = "{free}";
 /* The small line under the store name: the longest it can be (characters); the designer shows the count */
 export const TAGLINE_MAX = 40;
+/* Is there a saved list (wishlist) shoppers can keep products in? Not yet: nothing saves a product and there is no page
+   or panel that lists saved ones. So the links header's heart (or the word "Saved") beside the basket is not drawn,
+   even when nav.showSaved is on (it is on by default), as a button that does nothing tells the shopper the store is
+   broken; and the designer hides its switch, as it would change nothing. nav.showSaved is still kept in the saved designs,
+   so the day a saved list exists, turning this on brings the button and the merchants' choices back as they were. */
+export const HAS_SAVED_LIST = false;
 
 export const cartStyles = ["drawer", "editorial", "luxe", "pop"] as const;
 export type CartStyle = (typeof cartStyles)[number];

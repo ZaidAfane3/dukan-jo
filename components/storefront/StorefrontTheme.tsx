@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { defaultConfig, footerColumns, FREE_DELIVERY_AMOUNT, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type StorefrontConfig } from "./config";
+import { defaultConfig, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type StorefrontConfig } from "./config";
 import { copy, currency, icons, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, CategoryPage, emptyForCustomers, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
@@ -1157,7 +1157,8 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
           <span aria-hidden className="opacity-50">·</span>
         </>
       )}
-      {config.nav.showSaved !== false && (
+      {/* the saved (wishlist) button: only once a saved list exists (HAS_SAVED_LIST in config.ts) */}
+      {HAS_SAVED_LIST && config.nav.showSaved !== false && (
         <>
           <button type="button" className={wordBtn}>{lang === "ar" ? "المفضلة" : "Saved"}</button>
           <span aria-hidden className="opacity-50">·</span>
@@ -1174,7 +1175,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
           {icons.search}
         </button>
       )}
-      {config.nav.showSaved !== false && <button type="button" aria-label={c.like} className={plain}>{icons.heart}</button>}
+      {HAS_SAVED_LIST && config.nav.showSaved !== false && <button type="button" aria-label={c.like} className={plain}>{icons.heart}</button>}
       {h.showCart && (
         <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className={plain}>
           {icons.bag}

@@ -229,7 +229,7 @@ export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolea
     of an announcement (components/diwan/MerchantPreview.tsx), so both show the same thing. */
 export function BellPanel({
   lang, items, tab, setTab, unread, onMarkAll, onPick, moreHref,
-  className = "absolute end-0 top-full z-50 mt-3 w-[26rem] max-w-[92vw] animate-[fadeIn_0.2s_ease]",
+  className = "absolute inset-x-3 top-full z-50 mt-3 animate-[fadeIn_0.2s_ease] sm:inset-x-auto sm:end-0 sm:w-[26rem] sm:max-w-[92vw]",
 }: {
   lang: "en" | "ar"; items: BellItem[]; tab: number; setTab: (i: number) => void; unread: number;
   onMarkAll: () => void; onPick: (id: string) => void; className?: string; moreHref?: string;
@@ -416,7 +416,11 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
   };
 
   return (
-    <div ref={wrapper} className="relative">
+    /* relative only from the sm size up: on a phone the panel is placed against the whole header bar instead (the
+       sticky header is its nearest placed box), from 12 px inside its one side to 12 px inside the other, like Diwan's
+       phone preview of it. Hung from the bell's end, as on a computer, its 26rem (or 92% of the screen) reached past the
+       screen's other side, as the bell isn't at the very end of the bar, and the title and the tabs were cut. */
+    <div ref={wrapper} className="sm:relative">
       <button
         type="button"
         data-nav-item

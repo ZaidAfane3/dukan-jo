@@ -28,7 +28,10 @@ export async function HomePage({ lang }: { lang?: "en" }) {
       <JsonLd data={homeJsonLd(await supportEmail())} />
       <SiteMeta />
       <Nav />
-      <main data-lang-fade>
+      {/* overflow-x: clip: a safety net so no picture or glow that reaches past the screen's side can make the whole page
+          scroll sideways on a phone (the known ones are fixed where they are: the hero's grid, the features' glows).
+          clip, not hidden: it makes no scroll box, so nothing inside (sticky parts, swipe rows) changes. */}
+      <main data-lang-fade className="[overflow-x:clip]">
         <Hero />
         <Trust />
         <Industries />
