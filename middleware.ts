@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isStoreAddress } from "@/components/safe";
+import { isPlatformPage, isStoreAddress } from "@/components/safe";
 
 /* A store's address is the site's address followed by its link name (app/[slug]). A link name no store has must answer
    "404 Not Found", but the page can't say so itself: the root app/loading.tsx starts sending the page (with 200) before
@@ -13,8 +13,60 @@ import { isStoreAddress } from "@/components/safe";
    the server listens on 127.0.0.1 (Next calls it "localhost" in here, and the two don't match). That second visit comes
    back here, and without a mark it would be sent round again and again (until a 30 s timeout and a 500). So the rewrite
    marks the request (PASSED), and a marked one goes straight on to the page, which shows "store not found" itself.
-   A visitor sending the mark only skips the check: the page still shows the right thing. */
+   A visitor sending the mark only skips the check: the page still shows the right thing.
+
+   The rewrite's 404 alone is not kept: Next 16 sends the page it rewrites to with the page's own status (200), so a wrong
+   link was a "soft 404" search engines could keep (QA SEO-009). So for a visitor's page load (GET or HEAD, not one of
+   Next's in-page requests) the not-found page is asked of this server here, with the mark, and handed on with a 404:
+   the same page, word for word (store not found, moved, or unavailable). Only when that can't be had in time is it the
+   rewrite as before (the right page, with a 200). */
 const PASSED = "x-dukkan-store-checked";
+
+/* Names at the top of the site that are not a store's link (a dot, a capital, too short: "favicon.ico", "wp-login.php",
+   ".env") also fall into app/[slug], which drew "store not found" with a 200 for them (QA SEO-012). They get the
+   not-found page with a 404 too, but only when what this server answers for them is that page (HTML): a file the site
+   really serves under such a name (app/icon.svg's /icon.svg) is passed on untouched. Next's own addresses ("_...") are
+   left alone, and so are /robots.txt and /sitemap.xml: they are the site's own files for search engines (app/robots.ts,
+   app/sitemap.ts), never a store page. */
+const SITE_FILES = new Set(["robots.txt", "sitemap.xml"]);
+
+/* Asks this server for the page at the visitor's address (marked PASSED, so it comes straight to the page) and gives it
+   with a 404. null when it is not a not-found page in HTML or it can't be had within the time: the caller goes on as
+   before. Encodings and lengths are dropped, since fetch has already unpacked the body. */
+async function notFoundPage(req: NextRequest, base: string): Promise<NextResponse | null> {
+  const headers = new Headers(req.headers);
+  for (const h of ["host", "connection", "content-length", "accept-encoding"]) headers.delete(h);
+  headers.set(PASSED, "1");
+  try {
+    const r = await fetch(new URL(`${req.nextUrl.pathname}${req.nextUrl.search}`, base), {
+      method: req.method,
+      headers,
+      cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (r.status !== 200 && r.status !== 404) return null;
+    if (!(r.headers.get("content-type") ?? "").toLowerCase().startsWith("text/html")) return null;
+    const body = req.method === "HEAD" ? null : await r.text();
+    const out = new Headers();
+    r.headers.forEach((v, k) => {
+      if (!/^(content-encoding|content-length|transfer-encoding|connection|keep-alive|x-middleware-)/i.test(k) && k.toLowerCase() !== "set-cookie") out.set(k, v);
+    });
+    for (const c of r.headers.getSetCookie()) out.append("set-cookie", c);
+    out.set("Cache-Control", "no-store");
+    return new NextResponse(body, { status: 404, headers: out });
+  } catch {
+    return null;
+  }
+}
+
+/* The address of this same server, asked from inside: on the live site the public address goes out through Cloudflare
+   and back, which can fail. The server listens on PORT (Dockerfile); in development the page's own address works. */
+const selfBase = (req: NextRequest) => (process.env.NODE_ENV === "production" ? `http://127.0.0.1:${process.env.PORT || 3000}` : req.nextUrl.origin);
+
+/* a visitor opening the page itself (an address typed, a link followed, a crawler), not Next's in-page requests for the
+   next page's data (rsc), which the browser does not show as a page and which go on as before */
+const pageLoad = (req: NextRequest) => (req.method === "GET" || req.method === "HEAD") && !req.headers.has("rsc") && !req.headers.has("next-router-prefetch");
 
 /* the Diwan page asked for (path and query), handed to the console's layout so a signed-out visit can come back to it
    after signing in (/diwan/login?next=..., checked there by safeNext). Set here only, never taken from the visitor. */
@@ -86,12 +138,16 @@ export async function middleware(req: NextRequest) {
     headers.set(DIWAN_PAGE, `${path}${req.nextUrl.search}`.slice(0, 2000));
     return NextResponse.next({ request: { headers } });
   }
-  if (!isStoreAddress(path) || req.headers.has(PASSED)) return NextResponse.next();
+  if (req.headers.has(PASSED)) return NextResponse.next();
+  if (!isStoreAddress(path)) {
+    const name = path.replace(/^\/+|\/+$/g, "");
+    /* one part, not a platform page, not Next's own, not the site's files for search engines (SITE_FILES above) */
+    if (!name || name.includes("/") || name.startsWith("_") || isPlatformPage(name.toLowerCase()) || SITE_FILES.has(name.toLowerCase()) || !pageLoad(req)) return NextResponse.next();
+    return (await notFoundPage(req, selfBase(req))) ?? NextResponse.next();
+  }
   const slug = req.nextUrl.pathname.slice(1).toLowerCase();
   try {
-    /* asked of this same server from inside: on the live site the public address goes out through Cloudflare and back,
-       which can fail. The server listens on PORT (Dockerfile); in development the page's own address works. */
-    const base = process.env.NODE_ENV === "production" ? `http://127.0.0.1:${process.env.PORT || 3000}` : req.nextUrl.origin;
+    const base = selfBase(req);
     const r = await fetch(new URL(`/api/store-exists/${slug}`, base), {
       method: "GET",
       headers: { accept: "application/json" },
@@ -99,6 +155,8 @@ export async function middleware(req: NextRequest) {
       signal: AbortSignal.timeout(1500),
     });
     if (r.status === 404) {
+      const page = pageLoad(req) ? await notFoundPage(req, base) : null;
+      if (page) return page;
       const to = req.nextUrl.clone();
       to.pathname = `/${slug}`;
       const headers = new Headers(req.headers);
