@@ -14,7 +14,7 @@ import { lammaConfig, lammaProducts } from "./storefront/lammaTheme";
 import { madaPages } from "./storefront/madaPages";
 import { madaConfig, madaProducts } from "./storefront/madaTheme";
 import { footerColumns, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
-import { designFrom, loadConfig, loadTemplate, saveConfig } from "./storefront/storage";
+import { designFrom, loadConfig, loadDesignDraft, loadTemplate, saveConfig, saveDesignDraft, storeIsLive } from "./storefront/storage";
 import type { ListingRow } from "./themeListing";
 import { defaultConfig } from "./storefront/config";
 import { sanitizeDesign } from "./safeDesign";
@@ -52,6 +52,23 @@ export type ThemeLook = {
    The logo itself, the tab icon and the line under the name are his. */
 const lookIdentity = ["showLogo", "align", "nameFont", "nameColor"] as const;
 type LookIdentity = (typeof lookIdentity)[number];
+
+/* Two switches of a design show what is his own, not a look: "Show the store logo" once he has a logo picture of his
+   own, and the footer's "Important links" column (kind "pages"), which lists his info pages (return, terms, privacy, and
+   each page set to "Show in store footer"). A theme that turns them off (one drawn with the name alone, or with its
+   own link columns) took his logo off the store and left his policy pages linked from nowhere, though "Use this
+   theme" says his logo and his pages stay (testing BUILD-012, BUILD-016). So whenever a design is put on (composeDesign,
+   adoptTheme, mergeFooter), these two keep the value he has now; every other switch still comes from the theme. A store
+   with no logo picture (the mark is a letter Dukkan draws) takes the theme's choice, as the theme was drawn. */
+/** Whether the store has a logo picture of its own: one put in the designer, or the one uploaded in setup that the
+    designer's "auto" logo shows (storefront/parts.tsx resolveLogo) */
+function hasOwnLogo(cur: StorefrontConfig): boolean {
+  const logo = cur.identity?.logo;
+  if (!logo) return false;
+  return logo.kind === "image" ? !!logo.image : logo.kind === "auto" && !!loadSetup()?.logo;
+}
+/** "Show the store logo" with a design put on: his own value when he has a logo picture (see above), else the design's */
+const keptShowLogo = (cur: StorefrontConfig, theirs: boolean | undefined): boolean => (hasOwnLogo(cur) || typeof theirs !== "boolean" ? cur.identity.showLogo : theirs);
 
 type Footer = StorefrontConfig["footer"];
 
@@ -504,7 +521,10 @@ export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Foo
   f.style = look.style ?? cur.style;
   f.sizes = look.sizes;
   f.labels = look.labels ?? cur.labels;
+  /* the column of his info pages keeps his switch (see hasOwnLogo above: they stay reachable from the store) */
+  const pagesOn = footerColumns(cur).find((c) => c.kind === "pages")?.visible !== false;
   const theirs = footerColumns({ columns: look.columns }).flatMap((col): FooterColumn[] => {
+    if (col.kind === "pages") return [{ id: col.id, kind: col.kind, visible: pagesOn }];
     if (col.kind !== "custom") return [{ id: col.id, kind: col.kind, visible: col.visible !== false }];
     const links = fixLinks(col.links, fix);
     /* a column whose every link led to a missing page goes with them */
@@ -535,14 +555,16 @@ function mergeDrawer(cur: StorefrontConfig["drawer"], look?: ThemeLook["drawer"]
 
 /** His identity with the look of a theme's store name (see lookIdentity). A look that has the name's look but no font or color
     of its own draws the name in the theme's usual font and color, so his are taken off. */
-function mergeIdentity(cur: StorefrontConfig["identity"], look?: ThemeLook["identity"]): StorefrontConfig["identity"] {
+function mergeIdentity(design: StorefrontConfig, look?: ThemeLook["identity"]): StorefrontConfig["identity"] {
+  const cur = design.identity;
   if (!look || typeof look !== "object") return cur;
   const { nameFont: _f, nameColor: _c, ...rest } = cur;
   void _f;
   void _c;
   return {
     ...rest,
-    showLogo: typeof look.showLogo === "boolean" ? look.showLogo : cur.showLogo,
+    /* his logo picture stays on when he shows it (see hasOwnLogo) */
+    showLogo: keptShowLogo(design, look.showLogo),
     align: look.align === "start" || look.align === "center" || look.align === "end" ? look.align : cur.align,
     ...(typeof look.nameFont === "string" && look.nameFont ? { nameFont: look.nameFont } : {}),
     ...(typeof look.nameColor === "string" && look.nameColor ? { nameColor: look.nameColor } : {}),
@@ -559,7 +581,7 @@ export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: In
   const theirs = l.header && typeof l.header === "object" ? Object.fromEntries(Object.entries(l.header).filter(([k, v]) => k in cur.header && typeof v === "boolean")) : {};
   const header = { ...cur.header, ...theirs, showLanguage: cur.header.showLanguage };
   /* the theme's links to its sample pages lead to his own pages (or his products) */
-  return relinkPages({ ...cur, theme: l.theme, nav: { ...l.nav, links: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []) }, texture: l.texture, sections: l.sections, cards: l.cards, cart: l.cart ?? cur.cart, productPage: l.productPage ?? cur.productPage, header, identity: mergeIdentity(cur.identity, l.identity), drawer: mergeDrawer(cur.drawer, l.drawer), footer: mergeFooter(cur.footer, l.footer, list) }, list, sampleWords);
+  return relinkPages({ ...cur, theme: l.theme, nav: { ...l.nav, links: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []) }, texture: l.texture, sections: l.sections, cards: l.cards, cart: l.cart ?? cur.cart, productPage: l.productPage ?? cur.productPage, header, identity: mergeIdentity(cur, l.identity), drawer: mergeDrawer(cur.drawer, l.drawer), footer: mergeFooter(cur.footer, l.footer, list) }, list, sampleWords);
 }
 
 /** A whole theme design (as its build makes it) on his store: all of the theme, but who the store is stays his: the logo, the tab
@@ -570,7 +592,7 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
   return relinkPages({
     ...b,
     nav: { ...b.nav, links: mergeNavLinks(cur.nav?.links, b.nav.links) },
-    identity: { ...b.identity, logo: cur.identity.logo, favicon: cur.identity.favicon },
+    identity: { ...b.identity, logo: cur.identity.logo, favicon: cur.identity.favicon, showLogo: keptShowLogo(cur, b.identity.showLogo) },
     announcement: cur.announcement,
     pageBackground: cur.pageBackground,
     texts: cur.texts,
@@ -579,12 +601,23 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
   }, list, sampleWords);
 }
 
-/** Makes the theme the store's design. A paid theme he has not bought (or a copy of one) is not put on: false, nothing
-    changes (the pages ask unboughtBase first, to say why). */
+/** Whether a design put on now (a theme used, customized or reset in My themes) goes to the designer's draft rather than
+    on the store: a signed-in store that is not live yet. Its store design is setup step 6, which the designer's Save
+    does (the server opens a store only with every setup step done: app/api/store PUT "not-ready"). Sent as the store's
+    design before that, the server refused it and the page said "Not saved" next to "the theme is now your store design",
+    though it was kept as the draft (testing BUILD-008). So it goes to the draft from the start: the designer opens on
+    it, and its Save puts it on the store once the store can open. In the tour nothing is sent: the store design is kept. */
+export const designGoesToDraft = () => onServer() && !storeIsLive();
+/* the design a theme is put on: his draft when the design goes there (it holds what he did in the designer), else the store's */
+const designNow = (): StorefrontConfig => (designGoesToDraft() && loadDesignDraft()) || loadConfig();
+const putDesign = (c: StorefrontConfig): boolean => (designGoesToDraft() ? saveDesignDraft(c) : saveConfig(c));
+
+/** Makes the theme the store's design (the designer's draft while the store is not live: designGoesToDraft). A paid theme
+    he has not bought (or a copy of one) is not put on: false, nothing changes (the pages ask unboughtBase first, to say why). */
 export function applyTheme(t: ThemeInfo, lang: Lang): boolean {
   if (unboughtBase(t.id)) return false;
   const look = t.look ?? lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
-  if (!saveConfig(composeDesign(loadConfig(), look))) return false;
+  if (!putDesign(composeDesign(designNow(), look))) return false;
   return saveThemeState({ ...loadThemeState(), active: t.id });
 }
 
@@ -657,7 +690,7 @@ export function customizeTheme(t: ThemeInfo, lang: Lang): "ok" | "full" | "not-b
   const look = mine ? mine.look : lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
   const id = mine ? mine.id : newId();
   const custom = mine ? s.custom : [...s.custom, { id, name: `${t.name[lang]} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`, at: Date.now(), look, from: t.id }];
-  if (!saveConfig(composeDesign(loadConfig(), look))) return "full";
+  if (!putDesign(composeDesign(designNow(), look))) return "full";
   return saveThemeState({ ...s, custom, active: id }) ? "ok" : "full";
 }
 
@@ -668,7 +701,7 @@ export function resetCopy(id: string, lang: Lang): "ok" | "full" {
   const original = findTheme(c?.from);
   if (!c || !original) return "full";
   const look = lookOf(original.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
-  if (s.active === id && !saveConfig(composeDesign(loadConfig(), look))) return "full";
+  if (s.active === id && !putDesign(composeDesign(designNow(), look))) return "full";
   return saveThemeState({ ...s, custom: s.custom.map((x) => (x.id === id ? { ...x, look } : x)) }) ? "ok" : "full";
 }
 

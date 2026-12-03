@@ -224,6 +224,33 @@ function write(key: string, config: StorefrontConfig): boolean {
 
 export const saveConfig = (config: StorefrontConfig) => write(KEY, config);
 
+/* The designer's draft: work not on the store yet, that the designer opens on next time (designer/Designer.tsx
+   loadDraft, which keeps it under this key with the store's name and contact as `identity`). Kept on the server too, as
+   every account key. */
+const DRAFT_KEY = "seen-design-draft";
+
+/** The design kept in the designer's draft, or null when there is none */
+export function loadDesignDraft(): StorefrontConfig | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as { config?: unknown } | null;
+    return d && typeof d === "object" && d.config && typeof d.config === "object" ? relinkPages(designFrom(d.config), savedPages()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Puts a design in the designer's draft (the name and contact kept there stay). False when the browser could not keep it. */
+export function saveDesignDraft(config: StorefrontConfig): boolean {
+  try {
+    const was = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as Record<string, unknown> | null;
+    const keep = was && typeof was === "object" && !Array.isArray(was) && was.identity && typeof was.identity === "object" ? { identity: was.identity } : {};
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...keep, config: merge(sanitizeDesign(config)) }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether customers can see the store: in this prototype, once its design has been saved one time. The designer's badge and the
     dashboard's "Visit store" both ask this, so they always agree; a backend answers it from the store's real published state. */
 export function storeIsLive(): boolean {
