@@ -511,16 +511,36 @@ export async function storeOrderCounts(accountId: string, q?: { query: PoolClien
 }
 
 /** The shop's store orders that match a search (records.ts orderMatches: number, name, phone, email) and/or are in one
-    status, newest first, at most ORDERS_PAGE: the Orders page asks for them when it has not loaded every order. The
-    customer's details are sealed, so they are matched here after they are opened, over the shop's newest 5,000. */
-export async function findStoreOrders(accountId: string, query: string, status: string | null, q?: { query: PoolClient["query"] }): Promise<MerchantStoreOrder[]> {
+    status, newest first, a page (ORDERS_PAGE) at a time as listStoreOrders gives them: the Orders page asks for them
+    when it has not loaded every order. `before`: the page older than that order (its server id, the `next` of the page
+    before), so "Load more" under a status or a search goes on with the same orders, not with every order (testing
+    PERF-013). `total`: how many match in all (with a search: among the shop's newest 5,000), so the page counts what it
+    shows against them and not against every order; with the first page only (later pages leave it out, as in
+    listStoreOrders). The customer's details are sealed, so a search matches them here after they are opened, over the
+    shop's newest 5,000. */
+export async function findStoreOrders(accountId: string, query: string, status: string | null, before: string | null = null, q?: { query: PoolClient["query"] }): Promise<{ orders: MerchantStoreOrder[]; next: string | null; total?: number }> {
+  const pool = q ?? (await db());
   const st = status && STATUS_KEYS.includes(status as StatusKey) ? status : null;
   const text = query.trim().slice(0, 60);
-  const { rows } = await (q ?? (await db())).query(
-    `SELECT ${ROW} FROM store_orders WHERE account_id = $1${st ? " AND status = $3" : ""} ORDER BY id DESC LIMIT $2`,
-    st ? [accountId, text ? 5000 : ORDERS_PAGE, st] : [accountId, text ? 5000 : ORDERS_PAGE],
+  const older = before && /^\d{1,18}$/.test(before) ? BigInt(before) : null;
+  const inStatus = st ? " AND status = $2" : "";
+  const args = st ? [accountId, st] : [accountId];
+  if (text) {
+    /* the matches among the newest 5,000, opened; the page is cut from them */
+    const { rows } = await pool.query(`SELECT ${ROW} FROM store_orders WHERE account_id = $1${inStatus} ORDER BY id DESC LIMIT 5000`, args);
+    const hits = rows.map((r: Record<string, any>) => ({ id: BigInt(r.id), row: merchantRow(r) })).filter((x: { row: MerchantStoreOrder }) => orderMatches(x.row, text));
+    const left = older === null ? hits : hits.filter((x: { id: bigint }) => x.id < older);
+    const page = left.slice(0, ORDERS_PAGE);
+    return { orders: page.map((x: { row: MerchantStoreOrder }) => x.row), next: left.length > ORDERS_PAGE ? String(page[page.length - 1].id) : null, ...(older === null ? { total: hits.length } : {}) };
+  }
+  const { rows } = await pool.query(
+    `SELECT ${ROW} FROM store_orders WHERE account_id = $1${inStatus}${older === null ? "" : ` AND id < $${args.length + 1}`} ORDER BY id DESC LIMIT ${ORDERS_PAGE + 1}`,
+    older === null ? args : [...args, String(older)],
   );
-  return rows.map(merchantRow).filter((x: MerchantStoreOrder) => orderMatches(x, text)).slice(0, ORDERS_PAGE);
+  const more = rows.length > ORDERS_PAGE;
+  const page = rows.slice(0, ORDERS_PAGE);
+  const total = older === null ? Number((await pool.query(`SELECT count(*)::int AS n FROM store_orders WHERE account_id = $1${inStatus}`, args)).rows[0].n) : undefined;
+  return { orders: page.map(merchantRow), next: more ? String(page[page.length - 1].id) : null, total };
 }
 
 /** One of the shop's store orders by its number (a link to an order that is not on the first page), or null */
