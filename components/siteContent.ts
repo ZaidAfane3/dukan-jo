@@ -48,6 +48,8 @@ export type SiteIndustry = { icon: IndustryIcon; name: Bi; blurb: Bi; detail: In
 /** `kind` picks the feature's picture and icons; `anchor` is its place on the page (/#design), empty for none */
 export type SiteFeature = { kind: FeatureKind; anchor: string; tag: Bi; title: Bi; body: Bi; points: Bi[] };
 export type SiteQuote = { quote: Bi; name: Bi; role: Bi; avatar: string };
+/** One question of the FAQ section (/#faq) and its answer */
+export type SiteQuestion = { q: Bi; a: Bi };
 export type PaymentLogo = { name: string; src: string; height: number; invertInDark: boolean };
 
 export type SiteContent = {
@@ -63,6 +65,7 @@ export type SiteContent = {
   };
   features: { title: Bi; items: SiteFeature[] };
   testimonials: { title: Bi; items: SiteQuote[] };
+  faq: { title: Bi; sub: Bi; items: SiteQuestion[] };
   finalCta: { title: Bi; body: Bi; button: SiteLink };
   footer: { tagline: Bi; columns: { title: Bi; links: SiteLink[] }[]; industriesTitle: Bi; availableIn: Bi; country: Bi; legal: Bi; payments: PaymentLogo[] };
   social: { kind: SocialKind; href: string }[];
@@ -92,7 +95,7 @@ export const SITE_DEFAULTS: SiteContent = {
   nav: {
     links: [link("Solutions", "الحلول", "#solutions"), link("Industries", "القطاعات", "#industries"), link("Themes", "الثيمات", "#design")],
     resources: bi("Resources", "الموارد"),
-    resourceLinks: [link("Help center", "مركز المساعدة", ""), link("FAQ", "الأسئلة الشائعة", ""), link("Contact us", "تواصل معنا", SUPPORT_EMAIL)],
+    resourceLinks: [link("Help center", "مركز المساعدة", ""), link("FAQ", "الأسئلة الشائعة", "/#faq"), link("Contact us", "تواصل معنا", SUPPORT_EMAIL)],
     login: link("Log in", "تسجيل دخول", "/signup?tab=login"),
     start: link("Start free", "ابدأ مجانًا", "/signup"),
   },
@@ -261,6 +264,70 @@ export const SITE_DEFAULTS: SiteContent = {
       { quote: bi("The reports show me which products get left in carts, so I know who to remind.", "التقارير تُريني المنتجات التي تُترك في السلات، فأعرف لمن أرسل التذكير."), name: bi("Noor S.", "نور س."), role: bi("Electronics", "متجر إلكترونيات"), avatar: "/avatars/noor.jpg" },
     ],
   },
+  /* The FAQ section near the end of the page (/#faq), opened from the Resources menu and the footer. Every answer says
+     only what the app really does today (no plans or prices it doesn't have, no card payments it doesn't take). */
+  faq: {
+    title: bi("Questions and answers", "الأسئلة الشائعة"),
+    sub: bi("What merchants usually ask before they start.", "أكثر ما يسأل عنه التجّار قبل أن يبدأوا."),
+    items: [
+      {
+        q: bi("Is it free to create my store?", "هل إنشاء المتجر مجاني؟"),
+        a: bi(
+          "Yes. Creating your store and publishing it costs nothing. Some store themes are paid: you see a theme's price before you choose it, and the free themes stay free.",
+          "نعم، إنشاء متجرك ونشره مجاني. بعض الثيمات مدفوعة، وترى سعر الثيم قبل أن تختاره، والثيمات المجانية تبقى مجانية.",
+        ),
+      },
+      {
+        q: bi("How long does it take to open my store?", "كم يستغرق فتح متجري؟"),
+        a: bi(
+          "Usually less than an hour. After you sign up, six guided steps walk you through it: your store's name and logo, your customer service number, your store link, your first product, delivery and payment, and your store design. Your store goes live when you save the design.",
+          "غالبًا أقل من ساعة. بعد التسجيل ترشدك ست خطوات: اسم متجرك وشعاره، ورقم خدمة العملاء، ورابط المتجر، وأول منتج، والتوصيل والدفع، ثم تصميم المتجر. ينطلق متجرك عند حفظ التصميم.",
+        ),
+      },
+      {
+        q: bi("What will my store's address be?", "ما عنوان متجري على الإنترنت؟"),
+        a: bi(
+          `Your store lives at ${STORE_PREFIX}your-store, with a link name you choose. You can change it later from Store link in your dashboard.`,
+          `يكون متجرك على العنوان ${STORE_PREFIX}your-store باسم رابط تختاره أنت، ويمكنك تغييره لاحقًا من صفحة رابط المتجر في لوحة التحكم.`,
+        ),
+      },
+      {
+        q: bi("How do my customers pay?", "كيف يدفع عملائي؟"),
+        a: bi(
+          "You choose the ways to pay your store offers, such as cash on delivery and CliQ. Customers order without creating an account, and you see every order and its payment in your dashboard.",
+          "أنت تختار طرق الدفع التي يقدّمها متجرك، مثل الدفع عند الاستلام وكليك. يطلب العملاء دون إنشاء حساب، وترى كل طلب ودفعته في لوحة التحكم.",
+        ),
+      },
+      {
+        q: bi("How do my orders get delivered?", "كيف تصل طلباتي إلى العملاء؟"),
+        a: bi(
+          "Use Dukkan Ship, our own delivery at a flat price per order, or your own courier, or let customers pick up from you. With your own courier, send us a proof of your delivery arrangement from Delivery options: delivery turns on in your store once Dukkan approves it.",
+          "استخدم شحن دكان، توصيلنا الخاص بسعر ثابت لكل طلب، أو شركة التوصيل التي تتعامل معها، أو دع العملاء يستلمون منك. إن اخترت شركة توصيلك، أرسل لنا إثبات اتفاقك معها من صفحة خيارات التوصيل، ويُفعَّل التوصيل في متجرك بعد موافقة دكان.",
+        ),
+      },
+      {
+        q: bi("Can my store be in Arabic and English?", "هل يمكن أن يكون متجري بالعربية والإنجليزية؟"),
+        a: bi(
+          "Yes. Your store is in Arabic, and in the store designer you can write the English version of your texts and turn on the language button so visitors can switch.",
+          "نعم. متجرك بالعربية، ومن مصمم المتجر يمكنك كتابة النسخة الإنجليزية من نصوصك وتفعيل زر اللغة ليتنقّل الزوار بين اللغتين.",
+        ),
+      },
+      {
+        q: bi("Do I need to know how to code or design?", "هل أحتاج إلى خبرة في البرمجة أو التصميم؟"),
+        a: bi(
+          "No. Pick a theme, then click any part of your store in the designer to change its words, pictures, colours and order of sections.",
+          "لا. اختر ثيمًا، ثم اضغط على أي جزء من متجرك في المصمم لتغيير نصوصه وصوره وألوانه وترتيب أقسامه.",
+        ),
+      },
+      {
+        q: bi("How do I get help?", "كيف أحصل على المساعدة؟"),
+        a: bi(
+          "Open a support ticket from Support in your dashboard, or contact us with the details at the bottom of this page. Our team is in Amman and answers in Arabic and English.",
+          "افتح تذكرة دعم من صفحة الدعم في لوحة التحكم، أو تواصل معنا عبر البيانات أسفل هذه الصفحة. فريقنا في عمّان ويرد بالعربية والإنجليزية.",
+        ),
+      },
+    ],
+  },
   finalCta: {
     title: bi("Own a professional store on Dukkan", "امتلك متجرًا احترافيًا مع دكان"),
     body: bi("Create your store now with flexible tools and complete solutions to grow your sales.", "أنشئ متجرك الآن بأدوات مرنة وحلول متكاملة تساعدك على نمو مبيعاتك."),
@@ -270,7 +337,7 @@ export const SITE_DEFAULTS: SiteContent = {
     tagline: bi("Smart commerce for Jordan and beyond.", "تجارة ذكية للأردن وما بعده."),
     columns: [
       { title: bi("About Dukkan", "عن دكان"), links: [link("Join the Dukkan team", "انضم لفريق دكان", ""), link("Terms of use", "شروط الاستخدام", ""), link("Privacy policy", "سياسة الخصوصية", "")] },
-      { title: bi("Resources", "الموارد"), links: [link("Help center", "مركز المساعدة", ""), link("FAQ", "الأسئلة الشائعة", ""), link("Contact us", "تواصل معنا", SUPPORT_EMAIL)] },
+      { title: bi("Resources", "الموارد"), links: [link("Help center", "مركز المساعدة", ""), link("FAQ", "الأسئلة الشائعة", "/#faq"), link("Contact us", "تواصل معنا", SUPPORT_EMAIL)] },
     ],
     industriesTitle: bi("Industries", "القطاعات"),
     availableIn: bi("Available in:", "متاح في:"),

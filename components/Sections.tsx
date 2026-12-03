@@ -1058,6 +1058,37 @@ const ctaTiles = [
   { pos: "end-[2%] top-[60%]", rot: -12, dur: 6.8, delay: 2.8, icon: <path d="M12 21s-7-4.400-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 11c0 5.600-7 10-7 10Z" /> },
 ];
 
+/* ---------- FAQ ---------- */
+/* The questions of components/siteContent.ts (faq), each one opening its answer. Plain <details>, so it works and reads
+   without any script (also for search engines), and the Resources menu and the footer reach it at /#faq. The first one is
+   open, so the section shows at a glance what it is. */
+export function Faq() {
+  const { s } = useSite();
+  const c = s.faq;
+  if (!c.items.length) return null;
+  return (
+    <section id="faq" className="mx-auto max-w-3xl scroll-mt-24 px-5 py-20">
+      <Reveal>
+        <h2 className="text-center text-3xl font-extrabold tracking-tight sm:text-4xl">{c.title}</h2>
+        {c.sub && <p className="mt-3 text-center text-fg/60">{c.sub}</p>}
+      </Reveal>
+      <div className="mt-10 space-y-3">
+        {c.items.map((x, i) => (
+          <details key={i} open={i === 0} className="group rounded-2xl bg-card ring-1 ring-fg/10 transition hover:ring-fg/20">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-start font-bold [&::-webkit-details-marker]:hidden">
+              <span>{x.q}</span>
+              <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-fg/50 transition-transform duration-300 group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p className="px-5 pb-5 leading-relaxed text-fg/70">{x.a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function FinalCta() {
   const { s } = useSite();
   const c = s.finalCta;
