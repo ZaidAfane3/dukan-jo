@@ -4,6 +4,7 @@ import { publicStore } from "@/server/publicStore";
 import { MissingPage, MovedPage } from "@/components/StoreNotice";
 import { movedStore } from "@/server/slugHolds";
 import { PublicStore } from "./PublicStore";
+import { JsonLd, productJsonLd } from "@/components/jsonLd";
 
 /* Every store lives at Dukkan's address followed by its link name (components/siteAddress.ts): this page is that
    address. The platform's own pages are folders next to this one and always win over it, and no store may take one of
@@ -32,7 +33,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   return { title: store.setup.name || "Dukkan", description: store.setup.description.slice(0, 160) || undefined };
 }
 
-export default async function StorePage(props: { params: Promise<{ slug: string }> }) {
+export default async function StorePage(props: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await props.params;
   const store = await load(params.slug);
   /* drawn here rather than with notFound(): Next 14 shows its own plain page for a notFound() from this segment */
@@ -40,5 +41,15 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
     const to = await moved(params.slug);
     return to ? <MovedPage to={to.slug} name={to.name} /> : <MissingPage kind="store" />;
   }
-  return <PublicStore store={store} />;
+  /* a product's own address (?p=<id>) carries its structured data (components/jsonLd.tsx): the product, its offer and
+     where it sits in the store, for search engines, in the page's first HTML */
+  const p = (await props.searchParams).p;
+  const product = store.status === "open" && typeof p === "string" ? store.products.find((x) => String(x.id) === p) : undefined;
+  const ld = product && store.status === "open" ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, product) : null;
+  return (
+    <>
+      {ld && <JsonLd data={ld} />}
+      <PublicStore store={store} />
+    </>
+  );
 }

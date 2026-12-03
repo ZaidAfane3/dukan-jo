@@ -1,0 +1,117 @@
+import { isUnlimited, money, salePrice, sellableStock } from "./safeOrder";
+import { productCategories } from "./records";
+import { SITE_DEFAULTS } from "./siteContent";
+import { SITE_HOST } from "./siteAddress";
+
+/* Structured data (schema.org JSON-LD) that search engines and AI tools read from a page's server HTML:
+   - the landing page: Dukkan as an Organization, the app as a SoftwareApplication, and the FAQ section as an FAQPage
+     (in Arabic, the language the page is first drawn in, so the words match what a crawler sees);
+   - a store's product address (/<link>?p=<id>): the Product, its Offer (the price a customer pays now, in JOD, and
+     whether it can be bought) and a BreadcrumbList (store > category > product).
+   No React hooks and no browser APIs: drawn by server components (app/page.tsx, app/[slug]/page.tsx). Addresses are
+   absolute, on the site's address (components/siteAddress.ts). Dukkan's own prices are never given (it shows none). */
+
+export const SITE_URL = `https://${SITE_HOST}`;
+
+type Json = Record<string, unknown>;
+
+/** The <script> that carries the data. "<" is written as < so no text in it (a product name, say) can end the
+    script early. */
+export function JsonLd({ data }: { data: Json }) {
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />;
+}
+
+/** Dukkan, its app and its FAQ, for the landing page. `email`: support's address as staff set it in Diwan. */
+export function homeJsonLd(email: string): Json {
+  const s = SITE_DEFAULTS;
+  const org = `${SITE_URL}/#organization`;
+  const sameAs = s.social.map((x) => x.href).filter((h) => /^https?:\/\//.test(h));
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": org,
+        name: "Dukkan",
+        alternateName: "دكان",
+        url: `${SITE_URL}/`,
+        logo: `${SITE_URL}/icon.svg`,
+        ...(email ? { email } : {}),
+        address: { "@type": "PostalAddress", addressLocality: "Amman", addressCountry: "JO" },
+        ...(s.legal.number
+          ? { identifier: { "@type": "PropertyValue", propertyID: "Jordan commercial registration number", value: s.legal.number } }
+          : {}),
+        ...(sameAs.length ? { sameAs } : {}),
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": `${SITE_URL}/#app`,
+        name: "Dukkan",
+        alternateName: "دكان",
+        url: `${SITE_URL}/`,
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Web",
+        inLanguage: ["ar", "en"],
+        description: s.seo.description.en,
+        publisher: { "@id": org },
+      },
+      ...(s.faq.items.length
+        ? [
+            {
+              "@type": "FAQPage",
+              "@id": `${SITE_URL}/#faq`,
+              inLanguage: "ar",
+              mainEntity: s.faq.items.map((x) => ({ "@type": "Question", name: x.q.ar, acceptedAnswer: { "@type": "Answer", text: x.a.ar } })),
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
+const abs = (src: string) => (/^https?:\/\//.test(src) ? src : `${SITE_URL}${src.startsWith("/") ? "" : "/"}${src}`);
+
+/** One product of an open store, as its own address shows it (null when it has no name or no real price) */
+export function productJsonLd(store: { slug: string; name: string }, p: Record<string, unknown>): Json | null {
+  const name = typeof p.name === "string" ? p.name.trim() : "";
+  const price = money(p.price);
+  if (!name || price === null || price <= 0) return null;
+  const pays = salePrice(price, p.sale) ?? price;
+  const storeUrl = `${SITE_URL}/${encodeURIComponent(store.slug)}`;
+  const url = `${storeUrl}?p=${encodeURIComponent(String(p.id))}`;
+  const images = Array.isArray(p.images) ? p.images.filter((x): x is string => typeof x === "string" && !!x).map(abs) : [];
+  const category = productCategories(p)[0] ?? "";
+  const inStock = isUnlimited(p) || sellableStock(p) > 0;
+  const crumbs = [
+    { name: store.name || store.slug, item: storeUrl },
+    ...(category ? [{ name: category, item: `${storeUrl}?q=${encodeURIComponent(category)}` }] : []),
+    { name, item: url },
+  ];
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Product",
+        "@id": `${url}#product`,
+        name,
+        url,
+        ...(images.length ? { image: images } : {}),
+        ...(typeof p.description === "string" && p.description ? { description: p.description.slice(0, 5000) } : {}),
+        ...(typeof p.brand === "string" && p.brand ? { brand: { "@type": "Brand", name: p.brand } } : {}),
+        ...(category ? { category } : {}),
+        offers: {
+          "@type": "Offer",
+          url,
+          price: pays.toFixed(3),
+          priceCurrency: "JOD",
+          availability: inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+          seller: { "@type": "Organization", name: store.name || store.slug, url: storeUrl },
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.item })),
+      },
+    ],
+  };
+}
