@@ -24,7 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       `SELECT slug, updated_at FROM shops
         WHERE published AND NOT paused AND status <> 'suspended' AND slug IS NOT NULL AND slug <> ''
         ORDER BY published_at DESC NULLS LAST LIMIT $1`,
-      [MAX - 1],
+      [MAX - home.length],
     );
     return [
       ...home,
