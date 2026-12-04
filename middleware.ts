@@ -144,7 +144,7 @@ const isGuest = (req: NextRequest) => req.cookies.get(GUEST_COOKIE)?.value === "
    "Continue without an account", kept for the team's testing) is let through instead: his dashboard is an empty store
    kept in his browser only, as it was for anyone before. The tour's start (/demo) goes to the sign-in form that leads
    into the tour (?next=demo), unless he is a guest. Diwan's starter template and theme designer, and their previews,
-   need a staff session: they go to Diwan's sign-in (a guest too). The answer is never kept by a cache: it depends on the
+   need a staff session: anyone else (a merchant, a guest) gets the not-found page, so nothing points to Diwan. The answer is never kept by a cache: it depends on the
    visitor's cookie. */
 function signInFirst(req: NextRequest): NextResponse | null {
   const path = req.nextUrl.pathname;
@@ -154,7 +154,15 @@ function signInFirst(req: NextRequest): NextResponse | null {
   } else {
     const access = pageAccess(path, req.nextUrl.searchParams);
     if (access === "merchant" && !hasCookie(req, MERCHANT_COOKIE) && !isGuest(req)) to = signInAddress(`${path}${req.nextUrl.search}`.slice(0, 2000));
-    else if (access === "staff" && !hasCookie(req, STAFF_COOKIE)) to = "/diwan/login";
+    /* a staff-only page opened by anyone else is a page that doesn't exist: the not-found page with a 404, never a word
+       about Diwan or its sign-in (owner, 4 Dec). The address has no page of its own (two parts, no route), so Next draws
+       app/not-found.tsx for it. */
+    else if (access === "staff" && !hasCookie(req, STAFF_COOKIE)) {
+      const res = NextResponse.rewrite(new URL("/_dukkan-none/_none", req.nextUrl), { status: 404 });
+      res.headers.set("Cache-Control", "no-store");
+      res.headers.set("X-Robots-Tag", "noindex, nofollow");
+      return res;
+    }
   }
   if (!to) return null;
   const res = NextResponse.redirect(new URL(to, req.nextUrl), 307);
