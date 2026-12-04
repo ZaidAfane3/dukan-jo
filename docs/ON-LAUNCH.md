@@ -64,3 +64,5 @@ Keep this list up to date: add an item whenever something is left "for launch".
       still drawn in Arabic and switched before the first paint. Drawing English on the server would help search engines
       that don't run JavaScript. Same for an English /en/signup.
 - [ ] Store pages in a second language, and readable product addresses (/store/product-name instead of ?p=).
+
+- [ ] Hide the "Continue without an account" button (kept for testing, owner decision 4 Dec) and make middleware ignore the `dukkan-guest` cookie (components/guest.ts), so signed-out visitors always go to sign-in.

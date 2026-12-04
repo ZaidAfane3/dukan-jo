@@ -2,6 +2,8 @@
 
 import { createAccount, logIn, logInCode, logInResend, loginCodeTo, madeProfile, signupCancel, signupCode, signupResend, signupWaiting } from "./accounts";
 import { EmailCodeStep } from "./EmailCodeStep";
+import { useLogOut } from "./LogOut";
+import { startGuest } from "./guest";
 import { demoActive, endDemo } from "./demoSandbox";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -159,6 +161,8 @@ export function SignupForm() {
   const [tab, setTab] = useState<Tab>("create");
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
+  /* the guest button signs out an account still signed in here, the same way the account menu does */
+  const out = useLogOut(lang);
   const [form, setForm] = useState({ name: "", email: "", phone: "", password: "", loginId: "" });
   const [errors, setErrors] = useState<Errors>({});
   /* a message about the whole form, not one field (too many sign-ups from this connection) */
@@ -610,6 +614,35 @@ export function SignupForm() {
             {formErr && <p role="alert" className="text-center text-sm text-rose-600 dark:text-rose-400">{formErr}</p>}
 
           </form>
+
+          {/* Kept for the team's testing (owner, 4 Dec): go in without an account, also into the platform tour. The
+              dashboard is then an empty store kept in this browser only; the server gives a guest nothing (guest.ts).
+              Its cookie mark is what lets middleware.ts open the dashboard pages and /demo for him. */}
+          <div className="mt-6 flex items-center gap-3 text-xs text-muted" aria-hidden>
+            <span className="h-px flex-1 bg-fg/15" />
+            {c.or}
+            <span className="h-px flex-1 bg-fg/15" />
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              out.start(() => {
+                try {
+                  sessionStorage.removeItem("seen-account-phone");
+                  sessionStorage.setItem("seen-signed-in", "1");
+                } catch {
+                  /* ignore */
+                }
+                /* after the log out above, which ends any guest mode before it: this one starts now */
+                startGuest();
+                router.push(tour ? "/demo" : "/onboarding");
+              })
+            }
+            className="mt-6 h-12 w-full rounded-xl border border-fg/20 text-sm font-semibold transition hover:-translate-y-0.5 hover:bg-soft"
+          >
+            {c.guest}
+          </button>
+          {out.dialog}
           </>
           )}
         </div>

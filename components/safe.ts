@@ -628,9 +628,11 @@ export const isSitePage = (pathname: string): boolean => ["/", "/en", "/privacy"
 
 /* The merchant's dashboard: the pages (and every page under them) only a signed-in merchant may open. Each one shows
    that merchant's own store, so a visitor with no session is sent to sign in (middleware.ts before the page is sent,
-   accounts.ts syncOnOpen once it is open) and comes back to it afterwards (SignupForm.tsx ?next=). "marketing" has
-   pages only under it. Everything else stays open to anyone: the website (isSitePage), sign-in and sign-up, the tour's
-   start (/demo, which sends to sign-in itself), the stores at their links, Diwan, the suspended and unsubscribe pages. */
+   accounts.ts syncOnOpen once it is open) and comes back to it afterwards (SignupForm.tsx ?next=). A guest (the sign-in
+   page's "Continue without an account", components/guest.ts) is let in too, with a store kept in his browser only: the
+   page decides that from his cookie, not this list. "marketing" has pages only under it. Everything else stays open to
+   anyone: the website (isSitePage), sign-in and sign-up, the tour's start (/demo, which sends to sign-in itself), the
+   stores at their links, Diwan, the suspended and unsubscribe pages. */
 const DASHBOARD_PAGES = new Set([
   "dashboard", "delivery", "design", "from-dukkan", "marketing", "onboarding", "orders", "pages", "preview", "products",
   "reports", "settings", "store", "store-link", "support", "themes",

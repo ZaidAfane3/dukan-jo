@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
 import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable } from "@/server/auth";
+import { STORE_ORDERS_HOUR, storeBusy } from "@/server/storeBusy";
 import { findStoreAttempt, placeStoreOrder, previousAttempts, reserveCouponGuess, type PlaceResult } from "@/server/storeOrders";
 
 export const dynamic = "force-dynamic";
@@ -56,10 +57,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     const nothing = () => {};
     const hasCoupon = typeof body.coupon === "string" && body.coupon.slice(0, 40).trim() !== "";
     /* 1,000 orders an hour per store (owner decision, 4 Dec): far above a real store's busiest hour, still a ceiling for a flood */
-    const backShop = reserveTry(shopKey, 1000, 60);
+    const backShop = reserveTry(shopKey, STORE_ORDERS_HOUR, 60);
     /* the store's own allowance is used up by every customer together (PERF-008): "store-busy", not "slow-down", which the
-       checkout says as "too many orders were sent from here" */
-    if (!backShop) return answer({ result: "store-busy" }, 429);
+       checkout says as "too many orders were sent from here". The merchant (bell) and Diwan (activity log) are told, once
+       an hour, without the customer's answer waiting for it (server/storeBusy.ts) */
+    if (!backShop) {
+      storeBusy(req, p.slug);
+      return answer({ result: "store-busy" }, 429);
+    }
     const backPhone = phoneKey ? reserveTry(phoneKey, 5, 60) : nothing;
     const backCoupon = backPhone && (hasCoupon ? reserveCouponGuess(p.slug) : nothing);
     if (!backPhone || !backCoupon) {

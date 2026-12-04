@@ -1,5 +1,5 @@
 import { jordanMobile } from "./phone";
-import { readyToSell, SETUP_STEPS, type SellNeed } from "./safeOrder";
+import { readyToSell, SETUP_STEPS, SHIP_STEP, shipStepProved, type SellNeed } from "./safeOrder";
 
 /* Why exactly a store can't go live (or would stop selling), beyond safeOrder readyToSell's three codes, so the merchant
    is told what is missing for HIS store, not a list of everything that could be: which setup steps are left, and for
@@ -39,18 +39,27 @@ export function proofStateOf(docs: readonly ProofLike[], phone: string | null | 
   return "none";
 }
 
+/** Whether his own courier (the one with this phone) has a proof sent: one waiting for Dukkan's review, or one approved
+    for it. Without one the setup's shipping step is not finished (safeOrder readyToSell `courierProof`, owner decision
+    2026-12-04); a rejected proof, or one approved only for another courier, doesn't count. */
+export const proofSent = (docs: readonly ProofLike[], phone: string | null | undefined): boolean => {
+  const s = proofStateOf(docs, phone);
+  return s === "approved" || s === "waiting";
+};
+
 type Setup = Parameters<typeof readyToSell>[0];
 type Platform = Parameters<typeof readyToSell>[1];
 
-/** The setup steps (1 to SETUP_STEPS) a setup has not marked done */
-export const stepsLeft = (setup: Setup): number[] =>
-  Array.from({ length: SETUP_STEPS }, (_, i) => i + 1).filter((n) => setup?.done?.[n - 1] !== true);
+/** The setup steps (1 to SETUP_STEPS) a setup has not finished: not marked done, or the shipping step saved with his own
+    courier and no proof sent (`courierProof`, as readyToSell reads it) */
+export const stepsLeft = (setup: Setup, courierProof?: boolean): number[] =>
+  Array.from({ length: SETUP_STEPS }, (_, i) => i + 1).filter((n) => setup?.done?.[n - 1] !== true || (n === SHIP_STEP && !shipStepProved(setup, courierProof)));
 
 /** Why each of `missing` is missing for this setup. `proofs`: his courier proofs (only asked when delivery is missing
     because of the proof alone; undefined: not known, said as none sent). */
 export function sellWhy(setup: Setup, platform: Platform, missing: readonly SellNeed[], proofs?: readonly ProofLike[]): SellWhy {
   const why: SellWhy = {};
-  if (missing.includes("setup")) why.steps = stepsLeft(setup);
+  if (missing.includes("setup")) why.steps = stepsLeft(setup, platform.courierProof);
   if (missing.includes("delivery")) {
     const own = setup?.shipping?.mode === "own";
     /* his own courier would deliver if only its proof were approved */

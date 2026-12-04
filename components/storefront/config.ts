@@ -157,10 +157,17 @@ export type FooterTab = { id: string; label: Bi; link: string; visible: boolean 
 
 /* A column of the footer. The built-in ones ("pages", "contact", "social", "licenses", "about") follow their own data and switches;
    a "custom" one is the merchant's own: a title and his own links. The list is in the order they show.
-   byHim: the column of his pages ("pages") was shown or hidden by him in the designer, not left as a theme set it (themes.ts mergeFooter). */
+   byHim: a column that shows his own details (see hisColumnKinds) was shown or hidden by him in the designer, not left as a theme
+   set it (themes.ts mergeFooter). */
 export type FooterColumn = { id: string; kind: "about" | "pages" | "contact" | "social" | "licenses" | "custom"; visible: boolean; title?: Bi; links?: FooterTab[]; byHim?: boolean };
 
 const builtinColumns = ["about", "pages", "contact", "social", "licenses"] as const;
+
+/* The built-in columns that show his own details: his about text, his info pages, his contact details and his social accounts.
+   "Use this theme" tells him these stay (applyKeeps in themesContent.ts), so a theme never hides them: they follow his own switch
+   (byHim) and are on when he never used it (themes.ts mergeFooter). Keep this list in step with that promise. */
+export const hisColumnKinds: readonly FooterColumn["kind"][] = ["about", "pages", "contact", "social"];
+export const isHisColumn = (kind: FooterColumn["kind"]) => hisColumnKinds.includes(kind);
 
 /** The columns of a footer in their order. A design saved before columns existed gets the usual five; a missing built-in one is added at the end. */
 export function footerColumns(f: { columns?: FooterColumn[] }): FooterColumn[] {

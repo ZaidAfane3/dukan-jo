@@ -4,7 +4,9 @@ import { QTY_DIGITS, StockChoice, stockNeedsAnswer, stockOverMax } from "./Stock
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
-import { inLang, KNOWN_CITIES, orderPays, ownCities, savedCities, type Payment } from "./safeOrder";
+import { inLang, KNOWN_CITIES, orderPays, ownCities, savedCities, SHIP_STEP, type Payment } from "./safeOrder";
+import { useProofs } from "./proofStatus";
+import { proofSent } from "./sellWhy";
 import { FlagJO } from "./Flag";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
@@ -26,7 +28,7 @@ import { ImageCropper } from "./ImageCropper";
 import { keepPicture } from "./media";
 import { DitherPicture, DitherScan } from "./DitherUpload";
 import { merchantCall, onServer } from "./merchantApi";
-import { approvedForPhone, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
+import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
 import { liveMissing, SellNeeds, sellWords, ShipDefaultNote, storeLiveNow, useSellReady } from "./ReadyToSell";
 import { ProductPhoto } from "./storefront/NoPhoto";
@@ -1325,8 +1327,12 @@ function ShippingStep({ store, onSave }: StepProps) {
   const [cities, setCities] = useState<string[]>(own ? ownCities(own.cities).en : KNOWN_CITIES.en);
   /* the proofs go to Dukkan's server as soon as they are picked (components/partnerProofs.tsx) */
   const { proofs, error, busy, ready: proofsReady, sends: proofsSent, add: addProofs, remove: removeProof, keep: keepProofs } = usePartnerProofs(own?.proofs ?? [], s, lang);
-  const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; pays?: string }>({});
+  const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; pays?: string; proof?: string }>({});
   const fileInput = useRef<HTMLInputElement>(null);
+  /* the proof he was asked for arrived (its upload finished): the red line under the field goes */
+  useEffect(() => {
+    if (!busy && hasUsableProof(proofs, phone)) setErrors((x) => (x.proof ? { ...x, proof: undefined } : x));
+  }, [busy, proofs, phone]);
 
   /* Images and PDFs only, up to 5 files of 5 MB in play (rejected ones don't count), checked from their bytes. Each one is sent with the partner as typed
      now; saving the step tells the server the final name (syncProofPartner). */
@@ -1509,8 +1515,12 @@ function ShippingStep({ store, onSave }: StepProps) {
     else if (amount === "") next.fee = feeWords[lang].bad.replace("{max}", String(ACCOUNT_LIMITS.shipFee));
     if (!savedCities(cities).length) next.cities = lang === "ar" ? "اختر مدينة واحدة على الأقل توصّل إليها." : "Choose at least one city you deliver to.";
     if (paysMissing()) next.pays = payWords[lang].none;
+    /* his own courier needs at least one proof sent for it (owner decision 2026-12-04; Dukkan Ship needs none): a file
+       still on its way, or the server's list not read yet, is waited for rather than counted or refused */
+    if (busy || !proofsReady) next.proof = s.errProofWait;
+    else if (!hasUsableProof(proofs, phone)) next.proof = s.errProof;
     setErrors(next);
-    const wrong = (["pays", "name", "phone", "fee", "cities"] as const).filter((k) => next[k]);
+    const wrong = (["pays", "name", "phone", "fee", "cities", "proof"] as const).filter((k) => next[k]);
     if (wrong.length) {
       focusFirst(wrong.map((k) => `ob-ship-${k}`));
       return;
@@ -1596,19 +1606,30 @@ function ShippingStep({ store, onSave }: StepProps) {
         <OwnCities lang={lang} id="ob-ship-cities" value={cities} onChange={(v) => { setCities(v); if (errors.cities) setErrors((x) => ({ ...x, cities: undefined })); }} error={errors.cities} />
 
         <div>
-          <Label title={s.proofLabel} hint={s.proofHint} optional={c.optional} />
-          {/* the proof is optional to finish this step, but his own shipping is offered to customers only once Dukkan's team
-              approved a proof for this courier (server/courierProof.ts, by its phone as typed here): said here as on the
-              Delivery page, so he doesn't go live thinking customers can order delivery (BUILD-024) */}
+          <Label title={s.proofLabel} hint={s.proofHint} required htmlFor="ob-ship-proof" />
+          {/* what counts as proof, by example: the papers Dukkan's team approve (owner decision 2026-12-04) */}
+          <p className="-mt-2 mb-3 text-sm text-muted">{s.proofExample}</p>
+          {/* the step can't be finished without a proof sent (owner decision 2026-12-04), but his own shipping is offered to
+              customers only once Dukkan's team approved one for this courier (server/courierProof.ts, by its phone as typed
+              here): said here as on the Delivery page, so he doesn't go live thinking customers can order delivery (BUILD-024) */}
           {proofsSent && proofsReady && !proofs.some((f) => approvedForPhone(f, phone)) && (
             <p role="status" className="mb-3 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">{s.deliveryWaits}</p>
           )}
           <input ref={fileInput} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" onChange={onFiles} className="hidden" />
-          <button type="button" onClick={() => fileInput.current?.click()} disabled={busy || !proofsReady || proofsInPlay(proofs) >= MAX_PROOFS} className="grid h-24 w-full place-items-center rounded-2xl border-2 border-dashed border-primary/40 text-sm font-semibold text-primary transition hover:border-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50">
+          <button
+            id="ob-ship-proof"
+            type="button"
+            aria-invalid={!!errors.proof}
+            aria-describedby={errors.proof ? "ob-ship-proof-err" : undefined}
+            onClick={() => fileInput.current?.click()}
+            disabled={busy || !proofsReady || proofsInPlay(proofs) >= MAX_PROOFS}
+            className={`grid h-24 w-full place-items-center rounded-2xl border-2 border-dashed text-sm font-semibold text-primary transition hover:border-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50 ${errors.proof ? "border-rose-500" : "border-primary/40"}`}
+          >
             <span>
               {busy ? s.proofSending : s.proofAdd} <span dir="ltr" className="text-muted">({proofsInPlay(proofs)}/{MAX_PROOFS})</span>
             </span>
           </button>
+          {errors.proof && <FieldError id="ob-ship-proof-err">{errors.proof}</FieldError>}
           <p className="mt-2 text-xs text-muted">{s.proofLimit}</p>
           {error && <p role="alert" className="mt-1 text-xs text-rose-600">{error}</p>}
 
@@ -1817,6 +1838,15 @@ export function Onboarding() {
     });
   }, [restored, store, done]);
 
+  /* His own courier saved with no proof sent for it (a store from before the proof was asked, or one whose proof was
+     undone or not accepted since): the shipping step shows as not finished, saying what it needs. His saved Done stays
+     as it is, so a live store is never taken offline for it; a store not live yet goes live only once a proof is sent
+     (safeOrder readyToSell `courierProof`, the same on the server). Signed in only: the tour has no proofs to read. */
+  const ownShip = store.shipping?.mode === "own";
+  const shipProofs = useProofs(ownShip);
+  const needsProof = ownShip && shipProofs.read && done[SHIP_STEP - 1] === true && !proofSent(shipProofs.docs, store.shipping?.phone);
+  const shown = needsProof ? done.map((d, i) => (i === SHIP_STEP - 1 ? false : d)) : done;
+
   const open = (i: number) => {
     /* The store design task is its own full-screen page, the designer. */
     if (i === 5) {
@@ -1836,7 +1866,7 @@ export function Onboarding() {
   };
 
   const back = () => setView(null);
-  const doneCount = done.filter(Boolean).length;
+  const doneCount = shown.filter(Boolean).length;
   const taskTitles = c.tasks.map((t) => t.title);
 
   /* Wait for the saved setup (his phone, from signup) to load before mounting the steps: they copy "store" into their own state once, on mount. */
@@ -1866,7 +1896,7 @@ export function Onboarding() {
           <h1 className="text-xl font-extrabold sm:text-2xl">{c.title}</h1>
           <span dir="ltr" className="text-lg font-bold text-muted">{doneCount}/{TOTAL_TASKS}</span>
         </div>
-        <LaunchPath done={done} labels={taskTitles} />
+        <LaunchPath done={shown} labels={taskTitles} />
 
         {/* every task done: the store is live, said once here before the list (the home page says it too) */}
         {view === null && doneCount >= TOTAL_TASKS && store.slug && <LiveMoment slug={store.slug} name={store.name} chosen={store.pays} />}
@@ -1880,12 +1910,15 @@ export function Onboarding() {
                   className="flex w-full items-center justify-between gap-4 rounded-2xl border border-fg/15 bg-card px-5 py-4 text-start transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
                 >
                   <span className="flex items-center gap-3 font-bold">
-                    <span className={`grid h-9 w-9 place-items-center rounded-full transition-colors ${done[i] ? "bg-primary text-white" : "border border-primary/50 text-primary"}`}>
-                      {done[i] ? "✓" : taskIcons[i]}
+                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors ${shown[i] ? "bg-primary text-white" : "border border-primary/50 text-primary"}`}>
+                      {shown[i] ? "✓" : taskIcons[i]}
                     </span>
-                    {task.title}
+                    <span>
+                      {task.title}
+                      {needsProof && i === SHIP_STEP - 1 && <span className="mt-0.5 block text-xs font-medium text-amber-700 dark:text-amber-300">{c.shipping.proofMissing}</span>}
+                    </span>
                   </span>
-                  <span className="rounded-lg border border-primary/60 px-4 py-1.5 text-sm font-semibold text-primary">{done[i] ? c.edit : task.action}</span>
+                  <span className="rounded-lg border border-primary/60 px-4 py-1.5 text-sm font-semibold text-primary">{shown[i] ? c.edit : task.action}</span>
                 </button>
               </li>
             ))}

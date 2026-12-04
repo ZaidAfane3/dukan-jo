@@ -10,7 +10,7 @@ type PublicSettingsLike = Pick<PublicSettings, "payment_methods" | "dukkan_ship"
 import { liveMissing, readyToSell, SETUP_STEPS, shipsByDefaultFor, type SellNeed } from "./safeOrder";
 import { loadSetup, type SavedSetup } from "./setup";
 import { useProofs } from "./proofStatus";
-import { cleanWhy, sellWhy, type DeliveryWhy, type SellWhy } from "./sellWhy";
+import { cleanWhy, proofSent, sellWhy, type DeliveryWhy, type SellWhy } from "./sellWhy";
 import { storeIsLive } from "./storefront/storage";
 
 /* Whether the store can sell, as every merchant page asks it: the shared rule (safeOrder readyToSell) on his saved
@@ -173,7 +173,10 @@ export function useSellReady({ designSaving = false, proof = false }: { designSa
      server can hand his waiting proofs to it (server/courierProof.ts handOverProofs). */
   const proofs = useProofs(proof);
   const courierApproved = proof && proofs.read ? proofs.state === "approved" : undefined;
-  const sellPlatform = { ...sellPlatformOf(platform), ...(courierApproved === undefined ? {} : { courierApproved }) };
+  /* and his own courier's setup step is finished only with a proof sent for it (sellWhy proofSent), as the server reads it
+     before the store goes live the first time */
+  const courierProof = proof && proofs.read ? proofSent(proofs.docs, asked?.shipping?.mode === "own" ? asked.shipping.phone : null) : undefined;
+  const sellPlatform = { ...sellPlatformOf(platform), ...(courierApproved === undefined ? {} : { courierApproved }), ...(courierProof === undefined ? {} : { courierProof }) };
   const r = readyToSell(asked ?? null, sellPlatform);
   /* exactly what is missing (which steps, why delivery), for SellNeeds and the profile menu's switch */
   const why = sellWhy(asked ?? null, sellPlatform, r.missing, proofs.docs);

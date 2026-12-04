@@ -13,7 +13,7 @@ import { lammaPages } from "./storefront/lammaPages";
 import { lammaConfig, lammaProducts } from "./storefront/lammaTheme";
 import { madaPages } from "./storefront/madaPages";
 import { madaConfig, madaProducts } from "./storefront/madaTheme";
-import { footerColumns, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
+import { footerColumns, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
 import { designFrom, loadConfig, loadDesignDraft, loadTemplate, saveConfig, saveDesignDraft, storeIsLive } from "./storefront/storage";
 import type { ListingRow } from "./themeListing";
 import { defaultConfig } from "./storefront/config";
@@ -53,13 +53,15 @@ export type ThemeLook = {
 const lookIdentity = ["showLogo", "align", "nameFont", "nameColor"] as const;
 type LookIdentity = (typeof lookIdentity)[number];
 
-/* Two switches of a design show what is his own, not a look: "Show the store logo" once he has a logo picture of his
-   own, and the footer's "Important links" column (kind "pages"), which lists his info pages (return, terms, privacy, and
-   each page set to "Show in store footer"). A theme that turns them off (one drawn with the name alone, or with its
-   own link columns) took his logo off the store and left his policy pages linked from nowhere, though "Use this
-   theme" says his logo and his pages stay (testing BUILD-012, BUILD-016). So whenever a design is put on (composeDesign,
-   adoptTheme, mergeFooter), these two follow his own choice, when he made one with the switch in the designer
-   (identity.showLogoByHim, the column's byHim), and are on when he did not; every other switch still comes from the theme.
+/* Some switches of a design show what is his own, not a look: "Show the store logo" once he has a logo picture of his
+   own, and the footer columns of his own details (isHisColumn in storefront/config.ts): the "Important links" column
+   (kind "pages"), which lists his info pages (return, terms, privacy, and each page set to "Show in store footer"), and
+   the about, contact details and social columns. A theme that turns them off (one drawn with the name alone, or with its
+   own link columns, as Founders hides the pages and contact columns) took his logo off the store, left his policy pages
+   linked from nowhere and hid how to reach him, though "Use this theme" says his logo, his pages and his contact details
+   stay (testing BUILD-012, BUILD-016). So whenever a design is put on (composeDesign, adoptTheme, mergeFooter), these
+   follow his own choice, when he made one with the switch in the designer (identity.showLogoByHim, the column's byHim),
+   and are on when he did not; every other switch still comes from the theme.
    Only his choice is kept, never the value an earlier theme left: a store that took a theme's "off" before it had a logo
    picture (or while that theme was on) would otherwise keep his logo or his pages hidden on every theme after it. A store
    with no logo picture (the mark is a letter Dukkan draws) takes the theme's choice, as the theme was drawn. */
@@ -529,13 +531,17 @@ export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Foo
   f.style = look.style ?? cur.style;
   f.sizes = look.sizes;
   f.labels = look.labels ?? cur.labels;
-  /* the column of his info pages follows his own switch, and is on when he never used it (see hasOwnLogo above: they stay
-     reachable from the store) */
-  const pagesNow = footerColumns(cur).find((c) => c.kind === "pages");
-  const pagesByHim = !!pagesNow?.byHim;
-  const pagesOn = !pagesByHim || pagesNow?.visible !== false;
+  /* The columns of his own details (about, info pages, contact, social: isHisColumn) follow his own switch, and are on when he
+     never used it: "Use this theme" says they stay, so a theme drawn without them (Founders hides the contact and pages
+     columns, as it has link columns of its own) must not take them off his store (see hasOwnLogo above). The theme still
+     places them; only whether they show is his. */
+  const mineNow = footerColumns(cur);
   const theirs = footerColumns({ columns: look.columns }).flatMap((col): FooterColumn[] => {
-    if (col.kind === "pages") return [{ id: col.id, kind: col.kind, visible: pagesOn, ...(pagesByHim ? { byHim: true } : {}) }];
+    if (isHisColumn(col.kind)) {
+      const now = mineNow.find((c) => c.kind === col.kind);
+      const byHim = !!now?.byHim;
+      return [{ id: col.id, kind: col.kind, visible: !byHim || now?.visible !== false, ...(byHim ? { byHim: true } : {}) }];
+    }
     if (col.kind !== "custom") return [{ id: col.id, kind: col.kind, visible: col.visible !== false }];
     const links = fixLinks(col.links, fix);
     /* a column whose every link led to a missing page goes with them */

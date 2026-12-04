@@ -57,6 +57,9 @@ const W: Record<string, [en: string, ar: string]> = {
   "complaint.update": ["Changed a store report", "عدّل بلاغًا عن متجر"],
   /* written by Dukkan itself, not by staff: a store got more customer reports in an hour than are kept (app/api/store-reports) */
   "store_report.over_cap": ["Too many customer reports about this store in an hour: the ones after the first 30 were not kept", "بلاغات عملاء كثيرة عن هذا المتجر خلال ساعة: لم تُحفظ البلاغات بعد أول 30 بلاغًا"],
+  /* written by Dukkan itself too: a store took 1,000 orders in an hour, so customers were asked to try again shortly, and
+     its merchant got a bell notice; at most once an hour per store (server/storeBusy.ts) */
+  "store_order.over_cap": ["This store reached 1,000 orders in an hour: new customers were asked to try again shortly, and the merchant was told in their notifications", "وصل هذا المتجر إلى 1,000 طلب خلال ساعة: طُلب من العملاء الجدد المحاولة بعد قليل، وأُبلغ التاجر في إشعاراته"],
   "document.review": ["Reviewed a document", "راجع مستندًا"],
   /* marketing */
   "announcement.create": ["Created an announcement", "أنشأ إعلانًا"],

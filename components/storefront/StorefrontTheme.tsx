@@ -1744,16 +1744,34 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   const certLink = resolveLink(cert.url);
   const certUrl = certLink?.kind === "url" ? certLink : null;
 
-  const ownCols = new Map(footerColumns(f).filter((x) => x.kind === "custom").map((x) => [x.id, items(x.links)]));
+  /* The links of each link column. A page is listed once in the whole footer: the first column (in his order) that shows it keeps
+     it, and the others leave it out. A theme's link column can lead to his page (Founders' «Exchanges» goes to his return policy,
+     see mergeFooter in themes.ts) while his pages column lists all his pages, so his Returns page showed twice. Done here, when
+     the footer is drawn, so stores saved before this are right too. A hidden column (or the pages column with its switch off,
+     whose list is then empty) keeps nothing, so the page still shows where the customer can see it. */
+  const listed = new Set<number>();
+  const firstTime = (x: Item) => {
+    /* a link that opens a category goes there, not to the page */
+    if (x.to?.kind !== "page" || (x.cat && toCategory)) return true;
+    if (listed.has(x.to.id)) return false;
+    listed.add(x.to.id);
+    return true;
+  };
+  const colItems = new Map<string, Item[]>();
+  for (const col of footerColumns(f)) {
+    if (col.visible === false || (col.kind !== "pages" && col.kind !== "custom")) continue;
+    colItems.set(col.id, (col.kind === "pages" ? pageItems : items(col.links)).filter(firstTime));
+  }
+  const linksOf = (col: ReturnType<typeof footerColumns>[number]) => colItems.get(col.id) ?? [];
   /* The columns, in the order the merchant chose. Visitors only see a column with something in it; the designer also shows empty ones. */
   const isOn = (col: ReturnType<typeof footerColumns>[number]) => {
     if (col.visible === false) return false;
     if (col.kind === "about") return !!(f.showLogo || aboutText);
-    if (col.kind === "pages") return f.showLinks && (pageItems.length > 0 || !!design);
+    if (col.kind === "pages") return f.showLinks && (linksOf(col).length > 0 || !!design);
     if (col.kind === "contact") return f.showContact && (contactLines.length > 0 || !!design);
     if (col.kind === "social") return f.showSocial && (socials.length > 0 || !!design);
     if (col.kind === "licenses") return hasCertificate;
-    return (ownCols.get(col.id)?.length ?? 0) > 0 || !!design;
+    return linksOf(col).length > 0 || !!design;
   };
   /* the designer's settings of a column that does not show (hidden, or nothing in it yet) are open: it gets a dashed place */
   const spots = useSpots();
@@ -1883,7 +1901,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
       return (
         <div key={col.id} data-spot={spot} className={cls}>
           {heading(title)}
-          {linkList(title, col.kind === "pages" ? pageItems : ownCols.get(col.id) ?? [])}
+          {linkList(title, linksOf(col))}
         </div>
       );
     }

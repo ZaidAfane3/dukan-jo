@@ -69,6 +69,12 @@ export function approvedForPhone(f: ProofFile, phone?: string): boolean {
   if (!f.approvedPhone || !key(phone ?? "")) return true;
   return key(f.approvedPhone) === key(phone ?? "");
 }
+/** Whether the list has a proof that lets him save his own courier (owner decision 2026-12-04): one waiting for Dukkan's
+    review, one approved for this courier, or, in the tour or signed out, one picked in this browser (no check there). A
+    rejected one, or one approved only for another courier, doesn't count: he sends a new one. As the server reads it
+    before the store goes live the first time (sellWhy.ts proofSent). */
+export const hasUsableProof = (list: ProofFile[], phone?: string): boolean =>
+  list.some((f) => !f.status || f.status === "waiting" || approvedForPhone(f, phone));
 const serverId = (f: ProofFile) => (f.id.startsWith("doc-") ? f.id.slice(4) : null);
 
 /** how often a page whose Undo toast still shows tells the server to keep its new proofs back: well inside the server's

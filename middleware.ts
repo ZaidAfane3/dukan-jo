@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { APP_PAGES, isStoreAddress, pageAccess, signInAddress } from "@/components/safe";
+import { GUEST_COOKIE } from "@/components/guest";
 
 /* A store's address is the site's address followed by its link name (app/[slug]). A link name no store has must answer
    "404 Not Found", but the page can't say so itself: the root app/loading.tsx starts sending the page (with 200) before
@@ -133,20 +134,26 @@ const BAD_LINK_PAGE = `<!doctype html>
 const MERCHANT_COOKIE = "dukkan-session";
 const STAFF_COOKIE = "dukkan-diwan";
 const hasCookie = (req: NextRequest, name: string) => !!req.cookies.get(name)?.value;
+/* "Continue without an account" was pressed in this browser (components/guest.ts): the dashboard pages and the tour open
+   for him, with a store kept in his browser only. The mark only lets the page be sent: it is never a session, and every
+   API still asks for a real one (it answers 401 to a guest). */
+const isGuest = (req: NextRequest) => req.cookies.get(GUEST_COOKIE)?.value === "1";
 
 /* A page of the merchant's dashboard (components/safe.ts pageAccess) opened with no session: it is sent to sign in at once
-   (307), and comes back to the page asked for once signed in (?next=, the path and query). Before, the dashboard was
-   drawn for anyone, as an empty store kept in the visitor's browser only. The tour's start (/demo) goes to the sign-in
-   form that leads into the tour (?next=demo). Diwan's starter template and theme designer, and their previews, need a
-   staff session: they go to Diwan's sign-in. The answer is never kept by a cache: it depends on the visitor's cookie. */
+   (307), and comes back to the page asked for once signed in (?next=, the path and query). A guest (the sign-in page's
+   "Continue without an account", kept for the team's testing) is let through instead: his dashboard is an empty store
+   kept in his browser only, as it was for anyone before. The tour's start (/demo) goes to the sign-in form that leads
+   into the tour (?next=demo), unless he is a guest. Diwan's starter template and theme designer, and their previews,
+   need a staff session: they go to Diwan's sign-in (a guest too). The answer is never kept by a cache: it depends on the
+   visitor's cookie. */
 function signInFirst(req: NextRequest): NextResponse | null {
   const path = req.nextUrl.pathname;
   let to: string | null = null;
   if (path === "/demo") {
-    if (!hasCookie(req, MERCHANT_COOKIE)) to = "/signup?next=demo";
+    if (!hasCookie(req, MERCHANT_COOKIE) && !isGuest(req)) to = "/signup?next=demo";
   } else {
     const access = pageAccess(path, req.nextUrl.searchParams);
-    if (access === "merchant" && !hasCookie(req, MERCHANT_COOKIE)) to = signInAddress(`${path}${req.nextUrl.search}`.slice(0, 2000));
+    if (access === "merchant" && !hasCookie(req, MERCHANT_COOKIE) && !isGuest(req)) to = signInAddress(`${path}${req.nextUrl.search}`.slice(0, 2000));
     else if (access === "staff" && !hasCookie(req, STAFF_COOKIE)) to = "/diwan/login";
   }
   if (!to) return null;

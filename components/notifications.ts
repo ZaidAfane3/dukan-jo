@@ -15,7 +15,7 @@ export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "ticketC
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
 export type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "lowStock" | "outOfStock" | "campaignStopped";
+  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy";
 export type NotificationKind = LocalKind | ServerKind;
 
 /** Which filter tab a notification belongs to (matches the tab order in content.ts). */
@@ -40,6 +40,7 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   lowStock: 1, /* an order took a product down to his low-stock number */
   outOfStock: 1, /* an order took a product's last piece */
   campaignStopped: 1, /* Dukkan stopped one of his marketing campaigns */
+  storeBusy: 1, /* his store took as many orders as it can in an hour: new customers are asked to try again */
   supportViewed: 1,
   announcement: 1,
 };
@@ -70,7 +71,7 @@ function localList(): AppNotification[] {
 
 /* ---------------- from the server ---------------- */
 
-const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "lowStock", "outOfStock", "campaignStopped"]);
+const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "lowStock", "outOfStock", "campaignStopped", "storeBusy"]);
 let serverList: AppNotification[] = [];
 let loading: Promise<void> | null = null;
 /* a request asked for after the one on its way (refreshServerNotifications `again`) */
@@ -215,6 +216,8 @@ export function notificationLink(item: AppNotification): string | null {
   if ((item.kind === "lowStock" || item.kind === "outOfStock") && /^-?\d+$/.test(item.params.id ?? "")) return `/products?open=${item.params.id}`;
   /* one of his campaigns was stopped: his campaigns, where it shows as stopped */
   if (item.kind === "campaignStopped") return "/marketing/campaigns";
+  /* his store was turning customers away for an hour's worth of orders: Orders, where they all are */
+  if (item.kind === "storeBusy") return "/orders";
   return null;
 }
 
@@ -266,6 +269,9 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return fill(w.outOfStock);
     case "campaignStopped":
       return fill(w.campaignStopped);
+    case "storeBusy":
+      /* the limit as a number with its thousands comma ("1,000"); 1,000 in a notice that somehow has none */
+      return fill(w.storeBusy, { max: (Number(p.max) || 1000).toLocaleString("en-US") });
     default:
       return "";
   }

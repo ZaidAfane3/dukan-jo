@@ -6,6 +6,7 @@ import { loadDrafts } from "./ticketDrafts";
 import { releaseTab, tabState } from "./oneTab";
 import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } from "./suspended";
 import { isSitePage, pageAccess, signInAddress } from "./safe";
+import { endGuest, isGuest } from "./guest";
 
 /* The merchants' accounts. They live on the server (app/api/auth, the passwords hashed with scrypt, in a session cookie
    the page can't read). Each account has its own store: everything the dashboard saves is kept in this browser under
@@ -139,6 +140,8 @@ export async function createAccount(a: { email: string; name: string; phone: str
 function madeAccount(account: PublicAccount) {
   dropSaves({ keepOutbox: true });
   dropPendingLogOut();
+  /* a real account now: no longer a guest (guest.ts) */
+  endGuest();
   const before = signedInAs() ?? (profileEmail() || null);
   signInAs(account.email);
   /* a new account starts with an empty store, even if this browser kept something under the same email before, and no
@@ -238,6 +241,8 @@ export async function logInCode(code: string): Promise<CodeAnswer> {
 async function signedIn(a: PublicAccount): Promise<boolean> {
   forgetSuspension();
   dropPendingLogOut();
+  /* a real account now: no longer a guest (guest.ts) */
+  endGuest();
   /* this page's waiting changes were whoever was signed in before: forgotten here (their outbox is decided below) */
   dropSaves({ keepOutbox: true });
   const before = signedInAs() ?? (profileEmail() || null);
@@ -306,6 +311,9 @@ export async function readyToLogOut(waitMs = 5_000): Promise<{ saved: boolean; d
     it (forgetAccount.ts). The store comes back from the server at the next sign-in, here or anywhere. */
 export async function logOut(): Promise<void> {
   forgetSuspension();
+  /* a guest's log out ends guest mode: the dashboard sends him to sign in again (guest.ts). Before anything is awaited,
+     so the guest button, which logs out first, sets its mark only after this. */
+  endGuest();
   const email = signedInAs();
   /* sends held for Undo as he logs out go as their pages close, for nobody by then (see forgetHeldSince) */
   const held = heldForNobody();
@@ -583,8 +591,9 @@ export async function syncOnOpen() {
     /* Nobody was ever signed in here: a dashboard page is for a signed-in merchant only (there is no store of no account
        to show). middleware.ts sends a visitor without a session cookie to sign in before the page is sent; this covers a
        browser that still has the cookie but names no account (its site data cleared). The tour never comes here (it
-       returns above), and it starts only after signing in (app/demo). */
-    else if (onDashboard(window.location.pathname) && pageAccess(window.location.pathname, window.location.search) === "merchant") {
+       returns above), and it starts only after signing in or as a guest (app/demo). A guest ("Continue without an
+       account", guest.ts) stays: his dashboard is a store kept in this browser only. */
+    else if (onDashboard(window.location.pathname) && pageAccess(window.location.pathname, window.location.search) === "merchant" && !isGuest()) {
       leaving = true;
       window.location.replace(signInPage());
     }

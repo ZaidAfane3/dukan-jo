@@ -6,7 +6,7 @@ import { logOut, readyToLogOut } from "./accounts";
 import type { Lang } from "./content";
 import { signedInAs } from "./demoSandbox";
 
-/* "Log out", wherever the merchant chooses it (the account menu). A log out makes this
+/* "Log out", wherever the merchant chooses it (the account menu, the sign-in page's guest button). A log out makes this
    browser forget the account (accounts.ts logOut, forgetAccount.ts), so first everything still waiting is sent and
    waited for. When something could not be sent (no connection, the server not answering), he is asked: wait and try
    again, or log out anyway and lose it. His support ticket drafts are kept only in this browser and never sent: when he
@@ -81,7 +81,7 @@ export function useLogOut(lang: Lang) {
   const start = (after: () => void) => {
     if (running.current) return;
     then.current = after;
-    /* nobody signed in (the tour): nothing to send or to ask */
+    /* nobody signed in (the guest button, a guest, the tour): nothing to send or to ask */
     if (!signedInAs()) {
       void logOut();
       after();
