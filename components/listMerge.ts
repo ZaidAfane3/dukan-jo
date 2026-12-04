@@ -275,6 +275,22 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
     at ??= new Map(fields.n.map((k, i) => [k, i]));
     return byField(m, t, fb, at, COUNTED_FIELDS[key]);
   };
+  /* whether the other side's copy of an item differs from the base only in its counted fields (COUNTED_FIELDS): known
+     only with the base's field marks of it, otherwise taken as an edit */
+  const onlyCountsChanged = (id: string, t: unknown): boolean => {
+    const counted = COUNTED_FIELDS[key];
+    const fb = fields?.h[id];
+    if (!counted || !fields || typeof fb !== "string" || !isRecord(t)) return false;
+    at ??= new Map(fields.n.map((k, i) => [k, i]));
+    const pos = at;
+    const baseOf = (k: string) => {
+      const i = pos.get(k);
+      return (i !== undefined && fb.slice(4 * i, 4 * i + 4)) || NO_FIELD;
+    };
+    const markIn = (k: string) => (Object.prototype.hasOwnProperty.call(t, k) ? fieldMark(t[k]) : NO_FIELD);
+    for (const k of new Set([...fields.n, ...Object.keys(t)])) if (!counted.includes(k) && markIn(k) !== baseOf(k)) return false;
+    return true;
+  };
   const out: unknown[] = [];
   let top: number | null = null;
   /* both sides added an item with the same id, not the same item: both are kept, this side's under a new id */
@@ -315,8 +331,10 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
     if (mine.has(id)) continue;
     const b = base[id];
     if (b === undefined) out.push(t);
-    /* this side deleted it: gone, unless they changed it */
-    else if (mark(t) !== b) out.push(bin ? withDeleted(t, now) : t);
+    /* this side deleted it: gone, unless they changed it. A store sale changing only its counts (a coupon used on the
+       store: used and usedOnline) is no edit of it: a coupon deleted here stays deleted, and never comes back to keep
+       giving its discount */
+    else if (mark(t) !== b && (bin || !onlyCountsChanged(id, t))) out.push(bin ? withDeleted(t, now) : t);
   }
   return JSON.stringify(out);
 }

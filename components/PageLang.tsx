@@ -11,7 +11,7 @@ import { PageLangContext, usePrefs } from "@/components/Prefs";
 export function PageLang({ lang, children }: { lang: "en" | "ar"; children: React.ReactNode }) {
   const { setLang } = usePrefs();
   useEffect(() => {
-    setLang(lang, { quiet: true });
+    setLang(lang, { quiet: true, firstChoice: true });
   }, [lang, setLang]);
   return <PageLangContext.Provider value={lang}>{children}</PageLangContext.Provider>;
 }

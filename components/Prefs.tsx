@@ -52,8 +52,11 @@ type Ctx = {
   lang: Lang;
   theme: Theme;
   /** quiet: shows the page in a language without keeping it as the visitor's choice (no saving, no animation), for a
-      page that opens in a language of its own, e.g. the language of the email a link came from (app/unsubscribe/dukkan) */
-  setLang: (l: Lang, o?: { quiet?: boolean }) => void;
+      page that opens in a language of its own, e.g. the language of the email a link came from (app/unsubscribe/dukkan).
+      firstChoice (with quiet): a visitor who never chose a language keeps this one as his choice (the English home page
+      at /en: its links to sign-up, the legal pages and the rest of the site then open in English, not the first visit's
+      Arabic); a choice he made stays */
+  setLang: (l: Lang, o?: { quiet?: boolean; firstChoice?: boolean }) => void;
   toggleTheme: () => void;
   t: Copy;
 };
@@ -126,7 +129,11 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     /* an address in a language of its own (/en, components/PageLang.tsx) opens in it, quietly: the saved choice stays */
     const p = location.pathname;
     if (p === "/en" || p.startsWith("/en/")) {
-      quietLang.current = "en";
+      /* a visitor who never chose a language keeps English as his choice (see setLang's firstChoice) */
+      if (savedLang !== "ar" && savedLang !== "en") {
+        safeSet("seen-lang", "en");
+        quietLang.current = null;
+      } else quietLang.current = "en";
       setLangState("en");
     } else if (savedLang === "ar" || savedLang === "en") setLangState(savedLang);
     setTheme(safeGet("seen-theme") === "dark" ? "dark" : "light");
@@ -157,10 +164,14 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
      scenes, the bar spreads out toward the new reading side, and the text
      then settles in block by block, top to bottom, so it never pops in all
      at once. */
-  const setLang = useCallback((l: Lang, o?: { quiet?: boolean }) => {
+  const setLang = useCallback((l: Lang, o?: { quiet?: boolean; firstChoice?: boolean }) => {
     if (switching.current) return;
     if (o?.quiet) {
-      quietLang.current = l;
+      const chose = safeGet("seen-lang");
+      if (o.firstChoice && chose !== "ar" && chose !== "en") {
+        safeSet("seen-lang", l);
+        quietLang.current = null;
+      } else quietLang.current = l;
       document.documentElement.lang = l;
       document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
       setLangState(l);

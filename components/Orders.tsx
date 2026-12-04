@@ -600,8 +600,11 @@ export function Orders() {
     ? view && (() => {
         const n = serverOrders.filter((x) => (filter === "all" || x.status === filter) && orderMatches(x, query)).length;
         const words = query.trim() || filter === "all" ? o.storeShownFound : o.storeShownStatus.replace("{status}", o.statuses[filter]);
-        /* an order he just moved into this status counts too, so the total is never below what is shown */
-        return { n, total: Math.max(view.total, n), more: view.next, words };
+        /* a status alone: the count of its tab (serverCounts, which every list check brings again), so an order moved
+           by Dukkan Ship, another tab or another device leaves it right too; with a search, the server's count of it.
+           An order he just moved into this status counts too, so the total is never below what is shown */
+        const counted = !query.trim() && filter !== "all" && serverCounts ? serverCounts[filter] : view.total;
+        return { n, total: Math.max(counted, n), more: view.next, words };
       })()
     : { n: serverOrders.length, total: serverTotal, more: cursor, words: o.storeShown };
   const fmt = merchantMoney;
