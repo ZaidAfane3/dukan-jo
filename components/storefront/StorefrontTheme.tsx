@@ -984,10 +984,11 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
   );
 
   /* The parts of the home page that show nothing to customers (an empty part draws no element), found after each drawing of the
-     home page; kept while a page or a product is open, since the home page is not drawn then */
+     home page; kept while a page, a product or a category is open, since the home page is not drawn then (measuring
+     then would find every part missing and take every menu link to a part away) */
   const [emptyParts, setEmptyParts] = useState<string[]>([]);
   useEffect(() => {
-    if (design || pageId !== null || productId !== null || !root.current) return;
+    if (design || pageId !== null || productId !== null || (shownCat && !searchQ) || !root.current) return;
     const empty = config.sections.filter((s) => !root.current?.querySelector(`[data-sf="${CSS.escape(s.id)}"]`)?.childElementCount).map((s) => s.id);
     setEmptyParts((was) => (was.join() === empty.join() ? was : empty));
   });

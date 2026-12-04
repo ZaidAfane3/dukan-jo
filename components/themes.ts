@@ -58,7 +58,10 @@ type LookIdentity = (typeof lookIdentity)[number];
    each page set to "Show in store footer"). A theme that turns them off (one drawn with the name alone, or with its
    own link columns) took his logo off the store and left his policy pages linked from nowhere, though "Use this
    theme" says his logo and his pages stay (testing BUILD-012, BUILD-016). So whenever a design is put on (composeDesign,
-   adoptTheme, mergeFooter), these two keep the value he has now; every other switch still comes from the theme. A store
+   adoptTheme, mergeFooter), these two follow his own choice, when he made one with the switch in the designer
+   (identity.showLogoByHim, the column's byHim), and are on when he did not; every other switch still comes from the theme.
+   Only his choice is kept, never the value an earlier theme left: a store that took a theme's "off" before it had a logo
+   picture (or while that theme was on) would otherwise keep his logo or his pages hidden on every theme after it. A store
    with no logo picture (the mark is a letter Dukkan draws) takes the theme's choice, as the theme was drawn. */
 /** Whether the store has a logo picture of its own: one put in the designer, or the one uploaded in setup that the
     designer's "auto" logo shows (storefront/parts.tsx resolveLogo) */
@@ -67,8 +70,13 @@ function hasOwnLogo(cur: StorefrontConfig): boolean {
   if (!logo) return false;
   return logo.kind === "image" ? !!logo.image : logo.kind === "auto" && !!loadSetup()?.logo;
 }
-/** "Show the store logo" with a design put on: his own value when he has a logo picture (see above), else the design's */
-const keptShowLogo = (cur: StorefrontConfig, theirs: boolean | undefined): boolean => (hasOwnLogo(cur) || typeof theirs !== "boolean" ? cur.identity.showLogo : theirs);
+/** "Show the store logo" with a design put on: with a logo picture, his own choice (shown when he never made one); without
+    one, the design's (see above) */
+function keptShowLogo(cur: StorefrontConfig, theirs: boolean | undefined): boolean {
+  if (typeof theirs !== "boolean") return cur.identity.showLogo;
+  if (!hasOwnLogo(cur)) return theirs;
+  return cur.identity.showLogoByHim ? cur.identity.showLogo : true;
+}
 
 type Footer = StorefrontConfig["footer"];
 
@@ -521,10 +529,13 @@ export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Foo
   f.style = look.style ?? cur.style;
   f.sizes = look.sizes;
   f.labels = look.labels ?? cur.labels;
-  /* the column of his info pages keeps his switch (see hasOwnLogo above: they stay reachable from the store) */
-  const pagesOn = footerColumns(cur).find((c) => c.kind === "pages")?.visible !== false;
+  /* the column of his info pages follows his own switch, and is on when he never used it (see hasOwnLogo above: they stay
+     reachable from the store) */
+  const pagesNow = footerColumns(cur).find((c) => c.kind === "pages");
+  const pagesByHim = !!pagesNow?.byHim;
+  const pagesOn = !pagesByHim || pagesNow?.visible !== false;
   const theirs = footerColumns({ columns: look.columns }).flatMap((col): FooterColumn[] => {
-    if (col.kind === "pages") return [{ id: col.id, kind: col.kind, visible: pagesOn }];
+    if (col.kind === "pages") return [{ id: col.id, kind: col.kind, visible: pagesOn, ...(pagesByHim ? { byHim: true } : {}) }];
     if (col.kind !== "custom") return [{ id: col.id, kind: col.kind, visible: col.visible !== false }];
     const links = fixLinks(col.links, fix);
     /* a column whose every link led to a missing page goes with them */
@@ -563,7 +574,7 @@ function mergeIdentity(design: StorefrontConfig, look?: ThemeLook["identity"]): 
   void _c;
   return {
     ...rest,
-    /* his logo picture stays on when he shows it (see hasOwnLogo) */
+    /* his logo picture shows unless he hid it himself (see hasOwnLogo) */
     showLogo: keptShowLogo(design, look.showLogo),
     align: look.align === "start" || look.align === "center" || look.align === "end" ? look.align : cur.align,
     ...(typeof look.nameFont === "string" && look.nameFont ? { nameFont: look.nameFont } : {}),
@@ -592,7 +603,8 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
   return relinkPages({
     ...b,
     nav: { ...b.nav, links: mergeNavLinks(cur.nav?.links, b.nav.links) },
-    identity: { ...b.identity, logo: cur.identity.logo, favicon: cur.identity.favicon, showLogo: keptShowLogo(cur, b.identity.showLogo) },
+    /* whether he chose "Show the store logo" himself is his, never the theme's (a theme made in Diwan may carry one) */
+    identity: { ...b.identity, logo: cur.identity.logo, favicon: cur.identity.favicon, showLogo: keptShowLogo(cur, b.identity.showLogo), showLogoByHim: cur.identity.showLogoByHim || undefined },
     announcement: cur.announcement,
     pageBackground: cur.pageBackground,
     texts: cur.texts,

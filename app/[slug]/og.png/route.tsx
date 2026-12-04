@@ -27,7 +27,12 @@ export const dynamic = "force-dynamic";
 const W = 1200;
 const H = 630;
 let fontData: Promise<Buffer> | null = null;
-const font = () => (fontData ??= readFile(path.join(process.cwd(), "public/og/readex-pro-bold.ttf")));
+/* a failed read is not kept, so the cards draw again once the file is there (no restart needed) */
+const font = () =>
+  (fontData ??= readFile(path.join(process.cwd(), "public/og/readex-pro-bold.ttf")).catch((e) => {
+    fontData = null;
+    throw e;
+  }));
 
 const ARABIC = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/;
 /** A line cut into runs of one script (Arabic, or anything else), in reading order, and whether it reads right to left */

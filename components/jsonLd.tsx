@@ -5,7 +5,7 @@ import { SITE_HOST } from "./siteAddress";
 
 /* Structured data (schema.org JSON-LD) that search engines and AI tools read from a page's server HTML:
    - the landing page: Dukkan as an Organization, the app as a SoftwareApplication, and the FAQ section as an FAQPage
-     (in Arabic, the language the page is first drawn in, so the words match what a crawler sees);
+     (in the page's language: Arabic at /, English at /en, so the words match what a crawler sees);
    - a store's product address (/<link>?p=<id>): the Product, its Offer (the price a customer pays now, in JOD, and
      whether it can be bought) and a BreadcrumbList (store > category > product);
    - a store's category address (/<link>?category=<name>): a BreadcrumbList (store > category).
@@ -22,8 +22,9 @@ export function JsonLd({ data }: { data: Json }) {
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }} />;
 }
 
-/** Dukkan, its app and its FAQ, for the landing page. `email`: support's address as staff set it in Diwan. */
-export function homeJsonLd(email: string): Json {
+/** Dukkan, its app and its FAQ, for the landing page. `email`: support's address as staff set it in Diwan. `lang`: the
+    language of the address it is on (/ or /en), the FAQ's questions and answers are given in it */
+export function homeJsonLd(email: string, lang: "ar" | "en" = "ar"): Json {
   const s = SITE_DEFAULTS;
   const org = `${SITE_URL}/#organization`;
   const sameAs = s.social.map((x) => x.href).filter((h) => /^https?:\/\//.test(h));
@@ -60,9 +61,9 @@ export function homeJsonLd(email: string): Json {
         ? [
             {
               "@type": "FAQPage",
-              "@id": `${SITE_URL}/#faq`,
-              inLanguage: "ar",
-              mainEntity: s.faq.items.map((x) => ({ "@type": "Question", name: x.q.ar, acceptedAnswer: { "@type": "Answer", text: x.a.ar } })),
+              "@id": `${SITE_URL}${lang === "en" ? "/en" : "/"}#faq`,
+              inLanguage: lang,
+              mainEntity: s.faq.items.map((x) => ({ "@type": "Question", name: x.q[lang], acceptedAnswer: { "@type": "Answer", text: x.a[lang] } })),
             },
           ]
         : []),

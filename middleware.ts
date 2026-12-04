@@ -216,7 +216,9 @@ export async function middleware(req: NextRequest) {
    for their 404, and "/mediashop" is a store link like any other). Files and the platform's own pages are passed on by isStoreAddress above. Inside /api/ and
    /media/ only an address with a percent sign comes here, for the broken-percent check. Diwan's pages come here to hand
    on the page asked for (DIWAN_PAGE). The pages under the dashboard's own (/orders/invoices, /marketing/coupons, ...)
-   come here too, for the sign-in check (signInFirst): keep the list in step with components/safe.ts DASHBOARD_PAGES. */
+   come here too, for the sign-in check (signInFirst): keep the list in step with components/safe.ts DASHBOARD_PAGES.
+   The files in public/ under such a name (the theme screenshots, /themes/lamma.webp) come here as well, as Next runs
+   this before serving them: pageAccess lets anything with an extension through to everyone. */
 export const config = {
   matcher: [
     "/((?!(?:api|_next|media)/)[^/]+)",

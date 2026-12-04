@@ -27,7 +27,10 @@ function ResourcesMenu() {
   const { s } = useSite();
   const reg = s.legal;
   const mailto = supportLinks(usePublicSettings()).mailto;
-  const links = s.nav.resourceLinks.map((l) => ({ ...l, href: withSupport(l.href, mailto) })).filter((l) => l.href && l.label);
+  /* "#faq" stays on the landing page (also /en, which a link to / would leave for the Arabic page) and leads back to it from
+     the other pages (useHomeLink) */
+  const homeLink = useHomeLink();
+  const links = s.nav.resourceLinks.map((l) => ({ ...l, href: homeLink(withSupport(l.href, mailto)) })).filter((l) => l.href && l.label);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLLIElement>(null);
 

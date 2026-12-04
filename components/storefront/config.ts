@@ -156,8 +156,9 @@ export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; vi
 export type FooterTab = { id: string; label: Bi; link: string; visible: boolean };
 
 /* A column of the footer. The built-in ones ("pages", "contact", "social", "licenses", "about") follow their own data and switches;
-   a "custom" one is the merchant's own: a title and his own links. The list is in the order they show. */
-export type FooterColumn = { id: string; kind: "about" | "pages" | "contact" | "social" | "licenses" | "custom"; visible: boolean; title?: Bi; links?: FooterTab[] };
+   a "custom" one is the merchant's own: a title and his own links. The list is in the order they show.
+   byHim: the column of his pages ("pages") was shown or hidden by him in the designer, not left as a theme set it (themes.ts mergeFooter). */
+export type FooterColumn = { id: string; kind: "about" | "pages" | "contact" | "social" | "licenses" | "custom"; visible: boolean; title?: Bi; links?: FooterTab[]; byHim?: boolean };
 
 const builtinColumns = ["about", "pages", "contact", "social", "licenses"] as const;
 
@@ -246,7 +247,8 @@ export type StorefrontConfig = {
   /* showName: the store name beside the logo (off: the logo stands alone; with no logo the name always shows) */
   /* align: where the logo and name sit in the header. "start" is the side the language reads from (the right in Arabic, the left
      in English), "end" the other side; the header's buttons move to the side the name leaves free */
-  identity: { showLogo: boolean; showName?: boolean; align: "start" | "center" | "end"; logo: LogoConfig; favicon: string; nameFont?: HeroFont; nameColor?: string; /* the store name's size in the header, in px (none: the theme's) */ nameSize?: number; tagline?: Bi; taglineFont?: HeroFont; taglineColor?: string };
+  /* showLogoByHim: "Show the store logo" was turned on or off by him in the designer, not left as a theme set it (themes.ts keptShowLogo) */
+  identity: { showLogo: boolean; showLogoByHim?: boolean; showName?: boolean; align: "start" | "center" | "end"; logo: LogoConfig; favicon: string; nameFont?: HeroFont; nameColor?: string; /* the store name's size in the header, in px (none: the theme's) */ nameSize?: number; tagline?: Bi; taglineFont?: HeroFont; taglineColor?: string };
   sections: SectionConfig[];
   /* A picture, GIF or looping video behind the whole page. The file itself is kept in the browser's
      media storage under `media`. `veil` is how much of the page color covers it, so text stays readable. */

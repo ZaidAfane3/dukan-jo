@@ -100,7 +100,9 @@ export const SITE_DEFAULTS: SiteContent = {
   nav: {
     links: [link("Solutions", "الحلول", "#solutions"), link("Industries", "القطاعات", "#industries"), link("Themes", "الثيمات", "#design")],
     resources: bi("Resources", "الموارد"),
-    resourceLinks: [link("Help center", "مركز المساعدة", ""), link("FAQ", "الأسئلة الشائعة", "/#faq"), link("Contact us", "تواصل معنا", SUPPORT_EMAIL)],
+    /* "#faq", not "/#faq": on /en a link to / opened the Arabic page (useHomeLink in components/useSiteContent.ts gives
+       "/#faq" on the pages that aren't the landing page) */
+    resourceLinks: [link("Help center", "مركز المساعدة", ""), link("FAQ", "الأسئلة الشائعة", "#faq"), link("Contact us", "تواصل معنا", SUPPORT_EMAIL)],
     login: link("Log in", "تسجيل دخول", "/signup?tab=login"),
     start: link("Start free", "ابدأ مجانًا", "/signup"),
   },
@@ -342,7 +344,7 @@ export const SITE_DEFAULTS: SiteContent = {
     tagline: bi("Smart commerce for Jordan and beyond.", "تجارة ذكية للأردن وما بعده."),
     columns: [
       { title: bi("About Dukkan", "عن دكان"), links: [link("Join the Dukkan team", "انضم لفريق دكان", ""), link("Terms of use", "شروط الاستخدام", "/terms"), link("Privacy policy", "سياسة الخصوصية", "/privacy")] },
-      { title: bi("Resources", "الموارد"), links: [link("Help center", "مركز المساعدة", ""), link("FAQ", "الأسئلة الشائعة", "/#faq"), link("Contact us", "تواصل معنا", SUPPORT_EMAIL)] },
+      { title: bi("Resources", "الموارد"), links: [link("Help center", "مركز المساعدة", ""), link("FAQ", "الأسئلة الشائعة", "#faq"), link("Contact us", "تواصل معنا", SUPPORT_EMAIL)] },
     ],
     industriesTitle: bi("Industries", "القطاعات"),
     availableIn: bi("Available in:", "متاح في:"),

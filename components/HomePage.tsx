@@ -9,7 +9,8 @@ import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
 
 /* Dukkan's landing page, at / in Arabic and at /en in English (app/page.tsx, app/en/page.tsx). Both addresses carry the
    same page; /en opens in English whatever language the visitor chose before (components/PageLang.tsx), so search engines
-   see each language at an address of its own. */
+   see each language at an address of its own. /en is drawn in English already on the server, its structured data too, so
+   a crawler that runs no scripts reads it in English. */
 
 async function supportEmail(): Promise<string> {
   if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) return SETTING_DEFAULTS.support_contact.email;
@@ -22,10 +23,9 @@ async function supportEmail(): Promise<string> {
 }
 
 export async function HomePage({ lang }: { lang?: "en" }) {
-  return (
+  const page = (
     <>
-      {lang && <PageLang lang={lang} />}
-      <JsonLd data={homeJsonLd(await supportEmail())} />
+      <JsonLd data={homeJsonLd(await supportEmail(), lang ?? "ar")} />
       <SiteMeta />
       <Nav />
       {/* overflow-x: clip: a safety net so no picture or glow that reaches past the screen's side can make the whole page
@@ -44,6 +44,7 @@ export async function HomePage({ lang }: { lang?: "en" }) {
       <Footer />
     </>
   );
+  return lang ? <PageLang lang={lang}>{page}</PageLang> : page;
 }
 
 /* each language's address names the other (hreflang), so a search engine shows the right one; x-default: Arabic */

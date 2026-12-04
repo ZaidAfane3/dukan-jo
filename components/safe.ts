@@ -639,10 +639,13 @@ const DASHBOARD_PAGES = new Set([
 /** Who may open a page: "merchant" (a dashboard page: signed-in merchants only), "staff" (the starter template and theme
     designer Diwan opens, /design?template=1 or ?catalog=, and its previews, /store?original=1 or ?starter=1: Diwan staff
     only) or "anyone". A theme's sample store (/store?theme=..., shown on the landing page and in the theme store) is for
-    anyone. */
+    anyone. A file (a last part with an extension, like /themes/lamma.w480.webp) is never a dashboard page: the theme
+    pictures in public/themes are shown on the landing page to everyone, and middleware.ts sees them before they are
+    served, so gating them sent every signed-out visitor's picture to sign-in. */
 export function pageAccess(pathname: string, search: string | URLSearchParams): "merchant" | "staff" | "anyone" {
   const parts = pathname.replace(/^\/+|\/+$/g, "").split("/");
   const top = parts[0];
+  if (parts.length > 1 && /\.\w+$/.test(parts[parts.length - 1])) return "anyone";
   if (!DASHBOARD_PAGES.has(top) || (top === "marketing" && parts.length < 2)) return "anyone";
   const q = typeof search === "string" ? new URLSearchParams(search) : search;
   if (parts.length === 1 && top === "design" && (q.get("template") === "1" || !!q.get("catalog"))) return "staff";

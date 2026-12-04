@@ -42,6 +42,16 @@ export const VERSION_KEYS = new Set(["seen-setup", "seen-storefront", "seen-main
 /* lists whose deleted items go to a bin first (a "deletedAt" date), from which they can be put back */
 const BIN_KEYS = new Set(["seen-products"]);
 
+/* The stock of an item and its count of what the public store took from it, merged as one: the server takes again from
+   a save what its count says that copy has not seen (safeOrder.ts mergeSoldOnline, records.ts mergeUsedOnline), so a
+   stock kept from one side needs that same side's count. Mixed (his new stock with the server's newer count), the server
+   would see nothing missing and never take the sale again: a product sold once and restocked by an older page would end
+   one too high, a coupon's limit one use short. */
+const COUNTED_FIELDS: Record<string, readonly string[]> = {
+  "seen-products": ["quantity", "sizes", "soldOnline"],
+  "seen-coupons": ["used", "usedOnline"],
+};
+
 /** id of a list item -> mark of the item, as the server had the list */
 export type ItemMarks = Record<string, number>;
 
@@ -195,20 +205,27 @@ function bothChanged(mine: unknown, theirs: unknown, bin: boolean): unknown {
 /* Both sides changed the item and the base has its fields' marks (`base`: the item's field marks, `at`: field name ->
    place): field by field, a field only one side changed takes that side's value, one both changed takes this side's.
    The fields come in this side's order, then the ones only the other side has. Putting it in the bin (or taking it
-   out) is a change of "deletedAt" like any other, so a delete still carries the other side's edits. */
-function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>, base: string, at: Map<string, number>): Record<string, unknown> {
+   out) is a change of "deletedAt" like any other, so a delete still carries the other side's edits.
+   `counted`: the stock and its online count (COUNTED_FIELDS), taken all from one side: this side's when it changed any
+   of them (the server then takes again the sales its count is behind), the other side's otherwise. */
+function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>, base: string, at: Map<string, number>, counted: readonly string[] = []): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const baseOf = (k: string) => {
     const i = at.get(k);
     return (i !== undefined && base.slice(4 * i, 4 * i + 4)) || NO_FIELD;
   };
+  const has = (o: Record<string, unknown>, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+  const markIn = (o: Record<string, unknown>, k: string) => (has(o, k) ? fieldMark(o[k]) : NO_FIELD);
+  /* changed on this side, even to the value the other side has too: one more sale of his own (a preview order) and one
+     on the store leave the same stock, but only his count says the store's sale must still be taken */
+  const mineCounts = counted.some((k) => markIn(mine, k) !== baseOf(k));
   const take = (k: string) => {
-    const inMine = Object.prototype.hasOwnProperty.call(mine, k);
-    const inTheirs = Object.prototype.hasOwnProperty.call(theirs, k);
-    const mh = inMine ? fieldMark(mine[k]) : NO_FIELD;
-    const th = inTheirs ? fieldMark(theirs[k]) : NO_FIELD;
+    const inMine = has(mine, k);
+    const inTheirs = has(theirs, k);
+    const mh = markIn(mine, k);
+    const th = markIn(theirs, k);
     /* only theirs changed it: their value (or none, when they removed the field) */
-    if (mh !== th && mh === baseOf(k)) {
+    if (counted.includes(k) ? !mineCounts : mh !== th && mh === baseOf(k)) {
       if (inTheirs) out[k] = theirs[k];
     } else if (inMine) out[k] = mine[k];
   };
@@ -256,7 +273,7 @@ export function mergeList(key: string, marks: ListMarks, mineText: string, their
     const fb = fields?.h[id];
     if (!fields || typeof fb !== "string" || !isRecord(m) || !isRecord(t)) return bothChanged(m, t, bin);
     at ??= new Map(fields.n.map((k, i) => [k, i]));
-    return byField(m, t, fb, at);
+    return byField(m, t, fb, at, COUNTED_FIELDS[key]);
   };
   const out: unknown[] = [];
   let top: number | null = null;

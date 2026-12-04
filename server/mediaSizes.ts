@@ -12,8 +12,8 @@ import { readMedia, type MediaFile } from "./media";
 
    Why it can't be used to wear the server out: only the three fixed widths exist (any other ?w= gets the file as it is),
    so a picture has at most three copies, each drawn once; at most two are drawn at the same time; and the route's limit
-   per visitor still applies. Moving pictures (GIF) and videos are never redrawn (they would stop moving): they are sent
-   as they are, and so is a copy that would not be smaller than the file.
+   per visitor still applies. Moving pictures (GIF, a WebP with several frames) and videos are never redrawn (they would
+   stop moving): they are sent as they are, and so is a copy that would not be smaller than the file.
 
    The copies are only a cache: MEDIA_SIZES_DIR (the system's temporary folder when unset), lost on a restart and
    drawn again when asked. A copy whose file is gone (deleted, taken down) is never sent, because the route asks the
@@ -22,7 +22,7 @@ import { readMedia, type MediaFile } from "./media";
 export type MediaWidth = (typeof MEDIA_WIDTHS)[number];
 
 const DIR = process.env.MEDIA_SIZES_DIR?.trim() || path.join(os.tmpdir(), "dukkan-media-sizes");
-/* the kinds drawn smaller; a GIF may move, so it is left alone */
+/* the kinds drawn smaller; a GIF may move, so it is left alone (a WebP that moves is found when it is read) */
 const DRAWN = new Set(["image/jpeg", "image/png", "image/webp"]);
 const QUALITY = 74;
 /* sharp's own limit on a picture's size (pixels), the same the upload check allows (components/safe.ts MAX_PIXELS) */
@@ -68,6 +68,13 @@ export async function mediaAtWidth(pool: Pool, file: MediaFile, w: MediaWidth): 
     const bytes = await readMedia(pool, file);
     if (!bytes) return null;
     const sharp = (await import("sharp")).default;
+    /* A moving WebP (uploads keep it whole, components/media.ts) would come out as its first frame only, a still and
+       smaller picture, so it is remembered as "the same" and the file itself is sent, still moving */
+    const { pages = 1 } = await sharp(bytes, { limitInputPixels: MAX_PIXELS }).metadata();
+    if (pages > 1) {
+      await keep(name, Buffer.alloc(0));
+      return null;
+    }
     const out = await sharp(bytes, { limitInputPixels: MAX_PIXELS }).resize({ width: w, withoutEnlargement: true }).webp({ quality: QUALITY }).toBuffer();
     const smaller = out.length < bytes.length;
     await keep(name, smaller ? out : Buffer.alloc(0));

@@ -3511,7 +3511,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
         <RudeNote lang={lang} text={draft.identity.name} />
         {visibleLength(draft.identity.name) < 2 && <span className="mt-1 block text-xs font-semibold text-rose-600">{t.identity.errName}</span>}
       </label>
-      <Toggle on={id.showLogo} onChange={(v) => setId({ showLogo: v })} label={t.header.showLogo} />
+      {/* his own choice: a theme put on later keeps it (themes.ts keptShowLogo) */}
+      <Toggle on={id.showLogo} onChange={(v) => setId({ showLogo: v, showLogoByHim: true })} label={t.header.showLogo} />
       <Blocked when={!id.showLogo} why={why(lang, `غير متاح لأن «${t.header.showLogo}» مُطفأ.`, `Not available because “${t.header.showLogo}” is off.`)}>
         <Toggle on={id.showName !== false} onChange={(v) => setId({ showName: v })} label={pt.showName} />
       </Blocked>
@@ -3960,8 +3961,9 @@ function colOn(f: FooterCfg, col: FooterColumn) {
   if (col.visible === false) return false;
   return hasFlag(col.kind) ? f[colFlag[col.kind]] : true;
 }
+/* the column of his pages turned on or off here is his own choice: a theme put on later keeps it (themes.ts mergeFooter) */
 function colTurn(f: FooterCfg, id: string, v: boolean): FooterCfg {
-  const columns = footerColumns(f).map((x) => (x.id === id ? { ...x, visible: v } : x));
+  const columns = footerColumns(f).map((x) => (x.id === id ? { ...x, visible: v, ...(x.kind === "pages" ? { byHim: true } : {}) } : x));
   const kind = columns.find((x) => x.id === id)?.kind;
   return kind && hasFlag(kind) ? { ...f, columns, [colFlag[kind]]: v } : { ...f, columns };
 }

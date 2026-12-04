@@ -289,12 +289,14 @@ export function Designer() {
   const [activeTheme, setActiveTheme] = useState("");
   /* the theme this page is (or is built over): the options of a theme show only while that theme is used */
   const [usingTheme, setUsingTheme] = useState("");
-  useEffect(() => {
+  /* read again whenever the design on screen becomes the store's own once more (see "Load the newest design") */
+  const showThemeInUse = useCallback(() => {
     const s = loadThemeState();
     const id = s.active;
     setActiveTheme(s.names?.[id] || s.custom.find((c) => c.id === id)?.name || findTheme(id)?.name[lang] || "");
     setUsingTheme(baseTheme(id));
   }, [lang]);
+  useEffect(showThemeInUse, [showThemeInUse]);
   const [sample, setSample] = useState(false);
   /* whether the store has products of its own (read again when the dashboard changes them in another tab) */
   const [hasOwnProducts, setHasOwnProducts] = useState(true);
@@ -373,6 +375,10 @@ export function Designer() {
     }, 60);
   /* /design?theme=... opens the designer with a theme from the theme store loaded and ready to edit (kept only if he saves) */
   const [trying, setTrying] = useState<ThemeInfo | null>(null);
+  /* The theme that was being tried in a step of the undo list that "Load the newest design" left behind (null: none was).
+     The newest design is not the tried theme, so it is no longer tried; Undo back to his try-out tries that theme again,
+     so its Save still names it (markThemeInUse) and still checks that it was bought. */
+  const triedIn = useRef(new WeakMap<Draft, ThemeInfo | null>());
   /* The picture editor: the product whose picture was clicked in the preview (null: closed), and the points chosen for the sample products */
   const [pic, setPic] = useState<{ id: number; name: string; image: string; focus: { x: number; y: number } } | null>(null);
   const [focusOverrides, setFocusOverrides] = useState<Record<number, { x: number; y: number }>>({});
@@ -486,10 +492,16 @@ export function Designer() {
       /* changed meanwhile: the next look starts again (the pictures already sent are not sent twice) */
       if (!alive || !map.size || !draftRef.current) return;
       const swap = <T,>(v: T): T => swapKnown(v, map);
-      const next = swap(draftRef.current);
+      /* a step keeps the theme that was tried in it (see triedIn) */
+      const step = (d: Draft): Draft => {
+        const n = swap(d);
+        if (n !== d && triedIn.current.has(d)) triedIn.current.set(n, triedIn.current.get(d) ?? null);
+        return n;
+      };
+      const next = step(draftRef.current);
       draftRef.current = next;
-      hist.current.past = hist.current.past.map(swap);
-      hist.current.future = hist.current.future.map(swap);
+      hist.current.past = hist.current.past.map(step);
+      hist.current.future = hist.current.future.map(step);
       setDraft(next);
       setSaved((s0) => (s0 ? JSON.stringify(swap(JSON.parse(s0))) : s0));
     }, 1_500);
@@ -527,6 +539,7 @@ export function Designer() {
     draftRef.current = target;
     setTyping(false);
     setDraft(target);
+    if (triedIn.current.has(target)) setTrying(triedIn.current.get(target) ?? null);
   };
 
   useEffect(() => {
@@ -1186,6 +1199,20 @@ export function Designer() {
                   hist.current.future = [];
                   hist.current.key = null;
                 }
+                /* The newest design is the store's own, not the theme being tried (?theme=): it is no longer tried, or the next
+                   Save would name that theme as the one in use (markThemeInUse) for a design that is not it, in My themes,
+                   in Diwan and in the server's check of a paid theme. The theme in use is read again, as it may have
+                   changed with the newest design; ?theme= leaves the address, so a reload does not try it again. */
+                if (trying) {
+                  if (cur) triedIn.current.set(cur, trying);
+                  triedIn.current.set(newest, null);
+                  setTrying(null);
+                  const q = new URLSearchParams(window.location.search);
+                  q.delete("theme");
+                  const rest = q.toString();
+                  window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+                }
+                showThemeInUse();
                 draftRef.current = newest;
                 keepDraft(null);
                 setDraft(newest);

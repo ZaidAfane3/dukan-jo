@@ -65,10 +65,12 @@ const nextConfig = {
       /* The merchant dashboard, Diwan and the platform's other private screens tell search engines not to list them or
          follow their links (X-Robots-Tag works like a noindex meta tag, on every screen at once). robots.txt already asks
          crawlers to stay out (app/robots.ts, keep the two lists in step); this covers a crawler that arrives by a link.
-         Exact names and their sub-pages only, so a store whose link merely starts the same way (/orders-shop) is untouched. */
+         Exact names and their sub-pages only, so a store whose link merely starts the same way (/orders-shop) is untouched.
+         Pages only, never files (a last part with an extension): the theme screenshots in /themes and the demo stores'
+         photos in /demo are pictures of the public landing page, not private screens. */
       ...["diwan", "dashboard", "onboarding", "orders", "products", "reports", "settings", "design", "themes", "pages", "marketing",
         "delivery", "store-link", "support", "preview", "store", "demo", "from-dukkan", "suspended", "unsubscribe"].flatMap((p) =>
-        [`/${p}`, `/${p}/:path*`].map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] })),
+        [`/${p}`, `/${p}/:path((?!.*\\.\\w+$).*)`].map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] })),
       ),
       /* Pages (and their in-app answers, ?_rsc=) are never kept by a cache in between. Next sends the pages it draws
          ahead of time (/, /dashboard, /signup, ...) with s-maxage=31536000: a CDN told to cache pages (Cloudflare's

@@ -692,11 +692,23 @@ export function Orders() {
     }
     /* an order from his public store: shown at once, saved on the server, and put back if the server did not take it */
     const put = (st: StatusKey) => {
-      const from = serverNow.current.find((x) => x.serverId === serverId)?.status;
+      const was = serverNow.current.find((x) => x.serverId === serverId);
+      const from = was?.status;
       serverNow.current = serverNow.current.map((x) => (x.serverId === serverId ? { ...x, status: st } : x));
       setServerOrders((list) => list.map((x) => (x.serverId === serverId ? { ...x, status: st } : x)));
       /* the counts follow at once (the next list brings the server's own) */
       if (from && from !== st) setServerCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - 1), [st]: c[st] + 1 } : c));
+      /* and so does the count of the status picked (the server's, fetched once): an order moved out of it no longer
+         counts, one moved into it does, so "Showing 147 of 150" can't promise orders "Load more" will never bring */
+      if (was && from && from !== st)
+        setFound((f) => {
+          if (!f) return f;
+          const p = new URLSearchParams(f.key);
+          const want = p.get("status");
+          const q = p.get("q") ?? "";
+          if (!want || (q && !orderMatches(was, q))) return f;
+          return { ...f, total: Math.max(0, f.total + (st === want ? 1 : 0) - (from === want ? 1 : 0)) };
+        });
     };
     /* the order as the server has it now, after a refusal: the page shows its real status */
     const reload = () =>

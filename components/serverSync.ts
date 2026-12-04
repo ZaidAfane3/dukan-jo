@@ -556,6 +556,30 @@ function noteSent(owner: string, set: Record<string, string>) {
     sentItems.set(sentKey(owner, k), ids);
   }
 }
+/* The same for the design, which is not a list: the copies of it this tab sent that the server has not confirmed yet, per
+   account, oldest first (at most a few: each confirmation drops it and the older ones). A save whose answer was lost
+   (the connection dropped after the server kept it) leaves the design's version behind, so the next save comes back
+   "stale" with that very copy: his own, not another window's (takeTheirs). */
+const sentDesigns = new Map<string, string[]>();
+function noteSentDesign(owner: string, set: Record<string, string>) {
+  const v = set[DESIGN_KEY];
+  if (typeof v !== "string") return;
+  const list = (sentDesigns.get(owner) ?? []).filter((x) => x !== v);
+  list.push(v);
+  sentDesigns.set(owner, list.slice(-4));
+}
+/* whether `v` is a copy of the design this tab sent, unconfirmed; `drop`: the server now holds it, so it and the ones
+   sent before it are forgotten */
+function ownDesign(owner: string, v: string, drop: boolean): boolean {
+  const list = sentDesigns.get(owner);
+  const i = list ? list.lastIndexOf(v) : -1;
+  if (i >= 0 && drop && list) {
+    if (i === list.length - 1) sentDesigns.delete(owner);
+    else sentDesigns.set(owner, list.slice(i + 1));
+  }
+  return i >= 0;
+}
+
 /* the base marks, with each server item that is a copy this tab sent counted as the base (its fields' marks too) */
 function withOwnCopies(owner: string, k: string, base: ListMarks, theirs: string | null): ListMarks {
   const ids = sentItems.get(sentKey(owner, k));
@@ -654,7 +678,10 @@ function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale, 
   /* the server already has exactly this copy: it is this browser's own save (sent as the tab closed, kept, its answer
      lost), not another device's. Saved: it goes on from the server's version, and nothing is said */
   if (theirs.value === sent) {
-    if (design) takeVersion();
+    if (design) {
+      takeVersion();
+      ownDesign(owner, sent, true);
+    }
     return true;
   }
   /* the same, but that save went with its picture data inside (sent as the tab closed, when they are not sent first)
@@ -668,6 +695,16 @@ function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale, 
     return true;
   }
   if (design) {
+    /* the server's copy is an earlier save of this tab whose answer was lost (sentDesigns): his own work, not another
+       window's. It goes on from the server's version, and the newest copy here goes again, without a word */
+    if (typeof theirs.value === "string" && ownDesign(owner, theirs.value, true)) {
+      takeVersion();
+      if (accountValue(k) !== theirs.value) {
+        pending.set(k, accountValue(k) ?? sent);
+        schedule(300);
+      }
+      return true;
+    }
     /* changed again here since it went: that newer copy is told about when it comes back stale (see above) */
     if (accountValue(k) !== sent) return true;
     if (!restoreAccountValue(k, typeof theirs.value === "string" ? theirs.value : null, sent)) return true;
@@ -713,6 +750,7 @@ async function request(set: Record<string, string>, remove: string[], owner: str
   const base = Object.fromEntries(Object.keys(set).filter(based).map((k) => [k, bases[k].v]));
   const body = JSON.stringify(Object.keys(base).length ? { set, remove, base } : { set, remove });
   noteSent(me, set);
+  if (based(DESIGN_KEY)) noteSentDesign(me, set);
   /* keepalive lets the request finish if the tab closes while it is on its way. Browsers allow it only while all such
      requests still on their way carry at most 64 KiB together, counted in bytes (an Arabic letter takes 2): one that
      does not fit goes the normal way (cut off by the closing tab, it stays in the outbox for the next load) */
@@ -843,6 +881,7 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
       if (typeof v !== "string" || typeof sent[k] !== "string") continue;
       staleTries.delete(k);
       if (me) sentItems.delete(sentKey(me, k));
+      if (me && k === DESIGN_KEY) ownDesign(me, sent[k], true);
       kept[k] = baseOf(k, v, r.rewritten?.[k] ?? sent[k]);
     }
     /* removed on the server: a later save of it must find none there */

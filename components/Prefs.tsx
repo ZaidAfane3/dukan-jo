@@ -58,11 +58,20 @@ type Ctx = {
   t: Copy;
 };
 
-const PrefsContext = createContext<Ctx | null>(null);
+const PrefsContext = createContext<Ctx & { ready: boolean } | null>(null);
 
-export function usePrefs() {
+/* The language of a page with a language of its own in its address (/en, components/PageLang.tsx). PrefsProvider sits in
+   app/layout.tsx, which is the same for every address and can't know it, so the page passes it down here. Until
+   PrefsProvider has read the address in the browser, that page's part is drawn in it: the server's HTML of /en is English
+   (crawlers that run no scripts read English there), and the browser's first drawing matches it. */
+export const PageLangContext = createContext<Lang | null>(null);
+
+export function usePrefs(): Ctx {
   const ctx = useContext(PrefsContext);
+  const pageLang = useContext(PageLangContext);
   if (!ctx) throw new Error("usePrefs must be used inside <PrefsProvider>");
+  /* once ready, the visitor's language wins (it is the page's own language then, unless he switched on this page) */
+  if (pageLang && !ctx.ready) return { ...ctx, lang: pageLang, t: dict[pageLang] };
   return ctx;
 }
 
@@ -104,6 +113,8 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   /* a first visit is Arabic and light; a saved choice wins (app/layout.tsx applies it before the first paint) */
   const [lang, setLangState] = useState<Lang>("ar");
   const [theme, setTheme] = useState<Theme>("light");
+  /* false on the server and in the browser's first drawing, until the saved choice and the address have been read below */
+  const [ready, setReady] = useState(false);
 
   /* the language a page showed quietly (setLang's quiet): never written into the cookie, as it isn't the visitor's choice */
   const quietLang = useRef<Lang | null>(null);
@@ -119,16 +130,21 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
       setLangState("en");
     } else if (savedLang === "ar" || savedLang === "en") setLangState(savedLang);
     setTheme(safeGet("seen-theme") === "dark" ? "dark" : "light");
+    setReady(true);
     delete document.documentElement.dataset.boot;
     /* the page's code is running: a file that fails from now on is left to the pages' error pages (components/loadFailScript.ts) */
     (window as unknown as Record<string, unknown>)[UP] = true;
   }, []);
 
+  /* Not before the language has been read: the first drawing's "ar" is only a starting value, and writing it into the
+     cookie on /en replaced the English a visitor chose before (emails then came in Arabic). app/layout.tsx has set the
+     page's language and direction for the first paint. */
   useEffect(() => {
+    if (!ready) return;
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     if (quietLang.current !== lang) langCookie(lang);
-  }, [lang]);
+  }, [lang, ready]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -307,7 +323,7 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <PrefsContext.Provider value={{ lang, theme, setLang, toggleTheme, t: dict[lang] }}>
+    <PrefsContext.Provider value={{ lang, theme, setLang, toggleTheme, t: dict[lang], ready }}>
       {children}
     </PrefsContext.Provider>
   );

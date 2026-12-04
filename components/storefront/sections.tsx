@@ -15,7 +15,7 @@ import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix
 import { onShowSlide } from "./slideSignal";
 import { useSpots } from "./spotSignal";
 import { initialOf, isBlank } from "../safe";
-import { pictureProps, PIC_SIZES } from "../picture";
+import { cardSizes, pictureProps, PIC_SIZES } from "../picture";
 import { shipCityLists, storePays, type StorePay } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
 
@@ -423,7 +423,8 @@ function OldPrice({ p, ctx, size, on }: { p: StoreProduct; ctx: Ctx; size: numbe
   );
 }
 
-function ProductCard({ p, ctx }: { p: StoreProduct; ctx: Ctx }) {
+/** `cols`: how many cards its row holds, so its picture is fetched in the size the card is drawn (picture.ts cardSizes) */
+function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: number }) {
   const c = copy[ctx.lang];
   const inBasket = ctx.qty[p.id] ?? 0;
   const off = p.sale !== null && p.price ? Math.round((1 - p.sale / p.price) * 100) : 0;
@@ -482,10 +483,10 @@ function ProductCard({ p, ctx }: { p: StoreProduct; ctx: Ctx }) {
         {href ? (
           /* the same address as the name's link, once for the screen reader (the name), so it is skipped here */
           <a href={href} tabIndex={k.showName ? -1 : undefined} aria-hidden={k.showName ? true : undefined} aria-label={k.showName ? undefined : p.name} className="block">
-            <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} />
+            <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} sizes={cardSizes(cols)} />
           </a>
         ) : (
-          <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} />
+          <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} sizes={cardSizes(cols)} />
         )}
         {k.showBadge &&
           (p.badge ? (
@@ -786,7 +787,7 @@ function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPag
         <div className={`transition-transform duration-300 motion-reduce:!transform-none ${origin ? "scale-[1.6]" : ""}`} style={origin ? { transformOrigin: origin } : undefined}>
           {/* the picture the page is about: fetched at once, ahead of the small ones (ProductPhoto priority); its box keeps
               the look's aspect ratio, so nothing moves when it arrives */}
-          <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} priority sizes={PIC_SIZES.half} />
+          <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} priority sizes={PIC_SIZES.zoom} />
         </div>
       </div>
       {many && (
@@ -1438,7 +1439,7 @@ function Grid({ items, ctx, columns, rail }: { items: StoreProduct[]; ctx: Ctx; 
     return (
       <div {...cardRows(items.length, cols, gap)}>
         {items.map((p) => (
-          <ProductCard key={p.id} p={p} ctx={ctx} />
+          <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
         ))}
       </div>
     );
@@ -1449,7 +1450,7 @@ function Grid({ items, ctx, columns, rail }: { items: StoreProduct[]; ctx: Ctx; 
       <div ref={r.rail} onScroll={r.measure} className="flex snap-x snap-mandatory overflow-x-auto pb-3 pe-2 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ gap }}>
         {items.map((p) => (
           <div key={p.id} className="shrink-0 snap-start" style={{ width: `calc((100% - ${(cols - 1) * gap}px) / ${cols})` }}>
-            <ProductCard p={p} ctx={ctx} />
+            <ProductCard p={p} ctx={ctx} cols={cols} />
           </div>
         ))}
       </div>
@@ -2886,7 +2887,7 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
         /* one or two results sit in the middle of the row, like every short row of cards */
         <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
           {items.map((p) => (
-            <ProductCard key={p.id} p={p} ctx={ctx} />
+            <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
           ))}
         </div>
       ) : (
@@ -2922,7 +2923,7 @@ export function CategoryPage({ name, items, ctx, onBack }: { name: string; items
       {items.length > 0 && (
         <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
           {items.map((p) => (
-            <ProductCard key={p.id} p={p} ctx={ctx} />
+            <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
           ))}
         </div>
       )}
