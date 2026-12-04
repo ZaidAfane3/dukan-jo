@@ -55,7 +55,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
        COUPON_GUESSES): placing orders can't be used to go on guessing codes once it is used up. */
     const nothing = () => {};
     const hasCoupon = typeof body.coupon === "string" && body.coupon.slice(0, 40).trim() !== "";
-    const backShop = reserveTry(shopKey, 200, 60);
+    /* 1,000 orders an hour per store (owner decision, 4 Dec): far above a real store's busiest hour, still a ceiling for a flood */
+    const backShop = reserveTry(shopKey, 1000, 60);
     /* the store's own allowance is used up by every customer together (PERF-008): "store-busy", not "slow-down", which the
        checkout says as "too many orders were sent from here" */
     if (!backShop) return answer({ result: "store-busy" }, 429);
