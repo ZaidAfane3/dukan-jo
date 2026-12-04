@@ -17,7 +17,7 @@
 
 import { accountFrozen, accountValue, replaceAccountValue, restoreAccountValue, signedInAs } from "./demoSandbox";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
-import { LIST_KEYS, listMarks, mergeList, VERSION_KEYS, type ItemMarks } from "./listMerge";
+import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, type ListMarks } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
 import { timeoutSignal } from "./timeoutSignal";
 
@@ -81,7 +81,7 @@ export async function pullOnlineKeys(): Promise<void> {
         setOnlineRev(j.rev, [k]);
         const ver = j.versions?.[k];
         const me = signedInAs();
-        if (me && typeof ver === "string") writeBases(me, { [k]: { v: ver, m: listMarks(v) ?? {} } });
+        if (me && typeof ver === "string") writeBases(me, { [k]: baseOf(k, ver, v) });
         showAgain(k);
       }
     }
@@ -484,9 +484,16 @@ type Reply = { status: number; result: string; rewritten?: Record<string, string
 /* ---------------- the lists' versions (listMerge.ts) ----------------
    Per account, for each list of LIST_KEYS: the version of the server's copy this browser's copy goes on from, and the
    marks of its items then. Each save of a list names that version; a list the server has changed since comes back
-   "stale" with its current copy, is merged item by item and sent again (at most 3 times, then the page says so). */
-type Base = { v: string; m: ItemMarks };
+   "stale" with its current copy, is merged item by item (and field by field) and sent again (at most 3 times, then the
+   page says so). */
+type Base = { v: string } & ListMarks;
 const basesKey = (owner: string) => `dukkan-base:${owner}`;
+
+/* A key's base: its version, and for a list the marks of its items and of their fields as in `text` */
+function baseOf(k: string, v: string, text: string | null | undefined): Base {
+  const marks = LIST_KEYS.has(k) ? marksOf(text) : null;
+  return marks ? { v, ...marks } : { v, m: {} };
+}
 
 function readBases(owner: string): Record<string, Base> {
   try {
@@ -501,10 +508,17 @@ function writeBases(owner: string, change: Record<string, Base>) {
   /* only for the account signed in here: a save answered after a log out (accounts.ts forgetAccount) never writes
      anything of the account back into this browser. A change still waiting keeps the version it was made from. */
   if (owner !== signedInAs() || accountFrozen()) return;
+  const all = { ...readBases(owner), ...change };
   try {
-    localStorage.setItem(basesKey(owner), JSON.stringify({ ...readBases(owner), ...change }));
+    localStorage.setItem(basesKey(owner), JSON.stringify(all));
   } catch {
-    /* storage full: the next save of these lists goes whole, as before */
+    /* storage full: kept without the field marks (an item both sides changed is then taken whole from the side saved
+       now, as before they were kept); if even that does not fit, the next save of these lists goes whole */
+    try {
+      localStorage.setItem(basesKey(owner), JSON.stringify(Object.fromEntries(Object.entries(all).map(([k, b]) => [k, { v: b.v, m: b.m }]))));
+    } catch {
+      /* storage full */
+    }
   }
 }
 
@@ -517,7 +531,7 @@ export function adoptVersions(data: Record<string, string>, versions: unknown, k
   const change: Record<string, Base> = {};
   [...Array.from(LIST_KEYS), ...Array.from(VERSION_KEYS)].forEach((k) => {
     if (keep.has(k)) return;
-    if (typeof v[k] === "string") change[k] = { v: v[k] as string, m: (LIST_KEYS.has(k) && listMarks(data[k])) || {} };
+    if (typeof v[k] === "string") change[k] = baseOf(k, v[k] as string, data[k]);
     /* none on the server: a save of it must find none there either */
     else if (!(k in data)) change[k] = { v: "", m: {} };
   });
@@ -542,14 +556,38 @@ function noteSent(owner: string, set: Record<string, string>) {
     sentItems.set(sentKey(owner, k), ids);
   }
 }
-/* the base marks, with each server item that is a copy this tab sent counted as the base */
-function withOwnCopies(owner: string, k: string, base: ItemMarks, theirs: string | null): ItemMarks {
+/* The same for the design, which is not a list: the copies of it this tab sent that the server has not confirmed yet, per
+   account, oldest first (at most a few: each confirmation drops it and the older ones). A save whose answer was lost
+   (the connection dropped after the server kept it) leaves the design's version behind, so the next save comes back
+   "stale" with that very copy: his own, not another window's (takeTheirs). */
+const sentDesigns = new Map<string, string[]>();
+function noteSentDesign(owner: string, set: Record<string, string>) {
+  const v = set[DESIGN_KEY];
+  if (typeof v !== "string") return;
+  const list = (sentDesigns.get(owner) ?? []).filter((x) => x !== v);
+  list.push(v);
+  sentDesigns.set(owner, list.slice(-4));
+}
+/* whether `v` is a copy of the design this tab sent, unconfirmed; `drop`: the server now holds it, so it and the ones
+   sent before it are forgotten */
+function ownDesign(owner: string, v: string, drop: boolean): boolean {
+  const list = sentDesigns.get(owner);
+  const i = list ? list.lastIndexOf(v) : -1;
+  if (i >= 0 && drop && list) {
+    if (i === list.length - 1) sentDesigns.delete(owner);
+    else sentDesigns.set(owner, list.slice(i + 1));
+  }
+  return i >= 0;
+}
+
+/* the base marks, with each server item that is a copy this tab sent counted as the base (its fields' marks too) */
+function withOwnCopies(owner: string, k: string, base: ListMarks, theirs: string | null): ListMarks {
   const ids = sentItems.get(sentKey(owner, k));
   const now = ids && listMarks(theirs);
   if (!ids || !now) return base;
-  const out = { ...base };
-  for (const [id, h] of Object.entries(now)) if (ids.get(id)?.has(h)) out[id] = h;
-  return out;
+  const own = new Set<string>();
+  for (const [id, h] of Object.entries(now)) if (ids.get(id)?.has(h)) own.add(id);
+  return withItemsOf(base, theirs, own);
 }
 
 /* The server's list changed since this copy (another device saved it): merged item by item with this browser's newest
@@ -575,9 +613,9 @@ function mergeStale(who: string | null, k: string, sent: string, theirs: Stale):
   staleTries.set(k, tries);
   const mine = accountValue(k) ?? sent;
   const base = readBases(owner)[k];
-  const next = (base && mergeList(k, withOwnCopies(owner, k, base.m, theirs.value), mine, theirs.value)) ?? mine;
+  const next = (base && mergeList(k, withOwnCopies(owner, k, base, theirs.value), mine, theirs.value)) ?? mine;
   if (next === mine || replaceAccountValue(k, next, mine)) {
-    writeBases(owner, { [k]: { v: theirs.v, m: listMarks(theirs.value) ?? {} } });
+    writeBases(owner, { [k]: baseOf(k, theirs.v, theirs.value) });
     /* the pages showing it read it again: the other device's items appear */
     if (next !== mine) showAgain(k);
     pending.set(k, next);
@@ -625,14 +663,27 @@ function sameButFiles(mine: string, theirs: string): boolean {
 
 /* A key that is not a list (VERSION_KEYS), put back from the outbox, that another device saved after this browser's
    copy was made: the server keeps its newer copy and this browser takes it (a design sent is kept as the designer's
-   draft first), and the page says some changes were not saved. False as for mergeStale: it stays in the outbox. */
-function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale): boolean {
+   draft first), and the page says some changes were not saved. False as for mergeStale: it stays in the outbox.
+   The design comes here from any save (see request: it always names its version), so it is told apart: the page says
+   exactly that the design was changed in another window or device (DESIGN_CHANGED_ELSEWHERE: the designer, when open,
+   says it itself and offers to load the newest design or save its own over it), and its version moves to the server's
+   only once this browser holds the server's copy. A newer change of it made since this one went then still names the
+   older version, comes back "stale" too and is told then: never put over the other window's design without a word. */
+function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale, quiet = false): boolean {
   const owner = follow(who);
   if (!owner || signedInAs() !== owner || halted) return false;
-  writeBases(owner, { [k]: { v: theirs.v, m: {} } });
+  const design = k === DESIGN_KEY;
+  const takeVersion = () => writeBases(owner, { [k]: { v: theirs.v, m: {} } });
+  if (!design) takeVersion();
   /* the server already has exactly this copy: it is this browser's own save (sent as the tab closed, kept, its answer
      lost), not another device's. Saved: it goes on from the server's version, and nothing is said */
-  if (theirs.value === sent) return true;
+  if (theirs.value === sent) {
+    if (design) {
+      takeVersion();
+      ownDesign(owner, sent, true);
+    }
+    return true;
+  }
   /* the same, but that save went with its picture data inside (sent as the tab closed, when they are not sent first)
      and the server kept each picture as a file: equal once every picture data of this copy is matched with a file
      address at the same place. This browser takes the server's copy (the files), and nothing is said. */
@@ -640,11 +691,37 @@ function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale):
   withPictureData.delete(k);
   if (typeof theirs.value === "string" && sameButFiles(before && before.out === sent ? before.src : sent, theirs.value)) {
     replaceAccountValue(k, theirs.value, sent);
+    if (design) takeVersion();
     return true;
   }
-  if (k === DESIGN_KEY && accountValue(k) === sent) keepRefusedDesign(sent);
+  if (design) {
+    /* the server's copy is an earlier save of this tab whose answer was lost (sentDesigns): his own work, not another
+       window's. It goes on from the server's version, and the newest copy here goes again, without a word */
+    if (typeof theirs.value === "string" && ownDesign(owner, theirs.value, true)) {
+      takeVersion();
+      if (accountValue(k) !== theirs.value) {
+        pending.set(k, accountValue(k) ?? sent);
+        schedule(300);
+      }
+      return true;
+    }
+    /* changed again here since it went: that newer copy is told about when it comes back stale (see above) */
+    if (accountValue(k) !== sent) return true;
+    if (!restoreAccountValue(k, typeof theirs.value === "string" ? theirs.value : null, sent)) return true;
+    takeVersion();
+    showAgain(k);
+    /* the designer open in this tab says it itself (it cancels the event), and his work stays on its screen as changes
+       not saved yet (it asks before he leaves them). Any other page (a theme put on from My themes) has the general
+       note, and the design sent is kept as the designer's draft, which opens there next time. */
+    if (window.dispatchEvent(new CustomEvent(DESIGN_CHANGED_ELSEWHERE, { cancelable: true }))) {
+      keepRefusedDesign(sent);
+      refused("design-stale");
+    }
+    return true;
+  }
   if (restoreAccountValue(k, typeof theirs.value === "string" ? theirs.value : null, sent)) showAgain(k);
-  refused("stale");
+  /* the themes not kept only because the design saved with them was not (app/api/store): the design's note says it */
+  if (!quiet) refused("stale");
   return true;
 }
 
@@ -665,10 +742,15 @@ async function request(set: Record<string, string>, remove: string[], owner: str
   /* each list names the version of the server's copy it goes on from, and so does a key that is not a list when it
      comes from the outbox (see replay) */
   const bases = readBases(me);
-  const based = (k: string) => !!bases[k] && (LIST_KEYS.has(k) || (VERSION_KEYS.has(k) && replay.has(k)));
+  /* the design names it on every save, not only from the outbox: two windows (or devices) of the same store each open
+     the designer on the design as it was, and the second Save would put its whole design over the first one's without
+     a word (QA EDGE-035). Named, the server keeps it only when nobody saved the design since, and otherwise answers
+     "stale" (takeTheirs: the designer says so and lets him choose). No version known (a browser from before): as before. */
+  const based = (k: string) => !!bases[k] && (LIST_KEYS.has(k) || (VERSION_KEYS.has(k) && (replay.has(k) || k === DESIGN_KEY)));
   const base = Object.fromEntries(Object.keys(set).filter(based).map((k) => [k, bases[k].v]));
   const body = JSON.stringify(Object.keys(base).length ? { set, remove, base } : { set, remove });
   noteSent(me, set);
+  if (based(DESIGN_KEY)) noteSentDesign(me, set);
   /* keepalive lets the request finish if the tab closes while it is on its way. Browsers allow it only while all such
      requests still on their way carry at most 64 KiB together, counted in bytes (an Arabic letter takes 2): one that
      does not fit goes the normal way (cut off by the closing tab, it stays in the outbox for the next load) */
@@ -703,6 +785,11 @@ const asObject = <T,>(v: unknown): T | undefined => (v && typeof v === "object" 
    designer's draft (Designer.tsx loadDraft), so the work is not lost and the designer opens on it; once the store can
    sell, its Save publishes it. Only the design: the designer fills the store's name and contact from the setup. */
 const DESIGN_KEY = "seen-storefront";
+/** Fired on window (cancelable) when a save of the design was not kept because the design was saved from another window
+    or device since this browser's copy was made (takeTheirs). This browser now has that newer design. The designer,
+    when open, cancels it and says so itself (his work stays on its screen); otherwise the design sent is kept as the
+    designer's draft and the page says it (SaveNotice.tsx "design-stale"). */
+export const DESIGN_CHANGED_ELSEWHERE = "dukkan-design-changed-elsewhere";
 const DESIGN_DRAFT_KEY = "seen-design-draft";
 function keepRefusedDesign(design: string) {
   try {
@@ -794,7 +881,8 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
       if (typeof v !== "string" || typeof sent[k] !== "string") continue;
       staleTries.delete(k);
       if (me) sentItems.delete(sentKey(me, k));
-      kept[k] = { v, m: (LIST_KEYS.has(k) && listMarks(r.rewritten?.[k] ?? sent[k])) || {} };
+      if (me && k === DESIGN_KEY) ownDesign(me, sent[k], true);
+      kept[k] = baseOf(k, v, r.rewritten?.[k] ?? sent[k]);
     }
     /* removed on the server: a later save of it must find none there */
     for (const k of removed) if ((LIST_KEYS.has(k) || VERSION_KEYS.has(k)) && !r.refused?.[k]) kept[k] = { v: "", m: {} };
@@ -803,7 +891,7 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
        the server's newer copy */
     for (const [k, st] of Object.entries(r.stale ?? {})) {
       if (typeof sent[k] !== "string" || !st || typeof st.v !== "string") continue;
-      const handled = LIST_KEYS.has(k) ? mergeStale(owner, k, sent[k], st) : takeTheirs(owner, k, sent[k], st);
+      const handled = LIST_KEYS.has(k) ? mergeStale(owner, k, sent[k], st) : takeTheirs(owner, k, sent[k], st, k === "seen-themes" && !!r.stale?.[DESIGN_KEY]);
       if (!handled) keep?.add(k);
     }
     /* the server kept some values with their pictures as files: this browser keeps that smaller copy, unless the page
@@ -1129,7 +1217,7 @@ export async function takeServerCopy(key: string): Promise<boolean> {
     const v = j.data?.[key];
     if (typeof v !== "string" || !restoreAccountValue(key, v, null)) return false;
     const ver = j.versions?.[key];
-    if (typeof ver === "string") writeBases(owner, { [key]: { v: ver, m: (LIST_KEYS.has(key) && listMarks(v)) || {} } });
+    if (typeof ver === "string") writeBases(owner, { [key]: baseOf(key, ver, v) });
     return true;
   } catch {
     return false;

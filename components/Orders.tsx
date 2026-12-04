@@ -239,6 +239,11 @@ export function Orders() {
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [moreLoading, setMoreLoading] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
+  /* while a status or a search is picked and not every store order is loaded, the server's pages of only those orders
+     (GET /api/orders?status=&q=): which status and search they are for (`key`, see viewKey), where their next older
+     page starts (null: none) and how many there are in all. "Load more" and the count under the list follow them then,
+     not every order (testing PERF-013) */
+  const [found, setFound] = useState<{ key: string; next: string | null; total: number } | null>(null);
   /* what the last status change of an order left to say (it failed, was refused, or some stock could not go back), kept
      with that order (its keyOf) and shown only on it */
   const [notice, setNotice] = useState<{ key: string; text: string; warn?: boolean } | null>(null);
@@ -516,17 +521,31 @@ export function Orders() {
   /* a search or a status picked while not every store order is loaded: the server finds them among all of them, and
      they join the list (a moment after the last key press) */
   const allLoaded = serverOrders.length >= serverTotal && !cursor;
+  /* the status and search picked now, as the server is asked for them (none: every order) */
+  const viewQuery = (): URLSearchParams | null => {
+    const q = query.trim().slice(0, 60);
+    return q || filter !== "all" ? new URLSearchParams({ ...(q ? { q } : {}), ...(filter !== "all" ? { status: filter } : {}) }) : null;
+  };
+  const viewKey = viewQuery()?.toString() ?? "";
+  /* the server's pages for the status and search picked now, once they came (see `found`) */
+  const view = viewKey && !allLoaded && found?.key === viewKey ? found : null;
   useEffect(() => {
-    const q = query.trim();
-    if (!serverMode() || serverState !== "ready" || allLoaded || (!q && filter === "all")) return;
+    const sp = viewQuery();
+    if (!serverMode() || serverState !== "ready" || allLoaded || !sp) return;
+    const key = sp.toString();
     const req = new AbortController();
     const t = window.setTimeout(() => {
-      const sp = new URLSearchParams({ ...(q ? { q: q.slice(0, 60) } : {}), ...(filter !== "all" ? { status: filter } : {}) });
       fetch(`/api/orders?${sp}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
         .then((r) => (r.ok ? r.json() : null))
-        .then((j: { orders?: unknown } | null) => {
+        .then((j: { orders?: unknown; next?: unknown; total?: unknown } | null) => {
           const rows = serverRows(j?.orders);
           if (rows.length) setServerOrders((list) => upsert(list, rows));
+          if (!j || typeof j.total !== "number") return;
+          const total = j.total;
+          const next = typeof j.next === "string" ? j.next : null;
+          /* asked again for the same status and search (the list was all loaded meanwhile, or the server came back):
+             the pages "Load more" already added stay, only the count is new */
+          setFound((f) => (f && f.key === key ? { ...f, total } : { key, next, total }));
         })
         .catch(() => {
           /* offline: the search covers the orders loaded */
@@ -536,27 +555,37 @@ export function Orders() {
       window.clearTimeout(t);
       req.abort();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, filter, serverState, allLoaded]);
 
   const current = all.find((x) => keyOf(x) === selected) ?? null;
 
-  /* "Load more": the next older page of his store orders, added below */
+  /* "Load more": the next older page of his store orders, added below. With a status or a search picked (and their
+     pages from the server in: `view`), the next older page of those orders only, so each click adds orders the list
+     shows (before, it went on with every order, and a click could add none of them: testing PERF-013) */
   const loadMore = () => {
-    if (!cursor || moreReq.current) return;
+    const key = view?.key ?? "";
+    const from = view ? view.next : cursor;
+    if (!from || moreReq.current) return;
     /* its own AbortController: an answer for a list that was replaced meanwhile (or after the page closed) is dropped */
     const req = new AbortController();
     moreReq.current = req;
     const current = () => moreReq.current === req;
     setMoreLoading(true);
     setMoreFailed(false);
-    fetch(`/api/orders?before=${encodeURIComponent(cursor)}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
+    const sp = new URLSearchParams(key);
+    sp.set("before", from);
+    fetch(`/api/orders?${sp}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
       .then(async (r) => {
         const j = (r.ok ? await r.json() : null) as { orders?: unknown; next?: unknown; total?: unknown } | null;
         if (!current()) return;
         if (!j || !Array.isArray(j.orders)) return setMoreFailed(true);
         setServerOrders((list) => upsert(list, serverRows(j.orders)));
+        const next = typeof j.next === "string" ? j.next : null;
+        /* the status or search may have changed meanwhile: its orders are added, but its place goes only with its own pages */
+        if (key) return setFound((f) => (f && f.key === key ? { ...f, next } : f));
         if (typeof j.total === "number") setServerTotal(j.total);
-        setCursor(typeof j.next === "string" ? j.next : null);
+        setCursor(next);
       })
       .catch(() => current() && setMoreFailed(true))
       .finally(() => {
@@ -565,8 +594,21 @@ export function Orders() {
         setMoreLoading(false);
       });
   };
+  /* the count under the list and its "Load more": every store order, or with a status or a search picked, those orders
+     only ("Showing 100 of 399 orders: Delivered"), null until their count came (or once every order is loaded) */
+  const pager = viewKey
+    ? view && (() => {
+        const n = serverOrders.filter((x) => (filter === "all" || x.status === filter) && orderMatches(x, query)).length;
+        const words = query.trim() || filter === "all" ? o.storeShownFound : o.storeShownStatus.replace("{status}", o.statuses[filter]);
+        /* a status alone: the count of its tab (serverCounts, which every list check brings again), so an order moved
+           by Dukkan Ship, another tab or another device leaves it right too; with a search, the server's count of it.
+           An order he just moved into this status counts too, so the total is never below what is shown */
+        const counted = !query.trim() && filter !== "all" && serverCounts ? serverCounts[filter] : view.total;
+        return { n, total: Math.max(counted, n), more: view.next, words };
+      })()
+    : { n: serverOrders.length, total: serverTotal, more: cursor, words: o.storeShown };
   const fmt = merchantMoney;
-  const dateOf = (t: number, time = false) => {
+  const dateOf =(t: number, time = false) => {
     const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).format(new Date(t));
     if (!time) return day;
     /* Date and time side by side, without the word "at" that some languages add between them */
@@ -653,11 +695,23 @@ export function Orders() {
     }
     /* an order from his public store: shown at once, saved on the server, and put back if the server did not take it */
     const put = (st: StatusKey) => {
-      const from = serverNow.current.find((x) => x.serverId === serverId)?.status;
+      const was = serverNow.current.find((x) => x.serverId === serverId);
+      const from = was?.status;
       serverNow.current = serverNow.current.map((x) => (x.serverId === serverId ? { ...x, status: st } : x));
       setServerOrders((list) => list.map((x) => (x.serverId === serverId ? { ...x, status: st } : x)));
       /* the counts follow at once (the next list brings the server's own) */
       if (from && from !== st) setServerCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - 1), [st]: c[st] + 1 } : c));
+      /* and so does the count of the status picked (the server's, fetched once): an order moved out of it no longer
+         counts, one moved into it does, so "Showing 147 of 150" can't promise orders "Load more" will never bring */
+      if (was && from && from !== st)
+        setFound((f) => {
+          if (!f) return f;
+          const p = new URLSearchParams(f.key);
+          const want = p.get("status");
+          const q = p.get("q") ?? "";
+          if (!want || (q && !orderMatches(was, q))) return f;
+          return { ...f, total: Math.max(0, f.total + (st === want ? 1 : 0) - (from === want ? 1 : 0)) };
+        });
     };
     /* the order as the server has it now, after a refusal: the page shows its real status */
     const reload = () =>
@@ -946,10 +1000,12 @@ export function Orders() {
               </ul>
             )}
             {/* the orders from his store page come a page at a time: how many are loaded, and the older ones on request */}
-            {serverTotal > 0 && (serverOrders.length < serverTotal || !!cursor) && (
+            {/* with a status or a search picked, it counts those orders only (`view`); nothing until their count came, and
+                nothing once every order is loaded (the list then shows them all) */}
+            {pager && pager.total > 0 && (pager.n < pager.total || !!pager.more) && (
               <div className="flex flex-col items-center gap-2 border-t border-fg/10 px-5 py-4 text-sm">
-                <p className="text-xs text-muted">{o.storeShown.replace("{n}", String(serverOrders.length)).replace("{total}", String(serverTotal))}</p>
-                {cursor && (
+                <p className="text-xs text-muted">{pager.words.replace("{n}", String(pager.n)).replace("{total}", String(pager.total))}</p>
+                {pager.more && (
                   <button type="button" onClick={loadMore} disabled={moreLoading} className="rounded-xl border border-fg/20 px-5 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">
                     {moreLoading ? o.loadingMore : o.loadMore}
                   </button>

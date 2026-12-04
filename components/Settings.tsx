@@ -15,6 +15,7 @@ import { accountData, replaceAccountData, signedInAs, signInAs } from "./demoSan
 import { merchantCall, onServer } from "./merchantApi";
 import { flushSaves, pauseSaves, renameAccount } from "./serverSync";
 import { TwoStepSettings } from "./TwoStepSettings";
+import { CloseAccount } from "./CloseAccount";
 import { EmailCodeStep } from "./EmailCodeStep";
 import type { CodeAnswer } from "./accounts";
 import { dropUndos, offerUndo, sameJson } from "./undo";
@@ -593,6 +594,8 @@ export function Settings() {
           </div>
         </section>
         <TwoStepSettings email={(JSON.parse(kept) as Profile).email || undefined} />
+        {/* last on the page: asking Dukkan to close the account (the privacy policy and terms say he can) */}
+        <CloseAccount />
       </main>
 
       {toast && (

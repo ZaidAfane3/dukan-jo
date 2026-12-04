@@ -13,7 +13,7 @@ import { loadSetup, saveSetup, type SavedSetup } from "./setup";
 import { typedMoney } from "./records";
 import { cleanMoney } from "./safe";
 import { ACCOUNT_LIMITS } from "./safeAccount";
-import { approvedForPhone, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs } from "./partnerProofs";
+import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs } from "./partnerProofs";
 import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
@@ -105,12 +105,16 @@ export function Delivery() {
   /* the cities his own courier delivers to (English names); every city until he chooses */
   const [cities, setCities] = useState<string[]>(KNOWN_CITIES.en);
   /* Each mistake shows under its own field */
-  const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string }>({});
+  const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; proof?: string }>({});
   const [flash, setFlash] = useState(false);
   /* the save was stopped: it would leave his live store without a way for customers to get their orders */
   const [liveBlock, setLiveBlock] = useState(false);
   const proof = usePartnerProofs([], s, lang);
   const fileInput = useRef<HTMLInputElement>(null);
+  /* the proof he was asked for arrived (its upload finished): the red line under the field goes */
+  useEffect(() => {
+    if (!proof.busy && hasUsableProof(proof.proofs, phone)) setErrors((x) => (x.proof ? { ...x, proof: undefined } : x));
+  }, [proof.busy, proof.proofs, phone]);
 
   usePageTitle(`${brandName(lang)} | ${w.title}`);
 
@@ -167,13 +171,20 @@ export function Delivery() {
       if (fee.trim() === "") next.fee = w.feeEmpty;
       else if (amount === "") next.fee = w.feeBad.replace("{max}", String(ACCOUNT_LIMITS.shipFee));
       if (!savedCities(cities).length) next.cities = cityWords[lang].none;
+      /* his own courier needs at least one proof sent for it (owner decision 2026-12-04), as in the setup's shipping step;
+         a file still on its way, or the server's list not read yet, is waited for. Signed in only: in the tour the files
+         stay in the browser and this page starts without the ones picked in setup */
+      if (proof.sends) {
+        if (proof.busy || !proof.ready) next.proof = s.errProofWait;
+        else if (!hasUsableProof(proof.proofs, phone)) next.proof = s.errProof;
+      }
       /* the Dukkan Ship pickup city and address saved before stay with it (only used while Dukkan Ship is chosen), so
          switching back to Dukkan Ship finds them filled */
       const was = (loadSetup() ?? setup)?.shipping;
       shipping = { mode: "own", kind, name: cleanLine(name, 60), phone: savedMobile(phone), city: was?.city ?? "", address: was?.address ?? "", fee: Number(amount) || 0, cities: savedCities(cities) };
     }
     setErrors(next);
-    const first = (["city", "address", "name", "phone", "fee", "cities"] as const).find((k) => next[k]);
+    const first = (["city", "address", "name", "phone", "fee", "cities", "proof"] as const).find((k) => next[k]);
     if (first) {
       /* the first field with a mistake comes into view (centred, clear of the bar on top) with the cursor in it; a list
          of cities has no box of its own to type in, so its first input or button takes the cursor */
@@ -323,8 +334,10 @@ export function Delivery() {
               </div>
               <OwnCities lang={lang} id="d-cities" value={cities} onChange={(v) => { setCities(v); setErrors((x) => ({ ...x, cities: undefined })); }} error={errors.cities} />
               <div id="courier-proof" className="scroll-mt-24">
-                <p className="mb-1 text-sm font-semibold">{s.proofLabel}</p>
+                <p className="mb-1 text-sm font-semibold">{s.proofLabel}{proof.sends && <RequiredMark />}</p>
                 <p className="mb-1 text-xs text-muted">{s.proofHint}</p>
+                {/* what counts as proof, by example: the papers Dukkan's team approve (owner decision 2026-12-04) */}
+                <p className="mb-1 text-xs text-muted">{s.proofExample}</p>
                 <p className="mb-3 text-xs text-muted">{w.newPartner}</p>
                 <input
                   ref={fileInput}
@@ -338,11 +351,12 @@ export function Delivery() {
                   }}
                   className="hidden"
                 />
-                <button type="button" onClick={() => fileInput.current?.click()} disabled={proof.busy || !proof.ready || proofsInPlay(proof.proofs) >= MAX_PROOFS} className="grid h-16 w-full place-items-center rounded-2xl border-2 border-dashed border-primary/40 text-sm font-semibold text-primary transition hover:border-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50">
+                <button id="d-proof" type="button" aria-invalid={!!errors.proof} aria-describedby={errors.proof ? "d-proof-err" : undefined} onClick={() => fileInput.current?.click()} disabled={proof.busy || !proof.ready || proofsInPlay(proof.proofs) >= MAX_PROOFS} className={`grid h-16 w-full place-items-center rounded-2xl border-2 border-dashed text-sm font-semibold text-primary transition hover:border-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50 ${errors.proof ? "border-rose-500" : "border-primary/40"}`}>
                   <span>
                     {proof.busy ? s.proofSending : s.proofAdd} <span dir="ltr" className="text-muted">({proofsInPlay(proof.proofs)}/{MAX_PROOFS})</span>
                   </span>
                 </button>
+                {errors.proof && <p id="d-proof-err" className="mt-1.5 text-xs text-rose-600">{errors.proof}</p>}
                 <p className="mt-2 text-xs text-muted">{s.proofLimit}</p>
                 {proof.error && <p role="alert" className="mt-1 text-xs text-rose-600">{proof.error}</p>}
                 <ProofRows proofs={proof.proofs} s={s} phone={phone} onRemove={(f) => void proof.remove(f)} />

@@ -8,6 +8,7 @@
 
 import type { Order, Product } from "./records";
 import type { StatusKey } from "./ordersContent";
+import { roundFils } from "./moneyText";
 
 const DAY = 86_400_000;
 
@@ -46,7 +47,8 @@ export function saleState(o: Pick<CountedOrder, "status" | "channel" | "pay" | "
 }
 const countsAsSale = (o: CountedOrder) => saleState(o) === "sale";
 
-const fils = (n: number) => Math.round(n * 1000) / 1000;
+/* to the fils, half a fils going up: the rule the cart and the server price orders by (moneyText.ts roundFils) */
+const fils = roundFils;
 
 /** A span of time in milliseconds: `from` is in it, `to` is not. */
 export type Span = { from: number; to: number };

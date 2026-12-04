@@ -13,6 +13,7 @@ import type { CartStyle } from "./config";
 import { basketMost, currency, freeWord, icons, moneyIn, mostWords, priceOf, ProductImage } from "./parts";
 import { categoriesOf, type StoreProduct } from "./useStoreData";
 import { cartKey, useServerCart } from "./visitorCart";
+import { PIC_SIZES } from "../picture";
 import { useVisitorRefresh } from "./visitorStore";
 
 /* The customer's basket: what is in it, the free delivery progress and a few suggestions, then the checkout (who, where,
@@ -82,6 +83,8 @@ const words = {
     stillPlacing: "Still sending your order. Keep this page open, it can take a few seconds.",
     errNet: "Your order couldn't be sent. Check your connection and try again.",
     errSlow: "Too many orders were sent from here. Please wait a few minutes and try again.",
+    /* the store as a whole took as many orders as it can in an hour (PERF-008): not this customer's doing */
+    errBusy: "This store is getting a lot of orders right now. Please try again in a few minutes.",
     errClosed: "This store isn't taking orders right now. Please try again later.",
     /* the other answers, each said as it is */
     errGone: "This store is no longer at this address, so your order was not placed.",
@@ -190,6 +193,7 @@ const words = {
     stillPlacing: "ما زلنا نرسل طلبك. أبقِ هذه الصفحة مفتوحة، قد يستغرق ذلك بضع ثوانٍ.",
     errNet: "تعذّر إرسال طلبك. تأكد من اتصالك وحاول مرة أخرى.",
     errSlow: "أُرسلت طلبات كثيرة من هنا. انتظر بضع دقائق ثم حاول مرة أخرى.",
+    errBusy: "يستقبل هذا المتجر طلبات كثيرة الآن. حاول مرة أخرى بعد بضع دقائق.",
     errClosed: "لا يستقبل هذا المتجر طلبات الآن. حاول مرة أخرى لاحقًا.",
     errGone: "لم يعد هذا المتجر على هذا العنوان، فلم يُرسل طلبك.",
     errForbidden: "تعذّر إرسال طلبك من هذه الصفحة. أعد تحميل الصفحة ثم حاول مرة أخرى.",
@@ -813,7 +817,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     }
     /* what really happened, not always "check your connection" */
     setSendErr(
-      status === 429 ? w.errSlow
+      j.result === "store-busy" ? w.errBusy
+      : status === 429 ? w.errSlow
       : j.result === "closed" ? w.errClosed
       : status === 409 && j.result === "too-big" ? w.errTooBig
       : status === 404 ? w.errGone
@@ -953,7 +958,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const iconRemove = look === "drawer" || look === "pop";
   const item = ({ p, qty, size }: Line) => (
     <li key={`${p.id}|${size ?? ""}`} className={s.item} style={s.itemStyle}>
-      <ProductImage p={p} className={`shrink-0 ${s.img}`} />
+      <ProductImage p={p} className={`shrink-0 ${s.img}`} sizes={PIC_SIZES.small} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-2">
           {/* a product's name keeps its own direction, so a long Arabic name in English (or the other way) is cut at its end */}
@@ -986,7 +991,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         {suggestions.map((p) => (
           <div key={p.id} className={s.sCard} style={s.itemStyle}>
             <div className="relative">
-              <ProductImage p={p} className={`w-full ${s.sImg}`} />
+              <ProductImage p={p} className={`w-full ${s.sImg}`} sizes={PIC_SIZES.small} />
               {iconRemove && (
                 <button type="button" onClick={() => setQty(p, 1)} aria-label={`${w.add}: ${p.name}`} className={s.sPlus}>+</button>
               )}
@@ -1306,7 +1311,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
                   <ul className="mt-3 space-y-2 border-b border-sf-text/10 pb-3">
                     {lines.map(({ p, qty }) => (
                       <li key={p.id} className="flex items-center gap-2.5 text-sm">
-                        <ProductImage p={p} className="h-11 w-11 shrink-0 rounded-[var(--sf-ri,8px)]" />
+                        <ProductImage p={p} className="h-11 w-11 shrink-0 rounded-[var(--sf-ri,8px)]" sizes={PIC_SIZES.small} />
                         <span dir="auto" className="min-w-0 flex-1 truncate ltr:text-left rtl:text-right"><bdi>{p.name}</bdi> <span className="opacity-60">× {qty}</span></span>
                         <span dir="auto" className="shrink-0 font-semibold">{itemAmount(qty * priceAt(p))}</span>
                       </li>

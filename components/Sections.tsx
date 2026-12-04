@@ -4,14 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Logo } from "./Nav";
 import { supportLinks, usePublicSettings } from "./platformPublic";
 import { FlagJO } from "./Flag";
-import { brandName } from "./content";
+import { brandName, type Lang } from "./content";
 import { linkAttrs, SOCIAL_NAMES, withSupport, type IndustryIcon, type SiteView } from "./siteContent";
-import { useSite, useSiteLang } from "./useSiteContent";
+import { useHomeLink, useSite, useSiteLang } from "./useSiteContent";
 import { SeenShipMark } from "./SeenShip";
 import { Reveal, Tilt, Typed } from "./ui";
 import { STORE_PREFIX } from "./siteAddress";
+import { pictureProps } from "./picture";
 
-const cta = "rounded-xl bg-ink px-6 py-3.5 font-semibold text-white transition hover:-translate-y-0.5 hover:bg-deep";
+/* hover effects (here and on the other buttons that lift) only where there is a real pointer: on a phone a tap left
+   the button lifted and darkened until the next tap elsewhere */
+const cta = "rounded-xl bg-ink px-6 py-3.5 font-semibold text-white transition [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:bg-deep";
 
 /* ---------- Industries ---------- */
 const svg = (d: React.ReactNode) => (
@@ -41,10 +44,22 @@ const detailIcons = [
   <path key="c" d="M4 4h16v16H4zM4 15l5-4 4 3 3-2 4 3M8.5 8.5h.01" />,
 ];
 
+/* How wide a store's window is (the card's big window, or the small one over it), so a phone gets a copy of the store's
+   picture made for its width (components/picture.ts). The hidden pictures that load ahead use the same, so they fetch
+   the very copy the window will show. */
+const SHOT_SIZES = "(min-width: 1024px) 760px, 92vw";
+const SHOT_SMALL_SIZES = "(min-width: 1024px) 340px, 44vw";
+
 /* A few stores of an industry taking turns in one window: the first scrolls down its whole page, then the next fades in and does
    the same, and round again, without ever stopping. The address bar shows the store on screen. With less motion asked for, the
    stores simply change every few seconds. */
-function StoreTurns({ stores }: { stores: { src: string; address: string; view: string }[] }) {
+/* What a store's picture shows, for readers and search engines, in the page's language (`other`: the second, smaller window) */
+const shotAlt = (lang: Lang, industry: string, other = false) =>
+  lang === "ar"
+    ? other ? `صفحة أخرى من متجر ${industry} نفسه` : `صفحة متجر ${industry} مصمم على دكان`
+    : other ? `Another page of the same ${industry} store` : `A ${industry} store page made with Dukkan`;
+
+function StoreTurns({ stores, name }: { stores: { src: string; address: string; view: string }[]; /* the industry's name */ name: string }) {
   const lang = useSiteLang();
   const [i, setI] = useState(0);
   /* the store that just finished: it stays on top, at the bottom of its page, and fades away while the next one starts */
@@ -69,20 +84,20 @@ function StoreTurns({ stores }: { stores: { src: string; address: string; view: 
           {st.address}
         </span>
         {/* the eye opens the store on screen in a new tab, as a visitor sees it */}
-        {st.view && <a href={st.view} target="_blank" rel="noreferrer" aria-label={lang === "ar" ? "افتح المتجر في صفحة جديدة" : "Open the store in a new tab"} title={lang === "ar" ? "افتح المتجر في صفحة جديدة" : "Open the store in a new tab"} className="absolute end-3 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#3d4a4f] shadow-sm ring-1 ring-black/10 transition hover:scale-105 hover:text-black">
+        {st.view && <a href={st.view} target="_blank" rel="noreferrer" aria-label={lang === "ar" ? "افتح المتجر في صفحة جديدة" : "Open the store in a new tab"} title={lang === "ar" ? "افتح المتجر في صفحة جديدة" : "Open the store in a new tab"} className="absolute end-3 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#3d4a4f] shadow-sm ring-1 ring-black/10 transition [@media(hover:hover)]:hover:scale-105 [@media(hover:hover)]:hover:text-black">
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M2 12s3.500-6 10-6 10 6 10 6-3.500 6-10 6S2 12 2 12Z" /><circle cx="12" cy="12" r="2.500" /></svg>
         </a>}
       </div>
       <div className="relative h-[var(--box)] overflow-hidden [--box:22rem] sm:[--box:30rem] lg:[--box:36rem]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img key={`${st.src}-${i}`} src={st.src} alt="" draggable={false} className="dk-shot-once block w-full select-none" onAnimationEnd={(e) => e.animationName === "dk-shot-once" && next()} />
+        <img key={`${st.src}-${i}`} {...pictureProps(st.src, SHOT_SIZES)} alt={shotAlt(lang, name)} draggable={false} className="dk-shot-once block w-full select-none" onAnimationEnd={(e) => e.animationName === "dk-shot-once" && next()} />
         {gone && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={`gone-${gone}-${i}`} src={gone} alt="" aria-hidden draggable={false} className="dk-shot-gone pointer-events-none absolute inset-x-0 top-0 block w-full select-none" onAnimationEnd={() => setGone(null)} />
+          <img key={`gone-${gone}-${i}`} {...pictureProps(gone, SHOT_SIZES)} alt="" aria-hidden draggable={false} className="dk-shot-gone pointer-events-none absolute inset-x-0 top-0 block w-full select-none" onAnimationEnd={() => setGone(null)} />
         )}
         {/* the next store's picture loads now, so it appears at once */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {after.src !== st.src && <img src={after.src} alt="" aria-hidden className="hidden" />}
+        {after.src !== st.src && <img {...pictureProps(after.src, SHOT_SIZES)} alt="" aria-hidden className="hidden" />}
       </div>
     </div>
   );
@@ -99,14 +114,15 @@ function StartButton({ className }: { className: string }) {
   return <a {...linkAttrs(s.nav.start.href)} className={className}>{s.nav.start.label}</a>;
 }
 
-function IndustryCard({ d }: { d: Detail }) {
+function IndustryCard({ d, name }: { d: Detail; /* the industry's name */ name: string }) {
+  const lang = useSiteLang();
   const shot = d.shots[0];
   return (
     <div className="mt-12" style={{ marginInline: "calc(50% - min(47vw, 42rem))" }}>
       <div className="animate-[fadeIn_0.5s_ease] overflow-hidden rounded-[2.25rem] bg-soft">
         <div className="grid items-center gap-10 p-6 sm:p-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-14 lg:p-14">
           <div>
-            <h3 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{d.title}</h3>
+            <h3 className="text-[clamp(1.625rem,0.75rem+4vw,1.875rem)] font-extrabold tracking-tight sm:text-4xl">{d.title}</h3>
             <p className="mt-4 text-lg leading-relaxed text-muted">{d.body}</p>
             <ul className="mt-8 space-y-5">
               {d.bullets.map((b, i) => (
@@ -121,7 +137,7 @@ function IndustryCard({ d }: { d: Detail }) {
 
           {/* A few stores of this industry take turns in one window */}
           {d.stores.length ? (
-            <StoreTurns stores={d.stores} />
+            <StoreTurns stores={d.stores} name={name} />
           ) : shot && (
             <div className="relative pb-8 sm:pb-10">
             <div className="group overflow-hidden rounded-2xl bg-white shadow-[0_40px_80px_-30px_rgba(20,20,20,0.55)] ring-1 ring-black/10">
@@ -133,7 +149,7 @@ function IndustryCard({ d }: { d: Detail }) {
               </div>
               <div className="h-[var(--box)] overflow-hidden [--box:22rem] sm:[--box:30rem] lg:[--box:36rem]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={shot.src} alt="" draggable={false} className="dk-shot block w-full select-none" />
+                <img {...pictureProps(shot.src, SHOT_SIZES)} alt={shotAlt(lang, name)} draggable={false} className="dk-shot block w-full select-none" />
               </div>
             </div>
             {/* A second page of the same store, in a smaller window that overlaps the first, scrolling on its own */}
@@ -144,7 +160,7 @@ function IndustryCard({ d }: { d: Detail }) {
                 </div>
                 <div className="h-[var(--box)] overflow-hidden [--box:9rem] sm:[--box:12rem] lg:[--box:14rem]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={d.shots[1].src} alt="" draggable={false} className="dk-shot block w-full select-none" style={{ animationDelay: "-18s", animationDuration: "40s" }} />
+                  <img {...pictureProps(d.shots[1].src, SHOT_SMALL_SIZES)} alt={shotAlt(lang, name, true)} draggable={false} className="dk-shot block w-full select-none" style={{ animationDelay: "-18s", animationDuration: "40s" }} />
                 </div>
               </div>
             )}
@@ -217,15 +233,40 @@ export function Industries() {
   const mask = finale ? "linear-gradient(to right, transparent, black 2.5rem, black calc(100% - 2.5rem), transparent)" : "linear-gradient(to right, transparent 4%, black 30%, black 70%, transparent 96%)";
 
   return (
-    <section id="industries" className="mx-auto max-w-6xl px-5 py-20">
+    <section id="industries" className="mx-auto max-w-6xl px-5 py-20 max-sm:py-[clamp(3.5rem,3rem+3vw,4.5rem)]">
       {/* The picture of the card open now and of the next one load ahead, so a card has its picture the moment it opens
           (not every card's at once: each is a whole store page) */}
-      {items.map((x, i) => x.detail?.shots[0] && (i === active || i === (active + 1) % items.length) && <img key={i} src={x.detail.shots[0].src} alt="" aria-hidden className="hidden" />)}
+      {items.map((x, i) => x.detail?.shots[0] && (i === active || i === (active + 1) % items.length) && <img key={i} {...pictureProps(x.detail.shots[0].src, SHOT_SIZES)} alt="" aria-hidden className="hidden" />)}
       <Reveal>
-        <h2 className="text-center text-3xl font-extrabold tracking-tight sm:text-4xl">{s.industries.title}</h2>
+        <h2 className="text-center text-[clamp(1.625rem,0.75rem+4vw,1.875rem)] font-extrabold tracking-tight sm:text-4xl">{s.industries.title}</h2>
       </Reveal>
 
-      <div className="relative mt-10 px-11 md:px-14">
+      {/* On a phone the stage below has room for the open card only: its neighbours were cut off and the arrows sat
+          over them. So there the industries are a row of chips to swipe sideways (each one 44 px tall to tap), the open
+          one dark, and the chip pressed glides to the middle of the row; the stage with its arrows and its wave shows
+          from the sm size up. */}
+      <div className="-mx-5 mt-8 flex snap-x scroll-px-5 gap-2 overflow-x-auto overscroll-x-contain px-5 pb-2 [scrollbar-width:none] sm:hidden [&::-webkit-scrollbar]:hidden">
+        {items.map((ind, i) => (
+          <button
+            key={i}
+            type="button"
+            aria-pressed={active === i}
+            onClick={(e) => {
+              setActive(i);
+              const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+              e.currentTarget.scrollIntoView({ inline: "center", block: "nearest", behavior: smooth ? "smooth" : "auto" });
+            }}
+            className={`flex min-h-[44px] shrink-0 snap-start items-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors [&_svg]:h-5 [&_svg]:w-5 ${
+              active === i ? "bg-ink text-white" : "bg-card text-fg ring-1 ring-fg/10"
+            }`}
+          >
+            <span className={active === i ? "text-white" : "text-primary"}>{industryIcons[ind.icon] ?? industryIcons.store}</span>
+            <span className="whitespace-nowrap">{ind.name}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="relative mt-10 px-11 max-sm:hidden md:px-14">
         {/* The arrows sit at the two sides on a soft fade, like the feedback arrows. The back arrow fades away on the first card. */}
         <div className={`pointer-events-none absolute inset-y-0 start-0 z-10 flex w-11 items-center justify-start bg-gradient-to-r from-page via-page/70 to-transparent transition-opacity duration-500 md:w-14 rtl:bg-gradient-to-l ${active === 0 || finale ? "opacity-0" : "opacity-100"}`}>
           <button type="button" onClick={() => setActive(Math.max(0, active - 1))} disabled={active === 0 || finale} tabIndex={active === 0 || finale ? -1 : 0} aria-label={rtl ? "السابق" : "Previous"} className={`${arrow} ${active === 0 || finale ? "!pointer-events-none" : ""}`}>
@@ -284,7 +325,7 @@ export function Industries() {
       </p>}
 
       {/* An industry with a detail card opens it under the line: pictures of a store like it, and what Dukkan does for it */}
-      {!finale && items[active].detail && <IndustryCard key={`${active}-${lang}`} d={items[active].detail!} />}
+      {!finale && items[active].detail && <IndustryCard key={`${active}-${lang}`} d={items[active].detail!} name={items[active].name} />}
     </section>
   );
 }
@@ -317,7 +358,7 @@ function LoginMock() {
       <p className="mt-4 text-xs text-muted">{m.label}</p>
       <div dir="ltr" className="mt-1.5 flex items-center overflow-hidden rounded-md border border-fg/25 text-xs">
         <span dir="ltr" className="border-e border-fg/15 px-2.5 py-2.5 font-semibold">+962</span>
-        <span dir="ltr" className="flex-1 px-2.5 py-2.5 text-muted/70">7 7123 4567</span>
+        <span dir="ltr" className="flex-1 px-2.5 py-2.5 text-muted">7 7123 4567</span>
       </div>
       <div className="mt-3 rounded-md bg-ink py-2.5 text-center text-xs font-semibold text-white">{m.button}</div>
       <p className="mt-3 text-center text-[11px] text-muted">{m.link}</p>
@@ -329,7 +370,7 @@ function LoginMock() {
  * A white badge with a payment logo from /public/logos. Until the logo file
  * is there it shows a plain text version, so nothing looks broken.
  */
-function FileLogo({ src, fallback, imgClass = "max-h-[58%] max-w-[74%] object-contain", box = "h-8 w-14" }: { src: string; fallback: React.ReactNode; imgClass?: string; box?: string }) {
+function FileLogo({ src, fallback, imgClass = "max-h-[58%] max-w-[74%] object-contain", box = "h-8 w-14", alt = "" }: { src: string; fallback: React.ReactNode; imgClass?: string; box?: string; /* the logo's name where no words beside it say it ("": a logo next to its name) */ alt?: string }) {
   const [ok, setOk] = useState(false);
   useEffect(() => {
     const probe = new Image();
@@ -340,7 +381,7 @@ function FileLogo({ src, fallback, imgClass = "max-h-[58%] max-w-[74%] object-co
     <span className={`grid ${box} shrink-0 place-items-center overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-black/10`} dir="ltr">
       {ok ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className={imgClass} />
+        <img src={src} alt={alt} className={imgClass} />
       ) : (
         fallback
       )}
@@ -363,22 +404,23 @@ function CashHandIcon() {
   );
 }
 
-function VisaLogo({ box, imgClass }: { box?: string; imgClass?: string }) {
+function VisaLogo({ box, imgClass, alt }: { box?: string; imgClass?: string; alt?: string }) {
   return (
     <FileLogo
       src="/logos/visa.png"
       box={box}
       imgClass={imgClass}
+      alt={alt}
       fallback={<span className={`${box ? "text-base" : "text-xs"} font-black italic tracking-tight text-[#1a1f71]`}>VISA</span>}
     />
   );
 }
 
-function PayLogo({ index }: { index: number }) {
+function PayLogo({ index, alt }: { index: number; alt?: string }) {
   if (index === 0) {
     return (
       <span className="flex shrink-0 items-center gap-1">
-        <VisaLogo />
+        <VisaLogo alt={alt} />
       </span>
     );
   }
@@ -386,12 +428,13 @@ function PayLogo({ index }: { index: number }) {
     return (
       <FileLogo
         src="/logos/applepay.png"
+        alt={alt}
         fallback={<span className="text-[10px] font-bold text-black">Apple Pay</span>}
       />
     );
   }
   if (index === 2) {
-    return <FileLogo src="/logos/cliq.png" imgClass="max-h-[80%] max-w-[88%] object-contain" fallback={<span className="text-xs font-extrabold tracking-tight text-[#141923]">CliQ</span>} />;
+    return <FileLogo src="/logos/cliq.png" alt={alt} imgClass="max-h-[80%] max-w-[88%] object-contain" fallback={<span className="text-xs font-extrabold tracking-tight text-[#141923]">CliQ</span>} />;
   }
   return <CashHandIcon />;
 }
@@ -429,7 +472,7 @@ function TrackMock() {
       <ol className="mt-4 space-y-3">
         {m.steps.map((step, i) => (
           <li key={i} className="flex items-center gap-3 text-xs">
-            <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] ${i < done ? "bg-primary text-white" : "border border-fg/25 text-transparent"}`}>✓</span>
+            <span aria-hidden className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] ${i < done ? "bg-primary text-white" : "border border-fg/25"}`}>{i < done && "✓"}</span>
             <span className={i < done ? "font-semibold" : "text-muted"}>{step}</span>
           </li>
         ))}
@@ -443,9 +486,9 @@ export function Experience() {
   const c = s.experience;
   const mocks = [<LoginMock key="l" />, <PayMock key="p" />, <TrackMock key="t" />];
   return (
-    <section className="mx-auto max-w-6xl px-5 py-20">
+    <section className="mx-auto max-w-6xl px-5 py-20 max-sm:py-[clamp(3.5rem,3rem+3vw,4.5rem)]">
       <Reveal>
-        <h2 className="text-center text-3xl font-extrabold tracking-tight sm:text-4xl">{c.title}</h2>
+        <h2 className="text-center text-[clamp(1.625rem,0.75rem+4vw,1.875rem)] font-extrabold tracking-tight sm:text-4xl">{c.title}</h2>
       </Reveal>
       {/* A horizontal row: swipeable on phones, three across on larger screens. */}
       <div className="mt-12 flex snap-x snap-mandatory gap-6 overflow-x-auto pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-3 md:overflow-visible">
@@ -565,8 +608,9 @@ function PaymentsMock() {
           </ul>
         </div>
 
-        {/* Summary panel */}
-        <div className="absolute end-[0%] top-[2%] w-[50%] rounded-2xl bg-card p-4 shadow-2xl" style={{ transform: "translateZ(78px)" }}>
+        {/* Summary panel. On a narrow phone (up to 400 px, where this picture is as wide as the screen) it is a little
+            wider and its rows drop their icons, or the amounts were drawn over their names */}
+        <div className="absolute end-[0%] top-[2%] w-[50%] rounded-2xl bg-card p-4 shadow-2xl max-[400px]:w-[56%] max-[400px]:p-3" style={{ transform: "translateZ(78px)" }}>
           <p className="text-sm font-bold">{t.panel}</p>
           {[
             { k: t.paid, v: "2,000", icon: <path d="M4 8h16v11H4zM9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M4 13h16" /> },
@@ -581,7 +625,7 @@ function PaymentsMock() {
             ) },
           ].map((r) => (
             <p key={r.k} className="mt-3 flex items-center gap-2.5 text-[11px]">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/20 text-deep dark:text-primary">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/20 text-deep dark:text-primary max-[400px]:hidden">
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{r.icon}</svg>
               </span>
               <span className="min-w-0 flex-1 font-medium">{r.k}</span>
@@ -593,13 +637,13 @@ function PaymentsMock() {
         {/* Amount received with Apple Pay */}
         <div className="absolute start-[2%] top-[21%] flex w-[34%] items-center justify-between gap-2 rounded-xl bg-card px-3 py-2 shadow-xl" style={{ transform: "translateZ(100px)" }}>
           <span dir="ltr" className="text-xs font-bold text-deep dark:text-primary">30,000 <small className="text-[9px] font-semibold opacity-70">{cur}</small></span>
-          <PayLogo index={1} />
+          <PayLogo index={1} alt={t.methods[1]} />
         </div>
 
         {/* The Visa logo floats just below the card's corner, so it never covers its rows (PayPal is no longer taken, so it is not shown) */}
         <div dir="ltr" className="absolute inset-x-[3%] -bottom-[11%] flex items-center justify-end gap-3" style={{ transform: "translateZ(100px)" }}>
           <div className="flex items-center rounded-2xl bg-card px-3 py-2 shadow-xl">
-            <VisaLogo box="h-11 w-28" imgClass="max-h-[70%] max-w-[80%] object-contain" />
+            <VisaLogo box="h-11 w-28" imgClass="max-h-[70%] max-w-[80%] object-contain" alt={t.methods[0]} />
           </div>
         </div>
       </div>
@@ -788,10 +832,17 @@ export function Features() {
   const { s } = useSite();
   const c = s.features;
   if (!c.items.length) return null;
+  /* The payments picture has soft glows and a back plate that drift a few dozen pixels past its sides on purpose
+     (PaymentsMock, the dk-plate animation). On a phone the picture fills the width, so they drifted past the screen's edge
+     and the whole page could be pushed sideways (with text cut at the other edge). Below 1152 px (max-w-6xl) this section is as wide
+     as the screen, so clipping its sides cuts the glows exactly at the screen's edge and nothing else; from 1152 px up the
+     section is narrower than the screen and the glows keep spilling into the margins as before. overflow-x: clip (not
+     hidden) makes no scroll box, so nothing inside stops working (the sticky header, the tilt) and the top and bottom
+     are not cut. */
   return (
-    <section className="mx-auto max-w-6xl space-y-28 px-5 py-10">
+    <section className="mx-auto max-w-6xl space-y-28 px-5 py-10 max-[1152px]:overflow-x-clip max-sm:space-y-[clamp(4.5rem,3rem+8vw,6rem)]">
       <Reveal>
-        <h2 className="text-center text-3xl font-extrabold tracking-tight sm:text-4xl">{c.title}</h2>
+        <h2 className="text-center text-[clamp(1.625rem,0.75rem+4vw,1.875rem)] font-extrabold tracking-tight sm:text-4xl">{c.title}</h2>
       </Reveal>
       {c.items.map((f, i) => {
         /* the picture and the icons come with the kind of feature set in components/siteContent.ts */
@@ -863,9 +914,9 @@ export function Testimonials() {
   const chevron = <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m15 6-6 6 6 6" /></svg>;
   if (!all.length) return null;
   return (
-    <section className="mx-auto max-w-6xl px-5 py-24">
+    <section className="mx-auto max-w-6xl px-5 py-24 max-sm:py-[clamp(3.5rem,3rem+3vw,4.5rem)]">
       <Reveal>
-        <h2 className="text-center text-3xl font-extrabold tracking-tight sm:text-4xl">{c.title}</h2>
+        <h2 className="text-center text-[clamp(1.625rem,0.75rem+4vw,1.875rem)] font-extrabold tracking-tight sm:text-4xl">{c.title}</h2>
       </Reveal>
       <div className="relative mt-16 px-11 md:px-14">
       {/* The arrows sit at the two sides, on a soft fade. They fade away on the first and the last card. */}
@@ -968,11 +1019,11 @@ export function Trust() {
     <path key="2" d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1Z" />,
   ];
   return (
-    <section className="mx-auto max-w-6xl px-5 py-24">
+    <section className="mx-auto max-w-6xl px-5 py-24 max-sm:py-[clamp(3.5rem,3rem+3vw,4.5rem)]">
       <Reveal>
         <div className="mx-auto max-w-2xl text-center">
-          <span className="dk-shimmer inline-flex items-center rounded-full bg-primary/10 px-4 py-1.5 text-sm font-bold text-primary">{w.tag}</span>
-          <h2 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">{w.title}</h2>
+          <span className="dk-shimmer inline-flex items-center rounded-full bg-primary/10 px-4 py-1.5 text-sm font-bold text-deep">{w.tag}</span>
+          <h2 className="mt-4 text-[clamp(1.625rem,0.75rem+4vw,1.875rem)] font-extrabold tracking-tight sm:text-4xl">{w.title}</h2>
           <p className="mt-3 text-muted">{w.sub}</p>
         </div>
       </Reveal>
@@ -984,10 +1035,10 @@ export function Trust() {
             <div className="flex items-center gap-5">
               <span className="dk-float grid h-24 w-24 shrink-0 place-items-center rounded-3xl bg-white shadow-[0_18px_40px_-18px_rgb(0_0_0/0.4)] ring-1 ring-black/5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/logos/jo-ministry.png" alt="" className="h-[4.5rem] w-auto" />
+                <img src="/logos/jo-ministry.png" alt={reg.emblem} className="h-[4.5rem] w-auto" />
               </span>
               <div>
-                <span className="dk-shimmer inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+                <span className="dk-shimmer inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-deep">
                   <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12 5 5 9-10" /></svg>
                   {reg.verified}
                 </span>
@@ -999,9 +1050,10 @@ export function Trust() {
                 ) : (
                   <p dir="ltr" className="mt-0.5 w-fit text-4xl font-extrabold tracking-wide">{reg.number}</p>
                 )}
+                {regLink && reg.howTo && <p className="mt-3 max-w-xs text-xs leading-relaxed text-muted">{reg.howTo}</p>}
               </div>
             </div>
-            {regLink && <a {...regLink} className="group inline-flex items-center gap-2 rounded-xl bg-ink px-6 py-3 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">
+            {regLink && <a {...regLink} className="group inline-flex items-center gap-2 rounded-xl bg-ink px-6 py-3 text-sm font-semibold text-onink transition [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:bg-deep">
               {w.check}
               <svg viewBox="0 0 24 24" className="h-4 w-4 transition-transform group-hover:-translate-x-1 ltr:rotate-180 ltr:group-hover:translate-x-1" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m15 6-6 6 6 6" /></svg>
             </a>}
@@ -1009,9 +1061,12 @@ export function Trust() {
         </div>
       </Reveal>
 
-      <div className="mt-8 grid gap-6 md:grid-cols-3">
+      {/* Three across from the md size; on a phone a row to swipe sideways (like the buying experience above), each card
+          most of the screen wide with the next one peeking in, instead of three tall cards one under the other. The row
+          runs from screen edge to screen edge (-mx-5 px-5) and scrolls inside itself, so the page never scrolls sideways. */}
+      <div className="-mx-5 mt-8 flex snap-x snap-mandatory scroll-px-5 gap-4 overflow-x-auto px-5 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible md:px-0 md:pb-0">
         {w.cards.map((card, i) => (
-          <Reveal key={i} delay={0.2 + i * 0.1}>
+          <Reveal key={i} delay={0.2 + i * 0.1} className="w-[82%] max-w-sm shrink-0 snap-start md:w-auto md:max-w-none">
             <Tilt max={12} perspective={800} className="h-full">
               <div className="group relative h-full overflow-hidden rounded-[2rem] bg-gradient-to-br from-soft/80 to-card p-7 ring-1 ring-fg/10 transition-shadow duration-300 hover:shadow-[0_30px_50px_-30px_rgb(0_0_0/0.35)]">
                 <span className="relative grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-primary to-deep text-onink shadow-md">
@@ -1058,6 +1113,37 @@ const ctaTiles = [
   { pos: "end-[2%] top-[60%]", rot: -12, dur: 6.8, delay: 2.8, icon: <path d="M12 21s-7-4.400-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 11c0 5.600-7 10-7 10Z" /> },
 ];
 
+/* ---------- FAQ ---------- */
+/* The questions of components/siteContent.ts (faq), each one opening its answer. Plain <details>, so it works and reads
+   without any script (also for search engines), and the Resources menu and the footer reach it at /#faq. The first one is
+   open, so the section shows at a glance what it is. */
+export function Faq() {
+  const { s } = useSite();
+  const c = s.faq;
+  if (!c.items.length) return null;
+  return (
+    <section id="faq" className="mx-auto max-w-3xl scroll-mt-24 px-5 py-20 max-sm:py-[clamp(3.5rem,3rem+3vw,4.5rem)]">
+      <Reveal>
+        <h2 className="text-center text-[clamp(1.625rem,0.75rem+4vw,1.875rem)] font-extrabold tracking-tight sm:text-4xl">{c.title}</h2>
+        {c.sub && <p className="mt-3 text-center text-fg/60">{c.sub}</p>}
+      </Reveal>
+      <div className="mt-10 space-y-3">
+        {c.items.map((x, i) => (
+          <details key={i} open={i === 0} className="group rounded-2xl bg-card ring-1 ring-fg/10 transition hover:ring-fg/20">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-start font-bold [&::-webkit-details-marker]:hidden">
+              <span>{x.q}</span>
+              <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-fg/50 transition-transform duration-300 group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p className="px-5 pb-5 leading-relaxed text-fg/70">{x.a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function FinalCta() {
   const { s } = useSite();
   const c = s.finalCta;
@@ -1091,11 +1177,11 @@ export function FinalCta() {
           ))}
 
           <h2 className="dk-text-sweep text-3xl font-extrabold tracking-tight sm:text-5xl">{c.title}</h2>
-          {c.body && <Typed as="p" text={c.body} speed={24} className="mx-auto mt-4 max-w-xl text-white/70" />}
+          {c.body && <Typed as="p" text={c.body} speed={24} className="mx-auto mt-4 max-w-xl text-white" />}
           {c.button.href && <div className="relative mt-9 inline-block">
             {/* A ring that keeps growing and fading around the button */}
             <span aria-hidden className="dk-ring absolute inset-0 rounded-xl ring-2 ring-white/50" style={{ animationDuration: "5s" }} />
-            <a {...linkAttrs(c.button.href)} style={{ animationDuration: "15s" }} className="dk-shimmer group relative inline-flex items-center gap-2 rounded-xl bg-white px-7 py-4 font-semibold text-brand-dark transition hover:-translate-y-0.5 hover:bg-brand-mist">
+            <a {...linkAttrs(c.button.href)} style={{ animationDuration: "15s" }} className="dk-shimmer group relative inline-flex items-center gap-2 rounded-xl bg-white px-7 py-4 font-semibold text-brand-dark transition [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:bg-brand-mist">
               {c.button.label}
               <svg viewBox="0 0 24 24" className="h-4 w-4 transition-transform group-hover:-translate-x-1 ltr:rotate-180 ltr:group-hover:translate-x-1" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m15 6-6 6 6 6" /></svg>
             </a>
@@ -1121,11 +1207,12 @@ export function Footer() {
   const c = s.footer;
   /* the phone and email as staff set them in Diwan (Platform settings > Support contact); an empty one is left out */
   const support = supportLinks(usePublicSettings());
+  const homeLink = useHomeLink();
   /* A link with no address is left out, and a column left with no links goes too. The industries column lists the
-     industries of the section above and leads to it. */
+     industries of the section above and leads to it (on the landing page from another page: useHomeLink). */
   const cols = [
-    ...c.columns.map((col) => ({ title: col.title, links: col.links.map((l) => ({ ...l, href: withSupport(l.href, support.mailto) })).filter((l) => l.href && l.label) })),
-    { title: c.industriesTitle, links: s.industries.items.map((i) => ({ label: i.name, href: "#industries" })) },
+    ...c.columns.map((col) => ({ title: col.title, links: col.links.map((l) => ({ ...l, href: homeLink(withSupport(l.href, support.mailto)) })).filter((l) => l.href && l.label) })),
+    { title: c.industriesTitle, links: s.industries.items.map((i) => ({ label: i.name, href: homeLink("#industries") })) },
   ].filter((col) => col.links.length);
   /* with up to three link columns, the payment logos and "Available in" keep their own two columns at the far side */
   const placed = cols.length <= 3;
@@ -1167,7 +1254,7 @@ export function Footer() {
                 const name = SOCIAL_NAMES[x.kind][lang];
                 return (
                   <li key={x.kind}>
-                    <a {...linkAttrs(x.href)} aria-label={name} title={name} className="grid h-10 w-10 place-items-center rounded-xl text-primary transition hover:-translate-y-0.5 hover:bg-fg/[0.07]">
+                    <a {...linkAttrs(x.href)} aria-label={name} title={name} className="grid h-10 w-10 place-items-center rounded-xl text-primary transition [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:bg-fg/[0.07]">
                       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                         {socialIcons[x.kind]}
                       </svg>
@@ -1179,10 +1266,12 @@ export function Footer() {
           )}
         </div>
 
-        <div className="mt-10 grid gap-10 border-t border-fg/10 py-12 sm:grid-cols-2 md:grid-cols-5">
+        {/* two link columns side by side already on a phone (one long column made the footer a long scroll) */}
+        <div className="mt-10 grid grid-cols-2 gap-x-6 gap-y-10 border-t border-fg/10 py-12 md:grid-cols-5 md:gap-10">
           {cols.map((col, i) => (
             <div key={i}>
-              <h4 className="text-sm font-bold text-muted">{col.title}</h4>
+              {/* h3: the page's last section title above is an h2, so the footer's column titles come next in order */}
+              <h3 className="text-sm font-bold text-muted">{col.title}</h3>
               <ul className="mt-5 space-y-3 text-sm">
                 {col.links.map((l, j) => (
                   <li key={j}><a {...linkAttrs(l.href)} className="transition-colors hover:text-primary">{l.label}</a></li>
@@ -1193,7 +1282,7 @@ export function Footer() {
 
           {/* The two columns that were empty: the payment methods, small, two above two, next to the industries; and "Available in" as the last thing on the far side */}
           {c.payments.length > 0 && (
-            <div className={`sm:col-span-2 md:col-span-1 ${placed ? "md:col-start-4" : ""}`}>
+            <div className={`col-span-2 md:col-span-1 ${placed ? "md:col-start-4" : ""}`}>
               <div className="grid w-fit grid-cols-[6.5rem_6.5rem] items-center gap-y-4">
                 {/* Two even columns, every logo starting at the same edge, and every row on one centre line. CliQ uses a copy of its picture with the empty space cut away, so it starts at the edge like the others. */}
                 {c.payments.map((p, i) => (
@@ -1206,7 +1295,7 @@ export function Footer() {
             </div>
           )}
           {(c.availableIn || c.country) && (
-            <div className={`sm:col-span-2 md:col-span-1 ${placed ? "md:col-start-5" : ""}`}>
+            <div className={`col-span-2 md:col-span-1 ${placed ? "md:col-start-5" : ""}`}>
               {c.availableIn && <p className="text-sm font-bold text-muted">{c.availableIn}</p>}
               {c.country && (
                 <p className="mt-2 flex items-center gap-2 text-sm font-semibold">

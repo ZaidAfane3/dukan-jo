@@ -102,6 +102,9 @@ type OrdersCopy = {
   newOrderWait: string;
   /* the orders from his public store come a page at a time */
   storeShown: string;
+  /* the same with a status picked ({status}: its name), or a search typed: only those orders are counted */
+  storeShownStatus: string;
+  storeShownFound: string;
   loadMore: string;
   loadingMore: string;
   moreFailed: string;
@@ -212,6 +215,8 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     notBack: "The order is cancelled, but some pieces could not go back to stock because their size no longer exists: {items}. Update the stock on the Products page.",
     newOrderWait: "Wait until your store's orders have loaded.",
     storeShown: "Showing {n} of {total} orders from your store page",
+    storeShownStatus: "Showing {n} of {total} orders from your store page: {status}",
+    storeShownFound: "Showing {n} of {total} matching orders from your store page",
     loadMore: "Load more",
     loadingMore: "Loading…",
     moreFailed: "Couldn't load more. Try again.",
@@ -319,6 +324,8 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     notBack: "أُلغي الطلب، لكن بعض القطع لم تعد إلى المخزون لأن مقاسها لم يعد موجودًا: {items}. عدّل المخزون من صفحة المنتجات.",
     newOrderWait: "انتظر حتى يكتمل تحميل طلبات متجرك.",
     storeShown: "يظهر {n} من {total} طلبًا من صفحة متجرك",
+    storeShownStatus: "يظهر {n} من {total} طلبًا من صفحة متجرك: {status}",
+    storeShownFound: "يظهر {n} من {total} طلبًا مطابقًا من صفحة متجرك",
     loadMore: "عرض المزيد",
     loadingMore: "جارٍ التحميل…",
     moreFailed: "تعذّر تحميل المزيد. حاول مجددًا.",

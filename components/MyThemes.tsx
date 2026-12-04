@@ -13,7 +13,7 @@ import { ThemePreview } from "./ThemePreview";
 import { Skeleton } from "./Skeleton";
 import { priceText } from "./ThemeStore";
 import { themeWords } from "./themesContent";
-import { applyTheme, copyName, copyTheme, customizeTheme, renameTheme, DEFAULT_THEME_ID, defaultTheme, deleteSavedTheme, findTheme, freeThemes, isFreeTheme, loadThemeState, NAME_MAX, refreshThemeAccess, resetCopy, saveDesignAsTheme, savedThemeInfo, unboughtBase, unboughtIn, type ThemeInfo, type ThemeState } from "./themes";
+import { applyTheme, copyName, designGoesToDraft, copyTheme, customizeTheme, renameTheme, DEFAULT_THEME_ID, defaultTheme, deleteSavedTheme, findTheme, freeThemes, isFreeTheme, loadThemeState, NAME_MAX, refreshThemeAccess, resetCopy, saveDesignAsTheme, savedThemeInfo, unboughtBase, unboughtIn, type ThemeInfo, type ThemeState } from "./themes";
 import { THEME_NOT_BOUGHT } from "./serverSync";
 import { input } from "./designer/controls";
 import { dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
@@ -21,8 +21,9 @@ import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 
 const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10 sm:p-6";
-/* what a change in My themes can write: the themes he has (seen-themes) and the store design (seen-storefront) */
-const STORED = ["seen-themes", "seen-storefront"];
+/* what a change in My themes can write: the themes he has (seen-themes) and the store design (seen-storefront), or the
+   designer's draft while the store is not live yet (themes.ts designGoesToDraft) */
+const STORED = ["seen-themes", "seen-storefront", "seen-design-draft"];
 /* the undo note at the bottom (UndoToast.tsx) */
 const undoWords: Record<Lang, Record<"used" | "deleted" | "reset" | "copied" | "saved" | "renamed", (n: string) => string>> = {
   en: {
@@ -43,7 +44,7 @@ const undoWords: Record<Lang, Record<"used" | "deleted" | "reset" | "copied" | "
   },
 };
 
-type Note = "" | "applied" | "failed" | "saved" | "full" | "limit" | "reset" | "copied" | "switched";
+type Note = "" | "applied" | "appliedDraft" | "failed" | "saved" | "full" | "limit" | "reset" | "copied" | "switched";
 type Kind = "default" | "bought" | "copy" | "saved" | "dup";
 
 /* What can be done with each kind of theme:
@@ -129,7 +130,8 @@ export function MyThemes() {
 
   const use = (t: ThemeInfo) => {
     if (held(t)) return;
-    done(undoable(() => applyTheme(t, lang), "used", (l) => t.name[l]) ? "applied" : "failed");
+    /* a store not live yet: the theme went to the designer's draft, and the note says so (testing BUILD-008) */
+    done(undoable(() => applyTheme(t, lang), "used", (l) => t.name[l]) ? (designGoesToDraft() ? "appliedDraft" : "applied") : "failed");
   };
 
   /* "Customize": a bought theme gets its own copy in My themes (once), then the designer opens on it */
@@ -169,8 +171,8 @@ export function MyThemes() {
 
   /* the default design's name as My themes shows it (he may have renamed it): the one the store switches to when the theme in use is deleted */
   const defaultName = named(defaultTheme).name[lang];
-  const noteText: Record<Exclude<Note, "">, string> = { applied: w.applied, failed: w.failed, saved: w.saved, full: w.full, limit: w.limit, reset: w.resetDone, copied: w.copied, switched: w.deletedSwitched(defaultName) };
-  const good = note === "applied" || note === "saved" || note === "reset" || note === "copied" || note === "switched";
+  const noteText: Record<Exclude<Note, "">, string> = { applied: w.applied, appliedDraft: w.appliedDraft, failed: w.failed, saved: w.saved, full: w.full, limit: w.limit, reset: w.resetDone, copied: w.copied, switched: w.deletedSwitched(defaultName) };
+  const good = note === "applied" || note === "appliedDraft" || note === "saved" || note === "reset" || note === "copied" || note === "switched";
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -204,7 +206,7 @@ export function MyThemes() {
         {note && (
           <div role="status" className={`flex flex-wrap items-center justify-between gap-3 rounded-xl px-5 py-3 text-sm font-semibold ${good ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-rose-500/10 text-rose-700 dark:text-rose-400"}`}>
             <span>{noteText[note]}</span>
-            {note === "applied" && <Link href="/design" className="underline">{w.openDesigner}</Link>}
+            {(note === "applied" || note === "appliedDraft") && <Link href="/design" className="underline">{w.openDesigner}</Link>}
           </div>
         )}
 

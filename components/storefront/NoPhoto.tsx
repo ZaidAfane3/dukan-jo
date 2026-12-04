@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
+import { pictureProps, PIC_SIZES } from "../picture";
 import { legibleOn } from "./footerColors";
 
 /* The one picture a product without a photo shows, everywhere: the store's cards, the product page, the cart, the hero cards,
@@ -58,14 +59,22 @@ export function NoPhoto({ hue = 190, flat = false, className = "", style, childr
   );
 }
 
-/** A product's photo over its placeholder: no photo (or one that fails to load) shows the placeholder, never an empty picture */
-export function ProductPhoto({ src, hue, flat, alt = "", className = "", imgClassName = "", imgStyle }: { src?: string | null; hue?: number; flat?: boolean; alt?: string; className?: string; imgClassName?: string; imgStyle?: CSSProperties }) {
+/** A product's photo over its placeholder: no photo (or one that fails to load) shows the placeholder, never an empty picture.
+    Pictures load lazily (only once they come near the screen): a store shows many of them in grids and cards. `priority`
+    is for the one picture a page is about, the product page's big picture: it is fetched at once and ahead of the
+    rest (eager, fetchpriority high), since on a slow phone a lazy one only started after the page had settled and
+    showed seconds after the text. The picture never moves the page as it arrives: it fills the box it is drawn in, and
+    that box keeps its own size (the caller's width and aspect ratio) with the placeholder in it until the photo is there.
+    `sizes`: how wide the box is (components/picture.ts PIC_SIZES, a card's when not given), so a phone downloads a copy
+    made for that width instead of the full photo. */
+export function ProductPhoto({ src, hue, flat, alt = "", className = "", imgClassName = "", imgStyle, priority = false, sizes = PIC_SIZES.card }: { src?: string | null; hue?: number; flat?: boolean; alt?: string; className?: string; imgClassName?: string; imgStyle?: CSSProperties; priority?: boolean; sizes?: string }) {
   const url = typeof src === "string" ? src.trim() : "";
+  const pic = url ? pictureProps(url, sizes) : null;
   return (
     <NoPhoto hue={hue} flat={flat} className={className}>
       {url && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img key={url} src={url} alt={alt} loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} className={`absolute inset-0 h-full w-full object-cover ${imgClassName}`} style={imgStyle} />
+        <img key={url} {...pic} alt={alt} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} className={`absolute inset-0 h-full w-full object-cover ${imgClassName}`} style={imgStyle} />
       )}
     </NoPhoto>
   );

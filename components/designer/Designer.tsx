@@ -40,7 +40,7 @@ import { keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
 import { onServer } from "../merchantApi";
 import { onHandOver } from "../oneTab";
-import { pictureSavesHeld, SAVE_REFUSED, THEME_NOT_BOUGHT } from "../serverSync";
+import { DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, THEME_NOT_BOUGHT } from "../serverSync";
 import { usePageTitle } from "../pageTitle";
 
 /* The design as text for "is anything changed?": keys in one order, and what draws the same as nothing (a value taken away, an
@@ -96,8 +96,22 @@ const railIcons = {
 
 /* Texts of the top bar that live only in this file */
 const barText = {
-  en: { undo: "Undo (Ctrl+Z)", redo: "Redo (Ctrl+Shift+Z)", savedExcept: "Everything was saved except looks from themes you haven't bought" },
-  ar: { undo: "تراجع (Ctrl+Z)", redo: "إعادة (Ctrl+Shift+Z)", savedExcept: "حُفظ كل شيء، ما عدا أشكال الثيمات غير المشتراة" },
+  en: {
+    undo: "Undo (Ctrl+Z)",
+    redo: "Redo (Ctrl+Shift+Z)",
+    savedExcept: "Everything was saved except looks from themes you haven't bought",
+    elsewhere: "Not saved: this store design was changed in another window or device after you opened it here. Your changes are still here.",
+    loadNewest: "Load the newest design",
+    keepMine: "Save mine over it",
+  },
+  ar: {
+    undo: "تراجع (Ctrl+Z)",
+    redo: "إعادة (Ctrl+Shift+Z)",
+    savedExcept: "حُفظ كل شيء، ما عدا أشكال الثيمات غير المشتراة",
+    elsewhere: "لم يُحفظ: تغيّر تصميم المتجر من نافذة أو جهاز آخر بعد أن فتحته هنا. تعديلاتك ما زالت هنا.",
+    loadNewest: "اعرض أحدث تصميم",
+    keepMine: "احفظ تصميمي فوقه",
+  },
 };
 
 type Tab = "pages" | "identity" | "options" | "texts";
@@ -275,12 +289,14 @@ export function Designer() {
   const [activeTheme, setActiveTheme] = useState("");
   /* the theme this page is (or is built over): the options of a theme show only while that theme is used */
   const [usingTheme, setUsingTheme] = useState("");
-  useEffect(() => {
+  /* read again whenever the design on screen becomes the store's own once more (see "Load the newest design") */
+  const showThemeInUse = useCallback(() => {
     const s = loadThemeState();
     const id = s.active;
     setActiveTheme(s.names?.[id] || s.custom.find((c) => c.id === id)?.name || findTheme(id)?.name[lang] || "");
     setUsingTheme(baseTheme(id));
   }, [lang]);
+  useEffect(showThemeInUse, [showThemeInUse]);
   const [sample, setSample] = useState(false);
   /* whether the store has products of its own (read again when the dashboard changes them in another tab) */
   const [hasOwnProducts, setHasOwnProducts] = useState(true);
@@ -321,6 +337,25 @@ export function Designer() {
       window.removeEventListener(SAVE_REFUSED, again);
     };
   }, []);
+  /* His save of the design was not kept: the design was saved from another window or device since this page opened it
+     (serverSync.ts DESIGN_CHANGED_ELSEWHERE, QA EDGE-035). The store keeps that newer design, and this browser has it
+     now; his work stays on screen, counted as not saved (and kept as the draft, should he leave), and the bar says so
+     and lets him choose: load the newest design (Undo brings his back), or save his own over it on purpose. */
+  const [elsewhere, setElsewhere] = useState(false);
+  useEffect(() => {
+    const on = (e: Event) => {
+      /* the starter template or a Diwan theme is not the store's design: the general note says it */
+      if (templateMode) return;
+      e.preventDefault();
+      const newest = initial();
+      newest.config = withoutUnboughtLooks(newest.config);
+      setSaved(JSON.stringify(newest));
+      setFlash(null);
+      setElsewhere(true);
+    };
+    window.addEventListener(DESIGN_CHANGED_ELSEWHERE, on);
+    return () => window.removeEventListener(DESIGN_CHANGED_ELSEWHERE, on);
+  }, [templateMode]);
   /* whether the store can sell (safeOrder readyToSell): the first save, which opens the store, waits until it can */
   /* his own courier counts once Dukkan approved its proof, as the server checks it (useSellReady proof) */
   const sell = useSellReady({ designSaving: true, proof: true });
@@ -340,6 +375,10 @@ export function Designer() {
     }, 60);
   /* /design?theme=... opens the designer with a theme from the theme store loaded and ready to edit (kept only if he saves) */
   const [trying, setTrying] = useState<ThemeInfo | null>(null);
+  /* The theme that was being tried in a step of the undo list that "Load the newest design" left behind (null: none was).
+     The newest design is not the tried theme, so it is no longer tried; Undo back to his try-out tries that theme again,
+     so its Save still names it (markThemeInUse) and still checks that it was bought. */
+  const triedIn = useRef(new WeakMap<Draft, ThemeInfo | null>());
   /* The picture editor: the product whose picture was clicked in the preview (null: closed), and the points chosen for the sample products */
   const [pic, setPic] = useState<{ id: number; name: string; image: string; focus: { x: number; y: number } } | null>(null);
   const [focusOverrides, setFocusOverrides] = useState<Record<number, { x: number; y: number }>>({});
@@ -453,10 +492,16 @@ export function Designer() {
       /* changed meanwhile: the next look starts again (the pictures already sent are not sent twice) */
       if (!alive || !map.size || !draftRef.current) return;
       const swap = <T,>(v: T): T => swapKnown(v, map);
-      const next = swap(draftRef.current);
+      /* a step keeps the theme that was tried in it (see triedIn) */
+      const step = (d: Draft): Draft => {
+        const n = swap(d);
+        if (n !== d && triedIn.current.has(d)) triedIn.current.set(n, triedIn.current.get(d) ?? null);
+        return n;
+      };
+      const next = step(draftRef.current);
       draftRef.current = next;
-      hist.current.past = hist.current.past.map(swap);
-      hist.current.future = hist.current.future.map(swap);
+      hist.current.past = hist.current.past.map(step);
+      hist.current.future = hist.current.future.map(step);
       setDraft(next);
       setSaved((s0) => (s0 ? JSON.stringify(swap(JSON.parse(s0))) : s0));
     }, 1_500);
@@ -494,6 +539,7 @@ export function Designer() {
     draftRef.current = target;
     setTyping(false);
     setDraft(target);
+    if (triedIn.current.has(target)) setTrying(triedIn.current.get(target) ?? null);
   };
 
   useEffect(() => {
@@ -937,6 +983,7 @@ export function Designer() {
       setUsingTheme(trying.id);
     }
     keepDraft(null);
+    setElsewhere(false);
     if (kept !== draft) setDraft(kept);
     setSaved(JSON.stringify(kept));
     /* Looks of themes he has not bought were left out: say so, so he does not think they were kept */
@@ -1132,6 +1179,53 @@ export function Designer() {
             )}
             <button type="button" onClick={() => setFlash(null)} aria-label={t.cancel} className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted transition hover:bg-fg/10 hover:text-fg">
               <svg {...ico} className="h-3.5 w-3.5"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+        )}
+
+        {/* his save was not kept: the design was changed in another window or device (see `elsewhere`) */}
+        {elsewhere && (
+          <div role="alert" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 shadow-lg ring-1 ring-amber-500/40 dark:bg-amber-950 dark:text-amber-200">
+            <span className="min-w-0 flex-1 basis-60">{tb.elsewhere}</span>
+            <button
+              type="button"
+              onClick={() => {
+                /* the newest design as the store has it; his own stays one Undo away */
+                const cur = draftRef.current;
+                const newest = initial();
+                newest.config = withoutUnboughtLooks(newest.config);
+                if (cur) {
+                  hist.current.past.push(cur);
+                  hist.current.future = [];
+                  hist.current.key = null;
+                }
+                /* The newest design is the store's own, not the theme being tried (?theme=): it is no longer tried, or the next
+                   Save would name that theme as the one in use (markThemeInUse) for a design that is not it, in My themes,
+                   in Diwan and in the server's check of a paid theme. The theme in use is read again, as it may have
+                   changed with the newest design; ?theme= leaves the address, so a reload does not try it again. */
+                if (trying) {
+                  if (cur) triedIn.current.set(cur, trying);
+                  triedIn.current.set(newest, null);
+                  setTrying(null);
+                  const q = new URLSearchParams(window.location.search);
+                  q.delete("theme");
+                  const rest = q.toString();
+                  window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+                }
+                showThemeInUse();
+                draftRef.current = newest;
+                keepDraft(null);
+                setDraft(newest);
+                setSaved(JSON.stringify(newest));
+                setElsewhere(false);
+              }}
+              className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 font-bold transition hover:bg-amber-500/30"
+            >
+              {tb.loadNewest}
+            </button>
+            {/* saved now, it names the newest version, so the server keeps it (unless it changed yet again: then this says so again) */}
+            <button type="button" onClick={() => void save()} className="shrink-0 rounded-lg px-2.5 py-1 font-bold underline underline-offset-2 transition hover:bg-amber-500/15">
+              {tb.keepMine}
             </button>
           </div>
         )}

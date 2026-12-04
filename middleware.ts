@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isStoreAddress } from "@/components/safe";
+import { APP_PAGES, isStoreAddress, pageAccess, signInAddress } from "@/components/safe";
+import { GUEST_COOKIE } from "@/components/guest";
 
 /* A store's address is the site's address followed by its link name (app/[slug]). A link name no store has must answer
    "404 Not Found", but the page can't say so itself: the root app/loading.tsx starts sending the page (with 200) before
@@ -13,8 +14,60 @@ import { isStoreAddress } from "@/components/safe";
    the server listens on 127.0.0.1 (Next calls it "localhost" in here, and the two don't match). That second visit comes
    back here, and without a mark it would be sent round again and again (until a 30 s timeout and a 500). So the rewrite
    marks the request (PASSED), and a marked one goes straight on to the page, which shows "store not found" itself.
-   A visitor sending the mark only skips the check: the page still shows the right thing. */
+   A visitor sending the mark only skips the check: the page still shows the right thing.
+
+   The rewrite's 404 alone is not kept: Next 16 sends the page it rewrites to with the page's own status (200), so a wrong
+   link was a "soft 404" search engines could keep (QA SEO-009). So for a visitor's page load (GET or HEAD, not one of
+   Next's in-page requests) the not-found page is asked of this server here, with the mark, and handed on with a 404:
+   the same page, word for word (store not found, moved, or unavailable). Only when that can't be had in time is it the
+   rewrite as before (the right page, with a 200). */
 const PASSED = "x-dukkan-store-checked";
+
+/* Names at the top of the site that are not a store's link (a dot, a capital, too short: "favicon.ico", "wp-login.php",
+   ".env") also fall into app/[slug], which drew "store not found" with a 200 for them (QA SEO-012). They get the
+   not-found page with a 404 too, but only when what this server answers for them is that page (HTML): a file the site
+   really serves under such a name (app/icon.svg's /icon.svg) is passed on untouched. Next's own addresses ("_...") are
+   left alone, and so are /robots.txt and /sitemap.xml: they are the site's own files for search engines (app/robots.ts,
+   app/sitemap.ts), never a store page. */
+const SITE_FILES = new Set(["robots.txt", "sitemap.xml"]);
+
+/* Asks this server for the page at the visitor's address (marked PASSED, so it comes straight to the page) and gives it
+   with a 404. null when it is not a not-found page in HTML or it can't be had within the time: the caller goes on as
+   before. Encodings and lengths are dropped, since fetch has already unpacked the body. */
+async function notFoundPage(req: NextRequest, base: string): Promise<NextResponse | null> {
+  const headers = new Headers(req.headers);
+  for (const h of ["host", "connection", "content-length", "accept-encoding"]) headers.delete(h);
+  headers.set(PASSED, "1");
+  try {
+    const r = await fetch(new URL(`${req.nextUrl.pathname}${req.nextUrl.search}`, base), {
+      method: req.method,
+      headers,
+      cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (r.status !== 200 && r.status !== 404) return null;
+    if (!(r.headers.get("content-type") ?? "").toLowerCase().startsWith("text/html")) return null;
+    const body = req.method === "HEAD" ? null : await r.text();
+    const out = new Headers();
+    r.headers.forEach((v, k) => {
+      if (!/^(content-encoding|content-length|transfer-encoding|connection|keep-alive|x-middleware-)/i.test(k) && k.toLowerCase() !== "set-cookie") out.set(k, v);
+    });
+    for (const c of r.headers.getSetCookie()) out.append("set-cookie", c);
+    out.set("Cache-Control", "no-store");
+    return new NextResponse(body, { status: 404, headers: out });
+  } catch {
+    return null;
+  }
+}
+
+/* The address of this same server, asked from inside: on the live site the public address goes out through Cloudflare
+   and back, which can fail. The server listens on PORT (Dockerfile); in development the page's own address works. */
+const selfBase = (req: NextRequest) => (process.env.NODE_ENV === "production" ? `http://127.0.0.1:${process.env.PORT || 3000}` : req.nextUrl.origin);
+
+/* a visitor opening the page itself (an address typed, a link followed, a crawler), not Next's in-page requests for the
+   next page's data (rsc), which the browser does not show as a page and which go on as before */
+const pageLoad = (req: NextRequest) => (req.method === "GET" || req.method === "HEAD") && !req.headers.has("rsc") && !req.headers.has("next-router-prefetch");
 
 /* the Diwan page asked for (path and query), handed to the console's layout so a signed-out visit can come back to it
    after signing in (/diwan/login?next=..., checked there by safeNext). Set here only, never taken from the visitor. */
@@ -75,23 +128,84 @@ const BAD_LINK_PAGE = `<!doctype html>
 </html>
 `;
 
+/* The session cookies (server/auth.ts COOKIE for merchants, server/staff.ts STAFF_COOKIE for Diwan staff). Here only
+   whether one is there is looked at, never whether it is still good: that takes the database. A cookie that ran out or
+   was replaced lets the page open, and the page itself then sends the visitor to sign in (accounts.ts syncOnOpen). */
+const MERCHANT_COOKIE = "dukkan-session";
+const STAFF_COOKIE = "dukkan-diwan";
+const hasCookie = (req: NextRequest, name: string) => !!req.cookies.get(name)?.value;
+/* "Continue without an account" was pressed in this browser (components/guest.ts): the dashboard pages and the tour open
+   for him, with a store kept in his browser only. The mark only lets the page be sent: it is never a session, and every
+   API still asks for a real one (it answers 401 to a guest). */
+const isGuest = (req: NextRequest) => req.cookies.get(GUEST_COOKIE)?.value === "1";
+
+/* A page of the merchant's dashboard (components/safe.ts pageAccess) opened with no session: it is sent to sign in at once
+   (307), and comes back to the page asked for once signed in (?next=, the path and query). A guest (the sign-in page's
+   "Continue without an account", kept for the team's testing) is let through instead: his dashboard is an empty store
+   kept in his browser only, as it was for anyone before. The tour's start (/demo) goes to the sign-in form that leads
+   into the tour (?next=demo), unless he is a guest. Diwan's starter template and theme designer, and their previews,
+   need a staff session: anyone else (a merchant, a guest) gets the not-found page, so nothing points to Diwan. The answer is never kept by a cache: it depends on the
+   visitor's cookie. */
+function signInFirst(req: NextRequest): NextResponse | null {
+  const path = req.nextUrl.pathname;
+  let to: string | null = null;
+  if (path === "/demo") {
+    if (!hasCookie(req, MERCHANT_COOKIE) && !isGuest(req)) to = "/signup?next=demo";
+  } else {
+    const access = pageAccess(path, req.nextUrl.searchParams);
+    if (access === "merchant" && !hasCookie(req, MERCHANT_COOKIE) && !isGuest(req)) to = signInAddress(`${path}${req.nextUrl.search}`.slice(0, 2000));
+    /* a staff-only page opened by anyone else is a page that doesn't exist: the not-found page with a 404, never a word
+       about Diwan or its sign-in (owner, 4 Dec). The address has no page of its own (two parts, no route), so Next draws
+       app/not-found.tsx for it. */
+    else if (access === "staff" && !hasCookie(req, STAFF_COOKIE)) {
+      const res = NextResponse.rewrite(new URL("/_dukkan-none/_none", req.nextUrl), { status: 404 });
+      res.headers.set("Cache-Control", "no-store");
+      res.headers.set("X-Robots-Tag", "noindex, nofollow");
+      return res;
+    }
+  }
+  if (!to) return null;
+  const res = NextResponse.redirect(new URL(to, req.nextUrl), 307);
+  res.headers.set("Cache-Control", "no-store");
+  res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return res;
+}
+
 export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
   if (unreadable(path)) {
     if (/^\/api\//.test(path)) return NextResponse.json({ result: "invalid" }, { status: 400 });
     return new NextResponse(BAD_LINK_PAGE, { status: 400, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
   }
+  const gate = signInFirst(req);
+  if (gate) return gate;
   if (path.startsWith("/diwan/")) {
     const headers = new Headers(req.headers);
     headers.set(DIWAN_PAGE, `${path}${req.nextUrl.search}`.slice(0, 2000));
     return NextResponse.next({ request: { headers } });
   }
-  if (!isStoreAddress(path) || req.headers.has(PASSED)) return NextResponse.next();
+  if (req.headers.has(PASSED)) return NextResponse.next();
+  if (!isStoreAddress(path)) {
+    const name = path.replace(/^\/+|\/+$/g, "");
+    /* one part, not Next's own, a page being opened */
+    if (!name || name.includes("/") || name.startsWith("_") || !pageLoad(req)) return NextResponse.next();
+    const lower = name.toLowerCase();
+    /* the platform's real pages (components/safe.ts APP_PAGES) and the site's files for search engines (SITE_FILES) go on */
+    if (APP_PAGES.has(name) || SITE_FILES.has(lower)) return NextResponse.next();
+    /* a real page typed with capitals (/Signup) is sent to its one address, so it is never a second copy of the page */
+    if (APP_PAGES.has(lower)) {
+      const to = req.nextUrl.clone();
+      to.pathname = `/${lower}`;
+      return NextResponse.redirect(to, 301);
+    }
+    /* Anything else here has no page of its own: a reserved name with no page (/blog, /help, /api, /marketing) or a file
+       that doesn't exist (/.env, /wp-login.php). A file the site does serve under such a name is passed on, as
+       notFoundPage only answers for an HTML page. */
+    return (await notFoundPage(req, selfBase(req))) ?? NextResponse.next();
+  }
   const slug = req.nextUrl.pathname.slice(1).toLowerCase();
   try {
-    /* asked of this same server from inside: on the live site the public address goes out through Cloudflare and back,
-       which can fail. The server listens on PORT (Dockerfile); in development the page's own address works. */
-    const base = process.env.NODE_ENV === "production" ? `http://127.0.0.1:${process.env.PORT || 3000}` : req.nextUrl.origin;
+    const base = selfBase(req);
     const r = await fetch(new URL(`/api/store-exists/${slug}`, base), {
       method: "GET",
       headers: { accept: "application/json" },
@@ -99,6 +213,8 @@ export async function middleware(req: NextRequest) {
       signal: AbortSignal.timeout(1500),
     });
     if (r.status === 404) {
+      const page = pageLoad(req) ? await notFoundPage(req, base) : null;
+      if (page) return page;
       const to = req.nextUrl.clone();
       to.pathname = `/${slug}`;
       const headers = new Headers(req.headers);
@@ -111,8 +227,18 @@ export async function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-/* only addresses with a single part, never inside /api/, /_next/ or /media/ (those exact names: "/mediashop" is a store
-   link like any other). Files and the platform's own pages are passed on by isStoreAddress above. Inside /api/ and
+/* only addresses with a single part, never inside /api/, /_next/ or /media/ ("/api" and "/media" themselves do come here,
+   for their 404, and "/mediashop" is a store link like any other). Files and the platform's own pages are passed on by isStoreAddress above. Inside /api/ and
    /media/ only an address with a percent sign comes here, for the broken-percent check. Diwan's pages come here to hand
-   on the page asked for (DIWAN_PAGE). */
-export const config = { matcher: ["/((?!(?:api|_next|media)(?:/|$))[^/]+)", "/(api|media)/(.*%.*)", "/diwan/:path+"] };
+   on the page asked for (DIWAN_PAGE). The pages under the dashboard's own (/orders/invoices, /marketing/coupons, ...)
+   come here too, for the sign-in check (signInFirst): keep the list in step with components/safe.ts DASHBOARD_PAGES.
+   The files in public/ under such a name (the theme screenshots, /themes/lamma.webp) come here as well, as Next runs
+   this before serving them: pageAccess lets anything with an extension through to everyone. */
+export const config = {
+  matcher: [
+    "/((?!(?:api|_next|media)/)[^/]+)",
+    "/(api|media)/(.*%.*)",
+    "/diwan/:path+",
+    "/(dashboard|delivery|design|from-dukkan|marketing|onboarding|orders|pages|preview|products|reports|settings|store|store-link|support|themes)/:path+",
+  ],
+};

@@ -52,17 +52,29 @@ type Ctx = {
   lang: Lang;
   theme: Theme;
   /** quiet: shows the page in a language without keeping it as the visitor's choice (no saving, no animation), for a
-      page that opens in a language of its own, e.g. the language of the email a link came from (app/unsubscribe/dukkan) */
-  setLang: (l: Lang, o?: { quiet?: boolean }) => void;
+      page that opens in a language of its own, e.g. the language of the email a link came from (app/unsubscribe/dukkan).
+      firstChoice (with quiet): a visitor who never chose a language keeps this one as his choice (the English home page
+      at /en: its links to sign-up, the legal pages and the rest of the site then open in English, not the first visit's
+      Arabic); a choice he made stays */
+  setLang: (l: Lang, o?: { quiet?: boolean; firstChoice?: boolean }) => void;
   toggleTheme: () => void;
   t: Copy;
 };
 
-const PrefsContext = createContext<Ctx | null>(null);
+const PrefsContext = createContext<Ctx & { ready: boolean } | null>(null);
 
-export function usePrefs() {
+/* The language of a page with a language of its own in its address (/en, components/PageLang.tsx). PrefsProvider sits in
+   app/layout.tsx, which is the same for every address and can't know it, so the page passes it down here. Until
+   PrefsProvider has read the address in the browser, that page's part is drawn in it: the server's HTML of /en is English
+   (crawlers that run no scripts read English there), and the browser's first drawing matches it. */
+export const PageLangContext = createContext<Lang | null>(null);
+
+export function usePrefs(): Ctx {
   const ctx = useContext(PrefsContext);
+  const pageLang = useContext(PageLangContext);
   if (!ctx) throw new Error("usePrefs must be used inside <PrefsProvider>");
+  /* once ready, the visitor's language wins (it is the page's own language then, unless he switched on this page) */
+  if (pageLang && !ctx.ready) return { ...ctx, lang: pageLang, t: dict[pageLang] };
   return ctx;
 }
 
@@ -104,26 +116,42 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   /* a first visit is Arabic and light; a saved choice wins (app/layout.tsx applies it before the first paint) */
   const [lang, setLangState] = useState<Lang>("ar");
   const [theme, setTheme] = useState<Theme>("light");
+  /* false on the server and in the browser's first drawing, until the saved choice and the address have been read below */
+  const [ready, setReady] = useState(false);
+
+  /* the language a page showed quietly (setLang's quiet): never written into the cookie, as it isn't the visitor's choice */
+  const quietLang = useRef<Lang | null>(null);
 
   /* Runs before paint so a saved English page never flashes Arabic first. The English text is drawn before the browser
      paints again, so the page hidden by app/layout.tsx is shown here, already switched. */
   useIsoLayoutEffect(() => {
     const savedLang = safeGet("seen-lang");
-    if (savedLang === "ar" || savedLang === "en") setLangState(savedLang);
+    /* an address in a language of its own (/en, components/PageLang.tsx) opens in it, quietly: the saved choice stays */
+    const p = location.pathname;
+    if (p === "/en" || p.startsWith("/en/")) {
+      /* a visitor who never chose a language keeps English as his choice (see setLang's firstChoice) */
+      if (savedLang !== "ar" && savedLang !== "en") {
+        safeSet("seen-lang", "en");
+        quietLang.current = null;
+      } else quietLang.current = "en";
+      setLangState("en");
+    } else if (savedLang === "ar" || savedLang === "en") setLangState(savedLang);
     setTheme(safeGet("seen-theme") === "dark" ? "dark" : "light");
+    setReady(true);
     delete document.documentElement.dataset.boot;
     /* the page's code is running: a file that fails from now on is left to the pages' error pages (components/loadFailScript.ts) */
     (window as unknown as Record<string, unknown>)[UP] = true;
   }, []);
 
-  /* the language a page showed quietly (setLang's quiet): never written into the cookie, as it isn't the visitor's choice */
-  const quietLang = useRef<Lang | null>(null);
-
+  /* Not before the language has been read: the first drawing's "ar" is only a starting value, and writing it into the
+     cookie on /en replaced the English a visitor chose before (emails then came in Arabic). app/layout.tsx has set the
+     page's language and direction for the first paint. */
   useEffect(() => {
+    if (!ready) return;
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     if (quietLang.current !== lang) langCookie(lang);
-  }, [lang]);
+  }, [lang, ready]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -136,10 +164,14 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
      scenes, the bar spreads out toward the new reading side, and the text
      then settles in block by block, top to bottom, so it never pops in all
      at once. */
-  const setLang = useCallback((l: Lang, o?: { quiet?: boolean }) => {
+  const setLang = useCallback((l: Lang, o?: { quiet?: boolean; firstChoice?: boolean }) => {
     if (switching.current) return;
     if (o?.quiet) {
-      quietLang.current = l;
+      const chose = safeGet("seen-lang");
+      if (o.firstChoice && chose !== "ar" && chose !== "en") {
+        safeSet("seen-lang", l);
+        quietLang.current = null;
+      } else quietLang.current = l;
       document.documentElement.lang = l;
       document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
       setLangState(l);
@@ -302,7 +334,7 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <PrefsContext.Provider value={{ lang, theme, setLang, toggleTheme, t: dict[lang] }}>
+    <PrefsContext.Provider value={{ lang, theme, setLang, toggleTheme, t: dict[lang], ready }}>
       {children}
     </PrefsContext.Provider>
   );
@@ -317,9 +349,10 @@ export function LangSwitch({ onDark = false, iconOnly = false }: { onDark?: bool
     <button
       data-nav-item
       onClick={() => setLang(target)}
-      aria-label={target === "en" ? "Switch language to English" : "التبديل إلى اللغة العربية"}
+      /* the name read out holds the letters shown (EN / AR), so a voice command saying what is on screen finds it */
+      aria-label={target === "en" ? "Switch language to English (EN)" : "التبديل إلى اللغة العربية (AR)"}
       title={target === "en" ? "English" : "العربية"}
-      className={`flex h-9 items-center gap-1.5 rounded-lg border text-xs font-semibold transition ${iconOnly ? "w-9 justify-center" : "px-2.5"} ${onDark ? "border-white/30 text-white hover:bg-white/10" : "border-fg/15 text-fg hover:bg-card"}`}
+      className={`flex h-9 items-center gap-1.5 rounded-lg border text-xs font-semibold transition ${iconOnly ? "relative w-9 justify-center after:absolute after:-inset-1 after:content-['']" : "px-2.5"} ${onDark ? "border-white/30 text-white hover:bg-white/10" : "border-fg/15 text-fg hover:bg-card"}`}
     >
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <circle cx="12" cy="12" r="9" />

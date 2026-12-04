@@ -53,6 +53,8 @@ export const themeWords = {
       applyYes: "Yes, use it",
       cancel: "Cancel",
       applied: "The theme is now your store design.",
+      /* the same while the store is not live yet: the theme went to the designer's draft (themes.ts designGoesToDraft) */
+      appliedDraft: "The theme is now your design draft. Your store goes live when you save it in the store designer, once the other setup steps are done.",
       failed: "The browser could not save the design. Try again.",
       openDesigner: "Open the store designer",
       saveCurrent: "Save my current design as a theme",
@@ -146,6 +148,7 @@ export const themeWords = {
       applyYes: "نعم، استخدمه",
       cancel: "إلغاء",
       applied: "أصبح الثيم تصميم متجرك.",
+      appliedDraft: "أصبح الثيم مسودة تصميم متجرك. يُنشر متجرك عندما تحفظه في مصمّم المتجر، بعد إكمال باقي خطوات الإعداد.",
       failed: "تعذّر على المتصفح حفظ التصميم. حاول مرة أخرى.",
       openDesigner: "افتح مصمّم المتجر",
       saveCurrent: "احفظ تصميمي الحالي كثيم",

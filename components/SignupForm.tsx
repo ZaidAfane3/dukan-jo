@@ -3,6 +3,7 @@
 import { createAccount, logIn, logInCode, logInResend, loginCodeTo, madeProfile, signupCancel, signupCode, signupResend, signupWaiting } from "./accounts";
 import { EmailCodeStep } from "./EmailCodeStep";
 import { useLogOut } from "./LogOut";
+import { startGuest } from "./guest";
 import { demoActive, endDemo } from "./demoSandbox";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +12,7 @@ import { FlagJO } from "./Flag";
 import { Logo } from "./Nav";
 import { LangSwitch, ThemeToggle, usePrefs } from "./Prefs";
 import { isJordanMobile, jordanMobile, phoneError, savedMobile, typedPhone } from "./phone";
-import { cleanLine, emailOf, isBlank, passwordProblem, visibleLength } from "./safe";
+import { cleanLine, dashboardNext, emailOf, isBlank, passwordProblem, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { ACCOUNT_LIMITS, passwordError } from "./safeAccount";
 import { LengthCounter, lineLength, nameTooLong } from "./LengthCounter";
@@ -21,6 +22,8 @@ import { resetToStarterDesign } from "./storefront/storage";
 import { SUSPENDED_PATH } from "./suspended";
 import { ForgotPassword } from "./ForgotPassword";
 import { usePageTitle } from "./pageTitle";
+import { LegalText } from "./LegalText";
+import { LEGAL_WORDS } from "./legalContent";
 
 type Tab = "create" | "login";
 
@@ -189,18 +192,21 @@ export function SignupForm() {
 
   /* Open on the login tab when arriving from the "Log in" button. */
   const [tour, setTour] = useState(false);
+  /* the dashboard page he was sent here from (?next=, safe.ts dashboardNext): signing in goes back to it */
+  const [nextPage, setNextPage] = useState<string | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get("tab") === "login") setTab("login");
-    /* "Try the platform" needs an account first, and goes to the tour after signing in */
-    if (q.get("next") === "demo") {
+    /* Signing in or up ends the platform tour: otherwise his store would be saved into the tour's made-up perfume store
+       (the tour lives in this tab). The page opens again with his real data, the same address (and ?next=). */
+    if (demoActive()) endDemo(window.location.pathname + window.location.search);
+    /* "Try the platform" needs an account first: he signs in (or up) for real, and goes to the tour after */
+    else if (q.get("next") === "demo") {
       setTour(true);
       setTab((t) => (q.get("tab") ? t : "login"));
     }
-    /* Making his own account ends the platform tour: otherwise his new store would be saved into the tour's made-up
-       perfume store (the tour lives in this tab). The page opens again with his real data. */
-    else if (demoActive()) endDemo(window.location.pathname + window.location.search);
     else {
+      setNextPage(dashboardNext(q.get("next")));
       /* A sign-up of this browser still waits for its code (the page was loaded again on the code step): its code page
          comes back as it was, with no new code sent, instead of an empty form whose new send would use up another of
          the address's codes. Not when he already pressed the button meanwhile. */
@@ -257,7 +263,7 @@ export function SignupForm() {
     const name = cleanLine(form.name, ACCOUNT_LIMITS.name);
     const email = emailOf(form.email);
     const phone = savedMobile(form.phone);
-    if (valid && tab === "create" && !tour) {
+    if (valid && tab === "create") {
       setBusy(true);
       setFormErr("");
       let r: Awaited<ReturnType<typeof createAccount>> | "cancel" = await createAccount({ email, name, phone, password: form.password, lang });
@@ -285,7 +291,7 @@ export function SignupForm() {
       }
     }
     let goTo = "/onboarding";
-    if (valid && tab === "login" && !tour) {
+    if (valid && tab === "login") {
       setBusy(true);
       let r: Awaited<ReturnType<typeof logIn>> | "cancel" = await logIn(form.loginId, form.password, lang);
       if (r === "code") {
@@ -302,8 +308,9 @@ export function SignupForm() {
         document.getElementById("s-password")?.focus();
         return;
       }
-      /* his store is ready: the dashboard, or the setup if it is not finished */
-      if ((loadSetup()?.done ?? []).filter(Boolean).length >= 6) goTo = "/dashboard";
+      /* back to the dashboard page he was sent here from; else his store is ready: the dashboard, or the setup if it is
+         not finished. A new account always starts with its setup. */
+      goTo = nextPage ?? ((loadSetup()?.done ?? []).filter(Boolean).length >= 6 ? "/dashboard" : "/onboarding");
     }
     if (valid) enter(tab, { name, email, phone }, goTo);
   };
@@ -314,8 +321,9 @@ export function SignupForm() {
     /* Kept only for this browser session, so setup can offer it as the support number. */
     try {
       if (kind === "create") {
-        /* A new account starts from the starter template (the default design). Not in the tour: it must never touch real data. */
-        if (!tour) resetToStarterDesign();
+        /* A new account starts from the starter template (the default design). The tour was ended before this page
+           could sign up (see above), so this is his real store. */
+        resetToStarterDesign();
         sessionStorage.setItem("seen-account-phone", p.phone);
         /* Never the password, only what the settings page can show. */
         sessionStorage.setItem("seen-account-profile", JSON.stringify({ name: p.name, email: p.email, phone: p.phone }));
@@ -353,8 +361,8 @@ export function SignupForm() {
 
   /* The password was reset by code: back on the sign-in form, signed in with the new one the usual way (so the 2-step
      code is still asked for when it is on, and a suspended store still goes to its page). If that does not work out
-     (the code step closed, the server can't be reached, or in the platform tour, which never signs in), the form just
-     says the password was changed, ready for him to sign in. */
+     (the code step closed, the server can't be reached), the form just says the password was changed, ready for him to
+     sign in. Then on to the tour, the dashboard page he came from, or his store, as after any sign-in. */
   const afterReset = async (id: string, password: string) => {
     setForgot(false);
     setTab("login");
@@ -364,7 +372,6 @@ export function SignupForm() {
       setNotice(w.resetDone);
       setTimeout(() => document.getElementById("s-password")?.focus(), 0);
     };
-    if (tour) return back();
     setNotice(w.resetSigningIn);
     setBusy(true);
     let r: Awaited<ReturnType<typeof logIn>> | "cancel" = await logIn(id, password, lang);
@@ -381,7 +388,7 @@ export function SignupForm() {
     } catch {
       /* storage unavailable */
     }
-    router.push((loadSetup()?.done ?? []).filter(Boolean).length >= 6 ? "/dashboard" : "/onboarding");
+    router.push(tour ? "/demo" : nextPage ?? ((loadSetup()?.done ?? []).filter(Boolean).length >= 6 ? "/dashboard" : "/onboarding"));
   };
 
   const creating = tab === "create";
@@ -395,13 +402,14 @@ export function SignupForm() {
         placeholder={c.passwordPh}
         autoComplete={creating ? "new-password" : "current-password"}
         aria-required aria-invalid={!!errors.password}
-        className={`${inputClass} ps-11 pe-11 ${errors.password ? bad : ""}`}
+        className={`${inputClass} ps-11 pe-12 ${errors.password ? bad : ""}`}
       />
+      {/* the eye is a finger's size (48 px, the field's height); its icon stays where it was */}
       <button
         type="button"
         onClick={() => setShowPassword((v) => !v)}
         aria-label={showPassword ? c.hidePassword : c.showPassword}
-        className="absolute end-3 top-1/2 -translate-y-1/2 text-muted transition hover:text-fg"
+        className="absolute end-0 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center text-muted transition hover:text-fg"
       >
         {showPassword ? icons.eyeOff : icons.eye}
       </button>
@@ -500,6 +508,8 @@ export function SignupForm() {
             />
           ) : (
           <>
+          {/* the page's own heading for readers and search engines; the tabs below already say it on screen */}
+          <h1 className="sr-only">{c.tabs[tab]}</h1>
           <div role="tablist" className="grid grid-cols-2 overflow-hidden rounded-xl border border-primary/30">
             {(["login", "create"] as const).map((id) => (
               <button
@@ -594,12 +604,20 @@ export function SignupForm() {
             >
               {!ready ? w.loading : tab === "create" ? c.register : c.loginBtn}
             </button>
+            {/* what creating an account agrees to, with Dukkan's own terms and privacy policy (each opens in a new tab, so
+                what was typed here stays) */}
+            {tab === "create" && (
+              <p className="text-center text-xs leading-relaxed text-muted">
+                <LegalText text={LEGAL_WORDS.signupAgree[lang]} newTab />
+              </p>
+            )}
             {formErr && <p role="alert" className="text-center text-sm text-rose-600 dark:text-rose-400">{formErr}</p>}
 
           </form>
 
-
-          {/* Prototype shortcut: go in without creating an account (also for the platform tour) */}
+          {/* Kept for the team's testing (owner, 4 Dec): go in without an account, also into the platform tour. The
+              dashboard is then an empty store kept in this browser only; the server gives a guest nothing (guest.ts).
+              Its cookie mark is what lets middleware.ts open the dashboard pages and /demo for him. */}
           <div className="mt-6 flex items-center gap-3 text-xs text-muted" aria-hidden>
             <span className="h-px flex-1 bg-fg/15" />
             {c.or}
@@ -615,6 +633,8 @@ export function SignupForm() {
                 } catch {
                   /* ignore */
                 }
+                /* after the log out above, which ends any guest mode before it: this one starts now */
+                startGuest();
                 router.push(tour ? "/demo" : "/onboarding");
               })
             }
@@ -623,8 +643,6 @@ export function SignupForm() {
             {c.guest}
           </button>
           {out.dialog}
-          {/* No "you agree to Dukkan's Terms and Privacy Policy" line: Dukkan has no such pages of its own yet (the landing
-              footer hides those links too), so agreeing to them meant nothing. Bring it back with real links once they exist. */}
           </>
           )}
         </div>

@@ -144,9 +144,13 @@ export function Typed({
   const shown = armed ? count : chars.length;
   const typing = armed && started && count < chars.length;
 
+  /* Not typing (the server's page, less motion asked for): the plain text. Typing: readers get the whole text at once
+     (sr-only), never the letters as they come; an aria-label would not do it, as a paragraph or a span may not carry one */
+  if (!armed) return createElement(as, { ref, className }, text);
   return createElement(
     as,
-    { ref, className, "aria-label": text },
+    { ref, className },
+    <span className="sr-only">{text}</span>,
     <span aria-hidden>
       {chars.slice(0, shown).join("")}
       {typing && <span className="mx-px inline-block h-[0.9em] w-[2px] translate-y-[0.1em] animate-pulse bg-current" />}

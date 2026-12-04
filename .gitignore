@@ -20,6 +20,8 @@ fonts/
 *.ttf
 *.woff
 *.woff2
+# Readex Pro (SIL Open Font License) for the share cards drawn on the server (app/[slug]/og.png): it must ship
+!public/og/*.ttf
 
 # TypeScript build cache
 *.tsbuildinfo

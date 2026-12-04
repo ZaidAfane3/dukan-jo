@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
 import { cache } from "react";
+import { cookies, headers } from "next/headers";
 import { publicStore } from "@/server/publicStore";
 import { MissingPage, MovedPage } from "@/components/StoreNotice";
 import { movedStore } from "@/server/slugHolds";
 import { PublicStore } from "./PublicStore";
+import { categoryJsonLd, JsonLd, productJsonLd } from "@/components/jsonLd";
+import { productCategories } from "@/components/records";
+import { productId } from "@/components/safeOrder";
+import { matchCategory, storeCategories, withOtherCategory } from "@/components/storefront/categories";
+import { LANG_COOKIE } from "@/server/lang";
+import { shareMeta } from "@/components/shareMeta";
 
 /* Every store lives at Dukkan's address followed by its link name (components/siteAddress.ts): this page is that
    address. The platform's own pages are folders next to this one and always win over it, and no store may take one of
@@ -17,7 +24,68 @@ const load = cache((slug: string) => publicStore(slug));
 /* a link no shop has now: a store that gave it up lately says where it moved (server/slugHolds.ts) */
 const moved = cache((slug: string) => movedStore(slug).catch(() => null));
 
-export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+/* The category an address names (?category=<name>, the store's own: StorefrontTheme), in the store's spelling, when
+   the store shows it. Read with the browser's own rules (storefront/categories.ts) on the products as the browser
+   builds them (useStoreData: each id once, its first category the label), so both agree: any case, and "Other"/"أخرى"
+   in either language is the group of products with none or with a category he named Other himself, named in the
+   visitor's language (the server draws in it, and the browser puts that spelling in the address). */
+function storeCategory(products: Record<string, unknown>[], name: unknown, lang: "en" | "ar"): string | null {
+  if (typeof name !== "string") return null;
+  const seen = new Set<number>();
+  const shown = products.flatMap((p) => {
+    const id = productId(p.id);
+    if (id === null || seen.has(id)) return [];
+    seen.add(id);
+    const all = productCategories(p);
+    return [{ category: all[0] ?? "", ...(all.length > 1 ? { categories: all } : {}) }];
+  });
+  return matchCategory(name, storeCategories(withOtherCategory(shown, lang), lang));
+}
+
+/* The canonical address of a store's page: a product (?p=<id>), an info page (?page=<id>) or a category
+   (?category=<name>) the store really shows is its own address; anything else (a search, a cart link, made-up or old
+   parts) is the store's home. The store's link name as saved, so /My-Store and /my-store count as one, and a category
+   in the store's own spelling. */
+function storeCanonical(store: { setup: { slug: string }; products: Record<string, unknown>[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar"): string {
+  const home = `/${encodeURIComponent(store.setup.slug)}`;
+  const has = (list: unknown[] | null, id: string) => !!list?.some((x) => !!x && typeof x === "object" && String((x as { id?: unknown }).id) === id);
+  if (typeof q.p === "string" && has(store.products, q.p)) return `${home}?p=${encodeURIComponent(q.p)}`;
+  if (typeof q.page === "string" && has(store.pages, q.page)) return `${home}?page=${encodeURIComponent(q.page)}`;
+  const cat = storeCategory(store.products, q.category, lang);
+  if (cat) return `${home}?category=${encodeURIComponent(cat)}`;
+  return home;
+}
+
+/* What the address opens, for the store's first drawing on the server (StorefrontTheme checks it again in the browser) */
+function firstView(store: { products: Record<string, unknown>[]; pages: unknown[] | null }, q: Record<string, string | string[] | undefined>, lang: "en" | "ar") {
+  const id = (v: unknown) => (typeof v === "string" && /^[1-9]\d{0,14}$/.test(v) ? Number(v) : null);
+  const has = (list: unknown[] | null, n: number | null) => n !== null && !!list?.some((x) => !!x && typeof x === "object" && Number((x as { id?: unknown }).id) === n);
+  const product = has(store.products, id(q.p)) ? id(q.p) : null;
+  const page = product === null && has(store.pages, id(q.page)) ? id(q.page) : null;
+  const cat = product === null && page === null ? storeCategory(store.products, q.category, lang) : null;
+  return { product, page, cat };
+}
+
+/* The store is drawn on the server in the visitor's language: the one their browser keeps in its cookie
+   (components/Prefs.tsx, server/lang.ts), Arabic when they never chose one (the site's first language) */
+async function visitorLang(): Promise<"en" | "ar"> {
+  return (await cookies()).get(LANG_COOKIE)?.value === "en" ? "en" : "ar";
+}
+
+/* app/layout.tsx hides the page of a visitor who reads English until the page's code has put English on it (so the
+   Arabic it is sent in never shows). A store drawn in English is already in English: shown at once when this
+   browser's choice is English too. A browser whose choice is not English (its cookie was older) stays hidden until
+   the page's code switches it, like any page (Prefs shows it then, or 3 s after everything has loaded). */
+const showEnglish = `try{var d=document.documentElement;if(localStorage.getItem("seen-lang")==="en"){delete d.dataset.boot}else{d.dataset.boot="1";addEventListener("load",function(){setTimeout(function(){delete d.dataset.boot},3000)})}}catch(e){}`;
+
+/* A phone, from the browser's name (or its hint), so the store's first drawing is the phone layout */
+async function onPhone(): Promise<boolean> {
+  const h = await headers();
+  if (h.get("sec-ch-ua-mobile") === "?1") return true;
+  return /Mobi|iPhone|iPod|Android.+Mobile|Windows Phone/i.test(h.get("user-agent") ?? "");
+}
+
+export async function generateMetadata(props: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<Metadata> {
   const params = await props.params;
   /* a link name no shop has: the page below says so (middleware.ts gives it the 404) */
   const store = await load(params.slug);
@@ -29,10 +97,28 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
        what happened (in Arabic first, then the visitor's language: components/StoreNotice.tsx Notice) */
     return { title: name || (store.status === "unavailable" ? "هذا المتجر غير متاح · دكان" : "دكان"), robots: { index: false, follow: false } };
   }
-  return { title: store.setup.name || "Dukkan", description: store.setup.description.slice(0, 160) || undefined };
+  /* the category's name as the page draws it: the "Other" group is named in the visitor's language */
+  const lang = await visitorLang();
+  const canonical = storeCanonical(store, await props.searchParams, lang);
+  /* a shared link shows the store's own card, or its product's (app/[slug]/og.png): the product's name as the title */
+  const pid = canonical.match(/\?p=([^&]+)/)?.[1];
+  const product = pid ? store.products.find((x) => encodeURIComponent(String(x.id)) === pid) : undefined;
+  /* a category's address: its name in the title, the description and the shared card's title */
+  const cat = canonical.includes("?category=") ? storeCategory(store.products, (await props.searchParams).category, lang) : null;
+  const storeName = store.setup.name || "Dukkan";
+  const title = product && typeof product.name === "string" && product.name ? `${product.name} | ${storeName}` : cat ? `${cat} | ${storeName}` : storeName;
+  const description = (product && typeof product.description === "string" && product.description ? product.description : cat ? [cat, store.setup.description].filter(Boolean).join(" · ") : store.setup.description).slice(0, 160);
+  const image = { url: `/${encodeURIComponent(store.setup.slug)}/og.png${pid ? `?p=${pid}` : ""}`, width: 1200, height: 630, alt: title };
+  return {
+    /* the tab: a product's or a category's name before the store's (as the page writes it once it runs: StorefrontTheme) */
+    title: product && typeof product.name === "string" && product.name ? `${product.name} · ${storeName}` : cat ? `${cat} · ${storeName}` : storeName,
+    description: (cat ? description : store.setup.description.slice(0, 160)) || undefined,
+    alternates: { canonical },
+    ...shareMeta({ title, description: description || storeName, url: canonical, image, siteName: storeName }),
+  };
 }
 
-export default async function StorePage(props: { params: Promise<{ slug: string }> }) {
+export default async function StorePage(props: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await props.params;
   const store = await load(params.slug);
   /* drawn here rather than with notFound(): Next 14 shows its own plain page for a notFound() from this segment */
@@ -40,5 +126,20 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
     const to = await moved(params.slug);
     return to ? <MovedPage to={to.slug} name={to.name} /> : <MissingPage kind="store" />;
   }
-  return <PublicStore store={store} />;
+  /* a product's own address (?p=<id>) carries its structured data (components/jsonLd.tsx): the product, its offer and
+     where it sits in the store, for search engines, in the page's first HTML */
+  const q = await props.searchParams;
+  const lang = store.status === "open" ? await visitorLang() : "ar";
+  const view = store.status === "open" ? firstView(store, q, lang) : undefined;
+  const product = store.status === "open" && view?.product != null ? store.products.find((x) => Number(x.id) === view.product) : undefined;
+  const ld = store.status !== "open" ? null : product ? productJsonLd({ slug: store.setup.slug, name: store.setup.name }, product) : view?.cat ? categoryJsonLd({ slug: store.setup.slug, name: store.setup.name }, view.cat) : null;
+  /* the store is drawn on the server with its products (PublicStore), on the product, page or category of the address,
+     in the visitor's language */
+  return (
+    <>
+      {ld && <JsonLd data={ld} />}
+      {lang === "en" && <script dangerouslySetInnerHTML={{ __html: showEnglish }} />}
+      <PublicStore store={store} view={view} phone={store.status === "open" ? await onPhone() : false} lang={lang} />
+    </>
+  );
 }

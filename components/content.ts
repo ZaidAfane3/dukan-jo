@@ -150,6 +150,15 @@ export type Content = {
       phoneInvalid: string;
       proofLabel: string;
       proofHint: string;
+      /* what counts as proof, said by example next to the field: the papers Dukkan's team approve in Diwan (Documents) */
+      proofExample: string;
+      /* his own courier can't be saved without a proof sent (owner decision 2026-12-04), nor while one is still on its way */
+      errProof: string;
+      errProofWait: string;
+      /* the setup's task list: step 5 was saved with his own courier and no proof (a store from before the proof was asked) */
+      proofMissing: string;
+      /* his own shipping waits for Dukkan's team to approve a proof (the Delivery page says the same) */
+      deliveryWaits: string;
       proofAdd: string;
       proofLimit: string;
       proofTooBig: string;
@@ -388,8 +397,11 @@ export type Content = {
       shopSuspended: string; shopReactivated: string;
       paymentReceived: string; methods: { bank: string; cliq: string; cash: string; card: string };
       supportViewed: string;
-      /* a customer placed an order on the public store (a test order: nothing was paid) */
+      /* a customer placed an order on the public store; {how}: how it is paid (orderHow, after ", "), empty in older
+         notices that don't say. Never "test order": a cash order is a real order the Orders page and the sales count
+         (NOTIF-007); a card or CliQ one waits for the customer to pay the merchant */
       orderPlaced: string;
+      orderHow: { cash: string; pickup: string; card: string; cliq: string };
       /* Dukkan Ship delivered one of his orders, or could not ({note}: why, with its separator) */
       shipDelivered: string;
       shipFailed: string;
@@ -403,6 +415,8 @@ export type Content = {
       lowStock: string;
       outOfStock: string;
       campaignStopped: string;
+      /* his store took {max} orders in an hour (server/storeBusy.ts), so new customers are asked to try again shortly */
+      storeBusy: string;
       /* he turned it off himself in Settings */
       twoStepOffSelf: string;
       statusWords: Record<string, string>;
@@ -657,6 +671,11 @@ export const content: Record<Lang, Content> = {
         phoneInvalid: "Enter a valid mobile number, e.g. 0791234567",
         proofLabel: "Proof for this partner",
         proofHint: "Add any documents that show who they are, such as a commercial registration, ID, a contract or delivery receipts.",
+        proofExample: "For example: a photo of your contract or an invoice from the shipping company, or the driver's ID and driving licence.",
+        errProof: "Add at least one proof for this partner to finish this step.",
+        errProofWait: "Wait until your files have finished uploading, then save.",
+        proofMissing: "Send a proof for your delivery partner to finish this step.",
+        deliveryWaits: "Customers can't choose delivery with your own shipping until the Dukkan team approves a proof for this partner. Until then your checkout offers pickup only, if you turn it on above.",
         proofAdd: "Upload your documents",
         proofLimit: "Up to 5 files, 5 MB each. PNG, JPG, WebP or PDF. Files that were not accepted don't count, so you can send new ones any time.",
         proofTooBig: "That file is larger than 5 MB.",
@@ -992,7 +1011,8 @@ export const content: Record<Lang, Content> = {
         paymentReceived: "Dukkan received your payment of {amount} JOD by {method}",
         methods: { bank: "bank transfer", cliq: "CliQ", cash: "cash", card: "card" },
         supportViewed: "Dukkan support opened your store to help you",
-        orderPlaced: "New test order #{number} from {name}: {total} JOD, not paid",
+        orderPlaced: "New order #{number} from {name}: {total} JOD{how}",
+        orderHow: { cash: "cash on delivery", pickup: "cash on pickup", card: "awaiting payment by card", cliq: "awaiting payment by CliQ" },
         shipDelivered: "Dukkan Ship delivered order #{number}",
         shipFailed: "Dukkan Ship couldn't deliver order #{number}{note}",
         shipCityGone: "Dukkan Ship no longer picks up from {city}. Choose another pickup city on Delivery options so your orders can be collected.",
@@ -1001,6 +1021,7 @@ export const content: Record<Lang, Content> = {
         lowStock: "“{name}” is almost out of stock: {left} left",
         outOfStock: "“{name}” has run out. Customers can't order it until you add more.",
         campaignStopped: "Dukkan stopped your campaign “{subject}” while it was sending. Customers it hadn't reached yet won't get it. Contact support to know why.",
+        storeBusy: "Your store reached {max} orders in an hour, so new customers are being asked to try again shortly.",
         twoStepOffSelf: "2-step sign-in was turned off on your account in Settings. You can turn it on again there. If this wasn't you, change your password now.",
         statusWords: { approved: "approved", rejected: "not accepted", waiting: "waiting" },
         sep: ": ",
@@ -1249,6 +1270,11 @@ export const content: Record<Lang, Content> = {
         phoneInvalid: "أدخل رقم جوال صحيح، مثل 0791234567",
         proofLabel: "إثباتات هذه الجهة",
         proofHint: "أضف أي مستندات تثبت هويتهم، مثل السجل التجاري أو الهوية أو عقد التعاون أو إيصالات التسليم.",
+        proofExample: "مثال: صورة عقدك أو فاتورة من شركة الشحن، أو هوية السائق ورخصة القيادة.",
+        errProof: "أضف إثباتًا واحدًا على الأقل لهذه الجهة لإكمال هذه الخطوة.",
+        errProofWait: "انتظر حتى ينتهي رفع ملفاتك، ثم احفظ.",
+        proofMissing: "أرسل إثباتًا لجهة التوصيل لإكمال هذه الخطوة.",
+        deliveryWaits: "لا يستطيع العملاء اختيار التوصيل بطريقة شحنك الخاصة حتى يوافق فريق دكان على إثبات لهذه الجهة. حتى ذلك الحين يعرض متجرك عند الطلب الاستلام من المتجر فقط، إن فعّلته في الأعلى.",
         proofAdd: "ارفع مستنداتك",
         proofLimit: "حتى 5 ملفات، 5 ميغابايت لكل ملف، بصيغة PNG أو JPG أو WebP أو PDF. الملفات غير المقبولة لا تُحسب، فيمكنك إرسال ملفات جديدة في أي وقت.",
         proofTooBig: "حجم الملف أكبر من 5 ميغابايت.",
@@ -1582,7 +1608,8 @@ export const content: Record<Lang, Content> = {
         paymentReceived: "استلم دكان دفعتك بقيمة {amount} د.أ عبر {method}",
         methods: { bank: "تحويل بنكي", cliq: "كليك", cash: "نقدًا", card: "بطاقة" },
         supportViewed: "فتح فريق دعم دكان متجرك لمساعدتك",
-        orderPlaced: "طلب تجريبي جديد رقم {number} من {name}: {total} د.أ، غير مدفوع",
+        orderPlaced: "طلب جديد رقم {number} من {name}: {total} د.أ{how}",
+        orderHow: { cash: "الدفع عند الاستلام", pickup: "الدفع نقدًا عند الاستلام من المتجر", card: "بانتظار الدفع بالبطاقة", cliq: "بانتظار الدفع عبر كليك" },
         shipDelivered: "سلّم شحن دكان الطلب رقم {number}",
         shipFailed: "تعذّر على شحن دكان تسليم الطلب رقم {number}{note}",
         shipCityGone: "لم يعد شحن دكان يستلم الطلبات من {city}. اختر مدينة استلام أخرى في خيارات التوصيل ليتمكّن من استلام طلباتك.",
@@ -1591,6 +1618,7 @@ export const content: Record<Lang, Content> = {
         lowStock: "قاربت كمية «{name}» على النفاد: بقي {left}",
         outOfStock: "نفدت كمية «{name}». لن يستطيع العملاء طلبه حتى تضيف كمية جديدة.",
         campaignStopped: "أوقف دكان حملتك «{subject}» أثناء إرسالها. لن تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
+        storeBusy: "وصل متجرك إلى {max} طلب خلال ساعة، لذلك يُطلب من العملاء الجدد المحاولة مرة أخرى بعد قليل.",
         twoStepOffSelf: "أُوقف التحقق بخطوتين في حسابك من الإعدادات. يمكنك تشغيله من جديد من هناك. إذا لم تكن أنت، فغيّر كلمة المرور الآن.",
         statusWords: { approved: "مقبول", rejected: "غير مقبول", waiting: "بالانتظار" },
         sep: ": ",

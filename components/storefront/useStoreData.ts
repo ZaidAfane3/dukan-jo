@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
+import { usePublicSettings } from "../platformPublic";
+import { starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
 import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import type { SectionConfig } from "./config";
@@ -13,6 +15,7 @@ import { cleanLine, cleanLines, safeStoredImage } from "../safe";
 import { noPhotoHue } from "./NoPhoto";
 import { PRODUCT_MAX, productCategories } from "../records";
 import { shownMobile } from "../phone";
+import { storeCategories, withOtherCategory } from "./categories";
 
 /* What the storefront shows comes from what the merchant has saved in this browser,
    so a product added in the dashboard appears in the store by itself. A new store has
@@ -168,38 +171,13 @@ export function toStoreProduct(p: Record<string, unknown>): StoreProduct {
   };
 }
 
-/** The group of products that have no category. A category the merchant named "Other" or "أخرى" himself is the
-    same group, so the store never shows two of them. */
-export const OTHER_CATEGORY: Record<Lang, string> = { en: "Other", ar: "أخرى" };
-const isOther = (c: string) => {
-  const v = c.trim().toLowerCase();
-  return !v || v === OTHER_CATEGORY.en.toLowerCase() || v === OTHER_CATEGORY.ar;
-};
-
-/** Every category a store product is in (one, or several) */
-export const categoriesOf = (p: { category: string; categories?: string[] }): string[] => (p.categories?.length ? p.categories : [p.category]);
-
-/** Whether a product is in a category he named (the "Other" group, in either language, holds the products with none) */
-export const inCategory = (p: { category: string; categories?: string[] }, c: string): boolean => {
-  const k = c.trim().toLowerCase();
-  return categoriesOf(p).some((x) => (isOther(k) ? isOther(x) : x.trim().toLowerCase() === k));
-};
-
-/** Every product with a category to show: no category (or "Other") becomes the "Other" group of this language. */
-export function withOtherCategory<T extends { category: string }>(products: T[], lang: Lang): T[] {
-  return products.map((p) => (isOther(p.category) ? { ...p, category: OTHER_CATEGORY[lang] } : p));
-}
-
-/** The categories the store shows, in the order the products have them, with "Other" always last and only when a
-    product is in it. Used by every theme (filters, the menu, the footer column). */
-export function storeCategories(products: { category: string; categories?: string[] }[], lang: Lang): string[] {
-  const named = Array.from(new Set(products.flatMap(categoriesOf).filter((c) => !isOther(c))));
-  return [...named, ...(products.some((p) => isOther(p.category)) ? [OTHER_CATEGORY[lang]] : [])];
-}
+/* The category rules (the "Other" group, matching a name) live in categories.ts, with no React, so the store's page on
+   the server reads a category the same way; kept importable from here for the themes and the designer. */
+export { OTHER_CATEGORY, categoriesOf, inCategory, matchCategory, withOtherCategory, storeCategories } from "./categories";
 
 /* `visitor`: the public store (app/[slug]), built from what the server sent instead of this browser's storage. Its
    name and phone then never fall back to the signed-in account's own (that would be the visitor's account). */
-function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null): StoreData {
+function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"]): StoreData {
   const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
@@ -212,7 +190,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
 
   const other = lang === "ar" ? "en" : "ar";
   /* the same list the Info pages dashboard and the designer's page menu show: a store that never saved its pages has the starting ones */
-  const allPages = ((visitor ? visitor.pages ?? starterPages() : loadPages()) as { id: number; published: boolean; footer: boolean; title: Bi; content?: Bi; sections?: SectionConfig[] }[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
+  const allPages = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : loadPages()) as { id: number; published: boolean; footer: boolean; title: Bi; content?: Bi; sections?: SectionConfig[] }[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
   const pages = allPages.filter((p) => p.footer).map((p) => ({ id: p.id, title: p.title[lang] || p.title[other] }));
   const pageList = allPages.map((p) => ({ id: p.id, title: p.title[lang] || p.title[other], content: p.content?.[lang] || p.content?.[other] || "", sections: Array.isArray(p.sections) ? p.sections : [] }));
 
@@ -256,20 +234,32 @@ const empty: StoreData = { name: "", description: "", color: "#e67726", phone: "
 export const storeDataReady = (d: StoreData) => d !== empty;
 
 export function useStoreData(lang: Lang, sample = false): StoreData {
-  const [data, setData] = useState<StoreData>(empty);
   const visitor = useVisitorStore();
+  /* the public store's legal pages when it never saved its own: Diwan's text, the same on the server's drawing and the
+     browser's first one (usePublicSettings gives the starting values until the page is in the browser) */
+  const platform = usePublicSettings();
+  const legal = visitor && !visitor.pages ? platform.store_legal_templates : undefined;
+  /* The public store has its data at once, from what the server sent: the server draws the store's products in the
+     page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
+     code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
+  const [data, setData] = useState<StoreData>(() => (visitor ? build(lang, sample, visitor, legal) : empty));
+  const built = useRef(visitor ? { lang, sample, visitor, legal } : null);
   useEffect(() => {
-    /* the public store: the server's copy, which this browser's storage can't change */
+    /* the public store: the server's copy, which this browser's storage can't change (already built for the first drawing) */
     if (visitor) {
-      setData(build(lang, sample, visitor));
+      const b = built.current;
+      if (b && b.lang === lang && b.sample === sample && b.visitor === visitor && b.legal === legal) return;
+      built.current = { lang, sample, visitor, legal };
+      setData(build(lang, sample, visitor, legal));
       return;
     }
+    built.current = null;
     setData(build(lang, sample));
     /* Other tabs (the dashboard) can change the data while the storefront is open. */
     const onStorage = () => setData(build(lang, sample));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [lang, sample, visitor]);
+  }, [lang, sample, visitor, legal]);
   return data;
 }
 

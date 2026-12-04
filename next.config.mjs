@@ -27,6 +27,14 @@ const nextConfig = {
       { source: "/domain", destination: "/store-link", permanent: false },
       { source: "/diwan/domains", destination: "/diwan/shops", permanent: false },
       { source: "/diwan/plans", destination: "/diwan/payments", permanent: false },
+      /* Addresses people and old tools guess. Permanent (301): there is no /login page, sign-in is a tab of /signup, and
+         /index.html is the home page. */
+      { source: "/login", destination: "/signup?tab=login", statusCode: 301 },
+      { source: "/index.html", destination: "/", statusCode: 301 },
+      /* the example store address written without its dash goes to its page (app/your-store). Both names are kept from
+         stores for good (components/safe.ts), so this one is permanent
+         (301). */
+      { source: "/yourstore", destination: "/your-store", statusCode: 301 },
     ];
   },
   async headers() {
@@ -54,6 +62,16 @@ const nextConfig = {
         source: `/${dir}/:file(.+\\.\\w+)`,
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       })),
+      /* The merchant dashboard, Diwan and the platform's other private screens tell search engines not to list them or
+         follow their links (X-Robots-Tag works like a noindex meta tag, on every screen at once). robots.txt already asks
+         crawlers to stay out (app/robots.ts, keep the two lists in step); this covers a crawler that arrives by a link.
+         Exact names and their sub-pages only, so a store whose link merely starts the same way (/orders-shop) is untouched.
+         Pages only, never files (a last part with an extension): the theme screenshots in /themes and the demo stores'
+         photos in /demo are pictures of the public landing page, not private screens. */
+      ...["diwan", "dashboard", "onboarding", "orders", "products", "reports", "settings", "design", "themes", "pages", "marketing",
+        "delivery", "store-link", "support", "preview", "store", "demo", "from-dukkan", "suspended", "unsubscribe"].flatMap((p) =>
+        [`/${p}`, `/${p}/:path((?!.*\\.\\w+$).*)`].map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] })),
+      ),
       /* Pages (and their in-app answers, ?_rsc=) are never kept by a cache in between. Next sends the pages it draws
          ahead of time (/, /dashboard, /signup, ...) with s-maxage=31536000: a CDN told to cache pages (Cloudflare's
          "Cache Everything") would then keep each one for a year, past every update, and visitors would get an old page

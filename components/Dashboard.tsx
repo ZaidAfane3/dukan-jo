@@ -608,8 +608,10 @@ export function Dashboard() {
           </div>
         </section>
 
-        {/* Smaller cards */}
-        <div className="grid gap-6 lg:grid-cols-3">
+        {/* Smaller cards. grid-cols-1 (one column of minmax(0, 1fr)) on a phone: a grid's own column is as wide as its
+            widest content by default, so a card whose content can't wrap (the 12 numbers over the last hour's bars) made
+            the column, and the page, wider than the screen. Now the column is the screen's width and the cards fit it. */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <section className={`${card} flex flex-col`}>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-bold">{visitors.on && !sample ? w.lastHour : h.lastHourTitle}</h2>
@@ -620,9 +622,12 @@ export function Dashboard() {
                 <>
                   <p className="mt-4 text-3xl font-bold"><AnimatedNumber value={lastHour.reduce((a, b) => a + b, 0)} /></p>
                   <p className="text-sm text-muted">{h.visits}</p>
+                  {/* min-w-0 on each bar: a flex item is never narrower than its words by default, so the 12 numbers over the
+                      bars (250, 1.2K) stuck out of the card on a phone. With it the bars share the card's width and a
+                      number too long for its bar is cut short (truncate; the full number is in its title). */}
                   <div dir="ltr" className="mt-4 flex h-32 items-end gap-1.5" role="img" aria-label={h.lastHourTitle}>
                     {lastHour.map((v, i) => (
-                      <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+                      <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
                         <span title={v.toLocaleString("en-US")} className="max-w-full truncate text-[10px] font-bold tabular-nums text-fg/80 sm:text-[11px]">{short(v)}</span>
                         <span className="w-full rounded-sm bg-primary/70 transition-all duration-500" style={{ height: `${Math.max((v / lastHourMax) * 78, 6)}%` }} />
                       </div>
@@ -656,7 +661,7 @@ export function Dashboard() {
                     </p>
                     <div dir="ltr" className="mt-4 flex h-32 items-end gap-1.5" role="img" aria-label={w.lastHour}>
                       {(realVisits?.minutes ?? Array.from({ length: 12 }, () => 0)).map((v, i, all) => (
-                        <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+                        <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
                           <span title={v.toLocaleString("en-US")} className="max-w-full truncate text-[10px] font-bold tabular-nums text-fg/80 sm:text-[11px]">{short(v)}</span>
                           <span className="w-full rounded-sm bg-primary/70 transition-all duration-500" style={{ height: `${Math.max((v / Math.max(...all, 1)) * 78, 6)}%` }} />
                         </div>

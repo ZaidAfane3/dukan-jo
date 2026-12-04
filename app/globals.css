@@ -343,6 +343,20 @@ form[data-demo-lock] :disabled { cursor: not-allowed; opacity: 0.6; }
   50% { transform: translate(var(--dx, 16px), var(--dy, 12px)) rotate(var(--r, 2deg)) scale(1.06); }
 }
 .dk-plate { animation: dk-plate 9s ease-in-out infinite; }
+
+/* The phone menu (components/Nav.tsx PhoneMenu): the sheet rises from the bottom and the page behind dims, only for
+   visitors who allow motion (for the others both are simply there) */
+@keyframes dk-sheet { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes dk-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dk-sheet-out { to { transform: translateY(100%); } }
+@keyframes dk-fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .dk-sheet { animation: dk-sheet 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform; }
+  .dk-fade { animation: dk-fade 0.25s ease; }
+  /* closing: back down, a little quicker; the sheet is removed when its animation ends */
+  .dk-sheet-out { animation: dk-sheet-out 0.22s cubic-bezier(0.4, 0, 1, 1) forwards; }
+  .dk-fade-out { animation: dk-fade-out 0.22s ease forwards; }
+}
 @media (prefers-reduced-motion: reduce) {
   .dk-plate { animation: none; }
 }

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { SITE_HOST } from "@/components/siteAddress";
+import { shareMeta } from "@/components/shareMeta";
 import { Almarai, Amiri, Aref_Ruqaa, Baloo_Bhaijaan_2, Cairo, Cormorant_Garamond, El_Messiri, IBM_Plex_Sans_Arabic, Lemonada, Noto_Kufi_Arabic, Readex_Pro, Tajawal } from "next/font/google";
 import { BuildTimeLogger } from "@/components/BuildTimeLogger";
 import { DemoBoot, DemoRemount } from "@/components/DemoBoot";
@@ -37,16 +39,28 @@ const kufi = Noto_Kufi_Arabic({ subsets: ["arabic", "latin"], weight: ["300", "4
    agree while it loads (an English tab over an Arabic page looked broken on slow loads). The pages then show their own
    title in the visitor's language (SiteMeta in components/useSiteContent.ts; each dashboard page sets its own). */
 export const metadata: Metadata = {
+  /* every canonical address and every other address in a page's metadata is made on the site's address
+     (components/siteAddress.ts SITE_HOST, or NEXT_PUBLIC_SITE_HOST): moving to the final domain changes them all */
+  metadataBase: new URL(`https://${SITE_HOST}`),
   title: "دكان | أطلق متجرك الإلكتروني في دقائق",
   description: "دكان منصة التجارة الإلكترونية المتكاملة: إنشاء المتجر والمدفوعات والشحن والتسويق والمزيد.",
+  /* what a shared link shows (components/shareMeta.ts): Dukkan's card, unless a page sets its own */
+  ...shareMeta({
+    title: "دكان | أطلق متجرك الإلكتروني في دقائق",
+    description: "دكان منصة التجارة الإلكترونية المتكاملة: إنشاء المتجر والمدفوعات والشحن والتسويق والمزيد.",
+    url: "/",
+  }),
 };
 
 /* Applies saved theme and language before first paint to avoid a flash. A first visit is light and Arabic (not the
    system's dark mode); the page is sent in Arabic, so only a saved English choice hides it until it has switched.
    PrefsProvider shows it again once English is on the page, however long the scripts take to arrive. A fixed timer
    could run out first on a slow connection and show the Arabic text. Only if the scripts can't run at all (one fails
-   to load, or the page still isn't switched 3 s after everything has loaded) is it shown as it was sent. */
-const initScript = `try{var d=document.documentElement,t=localStorage.getItem("seen-theme"),l=localStorage.getItem("seen-lang");d.dataset.theme=t==="dark"?"dark":"light";if(l==="en"){d.lang="en";d.dir="ltr";d.dataset.boot="1";var s=function(){delete d.dataset.boot};addEventListener("error",function(e){var x=e.target;if(x&&x.tagName==="SCRIPT")s()},true);addEventListener("load",function(){setTimeout(s,3000)})}}catch(e){}`;
+   to load, or the page still isn't switched 3 s after everything has loaded) is it shown as it was sent.
+   /en is sent in English already (components/PageLang.tsx), so it is never hidden: only the <html> element's language
+   and direction are set here. This layout is the same for every address and stays static, so the server sends them as
+   Arabic. */
+const initScript = `try{var d=document.documentElement,t=localStorage.getItem("seen-theme"),p=location.pathname,w=p==="/en"||p.indexOf("/en/")===0,l=w?"en":localStorage.getItem("seen-lang");d.dataset.theme=t==="dark"?"dark":"light";if(l==="en"){d.lang="en";d.dir="ltr";if(!w){d.dataset.boot="1";var s=function(){delete d.dataset.boot};addEventListener("error",function(e){var x=e.target;if(x&&x.tagName==="SCRIPT")s()},true);addEventListener("load",function(){setTimeout(s,3000)})}}}catch(e){}`;
 
 export default function RootLayout({
   children,

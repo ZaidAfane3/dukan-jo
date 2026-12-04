@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, defaultConfig, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, type Banner, type DisplayFont, type HeroBg, type FooterColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, defaultConfig, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -197,7 +197,8 @@ const popT = {
     navStart: "At the start of the row",
     cartLook: "Saved and cart buttons",
     cartIcon: "Icons",
-    cartText: "Words: Saved · Cart (0)",
+    /* the word "Saved" only while the store draws a saved (wishlist) button (HAS_SAVED_LIST in storefront/config.ts) */
+    cartText: HAS_SAVED_LIST ? "Words: Saved · Cart (0)" : "Word: Cart (0)",
     nameFont: "Font of the store name",
     nameColor: "Color of the store name",
     nameSize: "Size of the store name",
@@ -472,7 +473,7 @@ const popT = {
     navStart: "في بداية السطر",
     cartLook: "زرا المفضلة والسلة",
     cartIcon: "أيقونات",
-    cartText: "كلمات: المفضلة · السلة (٠)",
+    cartText: HAS_SAVED_LIST ? "كلمات: المفضلة · السلة (٠)" : "كلمة: السلة (٠)",
     nameFont: "خط اسم المتجر",
     nameColor: "لون اسم المتجر",
     nameSize: "حجم اسم المتجر",
@@ -3510,7 +3511,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
         <RudeNote lang={lang} text={draft.identity.name} />
         {visibleLength(draft.identity.name) < 2 && <span className="mt-1 block text-xs font-semibold text-rose-600">{t.identity.errName}</span>}
       </label>
-      <Toggle on={id.showLogo} onChange={(v) => setId({ showLogo: v })} label={t.header.showLogo} />
+      {/* his own choice: a theme put on later keeps it (themes.ts keptShowLogo) */}
+      <Toggle on={id.showLogo} onChange={(v) => setId({ showLogo: v, showLogoByHim: true })} label={t.header.showLogo} />
       <Blocked when={!id.showLogo} why={why(lang, `غير متاح لأن «${t.header.showLogo}» مُطفأ.`, `Not available because “${t.header.showLogo}” is off.`)}>
         <Toggle on={id.showName !== false} onChange={(v) => setId({ showName: v })} label={pt.showName} />
       </Blocked>
@@ -3711,10 +3713,11 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
           {nav.style === "links" && <Seg value={nav.cartLook ?? "icon"} onChange={(cartLook) => setNav({ cartLook })} options={[{ key: "icon", label: popT[lang].cartIcon }, { key: "text", label: popT[lang].cartText }]} />}
           {nav.style === "pill" && <p className="text-xs text-muted">{w.pillCart}</p>}
         </Part>
-        {/* the heart (or the word "Saved") beside the basket: only the links header has one */}
-        <Blocked when={nav.style !== "links"} why={why(lang, `غير متاح لأن «${dc[lang].luxe.navStyle}» ليس «${dc[lang].luxe.navLinks}».`, `Not available because “${dc[lang].luxe.navStyle}” isn't “${dc[lang].luxe.navLinks}”.`)}>
+        {/* the heart (or the word "Saved") beside the basket: only the links header has one, and only once there is a
+            saved list for it to open (HAS_SAVED_LIST in storefront/config.ts); until then the switch is not shown */}
+        {HAS_SAVED_LIST && <Blocked when={nav.style !== "links"} why={why(lang, `غير متاح لأن «${dc[lang].luxe.navStyle}» ليس «${dc[lang].luxe.navLinks}».`, `Not available because “${dc[lang].luxe.navStyle}” isn't “${dc[lang].luxe.navLinks}”.`)}>
           <Toggle on={nav.showSaved !== false} onChange={(showSaved) => setNav({ showSaved })} label={w.saved} />
-        </Blocked>
+        </Blocked>}
       </div>
       {/* the visitors' language button (header.showLanguage), in every header look; off unless he turns it on */}
       <div className="space-y-3 border-t border-fg/10 pt-4">
@@ -3958,8 +3961,10 @@ function colOn(f: FooterCfg, col: FooterColumn) {
   if (col.visible === false) return false;
   return hasFlag(col.kind) ? f[colFlag[col.kind]] : true;
 }
+/* a column of his own details (his pages, about, contact, social: isHisColumn) turned on or off here is his own choice: a theme
+   put on later keeps it (themes.ts mergeFooter) */
 function colTurn(f: FooterCfg, id: string, v: boolean): FooterCfg {
-  const columns = footerColumns(f).map((x) => (x.id === id ? { ...x, visible: v } : x));
+  const columns = footerColumns(f).map((x) => (x.id === id ? { ...x, visible: v, ...(isHisColumn(x.kind) ? { byHim: true } : {}) } : x));
   const kind = columns.find((x) => x.id === id)?.kind;
   return kind && hasFlag(kind) ? { ...f, columns, [colFlag[kind]]: v } : { ...f, columns };
 }

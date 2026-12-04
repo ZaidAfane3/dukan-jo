@@ -4,7 +4,7 @@ import { reservedForNew } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { seal } from "@/server/crypto";
 import { approvedFor, courierApprovals, handOverProofs, ownCourierPhone, pinLegacyApprovals, pinNextApprovals, proofChecks } from "@/server/courierProof";
-import { sellWhy, type SellWhy } from "@/components/sellWhy";
+import { proofSent, sellWhy, type SellWhy } from "@/components/sellWhy";
 import { db } from "@/server/db";
 import { keepMediaInUse, movePicturesOut, sweepSoon } from "@/server/media";
 import { SHOP_KEYS, slugTaken, syncShop, touchShop } from "@/server/shops";
@@ -151,8 +151,9 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   for (const k of remove) if (typeof k !== "string" || !okKey(k)) return answer({ result: "invalid" }, 400);
   /* the version each list's copy came from ("" when the browser had none on the server): a list changed since is not
      saved, and the answer gives it as it is now ("stale"), for the browser to merge with its own and send again. The
-     setup, design, pause and themes (VERSION_KEYS) name one only when the browser sends a change it kept waiting from
-     before (its outbox): one another device saved since is not kept either, and the browser takes the server's copy. */
+     setup, pause and themes (VERSION_KEYS) name one only when the browser sends a change it kept waiting from before
+     (its outbox), the design on every save (serverSync.ts request): one another window or device saved since is not
+     kept either, and the browser takes the server's copy (the designer says so and lets him choose). */
   const base: Record<string, string> = {};
   if (body.base && typeof body.base === "object" && !Array.isArray(body.base))
     for (const [k, v] of Object.entries(body.base as Record<string, unknown>)) if (VERSIONED(k) && typeof v === "string" && v.length <= 64) base[k] = v;
@@ -291,6 +292,15 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         const v = cur === null ? "" : valueVersion(cur);
         if (v !== base[k]) stale[k] = { value: cur, v };
       }
+      /* the theme in use goes with the design it was put on with (My themes "Use this theme", or a theme tried in the
+         designer and saved): a design not kept because another window or device saved one since keeps the themes sent
+         with it from being kept too, so the store never says it uses a theme its design is not (QA EDGE-035). They come
+         back "stale" with the server's copy, which the browser takes back, as for the design. */
+      if (stale["seen-storefront"] && !stale["seen-themes"] && set.some(([k]) => k === "seen-themes")) {
+        const th = await client.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-themes' FOR UPDATE`, [a.id]);
+        const cur = (th.rows[0]?.value as string | undefined) ?? null;
+        stale["seen-themes"] = { value: cur, v: cur === null ? "" : valueVersion(cur) };
+      }
       for (let i = set.length - 1; i >= 0; i--) if (Object.hasOwn(stale, set[i][0])) set.splice(i, 1);
       for (const k of Object.keys(stale)) delete rewritten[k];
     }
@@ -312,7 +322,14 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       if (set.some(([k]) => k === "seen-setup")) await pinLegacyApprovals(client, a.id, courierBefore);
       /* until Diwan approved a proof for the courier a setup names, that courier does not deliver (safeOrder readyToSell) */
       const approvals = await courierApprovals(client, a.id);
-      const sellFor = (st: typeof afterSetup) => ({ ...platform, courierApproved: approvedFor(approvals, st?.shipping?.mode === "own" ? st.shipping.phone : null) });
+      /* and the shipping step with his own courier is finished only with a proof sent for it, waiting or approved (owner
+         decision 2026-12-04: safeOrder readyToSell `courierProof`): it stops a store going live the first time, never
+         one already live (see `opening` and the live check below) */
+      const checks = await proofChecks(client, a.id);
+      const sellFor = (st: typeof afterSetup) => {
+        const phone = st?.shipping?.mode === "own" ? st.shipping.phone : null;
+        return { ...platform, courierApproved: approvedFor(approvals, phone), courierProof: proofSent(checks, phone) };
+      };
       const now = readyToSell(afterSetup, sellFor(afterSetup));
       const then = readyToSell(beforeSetup, sellFor(beforeSetup));
       /* a store that was live and is paused opens again by the rule that keeps a live store selling (safeOrder
@@ -320,14 +337,18 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
          every setup step (testing S-1) */
       const opening = before("seen-storefront") !== null ? liveMissing(now.missing, shipsByDefaultFor(afterSetup, platform.shipCities)) : now.missing;
       let hold: string[] = [];
+      /* a live store's save is held only for what keeps it selling (a way to pay, a way to get orders): setup steps don't
+         stop a live store, so a store that saved his own courier before a proof was asked (or puts it back with an Undo)
+         still saves; its pages ask him for the proof instead */
+      const newlyMissing = now.missing.filter((m) => m !== "setup" && !then.missing.includes(m));
       if (isLive(after) && !isLive(before) && opening.length) hold = ["seen-storefront", "seen-maintenance"];
-      else if (isLive(after) && isLive(before) && now.missing.some((m) => !then.missing.includes(m))) hold = ["seen-setup"];
+      else if (isLive(after) && isLive(before) && newlyMissing.length) hold = ["seen-setup"];
       hold = hold.filter((k) => set.some(([s]) => s === k) || remove.includes(k));
       if (hold.length) {
-        const missing = hold.includes("seen-setup") ? now.missing.filter((m) => !then.missing.includes(m)) : opening;
+        const missing = hold.includes("seen-setup") ? newlyMissing : opening;
         /* exactly what is missing for this store (components/sellWhy.ts): the setup steps left, and for delivery whether
            it is the choice or his own courier's proof (none sent, waiting for review, not accepted, for another courier) */
-        const proofs = missing.includes("delivery") && afterSetup?.shipping?.mode === "own" ? await proofChecks(client, a.id) : undefined;
+        const proofs = missing.includes("delivery") && afterSetup?.shipping?.mode === "own" ? checks : undefined;
         const why: SellWhy = { ...sellWhy(afterSetup, sellFor(afterSetup), missing, proofs), ...(hold.includes("seen-setup") ? { live: true } : {}) };
         for (const k of hold) {
           const i = set.findIndex(([s]) => s === k);

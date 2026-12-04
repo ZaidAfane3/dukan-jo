@@ -9,12 +9,13 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
-import { categoriesOf, inCategory, type StoreData, type StoreProduct } from "./useStoreData";
+import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { productCount, searchCopy } from "./search";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
 import { onShowSlide } from "./slideSignal";
 import { useSpots } from "./spotSignal";
 import { initialOf, isBlank } from "../safe";
+import { cardSizes, pictureProps, PIC_SIZES } from "../picture";
 import { shipCityLists, storePays, type StorePay } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
 
@@ -51,6 +52,11 @@ export type Ctx = {
   showSection?: (id: string) => void;
   /* Opens the page of a product */
   openProduct?: (id: number) => void;
+  /* Opens the page of a category of the store (its products only); not in the designer */
+  openCategory?: (name: string) => void;
+  /* Where the store has addresses of its own (the public store, the merchant's preview): the address of a product and
+     of a category, so their links are real links (a new tab, a shared or crawled link opens them) */
+  hrefs?: { product: (id: number) => string | undefined; category: (name: string) => string | undefined };
   /* what the store really offers now, for the promises its parts make (sellsOf) */
   sells: Sells;
 };
@@ -136,7 +142,32 @@ const pageOf = (l: string) => {
   const m = /^page:(\d+)$/.exec((l ?? "").trim());
   return m ? Number(m[1]) : null;
 };
-export function linkProps(l: string, ctx: Ctx) {
+/** A link the merchant wrote that leads to a part of the page, with words that name one of the store's categories (in
+    either language: "Women" to the products), leads to that category's own page instead (the menu's rule,
+    StorefrontTheme linkCategory). Null for any other link, in the designer, and where no category page opens. */
+export function linkCategory(labels: (string | undefined)[] | undefined, link: string | undefined, ctx: Ctx): string | null {
+  const l = (link ?? "").trim();
+  if (!labels || !l || ctx.design || !ctx.openCategory || pageOf(l) !== null || outsideLink(l) !== null) return null;
+  for (const x of labels) {
+    const c = matchCategory(x, ctx.data.categories);
+    if (c) return c;
+  }
+  return null;
+}
+/** A click on a real link that the store opens in place: a plain click opens it here; Ctrl/Cmd/Shift or another button
+    leaves it to the browser (a new tab or window), as any link */
+export const inPlace = (e: React.MouseEvent, open: () => void, real = true) => {
+  if (real && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button > 0)) return;
+  e.preventDefault();
+  open();
+};
+/* `labels`: the link's words, in both languages, so a link that names a category leads to it (linkCategory) */
+export function linkProps(l: string, ctx: Ctx, labels?: (string | undefined)[]) {
+  const cat = linkCategory(labels, l, ctx);
+  if (cat) {
+    const href = ctx.hrefs?.category(cat);
+    return { href: href ?? "#", onClick: (e: React.MouseEvent) => inPlace(e, () => ctx.openCategory?.(cat), !!href) };
+  }
   const id = pageOf(l);
   if (id !== null) return { href: "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); ctx.openPage?.(id); } };
   /* An email, a phone number or a web address opens it; the name of a part of this page scrolls there */
@@ -392,12 +423,15 @@ function OldPrice({ p, ctx, size, on }: { p: StoreProduct; ctx: Ctx; size: numbe
   );
 }
 
-function ProductCard({ p, ctx }: { p: StoreProduct; ctx: Ctx }) {
+/** `cols`: how many cards its row holds, so its picture is fetched in the size the card is drawn (picture.ts cardSizes) */
+function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: number }) {
   const c = copy[ctx.lang];
   const inBasket = ctx.qty[p.id] ?? 0;
   const off = p.sale !== null && p.price ? Math.round((1 - p.sale / p.price) * 100) : 0;
   const out = p.quantity <= 0;
   const k = ctx.config.cards;
+  /* the product's own address, where the store has addresses (sample products have none) */
+  const href = !ctx.design && ctx.openProduct && p.id > 0 ? ctx.hrefs?.product(p.id) : undefined;
   const ratio = { portrait: "aspect-[4/5]", square: "aspect-square", wide: "aspect-[4/3]" }[k.image ?? "portrait"];
   const look = {
     shadow: `${card} p-2.5 hover:shadow-[0_18px_40px_-18px_rgba(18,38,43,0.35)]`,
@@ -425,7 +459,11 @@ function ProductCard({ p, ctx }: { p: StoreProduct; ctx: Ctx }) {
       onClick={(e) => {
         if (ctx.design) { e.stopPropagation(); ctx.design.select("cards"); return; }
         /* the buttons of the card (add, +, -, heart) keep their own job */
-        if (ctx.openProduct && !(e.target as HTMLElement).closest("button")) ctx.openProduct(p.id);
+        if (!ctx.openProduct || (e.target as HTMLElement).closest("button")) return;
+        /* the name and the picture are real links to the product's address: Ctrl/Cmd/Shift+click opens it in a new tab */
+        const a = (e.target as HTMLElement).closest("a");
+        if (a) return inPlace(e, () => ctx.openProduct?.(p.id), !!href);
+        ctx.openProduct(p.id);
       }}
       className={`group relative overflow-hidden transition duration-300 hover:-translate-y-1 ${look} ${ctx.design || ctx.openProduct ? "cursor-pointer" : ""}`}
       /* its words in colors that read on the card (white), or on what is behind a flat card */
@@ -442,7 +480,14 @@ function ProductCard({ p, ctx }: { p: StoreProduct; ctx: Ctx }) {
           }
         }}
       >
-        <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} />
+        {href ? (
+          /* the same address as the name's link, once for the screen reader (the name), so it is skipped here */
+          <a href={href} tabIndex={k.showName ? -1 : undefined} aria-hidden={k.showName ? true : undefined} aria-label={k.showName ? undefined : p.name} className="block">
+            <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} sizes={cardSizes(cols)} />
+          </a>
+        ) : (
+          <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} sizes={cardSizes(cols)} />
+        )}
         {k.showBadge &&
           (p.badge ? (
             <span className="absolute start-2.5 top-2.5 rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-[#1c1a17] shadow-sm">{p.badge}</span>
@@ -464,9 +509,9 @@ function ProductCard({ p, ctx }: { p: StoreProduct; ctx: Ctx }) {
         <div className="min-w-0">
         {p.category && k.showCategory && <p className="text-xs text-sf-text/75">{p.category}</p>}
         {k.showName && (centered ? (
-          <h3 dir="auto" className="line-clamp-1 font-semibold" style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? 18 : 22 }}><Say>{p.name}</Say></h3>
+          <h3 dir="auto" className="line-clamp-1 font-semibold" style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? 18 : 22 }}>{href ? <a href={href}><Say>{p.name}</Say></a> : <Say>{p.name}</Say>}</h3>
         ) : (
-          <h3 dir="auto" className={`mt-0.5 text-sm font-bold ltr:text-left rtl:text-right ${plus && inBasket > 0 ? "line-clamp-2" : "line-clamp-1"}`}><Say>{p.name}</Say></h3>
+          <h3 dir="auto" className={`mt-0.5 text-sm font-bold ltr:text-left rtl:text-right ${plus && inBasket > 0 ? "line-clamp-2" : "line-clamp-1"}`}>{href ? <a href={href}><Say>{p.name}</Say></a> : <Say>{p.name}</Say>}</h3>
         ))}
         {/* the short line ("cotton · soft · light") is not on the card: it shows on the product page, under "Features" */}
         {atMost ? <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(p.quantity, ctx.lang)}</p> : low && <p className="mt-0.5 text-xs font-semibold text-amber-600">{ctx.lang === "ar" ? `بقي ${p.quantity} فقط` : `Only ${p.quantity} left`}</p>}
@@ -723,7 +768,7 @@ function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPag
     <div role="group" aria-label={w.picture(i + 1, pics.length)} className={side ? "flex w-16 shrink-0 flex-col gap-2.5" : `mt-3 flex gap-2.5 overflow-x-auto pb-1 ${look === "luxe" ? "justify-center" : ""}`}>
       {pics.map((src, n) => (
         <button key={src + n} type="button" onClick={() => setAt(n)} aria-label={w.picture(n + 1, pics.length)} aria-pressed={n === i} className={`shrink-0 transition ${side ? "w-16" : "w-16 sm:w-[72px]"} ${s.thumb} ${n === i ? s.thumbOn : ""}`}>
-          <ProductImage p={{ ...pic(n), name: "" }} flat={look === "pop"} className={s.ratio} />
+          <ProductImage p={{ ...pic(n), name: "" }} flat={look === "pop"} className={s.ratio} sizes={PIC_SIZES.small} />
         </button>
       ))}
     </div>
@@ -740,7 +785,9 @@ function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPag
         onMouseLeave={() => setOrigin(null)}
       >
         <div className={`transition-transform duration-300 motion-reduce:!transform-none ${origin ? "scale-[1.6]" : ""}`} style={origin ? { transformOrigin: origin } : undefined}>
-          <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} />
+          {/* the picture the page is about: fetched at once, ahead of the small ones (ProductPhoto priority); its box keeps
+              the look's aspect ratio, so nothing moves when it arrives */}
+          <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} priority sizes={PIC_SIZES.zoom} />
         </div>
       </div>
       {many && (
@@ -1203,7 +1250,12 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           {p.category && (
             <>
               <span aria-hidden className="text-sf-text/35">/</span>
-              <span dir="auto" className="max-w-[40%] shrink-0 truncate text-sf-text/70 ltr:text-left rtl:text-right"><Say>{p.category}</Say></span>
+              {/* the category leads to its own page (the address the product's breadcrumb gives search engines: jsonLd.tsx) */}
+              {ctx.openCategory && !ctx.design ? (
+                <a href={ctx.hrefs?.category(p.category) ?? "#"} onClick={(e) => inPlace(e, () => ctx.openCategory?.(p.category), !!ctx.hrefs?.category(p.category))} dir="auto" className="max-w-[40%] shrink-0 truncate text-sf-text/70 transition hover:opacity-70 ltr:text-left rtl:text-right"><Say>{p.category}</Say></a>
+              ) : (
+                <span dir="auto" className="max-w-[40%] shrink-0 truncate text-sf-text/70 ltr:text-left rtl:text-right"><Say>{p.category}</Say></span>
+              )}
             </>
           )}
           <span aria-hidden className="text-sf-text/35">/</span>
@@ -1387,7 +1439,7 @@ function Grid({ items, ctx, columns, rail }: { items: StoreProduct[]; ctx: Ctx; 
     return (
       <div {...cardRows(items.length, cols, gap)}>
         {items.map((p) => (
-          <ProductCard key={p.id} p={p} ctx={ctx} />
+          <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
         ))}
       </div>
     );
@@ -1398,7 +1450,7 @@ function Grid({ items, ctx, columns, rail }: { items: StoreProduct[]; ctx: Ctx; 
       <div ref={r.rail} onScroll={r.measure} className="flex snap-x snap-mandatory overflow-x-auto pb-3 pe-2 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ gap }}>
         {items.map((p) => (
           <div key={p.id} className="shrink-0 snap-start" style={{ width: `calc((100% - ${(cols - 1) * gap}px) / ${cols})` }}>
-            <ProductCard p={p} ctx={ctx} />
+            <ProductCard p={p} ctx={ctx} cols={cols} />
           </div>
         ))}
       </div>
@@ -1664,13 +1716,13 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             <div onClick={open("photo")} className={`absolute right-[7%] top-[9%] w-[47%] overflow-hidden border-2 bg-[#ece4dc] ${ctx.design ? "cursor-pointer" : ""}`} style={{ aspectRatio: "3/4", borderColor: ink, borderRadius: "999px 999px var(--sf-ri) var(--sf-ri)" }}>
               {s.photo && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img {...imgLoad} src={s.photo} alt="" className="h-full w-full object-cover" style={picStyle(s.photoPos)} />
+                <img {...imgLoad} {...pictureProps(s.photo, PIC_SIZES.card)} alt="" className="h-full w-full object-cover" style={picStyle(s.photoPos)} />
               )}
             </div>
             <div onClick={open("photo2")} className={`absolute bottom-[8%] left-[6%] w-[38%] overflow-hidden border-2 ${ctx.design ? "cursor-pointer" : ""}`} style={{ aspectRatio: "3/4", background: "#bfe36a", borderColor: ink, borderRadius: "var(--sf-ri)", transform: "rotate(-7deg)" }}>
               {s.photo2 && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img {...imgLoad} src={s.photo2} alt="" className="h-full w-full object-cover" style={picStyle(s.photo2Pos)} />
+                <img {...imgLoad} {...pictureProps(s.photo2, PIC_SIZES.card)} alt="" className="h-full w-full object-cover" style={picStyle(s.photo2Pos)} />
               )}
             </div>
             {sticker && (
@@ -1749,7 +1801,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
               <div onClick={open("photo")} className={`absolute inset-0 overflow-hidden rounded-full ${ctx.design ? "cursor-pointer" : ""}`} style={{ outline: `1px solid ${ringColor}`, outlineOffset: 8, background: "color-mix(in srgb, var(--sf-text) 6%, var(--sf-bg))" }}>
                 {s.photo && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img {...imgLoad} src={s.photo} alt={label || pick(s.title)} className="h-full w-full object-cover" style={picFill(s.photoPos)} />
+                  <img {...imgLoad} {...pictureProps(s.photo, PIC_SIZES.half)} alt={label || pick(s.title)} className="h-full w-full object-cover" style={picFill(s.photoPos)} />
                 )}
               </div>
               {(label || s.price) && (
@@ -1790,7 +1842,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           <div className={`relative overflow-hidden ${ctx.compact ? "aspect-[4/3]" : full ? "min-h-[720px]" : "min-h-[26rem]"} ${photoFirst ? "" : "md:order-2"}`}>
             {s.photo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img {...imgLoad} src={s.photo} alt="" className="absolute inset-0 h-full w-full object-cover" style={picFill(s.photoPos)} />
+              <img {...imgLoad} {...pictureProps(s.photo, PIC_SIZES.half)} alt="" className="absolute inset-0 h-full w-full object-cover" style={picFill(s.photoPos)} />
             ) : (
               <span className="absolute inset-0 grid place-items-center bg-black/10 px-6 text-center text-sm font-semibold opacity-80">
                 {ctx.design ? (l === "ar" ? "أضف صورة الغلاف من القائمة الجانبية" : "Add the cover photo from the side panel") : ""}
@@ -1869,7 +1921,8 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
-        {/* The backgrounds, stacked: the current one is visible and the others fade in and out */}
+        {/* The backgrounds, stacked: the current one is visible and the others fade in and out. Only the first is fetched
+            with the section (first in line when it is the page's top); the others are not seen until later. */}
         {bgs.map((b, i) => (
           <span
             key={i}
@@ -1883,7 +1936,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             {b.kind === "image" && b.image && (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img {...imgLoad} src={b.image} alt="" className="h-full w-full object-cover" style={picFill(b.pos)} />
+                <img {...(i === 0 ? imgLoad : LATER_IMG)} {...pictureProps(b.image, PIC_SIZES.full)} alt="" className="h-full w-full object-cover" style={picFill(b.pos)} />
                 {/* a dark fade keeps the words readable; it is deepest on the side where the words sit */}
                 <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0.05))" : "linear-gradient(to top, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2))" }} />
               </>
@@ -2085,7 +2138,7 @@ function Perks({ s, ctx }: { s: Extract<SectionConfig, { type: "perks" }>["setti
             <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-2xl" style={onTint(ctx, 11)}>
               {p.icon === "image" && p.image ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img {...imgLoad} src={p.image} alt="" className="h-full w-full object-cover" />
+                <img {...imgLoad} {...pictureProps(p.image, PIC_SIZES.small)} alt="" className="h-full w-full object-cover" />
               ) : (
                 ic[p.icon as keyof typeof ic] ?? icons.truck
               )}
@@ -2170,12 +2223,12 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
               <div className={`group flex flex-col items-center ${dense ? "px-1" : "px-3"}`}>
                 <div className="aspect-square w-full overflow-hidden rounded-full" style={{ outline: `1px solid ${ringColor}`, outlineOffset: dense ? 4 : 8 }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img {...imgLoad} src={x.image} alt={label} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" style={picFill(x.pos)} />
+                  <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" style={picFill(x.pos)} />
                 </div>
                 {label && <span className={`${dense ? "mt-3" : "mt-5"} text-center`} style={{ fontFamily: "var(--sf-heading)", fontSize: dense ? (ctx.compact ? 13 : 16) : ctx.compact ? 18 : 22 }}><Say>{label}</Say></span>}
               </div>
             );
-            return x.link && !ctx.design ? <a key={n} {...linkProps(x.link, ctx)} className="block">{body}</a> : <div key={n} onClick={designOpen(x.link, ctx)}>{body}</div>;
+            return x.link && !ctx.design ? <a key={n} {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block">{body}</a> : <div key={n} onClick={designOpen(x.link, ctx)}>{body}</div>;
           })}
         </div>
       </section>
@@ -2191,7 +2244,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
           const body = (
             <div className={`group relative overflow-hidden bg-black/5 ${editorial ? `rounded-[4px] ${ctx.compact ? "h-[200px]" : "h-[260px]"}` : "aspect-[4/5] rounded-[var(--sf-r)]"}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img {...imgLoad} src={x.image} alt={label} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" style={picFill(x.pos)} />
+              <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" style={picFill(x.pos)} />
               {label &&
                 (editorial ? (
                   <span
@@ -2206,7 +2259,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
             </div>
           );
           return x.link && !ctx.design ? (
-            <a key={n} {...linkProps(x.link, ctx)} className="block">
+            <a key={n} {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block">
               {body}
             </a>
           ) : (
@@ -2237,6 +2290,9 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
   /* Color cards sit two by two (an odd last one takes the whole row); photo banners sit up to three in a row */
   const cardMode = list.every((b) => b.variant === "card");
   const cols = ctx.compact ? 1 : cardMode ? 2 : Math.min(list.length, 3);
+  /* how wide a banner's photo is on a computer (one, two or three in a row); a phone's are the screen's width */
+  const wide = cardMode ? 2 : Math.min(list.length, 3);
+  const bannerSizes = wide === 1 ? PIC_SIZES.full : wide === 2 ? PIC_SIZES.half : "(min-width: 768px) 400px, 100vw";
   const ratio = list.length === 1 ? "aspect-[21/9]" : list.length === 2 ? "aspect-[4/3]" : "aspect-[4/5]";
   const tall = s.height === "tall";
   const primary = ctx.config.theme.primary || ctx.data.color;
@@ -2259,7 +2315,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
           const sizeClass = tall ? (ctx.compact ? "h-[420px]" : "h-[600px]") : ctx.compact ? "aspect-[4/3]" : ratio;
           const photo = b.image && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img {...imgLoad} src={b.image} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" style={picStyle(b.pos)} />
+            <img {...imgLoad} {...pictureProps(b.image, bannerSizes)} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" style={picStyle(b.pos)} />
           );
           const shell = `relative isolate overflow-hidden rounded-[var(--sf-r)] ${sizeClass}`;
           /* no picture (or he removed his): the default Dukkan look, in the store's own color, whatever theme is on */
@@ -2305,7 +2361,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                       {text && <p className="mt-2 leading-relaxed" style={{ color: ownC(b.textColor) || ink, fontSize: b.textSize ?? 15, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                       {button &&
                         (go ? (
-                          <a {...linkProps(b.link, ctx)} className={pill} style={pillStyle}><Say>{button}</Say> {arrow}</a>
+                          <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={pill} style={pillStyle}><Say>{button}</Say> {arrow}</a>
                         ) : (
                           <span className={pill} style={pillStyle} onClick={dgo}><Say>{button}</Say> {arrow}</span>
                         ))}
@@ -2333,7 +2389,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                           >
                             {src && (
                               // eslint-disable-next-line @next/next/no-img-element
-                              <img {...imgLoad} src={src} alt="" className="h-full w-full object-cover" style={k === 0 ? picStyle(b.pos) : picFill(b.imagesPos?.[k - 1])} />
+                              <img {...imgLoad} {...pictureProps(src, PIC_SIZES.card)} alt="" className="h-full w-full object-cover" style={k === 0 ? picStyle(b.pos) : picFill(b.imagesPos?.[k - 1])} />
                             )}
                           </div>
                         );
@@ -2388,7 +2444,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                   {text && <p className="mt-2 leading-relaxed" style={{ fontFamily: small, color: ownC(b.textColor), fontSize: b.textSize ?? (b.textFont && b.textFont !== "default" ? 20 : 15) , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                   {button &&
                     (go ? (
-                      <a {...linkProps(b.link, ctx)} className={btn} style={btnStyle}>
+                      <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={btn} style={btnStyle}>
                         <Say>{button}</Say>
                       </a>
                     ) : (
@@ -2417,7 +2473,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                 {text && <p className={`mt-1.5 max-w-[85%] text-sm leading-relaxed opacity-90 ${middle ? "drop-shadow" : ""}`}><Say>{text}</Say></p>}
                 {button &&
                   (go ? (
-                    <a {...linkProps(b.link, ctx)} className={`${plainBtn} transition hover:-translate-y-0.5`} style={plainBtnStyle}>
+                    <a {...linkProps(b.link, ctx, [b.title?.en, b.title?.ar])} className={`${plainBtn} transition hover:-translate-y-0.5`} style={plainBtnStyle}>
                       <Say>{button}</Say>
                       {icons.arrow}
                     </a>
@@ -2473,7 +2529,7 @@ function Slides({ s, ctx }: { s: Extract<SectionConfig, { type: "slides" }>["set
         {list.map((x, n) => {
           const img = (
             // eslint-disable-next-line @next/next/no-img-element
-            <img {...imgLoad} src={x.image} alt="" className="h-full w-full object-cover" style={picFill(x.pos)} />
+            <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.full)} alt="" className="h-full w-full object-cover" style={picFill(x.pos)} />
           );
           return (
             <div key={n} className="absolute inset-0 transition-opacity duration-700" style={{ opacity: n === idx ? 1 : 0 }} aria-hidden={n !== idx}>
@@ -2831,7 +2887,7 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
         /* one or two results sit in the middle of the row, like every short row of cards */
         <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
           {items.map((p) => (
-            <ProductCard key={p.id} p={p} ctx={ctx} />
+            <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
           ))}
         </div>
       ) : (
@@ -2843,6 +2899,32 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
           <button type="button" onClick={onClear} className={`${clearBtn} mt-5 bg-[var(--sf-primary)] px-6 text-[var(--sf-on)] shadow-md hover:-translate-y-0.5`}>
             {t.clear}
           </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A category of the store on its own page (its address: ?category=<name>): the way back to the store, the category's
+    name as the heading, how many products it has, and its products (every product in it, in the store's order). */
+export function CategoryPage({ name, items, ctx, onBack }: { name: string; items: StoreProduct[]; ctx: Ctx; onBack: () => void }) {
+  const cols = ctx.compact ? 2 : 4;
+  return (
+    <section data-category-page aria-label={name} className={section(ctx.compact)}>
+      <button type="button" onClick={onBack} className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
+        <span className="rotate-180">{icons.arrow}</span>
+        {ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store"}
+      </button>
+      {/* the page's own title: the one heading of the first level on it */}
+      <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${ctx.compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+        <bdi>{name}</bdi>
+      </h1>
+      <p className="mb-6 text-sm font-semibold text-sf-text/65">{items.length ? productCount(items.length, ctx.lang) : ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now."}</p>
+      {items.length > 0 && (
+        <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
+          {items.map((p) => (
+            <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
+          ))}
         </div>
       )}
     </section>
@@ -2911,7 +2993,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
     lg: ctx.compact ? "px-6 py-2.5 text-base" : "px-9 py-4 text-xl",
   }[s.size ?? "md"];
   /* A link is a link to another site, or the name of a part of this page */
-  const go = (e: React.MouseEvent, link: string) => {
+  const go = (e: React.MouseEvent, link: string, label?: { en: string; ar: string }) => {
     if (justDragged.current) { e.preventDefault(); justDragged.current = false; return; }
     if (ctx.design) {
       e.preventDefault();
@@ -2920,6 +3002,9 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
       return;
     }
     if (!link.trim()) { e.preventDefault(); return; }
+    /* a chip that names a category (the menu's rule) opens the category's own page */
+    const cat = linkCategory([label?.en, label?.ar], link, ctx);
+    if (cat) return inPlace(e, () => ctx.openCategory?.(cat), !!ctx.hrefs?.category(cat));
     const pg = pageOf(link);
     if (pg !== null) { e.preventDefault(); ctx.openPage?.(pg); return; }
     const out = outsideLink(link);
@@ -2935,6 +3020,8 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
           <a
             key={i}
             href={(() => {
+              const cat = linkCategory([x.label.en, x.label.ar], x.link, ctx);
+              if (cat) return ctx.hrefs?.category(cat) ?? "#";
               const out = x.link.trim() ? outsideLink(x.link) : "never";
               return out === "never" ? "#" : out ? out.href : `#${x.link.trim()}`;
             })()}
@@ -2943,7 +3030,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
               return out && out !== "never" && out.blank && !ctx.design ? "_blank" : undefined;
             })()}
             rel="noreferrer"
-            onClick={(e) => go(e, x.link)}
+            onClick={(e) => go(e, x.link, x.label)}
             ref={(el) => { refs.current[i] = el; }}
             onDragStart={(e) => e.preventDefault()}
             onPointerDown={(e) => {
@@ -3181,7 +3268,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
             </button>
             {pp?.image && (
               // eslint-disable-next-line @next/next/no-img-element
-              <div className="h-44 w-full overflow-hidden"><img {...imgLoad} src={pp.image} alt="" className="h-full w-full object-cover" style={picFill(pp.imagePos)} /></div>
+              <div className="h-44 w-full overflow-hidden"><img {...imgLoad} {...pictureProps(pp.image, PIC_SIZES.half)} alt="" className="h-full w-full object-cover" style={picFill(pp.imagePos)} /></div>
             )}
             <div className="px-8 pb-8 pt-9">
               <h3 className="text-3xl font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)" }}>{popTitle}</h3>

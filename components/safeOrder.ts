@@ -7,6 +7,7 @@
 
 import { isJordanMobile, jordanMobile } from "./phone";
 import { cleanParagraph, cleanText, visibleLength } from "./safe";
+import { roundFils } from "./moneyText";
 
 export const ORDER_LIMITS = {
   name: 80,
@@ -139,6 +140,14 @@ export type SellNeed = "pay" | "delivery" | "setup";
 /** How many first-time setup steps there are (Onboarding): all of them must be marked done before a store can go live */
 export const SETUP_STEPS = 6;
 
+/** The setup step where he chooses how orders are delivered (Onboarding ShippingStep), by its number (1 to SETUP_STEPS) */
+export const SHIP_STEP = 5;
+
+/** Whether the shipping step has what it needs beyond its Done: with his own courier, a proof sent for it (`courierProof`,
+    see readyToSell; left out, not counted). Dukkan Ship and pickup need none. */
+export const shipStepProved = (setup: { shipping?: { mode?: "own" | "seen" | null } | null } | null | undefined, courierProof?: boolean): boolean =>
+  setup?.shipping?.mode !== "own" || courierProof !== false;
+
 /** The parts of a saved setup (setup.ts SavedSetup, safeAccount cleanSetup) that decide whether the store can sell */
 type SellSetup = {
   done?: readonly boolean[];
@@ -157,8 +166,13 @@ type SellSetup = {
     shipCityLists on the pages; server/storeOrders.ts sellPlatform on the server). */
 /* `courierApproved`: whether Diwan approved his own courier's proof (server/courierProof.ts). Only the server knows; left
    out (the browser's own check) it is not counted. Until it is approved his own courier does not deliver (testing T-5),
-   so a store with only that and no pickup can't take an order and can't go live (owner decision 2026-11-23). */
-export function readyToSell(setup: SellSetup, platform: { pays: readonly Payment[]; shipCities: { en: readonly string[]; ar: readonly string[] }; courierApproved?: boolean }): { ok: boolean; missing: SellNeed[] } {
+   so a store with only that and no pickup can't take an order and can't go live (owner decision 2026-11-23).
+   `courierProof`: whether his own courier has a proof sent, waiting for Dukkan's review or approved for it (sellWhy.ts
+   proofSent). The shipping step can't be finished with his own courier and no proof (owner decision 2026-12-04), so
+   without one that step counts as not done: "setup", which only stops a store going live the first time (liveMissing),
+   never one already live. A store that saved his own courier before the proof was asked is told to send one (step
+   SHIP_STEP), not taken offline. Left out (the tour, a page that did not read his proofs) it is not counted. */
+export function readyToSell(setup: SellSetup, platform: { pays: readonly Payment[]; shipCities: { en: readonly string[]; ar: readonly string[] }; courierApproved?: boolean; courierProof?: boolean }): { ok: boolean; missing: SellNeed[] } {
   const missing: SellNeed[] = [];
   if (orderPays(platform.pays, setup?.pays ? savedPays(setup.pays) : undefined).length === 0) missing.push("pay");
   const ship = setup?.shipping;
@@ -168,7 +182,7 @@ export function readyToSell(setup: SellSetup, platform: { pays: readonly Payment
   if (setup?.pickup !== true && !delivers) missing.push("delivery");
   /* every setup step finished (its Done pressed), not only the ones selling needs */
   const done = setup?.done ?? [];
-  if (done.length < SETUP_STEPS || done.slice(0, SETUP_STEPS).some((d) => d !== true)) missing.push("setup");
+  if (done.length < SETUP_STEPS || done.slice(0, SETUP_STEPS).some((d) => d !== true) || !shipStepProved(setup, platform.courierProof)) missing.push("setup");
   return { ok: missing.length === 0, missing };
 }
 
@@ -184,8 +198,9 @@ export const shipsByDefaultFor = (setup: SellSetup, shipCities: { en: readonly s
 
 /* ============================== catalog ============================== */
 
-/** Amounts in JOD are kept to the fils (3 decimals). */
-export const toFils = (n: number) => Math.round(n * 1000) / 1000;
+/** Amounts in JOD are kept to the fils (3 decimals), half a fils going up: the one rule of moneyText.ts roundFils, so
+    the cart in the browser and the server's order pricing (priceCart, server/storeOrders.ts) round alike. */
+export const toFils = roundFils;
 
 /** A price that can be charged: a finite amount from 0 up to the limit, otherwise null. */
 export function money(v: unknown): number | null {

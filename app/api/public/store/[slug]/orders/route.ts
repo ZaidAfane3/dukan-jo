@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
 import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable } from "@/server/auth";
+import { STORE_ORDERS_HOUR, storeBusy } from "@/server/storeBusy";
 import { findStoreAttempt, placeStoreOrder, previousAttempts, reserveCouponGuess, type PlaceResult } from "@/server/storeOrders";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,8 @@ export const dynamic = "force-dynamic";
    orders per visitor and per store in a while, so a script can't fill a store with orders or empty its stock.
    Answers: 200 { result: "ok", order }, 400 "invalid" (with the fields), 404 "none", 409 "closed" / "no-delivery" (no delivery choice and no pickup) / "changed" (with the
    cart priced again) / "coupon" (with why) / "too-big" (the order comes to more than a store amount can be), 403 "forbidden", 413 "too-big"
-   (the request itself), 429 "slow-down". */
+   (the request itself), 429 "slow-down" (this visitor or this mobile sent too many) / "store-busy" (the store as a whole
+   took as many orders as it can in an hour: said apart, so the checkout doesn't blame a customer who sent nothing). */
 
 const MAX_BODY = 16_000;
 
@@ -54,11 +56,19 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
        COUPON_GUESSES): placing orders can't be used to go on guessing codes once it is used up. */
     const nothing = () => {};
     const hasCoupon = typeof body.coupon === "string" && body.coupon.slice(0, 40).trim() !== "";
-    const backShop = reserveTry(shopKey, 200, 60);
-    const backPhone = backShop && (phoneKey ? reserveTry(phoneKey, 5, 60) : nothing);
+    /* 1,000 orders an hour per store (owner decision, 4 Dec): far above a real store's busiest hour, still a ceiling for a flood */
+    const backShop = reserveTry(shopKey, STORE_ORDERS_HOUR, 60);
+    /* the store's own allowance is used up by every customer together (PERF-008): "store-busy", not "slow-down", which the
+       checkout says as "too many orders were sent from here". The merchant (bell) and Diwan (activity log) are told, once
+       an hour, without the customer's answer waiting for it (server/storeBusy.ts) */
+    if (!backShop) {
+      storeBusy(req, p.slug);
+      return answer({ result: "store-busy" }, 429);
+    }
+    const backPhone = phoneKey ? reserveTry(phoneKey, 5, 60) : nothing;
     const backCoupon = backPhone && (hasCoupon ? reserveCouponGuess(p.slug) : nothing);
-    if (!backShop || !backPhone || !backCoupon) {
-      backShop?.();
+    if (!backPhone || !backCoupon) {
+      backShop();
       backPhone?.();
       return answer({ result: "slow-down" }, 429);
     }

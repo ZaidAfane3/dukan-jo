@@ -179,7 +179,7 @@ const tab: Spec = (v, i) => {
 
 const column: Spec = (v, i) => {
   if (!isObj(v)) return undefined;
-  const c = obj({ id, kind: oneOf("about", "pages", "contact", "social", "licenses", "custom"), visible: bool, title: bi(), links: list(tab, 30) })(v, i) as Obj;
+  const c = obj({ id, kind: oneOf("about", "pages", "contact", "social", "licenses", "custom"), visible: bool, title: bi(), links: list(tab, 30), byHim: bool })(v, i) as Obj;
   if (!c.kind) return undefined;
   return { ...c, id: c.id ?? `col-${i}`, visible: c.visible ?? true };
 };
@@ -337,7 +337,7 @@ const top: Top = {
   texture: obj({ pattern: (v) => (v === true ? "stars" : v === false ? "none" : oneOf("none", "stars", "dots", "lines", "diamonds", "waves")(v, 0)), watermark: bi(80), area: oneOf("all", "below", "top"), strength: oneOf("light", "medium", "strong"), fade: bool }),
   header: obj({ showMenu: bool, showSearch: bool, showUser: bool, showCart: bool, showLanguage: bool, sticky: bool }),
   identity: obj({
-    showLogo: bool, align: oneOf("start", "center", "end"), logo: obj({ kind: oneOf("auto", "letter", "sample", "image"), sample: oneOf("shop", "bag", "star", "heart", "leaf", "bolt"), image: pic }),
+    showLogo: bool, showLogoByHim: bool, align: oneOf("start", "center", "end"), logo: obj({ kind: oneOf("auto", "letter", "sample", "image"), sample: oneOf("shop", "bag", "star", "heart", "leaf", "bolt"), image: pic }),
     favicon: pic, showName: bool, nameFont: heroFont, nameColor: color, nameSize: num(12, 72, true), tagline: bi(160), taglineFont: heroFont, taglineColor: color,
   }),
   sections: sanitizeSections,

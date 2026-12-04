@@ -4,6 +4,7 @@ import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { REAL_STORE_ORDER } from "@/server/shops";
 import { staffRoute } from "@/server/staff";
+import { roundFils } from "@/components/moneyText";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export const dynamic = "force-dynamic";
 
 type Use = { orders: number; ordersTotal: number; testOrders: number; stores: number; themes: number; themesTotal: number; buyers: number };
 const ORDER_PAY: Record<string, PayMethod> = { cash: "cod", cliq: "cliq", card: "card" };
-const round = (n: number) => Math.round(n * 1000) / 1000;
+const round = roundFils;
 
 export const GET = staffRoute("settings", async (req: NextRequest) => {
   const days = Number(req.nextUrl.searchParams.get("days"));

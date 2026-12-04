@@ -81,7 +81,7 @@ export function useLogOut(lang: Lang) {
   const start = (after: () => void) => {
     if (running.current) return;
     then.current = after;
-    /* nobody signed in (the guest button, the tour): nothing to send or to ask */
+    /* nobody signed in (the guest button, a guest, the tour): nothing to send or to ask */
     if (!signedInAs()) {
       void logOut();
       after();
