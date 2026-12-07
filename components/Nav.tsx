@@ -118,26 +118,22 @@ function useLangLink() {
   const path = usePathname();
   const home = path === "/" || path === "/en";
   const other = lang === "ar" ? "en" : "ar";
-  const href = home ? (other === "en" ? "/en" : "/") : path || "/";
-  /* a new tab or window reads the saved choice, so a Ctrl, Shift or middle click saves it first */
-  const keep = () => {
-    try {
-      localStorage.setItem("seen-lang", other);
-      document.cookie = `seen-lang=${other}; path=/; max-age=31536000; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
-    } catch {}
-  };
-  const onAuxClick = (e: React.MouseEvent) => e.button === 1 && keep();
+  /* where this tab's address goes after an in-place switch */
+  const addr = home ? (other === "en" ? "/en" : "/") : path || "/";
+  /* the link itself (a new tab, a copied link): /en has its own language; any other address carries ?lang=, which opens
+     it in that language without changing the visitor's saved choice (app/layout.tsx and Prefs.tsx read it) */
+  const href = addr === "/en" ? addr : `${addr}?lang=${other}`;
   const onClick = (e: React.MouseEvent) => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return keep();
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
     setLang(other);
     if (home) {
       try {
-        window.history.replaceState(null, "", href);
+        window.history.replaceState(null, "", addr);
       } catch {}
     }
   };
-  return { href, onClick, onAuxClick, hrefLang: other, lang: other };
+  return { href, onClick, hrefLang: other, lang: other };
 }
 
 /** The landing page's own logo: the orange shop mark and the name */
@@ -369,7 +365,7 @@ export function Nav() {
           </nav>
           <div className="hdr__end">
             <ThemeButton />
-            <a data-nav-item className="lang" href={langLink.href} onClick={langLink.onClick} onAuxClick={langLink.onAuxClick} hrefLang={langLink.hrefLang} lang={langLink.lang} aria-label={nav.otherLangLabel}>
+            <a data-nav-item className="lang" href={langLink.href} onClick={langLink.onClick} hrefLang={langLink.hrefLang} lang={langLink.lang} aria-label={nav.otherLangLabel}>
               {globe}
               {nav.otherLang}
             </a>
@@ -433,7 +429,7 @@ export function Nav() {
             href={langLink.href}
             hrefLang={langLink.hrefLang}
             lang={langLink.lang}
-            onAuxClick={langLink.onAuxClick}
+           
             onClick={(e) => {
               langLink.onClick(e);
               closeSheet();

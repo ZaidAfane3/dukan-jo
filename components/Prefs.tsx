@@ -139,6 +139,12 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
         quietLang.current = null;
       } else quietLang.current = "en";
       setLangState("en");
+    } else if (/[?&]lang=(ar|en)/.test(location.search)) {
+      /* ?lang=ar or ?lang=en (the language link opened in a new tab, components/Nav.tsx): shown in it quietly, the saved
+         choice stays */
+      const asked = /[?&]lang=(ar|en)/.exec(location.search)![1] as Lang;
+      quietLang.current = asked;
+      setLangState(asked);
     } else if (savedLang === "ar" || savedLang === "en") setLangState(savedLang);
     setTheme(safeGet("seen-theme") === "dark" ? "dark" : "light");
     setReady(true);

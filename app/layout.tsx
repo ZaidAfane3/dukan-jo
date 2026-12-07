@@ -64,7 +64,7 @@ export const metadata: Metadata = {
    /en is sent in English already (components/PageLang.tsx), so it is never hidden: only the <html> element's language
    and direction are set here. This layout is the same for every address and stays static, so the server sends them as
    Arabic. */
-const initScript = `try{var d=document.documentElement,t=localStorage.getItem("seen-theme"),p=location.pathname,w=p==="/en"||p.indexOf("/en/")===0,l=w?"en":localStorage.getItem("seen-lang");d.dataset.theme=t==="dark"?"dark":"light";if(l==="en"){d.lang="en";d.dir="ltr";if(!w){d.dataset.boot="1";var s=function(){delete d.dataset.boot};addEventListener("error",function(e){var x=e.target;if(x&&x.tagName==="SCRIPT")s()},true);addEventListener("load",function(){setTimeout(s,3000)})}}}catch(e){}`;
+const initScript = `try{var d=document.documentElement,t=localStorage.getItem("seen-theme"),p=location.pathname,w=p==="/en"||p.indexOf("/en/")===0,q=/[?&]lang=(ar|en)/.exec(location.search),l=w?"en":q?q[1]:localStorage.getItem("seen-lang");d.dataset.theme=t==="dark"?"dark":"light";if(l==="en"){d.lang="en";d.dir="ltr";if(!w){d.dataset.boot="1";var s=function(){delete d.dataset.boot};addEventListener("error",function(e){var x=e.target;if(x&&x.tagName==="SCRIPT")s()},true);addEventListener("load",function(){setTimeout(s,3000)})}}}catch(e){}`;
 
 export default function RootLayout({
   children,

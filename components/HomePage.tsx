@@ -20,18 +20,20 @@ import "@/components/home.css";
    (components/SupportSeed.tsx), so a visitor never sees an older copy first. Saving it in Diwan rebuilds this page at
    once (app/api/diwan/settings); the page's links still ask the browser's way too, so a change reaches pages already open. */
 async function supportContact() {
-  if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) return SETTING_DEFAULTS.support_contact;
+  /* while the app is built there is no database: no contact is handed down (the page's links then use the browser's
+     copy as before), so the starting one is never shown as if it were Diwan's */
+  if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) return null;
   try {
     const { readSetting } = await import("@/server/settings");
     return await readSetting("support_contact");
   } catch {
-    return SETTING_DEFAULTS.support_contact;
+    return null;
   }
 }
 
 export async function HomePage({ lang }: { lang?: "en" }) {
   const contact = await supportContact();
-  const email = contact.email;
+  const email = contact?.email ?? SETTING_DEFAULTS.support_contact.email;
   const page = (
     <SupportSeed value={contact}>
       <JsonLd data={homeJsonLd(email, lang ?? "ar")} />
