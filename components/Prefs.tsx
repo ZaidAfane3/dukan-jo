@@ -48,7 +48,9 @@ export type Copy = typeof en;
 
 export const dict: Record<Lang, Copy> = { en, ar };
 
-type ThemeSwitch = { circleFrom?: HTMLElement | null };
+/* circleFrom: the button the new colours spread out from (the circle); spotFrom: the button pressed, with the usual fade,
+   so a quick second press on it is still caught while the page is switching */
+type ThemeSwitch = { circleFrom?: HTMLElement | null; spotFrom?: HTMLElement | null };
 
 type Ctx = {
   lang: Lang;
@@ -396,11 +398,20 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
       const vt = doc.startViewTransition(apply);
       /* While the new colours are being uncovered, the browser lays a picture of the page over everything, so a second
          quick press never reaches the button: a press on the button's spot is taken as that second press */
-      const btn = from ?? (o && typeof o === "object" && "currentTarget" in o && o.currentTarget instanceof HTMLElement ? o.currentTarget : null);
+      const spotFrom = o && typeof o === "object" && "spotFrom" in o && o.spotFrom instanceof HTMLElement ? o.spotFrom : null;
+      const btn = from ?? spotFrom ?? (o && typeof o === "object" && "currentTarget" in o && o.currentTarget instanceof HTMLElement ? o.currentTarget : null);
       const spot = btn?.getBoundingClientRect();
       const again = (e: PointerEvent) => {
         if (!spot || e.clientX < spot.left || e.clientX > spot.right || e.clientY < spot.top || e.clientY > spot.bottom) return;
         document.removeEventListener("pointerdown", again, true);
+        /* on a phone the tap's click can still reach the button once the picture is gone: that click is the same
+           press, so it is dropped (else two taps would switch twice) */
+        const swallow = (c: MouseEvent) => {
+          c.stopPropagation();
+          c.preventDefault();
+        };
+        document.addEventListener("click", swallow, { capture: true, once: true });
+        window.setTimeout(() => document.removeEventListener("click", swallow, true), 700);
         /* the second press ends the first switch's picture at once and turns the colours back with no second picture
            (two at once can freeze the page) */
         vt.skipTransition?.();
@@ -479,7 +490,7 @@ export function ThemeToggle({ onDark = false, circle = false }: { onDark?: boole
   return (
     <button
       data-nav-item
-      onClick={(e) => toggleTheme(circle ? { circleFrom: e.currentTarget } : undefined)}
+      onClick={(e) => toggleTheme(circle ? { circleFrom: e.currentTarget } : { spotFrom: e.currentTarget })}
       aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       className={`grid h-9 w-9 place-items-center rounded-lg border transition ${onDark ? "border-white/30 text-white hover:bg-white/10" : "border-fg/15 text-fg hover:bg-card"}`}
     >
