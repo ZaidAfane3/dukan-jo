@@ -46,5 +46,14 @@
 
 - [Home / الرئيسية](https://dukkan-demo.afaneh.dev/): what Dukkan offers.
 - [Create a store / أنشئ متجرك](https://dukkan-demo.afaneh.dev/signup): sign up or log in.
-- [Questions and answers / الأسئلة الشائعة](https://dukkan-demo.afaneh.dev/#faq): common questions from merchants.
-- [Sitemap](https://dukkan-demo.afaneh.dev/sitemap.xml): the home page and every live store.
+- [Questions and answers / الأسئلة الشائعة](https://dukkan-demo.afaneh.dev/faq): common questions from merchants.
+- [Payments / المدفوعات](https://dukkan-demo.afaneh.dev/solutions/payments): the ways customers pay a Dukkan store.
+- [Shipping / الشحن](https://dukkan-demo.afaneh.dev/solutions/shipping): Dukkan Ship, the merchant's own courier, or pickup.
+- [Store design / تصميم المتجر](https://dukkan-demo.afaneh.dev/solutions/store-design): the store designer.
+- [Marketing / التسويق](https://dukkan-demo.afaneh.dev/solutions/marketing): coupons, free delivery offers, abandoned carts, email campaigns.
+- [Themes / الثيمات](https://dukkan-demo.afaneh.dev/solutions/themes): the ready-made store themes.
+- [Industries / القطاعات](https://dukkan-demo.afaneh.dev/industries): Dukkan for fashion, perfumes, jewelry, beauty, electronics, home goods and digital products (one page each under /industries/).
+- [Guides / الأدلة](https://dukkan-demo.afaneh.dev/guides): practical guides, such as starting an online store in Jordan and taking CliQ and cash on delivery.
+- [About / من نحن](https://dukkan-demo.afaneh.dev/about) and [Contact / تواصل معنا](https://dukkan-demo.afaneh.dev/contact).
+- Every page above has an English version under /en (for example https://dukkan-demo.afaneh.dev/en/solutions/payments).
+- [Sitemap](https://dukkan-demo.afaneh.dev/sitemap.xml): the website's pages and every live store.

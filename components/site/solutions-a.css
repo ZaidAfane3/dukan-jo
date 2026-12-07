@@ -1,0 +1,14 @@
+/* The Payments and Shipping pages (components/site/payments.tsx, shipping.tsx): only what components/home.css lacks.
+   Every rule inside .lp, with the palette's variables so dark mode follows. */
+
+/* Dukkan Ship's row in the shipping methods picture, in the brand's tint */
+.lp .ui__ok.sa-ok--brand{background:var(--brand-tint);color:var(--brand-deep)}
+html[data-theme="dark"] .lp .ui__ok:not(.sa-ok--brand){background:rgba(74,222,128,.12)}
+
+/* the faded picture behind the top (solutionsAParts.tsx ShipArt, PayArt): drawn inside PageHero's words, it is laid
+   behind the whole top as in the mock-up, under its words (the top is its own layer) */
+.lp .phero:has(.sa-art){isolation:isolate}
+.lp .phero:has(.sa-art)>.wrap{position:static!important}
+.lp .phero .sa-art{z-index:-1}
+.lp .sa-ship b{white-space:nowrap}
+.lp .sa-ship .end{text-align:end}

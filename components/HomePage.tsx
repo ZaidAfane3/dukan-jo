@@ -19,7 +19,7 @@ import "@/components/home.css";
 /* support's contact as staff set it in Diwan: for the structured data, and drawn into the page's links from the start
    (components/SupportSeed.tsx), so a visitor never sees an older copy first. Saving it in Diwan rebuilds this page at
    once (app/api/diwan/settings); the page's links still ask the browser's way too, so a change reaches pages already open. */
-async function supportContact() {
+export async function supportContact() {
   /* while the app is built there is no database: no contact is handed down (the page's links then use the browser's
      copy as before), so the starting one is never shown as if it were Diwan's */
   if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) return null;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo } from "react";
+import { inLang } from "./site/sitePages";
 import { usePathname } from "next/navigation";
 import type { Lang } from "./content";
 import { usePrefs } from "./Prefs";
@@ -33,8 +34,13 @@ export function useSite(): { s: SiteView; lang: Lang } {
     other pages drawn with the same nav and footer (the privacy policy and the terms), where "#solutions" went nowhere. */
 export function useHomeLink(): (href: string) => string {
   const path = usePathname();
+  const lang = useSiteLang();
   const home = path === "/" || path === "/en";
-  return useCallback((href: string) => (!home && href.startsWith("#") ? `/${href}` : href), [home]);
+  /* a page of the website goes to its twin in the language on screen (/solutions/payments → /en/solutions/payments) */
+  return useCallback(
+    (href: string) => (href.startsWith("#") ? (home ? href : `${lang === "en" ? "/en" : "/"}${href}`) : inLang(href, lang)),
+    [home, lang],
+  );
 }
 
 /** Puts the landing page's title and description (the `seo` part of components/siteContent.ts) on the page, in the

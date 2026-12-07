@@ -5,6 +5,7 @@
    so the browser and the server can share them. */
 
 import { isJordanNumber } from "./phone";
+import { sitePageOf } from "./site/sitePages";
 
 /* ============================== uploads ============================== */
 
@@ -609,7 +610,11 @@ export const isSlug = (s: unknown): s is string => typeof s === "string" && SLUG
    page to choose another, since the platform's page wins at that address. "privacy" and "terms": Dukkan's own privacy
    policy and terms of use (app/privacy, app/terms), added 2026-12-03. "your-store" is the example address the site shows
    everywhere: it has a page of its own (app/your-store), and "yourstore" is sent on to it (next.config.mjs). */
-const PAGES_ADDED_LATER = ["store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe", "privacy", "terms", "your-store", "yourstore"];
+const PAGES_ADDED_LATER = [
+  "store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe", "privacy", "terms", "your-store", "yourstore",
+  /* the website's own pages (components/site/sitePages.ts SITE_SECTIONS), added 2026-12-07 */
+  "solutions", "industries", "guides", "faq", "about", "contact",
+];
 
 /* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
    (or a page inside a route group, like Diwan's). A reserved name that is not one of these ("login", "blog", "api",
@@ -618,13 +623,14 @@ const PAGES_ADDED_LATER = ["store-link", "delivery", "diwan", "from-dukkan", "me
 export const APP_PAGES = new Set([
   "dashboard", "delivery", "demo", "design", "diwan", "en", "from-dukkan", "onboarding", "orders", "pages", "preview",
   "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
-  "unsubscribe", "your-store",
+  "unsubscribe", "your-store", "solutions", "industries", "guides", "faq", "about", "contact",
 ]);
 
 /** Dukkan's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy,
     the terms and the example store address's page. Not a page of the merchant's dashboard: a signed-out tab is not sent from it to sign in (accounts.ts),
     and it never takes the account's one working tab (oneTab.ts). */
-export const isSitePage = (pathname: string): boolean => ["/", "/en", "/privacy", "/terms", "/your-store"].includes(pathname.replace(/(.)\/+$/, "$1"));
+export const isSitePage = (pathname: string): boolean =>
+  ["/", "/en", "/privacy", "/terms", "/your-store"].includes(pathname.replace(/(.)\/+$/, "$1")) || sitePageOf(pathname) !== null;
 
 /* The merchant's dashboard: the pages (and every page under them) only a signed-in merchant may open. Each one shows
    that merchant's own store, so a visitor with no session is sent to sign in (middleware.ts before the page is sent,

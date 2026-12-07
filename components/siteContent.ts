@@ -150,24 +150,23 @@ const head = (before: Bi, highlight: Bi, after: Bi): Headline => ({ before, high
 const none = bi("", "");
 
 /* the links several parts share (header menus, phone menu, footer) */
-const PRICING: SiteLink = { ...link("Pricing", "الأسعار", "#faq"), soon: true };
 const SOLUTIONS = [
-  menu("Payments", "المدفوعات", "#payments", bi("Cards, wallets, CliQ and cash on delivery.", "بطاقات ومحافظ إلكترونية وكليك والدفع عند الاستلام."), "card"),
-  menu("Shipping", "الشحن", "#shipping", bi("Dukkan Ship at a flat price per order, or your own courier.", "شحن دكان بسعر ثابت لكل طلب، أو شركة التوصيل التي تعمل معها."), "truck"),
-  menu("Store design", "تصميم المتجر", "#features", bi("Click any element and edit it live.", "اضغط على أي عنصر وعدّله مباشرة."), "brush"),
-  menu("Marketing", "التسويق", "#features", bi("Coupons, offers and abandoned cart recovery.", "كوبونات وعروض واسترجاع السلات المتروكة."), "megaphone"),
+  menu("Payments", "المدفوعات", "/solutions/payments", bi("Cards, wallets, CliQ and cash on delivery.", "بطاقات ومحافظ إلكترونية وكليك والدفع عند الاستلام."), "card"),
+  menu("Shipping", "الشحن", "/solutions/shipping", bi("Dukkan Ship at a flat price per order, or your own courier.", "شحن دكان بسعر ثابت لكل طلب، أو شركة التوصيل التي تعمل معها."), "truck"),
+  menu("Store design", "تصميم المتجر", "/solutions/store-design", bi("Click any element and edit it live.", "اضغط على أي عنصر وعدّله مباشرة."), "brush"),
+  menu("Marketing", "التسويق", "/solutions/marketing", bi("Coupons, offers and abandoned cart recovery.", "كوبونات وعروض واسترجاع السلات المتروكة."), "megaphone"),
 ];
 const RESOURCES = [
-  menu("FAQ", "الأسئلة الشائعة", "#faq", bi("Straight answers about Dukkan.", "إجابات مباشرة عن دكان."), "help"),
-  menu("Guides", "الأدلة", "#features", bi("Practical steps for selling online in Jordan.", "خطوات عملية للبيع أونلاين في الأردن."), "book"),
-  menu("About", "من نحن", "#about", bi("A registered Jordanian company in Amman.", "شركة أردنية مسجّلة في عمّان."), "building"),
-  menu("Contact", "تواصل معنا", SUPPORT_EMAIL, bi("Write to us at any time.", "راسلنا في أي وقت."), "mail"),
+  menu("FAQ", "الأسئلة الشائعة", "/faq", bi("Straight answers about Dukkan.", "إجابات مباشرة عن دكان."), "help"),
+  menu("Guides", "الأدلة", "/guides", bi("Practical steps for selling online in Jordan.", "خطوات عملية للبيع أونلاين في الأردن."), "book"),
+  menu("About", "من نحن", "/about", bi("A registered Jordanian company in Amman.", "شركة أردنية مسجّلة في عمّان."), "building"),
+  menu("Contact", "تواصل معنا", "/contact", bi("Write to us at any time.", "راسلنا في أي وقت."), "mail"),
 ];
 const START = link("Start free", "ابدأ مجانًا", "/signup");
 const LOGIN = link("Log in", "تسجيل الدخول", "/signup?tab=login");
 const CREATE = link("Create your store for free", "أنشئ متجرك مجانًا", "/signup");
 const DEMO = link("Try the demo", "تجربة المنصة", "/demo");
-const THEMES = link("Themes", "الثيمات", "#themes");
+const THEMES = link("Themes", "الثيمات", "/solutions/themes");
 
 /** Today's landing page, word for word. Links that pointed nowhere ("#") have an empty address, so they stay hidden until
     an address is added here. */
@@ -178,7 +177,7 @@ export const SITE_DEFAULTS: SiteContent = {
     skip: bi("Skip to content", "تخطَّ إلى المحتوى"),
     solutions: bi("Solutions", "الحلول"),
     solutionLinks: SOLUTIONS,
-    links: [link("Industries", "القطاعات", "#industries"), THEMES, PRICING],
+    links: [link("Industries", "القطاعات", "/industries"), THEMES],
     resources: bi("Resources", "الموارد"),
     resourceLinks: RESOURCES,
     more: bi("More", "المزيد"),
@@ -231,7 +230,7 @@ export const SITE_DEFAULTS: SiteContent = {
         kind: "launch",
         title: bi("Launch", "الانطلاق"),
         body: bi("Guided setup that gets you live fast, with orders, products and reports in one dashboard.", "إعداد موجَّه يجعل متجرك جاهزًا بسرعة، والطلبات والمنتجات والتقارير في لوحة واحدة."),
-        href: "#features",
+        href: "/guides/start-online-store-jordan",
         wide: true,
         tone: "",
         more: none,
@@ -241,7 +240,7 @@ export const SITE_DEFAULTS: SiteContent = {
         kind: "design",
         title: bi("Design", "التصميم"),
         body: bi("Click any element and edit it live, and arrange your sections your way.", "اضغط على أي عنصر وعدّله مباشرة، ورتّب أقسام متجرك كما تريد."),
-        href: "#features",
+        href: "/solutions/store-design",
         wide: true,
         tone: "dark",
         more: none,
@@ -251,7 +250,7 @@ export const SITE_DEFAULTS: SiteContent = {
         kind: "payments",
         title: bi("Payments", "المدفوعات"),
         body: bi("Cards, wallets and local payment methods. Activate payments within a day.", "بطاقات ومحافظ إلكترونية ووسائل دفع محلية. فعّل المدفوعات خلال يوم واحد."),
-        href: "#payments",
+        href: "/solutions/payments",
         wide: false,
         tone: "brand",
         more: bi("More on payments", "المزيد عن المدفوعات"),
@@ -261,7 +260,7 @@ export const SITE_DEFAULTS: SiteContent = {
         kind: "shipping",
         title: bi("Shipping", "الشحن"),
         body: bi("Dukkan Ship: our own delivery at a flat price per order. Or add the courier you already use.", "شحن دكان: توصيلنا الخاص بسعر ثابت لكل طلب. أو أضف شركة التوصيل التي تعمل معها."),
-        href: "#shipping",
+        href: "/solutions/shipping",
         wide: false,
         tone: "",
         more: bi("More on shipping", "المزيد عن الشحن"),
@@ -271,7 +270,7 @@ export const SITE_DEFAULTS: SiteContent = {
         kind: "marketing",
         title: bi("Marketing", "التسويق"),
         body: bi("Discount coupons, full control of offers, abandoned cart recovery and ad management.", "كوبونات خصم، وتحكم كامل في العروض، واسترجاع السلات المتروكة وإدارة الإعلانات."),
-        href: "#features",
+        href: "/solutions/marketing",
         wide: false,
         tone: "",
         more: bi("More on marketing", "المزيد عن التسويق"),
@@ -281,7 +280,7 @@ export const SITE_DEFAULTS: SiteContent = {
         kind: "reports",
         title: bi("Reports", "التقارير"),
         body: bi("Sales, orders, customers, visitors, abandoned carts, payments and inventory, in clear reports.", "المبيعات والطلبات والعملاء والزوار والسلات المتروكة والمدفوعات والمخزون، في تقارير واضحة."),
-        href: "#features",
+        href: "",
         wide: true,
         tone: "",
         more: none,
@@ -417,7 +416,7 @@ export const SITE_DEFAULTS: SiteContent = {
         pending: bi("To confirm with Dukkan", "بانتظار التأكيد من دكان"),
       },
     ],
-    all: link("All questions", "كل الأسئلة", "#faq"),
+    all: link("All questions", "كل الأسئلة", "/faq"),
   },
   finalCta: {
     title: head(bi("Own a", "امتلك متجرًا"), bi("professional", "احترافيًا"), bi("store on Dukkan", "مع دكان")),
@@ -428,7 +427,7 @@ export const SITE_DEFAULTS: SiteContent = {
   footer: {
     tagline: bi("Smart commerce for Jordan and beyond.", "تجارة ذكية للأردن وما بعده."),
     columns: [
-      { title: bi("Solutions", "الحلول"), links: [...SOLUTIONS.map(({ label, href }) => ({ label, href })), THEMES, PRICING] },
+      { title: bi("Solutions", "الحلول"), links: [...SOLUTIONS.map(({ label, href }) => ({ label, href })), THEMES] },
       { title: bi("Resources", "الموارد"), links: RESOURCES.map(({ label, href }) => ({ label, href })) },
       {
         title: bi("Your account", "حسابك"),

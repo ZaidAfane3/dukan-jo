@@ -5,6 +5,7 @@ import { Arrow, Icon, menuIcons, SiteLogo, useAppLink, useMagnetic } from "./Nav
 import { supportLinks, useSupportContact } from "./platformPublic";
 import { linkAttrs, partGap, SOCIAL_NAMES, withSupport, type SocialKind, type FeatureKind, type Headline as HeadlineParts, type IndustryIcon, type Localized, type SiteRow } from "./siteContent";
 import { useHomeLink, useSite } from "./useSiteContent";
+import type { IndustrySlug } from "./site/sitePages";
 import { BuyingPhone, OrderTracking, ReceiptPrinter } from "./LiveCards";
 
 /* The landing page's sections under the hero, in order (components/HomePage.tsx): the payment methods strip, the
@@ -143,6 +144,7 @@ const featureIcons: Record<FeatureKind, React.ReactNode> = {
     the small ones with a link to their part of the page. The wide tiles come in from alternate sides. */
 export function Features() {
   const { s, lang } = useSite();
+  const homeLink = useHomeLink();
   const f = s.features;
   let wide = 0;
   return (
@@ -190,7 +192,7 @@ export function Features() {
             );
             /* a tile with buttons inside (the printer) is no link */
             return t.href ? (
-              <a key={t.kind} className={cls} {...linkAttrs(t.href)} data-rv={rv}>
+              <a key={t.kind} className={cls} {...linkAttrs(homeLink(t.href))} data-rv={rv}>
                 {body}
               </a>
             ) : (
@@ -232,11 +234,12 @@ function RowText({ r, side, children }: { r: Row; side: "r" | "l"; children?: Re
     (#shipping) and the dashboard's products page with a button to the demo */
 export function Experience() {
   const { s, lang } = useSite();
+  const homeLink = useHomeLink();
   const e = s.experience;
   const textlink = (l: Row["link"]) =>
     l.href && (
       <div className="actions">
-        <a className="textlink" {...linkAttrs(l.href)}>
+        <a className="textlink" {...linkAttrs(homeLink(l.href))}>
           {l.label}
           <Arrow />
         </a>
@@ -326,6 +329,9 @@ export function Themes() {
 /* ---------- industries ---------- */
 
 /* Own simple line icons; each industry in components/siteContent.ts picks one by name */
+/** The page of an industry (components/site/sitePages.ts) by the icon the landing page draws it with */
+export const industrySlug = (icon: IndustryIcon): IndustrySlug => (icon === "perfume" ? "perfumes" : icon === "digital" ? "digital-products" : icon);
+
 const industryIcons: Record<IndustryIcon, React.ReactNode> = {
   fashion: <path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" />,
   perfume: <><path d="M10 2h4" /><path d="M10 2v4l-2 3v11a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V9l-2-3V2" /><path d="M8 13h8" /></>,
@@ -339,6 +345,7 @@ const industryIcons: Record<IndustryIcon, React.ReactNode> = {
 /** The industries Dukkan's stores sell in, and a dark card for all of them; the cards come in from alternate sides */
 export function Industries() {
   const { s } = useSite();
+  const homeLink = useHomeLink();
   const d = s.industries;
   return (
     <section className="sec" id="industries">
@@ -351,7 +358,7 @@ export function Industries() {
         </div>
         <div className="inds">
           {d.items.map((x, i) => (
-            <a key={x.icon} className="ind" href="#industries" data-rv={i % 2 ? "l" : "r"}>
+            <a key={x.icon} className="ind" href={homeLink(`/industries/${industrySlug(x.icon)}`)} data-rv={i % 2 ? "l" : "r"}>
               <span className="ind__ic">
                 <Icon>{industryIcons[x.icon]}</Icon>
               </span>
@@ -359,7 +366,7 @@ export function Industries() {
               <span>{x.blurb}</span>
             </a>
           ))}
-          <a className="ind ind--all" href="#industries" data-rv={d.items.length % 2 ? "l" : "r"}>
+          <a className="ind ind--all" href={homeLink("/industries")} data-rv={d.items.length % 2 ? "l" : "r"}>
             <b>{d.all}</b>
             <span className="tile__more" style={{ color: "var(--on-night-accent)" }}>
               {d.explore}
@@ -441,9 +448,12 @@ type Fold = HTMLDetailsElement & { _anim?: Animation | null };
 
 /** The questions (/#faq), each opening its answer. Plain <details>, so they read without any script (and for search
     engines); with it, an answer slides open and shut, and opening one folds the one that was open. */
-export function Faq() {
+export function Faq({ items, title, id = "faq", all = true }: { items?: { q: string; a: string; pending?: string }[]; title?: string; id?: string; all?: boolean } = {}) {
   const { s } = useSite();
-  const c = s.faq;
+  const homeLink = useHomeLink();
+  /* the landing page's questions, or another page's own (components/site): its questions and title, in the language on
+     screen, with or without the "All questions" link */
+  const c = { ...s.faq, ...(items ? { items } : {}), ...(title ? { title } : {}), all: all ? s.faq.all : { ...s.faq.all, href: "" } };
   const box = useRef<HTMLDivElement>(null);
 
   const finish = (d: Fold) => {
@@ -491,7 +501,7 @@ export function Faq() {
 
   if (!c.items.length) return null;
   return (
-    <section className="sec" id="faq">
+    <section className="sec" id={id}>
       <div className="wrap" style={{ maxWidth: 980 }}>
         <div className="head head--c" data-rv="">
           <span className="eyebrow">{c.eyebrow}</span>
@@ -528,7 +538,7 @@ export function Faq() {
         </div>
         {c.all.href && (
           <div className="actions" style={{ justifyContent: "center" }}>
-            <a className="textlink" {...linkAttrs(c.all.href)}>
+            <a className="textlink" {...linkAttrs(homeLink(c.all.href))}>
               {c.all.label}
               <Arrow />
             </a>
@@ -615,7 +625,7 @@ export function Footer() {
   /* A link with no address is left out, and a column left with no links goes too. The industries column lists the
      industries of the section above and leads to it. */
   const cols = c.columns.map((col) => ({ title: col.title, links: col.links.map(fix).filter((l) => l.href && l.label) }));
-  cols.splice(c.industriesAt, 0, { title: c.industriesTitle, links: s.industries.items.map((i) => ({ label: i.name, href: homeLink("#industries") })) });
+  cols.splice(c.industriesAt, 0, { title: c.industriesTitle, links: s.industries.items.map((i) => ({ label: i.name, href: homeLink(`/industries/${industrySlug(i.icon)}`) })) });
   /* the lines under the tagline: the place, then the ways to reach support that are set, then the registration */
   const lines = [
     s.contact.place,

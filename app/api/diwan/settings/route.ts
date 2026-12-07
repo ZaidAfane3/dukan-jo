@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { enPath, SITE_PAGES } from "@/components/site/sitePages";
 import type { NextRequest } from "next/server";
 import { cleanSetting, LIMITS, SETTING_DEFAULTS, SETTING_KEYS, type SettingKey } from "@/components/diwan/platformSettings";
 import { cleanLine } from "@/components/safe";
@@ -108,11 +109,14 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
     after: value,
     ...(out.first ? { first: true } : {}),
   });
-  /* the home pages (/ and /en) are kept for up to an hour and draw support's contact from the start: rebuilt now */
+  /* the website's pages (/ and /en, and every page in components/site/sitePages.ts with its /en twin) are kept for up to
+     an hour and draw support's contact from the start: rebuilt now */
   if (key === "support_contact") {
     try {
-      revalidatePath("/");
-      revalidatePath("/en");
+      for (const p of ["/", ...SITE_PAGES.map((x) => x.path)]) {
+        revalidatePath(p);
+        revalidatePath(enPath(p));
+      }
     } catch (e) {
       console.error("[settings] home page refresh", e);
     }
