@@ -8,15 +8,18 @@ import { AMMAN_ROUTE } from "./ammanRoute";
 /* The dark panel beside the sign-up form on wide screens (the redesign, owner 5-6 Dec 2026), the same as the approved
    mock-up (Desktop/Websites/Dukkan-Dashboard-Redesign/signup.html): three short pages that take turns, with story bars
    at the bottom.
-   1. a race to a first order: a glowing orb passes four steps and reaches the shop, the fifth;
+   1. a race to a first order: a glowing orb passes the onboarding steps (onboarding.tasks, the six a merchant really gets
+      after signing up) and reaches the shop, the last of them;
    2. payments: today's sales count up as each order drops in;
    3. shipping: a truck follows a real route on a map of Amman (OpenStreetMap, credited) through four steps.
    It is a picture only (aria-hidden). Its texts are in content.ts (signup.side), its look in globals.css (.sp). A language
    switch keeps the page it is on: Prefs.tsx slides it out and back in ([data-lang-slide]). Below 1024 px it isn't shown. */
 
-const DUR = [10500, 7000, 8200];
-/* where the orb stops on the lane: four steps, then the shop itself is step 5 */
-const STOPS = [0, 0.19, 0.38, 0.57, 0.76, 0.955];
+const DUR = [11800, 7000, 8200];
+/* where the orb stops on the lane: five steps, then the shop itself is step 6 (one stop per onboarding step) */
+const STOPS = [0, 0.16, 0.32, 0.48, 0.64, 0.8, 0.955];
+/* the steps' marks on the lane, in % (every stop but the start and the shop) */
+const MARKS = STOPS.slice(1, -1).map((s) => Math.round(s * 100));
 const ease = (p: number) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
 
 /* the route's first and last points (the store and the house), as percentages of the 400 × 185 map */
@@ -69,10 +72,10 @@ function Heading({ kicker, heading }: { kicker: string; heading: [string, string
 }
 
 /* page 1: the race */
-function Race({ live, c }: { live: boolean; c: (typeof content)["ar"]["signup"]["side"]["race"] }) {
+function Race({ live, c, titles }: { live: boolean; c: (typeof content)["ar"]["signup"]["side"]["race"]; titles: string[] }) {
   const track = useRef<HTMLDivElement>(null);
-  const [reached, setReached] = useState(0); /* steps passed, 0-5 */
-  const [shown, setShown] = useState(0); /* the step the card under the track shows (5: ready) */
+  const [reached, setReached] = useState(0); /* steps passed, 0-6 */
+  const [shown, setShown] = useState(0); /* the step the card under the track shows (6: ready) */
   const [out, setOut] = useState(false);
   const [driving, setDriving] = useState(false);
 
@@ -124,7 +127,7 @@ function Race({ live, c }: { live: boolean; c: (typeof content)["ar"]["signup"][
   }, [live]);
 
   const full = reached >= STOPS.length - 1;
-  const task = c.steps[shown];
+  const task = c.steps[shown] && { ...c.steps[shown], title: titles[shown] };
   return (
     <div className={`sp-race sp-card ${full ? "full" : ""}`}>
       <header className="flex items-center gap-2.5">
@@ -136,13 +139,15 @@ function Race({ live, c }: { live: boolean; c: (typeof content)["ar"]["signup"][
         </span>
         <b className="flex-1 font-sans text-[15px] font-bold leading-snug">{c.title}</b>
         <em className="sp-count">
-          <bdi>{reached}/5</bdi>
+          <bdi>
+            {reached}/{STOPS.length - 1}
+          </bdi>
         </em>
       </header>
       <div ref={track} className={`sp-track ${driving ? "go" : ""}`}>
         <i className="sp-lane" />
         <i className="sp-lanefill" />
-        {[19, 38, 57, 76].map((x, i) => (
+        {MARKS.map((x, i) => (
           <span key={x} className={`sp-cp ${reached > i ? "on" : ""}`} style={{ "--x": x } as React.CSSProperties}>
             <b>{i + 1}</b>
             <Tick />
@@ -389,6 +394,7 @@ function Ship({ live, c }: { live: boolean; c: (typeof content)["ar"]["signup"][
 export function SignupPanel() {
   const { lang } = usePrefs();
   const c = content[lang].signup.side;
+  const steps = content[lang].onboarding.tasks.map((t) => t.title);
   const [page, setPage] = useState(0);
   /* bumped by a story bar, so pressing the page already shown starts it again */
   const [run, setRun] = useState(0);
@@ -435,7 +441,7 @@ export function SignupPanel() {
             <section key={i} className={`sp-sl ${page === i ? "on" : ""}`}>
               <Heading kicker={p.kicker} heading={p.heading} />
               <div className="sp-art">
-                {i === 0 && <Race key={run} live={live} c={c.race} />}
+                {i === 0 && <Race key={run} live={live} c={c.race} titles={steps} />}
                 {i === 1 && <Pay key={run} live={live} c={c.pay} />}
                 {i === 2 && <Ship key={run} live={live} c={c.ship} />}
               </div>

@@ -77,7 +77,9 @@ export type Content = {
         title: string;
         step: string;
         start: string;
-        steps: { title: string; text: string; time: string }[];
+        /* one per onboarding step, in the same order: the titles are onboarding.tasks' own (SignupPanel.tsx reads them),
+           so the card always shows the steps the merchant really gets after signing up */
+        steps: { text: string; time: string }[];
         done: { title: string; text: string };
         caption: string;
       };
@@ -617,13 +619,14 @@ export const content: Record<Lang, Content> = {
           step: "Step",
           start: "Start",
           steps: [
-            { title: "Create your store", text: "Pick your store's name and logo.", time: "2 min" },
-            { title: "Add your products", text: "Snap a photo and set a price.", time: "5 min" },
-            { title: "Turn on payments", text: "CliQ, cards and cash on delivery.", time: "3 min" },
-            { title: "Set up shipping", text: "Dukkan Ship or your own courier.", time: "2 min" },
-            { title: "Share your store link", text: "Post it on Instagram and WhatsApp.", time: "1 min" },
+            { text: "Your store's name, logo and colours.", time: "2 min" },
+            { text: "The number your customers can reach you on.", time: "1 min" },
+            { text: "Pick the address your customers will visit.", time: "1 min" },
+            { text: "A photo, a name and a price.", time: "3 min" },
+            { text: "Dukkan Ship or your own courier.", time: "2 min" },
+            { text: "Choose a theme and make it yours.", time: "3 min" },
           ],
-          done: { title: "Your store is ready for its first order", text: "All five steps done. Now it's the customers' turn." },
+          done: { title: "Your store is ready for its first order", text: "All six steps done. Now it's the customers' turn." },
           caption: "Set up in minutes, not days.",
         },
         pay: {
@@ -1257,13 +1260,14 @@ export const content: Record<Lang, Content> = {
           step: "الخطوة",
           start: "ابدأ",
           steps: [
-            { title: "أنشئ متجرك", text: "اختر اسم متجرك وشعاره.", time: "دقيقتان" },
-            { title: "أضف منتجاتك", text: "صوّر منتجك واكتب سعره.", time: "5 دقائق" },
-            { title: "فعّل المدفوعات", text: "كليك وبطاقات والدفع عند الاستلام.", time: "3 دقائق" },
-            { title: "اضبط الشحن", text: "شحن دكان أو شركة التوصيل الخاصة بك.", time: "دقيقتان" },
-            { title: "شارك رابط متجرك", text: "انشره على إنستغرام وواتساب.", time: "دقيقة" },
+            { text: "اسم متجرك وشعاره وألوانه.", time: "دقيقتان" },
+            { text: "الرقم الذي يتواصل معك عليه عملاؤك.", time: "دقيقة" },
+            { text: "اختر العنوان الذي يزوره عملاؤك.", time: "دقيقة" },
+            { text: "صورة واسم وسعر.", time: "3 دقائق" },
+            { text: "شحن دكان أو شركة التوصيل الخاصة بك.", time: "دقيقتان" },
+            { text: "اختر ثيمًا واجعله على ذوقك.", time: "3 دقائق" },
           ],
-          done: { title: "متجرك جاهز لأول طلب", text: "أنهيت الخطوات الخمس، والآن دور الزبائن." },
+          done: { title: "متجرك جاهز لأول طلب", text: "أنهيت الخطوات الست، والآن دور الزبائن." },
           caption: "جاهز خلال دقائق لا أيام.",
         },
         pay: {
