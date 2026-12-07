@@ -9,6 +9,7 @@ import { Footer } from "./Sections";
 import { STORE_PREFIX } from "./siteAddress";
 import type { Bi } from "./siteContent";
 import { useSite } from "./useSiteContent";
+import "./home.css";
 
 /* The page at the example store address (app/your-store). "your-store" is the address Dukkan shows in every example
    (the landing page, the FAQ, onboarding, the Store link page), and no store may ever take it (components/safe.ts), so
@@ -175,7 +176,7 @@ export function YourStorePage() {
   return (
     <>
       <Nav />
-      <main data-lang-fade className="overflow-x-clip">
+      <main id="main" data-lang-fade className="overflow-x-clip">
         <section className="relative bg-gradient-to-b from-soft from-60% to-page">
           {/* two soft glows in the brand's colours behind the window */}
           <span aria-hidden className="pointer-events-none absolute -top-24 start-[8%] h-72 w-72 rounded-full bg-brand/20 blur-3xl" />

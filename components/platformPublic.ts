@@ -1,5 +1,5 @@
 import { jordanNumber } from "./phone";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { arCount } from "./undo";
 import { cleanSetting, PUBLIC_KEYS, SETTING_DEFAULTS, THEME_PAYS, type Bi, type PayMethod, type PublicSettings, type ThemePay } from "./diwan/platformSettings";
 import { moneyText } from "./moneyText";
@@ -28,6 +28,8 @@ function cleaned(raw: unknown): PublicSettings | null {
 }
 
 let current: PublicSettings = DEFAULTS;
+/* the server answered at least once since this page opened (until then the browser's copy may be from an old visit) */
+let answered = false;
 let fromCacheDone = false;
 function fromCache() {
   if (fromCacheDone || typeof window === "undefined") return;
@@ -63,7 +65,9 @@ export function refreshPublicSettings(force = false): Promise<boolean> {
       } catch {
         /* a full storage only means no copy for next time */
       }
-      if (changed) listeners.forEach((f) => f());
+      const first = !answered;
+      answered = true;
+      if (changed || first) listeners.forEach((f) => f());
       return true;
     })
     .catch(() => false));
@@ -99,6 +103,17 @@ export function usePublicSettings(): PublicSettings {
     void refreshPublicSettings();
   }, []);
   return v;
+}
+
+/** Dukkan support's contact as the server read it when it drew the page (components/SupportSeed.tsx, the home page). The
+    browser's own copy can be from an older visit, before staff changed it in Diwan: while this page's ask hasn't
+    answered, the server's contact is shown, so a visitor never sees the old one first. */
+export const SupportSeedContext = createContext<PublicSettings["support_contact"] | null>(null);
+export function useSupportContact(): PublicSettings["support_contact"] {
+  const live = usePublicSettings();
+  const seed = useContext(SupportSeedContext);
+  const heard = useSyncExternalStore(subscribe, () => answered, () => false);
+  return seed && !heard ? seed : live.support_contact;
 }
 
 /* ---------------- what the pages need from them ---------------- */
