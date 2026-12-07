@@ -10,14 +10,14 @@
    html[data-theme="dark"] .lp block further down. Colours inside the product pictures, logos and mock phone screens are
    not part of the palette. */
 .lp{
-  --page: #f8f5ef;        /* off-white page (app --page) */
+  --page: #ffffff;        /* white page in light mode (owner, 7 Dec: "pure white"; dark mode is Espresso) */
   --card: #ffffff;        /* white cards on the page (app --card) */
-  --soft: #f2ece3;        /* soft bands, tiles and hovers: a warm off-white (the app's --soft #f6e8db is too orange for whole bands) */
-  --line: #e6dfd4;        /* warm hairlines */
-  --line-2: #d6ccbe;      /* stronger warm lines: inputs, hovers, dashed steps */
+  --soft: #f5f5f2;        /* soft grey bands, tiles and hovers on the white page */
+  --line: #e7e7e3;        /* hairlines */
+  --line-2: #d6d6d0;      /* stronger lines: inputs, hovers, dashed steps */
   --ink: #141414;         /* text, near-black (app --fg) */
   --ink-2: #3d342d;       /* body text, warm dark grey */
-  --muted: #6e6258;       /* quiet text, warm grey (5:1 on --soft) */
+  --muted: #62625d;       /* quiet text (5.6:1 on --soft) */
   --night: #1b120c;       /* espresso: dark sections, dark tiles, theme caption glass, the top bar */
   --night-card: #271b13;  /* dark cards inside the espresso sections */
   --foot: #1b120c;        /* the footer */
@@ -1058,3 +1058,7 @@ html[data-theme="dark"] .lp .trk__pop svg{color:#15803d}
 /* The header and the footer on the website's other pages (the privacy policy, the terms, /your-store): a box of their
    own that takes no room, so the page around them keeps its own look while they take the landing page's */
 .lp.lp--part{display:contents}
+/* on the app's own pages (privacy, terms, your-store) the header takes the page's colour under it (the app's page colour:
+   warm off-white #f8f5ef, or espresso #1b120c in dark mode; .lp's own --page is white, so it is written here), so there is no seam where they meet */
+.lp.lp--part .hdr{background:#f8f5efdb}
+html[data-theme="dark"] .lp.lp--part .hdr{background:#1b120cdb}
