@@ -191,7 +191,6 @@ function Dropdown({ id, label, items, narrow, open, setOpen }: { id: string; lab
     <div
       data-nav-item
       className={`dd${open ? " open" : ""}`}
-      onClick={(e) => e.stopPropagation()}
       onMouseEnter={() => {
         if (!hover()) return;
         window.clearTimeout(timer.current);
@@ -275,6 +274,7 @@ export function Nav() {
   const [sheet, setSheet] = useState(false);
   const burger = useRef<HTMLButtonElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
+  const sheetBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -283,9 +283,10 @@ export function Nav() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  /* a click elsewhere closes the menus; Escape closes them and the phone menu */
+  /* a click elsewhere closes the menus (React listens on the document too, so a click in a menu is told apart here);
+     Escape closes them and the phone menu */
   useEffect(() => {
-    const click = () => setMenu(null);
+    const click = (e: MouseEvent) => !(e.target instanceof Element && e.target.closest(".dd")) && setMenu(null);
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setMenu(null);
@@ -302,12 +303,16 @@ export function Nav() {
     };
   }, []);
 
-  /* while the phone menu is open the page behind does not scroll */
+  /* while the phone menu is open the page behind does not scroll; while it is shut nothing in it takes the focus (inert,
+     set by hand: React 18 does not know the attribute) */
   useEffect(() => {
+    sheetBox.current?.toggleAttribute("inert", !sheet);
     if (!sheet) return;
-    closeBtn.current?.focus();
+    /* once the sheet has started to show: a hidden button takes no focus */
+    const f = window.setTimeout(() => closeBtn.current?.focus(), 60);
     document.body.style.overflow = "hidden";
     return () => {
+      window.clearTimeout(f);
       document.body.style.overflow = "";
     };
   }, [sheet]);
@@ -362,7 +367,7 @@ export function Nav() {
       </header>
 
       {/* The phone menu: the same links in two groups, the language and the two buttons */}
-      <div className={`sheet${sheet ? " open" : ""}`} id="sheet" role="dialog" aria-modal="true" aria-label={nav.menu} inert={!sheet}>
+      <div className={`sheet${sheet ? " open" : ""}`} id="sheet" role="dialog" aria-modal="true" aria-label={nav.menu} ref={sheetBox}>
         <div className="sheet__top">
           <SiteLogo />
           <button

@@ -2,6 +2,9 @@
    LiveCards.tsx. Every rule is inside .lp, so the dashboard, Diwan, the stores and the sign-up page look as before. The
    fonts are the app's own (app/layout.tsx: --font-sans, --font-lp-body, --font-ruqaa, --font-lp-calli). Imported by the
    pages that show the website's header and footer (HomePage, LegalPage, YourStore). */
+/* app/globals.css loosens Arabic headings, paragraphs and list items for the app's pages ([dir=rtl] h1, p, li...); the
+   landing page has its own line heights, so inside .lp they take their parent's (same weight as those rules, and later) */
+.lp :is(h1,h2,h3,p,li,blockquote){line-height:inherit;letter-spacing:inherit}
 .lp{--ink: #0e0e0c;--ink-2: #2b2b28;--muted: #62625d;--line: #e7e7e3;--soft: #f5f5f2;--white: #ffffff;--brand: #e67726;--brand-deep: #c4621c;--brand-ink: #8f4512;--brand-tint: #fdebdc;--good: #1f7a4d;--ease: cubic-bezier(.22, 1, .36, 1);--spring: cubic-bezier(.34, 1.56, .64, 1);--r-sm: 10px;--r: 18px;--r-lg: 28px;--wrap: 1240px;--display: var(--font-sans), system-ui, sans-serif;--body: var(--font-lp-body), var(--font-sans), system-ui, sans-serif;--shadow: 0 1px 2px rgba(14,14,12,.06), 0 12px 40px -12px rgba(14,14,12,.18);--shadow-lg: 0 2px 4px rgba(14,14,12,.06), 0 40px 80px -24px rgba(14,14,12,.28)}
 .lp *,.lp *:before,.lp *:after{box-sizing:border-box}
 html:has(.lp){overflow-x:hidden;-webkit-text-size-adjust:100%;scroll-behavior:smooth}
