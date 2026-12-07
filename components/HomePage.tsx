@@ -1,6 +1,7 @@
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { SiteMeta } from "@/components/useSiteContent";
 import { homeJsonLd, JsonLd } from "@/components/jsonLd";
+import { SupportSeed } from "@/components/SupportSeed";
 import { PageLang } from "@/components/PageLang";
 import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
 import { Nav } from "@/components/Nav";
@@ -15,22 +16,24 @@ import "@/components/home.css";
    (components/PageLang.tsx), so search engines see each language at an address of its own. /en is drawn in English
    already on the server, its structured data too, so a crawler that runs no scripts reads it in English. */
 
-/* support's email as staff set it in Diwan, for the structured data (the page's own links read it in the browser,
-   components/platformPublic.ts, so a change in Diwan reaches pages already open) */
-async function supportEmail(): Promise<string> {
-  if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) return SETTING_DEFAULTS.support_contact.email;
+/* support's contact as staff set it in Diwan: for the structured data, and drawn into the page's links from the start
+   (components/SupportSeed.tsx), so a visitor never sees an older copy first. Saving it in Diwan rebuilds this page at
+   once (app/api/diwan/settings); the page's links still ask the browser's way too, so a change reaches pages already open. */
+async function supportContact() {
+  if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) return SETTING_DEFAULTS.support_contact;
   try {
     const { readSetting } = await import("@/server/settings");
-    return (await readSetting("support_contact")).email;
+    return await readSetting("support_contact");
   } catch {
-    return SETTING_DEFAULTS.support_contact.email;
+    return SETTING_DEFAULTS.support_contact;
   }
 }
 
 export async function HomePage({ lang }: { lang?: "en" }) {
-  const email = await supportEmail();
+  const contact = await supportContact();
+  const email = contact.email;
   const page = (
-    <>
+    <SupportSeed value={contact}>
       <JsonLd data={homeJsonLd(email, lang ?? "ar")} />
       <SiteMeta />
       <div className="lp is-home">
@@ -49,7 +52,7 @@ export async function HomePage({ lang }: { lang?: "en" }) {
         <Footer />
         <Reveals />
       </div>
-    </>
+    </SupportSeed>
   );
   return lang ? <PageLang lang={lang}>{page}</PageLang> : page;
 }

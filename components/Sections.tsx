@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { Arrow, Icon, menuIcons, SiteLogo, useAppLink, useMagnetic } from "./Nav";
-import { supportLinks, usePublicSettings } from "./platformPublic";
-import { linkAttrs, partGap, withSupport, type FeatureKind, type Headline as HeadlineParts, type IndustryIcon, type Localized, type SiteRow } from "./siteContent";
+import { supportLinks, useSupportContact } from "./platformPublic";
+import { linkAttrs, partGap, SOCIAL_NAMES, withSupport, type SocialKind, type FeatureKind, type Headline as HeadlineParts, type IndustryIcon, type Localized, type SiteRow } from "./siteContent";
 import { useHomeLink, useSite } from "./useSiteContent";
 import { BuyingPhone, OrderTracking, ReceiptPrinter } from "./LiveCards";
 
@@ -575,14 +575,40 @@ export function FinalCta() {
 
 /* ---------- footer ---------- */
 
+/* One icon per social network (siteContent.ts social gives each its address) */
+const socialIcons: Record<SocialKind, React.ReactNode> = {
+  tiktok: <path d="M14 4v10.5a3.5 3.5 0 1 1-3.5-3.5M14 4c.4 2.5 2 4 4.5 4.2" />,
+  x: <path d="M5 5l14 14M19 5 5 19" />,
+  youtube: (
+    <g>
+      <rect x="3" y="6" width="18" height="12" rx="3.5" />
+      <path d="m10.5 9.5 4 2.5-4 2.5Z" />
+    </g>
+  ),
+  instagram: (
+    <g>
+      <rect x="4" y="4" width="16" height="16" rx="4.5" />
+      <circle cx="12" cy="12" r="3.5" />
+      <path d="M16.8 7.2v.01" />
+    </g>
+  ),
+  facebook: <path d="M14.5 8H17V4.5h-2.5A3.5 3.5 0 0 0 11 8v2.5H8.5V14H11v6h3.5v-6H17l.5-3.5h-3V8.5a.5.5 0 0 1 .5-.5Z" />,
+  linkedin: (
+    <g>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+      <path d="M8 10.5V16M8 7.7v.01M11.5 16v-5.5M11.5 13c0-1.5 1-2.5 2.3-2.5S16 11.3 16 13v3" />
+    </g>
+  ),
+};
+
 /** The website's footer: the logo, where Dukkan is and how to reach it, then the link columns and the copyright line.
     Dukkan support's email, phone and WhatsApp are the ones staff set in Diwan (Platform settings > Support contact); an
     empty one is left out, and so is every "Contact" link when there is no email. Like the header, on the other pages it
     is a box of its own (.lp--part) that takes no room. */
 export function Footer() {
-  const { s } = useSite();
+  const { s, lang } = useSite();
   const c = s.footer;
-  const support = supportLinks(usePublicSettings());
+  const support = supportLinks({ support_contact: useSupportContact() });
   const homeLink = useHomeLink();
   const appLink = useAppLink();
   const fix = (l: { label: string; href: string; soon?: boolean }) => ({ ...l, href: appLink(homeLink(withSupport(l.href, support.mailto))) });
@@ -626,6 +652,30 @@ export function Footer() {
                   </span>
                 ))}
               </p>
+              {/* the social networks, always shown; each becomes a link once its address is filled in siteContent.ts */}
+              {s.social.length > 0 && (
+                <ul className="ftr__social">
+                  {s.social.map((x) => {
+                    const name = SOCIAL_NAMES[x.kind][lang];
+                    const icon = (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        {socialIcons[x.kind]}
+                      </svg>
+                    );
+                    return (
+                      <li key={x.kind}>
+                        {x.href ? (
+                          <a {...linkAttrs(x.href)} aria-label={name} title={name}>
+                            {icon}
+                          </a>
+                        ) : (
+                          <span title={name}>{icon}</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
             {cols
               .filter((col) => col.links.length)

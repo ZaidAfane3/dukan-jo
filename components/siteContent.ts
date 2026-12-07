@@ -31,6 +31,9 @@ export type IndustryIcon = (typeof INDUSTRY_ICONS)[number];
 /** The features grid's tiles; each kind has its own picture or live card (Sections.tsx Features) */
 export const FEATURE_KINDS = ["launch", "design", "payments", "shipping", "marketing", "reports", "invoices"] as const;
 export type FeatureKind = (typeof FEATURE_KINDS)[number];
+/** Dukkan's commercial registration number: written once here, used by the hero's note and the footer and legal line */
+export const REGISTRATION_NUMBER = "016703";
+
 export const SOCIAL_KINDS = ["tiktok", "x", "youtube", "instagram", "facebook", "linkedin"] as const;
 export type SocialKind = (typeof SOCIAL_KINDS)[number];
 export const SOCIAL_NAMES: Record<SocialKind, Bi> = {
@@ -198,7 +201,7 @@ export const SITE_DEFAULTS: SiteContent = {
     ),
     cta1: CREATE,
     cta2: DEMO,
-    note: bi("Registered Jordanian company · Registration 016703", "شركة أردنية مسجّلة · السجل التجاري 016703"),
+    note: bi(`Registered Jordanian company · Registration ${REGISTRATION_NUMBER}`, `شركة أردنية مسجّلة · السجل التجاري ${REGISTRATION_NUMBER}`),
     emblem: bi("Emblem of Jordan", "شعار المملكة الأردنية الهاشمية"),
     address: "dukkan.store/dashboard",
     dashboardAlt: bi("Dukkan dashboard: sales, visits and orders summary", "لوحة تحكم دكان: ملخص المبيعات والزيارات والطلبات"),
@@ -445,7 +448,7 @@ export const SITE_DEFAULTS: SiteContent = {
   ],
   contact: { place: bi("Amman, Jordan", "عمّان، الأردن"), whatsapp: bi("WhatsApp", "واتساب") },
   legal: {
-    number: "016703",
+    number: REGISTRATION_NUMBER,
     url: "https://ccr.mit.gov.jo/mitq/faces/HomePage",
     verified: bi("Verified with a commercial registration", "موثق بسجل تجاري"),
     label: bi("Commercial registration number", "رقم السجل التجاري"),

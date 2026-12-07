@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import type { NextRequest } from "next/server";
 import { cleanSetting, LIMITS, SETTING_DEFAULTS, SETTING_KEYS, type SettingKey } from "@/components/diwan/platformSettings";
 import { cleanLine } from "@/components/safe";
@@ -107,6 +108,15 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
     after: value,
     ...(out.first ? { first: true } : {}),
   });
+  /* the home pages (/ and /en) are kept for up to an hour and draw support's contact from the start: rebuilt now */
+  if (key === "support_contact") {
+    try {
+      revalidatePath("/");
+      revalidatePath("/en");
+    } catch (e) {
+      console.error("[settings] home page refresh", e);
+    }
+  }
   if (key === "store_legal_templates") await forgetConfirmation(req);
   if (key === "dukkan_ship") await tellCityGone(out.before as DukkanShip, value as DukkanShip);
   if (key === "payment_methods") await tellPayOff(payOff);

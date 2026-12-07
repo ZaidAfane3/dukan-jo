@@ -6,7 +6,7 @@ import { brandName } from "./content";
 import { onServer } from "./merchantApi";
 import { usePrefs } from "./Prefs";
 import { linkAttrs, withSupport, type MenuIcon, type SiteView } from "./siteContent";
-import { supportLinks, usePublicSettings } from "./platformPublic";
+import { supportLinks, useSupportContact } from "./platformPublic";
 import { useHomeLink, useSite, useSiteLang } from "./useSiteContent";
 
 /** Dukkan's logo as the dashboard, the sign-up page and the suspended-store notice show it (the landing page's header
@@ -156,7 +156,7 @@ export function SiteLogo({ navItem = false, label }: { navItem?: boolean; label?
     other pages (useHomeLink), the contact link takes support's email from Diwan and goes when there is none */
 function useMenuLinks() {
   const { s } = useSite();
-  const mailto = supportLinks(usePublicSettings()).mailto;
+  const mailto = supportLinks({ support_contact: useSupportContact() }).mailto;
   const homeLink = useHomeLink();
   const fix = <T extends { href: string }>(l: T) => ({ ...l, href: homeLink(withSupport(l.href, mailto)) });
   return {

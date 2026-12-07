@@ -325,6 +325,10 @@ html[lang=en] .lp .prose p,html[lang=en] .lp .prose li{line-height:1.75}
 .lp .ftr a{color:var(--on-night-muted);text-decoration:none;display:inline-flex;min-height:36px;align-items:center}
 .lp .ftr a:hover{color:var(--on-night)}
 .lp .ftr__about p{margin-top:16px;max-width:320px}
+.lp .ftr .ftr__social{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.lp .ftr__social a,.lp .ftr__social span{display:grid;place-items:center;width:38px;height:38px;min-height:0;border-radius:10px;border:1px solid color-mix(in srgb,var(--on-night) 14%,transparent);color:var(--on-night-muted);transition:color .3s var(--ease),border-color .3s var(--ease),transform .3s var(--ease)}
+.lp .ftr__social svg{width:18px;height:18px}
+.lp .ftr__social a:hover{color:var(--on-night);border-color:color-mix(in srgb,var(--on-night) 35%,transparent);transform:translateY(-2px)}
 .lp .ftr__base{margin-top:64px;border-top:1px solid color-mix(in srgb,var(--on-night) 12%,transparent);padding-block:24px 32px;display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;font-size:14px}
 .lp .ftr__base a{min-height:0;color:var(--on-night-2);text-decoration:underline;text-underline-offset:3px}
 @media(max-width:980px){.lp .ftr__grid{grid-template-columns:repeat(2,minmax(0,1fr))}
