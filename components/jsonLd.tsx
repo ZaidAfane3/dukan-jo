@@ -63,7 +63,8 @@ export function homeJsonLd(email: string, lang: "ar" | "en" = "ar"): Json {
               "@type": "FAQPage",
               "@id": `${SITE_URL}${lang === "en" ? "/en" : "/"}#faq`,
               inLanguage: lang,
-              mainEntity: s.faq.items.map((x) => ({ "@type": "Question", name: x.q[lang], acceptedAnswer: { "@type": "Answer", text: x.a[lang] } })),
+              /* an answer with a part still to be confirmed is left out */
+              mainEntity: s.faq.items.filter((x) => !x.pending).map((x) => ({ "@type": "Question", name: x.q[lang], acceptedAnswer: { "@type": "Answer", text: x.a[lang] } })),
             },
           ]
         : []),

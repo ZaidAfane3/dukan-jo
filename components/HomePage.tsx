@@ -3,14 +3,20 @@ import { SiteMeta } from "@/components/useSiteContent";
 import { homeJsonLd, JsonLd } from "@/components/jsonLd";
 import { PageLang } from "@/components/PageLang";
 import { SETTING_DEFAULTS } from "@/components/diwan/platformSettings";
-import { Landing } from "@/components/landing/Landing";
+import { Nav } from "@/components/Nav";
+import { Hero } from "@/components/Hero";
+import { Experience, Faq, Features, FinalCta, Footer, Industries, Payments, Reveals, Themes, Trust } from "@/components/Sections";
+import "@/components/home.css";
 
-/* Dukkan's landing page, at / in Arabic and at /en in English (app/page.tsx, app/en/page.tsx). Since the redesign it is
-   the approved new landing (components/landing/Landing.tsx); the old sections (Hero, Sections.tsx) are no longer on it. Both addresses carry the
-   same page; /en opens in English whatever language the visitor chose before (components/PageLang.tsx), so search engines
-   see each language at an address of its own. /en is drawn in English already on the server, its structured data too, so
-   a crawler that runs no scripts reads it in English. */
+/* Dukkan's landing page, at / in Arabic and at /en in English (app/page.tsx, app/en/page.tsx): the redesign approved on
+   6 Dec 2026, drawn by the site's own components (Nav, Hero, Sections) with their words in components/siteContent.ts
+   and their styles in components/home.css, every rule of which stays inside .lp so the rest of the app looks as
+   before. Both addresses carry the same page; /en opens in English whatever language the visitor chose before
+   (components/PageLang.tsx), so search engines see each language at an address of its own. /en is drawn in English
+   already on the server, its structured data too, so a crawler that runs no scripts reads it in English. */
 
+/* support's email as staff set it in Diwan, for the structured data (the page's own links read it in the browser,
+   components/platformPublic.ts, so a change in Diwan reaches pages already open) */
 async function supportEmail(): Promise<string> {
   if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) return SETTING_DEFAULTS.support_contact.email;
   try {
@@ -27,7 +33,22 @@ export async function HomePage({ lang }: { lang?: "en" }) {
     <>
       <JsonLd data={homeJsonLd(email, lang ?? "ar")} />
       <SiteMeta />
-      <Landing email={email} />
+      <div className="lp is-home">
+        <Nav />
+        <main id="main" data-lang-fade>
+          <Hero />
+          <Payments />
+          <Features />
+          <Experience />
+          <Themes />
+          <Industries />
+          <Trust />
+          <Faq />
+          <FinalCta />
+        </main>
+        <Footer />
+        <Reveals />
+      </div>
     </>
   );
   return lang ? <PageLang lang={lang}>{page}</PageLang> : page;

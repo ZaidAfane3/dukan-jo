@@ -9,6 +9,7 @@ import { Footer } from "./Sections";
 import { STORE_PREFIX } from "./siteAddress";
 import type { Bi } from "./siteContent";
 import { useSite } from "./useSiteContent";
+import "./home.css";
 
 /* The page at the example store address (app/your-store). "your-store" is the address Dukkan shows in every example
    (the landing page, the FAQ, onboarding, the Store link page), and no store may ever take it (components/safe.ts), so

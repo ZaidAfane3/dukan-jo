@@ -6,6 +6,7 @@ import { dateLocale } from "./content";
 import { LEGAL_DOCS, LEGAL_WORDS, type LegalKind } from "./legalContent";
 import { LegalText } from "./LegalText";
 import { SiteMeta, useSiteLang } from "./useSiteContent";
+import "./home.css";
 
 /* Dukkan's own privacy policy (/privacy) and terms of use (/terms): the landing page's nav and footer around one
    readable column of text, in the language on screen like the rest of the website. The words are in
