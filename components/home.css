@@ -173,6 +173,8 @@ html[dir=rtl] .lp .hero:before{transform:scaleX(-1)}
 .lp .tile--dark{background:var(--night);color:var(--on-night-2)}
 .lp .tile--dark h3{color:var(--on-night)}
 .lp .tile--brand{background:var(--brand);color:var(--on-brand)}
+/* in light mode the payments card is a deeper orange, so its small white text reads easily (owner, 7 Dec) */
+html:not([data-theme="dark"]) .lp .tile--brand{background:#c4621c}
 .lp .tile--brand h3,.lp .tile--brand p{color:var(--on-brand)}
 .lp .tile h3{font:600 22px/1.35 var(--display);margin-bottom:8px}
 .lp .tile p{color:var(--muted);font-size:15.5px;line-height:1.65;margin:0}
