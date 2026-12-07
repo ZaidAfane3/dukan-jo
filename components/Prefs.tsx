@@ -48,6 +48,8 @@ export type Copy = typeof en;
 
 export const dict: Record<Lang, Copy> = { en, ar };
 
+type ThemeSwitch = { circleFrom?: HTMLElement | null };
+
 type Ctx = {
   lang: Lang;
   theme: Theme;
@@ -57,7 +59,9 @@ type Ctx = {
       at /en: its links to sign-up, the legal pages and the rest of the site then open in English, not the first visit's
       Arabic); a choice he made stays */
   setLang: (l: Lang, o?: { quiet?: boolean; firstChoice?: boolean }) => void;
-  toggleTheme: () => void;
+  /** circleFrom: the new colours spread as a circle from this button (the sign-up page) instead of the usual fade. It can
+      also be given straight to onClick (the click it then gets changes nothing). */
+  toggleTheme: (o?: ThemeSwitch | React.SyntheticEvent) => void;
   t: Copy;
 };
 
@@ -193,6 +197,14 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     let content = Array.from(document.querySelectorAll<HTMLElement>("[data-lang-fade]"));
     /* Sidebar entries fade and slide in one after another instead of gathering. */
     let side = Array.from(document.querySelectorAll<HTMLElement>("aside [data-side-item]"));
+    /* A block that changes sides with the language (the sign-up page's dark panel) slides out past its own edge, and the
+       new one slides in from its edge; one that isn't shown (a phone) takes no part */
+    const slides = () => Array.from(document.querySelectorAll<HTMLElement>("[data-lang-slide]")).filter((el) => el.getBoundingClientRect().width > 0);
+    const outward = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      return (r.left + r.width / 2 < window.innerWidth / 2 ? -1 : 1) * 60;
+    };
+    const slideOut = slides();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced || items.length === 0 || typeof items[0].animate !== "function") {
       apply();
@@ -221,15 +233,29 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     const textOut = [...content, ...side].map((el) =>
       el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: "ease-in", fill: "forwards" }),
     );
+    slideOut.forEach((el) =>
+      textOut.push(
+        el.animate(
+          [
+            { transform: "none", opacity: 1 },
+            { transform: `translateX(${outward(el)}px) scale(.97)`, opacity: 0 },
+          ],
+          { duration: 360, easing: "cubic-bezier(0.55, 0, 0.9, 0.4)", fill: "forwards" },
+        ),
+      ),
+    );
 
     Promise.all([...outs, ...textOut].map((a) => a.finished.catch(() => undefined))).then(() => {
       /* Hide everything while the page re-renders in the new language. */
       items.forEach((el) => (el.style.opacity = "0"));
       content.forEach((el) => (el.style.opacity = "0"));
       side.forEach((el) => (el.style.opacity = "0"));
+      slideOut.forEach((el) => (el.style.opacity = "0"));
       outs.forEach((a) => a.cancel());
       textOut.forEach((a) => a.cancel());
       apply();
+      /* a sliding block drawn again in the new language stays hidden until it slides in */
+      slides().forEach((el) => (el.style.opacity = "0"));
 
       /* If the page was rebuilt for the new language (as in the tour), these are new elements: take them and hide them too */
       if (items.some((el) => !el.isConnected)) {
@@ -243,6 +269,8 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
          the heavy work finishes before any animation starts. */
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
+          /* the sliding blocks as drawn in the new language (the old ones may have been replaced) */
+          const slideIn = slides();
           const ins = items.map((el) => {
             const from = offsetToCenter(el);
             el.style.opacity = "";
@@ -271,6 +299,19 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
                   { opacity: 1, transform: "translateX(0)" },
                 ],
                 { duration: 420, delay: 80 + i * 45, easing: "cubic-bezier(0.2, 0.65, 0.3, 1)", fill: "backwards" },
+              ),
+            );
+          });
+          slideOut.forEach((el) => (el.style.opacity = ""));
+          slideIn.forEach((el) => {
+            el.style.opacity = "";
+            ins.push(
+              el.animate(
+                [
+                  { transform: `translateX(${outward(el)}px) scale(.97)`, opacity: 0 },
+                  { transform: "none", opacity: 1 },
+                ],
+                { duration: 650, delay: 60, easing: "cubic-bezier(0.2, 0.65, 0.3, 1)", fill: "backwards" },
               ),
             );
           });
@@ -306,8 +347,10 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
      globals.css): every colour changes at once, and the browser crossfades a picture of the old page into the new one.
      Browsers without that crossfade, and visitors who asked for less motion, get the new colours at once. */
   const themeSwitches = useRef(0);
-  const toggleTheme = useCallback(() => {
+  const toggleTheme = useCallback((o?: ThemeSwitch | React.SyntheticEvent) => {
     const root = document.documentElement;
+    /* onClick={toggleTheme} hands over the click itself: only a real button asks for the circle */
+    const from = o && typeof o === "object" && "circleFrom" in o && o.circleFrom instanceof HTMLElement ? o.circleFrom : null;
     const next: Theme = root.dataset.theme === "dark" ? "light" : "dark";
     safeSet("seen-theme", next);
 
@@ -319,13 +362,35 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     };
     /* Only the latest switch puts the transitions back, so pressing twice quickly never leaves them off or on too early */
     const done = () => {
-      if (turn === themeSwitches.current) delete root.dataset.themeSwitching;
+      if (turn === themeSwitches.current) {
+        delete root.dataset.themeSwitching;
+        delete root.dataset.themeCircle;
+      }
     };
 
-    const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<void> } };
+    const doc = document as Document & { startViewTransition?: (update: () => void) => { ready: Promise<void>; finished: Promise<void> } };
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (typeof doc.startViewTransition === "function" && !reduced) {
-      doc.startViewTransition(apply).finished.then(done, done);
+      /* the circle: the page in its new colours is uncovered from the middle of the button out to the farthest corner
+         (globals.css turns the usual fade off for it) */
+      const r = from?.getBoundingClientRect();
+      if (r) root.dataset.themeCircle = "";
+      else delete root.dataset.themeCircle;
+      const vt = doc.startViewTransition(apply);
+      if (r) {
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        const far = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+        vt.ready
+          .then(() => {
+            root.animate(
+              { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
+              { duration: 550, easing: "cubic-bezier(.65,0,.35,1)", pseudoElement: "::view-transition-new(root)" },
+            );
+          })
+          .catch(() => undefined);
+      }
+      vt.finished.then(done, done);
       return;
     }
     apply();
@@ -363,14 +428,14 @@ export function LangSwitch({ onDark = false, iconOnly = false }: { onDark?: bool
   );
 }
 
-export function ThemeToggle({ onDark = false }: { onDark?: boolean }) {
+export function ThemeToggle({ onDark = false, circle = false }: { onDark?: boolean; circle?: boolean }) {
   const { theme, toggleTheme } = usePrefs();
   const dark = theme === "dark";
 
   return (
     <button
       data-nav-item
-      onClick={toggleTheme}
+      onClick={(e) => toggleTheme(circle ? { circleFrom: e.currentTarget } : undefined)}
       aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       className={`grid h-9 w-9 place-items-center rounded-lg border transition ${onDark ? "border-white/30 text-white hover:bg-white/10" : "border-fg/15 text-fg hover:bg-card"}`}
     >

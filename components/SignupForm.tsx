@@ -23,6 +23,7 @@ import { SUSPENDED_PATH } from "./suspended";
 import { ForgotPassword } from "./ForgotPassword";
 import { usePageTitle } from "./pageTitle";
 import { LegalText } from "./LegalText";
+import { SignupPanel } from "./signup/SignupPanel";
 import { LEGAL_WORDS } from "./legalContent";
 
 type Tab = "create" | "login";
@@ -416,20 +417,15 @@ export function SignupForm() {
     </Field>
   );
 
-  /* the path shown beside the form is the setup that follows sign-up (Onboarding.tsx): its steps, none done yet */
-  const launch = c.side;
-  const steps = content[lang].onboarding.tasks.slice(0, SETUP_STEPS).map((t) => t.title);
-  const done = 0;
-
   return (
-    <main className="grid min-h-screen bg-page lg:grid-cols-2">
+    <main className="grid min-h-screen bg-page lg:grid-cols-[minmax(0,1fr)_clamp(420px,40vw,560px)]">
       {/* Form column */}
       <div className="flex flex-col px-6 py-6 sm:px-10">
         <header className="flex items-center justify-between">
           <Logo />
           <div className="flex items-center gap-2">
             <LangSwitch />
-            <ThemeToggle />
+            <ThemeToggle circle />
           </div>
         </header>
 
@@ -648,37 +644,8 @@ export function SignupForm() {
         </div>
       </div>
 
-      {/* Promo panel (desktop) */}
-      <aside data-lang-fade className="m-3 hidden flex-col items-center justify-center rounded-[2rem] bg-soft px-10 py-12 text-center lg:flex">
-        <p className="text-lg text-muted">{launch.kicker}</p>
-        <h2 className="mt-2 max-w-md text-3xl font-extrabold leading-snug">{launch.heading}</h2>
-
-        <div className="mt-10 w-full max-w-md rounded-3xl bg-card p-6 text-start shadow-[0_24px_60px_-24px_rgba(0,73,86,0.35)]">
-          <div className="flex items-center justify-between">
-            <p className="font-bold">{launch.panelTitle}</p>
-            <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-deep dark:text-primary">
-              {done}/{steps.length}
-            </span>
-          </div>
-          <div className="mt-4 flex gap-1.5" aria-hidden>
-            {steps.map((s, i) => (
-              <span key={s} className={`h-1.5 flex-1 rounded-full ${i < done ? "bg-primary" : "bg-fg/10"}`} />
-            ))}
-          </div>
-          <ul className="mt-5 space-y-3">
-            {steps.map((s, i) => (
-              <li key={s} className="flex items-center gap-3 text-sm">
-                <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] ${i < done ? "bg-primary text-white" : "border border-fg/25 text-muted"}`}>
-                  {i < done ? "✓" : i + 1}
-                </span>
-                <span className={i < done ? "font-semibold" : "text-muted"}>{s}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <p className="mt-8 text-lg text-muted">{launch.caption}</p>
-      </aside>
+      {/* The dark panel (desktop): three short pages that take turns, the redesign's (components/signup/SignupPanel.tsx) */}
+      <SignupPanel />
     </main>
   );
 }
