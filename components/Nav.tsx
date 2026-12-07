@@ -8,6 +8,7 @@ import { usePrefs } from "./Prefs";
 import { linkAttrs, withSupport, type MenuIcon, type SiteView } from "./siteContent";
 import { supportLinks, useSupportContact } from "./platformPublic";
 import { useHomeLink, useSite, useSiteLang } from "./useSiteContent";
+import { twinPath } from "./site/sitePages";
 
 /** Dukkan's logo as the dashboard, the sign-up page and the suspended-store notice show it (the landing page's header
     and footer draw their own, SiteLogo below) */
@@ -116,13 +117,15 @@ export function useMagnetic<T extends HTMLElement>() {
 function useLangLink() {
   const { lang, setLang } = usePrefs();
   const path = usePathname();
-  const home = path === "/" || path === "/en";
   const other = lang === "ar" ? "en" : "ar";
+  /* a page of the website with an address per language (the landing page, components/site/sitePages.ts) goes to its twin */
+  const twin = twinPath(path || "/", other);
+  const home = twin !== null;
   /* where this tab's address goes after an in-place switch */
-  const addr = home ? (other === "en" ? "/en" : "/") : path || "/";
+  const addr = twin ?? (path || "/");
   /* the link itself (a new tab, a copied link): /en has its own language; any other address carries ?lang=, which opens
      it in that language without changing the visitor's saved choice (app/layout.tsx and Prefs.tsx read it) */
-  const href = addr === "/en" ? addr : `${addr}?lang=${other}`;
+  const href = twin ? addr : `${addr}?lang=${other}`;
   const onClick = (e: React.MouseEvent) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();

@@ -1,8 +1,9 @@
 import type { MetadataRoute } from "next";
 import { SITE_HOST } from "@/components/siteAddress";
 import { db } from "@/server/db";
+import { enPath, SITE_PAGES } from "@/components/site/sitePages";
 
-/* /sitemap.xml, named in /robots.txt (app/robots.ts): Dukkan's own public pages (the landing page, sign-up, the privacy policy, the terms and the example store address) and every store a visitor can actually shop in
+/* /sitemap.xml, named in /robots.txt (app/robots.ts): Dukkan's own public pages (the landing page, the website's pages in components/site/sitePages.ts, sign-up, the privacy policy, the terms and the example store address) and every store a visitor can actually shop in
    (published, not paused by its merchant, not suspended by Dukkan), read from the database on each request so a store
    that opens, changes its link or closes shows here at once. A store's own products and pages are not listed yet: they
    live at ?p= and ?page= addresses inside the store (a later step, with readable product addresses). At most 50,000
@@ -23,6 +24,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/terms`, changeFrequency: "yearly", priority: 0.3 },
     /* the page at the example store address the site shows everywhere (app/your-store) */
     { url: `${base}/your-store`, changeFrequency: "monthly", priority: 0.4 },
+    /* the website's pages (components/site/sitePages.ts), each in Arabic and at its English twin under /en */
+    ...SITE_PAGES.flatMap((p) => {
+      const languages = { ar: `${base}${p.path}`, en: `${base}${enPath(p.path)}` };
+      return [
+        { url: languages.ar, changeFrequency: "monthly" as const, priority: p.priority, alternates: { languages } },
+        { url: languages.en, changeFrequency: "monthly" as const, priority: Math.round((p.priority - 0.1) * 10) / 10, alternates: { languages } },
+      ];
+    }),
   ];
   try {
     const { rows } = await (await db()).query(

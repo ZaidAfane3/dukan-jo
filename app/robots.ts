@@ -4,7 +4,8 @@ import { SITE_HOST } from "@/components/siteAddress";
 /* /robots.txt for search engines and AI crawlers. Before this, /robots.txt fell through to the store-link page and came
    back as a "store not found" web page, which crawlers (and Lighthouse) read as a broken robots file.
 
-   Open to crawlers: the landing page, every store at /<link name> (with its products ?p= and pages ?page=), the store
+   Open to crawlers: the landing page and the website's pages (components/site/sitePages.ts: /solutions/..., /industries,
+   /guides, /faq, /about, /contact, and their English twins under /en), every store at /<link name> (with its products ?p= and pages ?page=), the store
    pictures under /media, the sign-up page and the example store
    address's page (/your-store). A new store needs no change here: only the platform's own private pages
    are listed, everything else is allowed.
