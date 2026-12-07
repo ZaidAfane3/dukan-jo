@@ -12,8 +12,9 @@ import { AMMAN_ROUTE } from "./ammanRoute";
       after signing up) and reaches the shop, the last of them;
    2. payments: today's sales count up as each order drops in;
    3. shipping: a truck follows a real route on a map of Amman (OpenStreetMap, credited) through four steps.
-   It is a picture only (aria-hidden). Its texts are in content.ts (signup.side), its look in globals.css (.sp). A language
-   switch keeps the page it is on: Prefs.tsx slides it out and back in ([data-lang-slide]). Below 1024 px it isn't shown. */
+   It is a picture only (aria-hidden). Its texts are in content.ts (signup.side), its look in globals.css (.sp): the
+   "Espresso" colours of the site's dark mode, in both modes, with light cards. A language switch keeps the page it is
+   on: Prefs.tsx slides it out and back in ([data-lang-slide]). Below 1024 px it isn't shown. */
 
 const DUR = [11800, 7000, 8200];
 /* where the orb stops on the lane: five steps, then the shop itself is step 6 (one stop per onboarding step) */
@@ -59,11 +60,11 @@ const Truck = ({ className }: { className?: string }) => (
 function Heading({ kicker, heading }: { kicker: string; heading: [string, string] }) {
   return (
     <>
-      <span className="sp-in mb-4 inline-flex items-center gap-2 rounded-full bg-[#e6772629] px-[13px] py-[7px] font-sans text-[13px] font-semibold leading-none text-[#ffb37a]">
+      <span className="sp-in mb-4 inline-flex items-center gap-2 rounded-full bg-brand/[.16] px-[13px] py-[7px] font-sans text-[13px] font-semibold leading-none text-primary">
         <Star />
         {kicker}
       </span>
-      <h2 className="sp-in sp-h2 m-0 max-w-[400px] font-sans font-bold text-white">
+      <h2 className="sp-in sp-h2 m-0 max-w-[400px] font-sans font-bold text-fg">
         {heading[0]}
         <span className="sp-calli">{heading[1]}</span>
       </h2>
@@ -240,9 +241,9 @@ function Pay({ live, c }: { live: boolean; c: (typeof content)["ar"]["signup"]["
 
   return (
     <div className="flex flex-col items-stretch gap-3">
-      <div className="sp-rise rounded-[18px] border border-white/10 bg-white/[.06] px-[18px] py-[13px] text-start">
-        <small className="block text-[13px] text-[#b9b9b1]">{c.today}</small>
-        <b className="mt-0.5 block font-sans text-[26px] font-bold leading-tight text-white [font-variant-numeric:tabular-nums]">
+      <div className="sp-rise rounded-[18px] border border-fg/10 bg-card px-[18px] py-[13px] text-start">
+        <small className="block text-[13px] text-muted">{c.today}</small>
+        <b className="mt-0.5 block font-sans text-[26px] font-bold leading-tight text-fg [font-variant-numeric:tabular-nums]">
           <span ref={money}>0.00</span> {c.currency}
         </b>
       </div>
@@ -254,11 +255,11 @@ function Pay({ live, c }: { live: boolean; c: (typeof content)["ar"]["signup"]["
               <b className="block font-sans text-sm font-semibold leading-snug">
                 {c.newOrder} <bdi>#{o.n}</bdi>
               </b>
-              <small className="block text-[12.5px] text-[#77776f]">
+              <small className="block text-[12.5px] text-[var(--sp-sub)]">
                 {o.amount.toFixed(2)} {c.currency} · {o.method}
               </small>
             </span>
-            <span className="grid h-8 w-[52px] flex-none place-items-center rounded-[9px] bg-[#f4f4f2]">
+            <span className="grid h-8 w-[52px] flex-none place-items-center rounded-[9px] bg-[var(--sp-paper)]">
               {o.icon === "cash" ? (
                 <svg viewBox="0 0 24 24" fill="none" stroke="#15803d" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-[22px] w-[22px]">
                   <rect x="2" y="6" width="20" height="12" rx="2" />
@@ -343,7 +344,7 @@ function Ship({ live, c }: { live: boolean; c: (typeof content)["ar"]["signup"][
           <path d={AMMAN_ROUTE} fill="none" stroke="#fff" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
           <path ref={route} className="sp-rt" pathLength={1} d={AMMAN_ROUTE} />
         </svg>
-        <span dir="ltr" className="absolute bottom-1 right-1.5 z-[4] rounded bg-white/75 px-[5px] py-px font-[family-name:var(--font-plex)] text-[8.5px] leading-snug text-[#77776f]">
+        <span dir="ltr" className="absolute bottom-1 right-1.5 z-[4] rounded bg-white/75 px-[5px] py-px font-[family-name:var(--font-plex)] text-[8.5px] leading-snug text-[var(--sp-sub)]">
           © OpenStreetMap
         </span>
         <span className="sp-mk" style={SHOP_AT}>
@@ -370,7 +371,7 @@ function Ship({ live, c }: { live: boolean; c: (typeof content)["ar"]["signup"][
         </span>
         <span>
           <b className="block font-sans text-[14.5px] font-bold leading-snug">{c.courier}</b>
-          <small className="text-[12.5px] text-[#77776f]">{c.order}</small>
+          <small className="text-[12.5px] text-[var(--sp-sub)]">{c.order}</small>
         </span>
       </div>
       <ol className="sp-stp" style={{ "--s": Math.max(0, on - 1) / 3 } as React.CSSProperties}>
@@ -431,7 +432,7 @@ export function SignupPanel() {
     <aside
       data-lang-slide
       aria-hidden
-      className="sp sticky top-3 m-3 ms-0 hidden h-[calc(100vh-24px)] min-h-[620px] flex-col items-center overflow-hidden rounded-[28px] bg-[#0e0e0c] px-9 pb-[30px] pt-10 text-center text-[#e9e9e4] [isolation:isolate] lg:flex"
+      className="sp sticky top-3 m-3 ms-0 hidden h-[calc(100vh-24px)] min-h-[620px] flex-col items-center overflow-hidden rounded-[28px] bg-page px-9 pb-[30px] pt-10 text-center text-fg [isolation:isolate] lg:flex"
     >
       <span className="sp-pat" />
       <div className="relative w-full max-w-[440px] flex-1">
@@ -445,7 +446,7 @@ export function SignupPanel() {
                 {i === 1 && <Pay key={run} live={live} c={c.pay} />}
                 {i === 2 && <Ship key={run} live={live} c={c.ship} />}
               </div>
-              <p className="sp-in sp-cap m-0 mt-7 text-[15px] text-[#b9b9b1]">{p.caption}</p>
+              <p className="sp-in sp-cap m-0 mt-7 text-[15px] text-muted">{p.caption}</p>
             </section>
           );
         })}
