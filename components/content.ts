@@ -549,8 +549,8 @@ export const content: Record<Lang, Content> = {
     },
     signup: {
       tabs: { login: "Log in", create: "Create account" },
-      fullName: "Full name",
-      fullNamePh: "Enter your full name",
+      fullName: "Full name (store owner)",
+      fullNamePh: "Your own name, not the store's",
       email: "Email",
       emailPh: "Enter your email address",
       phone: "Phone number",
@@ -1148,8 +1148,8 @@ export const content: Record<Lang, Content> = {
     },
     signup: {
       tabs: { login: "تسجيل الدخول", create: "إنشاء حساب" },
-      fullName: "الاسم الكامل",
-      fullNamePh: "أدخل اسمك الكامل",
+      fullName: "الاسم الكامل (صاحب المتجر)",
+      fullNamePh: "أدخل اسمك أنت، لا اسم المتجر",
       email: "البريد الإلكتروني",
       emailPh: "أدخل بريدك الإلكتروني",
       phone: "رقم الجوال",
