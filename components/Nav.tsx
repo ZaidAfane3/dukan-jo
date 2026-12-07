@@ -125,7 +125,8 @@ function useLangLink() {
   const addr = twin ?? (path || "/");
   /* the link itself (a new tab, a copied link): /en has its own language; any other address carries ?lang=, which opens
      it in that language without changing the visitor's saved choice (app/layout.tsx and Prefs.tsx read it) */
-  const href = twin ? addr : `${addr}?lang=${other}`;
+  /* the Arabic twin also says so (?lang=ar): its plain address follows the visitor's saved choice, which may be English */
+  const href = twin && other === "en" ? addr : `${addr}?lang=${other}`;
   const onClick = (e: React.MouseEvent) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();

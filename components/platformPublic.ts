@@ -116,6 +116,11 @@ export function useSupportContact(): PublicSettings["support_contact"] {
   return seed && !heard ? seed : live.support_contact;
 }
 
+/** true once the server has answered with the settings since this page opened (by any request, a later one too) */
+export function useSettingsHeard(): boolean {
+  return useSyncExternalStore(subscribe, () => answered, () => false);
+}
+
 /* ---------------- what the pages need from them ---------------- */
 
 /** A store's checkout's ways to pay (its own names: cash is Diwan's "cod"), in the order the checkout shows them */

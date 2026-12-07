@@ -84,6 +84,8 @@ function PayPicker({ logo }: { logo: (k: Way) => React.ReactNode }) {
       (es) =>
         es.forEach((e) => {
           window.clearTimeout(timer);
+          /* the button's short press is ended by the timer just cleared */
+          setPress(false);
           if (e.isIntersecting && auto.current) timer = window.setTimeout(tick, 1200);
         }),
       { threshold: 0.5 },

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { refreshPublicSettings, shipWords, usePublicSettings } from "@/components/platformPublic";
+import { useEffect, useMemo } from "react";
+import { refreshPublicSettings, shipWords, usePublicSettings, useSettingsHeard } from "@/components/platformPublic";
 import { Icon } from "@/components/Nav";
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageFaq, PageHero } from "./parts";
@@ -44,13 +44,11 @@ export function ShippingPage() {
   /* Dukkan Ship's price and cities as staff set them in Diwan (platform setting "dukkan_ship"), once this page heard the
      server's answer; until then, or with none set, the mock-up's "to confirm" note (owner, 7 Dec: keep both) */
   const settings = usePublicSettings();
-  const [live, setLive] = useState(false);
+  /* any answer counts, a later one too (the settings are asked again when the tab comes back), so one failed request
+     doesn't leave "to confirm" up for good */
+  const live = useSettingsHeard();
   useEffect(() => {
-    let on = true;
-    void refreshPublicSettings().then((ok) => on && ok && setLive(true));
-    return () => {
-      on = false;
-    };
+    void refreshPublicSettings();
   }, []);
   const ship = live ? shipWords(settings, lang) : null;
   const price = ship?.price ? (ship.free ? ship.price : `${ship.price} ${p.methods.perOrder[lang]}`) : "";

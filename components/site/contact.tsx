@@ -81,15 +81,15 @@ export function ContactPage() {
           >
             <label>
               {w.form.name[lang]}
-              <input name="name" autoComplete="name" required />
+              <input autoComplete="name" required />
             </label>
             <label>
               {w.form.email[lang]}
-              <input name="email" type="email" autoComplete="email" required dir="ltr" />
+              <input type="email" autoComplete="email" required dir="ltr" />
             </label>
             <label>
               {w.form.message[lang]}
-              <textarea name="message" rows={5} required />
+              <textarea rows={5} required />
             </label>
             <button className="btn btn--fill" type="submit">
               {w.form.send[lang]}
