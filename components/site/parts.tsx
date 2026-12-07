@@ -68,9 +68,9 @@ export function PageHero({ crumbs, eyebrow, title, lead, actions = true, childre
 }
 
 /** A page's own questions, drawn like the landing page's (components/Sections.tsx Faq), in the language on screen */
-export function PageFaq({ items, title }: { items: { q: Bi; a: Bi }[]; title?: Bi }) {
+export function PageFaq({ items, title }: { items: { q: Bi; a: Bi; pending?: Bi }[]; title?: Bi }) {
   const lang = useSiteLang();
-  return <FaqBlock items={items.map((x) => ({ q: x.q[lang], a: x.a[lang] }))} title={(title ?? bi("Common questions", "أسئلة شائعة"))[lang]} />;
+  return <FaqBlock items={items.map((x) => ({ q: x.q[lang], a: x.a[lang], ...(x.pending ? { pending: x.pending[lang] } : {}) }))} title={(title ?? bi("Common questions", "أسئلة شائعة"))[lang]} />;
 }
 
 export { FinalCta as PageCta } from "@/components/Sections";

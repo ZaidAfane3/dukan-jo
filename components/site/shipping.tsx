@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Icon } from "@/components/Nav";
 import { refreshPublicSettings, shipWords, usePublicSettings } from "@/components/platformPublic";
+import { Icon } from "@/components/Nav";
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageFaq, PageHero } from "./parts";
 import { SHIPPING } from "./shippingContent";
@@ -12,8 +12,7 @@ import "./solutions-a.css";
 
 /* The Shipping page (/solutions/shipping, /en/solutions/shipping): the approved mock-up's sections, in its order: the
    top, the orders page in a browser frame, the ways to deliver and an order's statuses, the questions and the closing
-   banner. Words in ./shippingContent.ts. Dukkan Ship's price and pickup cities are Diwan's (platform setting
-   "dukkan_ship"): shown only once this page heard the server's answer, never the starting values or an old copy. */
+   banner. Words in ./shippingContent.ts. Dukkan Ship's price and cities: Diwan's live values once loaded, else the mock-up's "to confirm". */
 
 const TRUCK = (
   <Icon>
@@ -40,6 +39,10 @@ const PIN = (
 export function ShippingPage() {
   const lang = useSiteLang();
   const p = SHIPPING;
+  /* the same array while the language stays, so the card's drive isn't restarted by every draw */
+  const steps = useMemo(() => p.order.steps.map((x) => x[lang]), [p.order.steps, lang]);
+  /* Dukkan Ship's price and cities as staff set them in Diwan (platform setting "dukkan_ship"), once this page heard the
+     server's answer; until then, or with none set, the mock-up's "to confirm" note (owner, 7 Dec: keep both) */
   const settings = usePublicSettings();
   const [live, setLive] = useState(false);
   useEffect(() => {
@@ -49,15 +52,12 @@ export function ShippingPage() {
       on = false;
     };
   }, []);
-  /* the same array while the language stays, so the card's drive isn't restarted by every draw */
-  const steps = useMemo(() => p.order.steps.map((x) => x[lang]), [p.order.steps, lang]);
   const ship = live ? shipWords(settings, lang) : null;
-  const price = ship ? (ship.free ? ship.price : `${ship.price} ${p.methods.perOrder[lang]}`) : "";
+  const price = ship?.price ? (ship.free ? ship.price : `${ship.price} ${p.methods.perOrder[lang]}`) : "";
   const faq = p.faq.map((x) => {
-    const extra = "live" in x ? x.live : undefined;
-    if (!extra || !ship || !ship.cities.length) return { q: x.q, a: x.a };
-    const now = extra.now[lang].replace("{price}", price).replace("{cities}", ship.cities.join(lang === "ar" ? "، " : ", "));
-    return { q: x.q, a: { ...x.a, [lang]: `${x.a[lang]} ${now}` } };
+    if (!("pending" in x) || !price || !ship?.cities.length) return x;
+    const now = p.livePrice[lang].replace("{price}", price).replace("{cities}", ship.cities.join(lang === "ar" ? "، " : ", "));
+    return { q: x.q, a: { ...x.a, [lang]: `${x.a[lang]}: ${now}.` } };
   });
   return (
     <>
@@ -77,7 +77,7 @@ export function ShippingPage() {
                 <div className="ui__row sa-ship">
                   <span className="ui__ok sa-ok--brand">{TRUCK}</span>
                   <b>{p.methods.ship[lang]}</b>
-                  {price && <span className="end">{price}</span>}
+                  <span className="end">{price || p.methods.priceSoon[lang]}</span>
                 </div>
                 <div className="ui__row">
                   <span className="ui__ok">{PLUS}</span>

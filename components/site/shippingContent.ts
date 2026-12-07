@@ -38,6 +38,8 @@ export const SHIPPING = {
     title: bi("Shipping methods", "طرق الشحن"),
     ship: bi("Dukkan Ship", "شحن دكان"),
     perOrder: bi("per order", "لكل طلب"),
+    /* the mock-up's note in place of Dukkan Ship's price (owner, 7 Dec: keep "to confirm") */
+    priceSoon: bi("Price to confirm", "السعر بانتظار التأكيد"),
     own: bi("Your own courier", "شركة التوصيل الخاصة بك"),
     pickup: bi("Pick up from the store", "الاستلام من المتجر"),
   },
@@ -58,15 +60,17 @@ export const SHIPPING = {
     courier: bi("Dukkan Ship", "شحن دكان"),
     steps: [bi("Confirmed", "تم التأكيد"), bi("Preparing", "قيد التجهيز"), bi("Shipped", "تم الشحن"), bi("Delivered", "تم التسليم")],
   },
+  /* the price and cities set in Diwan, put after the delivery answer in place of "to confirm" once they're known */
+  livePrice: bi("{price}, {cities}", "{price}، {cities}"),
   faq: [
     {
       q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
       a: bi(
-        "Dukkan Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep.",
-        "شحن دكان هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت.",
+        "Dukkan Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
+        "شحن دكان هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
       ),
-      /* the mock-up's last sentence, its place for the price and cities filled from Diwan once the server answers */
-      live: { now: bi("The flat price and the cities covered: {price}, {cities}.", "سعر الشحن الثابت والمدن المشمولة: {price}، {cities}.") },
+      /* the mock-up's last sentence, its price and cities marked "to confirm" (owner, 7 Dec) */
+      pending: bi("To confirm with Dukkan", "بانتظار التأكيد من دكان"),
     },
     {
       q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
