@@ -1,16 +1,14 @@
-import { REGISTRATION_NUMBER, SITE_DEFAULTS } from "@/components/siteContent";
 import { bi } from "./words";
 
 /* The words of the About page (/about, components/site/about.tsx), in both languages. Plain data, so the pages' server
-   files read the title and description too. Only what components/siteContent.ts already says about Dukkan: a registered
-   Jordanian company in Amman (its registration number and the ministry's register), a team to write to. No team size,
-   dates or figures. */
+   files read the title and description too. The words are the mock-up's, word for word (Dukkan-Dashboard-Redesign
+   about.html / about-en.html), by the owner's decision of 7 Dec 2026: the site is not public yet. */
 
 export const ABOUT_META = {
   title: bi("About", "من نحن"),
   description: bi(
-    `Dukkan is a registered Jordanian company in Amman, commercial registration ${REGISTRATION_NUMBER}: one platform for payments, shipping, inventory and marketing, in your language.`,
-    `دكان شركة أردنية مسجّلة في عمّان، رقم السجل التجاري ${REGISTRATION_NUMBER}: منصة واحدة للمدفوعات والشحن والمخزون والتسويق، بلغتك.`,
+    "Dukkan is a Jordanian company registered with the Ministry of Industry, Trade and Supply, registration 016703, with our team and office in Amman.",
+    "دكان شركة أردنية مسجّلة لدى وزارة الصناعة والتجارة والتموين برقم سجل تجاري 016703، وفريقنا ومكتبنا في عمّان. نبني تجارة ذكية للأردن وما بعده.",
   ),
 };
 
@@ -25,8 +23,8 @@ export const ABOUT_WORDS = {
     {
       title: bi("A registered company", "شركة مسجّلة"),
       body: bi(
-        `Registered with the Ministry of Industry, Trade and Supply, commercial registration ${REGISTRATION_NUMBER}.`,
-        `مسجّلة لدى وزارة الصناعة والتجارة والتموين، ورقم السجل التجاري ${REGISTRATION_NUMBER}.`,
+        "Registered with the Ministry of Industry, Trade and Supply, commercial registration 016703.",
+        "مسجّلة لدى وزارة الصناعة والتجارة والتموين، ورقم السجل التجاري 016703.",
       ),
     },
     {
@@ -36,10 +34,15 @@ export const ABOUT_WORDS = {
         "فريقنا ومكتبنا في عمّان، فتتعامل مع شركة قريبة منك وبلغتك.",
       ),
     },
-    { title: bi("A real team to talk to", "فريق حقيقي تتحدث معه"), body: bi("Write to us at any time.", "راسلنا في أي وقت.") },
+    {
+      title: bi("A real team to talk to", "فريق حقيقي تتحدث معه"),
+      body: bi("Write to us at any time. Our contact details are on every page.", "راسلنا في أي وقت. بيانات التواصل معنا في كل صفحة."),
+    },
   ],
-  /* the ministry's register: it has no address for one company's record, so the line says what to search for */
-  registerUrl: SITE_DEFAULTS.legal.url,
-  check: SITE_DEFAULTS.legal.check,
-  howTo: SITE_DEFAULTS.legal.howTo,
+  registerUrl: "https://ccr.mit.gov.jo/mitq/faces/HomePage",
+  check: bi("Check the registration", "تحقق من السجل"),
+  email: "hello@dukkan.store",
+  /* the mock-up's line, with its own "to come" note */
+  founders: bi("Founder story and photos", "قصة المؤسسين وصورهم"),
+  foundersPending: bi("Content to come from Dukkan", "بانتظار المحتوى من دكان"),
 };

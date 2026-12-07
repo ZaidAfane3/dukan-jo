@@ -1,19 +1,6 @@
 /* The Payments and Shipping pages (components/site/payments.tsx, shipping.tsx): only what components/home.css lacks.
    Every rule inside .lp, with the palette's variables so dark mode follows. */
 
-/* the checkout picture: three ways to pay side by side (CliQ, card, cash on delivery) */
-.lp .ui__pay.sa-pay3{grid-template-columns:repeat(3,minmax(0,1fr))}
-.lp .ui__pay span.sa-card svg{color:var(--brand-deep)}
-@media (max-width:420px){
-  .lp .ui__pay.sa-pay3{gap:8px}
-  .lp .ui__pay.sa-pay3 span{padding:8px 4px;white-space:normal}
-}
-
-/* the payments report picture: the card's mark is an icon, not a logo */
-.lp .pdash__lg--card{color:var(--brand-deep)}
-.lp .pdash__lg--card svg{width:20px;height:20px}
-html[data-theme="dark"] .lp .pdash__lg.pdash__lg--card{background:var(--soft);border-color:transparent}
-
 /* Dukkan Ship's row in the shipping methods picture, in the brand's tint */
 .lp .ui__ok.sa-ok--brand{background:var(--brand-tint);color:var(--brand-deep)}
 html[data-theme="dark"] .lp .ui__ok:not(.sa-ok--brand){background:rgba(74,222,128,.12)}

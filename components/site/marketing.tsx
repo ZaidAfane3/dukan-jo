@@ -29,12 +29,7 @@ export function MarketingPage() {
             </div>
           </div>
           <div className="row row--flip">
-            <RowText eyebrow={C.carts.eyebrow} title={C.carts.title} points={C.carts.points} side="l">
-              <p className="sb-soon">
-                <span className="sb-soon__tag">{C.carts.soon[lang]}</span>
-                {C.carts.soonText[lang]}
-              </p>
-            </RowText>
+            <RowText eyebrow={C.carts.eyebrow} title={C.carts.title} points={C.carts.points} side="l" />
             <div className="row__media" data-rv="r">
               <div className="frame frame--crop">
                 <Pic name={`abandoned-carts-${lang}`} widths={[800, 1600]} webpOnly sizes="(max-width: 900px) 100vw, 640px" alt={C.carts.alt[lang]} width={1600} height={1000} />

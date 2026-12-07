@@ -1,16 +1,14 @@
 "use client";
 
-import { Arrow, Icon } from "@/components/Nav";
-import { supportLinks, useSupportContact } from "@/components/platformPublic";
+import { useRef, useState } from "react";
+import { Icon } from "@/components/Nav";
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageHero } from "./parts";
 import { CONTACT_META, CONTACT_WORDS } from "./contactContent";
 import "./resources.css";
 
-/* The Contact page (/contact): where Dukkan is and how to reach it. The email, phone and WhatsApp are Dukkan support's
-   as staff set them in Diwan (components/platformPublic.ts), each left out when empty, like the footer. No form: nothing
-   takes a visitor's message on the server, so the panel beside the details opens the visitor's own email, WhatsApp or
-   phone. Words: components/site/contactContent.ts. */
+/* The Contact page (/contact): where Dukkan is and how to reach it, beside the mock-up's form. The form is a preview: it
+   sends nothing (its note says so), and sending only shows the thank-you line. Words: components/site/contactContent.ts. */
 
 const icons = {
   mail: (
@@ -31,7 +29,6 @@ const icons = {
       <path d="M12 18h.01" />
     </>
   ),
-  chat: <path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.5L3 21l2-5.6A8.4 8.4 0 1 1 21 11.5Z" />,
   shield: (
     <>
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
@@ -43,75 +40,65 @@ const icons = {
 export function ContactPage() {
   const lang = useSiteLang();
   const w = CONTACT_WORDS;
-  const support = supportLinks({ support_contact: useSupportContact() });
-  const any = support.mailto || support.whatsapp || support.tel;
+  const [sent, setSent] = useState(false);
+  const done = useRef<HTMLDivElement>(null);
   return (
     <>
       <PageHero crumbs={[{ label: CONTACT_META.title }]} eyebrow={w.eyebrow} title={w.headline} lead={w.lead} actions={false} />
       <section className="sec" style={{ paddingTop: 0 }}>
-        <div className={`wrap${any ? " row" : ""}`} style={{ alignItems: "start" }}>
+        <div className="wrap row" style={{ alignItems: "start" }}>
           <div data-rv="r">
             <ul className="ticks">
-              {support.mailto && (
-                <li>
-                  <Icon>{icons.mail}</Icon>
-                  <a href={support.mailto} dir="ltr">
-                    {support.email}
-                  </a>
-                </li>
-              )}
+              <li>
+                <Icon>{icons.mail}</Icon>
+                <a href={`mailto:${w.email}`} dir="ltr">
+                  {w.email}
+                </a>
+              </li>
               <li>
                 <Icon>{icons.pin}</Icon>
                 {w.place[lang]}
               </li>
-              {support.tel && (
-                <li>
-                  <Icon>{icons.phone}</Icon>
-                  <a href={support.tel} dir="ltr">
-                    {support.phone}
-                  </a>
-                </li>
-              )}
-              {support.whatsapp && (
-                <li>
-                  <Icon>{icons.chat}</Icon>
-                  <a href={support.whatsapp} target="_blank" rel="noreferrer">
-                    {w.whatsapp[lang]}
-                  </a>
-                </li>
-              )}
-              {w.number && (
-                <li>
-                  <Icon>{icons.shield}</Icon>
-                  {`${w.registration[lang]} ${w.number}`}
-                </li>
-              )}
+              <li>
+                <Icon>{icons.phone}</Icon>
+                {w.phone[lang]} <span className="ph">{w.phonePending[lang]}</span>
+              </li>
+              <li>
+                <Icon>{icons.shield}</Icon>
+                {w.registration[lang]}
+              </li>
             </ul>
           </div>
-          {any && (
-            <div className="rs-reach" data-rv="l">
-              <h2 className="rs-reach__h">{w.reach.title[lang]}</h2>
-              <p className="rs-reach__p">{w.reach.body[lang]}</p>
-              <div className="rs-reach__btns">
-                {support.mailto && (
-                  <a className="btn btn--fill" href={support.mailto}>
-                    {w.reach.email[lang]}
-                    <Arrow />
-                  </a>
-                )}
-                {support.whatsapp && (
-                  <a className="btn btn--ghost" href={support.whatsapp} target="_blank" rel="noreferrer">
-                    {w.reach.whatsapp[lang]}
-                  </a>
-                )}
-                {support.tel && (
-                  <a className="btn btn--ghost" href={support.tel}>
-                    {w.reach.call[lang]}
-                  </a>
-                )}
-              </div>
+          <form
+            className={`form${sent ? " sent" : ""}`}
+            data-rv="l"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSent(true);
+              requestAnimationFrame(() => done.current?.focus());
+            }}
+          >
+            <label>
+              {w.form.name[lang]}
+              <input name="name" autoComplete="name" required />
+            </label>
+            <label>
+              {w.form.email[lang]}
+              <input name="email" type="email" autoComplete="email" required dir="ltr" />
+            </label>
+            <label>
+              {w.form.message[lang]}
+              <textarea name="message" rows={5} required />
+            </label>
+            <button className="btn btn--fill" type="submit">
+              {w.form.send[lang]}
+            </button>
+            <p className="form__note">{w.form.note[lang]}</p>
+            <div className="form__done" tabIndex={-1} role="status" ref={done}>
+              {w.form.done[lang]}
             </div>
-          )}
+          </form>
         </div>
       </section>
     </>

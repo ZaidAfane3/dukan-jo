@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Icon, menuIcons } from "@/components/Nav";
+import { Icon } from "@/components/Nav";
 import { merchantMoney } from "@/components/moneyText";
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageFaq, PageHero } from "./parts";
@@ -20,12 +20,17 @@ const CASH = (
     <path d="M6 12h.01M18 12h.01" />
   </Icon>
 );
-const CLIQ = { src: "/landing/logos/cliq-t.png", width: 67, height: 30 };
+/* the ways' logos (public/landing/logos), at the mock-up's sizes: in the picker, and small in the report */
+const LOGO = {
+  visa: { src: "/landing/logos/visa-t.png", big: [74, 24], small: [46, 15] },
+  ap: { src: "/landing/logos/applepay-t.png", big: [64, 26], small: [40, 16] },
+  cliq: { src: "/landing/logos/cliq-t.png", big: [59, 26], small: [38, 17] },
+} as const;
 /* the report's colours, one per way to pay */
-const COLOUR = { cliq: "var(--brand)", card: "var(--ink)", cod: "var(--good)" } as const;
+const COLOUR = { visa: "#1a1f71", ap: "var(--ink)", cliq: "var(--brand)", cod: "var(--good)" } as const;
 
-type Way = "cliq" | "card" | "cod";
-const WAYS: Way[] = ["cliq", "card", "cod"];
+type Way = "visa" | "ap" | "cliq" | "cod";
+const WAYS: Way[] = ["visa", "ap", "cliq", "cod"];
 
 /** "Choose a payment method" with the order's total and its button, as in the mock-up: a click (or the arrow keys)
     picks a way and the button's words follow it. Until the visitor picks one, the choice moves from way to way by
@@ -33,12 +38,12 @@ const WAYS: Way[] = ["cliq", "card", "cod"];
 function PayPicker({ logo }: { logo: (k: Way) => React.ReactNode }) {
   const lang = useSiteLang();
   const w = PAYMENTS.picker;
-  const [sel, setSel] = useState<Way>("cliq");
+  const [sel, setSel] = useState<Way>("visa");
   const [done, setDone] = useState(false);
   const [press, setPress] = useState(false);
   const auto = useRef(true);
   const card = useRef<HTMLDivElement>(null);
-  const opts = useRef<Record<Way, HTMLSpanElement | null>>({ cliq: null, card: null, cod: null });
+  const opts = useRef<Record<Way, HTMLSpanElement | null>>({ visa: null, ap: null, cliq: null, cod: null });
   const [hl, setHl] = useState<React.CSSProperties | null>(null);
 
   /* the highlight sits on the chosen way, and moves with the window's size */
@@ -112,14 +117,14 @@ function PayPicker({ logo }: { logo: (k: Way) => React.ReactNode }) {
       <div className="ui__title">
         <span>{w.title[lang]}</span>
       </div>
-      <div className={`ui__pay sa-pay3${hl ? " has-hl" : ""}`} role="radiogroup" aria-label={w.title[lang]}>
+      <div className={`ui__pay${hl ? " has-hl" : ""}`} role="radiogroup" aria-label={w.title[lang]}>
         {WAYS.map((k, i) => (
           <span
             key={k}
             ref={(el) => {
               opts.current[k] = el;
             }}
-            className={`${k === "cliq" ? "" : "cod"}${k === "card" ? " sa-card" : ""}${sel === k ? " sel" : ""}`}
+            className={`${k === "cod" ? "cod" : ""}${sel === k ? " sel" : ""}`}
             role="radio"
             aria-checked={sel === k}
             aria-label={w[k][lang]}
@@ -128,7 +133,7 @@ function PayPicker({ logo }: { logo: (k: Way) => React.ReactNode }) {
             onKeyDown={(e) => keys(e, i)}
           >
             {logo(k)}
-            {k !== "cliq" && w[k][lang]}
+            {k === "cod" && w.codTile[lang]}
           </span>
         ))}
         {hl && <i className="pay-hl" aria-hidden="true" style={hl} />}
@@ -140,7 +145,7 @@ function PayPicker({ logo }: { logo: (k: Way) => React.ReactNode }) {
         </div>
         <button
           type="button"
-          className={`pay-btn${done ? " done" : ""}${press ? " press" : ""}`}
+          className={`pay-btn${sel === "ap" ? " is-ap" : ""}${done ? " done" : ""}${press ? " press" : ""}`}
           onClick={() => {
             auto.current = false;
             setDone(true);
@@ -165,16 +170,13 @@ export function PaymentsPage() {
   const total = r.rows.reduce((a, x) => a + x.amount, 0);
   const share = (n: number) => `${((n / total) * 100).toFixed(1)}%`;
   const amount = (n: number) => (lang === "ar" ? `${merchantMoney(n)} ${r.currency.ar}` : `${merchantMoney(n)} ${r.currency.en}`);
-  const name = (k: Way) => p.picker[k][lang];
-  const logo = (k: Way, small = false) =>
-    k === "cliq" ? (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={CLIQ.src} alt={small ? "" : name(k)} width={small ? 38 : CLIQ.width} height={small ? 17 : CLIQ.height} loading="lazy" />
-    ) : k === "card" ? (
-      <Icon>{menuIcons.card}</Icon>
-    ) : (
-      CASH
-    );
+  const logo = (k: Way, small = false) => {
+    if (k === "cod") return CASH;
+    const l = LOGO[k];
+    const [w, h] = small ? l.small : l.big;
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={l.src} alt={small ? "" : p.picker[k][lang]} width={w} height={h} loading="lazy" />;
+  };
   return (
     <>
       <PageHero crumbs={[{ label: p.crumb }]} eyebrow={p.eyebrow} title={p.title} lead={p.lead}>
@@ -212,7 +214,8 @@ export function PaymentsPage() {
                     <div key={x.kind} className="pdash__row" style={{ "--c": COLOUR[x.kind] } as React.CSSProperties}>
                       <span className={`pdash__lg pdash__lg--${x.kind}`}>{logo(x.kind, true)}</span>
                       <span className="pdash__nm">
-                        <b>{name(x.kind)}</b>
+                        <b>{r.names[x.kind][lang]}</b>
+                        {x.kind === "cod" && <> <span className="ph">{r.toConfirm[lang]}</span></>}
                         <span className="pdash__mini">
                           <i style={{ "--w": share(x.amount) } as React.CSSProperties} />
                         </span>

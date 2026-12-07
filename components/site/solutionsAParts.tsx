@@ -46,14 +46,16 @@ export function ShipArt() {
   );
 }
 
-/* the Payments page's top: Dukkan's own ways to pay, faded, rising in behind the title (home.css .hero-art). Only what a
-   store takes: CliQ's logo, cash, a card, and a receipt. */
+/* the Payments page's top: the ways to pay, faded, rising in behind the title (home.css .hero-art), as in the mock-up:
+   the Visa, Apple Pay and CliQ logos, cash on delivery, a bank card, a receipt and a shield. */
 const PAY_ART: { at: [number, number, number, number]; logo?: string; icon?: React.ReactNode }[] = [
-  { at: [6, 28, 250, -6], logo: "/landing/logos/cliq-t.png" },
-  { at: [56, 8, 130, 6], icon: <><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20M6 15h4" /></> },
-  { at: [66, 50, 118, -4], icon: <><g transform="rotate(-14 14 7)"><rect x="8" y="2.5" width="12" height="7.5" rx="1.3" /><circle cx="14" cy="6.25" r="1.7" /></g><path d="M3 14.5h3l3.4 1.8h4.9c1.2 0 1.8 1.4.8 2.1L13 19.6H9L3 18.2" /></> },
-  { at: [30, 66, 96, 7], icon: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6" /> },
-  { at: [86, 22, 80, -8], icon: <><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2" /><path d="M6 12h.01M18 12h.01" /></> },
+  { at: [6, 28, 260, -6], logo: "/landing/logos/visa-t.png" },
+  { at: [46, 10, 220, 5], logo: "/landing/logos/applepay-t.png" },
+  { at: [64, 46, 220, -4], logo: "/landing/logos/cliq-t.png" },
+  { at: [26, 64, 118, 6], icon: <><g transform="rotate(-14 14 7)"><rect x="8" y="2.5" width="12" height="7.5" rx="1.3" /><circle cx="14" cy="6.25" r="1.7" /></g><path d="M3 14.5h3l3.4 1.8h4.9c1.2 0 1.8 1.4.8 2.1L13 19.6H9L3 18.2" /></> },
+  { at: [84, 16, 90, -7], icon: <><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20M6 15h4" /></> },
+  { at: [48, 76, 84, 8], icon: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6" /> },
+  { at: [6, 72, 76, -5], icon: <><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></> },
 ];
 export function PayArt() {
   return (

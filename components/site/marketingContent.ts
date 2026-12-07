@@ -2,14 +2,13 @@ import { bi } from "./words";
 
 /* The words of the marketing page (/solutions/marketing and /en/solutions/marketing), in both languages. Plain data,
    so the server reads the title and description for the page's metadata (components/site/marketing.tsx draws the rest).
-   Only what the dashboard's Marketing pages really do: coupons, free delivery, abandoned cart reminders and campaigns
-   go by email; WhatsApp, automatic reminders and repurchase reminders are "coming soon" there, and here. */
+   Every line is the mock-up's, word for word. */
 
 export const MARKETING_META = {
   title: bi("Marketing", "التسويق"),
   description: bi(
-    "Discount coupons, free delivery above an amount you set, abandoned cart reminders and email campaigns to your customers, all in Dukkan.",
-    "كوبونات خصم، وتوصيل مجاني فوق مبلغ تحدّده، وتذكير أصحاب السلات المتروكة، وحملات بالبريد الإلكتروني لعملائك، كلها في دكان.",
+    "Dukkan marketing tools: discount coupons, full control of offers, abandoned cart recovery, customer campaigns and reports that show what happens in your store.",
+    "أدوات التسويق في دكان: كوبونات خصم، وتحكم كامل في العروض، واسترجاع السلات المتروكة، وحملات لعملائك، وتقارير تُريك ما يحدث في متجرك.",
   ),
 };
 
@@ -18,10 +17,10 @@ export const MARKETING = {
     eyebrow: bi("Marketing", "التسويق"),
     title: { before: bi("Sell", "بِع"), highlight: bi("more", "أكثر"), after: bi("to people who already know you.", "لمن يعرفك أصلًا.") },
     lead: bi(
-      "Discount coupons, free delivery above an amount you set, reminders for abandoned carts and email campaigns to your customers.",
-      "كوبونات خصم، وتوصيل مجاني فوق مبلغ تحدّده، وتذكير أصحاب السلات المتروكة، وحملات بالبريد الإلكتروني لعملائك.",
+      "Discount coupons that close the sale, full control of offers and promotions, abandoned cart recovery and ad management.",
+      "كوبونات خصم تساعد على إتمام الشراء، وتحكم كامل في العروض والخصومات، واسترجاع السلات المتروكة وإدارة الإعلانات.",
     ),
-    alt: bi("The abandoned carts page in Dukkan", "صفحة السلات المتروكة في دكان"),
+    alt: bi("The abandoned carts report in Dukkan", "تقرير السلات المتروكة في دكان"),
   },
   offers: {
     eyebrow: bi("Offers", "العروض"),
@@ -30,35 +29,26 @@ export const MARKETING = {
       bi("Create and schedule discount coupons.", "أنشئ كوبونات خصم وجدولها."),
       bi("Automatic free delivery above an amount you set.", "توصيل مجاني تلقائي فوق مبلغ تحدّده."),
       bi(
-        "Email campaigns: one message to everyone who ordered and every newsletter subscriber.",
-        "حملات بالبريد الإلكتروني: رسالة واحدة لكل من طلب منك ولكل المشتركين في نشرتك البريدية.",
+        "Campaigns: one message to everyone who ordered and every newsletter subscriber.",
+        "حملات تسويقية: رسالة واحدة لكل من طلب منك ولكل المشتركين في نشرتك البريدية.",
       ),
     ],
-    /* the coupons card: coupons as Dukkan makes them (percent, fixed, free shipping, next order; a minimum order, an end
-       date, a status and the times used), shown with made-up values */
+    /* the coupons card, as the mock-up has it */
     card: {
       title: bi("Discount coupons", "كوبونات الخصم"),
-      off: bi("off", "خصم"),
-      min: bi("On orders over 20 JOD", "على الطلبات فوق 20 د.أ"),
-      until: bi("Until 31 December", "حتى 31 ديسمبر"),
-      used: bi("Used {n} times", "استُخدم {n} مرة"),
-      copy: bi("Copy", "نسخ"),
-      copied: bi("Code copied", "تم نسخ الكود"),
-      ship: bi("Free delivery", "توصيل مجاني"),
-      next: bi("5 JOD off the next order", "5 د.أ للطلب القادم"),
-      statuses: [bi("Active", "مفعّل"), bi("Scheduled", "مجدول"), bi("Disabled", "معطّل"), bi("Expired", "منتهي")],
+      active: bi("Active", "مفعّل"),
+      others: bi("Scheduled, disabled, expired", "مجدول، معطّل، منتهي الصلاحية"),
+      export: bi("Export coupons", "تصدير الكوبونات"),
     },
   },
   carts: {
     eyebrow: bi("Reports", "التقارير"),
     title: bi("Know who left a cart, and who to remind.", "اعرف من ترك سلته ولِمَن ترسل التذكير."),
     points: [
+      bi("Sales, orders, customers and visitors reports.", "تقارير المبيعات والطلبات والعملاء والزوار."),
       bi("Abandoned carts, their recovery rate and potential lost income.", "السلات المتروكة ومعدل استعادتها والدخل المحتمل فقدانه."),
-      bi("Remind a customer by email: one reminder a day, at most 3 per cart.", "ذكّر العميل بالبريد الإلكتروني: تذكير واحد في اليوم، وثلاثة على الأكثر لكل سلة."),
-      bi("Sales, orders, customers, visitors, payments and inventory reports.", "تقارير المبيعات والطلبات والعملاء والزوار والمدفوعات والمخزون."),
+      bi("Payments and inventory in one report.", "المدفوعات والمخزون في تقرير واحد."),
     ],
-    soon: bi("Coming soon", "قريبًا"),
-    soonText: bi("Reminders by WhatsApp, automatic reminders and repurchase reminders.", "التذكير عبر واتساب، والتذكيرات التلقائية، وتذكيرات إعادة الشراء."),
     alt: bi("The abandoned carts page in Dukkan: who left a cart and whether a reminder was sent", "صفحة السلات المتروكة في دكان: من ترك سلته وحالة التذكير"),
   },
   faq: [

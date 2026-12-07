@@ -2,13 +2,13 @@ import { bi } from "./words";
 
 /* The words of the store design page (/solutions/store-design and /en/solutions/store-design), in both languages.
    Plain data, so the server reads the title and description for the page's metadata (components/site/storeDesign.tsx
-   draws the rest). Every line is what the store designer (/design) really does today. */
+   draws the rest). Every line is the mock-up's, word for word. */
 
 export const STORE_DESIGN_META = {
   title: bi("Store design", "تصميم المتجر"),
   description: bi(
-    "Click any part of your store and edit it live in Dukkan's store designer, or start from a ready theme. No designer and no developer needed.",
-    "اضغط على أي جزء من متجرك وعدّله مباشرة في مصمّم المتجر في دكان، أو ابدأ من ثيم جاهز. لا تحتاج إلى مصمم ولا إلى مبرمج.",
+    "The Dukkan store designer: click any element and edit it live, add a hero in picture, GIF or video, arrange your sections, or start from a ready theme.",
+    "مصمّم متجر دكان: اضغط على أي عنصر وعدّله مباشرة، وأضف غلافًا بصورة أو GIF أو فيديو، ورتّب أقسام متجرك كما تريد، أو ابدأ من ثيم جاهز.",
   ),
 };
 
@@ -24,10 +24,7 @@ export const STORE_DESIGN = {
     title: bi("Change the look yourself.", "غيّر الشكل بنفسك."),
     points: [
       bi("Click any element and edit it live.", "اضغط على أي عنصر وعدّله مباشرة."),
-      bi(
-        "A cover of pictures or colours, and a website background in a picture, a GIF or a short looping video.",
-        "غلاف بالصور أو الألوان، وخلفية للموقع بصورة أو GIF أو فيديو قصير متكرر.",
-      ),
+      bi("Hero and website background in picture, GIF or video.", "غلاف وخلفية بصورة أو GIF أو فيديو."),
       bi("Arrange your sections your way.", "رتّب أقسام متجرك كما تريد."),
     ],
     alt: bi("The colourful Lamma theme", "ثيم لَمّة الملوّن"),
@@ -36,11 +33,10 @@ export const STORE_DESIGN = {
     eyebrow: bi("Themes", "الثيمات"),
     title: bi("Start from a ready theme.", "ابدأ من ثيم جاهز."),
     points: [
-      bi("Ready designs for your store: pick one, use it, then make it yours.", "تصاميم جاهزة لمتجرك: اختر واحدًا، واستخدمه، ثم اجعله لك."),
+      bi("Ready designs for your store: buy one, use it, then make it yours.", "تصاميم جاهزة لمتجرك: اشترِ واحدًا، واستخدمه، ثم اجعله لك."),
       bi("Your existing products are imported into the theme automatically.", "تُستورد منتجاتك الحالية في الثيم تلقائيًا."),
       bi("Save your current design as a theme.", "احفظ تصميمك الحالي كثيم."),
     ],
-    link: { label: bi("See the themes", "تصفّح الثيمات"), href: "/solutions/themes" },
     alt: bi("The Misk theme", "ثيم مِسك"),
   },
   faq: [
@@ -60,7 +56,10 @@ export const STORE_DESIGN = {
     },
     {
       q: bi("How much does it cost to create a store on Dukkan?", "كم تكلفة إنشاء متجر على دكان؟"),
-      a: bi("You can start free. Some ready made themes in the theme store are paid.", "يمكنك أن تبدأ مجانًا. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة."),
+      a: bi(
+        "You can start free, and your first 5 orders are free. Some ready made themes in the theme store are paid; for example the Misk theme is 19.99 JOD.",
+        "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة، فمثلًا ثيم «مِسك» سعره 19.99 د.أ.",
+      ),
     },
   ],
 };

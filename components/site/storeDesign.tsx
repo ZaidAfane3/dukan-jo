@@ -2,7 +2,7 @@
 
 import { useSiteLang } from "@/components/useSiteContent";
 import { PageCta, PageFaq, PageHero } from "./parts";
-import { BrowserShot, RowLink, RowText } from "./solutionsB";
+import { BrowserShot, RowText } from "./solutionsB";
 import { DesignerDemo, HeroArt } from "./solutionsBLive";
 import { STORE_DESIGN as C, STORE_DESIGN_META } from "./storeDesignContent";
 
@@ -29,9 +29,7 @@ export function StoreDesignPage() {
             </div>
           </div>
           <div className="row row--flip">
-            <RowText eyebrow={C.themes.eyebrow} title={C.themes.title} points={C.themes.points} side="l">
-              <RowLink link={C.themes.link} />
-            </RowText>
+            <RowText eyebrow={C.themes.eyebrow} title={C.themes.title} points={C.themes.points} side="l" />
             <div className="row__media" data-rv="r">
               <div className="frame frame--crop">
                 {/* eslint-disable-next-line @next/next/no-img-element */}

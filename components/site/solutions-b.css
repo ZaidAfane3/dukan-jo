@@ -7,6 +7,5 @@
 /* the coupons card on the marketing page (home.css .cpn) */
 .lp .sb-coupons{max-width:440px;margin-inline:auto}
 
-/* what is not built yet, under a row's points */
-.lp .sb-soon{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:22px;font-size:15px;line-height:1.6;color:var(--muted)}
-.lp .sb-soon__tag{font:600 12.5px/1 var(--display);color:var(--brand-deep);background:var(--brand-tint);padding:6px 10px;border-radius:999px;white-space:nowrap}
+/* a price still to be confirmed, on the themes page */
+.lp .sb-ph{display:inline-flex;align-items:center;font:600 12.5px/1 var(--display);color:var(--brand-deep);background:var(--brand-tint);border:1px dashed var(--brand);padding:6px 10px;border-radius:999px;white-space:nowrap;vertical-align:middle}

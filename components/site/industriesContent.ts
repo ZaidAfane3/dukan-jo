@@ -3,8 +3,7 @@ import { industryTitle, type IndustrySlug } from "./sitePages";
 
 /* The words of the industries pages (/industries and /industries/<slug>, components/site/industries.tsx), in both
    languages. Plain data, so the pages' server files read the titles and descriptions for their metadata.
-   Every line says only what a Dukkan store can do today (components/safeOrder.ts product kinds and sizes, the store
-   designer, coupons, abandoned-cart emails, Dukkan Ship or the merchant's own courier, CliQ / cash on delivery / card). */
+   The words are the mock-up's (Dukkan-Dashboard-Redesign/industries*.html), word for word (owner, 7 Dec 2026). */
 
 /** The order the industries are shown in (the landing page's order, components/siteContent.ts industries) */
 export const INDUSTRY_ORDER: IndustrySlug[] = ["fashion", "perfumes", "jewelry", "digital-products", "electronics", "beauty", "home"];
@@ -27,10 +26,10 @@ export type Industry = {
 };
 
 /* What every store gets, whatever it sells */
-const PAY = bi("CliQ, cash on delivery or card.", "كليك والدفع عند الاستلام أو بالبطاقة.");
+const PAY = bi("Visa, Apple Pay, CliQ and cash on delivery.", "فيزا وابل باي وكليك والدفع عند الاستلام.");
 const SHIP = bi("Dukkan Ship at a flat price per order, or your own courier.", "شحن دكان بسعر ثابت لكل طلب، أو شركة التوصيل التي تعمل معها.");
 const DESIGN = bi("Click any element in your store and edit it live.", "اضغط على أي عنصر في متجرك وعدّله مباشرة.");
-const MARKETING = bi("Coupons, offers and abandoned cart reminders by email.", "كوبونات وعروض وتذكير بالسلات المتروكة عبر البريد الإلكتروني.");
+const MARKETING = bi("Coupons, offers and abandoned cart recovery.", "كوبونات وعروض واسترجاع السلات المتروكة.");
 const COMMON = [PAY, SHIP, DESIGN, MARKETING];
 
 const products = (alt: Bi): IndustryPicture => ({ shot: "dash-products", alt });
@@ -40,14 +39,13 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
     name: bi("Fashion", "أزياء"),
     blurb: bi("A clothing store that looks like you.", "متجر ملابس يشبه ذوقك."),
     lead: bi(
-      "Hoodies, tees, caps or anything you can wear. Your store comes alive with bold colors, quick category buttons and a product page with sizes and a size chart.",
-      "هوديز وتيشيرتات وكابات وكل ما يُلبس. يصير متجرك مليان حياة بألوان جريئة، وأزرار تصنيفات سريعة، وصفحة منتج فيها مقاسات وجدول مقاسات.",
+      "Hoodies, tees, caps or anything you can wear. Your store comes alive with bold colors, quick category buttons and a product page with sizes and reviews.",
+      "هوديز وتيشيرتات وكابات وكل ما يُلبس. يصير متجرك مليان حياة بألوان جريئة، وأزرار تصنيفات سريعة، وصفحة منتج فيها مقاسات وتقييمات.",
     ),
     listTitle: bi("Everything a fashion store needs.", "كل ما يحتاجه متجر أزياء."),
     points: [
       bi("Colorful quick buttons for Men, Women and more.", "أزرار ملوّنة سريعة لرجالي ونسائي وغيرها."),
-      bi("Sizes with a stock for each, and a size chart on the product page.", "مقاسات لكل منها كميتها، وجدول مقاسات في صفحة المنتج."),
-      bi("A customer reviews section with your customers' own words.", "قسم لآراء العملاء بكلمات عملائك أنفسهم."),
+      bi("Product pages with sizes, stars and customer opinions.", "صفحات منتجات بمقاسات ونجوم وآراء العملاء."),
       bi("A page for every category, ready to fill.", "صفحة جاهزة لكل تصنيف وتنتظر منتجاتك."),
       ...COMMON,
     ],
@@ -68,7 +66,7 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
     ),
     listTitle: bi("Everything a perfume store needs.", "كل ما يحتاجه متجر العطور."),
     points: [
-      bi("Show each perfume's notes on its card.", "اعرض نوتات كل عطر على بطاقته."),
+      bi("Show each perfume's notes and size on its card.", "اعرض نوتات كل عطر وحجمه على بطاقته."),
       bi("A ready luxury design for your collections and banners.", "تصميم فاخر جاهز لمجموعاتك وبنراتك."),
       bi("Choose which part of each bottle's picture shows.", "اختر الجزء الظاهر من صورة كل زجاجة."),
       ...COMMON,
@@ -83,8 +81,8 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
   },
   jewelry: {
     name: bi("Jewelry", "المجوهرات"),
-    blurb: bi("A refined showcase for every piece.", "عرض فاخر يليق بكل قطعة."),
-    lead: bi("A store worthy of your pieces, with the ways to pay your customers already use.", "متجر يليق بقطعك، مع طرق الدفع التي يستخدمها عملاؤك."),
+    blurb: bi("Premium presentation with secure checkout.", "عرض فاخر مع دفع آمن."),
+    lead: bi("A store worthy of your pieces, with payment methods your customers trust.", "متجر يليق بقطعك، مع طرق دفع يثق بها عملاؤك."),
     listTitle: bi("Everything a jewelry store needs.", "كل ما يحتاجه متجر المجوهرات."),
     points: COMMON,
     picture: {
@@ -97,23 +95,15 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
   },
   "digital-products": {
     name: bi("Digital products", "المنتجات الرقمية"),
-    blurb: bi("Codes, gift cards and subscriptions, sold with no shipping.", "أكواد وبطاقات هدايا واشتراكات تُباع بلا شحن."),
-    lead: bi(
-      "Sell codes, gift cards, subscriptions and services from your own store, with no address or delivery to arrange.",
-      "بِع الأكواد وبطاقات الهدايا والاشتراكات والخدمات من متجرك، بلا عنوان أو توصيل.",
-    ),
+    blurb: bi("Instant delivery for downloads, courses and licenses.", "تسليم فوري للملفات والدورات والتراخيص."),
+    lead: bi("Sell what is downloaded and used right away, from your own store.", "بِع ما يُحمَّل ويُستخدم فورًا من متجرك."),
     listTitle: bi("Everything a digital products store needs.", "كل ما يحتاجه متجر المنتجات الرقمية."),
-    points: [
-      PAY,
-      bi("A cart of digital products asks for no address and charges no delivery.", "السلة التي فيها منتجات رقمية فقط لا تطلب عنوانًا ولا رسوم توصيل."),
-      DESIGN,
-      MARKETING,
-    ],
+    points: COMMON,
     picture: { shot: "dash-dashboard", alt: bi("The Dukkan dashboard", "لوحة تحكم دكان") },
   },
   electronics: {
     name: bi("Electronics", "الإلكترونيات"),
-    blurb: bi("Devices and accessories, every order followed to delivery.", "أجهزة وإكسسوارات، وكل طلب متابَع حتى التسليم."),
+    blurb: bi("Warranty, serial tracking and fast fulfilment.", "ضمان وتتبع للأرقام التسلسلية وتجهيز سريع للطلبات."),
     lead: bi(
       "A store for devices and accessories, with orders organised from the first click to delivery.",
       "متجر للأجهزة والإكسسوارات بطلبات مرتبة من أول نقرة حتى التسليم.",
@@ -124,11 +114,8 @@ export const INDUSTRIES: Record<IndustrySlug, Industry> = {
   },
   beauty: {
     name: bi("Beauty", "العناية والتجميل"),
-    blurb: bi("Care and beauty, in a store of your own.", "العناية والتجميل في متجر خاص بك."),
-    lead: bi(
-      "A store for care and beauty products, with coupons and offers that bring your customers back.",
-      "متجر لمنتجات العناية والتجميل، مع كوبونات وعروض تعيد عملاءك إليك.",
-    ),
+    blurb: bi("Routines, bundles and loyalty rewards.", "روتين وباقات ومكافآت ولاء لعملائك."),
+    lead: bi("A store for care and beauty products that makes buying again easy.", "متجر لمنتجات العناية والتجميل يجعل الشراء المتكرر سهلًا."),
     listTitle: bi("Everything a beauty store needs.", "كل ما يحتاجه متجر العناية والتجميل."),
     points: COMMON,
     picture: products(bi("Product management in Dukkan", "إدارة المنتجات في دكان")),

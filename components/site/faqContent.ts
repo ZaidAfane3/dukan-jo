@@ -1,27 +1,17 @@
-import { REGISTRATION_NUMBER, SITE_DEFAULTS, type SiteQuestion } from "@/components/siteContent";
+import type { SiteQuestion } from "@/components/siteContent";
 import { bi } from "./words";
 
 /* The words of the FAQ page (/faq, components/site/faq.tsx), in both languages. Plain data, so the pages' server files
    read the title and description too.
 
-   Every answer must stay true for the app as it is. Where the landing page (components/siteContent.ts faq) asks the same
-   question, its checked answer is used as it is; its `pending` note ("to confirm") is kept and shown. The facts behind
-   the others, so a later edit can check them again:
-   - the ways to pay are drawn live from Diwan's settings (faq.tsx, platformPublic.ts storePays), never written here;
-     card and CliQ take no money online (components/Orders.tsx payLine, storefront/Cart.tsx cardNote)
-   - the six setup steps: components/content.ts onboarding.tasks; the designer edits any element live
-   - checkout needs no account (components/safeOrder.ts: name, phone, address, a way to pay)
-   - the demo: /demo, a sample store's dashboard with demo data (app/demo/page.tsx) */
-
-const landing = (q: string) => SITE_DEFAULTS.faq.items.find((x) => x.q.en === q)!;
-const LANDING_WHAT = landing("What is Dukkan?");
-const LANDING_DELIVERY = landing("How are orders delivered?");
+   The questions and answers are the mock-up's, word for word (Dukkan-Dashboard-Redesign faq.html / faq-en.html), by the
+   owner's decision of 7 Dec 2026: the site is not public yet. The one `pending` note is the mock-up's own. */
 
 export const FAQ_META = {
   title: bi("FAQ", "الأسئلة الشائعة"),
   description: bi(
-    "Straight answers about Dukkan: what it costs to start, the ways your customers pay, delivery, setup and the company behind it.",
-    "إجابات مباشرة عن دكان: تكلفة البدء، وطرق الدفع لعملائك، والتوصيل، والإعداد، والشركة التي تقف خلفه.",
+    "Straight answers about Dukkan: cost, Visa, CliQ and cash on delivery payments, payouts, shipping, design, and the company registration in Jordan.",
+    "إجابات مباشرة عن دكان: التكلفة، وطرق الدفع بفيزا وكليك والدفع عند الاستلام، وتحويل المبالغ، والشحن، والتصميم، وتسجيل الشركة في الأردن.",
   ),
 };
 
@@ -29,28 +19,43 @@ export const FAQ_WORDS = {
   eyebrow: FAQ_META.title,
   headline: { before: bi("", "إجابات"), highlight: bi("Straight", "مباشرة"), after: bi("answers.", ".") },
   lead: bi("Everything merchants ask before they start.", "كل ما يسأل عنه التجّار قبل أن يبدؤوا."),
-  /* the question on the ways to pay: its answer is made on the page from the ways Diwan has on */
-  pay: {
-    q: bi("Which payment methods can my customers use?", "ما طرق الدفع التي يستطيع عملائي استخدامها؟"),
-    names: { cliq: bi("CliQ", "كليك"), cash: bi("cash on delivery", "الدفع عند الاستلام"), card: bi("card", "البطاقة") },
-    /* {list}: the ways, joined */
-    answer: bi("Your store’s checkout can offer {list}. You choose which of them your store takes.", "يمكن لصفحة الدفع في متجرك أن تقدّم {list}. وأنت تختار ما يقبله متجرك منها."),
-    card: bi(
-      "With card, no card details are asked at checkout and nothing is charged online: the store arranges the payment with the customer.",
-      "عند اختيار البطاقة لا تُطلب بيانات البطاقة في صفحة الدفع ولا يُخصم أي مبلغ أونلاين: يتفق المتجر مع العميل على الدفع.",
-    ),
-  },
 };
 
-/** The questions, in order; `pay` marks where the ways-to-pay question goes */
-export const FAQ_ITEMS: (SiteQuestion | "pay")[] = [
-  LANDING_WHAT,
+/** The questions, in order */
+export const FAQ_ITEMS: SiteQuestion[] = [
+  {
+    q: bi("What is Dukkan?", "ما هو دكان؟"),
+    a: bi(
+      "Dukkan is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
+      "دكان منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
+    ),
+  },
   {
     q: bi("How much does it cost to create a store on Dukkan?", "كم تكلفة إنشاء متجر على دكان؟"),
-    a: bi("You can start free. Some ready made themes in the theme store are paid.", "يمكنك أن تبدأ مجانًا. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة."),
+    a: bi(
+      "You can start free, and your first 5 orders are free. Some ready made themes in the theme store are paid; for example the Misk theme is 19.99 JOD.",
+      "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة، فمثلًا ثيم «مِسك» سعره 19.99 د.أ.",
+    ),
   },
-  "pay",
-  LANDING_DELIVERY,
+  {
+    q: bi("Which payment methods can my customers use?", "ما طرق الدفع التي يستطيع عملائي استخدامها؟"),
+    a: bi(
+      "Visa, Apple Pay, CliQ and cash on delivery: cards, wallets and local payment methods your customers already know and trust.",
+      "فيزا وابل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
+    ),
+  },
+  {
+    q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
+    a: bi("After the customer’s return period ends, or after one day.", "بعد انتهاء فترة الإرجاع لدى الزبون، أو بعد يوم واحد."),
+  },
+  {
+    q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
+    a: bi(
+      "Dukkan Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
+      "شحن دكان هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
+    ),
+    pending: bi("To confirm with Dukkan", "بانتظار التأكيد من دكان"),
+  },
   {
     q: bi("Do I need technical experience?", "هل أحتاج إلى خبرة تقنية؟"),
     a: bi(
@@ -60,17 +65,23 @@ export const FAQ_ITEMS: (SiteQuestion | "pay")[] = [
   },
   {
     q: bi("Can my customers buy without creating an account?", "هل يستطيع عملائي الشراء بدون إنشاء حساب؟"),
-    a: bi("Yes. Customers buy directly, with no account needed.", "نعم. الشراء مباشر دون تعقيد أو إنشاء حساب."),
+    a: bi(
+      "Yes. Customers buy directly, with no account needed, and can sign in with their mobile number or email.",
+      "نعم. الشراء مباشر دون تعقيد أو إنشاء حساب، ويمكن للعميل تسجيل الدخول برقم جواله أو ببريده الإلكتروني.",
+    ),
   },
   {
-    q: bi("Can I see Dukkan before I start?", "هل أستطيع رؤية دكان قبل أن أبدأ؟"),
-    a: bi("Yes. Try the demo to explore a sample store’s dashboard with demo data.", "نعم. افتح تجربة المنصة لتتجول في لوحة تحكم متجر تجريبي ببيانات وهمية."),
+    q: bi("Can I try Dukkan before signing up?", "هل أستطيع تجربة دكان قبل التسجيل؟"),
+    a: bi(
+      "Yes. Open the demo and choose “Continue without an account” to explore a sample dashboard and store with demo data.",
+      "نعم. افتح تجربة المنصة واختر «المتابعة بدون حساب» لتتجول في لوحة تحكم ومتجر تجريبيين ببيانات وهمية.",
+    ),
   },
   {
     q: bi("Is Dukkan a registered company?", "هل دكان شركة مسجّلة؟"),
     a: bi(
-      `Yes. Dukkan is a Jordanian company registered with the Ministry of Industry, Trade and Supply, commercial registration ${REGISTRATION_NUMBER}, based in Amman.`,
-      `نعم. دكان شركة أردنية مسجّلة لدى وزارة الصناعة والتجارة والتموين، ورقم السجل التجاري ${REGISTRATION_NUMBER}، ومقرّها في عمّان.`,
+      "Yes. Dukkan is a Jordanian company registered with the Ministry of Industry, Trade and Supply, commercial registration 016703, based in Amman.",
+      "نعم. دكان شركة أردنية مسجّلة لدى وزارة الصناعة والتجارة والتموين، ورقم السجل التجاري 016703، ومقرّها في عمّان.",
     ),
   },
   {

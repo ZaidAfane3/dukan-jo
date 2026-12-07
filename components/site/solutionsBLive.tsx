@@ -8,7 +8,7 @@ import { MARKETING } from "./marketingContent";
 
 /* The moving parts of the store design and marketing pages (components/site/storeDesign.tsx, marketing.tsx), as the
    approved mock-up has them: the store designer at work, the coupons card, and the faded icons behind a page's title.
-   Their styles are the landing page's (components/home.css .msd, .cpn, .hero-art). Each one shows its first picture
+   Their styles are the landing page's (components/home.css .msd, .ui, .hero-art). Each one shows its first picture
    without script, and stays still when the visitor asks for less motion. */
 
 const DIR = "/landing/pages/solutions-b/designer";
@@ -175,103 +175,36 @@ function runDesigner(box: HTMLDivElement, X: DesignerDemoData, lang: Lang, SD: s
 
 /* ---------------- the coupons card ---------------- */
 
-const svgProps = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
-const TAG = <><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z" /><circle cx="7.5" cy="7.5" r="1.5" /></>;
-const COPY = <><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>;
-const CAL = <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>;
-const CART = <><circle cx="8" cy="21" r="1" /><circle cx="19" cy="21" r="1" /><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" /></>;
-const VAN = <><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" /><path d="M15 18H9" /><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14" /><circle cx="17" cy="18" r="2" /><circle cx="7" cy="18" r="2" /></>;
-const NEXT = <><path d="m3 7 9-4 9 4v10l-9 4-9-4V7Z" /><path d="m3 7 9 4 9-4M12 11v10M8.5 14l2 2 3.5-4" /></>;
-const CHECK = <path d="m5 12.5 4.5 4.5L19 7" />;
+const svgProps = { xmlns: "http://www.w3.org/2000/svg", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
-/** A coupon ticket in front (WELCOME10, 10% off), a free delivery one and a next-order one that slide out from behind
-    it, and the coupon statuses underneath; once, slowly, the first time it is on screen: the coupons come out, the code
-    is copied and it counts one more use. Goes inside a `.media-pad` (the big faded tag behind it is its own). */
+/** The coupons card as the mock-up has it (home.css .ui): WELCOME10 active, the other statuses, and export. Still. */
 export function CouponsCard({ lang }: { lang: Lang }) {
   const c = MARKETING.offers.card;
-  const t = (b: { en: string; ar: string }) => b[lang];
-  const card = useRef<HTMLDivElement>(null);
-  const [used, setUsed] = useState(24);
-
-  useEffect(() => {
-    const el = card.current;
-    const pad = el?.closest(".media-pad");
-    pad?.classList.add("cpn-pad");
-    if (!el || reduced()) return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const io = new IntersectionObserver(
-      (es) => {
-        if (!es[0].isIntersecting) return;
-        io.disconnect();
-        el.classList.add("cpn--go");
-        timers.push(setTimeout(() => el.classList.add("cpn--copied"), 4200));
-        timers.push(setTimeout(() => { setUsed(25); el.classList.add("cpn--count"); }, 5100));
-        timers.push(setTimeout(() => el.classList.remove("cpn--copied"), 7400));
-      },
-      { threshold: 0.4 },
-    );
-    io.observe(el);
-    return () => { io.disconnect(); timers.forEach(clearTimeout); };
-  }, []);
-
   return (
-    <>
-      <svg className="cpn-bg" {...svgProps}>{TAG}</svg>
-      <div className="ui cpn sb-coupons" ref={card}>
-        <div className="cpn__title">
-          <span className="cpn__badge"><svg {...svgProps}>{TAG}</svg></span>
-          {t(c.title)}
-        </div>
-        <div className="cpn__stack">
-          <div className="cpn__mini cpn__mini--a">
-            <svg {...svgProps}>{VAN}</svg>
-            <b dir="ltr">FREESHIP</b>
-            <span>{t(c.ship)}</span>
-            <em>{t(c.statuses[1])}</em>
-          </div>
-          <div className="cpn__mini cpn__mini--b">
-            <svg {...svgProps}>{NEXT}</svg>
-            <b dir="ltr">NEXT5</b>
-            <span>{t(c.next)}</span>
-            <em>{t(c.statuses[0])}</em>
-          </div>
-          <div className="cpn__tk cpn__tk--front">
-            <div className="cpn__stub">
-              <strong dir="ltr">10%</strong>
-              <small>{t(c.off)}</small>
-            </div>
-            <div className="cpn__body">
-              <div className="cpn__code">
-                <b dir="ltr">WELCOME10</b>
-                <span className="cpn__copy" title={t(c.copy)}>
-                  <svg className="cpn__ic-copy" {...svgProps}>{COPY}</svg>
-                  <svg className="cpn__ic-ok" {...svgProps}>{CHECK}</svg>
-                </span>
-                <span className="cpn__toast">{t(c.copied)}</span>
-              </div>
-              <div className="cpn__meta">
-                <span><svg {...svgProps}>{CART}</svg>{t(c.min)}</span>
-                <span><svg {...svgProps}>{CAL}</svg>{t(c.until)}</span>
-              </div>
-              <div className="cpn__foot">
-                <span className="cpn__chip"><i />{t(c.statuses[0])}</span>
-                <small className="cpn__used">{t(c.used).replace("{n}", String(used))}</small>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="cpn__bar">
-          <div className="cpn__tabs">
-            {c.statuses.map((st, i) => (
-              <span key={i} className={i ? "" : "on"}>
-                <i className={i ? "" : "d-good"} />
-                {t(st)}
-              </span>
-            ))}
-          </div>
-        </div>
+    <div className="ui sb-coupons">
+      <div className="ui__title">
+        <span>{c.title[lang]}</span>
       </div>
-    </>
+      <div className="ui__row">
+        <span className="ui__ok" style={{ background: "var(--brand-tint)", color: "var(--brand-deep)" }}>
+          <svg {...svgProps}><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.42 0l8.58-8.58a1 1 0 0 0 0-1.42Z" /><path d="M7 7h.01" /></svg>
+        </span>
+        <b style={{ direction: "ltr" }}>WELCOME10</b>
+        <span className="end muted" style={{ fontWeight: 500 }}>{c.active[lang]}</span>
+      </div>
+      <div className="ui__row">
+        <span className="ui__ok">
+          <svg {...svgProps}><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
+        </span>
+        <b>{c.others[lang]}</b>
+      </div>
+      <div className="ui__row">
+        <span className="ui__ok">
+          <svg {...svgProps}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></svg>
+        </span>
+        <b>{c.export[lang]}</b>
+      </div>
+    </div>
   );
 }
 
