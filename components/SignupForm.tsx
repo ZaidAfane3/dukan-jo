@@ -11,6 +11,7 @@ import { brandName, content } from "./content";
 import { FlagJO } from "./Flag";
 import { Logo } from "./Nav";
 import { LangSwitch, ThemeToggle, usePrefs } from "./Prefs";
+import type { Lang } from "./content";
 import { isJordanMobile, jordanMobile, phoneError, savedMobile, typedPhone } from "./phone";
 import { cleanLine, dashboardNext, emailOf, isBlank, passwordProblem, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
@@ -144,7 +145,14 @@ const inputClass =
 /* a field with a mistake in it */
 const bad = "!border-rose-500 focus:!ring-rose-500/25";
 
-type Errors = { name?: string; email?: string; phone?: string; password?: string; loginId?: string };
+/* A message kept as "how to say it" rather than the words: shown in the language the page is in now, so switching the
+   language after a mistake turns the message too (not only once the form is sent again) */
+type Msg = (l: Lang) => string;
+const tr =
+  (f: (c: (typeof content)["ar"]["signup"], w: (typeof words)["ar"], l: Lang) => string): Msg =>
+  (l) =>
+    f(content[l].signup, words[l], l);
+type Errors = { name?: Msg; email?: Msg; phone?: Msg; password?: Msg; loginId?: Msg };
 
 export function SignupForm() {
   const { lang, t } = usePrefs();
@@ -153,7 +161,7 @@ export function SignupForm() {
   /* "Forgot your password?" opens the reset by code in place of the form (ForgotPassword.tsx); notice: what is said on
      the sign-in form when it is done */
   const [forgot, setForgot] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<Msg | null>(null);
   /* Until the page has loaded its script, pressing the button (or Enter) would send the form the browser's way: the
      page reloads and everything typed is gone. So the button waits, disabled, until the page is ready. */
   const [ready, setReady] = useState(false);
@@ -167,7 +175,8 @@ export function SignupForm() {
   const [form, setForm] = useState({ name: "", email: "", phone: "", password: "", loginId: "" });
   const [errors, setErrors] = useState<Errors>({});
   /* a message about the whole form, not one field (too many sign-ups from this connection) */
-  const [formErr, setFormErr] = useState("");
+  const [formErr, setFormErr] = useState<Msg | null>(null);
+  const er = (k: keyof Errors) => errors[k]?.(lang);
   /* while the server answers, the button can't be pressed twice */
   const [busy, setBusy] = useState(false);
   /* the emailed code's page, in place of the form: signing up (the account is made once the code is right), or signing
@@ -234,13 +243,13 @@ export function SignupForm() {
   /* The create form is checked when he presses the button, each mistake shown under its field */
   const check = (): Errors => {
     const e: Errors = {};
-    if (visibleLength(form.name) < 2) e.name = c.errName;
+    if (visibleLength(form.name) < 2) e.name = tr((c) => c.errName);
     /* a name over the limit is refused, never cut */
-    else if (lineLength(form.name) > ACCOUNT_LIMITS.name) e.name = nameTooLong(ACCOUNT_LIMITS.name)[lang];
-    if (!emailOf(form.email)) e.email = c.errEmail;
-    if (!isJordanMobile(form.phone)) e.phone = phoneError[lang];
+    else if (lineLength(form.name) > ACCOUNT_LIMITS.name) e.name = tr((_c, _w, l) => nameTooLong(ACCOUNT_LIMITS.name)[l]);
+    if (!emailOf(form.email)) e.email = tr((c) => c.errEmail);
+    if (!isJordanMobile(form.phone)) e.phone = tr((_c, _w, l) => phoneError[l]);
     const pw = passwordProblem(form.password);
-    if (pw) e.password = pw === "short" ? c.errPassword : passwordError[pw][lang];
+    if (pw) e.password = tr((c, _w, l) => (pw === "short" ? c.errPassword : passwordError[pw][l]));
     return e;
   };
   const loginValid = !isBlank(form.loginId) && !isBlank(form.password);
@@ -266,7 +275,7 @@ export function SignupForm() {
     const phone = savedMobile(form.phone);
     if (valid && tab === "create") {
       setBusy(true);
-      setFormErr("");
+      setFormErr(null);
       let r: Awaited<ReturnType<typeof createAccount>> | "cancel" = await createAccount({ email, name, phone, password: form.password, lang });
       if (r === "code") {
         r = await askCode("signup", email);
@@ -276,17 +285,17 @@ export function SignupForm() {
       if (r === "cancel") return;
       if (r === "slow-down" || r === "email-slow-down" || r === "locked") {
         /* not about one field: said under the button, where he is looking */
-        setFormErr(r === "slow-down" ? c.errSignupMany : r === "locked" ? w.locked : w.emailSlow);
+        setFormErr(() => tr((c, w) => (r === "slow-down" ? c.errSignupMany : r === "locked" ? w.locked : w.emailSlow)));
         return;
       }
       if (r === "send-failed") {
-        setErrors({ email: w.sendFailed });
+        setErrors({ email: tr((_c, w) => w.sendFailed) });
         document.getElementById("s-email")?.focus();
         return;
       }
       if (r !== "ok") {
         const field = r === "taken-phone" ? "phone" : r === "taken" ? "email" : "password";
-        setErrors({ [field]: r === "taken-phone" ? c.errPhoneTaken : r === "taken" ? c.errTaken : c.errServer });
+        setErrors({ [field]: tr((c) => (r === "taken-phone" ? c.errPhoneTaken : r === "taken" ? c.errTaken : c.errServer)) });
         document.getElementById(`s-${field}`)?.focus();
         return;
       }
@@ -305,7 +314,7 @@ export function SignupForm() {
       if (r === "suspended") return router.push(SUSPENDED_PATH);
       if (r !== "ok") {
         /* one message for a wrong email, mobile or password: the server does not say which it was */
-        setErrors({ password: r === "wrong" ? c.errWrongPassword : r === "slow-down" ? c.errTooMany : r === "server" ? c.errServerDown : c.errServer });
+        setErrors({ password: tr((c) => (r === "wrong" ? c.errWrongPassword : r === "slow-down" ? c.errTooMany : r === "server" ? c.errServerDown : c.errServer)) });
         document.getElementById("s-password")?.focus();
         return;
       }
@@ -370,10 +379,10 @@ export function SignupForm() {
     setErrors({});
     setForm((f) => ({ ...f, loginId: id, password: "" }));
     const back = () => {
-      setNotice(w.resetDone);
+      setNotice(() => tr((_c, w) => w.resetDone));
       setTimeout(() => document.getElementById("s-password")?.focus(), 0);
     };
-    setNotice(w.resetSigningIn);
+    setNotice(() => tr((_c, w) => w.resetSigningIn));
     setBusy(true);
     let r: Awaited<ReturnType<typeof logIn>> | "cancel" = await logIn(id, password, lang);
     if (r === "code") {
@@ -394,7 +403,7 @@ export function SignupForm() {
 
   const creating = tab === "create";
   const passwordField = (
-    <Field label={c.password} icon={icons.lock} hint={creating ? c.passwordHint : undefined} error={errors.password}>
+    <Field label={c.password} icon={icons.lock} hint={creating ? c.passwordHint : undefined} error={er("password")}>
       <input
         id="s-password"
         type={showPassword ? "text" : "password"}
@@ -452,14 +461,14 @@ export function SignupForm() {
                     setTab("login");
                     setErrors({});
                     setForm((f) => ({ ...f, loginId: f.email, password: "" }));
-                    setNotice(w.made);
+                    setNotice(() => tr((_c, w) => w.made));
                     focusAfterCode.current = "s-password";
                   } else if (r === "taken" || r === "taken-phone" || r === "gone") {
                     codeStep.done("cancel");
-                    if (r === "gone") setFormErr(w.gone);
+                    if (r === "gone") setFormErr(() => tr((_c, w) => w.gone));
                     else {
                       const field = r === "taken-phone" ? "phone" : "email";
-                      setErrors({ [field]: r === "taken-phone" ? c.errPhoneTaken : c.errTaken });
+                      setErrors({ [field]: tr((c) => (r === "taken-phone" ? c.errPhoneTaken : c.errTaken)) });
                       focusAfterCode.current = `s-${field}`;
                     }
                   }
@@ -526,19 +535,19 @@ export function SignupForm() {
             <RequiredNote text={requiredNote[lang]} show={hasErrors(errors)} />
             {notice && tab === "login" && (
               <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep dark:text-primary">
-                {notice}
+                {notice(lang)}
               </p>
             )}
             {tab === "create" ? (
               <>
-                <Field label={c.fullName} icon={icons.user} error={errors.name} below={<LengthCounter value={form.name} max={ACCOUNT_LIMITS.name} lang={lang} hideMessage={!!errors.name} />}>
+                <Field label={c.fullName} icon={icons.user} error={er("name")} below={<LengthCounter value={form.name} max={ACCOUNT_LIMITS.name} lang={lang} hideMessage={!!errors.name} />}>
                   {/* room past the limit, so a longer name is shown as too long instead of being stopped or cut */}
                   <input id="s-name" maxLength={ACCOUNT_LIMITS.name * 2} value={form.name} onChange={set("name")} placeholder={c.fullNamePh} autoComplete="name" aria-required aria-invalid={!!errors.name} className={`${inputClass} ps-11 ${errors.name ? bad : ""}`} />
                 </Field>
-                <Field label={c.email} icon={icons.mail} error={errors.email}>
+                <Field label={c.email} icon={icons.mail} error={er("email")}>
                   <input id="s-email" type="email" maxLength={254} value={form.email} onChange={set("email")} placeholder={c.emailPh} autoComplete="email" aria-required aria-invalid={!!errors.email} className={`${inputClass} ps-11 ${errors.email ? bad : ""}`} />
                 </Field>
-                <Field label={c.phone} error={errors.phone}>
+                <Field label={c.phone} error={er("phone")}>
                   <span dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border border-fg/15 bg-card text-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 ${errors.phone ? "!border-rose-500 focus-within:!ring-rose-500/25" : ""}`}>
                     <span className="flex h-full items-center gap-2 border-e border-fg/15 bg-soft/60 px-3 font-semibold"><FlagJO />+962</span>
                     <input
@@ -561,7 +570,7 @@ export function SignupForm() {
               </>
             ) : (
               <>
-                <Field label={c.loginId} icon={icons.user} error={errors.loginId}>
+                <Field label={c.loginId} icon={icons.user} error={er("loginId")}>
                   <input id="s-loginId" maxLength={254} value={form.loginId} onChange={set("loginId")} placeholder={c.loginIdPh} autoComplete="username" aria-required aria-invalid={!!errors.loginId} className={`${inputClass} ps-11 ${errors.loginId ? bad : ""}`} />
                 </Field>
                 {passwordField}
@@ -570,7 +579,7 @@ export function SignupForm() {
                   <button
                     type="button"
                     onClick={() => {
-                      setNotice("");
+                      setNotice(null);
                       setForgot(true);
                     }}
                     className="text-sm font-medium text-primary hover:underline"
@@ -607,7 +616,7 @@ export function SignupForm() {
                 <LegalText text={LEGAL_WORDS.signupAgree[lang]} newTab />
               </p>
             )}
-            {formErr && <p role="alert" className="text-center text-sm text-rose-600 dark:text-rose-400">{formErr}</p>}
+            {formErr && <p role="alert" className="text-center text-sm text-rose-600 dark:text-rose-400">{formErr(lang)}</p>}
 
           </form>
 
