@@ -48,7 +48,9 @@ export type Copy = typeof en;
 
 export const dict: Record<Lang, Copy> = { en, ar };
 
-type ThemeSwitch = { circleFrom?: HTMLElement | null };
+/* circleFrom: the button the new colours spread out from (the circle); spotFrom: the button pressed, with the usual fade,
+   so a quick second press on it is still caught while the page is switching */
+type ThemeSwitch = { circleFrom?: HTMLElement | null; spotFrom?: HTMLElement | null };
 
 type Ctx = {
   lang: Lang;
@@ -168,6 +170,9 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   const switching = useRef(false);
+  /* presses of a language switch made while the page is still moving from the last one: each asks for the other
+     language, so once the move ends an odd number of them switches once more (a quick double press comes back) */
+  const morePresses = useRef(0);
 
   /* Switch language like Salla. The top bar items glide to the middle and
      bunch up while the page text fades out. The language changes behind the
@@ -175,7 +180,10 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
      then settles in block by block, top to bottom, so it never pops in all
      at once. */
   const setLang = useCallback((l: Lang, o?: { quiet?: boolean; firstChoice?: boolean }) => {
-    if (switching.current) return;
+    if (switching.current) {
+      if (!o?.quiet) morePresses.current += 1;
+      return;
+    }
     if (o?.quiet) {
       const chose = safeGet("seen-lang");
       if (o.firstChoice && chose !== "ar" && chose !== "en") {
@@ -341,11 +349,17 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
 
           Promise.all(ins.map((a) => a.finished.catch(() => undefined))).then(() => {
             switching.current = false;
+            const again = morePresses.current % 2 === 1;
+            morePresses.current = 0;
+            if (again) setLangRef.current?.(document.documentElement.lang === "ar" ? "en" : "ar");
           });
         }),
       );
     });
   }, []);
+
+  const setLangRef = useRef<typeof setLang | null>(null);
+  setLangRef.current = setLang;
 
   /* Switch between light and dark as one smooth fade of the whole page. Many parts of the page have their own colour
      transitions (some short, some long, some none), so letting each one change by itself left the page half light and
@@ -353,11 +367,15 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
      globals.css): every colour changes at once, and the browser crossfades a picture of the old page into the new one.
      Browsers without that crossfade, and visitors who asked for less motion, get the new colours at once. */
   const themeSwitches = useRef(0);
+  /* the colours the latest press asked for, until they are on screen: a second quick press flips from these (the page
+     can still show the old ones while the first switch is drawing) */
+  const wantTheme = useRef<Theme | null>(null);
   const toggleTheme = useCallback((o?: ThemeSwitch | React.SyntheticEvent) => {
     const root = document.documentElement;
     /* onClick={toggleTheme} hands over the click itself: only a real button asks for the circle */
     const from = o && typeof o === "object" && "circleFrom" in o && o.circleFrom instanceof HTMLElement ? o.circleFrom : null;
-    const next: Theme = root.dataset.theme === "dark" ? "light" : "dark";
+    const next: Theme = (wantTheme.current ?? root.dataset.theme) === "dark" ? "light" : "dark";
+    wantTheme.current = next;
     safeSet("seen-theme", next);
 
     const turn = ++themeSwitches.current;
@@ -369,12 +387,13 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     /* Only the latest switch puts the transitions back, so pressing twice quickly never leaves them off or on too early */
     const done = () => {
       if (turn === themeSwitches.current) {
+        wantTheme.current = null;
         delete root.dataset.themeSwitching;
         delete root.dataset.themeCircle;
       }
     };
 
-    const doc = document as Document & { startViewTransition?: (update: () => void) => { ready: Promise<void>; finished: Promise<void> } };
+    const doc = document as Document & { startViewTransition?: (update: () => void) => { ready: Promise<void>; finished: Promise<void>; skipTransition?: () => void } };
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (typeof doc.startViewTransition === "function" && !reduced) {
       /* the circle: the page in its new colours is uncovered from the middle of the button out to the farthest corner
@@ -383,6 +402,42 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
       if (r) root.dataset.themeCircle = "";
       else delete root.dataset.themeCircle;
       const vt = doc.startViewTransition(apply);
+      /* While the new colours are being uncovered, the browser lays a picture of the page over everything, so a second
+         quick press never reaches the button: a press on the button's spot is taken as that second press */
+      const spotFrom = o && typeof o === "object" && "spotFrom" in o && o.spotFrom instanceof HTMLElement ? o.spotFrom : null;
+      const btn = from ?? spotFrom ?? (o && typeof o === "object" && "currentTarget" in o && o.currentTarget instanceof HTMLElement ? o.currentTarget : null);
+      const spot = btn?.getBoundingClientRect();
+      const again = (e: PointerEvent) => {
+        if (!spot || e.clientX < spot.left || e.clientX > spot.right || e.clientY < spot.top || e.clientY > spot.bottom) return;
+        document.removeEventListener("pointerdown", again, true);
+        /* on a phone the tap's click can still reach the button once the picture is gone: that click is the same
+           press, so it is dropped (else two taps would switch twice) */
+        const swallow = (c: MouseEvent) => {
+          c.stopPropagation();
+          c.preventDefault();
+        };
+        document.addEventListener("click", swallow, { capture: true, once: true });
+        window.setTimeout(() => document.removeEventListener("click", swallow, true), 700);
+        /* the second press ends the first switch's picture at once and turns the colours back with no second picture
+           (two at once can freeze the page) */
+        vt.skipTransition?.();
+        const back: Theme = next === "dark" ? "light" : "dark";
+        const flip = () => {
+          ++themeSwitches.current;
+          wantTheme.current = null;
+          safeSet("seen-theme", back);
+          root.dataset.theme = back;
+          setTheme(back);
+          delete root.dataset.themeSwitching;
+          delete root.dataset.themeCircle;
+        };
+        vt.finished.then(flip, flip);
+      };
+      if (spot) {
+        document.addEventListener("pointerdown", again, true);
+        const off = () => document.removeEventListener("pointerdown", again, true);
+        vt.finished.then(off, off);
+      }
       if (r) {
         const x = r.left + r.width / 2;
         const y = r.top + r.height / 2;
@@ -441,7 +496,7 @@ export function ThemeToggle({ onDark = false, circle = false }: { onDark?: boole
   return (
     <button
       data-nav-item
-      onClick={(e) => toggleTheme(circle ? { circleFrom: e.currentTarget } : undefined)}
+      onClick={(e) => toggleTheme(circle ? { circleFrom: e.currentTarget } : { spotFrom: e.currentTarget })}
       aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       className={`grid h-9 w-9 place-items-center rounded-lg border transition ${onDark ? "border-white/30 text-white hover:bg-white/10" : "border-fg/15 text-fg hover:bg-card"}`}
     >
