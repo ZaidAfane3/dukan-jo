@@ -530,6 +530,13 @@ html[data-theme-switching]::view-transition-new(root) {
   animation-duration: 300ms;
   animation-timing-function: ease;
 }
+/* ...or, from the sign-up page's switch, the new colours spread as a circle from the button (toggleTheme's circleFrom):
+   no fade, the old picture stays put while the new one is uncovered over it */
+html[data-theme-switching][data-theme-circle]::view-transition-old(root),
+html[data-theme-switching][data-theme-circle]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
 /* ---- end of the light and dark switch ---- */
 
 /* ---- Dukkan's note under a wrong field (components/FieldCheck.tsx), in place of the browser's grey bubble ---- */
