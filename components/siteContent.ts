@@ -242,7 +242,7 @@ export const SITE_DEFAULTS: SiteContent = {
         wide: true,
         tone: "dark",
         more: none,
-        alt: bi("The Dukkan store designer with the Mada theme", "مصمّم المتجر في دكان بثيم مدى"),
+        alt: bi("The Dukkan store designer with the Dukkan Founders theme", "مصمّم المتجر في دكان بثيم مؤسسو دكان"),
       },
       {
         kind: "payments",
@@ -348,7 +348,7 @@ export const SITE_DEFAULTS: SiteContent = {
       "اختر ثيمًا واستخدمه، ثم اجعله لك في مصمّم المتجر: غيّر كل نص وكل صورة وكل لون، وتُستورد منتجاتك الحالية فيه تلقائيًا.",
     ),
     items: [
-      { name: bi("Mada", "مدى"), href: "/store?theme=mada", src: bi("/landing/themes/mada-card.jpg", "/landing/themes/mada-card.jpg"), width: 1440, height: 1440, alt: bi("The Mada theme on Dukkan", "ثيم مدى على دكان") },
+      { name: bi("Dukkan Founders", "مؤسسو دكان"), href: "/store?theme=mada", src: bi("/landing/themes/mada-card.jpg", "/landing/themes/mada-card.jpg"), width: 1440, height: 1440, alt: bi("The Dukkan Founders theme on Dukkan", "ثيم مؤسسو دكان على دكان") },
       { name: bi("Lamma", "لَمّة"), href: "/store?theme=lamma", src: bi("/landing/themes/lamma-store-en.jpg", "/landing/themes/lamma-store-ar.jpg"), width: 2360, height: 1622, alt: bi("The Lamma theme on Dukkan", "ثيم لَمّة على دكان") },
       { name: bi("Misk", "مِسك"), href: "/store?theme=atelier", src: bi("/landing/themes/atelier-card.jpg", "/landing/themes/atelier-card.jpg"), width: 1440, height: 900, alt: bi("The Misk theme on Dukkan", "ثيم مِسك على دكان") },
     ],
