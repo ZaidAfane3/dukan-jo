@@ -59,7 +59,7 @@ export const LEGAL_WORDS = {
 
 export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
   privacy: {
-    updated: "2026-12-03",
+    updated: "2026-12-07",
     title: bi("Privacy policy", "سياسة الخصوصية"),
     description: bi(
       "What personal data Dukkan collects from merchants and their customers, why, how it is protected, and what you can ask of us.",
@@ -152,6 +152,10 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         body: [
           list(
             bi("To run your account and your store, and to take, show and deliver orders.", "لتشغيل حسابك ومتجرك، ولاستقبال الطلبات وعرضها وتوصيلها."),
+            bi(
+              "To know who owns each store and to reach you about your account and store, by email or by phone (including WhatsApp) when needed, for example about your documents, payments, reports from customers or your support tickets.",
+              "لنعرف صاحب كل متجر ونتواصل معك بشأن حسابك ومتجرك، عبر البريد الإلكتروني أو الهاتف (ومنه واتساب) عند الحاجة، مثل مستنداتك أو المدفوعات أو بلاغات العملاء أو تذاكر الدعم.",
+            ),
             bi(
               "To send the emails the service needs: sign-in and confirmation codes, password resets, notices about orders and support tickets, and each store's emails to its customers (order updates, basket reminders, newsletters, back-in-stock notices).",
               "لإرسال الرسائل التي تحتاجها الخدمة: رموز الدخول والتأكيد، واستعادة كلمة المرور، وإشعارات الطلبات وتذاكر الدعم، ورسائل كل متجر إلى عملائه (تحديثات الطلب، وتذكير السلّة، والنشرات، وإشعارات توفّر المنتجات).",

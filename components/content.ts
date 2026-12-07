@@ -68,7 +68,39 @@ export type Content = {
     errWrongPassword: string;
     errTooMany: string;
     errSignupMany: string;
-    side: { kicker: string; heading: string; panelTitle: string; caption: string };
+    /* the dark panel beside the form on wide screens (components/signup/SignupPanel.tsx): three short pages that take
+       turns. Each heading is written in two parts, the second shown in the accent style. */
+    side: {
+      race: {
+        kicker: string;
+        heading: [string, string];
+        title: string;
+        step: string;
+        start: string;
+        steps: { title: string; text: string; time: string }[];
+        done: { title: string; text: string };
+        caption: string;
+      };
+      pay: {
+        kicker: string;
+        heading: [string, string];
+        today: string;
+        currency: string;
+        newOrder: string;
+        orders: { n: string; amount: number; method: string; icon: "cliq" | "applepay" | "visa" | "cash" }[];
+        caption: string;
+      };
+      ship: {
+        kicker: string;
+        heading: [string, string];
+        eta: string;
+        delivered: string;
+        courier: string;
+        order: string;
+        steps: { label: string; time: string }[];
+        caption: string;
+      };
+    };
   };
   onboarding: {
     nav: string[];
@@ -549,8 +581,8 @@ export const content: Record<Lang, Content> = {
     },
     signup: {
       tabs: { login: "Log in", create: "Create account" },
-      fullName: "Full name",
-      fullNamePh: "Enter your full name",
+      fullName: "Full name (store owner)",
+      fullNamePh: "Your own name, not the store's",
       email: "Email",
       emailPh: "Enter your email address",
       phone: "Phone number",
@@ -578,10 +610,51 @@ export const content: Record<Lang, Content> = {
       errTooMany: "Too many wrong tries. Wait 15 minutes and try again.",
       errSignupMany: "Too many sign-up tries from this connection in the last hour. Wait an hour and try again.",
       side: {
-        kicker: "Getting started is the easy part",
-        heading: "We'll guide you from signup to your first sale",
-        panelTitle: "Your launch path",
-        caption: "Set up in minutes, not days.",
+        race: {
+          kicker: "Getting started is the easy part",
+          heading: ["We'll guide you from signup to your first ", "sale"],
+          title: "Your launch path",
+          step: "Step",
+          start: "Start",
+          steps: [
+            { title: "Create your store", text: "Pick your store's name and logo.", time: "2 min" },
+            { title: "Add your products", text: "Snap a photo and set a price.", time: "5 min" },
+            { title: "Turn on payments", text: "CliQ, cards and cash on delivery.", time: "3 min" },
+            { title: "Set up shipping", text: "Dukkan Ship or your own courier.", time: "2 min" },
+            { title: "Share your store link", text: "Post it on Instagram and WhatsApp.", time: "1 min" },
+          ],
+          done: { title: "Your store is ready for its first order", text: "All five steps done. Now it's the customers' turn." },
+          caption: "Set up in minutes, not days.",
+        },
+        pay: {
+          kicker: "Payments",
+          heading: ["Customers pay ", "their way"],
+          today: "Sales today",
+          currency: "JOD",
+          newOrder: "New order",
+          orders: [
+            { n: "1027", amount: 23, method: "CliQ", icon: "cliq" },
+            { n: "1026", amount: 61, method: "Apple Pay", icon: "applepay" },
+            { n: "1025", amount: 37, method: "Card", icon: "visa" },
+            { n: "1024", amount: 20, method: "On delivery", icon: "cash" },
+          ],
+          caption: "CliQ, cards, Apple Pay and cash on delivery.",
+        },
+        ship: {
+          kicker: "Shipping",
+          heading: ["Your orders arrive ", "safely"],
+          eta: "Arrives in 25 min",
+          delivered: "Delivered",
+          courier: "Dukkan Ship",
+          order: "Order #1042 · Amman",
+          steps: [
+            { label: "Confirmed", time: "10:24 AM" },
+            { label: "Preparing", time: "10:41 AM" },
+            { label: "Shipped", time: "11:02 AM" },
+            { label: "Delivered", time: "11:40 AM" },
+          ],
+          caption: "Dukkan Ship or your own courier.",
+        },
       },
     },
     onboarding: {
@@ -1148,8 +1221,8 @@ export const content: Record<Lang, Content> = {
     },
     signup: {
       tabs: { login: "تسجيل الدخول", create: "إنشاء حساب" },
-      fullName: "الاسم الكامل",
-      fullNamePh: "أدخل اسمك الكامل",
+      fullName: "الاسم الكامل (صاحب المتجر)",
+      fullNamePh: "أدخل اسمك أنت، لا اسم المتجر",
       email: "البريد الإلكتروني",
       emailPh: "أدخل بريدك الإلكتروني",
       phone: "رقم الجوال",
@@ -1177,10 +1250,51 @@ export const content: Record<Lang, Content> = {
       errTooMany: "محاولات خاطئة كثيرة. انتظر 15 دقيقة ثم حاول مرة أخرى.",
       errSignupMany: "محاولات تسجيل كثيرة من هذا الاتصال خلال الساعة الأخيرة. انتظر ساعة ثم حاول مرة أخرى.",
       side: {
-        kicker: "البداية أسهل مما تتخيل",
-        heading: "نرافقك من التسجيل حتى أول عملية بيع",
-        panelTitle: "رحلة إطلاق متجرك",
-        caption: "جاهز خلال دقائق لا أيام.",
+        race: {
+          kicker: "البداية أسهل مما تتخيل",
+          heading: ["نرافقك من التسجيل حتى أول ", "عملية بيع"],
+          title: "رحلة إطلاق متجرك",
+          step: "الخطوة",
+          start: "ابدأ",
+          steps: [
+            { title: "أنشئ متجرك", text: "اختر اسم متجرك وشعاره.", time: "دقيقتان" },
+            { title: "أضف منتجاتك", text: "صوّر منتجك واكتب سعره.", time: "5 دقائق" },
+            { title: "فعّل المدفوعات", text: "كليك وبطاقات والدفع عند الاستلام.", time: "3 دقائق" },
+            { title: "اضبط الشحن", text: "شحن دكان أو شركة التوصيل الخاصة بك.", time: "دقيقتان" },
+            { title: "شارك رابط متجرك", text: "انشره على إنستغرام وواتساب.", time: "دقيقة" },
+          ],
+          done: { title: "متجرك جاهز لأول طلب", text: "أنهيت الخطوات الخمس، والآن دور الزبائن." },
+          caption: "جاهز خلال دقائق لا أيام.",
+        },
+        pay: {
+          kicker: "المدفوعات",
+          heading: ["عملاؤك يدفعون ", "بطريقتهم"],
+          today: "مبيعات اليوم",
+          currency: "د.أ",
+          newOrder: "طلب جديد",
+          orders: [
+            { n: "1027", amount: 23, method: "كليك", icon: "cliq" },
+            { n: "1026", amount: 61, method: "Apple Pay", icon: "applepay" },
+            { n: "1025", amount: 37, method: "بطاقة", icon: "visa" },
+            { n: "1024", amount: 20, method: "عند الاستلام", icon: "cash" },
+          ],
+          caption: "كليك وبطاقات وApple Pay والدفع عند الاستلام.",
+        },
+        ship: {
+          kicker: "الشحن",
+          heading: ["طلباتك تصل ", "بأمان"],
+          eta: "يصل خلال 25 دقيقة",
+          delivered: "تم التسليم",
+          courier: "شحن دكان",
+          order: "طلب #1042 · عمّان",
+          steps: [
+            { label: "تم التأكيد", time: "10:24 ص" },
+            { label: "قيد التجهيز", time: "10:41 ص" },
+            { label: "تم الشحن", time: "11:02 ص" },
+            { label: "تم التسليم", time: "11:40 ص" },
+          ],
+          caption: "شحن دكان أو شركة التوصيل الخاصة بك.",
+        },
       },
     },
     onboarding: {
