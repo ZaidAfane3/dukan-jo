@@ -119,8 +119,16 @@ function useLangLink() {
   const home = path === "/" || path === "/en";
   const other = lang === "ar" ? "en" : "ar";
   const href = home ? (other === "en" ? "/en" : "/") : path || "/";
+  /* a new tab or window reads the saved choice, so a Ctrl, Shift or middle click saves it first */
+  const keep = () => {
+    try {
+      localStorage.setItem("seen-lang", other);
+      document.cookie = `seen-lang=${other}; path=/; max-age=31536000; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
+    } catch {}
+  };
+  const onAuxClick = (e: React.MouseEvent) => e.button === 1 && keep();
   const onClick = (e: React.MouseEvent) => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return keep();
     e.preventDefault();
     setLang(other);
     if (home) {
@@ -129,7 +137,7 @@ function useLangLink() {
       } catch {}
     }
   };
-  return { href, onClick, hrefLang: other, lang: other };
+  return { href, onClick, onAuxClick, hrefLang: other, lang: other };
 }
 
 /** The landing page's own logo: the orange shop mark and the name */
@@ -311,9 +319,29 @@ export function Nav() {
     /* once the sheet has started to show: a hidden button takes no focus */
     const f = window.setTimeout(() => closeBtn.current?.focus(), 60);
     document.body.style.overflow = "hidden";
+    /* Tab goes round the sheet's own buttons and links, not to the page hidden behind it */
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !sheetBox.current) return;
+      const all = [...sheetBox.current.querySelectorAll<HTMLElement>("a[href], button")].filter((x) => x.offsetParent !== null);
+      const first = all[0];
+      const last = all[all.length - 1];
+      if (!first) return;
+      const at = document.activeElement;
+      if (e.shiftKey ? at === first || !sheetBox.current.contains(at) : at === last || !sheetBox.current.contains(at)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
+    /* the sheet is for narrow screens only: it closes when the window gets wide (home.css shows the full menu from 1081 px) */
+    const wide = window.matchMedia("(min-width: 1081px)");
+    const onWide = () => wide.matches && setSheet(false);
+    document.addEventListener("keydown", onTab);
+    wide.addEventListener("change", onWide);
     return () => {
       window.clearTimeout(f);
       document.body.style.overflow = "";
+      document.removeEventListener("keydown", onTab);
+      wide.removeEventListener("change", onWide);
     };
   }, [sheet]);
 
@@ -341,7 +369,7 @@ export function Nav() {
           </nav>
           <div className="hdr__end">
             <ThemeButton />
-            <a data-nav-item className="lang" href={langLink.href} onClick={langLink.onClick} hrefLang={langLink.hrefLang} lang={langLink.lang} aria-label={nav.otherLangLabel}>
+            <a data-nav-item className="lang" href={langLink.href} onClick={langLink.onClick} onAuxClick={langLink.onAuxClick} hrefLang={langLink.hrefLang} lang={langLink.lang} aria-label={nav.otherLangLabel}>
               {globe}
               {nav.otherLang}
             </a>
@@ -405,6 +433,7 @@ export function Nav() {
             href={langLink.href}
             hrefLang={langLink.hrefLang}
             lang={langLink.lang}
+            onAuxClick={langLink.onAuxClick}
             onClick={(e) => {
               langLink.onClick(e);
               closeSheet();

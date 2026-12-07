@@ -10,6 +10,9 @@ import { Icon } from "./Nav";
    the demo store's own, in the page's language; styled by components/home.css. */
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* the receipt only prints (slides out) where the browser can animate it and the visitor hasn't turned motion off;
+   otherwise it is simply shown printed */
+const still = () => reduced() || !("IntersectionObserver" in window) || typeof Element.prototype.animate !== "function";
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
 /* ---------- the receipt printer ---------- */
@@ -42,11 +45,16 @@ export function ReceiptPrinter({ lang, start = "view" }: { lang: Lang; start?: "
   const [state, setState] = useState<"idle" | "printing" | "done">("idle");
   const [shown, setShown] = useState(false);
   const [copied, setCopied] = useState(false);
+  /* motion off or an old browser: printed from the start, no replay (set after load: the server can't know) */
+  const [noMotion, setNoMotion] = useState(false);
 
   const hide = () => paper.current?.animate([{ transform: "translateY(-100%)", opacity: 0.4 }], { fill: "forwards" });
   const print = useCallback(() => {
-    if (reduced()) return setState("done");
     const p = paper.current;
+    if (still()) {
+      p?.getAnimations?.().forEach((a) => a.cancel());
+      return setState("done");
+    }
     if (!p) return;
     setState("printing");
     p.getAnimations().forEach((a) => a.cancel());
@@ -58,7 +66,8 @@ export function ReceiptPrinter({ lang, start = "view" }: { lang: Lang; start?: "
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    if (reduced() || !("IntersectionObserver" in window)) {
+    if (still()) {
+      setNoMotion(true);
       setState("done");
       setShown(true);
       return;
@@ -203,6 +212,7 @@ export function ReceiptPrinter({ lang, start = "view" }: { lang: Lang; start?: "
         </div>
       </div>
       <div className="rp-actions">
+        {!noMotion && (
         <button
           type="button"
           className="rp-btn rp-replay"
@@ -216,6 +226,7 @@ export function ReceiptPrinter({ lang, start = "view" }: { lang: Lang; start?: "
           <RpIcon><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></RpIcon>
           <span>{t.replay}</span>
         </button>
+        )}
         <button
           type="button"
           className={`rp-btn rp-copy${copied ? " is-copied" : ""}`}

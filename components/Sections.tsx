@@ -52,16 +52,16 @@ export function Shot({ name, widths, fallback, sizes, alt, width, height, eager 
 }
 
 /** The sections' parts rise in as they come into view and go back when they leave below (home.css [data-rv]); a part
-    already on screen when the page opens shows at once. Printing shows everything. */
+    already on screen when the page opens shows at once. Printing shows everything. They are only hidden for this once
+    the script runs (html[data-rv-on]): without it, or on a slow phone before it loads, the sections simply show. */
 export function Reveals() {
   const { lang } = useSite();
   useEffect(() => {
     const els = [...document.querySelectorAll<HTMLElement>(".lp [data-rv]")];
     const show = (e: Element) => e.classList.add("in");
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
-      els.forEach(show);
-      return;
-    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) return;
+    const root = document.documentElement;
+    root.setAttribute("data-rv-on", "");
     const io = new IntersectionObserver(
       (es) =>
         es.forEach((x) => {
@@ -87,6 +87,7 @@ export function Reveals() {
       io.disconnect();
       window.clearTimeout(late);
       window.removeEventListener("beforeprint", print);
+      root.removeAttribute("data-rv-on");
     };
   }, [lang]);
   return null;
@@ -480,6 +481,8 @@ export function Faq() {
     d.open = true;
     const to = d.offsetHeight;
     const ans = d.querySelector<HTMLElement>(".ans");
+    /* a fade-out still held from closing (a quick second click) would otherwise come back once this fade-in ends */
+    ans?.getAnimations().forEach((x) => x.cancel());
     const a = d.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 460, easing: EASE });
     d._anim = a;
     a.onfinish = () => finish(d);

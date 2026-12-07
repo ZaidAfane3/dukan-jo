@@ -62,7 +62,7 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
     <>
       <SiteMeta page={{ title: { en: `Dukkan | ${doc.title.en}`, ar: `دكان | ${doc.title.ar}` }, description: doc.description }} />
       <Nav />
-      <main data-lang-fade>
+      <main id="main" data-lang-fade>
         <LegalArticle kind={kind} />
       </main>
       <Footer />
