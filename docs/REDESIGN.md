@@ -19,6 +19,8 @@ It is a static Astro mock-up. We rebuild its **style** inside our Next.js app, w
 | Section labels | none | a small **pill eyebrow** above every heading: tint background, orange dot and text ("● Checkout") |
 | Lists | plain | check-lists with an outlined orange circle check |
 
+The site's colours are the Espresso palette (app/globals.css), not the preview's neutral ink.
+
 ## Patterns to reuse on every page
 
 1. **Header:** white and sticky with a hairline bottom border. Logo on the start side. Menus with a mega dropdown (an icon, a title and a one-line description). On the end side: language switch (globe icon), "Log in", and "Start free" in orange.

@@ -361,7 +361,7 @@ export function Industries() {
           ))}
           <a className="ind ind--all" href="#industries" data-rv={d.items.length % 2 ? "l" : "r"}>
             <b>{d.all}</b>
-            <span className="tile__more" style={{ color: "#ffb37a" }}>
+            <span className="tile__more" style={{ color: "var(--on-night-accent)" }}>
               {d.explore}
               <Arrow flip={false} />
             </span>
