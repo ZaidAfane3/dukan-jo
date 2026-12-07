@@ -1,0 +1,12 @@
+/* The store design, marketing and themes pages (components/site/storeDesign.tsx, marketing.tsx, themes.tsx): only what
+   components/home.css lacks. Colours from its palette variables, so dark mode follows. */
+
+/* a row's picture with a phone laid over its corner */
+.lp .sb-media{position:relative}
+
+/* the coupons card on the marketing page (home.css .cpn) */
+.lp .sb-coupons{max-width:440px;margin-inline:auto}
+
+/* what is not built yet, under a row's points */
+.lp .sb-soon{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:22px;font-size:15px;line-height:1.6;color:var(--muted)}
+.lp .sb-soon__tag{font:600 12.5px/1 var(--display);color:var(--brand-deep);background:var(--brand-tint);padding:6px 10px;border-radius:999px;white-space:nowrap}

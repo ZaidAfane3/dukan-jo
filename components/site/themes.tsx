@@ -1,0 +1,62 @@
+"use client";
+
+import { linkAttrs } from "@/components/siteContent";
+import { useSiteLang } from "@/components/useSiteContent";
+import { PageCta, PageHero } from "./parts";
+import { FloatPhone, Pic, RowLink, RowText } from "./solutionsB";
+import { THEMES_META, THEMES_PAGE as C } from "./themesContent";
+
+/* /solutions/themes (and its English twin): three of the store's themes, each in a row with its picture and a link to
+   its demo store (/store?theme=<id>): Lamma, Misk, and the free Dukkan Founders, then the closing banner. No prices.
+   Words: themesContent.ts. */
+export function ThemesPage() {
+  const lang = useSiteLang();
+  return (
+    <>
+      <PageHero crumbs={[{ label: THEMES_META.title }]} eyebrow={C.hero.eyebrow} title={C.hero.title} lead={C.hero.lead} actions={false} />
+      <section className="sec" style={{ paddingTop: 0 }}>
+        <div className="wrap">
+          <div className="row">
+            <RowText eyebrow={C.lamma.eyebrow} title={C.lamma.title} lead={C.lamma.lead} side="r">
+              <RowLink link={C.lamma.link} />
+            </RowText>
+            <div className="row__media sb-media" data-rv="l">
+              <div className="frame frame--crop">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/landing/themes/lamma-store-${lang}.jpg`} alt={C.lamma.alt[lang]} loading="lazy" decoding="async" width={2360} height={1622} />
+              </div>
+              <FloatPhone name="store-lamma-m" alt={C.lamma.phoneAlt[lang]} />
+            </div>
+          </div>
+          <div className="row row--flip">
+            <RowText eyebrow={C.misk.eyebrow} title={C.misk.title} points={C.misk.points} side="l">
+              <RowLink link={C.misk.link} />
+            </RowText>
+            <div className="row__media" data-rv="r">
+              <div className="frame frame--crop">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/landing/themes/atelier-card.jpg" alt={C.misk.alt[lang]} loading="lazy" decoding="async" width={1440} height={900} />
+              </div>
+            </div>
+          </div>
+          <div className="row">
+            <RowText eyebrow={C.founders.eyebrow} title={C.founders.title} lead={C.founders.lead} side="r">
+              <div className="actions">
+                <a className="btn btn--ink" {...linkAttrs(C.founders.link.href)}>
+                  {C.founders.link.label[lang]}
+                </a>
+              </div>
+            </RowText>
+            <div className="row__media sb-media" data-rv="l">
+              <div className="frame frame--crop">
+                <Pic name="mada-store-d" widths={[800, 1600]} webpOnly sizes="(max-width: 900px) 100vw, 640px" alt={C.founders.alt[lang]} width={1600} height={1100} />
+              </div>
+              <FloatPhone name="store-mada-m" alt={C.founders.phoneAlt[lang]} />
+            </div>
+          </div>
+        </div>
+      </section>
+      <PageCta />
+    </>
+  );
+}
