@@ -5,6 +5,7 @@ import { Badge } from "../Badge";
 import { brandName, content, type Lang } from "../content";
 import { barIcons, menuEntries, type BellItem, type Section, BellPanel } from "../DashboardBar";
 import { useT } from "./ui";
+import { DukkanMark } from "../DukkanMark";
 
 /* "How merchants see it": a small copy of the merchant dashboard in Diwan's editors (pop-ups, announcements, pages),
    showing where the item will be for real merchants once they sign in. The side menu, the bell's panel, the banner,
@@ -147,7 +148,7 @@ function SideMenu({ lang, active, className }: { lang: Lang; active: Section; cl
     <aside className={`flex flex-col border-e border-fg/10 bg-card ${className}`}>
       <div className="flex h-16 shrink-0 items-center gap-2 border-b border-fg/10 px-4 text-xl font-extrabold">
         <span className="grid h-8 w-8 place-items-center rounded-xl bg-primary text-white">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M4 9 5.5 4h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6" /></svg>
+          <DukkanMark />
         </span>
         {brandName(lang)}
       </div>

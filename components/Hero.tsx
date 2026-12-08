@@ -59,7 +59,7 @@ export function Hero() {
           <div className="chip chip--a">
             <span className="chip__ic">
               <Icon>
-                <path d="M20 6 9 17l-5-5" />
+                <path d="M5 12L9.66667 17L19 7" />
               </Icon>
             </span>
             <span>
@@ -70,11 +70,7 @@ export function Hero() {
           <div className="chip chip--b">
             <span className="chip__ic" style={{ background: "var(--brand-tint)", color: "var(--brand-deep)" }}>
               <Icon>
-                <path d="M14 18V6H2v12h2" />
-                <path d="M14 9h4l4 4v5h-2" />
-                <circle cx="7" cy="18" r="2" />
-                <circle cx="17" cy="18" r="2" />
-                <path d="M9 18h6" />
+                <path d="M14 18L14 7C14 5.34315 12.6569 4 11 4L2 4M2 8L8 8M2 12L5 12M2 16L2 17C2 17.5523 2.44772 18 3 18L4 18M10 18L14 18M20 18L21 18C21.5523 18 22 17.5523 22 17L22 13C22 12.4696 21.7893 11.9609 21.4142 11.5858L18.4142 8.58579C18.0391 8.21071 17.5304 8 17 8L14 8M9 18C9 19.1046 8.1046 20 7 20C5.8954 20 5 19.1046 5 18C5 16.8954 5.8954 16 7 16C8.1046 16 9 16.8954 9 18ZM19 18C19 19.1046 18.1046 20 17 20C15.8954 20 15 19.1046 15 18C15 16.8954 15.8954 16 17 16C18.1046 16 19 16.8954 19 18Z" fill="none" />
               </Icon>
             </span>
             <span>

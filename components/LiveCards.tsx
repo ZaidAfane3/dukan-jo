@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { Icon } from "./Nav";
+import { DUKKAN_MARK_IN_64, DUKKAN_MARK_PATH } from "./DukkanMark";
 
 /* The live cards of the landing page (components/Sections.tsx): the receipt printer of «فواتير بهويتك», the order
    tracking card of the delivery row and the phone that buys from a store in the buying row. Each plays when it comes into
@@ -246,7 +247,7 @@ export function ReceiptPrinter({ lang, start = "view" }: { lang: Lang; start?: "
 /* ---------- the order tracking card ---------- */
 
 const CHECK = <Icon><path d="M20 6 9 17l-5-5" /></Icon>;
-const MARK = <path d="M14 26 18 14h28l4 12M14 26v24h36V26M14 26h36M26 50V36h12v14" />;
+const MARK = <path d={DUKKAN_MARK_PATH} transform={DUKKAN_MARK_IN_64} fill="currentColor" stroke="none" fillRule="evenodd" />;
 const PUFF = <path className="puff" d="M6 14a5 5 0 0 1-.6-10A6.5 6.5 0 0 1 17.6 3 5 5 0 1 1 19 14Z" />;
 const TIMES = { ar: ["10:24 ص", "11:02 ص", "1:15 م", "متوقّع قبل 6 م"], en: ["10:24 AM", "11:02 AM", "1:15 PM", "Expected by 6 PM"] };
 const DELIVERED_AT = { ar: "4:40 م", en: "4:40 PM" };
@@ -398,7 +399,8 @@ export function OrderTracking({ lang, title, courier, order, arrives, steps }: {
         </div>
         <div className="trk__route" aria-hidden="true">
           <span className="trk__pin">
-            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round">{MARK}</svg>
+            {/* the mark alone, framed tight so it fills the pin as it fills the app icon (.trk__pin svg is 20px) */}
+            <svg viewBox="-6 -3 52 52" fill="currentColor" aria-hidden><path fillRule="evenodd" d={DUKKAN_MARK_PATH} /></svg>
           </span>
           <span ref={road} className={`trk__road${going ? " go" : ""}`} style={{ "--p": ".6667" } as React.CSSProperties}>
             <span className="trk__fill" />

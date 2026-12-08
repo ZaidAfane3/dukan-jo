@@ -7,6 +7,7 @@ import { publicStore } from "@/server/publicStore";
 import { money, salePrice } from "@/components/safeOrder";
 import { moneyText } from "@/components/moneyText";
 import { SITE_HOST } from "@/components/siteAddress";
+import { DUKKAN_MARK_IN_64, DUKKAN_MARK_PATH } from "@/components/DukkanMark";
 
 /* A store's share card, 1200 x 630 (components/shareMeta.ts): what WhatsApp, Facebook or X show when someone shares the
    store (/<link>/og.png) or one of its products (/<link>/og.png?p=<id>). Drawn from what the store shows its visitors
@@ -173,9 +174,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
         <div style={{ display: "flex", padding: "12px 22px", borderRadius: 999, background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.25)", fontSize: 24, color: "#fff" }}>{address}</div>
         <div style={{ display: "flex", width: 52, height: 52, borderRadius: 14, background: "#e67726", alignItems: "center", justifyContent: "center" }}>
           <svg viewBox="0 0 64 64" width="40" height="40">
-            <g fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 26 18 14h28l4 12M14 26v24h36V26M14 26h36M26 50V36h12v14" />
-            </g>
+            <path fill="#fff" fillRule="evenodd" transform={DUKKAN_MARK_IN_64} d={DUKKAN_MARK_PATH} />
           </svg>
         </div>
       </div>
