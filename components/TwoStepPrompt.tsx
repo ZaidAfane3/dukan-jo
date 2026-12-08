@@ -13,6 +13,7 @@ import { signedInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { LangSwitch, ThemeToggle, usePrefs } from "./Prefs";
 import { loadSetup } from "./setup";
+import { DukkanMark } from "./DukkanMark";
 
 /* Right after signing up or in (accounts.ts marks the tab with TWO_STEP_ASK; signing in with a 2-step code does not), a
    full page over the dashboard asks to turn 2-step sign-in on. Its button opens TwoStepSettings on
@@ -137,9 +138,7 @@ function Mark({ lang }: { lang: "en" | "ar" }) {
   return (
     <span className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-fg">
       <span className="grid h-8 w-8 place-items-center rounded-xl bg-primary text-white">
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-          <path d="M4 9 5.5 4h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6" />
-        </svg>
+        <DukkanMark />
       </span>
       {brandName(lang)}
     </span>

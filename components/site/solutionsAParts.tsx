@@ -4,6 +4,7 @@ import { Icon } from "@/components/Nav";
 import { Shot } from "@/components/Sections";
 import { useSiteLang } from "@/components/useSiteContent";
 import type { Bi } from "./words";
+import { DUKKAN_MARK_IN_64, DUKKAN_MARK_PATH } from "../DukkanMark";
 
 /* What the Payments and Shipping pages share (components/site/payments.tsx, shipping.tsx): the app's screenshot in a
    browser frame under the top, the soft band that holds the two rows, and a row's words with their ticks. Styles from
@@ -17,7 +18,7 @@ const tick = (
 );
 
 /* the store mark on the truck's side (components/LiveCards.tsx draws the same one) */
-const MARK = <path d="M14 26 18 14h28l4 12M14 26v24h36V26M14 26h36M26 50V36h12v14" />;
+const MARK = <path d={DUKKAN_MARK_PATH} transform={DUKKAN_MARK_IN_64} fill="currentColor" stroke="none" fillRule="evenodd" />;
 const PUFF = <path className="puff" d="M6 14a5 5 0 0 1-.6-10A6.5 6.5 0 0 1 17.6 3 5 5 0 1 1 19 14Z" />;
 
 /** The Shipping page's top: a big faded truck carrying the store mark drives in behind the title (home.css
