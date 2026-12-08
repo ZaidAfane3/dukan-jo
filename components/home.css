@@ -88,7 +88,24 @@ html[dir=rtl] .lp .textlink .flip{transform:scaleX(-1)}
 .lp .hdr.scrolled{border-bottom-color:var(--line)}
 .lp .hdr__in{display:flex;align-items:center;gap:20px;height:72px}
 .lp .logo{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font:700 23px/1 var(--display);flex:none}
-.lp .logo img{width:36px;height:36px}
+/* the logo: the orange «D» without a square, and the name. Light page: orange «D», espresso name. Dark page and the night
+   footer: a lighter «D» with a soft glow, cream name. The cut corner settles in and the name slides out on load; on hover
+   the corner lifts, the «D» grows a little and an orange sheen crosses the name. */
+.lp .logo{--dk-a:#f0964f;--dk-b:#e67726;--dk-ink:#1b120c;--dk-ink2:#5c3f2c;--dk-hi:#e67726}
+html[data-theme="dark"] .lp .logo,.lp .ftr .logo{--dk-a:#f6b07a;--dk-b:#f0964f;--dk-ink:#f8f5ef;--dk-ink2:#e8cdb4;--dk-hi:#f0964f}
+.lp .logo__mark{width:28px;height:32px;flex:none;overflow:visible}
+html[data-theme="dark"] .lp .logo__mark,.lp .ftr .logo__mark{filter:drop-shadow(0 0 9px rgba(240,150,79,.38))}
+.lp .logo .dk-cut{fill:var(--dk-b);transform-box:fill-box;transform-origin:center;animation:dkCut .7s cubic-bezier(.34,1.56,.64,1) .25s both;transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+.lp .logo .dk-body{transform-box:fill-box;transform-origin:center;transition:transform .35s cubic-bezier(.34,1.56,.64,1)}
+.lp .logo:hover .dk-cut{transform:translate(-2.5px,2.5px) rotate(-8deg)}
+.lp .logo:hover .dk-body{transform:scale(1.04)}
+.lp .logo .logo__name{background:linear-gradient(100deg,var(--dk-ink) 0 38%,var(--dk-hi) 50%,var(--dk-ink2) 62% 100%);background-size:260% 100%;background-position:100% 0;-webkit-background-clip:text;background-clip:text;color:transparent;padding:2px 0;animation:dkName .6s cubic-bezier(.22,1,.36,1) .45s both;transition:background-position .9s cubic-bezier(.22,1,.36,1)}
+.lp .logo:hover .logo__name{background-position:0 0}
+html[dir="ltr"] .lp .logo .logo__name{animation-name:dkNameL}
+@keyframes dkCut{from{transform:translate(-7px,7px) rotate(-25deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes dkName{from{opacity:0;transform:translateX(8px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
+@keyframes dkNameL{from{opacity:0;transform:translateX(-8px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
+@media(prefers-reduced-motion:reduce){.lp .logo .dk-cut,.lp .logo .dk-body,.lp .logo .logo__name{animation:none;transition:none}}
 .lp .nav{display:flex;align-items:center;gap:4px;margin-inline-start:18px}
 .lp .nav>a,.lp .nav>.dd>button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:999px;font:500 15.5px/1 var(--display);color:var(--ink-2);text-decoration:none;background:none;border:0;cursor:pointer;transition:background .25s}
 .lp .nav>a:hover,.lp .nav>.dd>button:hover,.lp .nav>.dd.open>button{background:var(--soft);color:var(--ink)}
@@ -893,7 +910,6 @@ html[data-theme="dark"] .lp .dd__panel,html[data-theme="dark"] .lp .burger,html[
 html[data-theme="dark"] .lp .hdr.scrolled{border-bottom-color:var(--line)}
 html[data-theme="dark"] .lp .frame{background:var(--card)}
 html[data-theme="dark"] .lp .tile__ic{box-shadow:0 0 0 1px var(--line)}
-html[data-theme="dark"] .lp .logo span{color:var(--ink)}
 html[data-theme="dark"] .lp .rp-notch{background:var(--soft)}
 .lp .rp-notch--l{clip-path:inset(0 0 0 8px)}
 .lp .rp-notch--r{clip-path:inset(0 8px 0 0)}
