@@ -399,7 +399,8 @@ export function OrderTracking({ lang, title, courier, order, arrives, steps }: {
         </div>
         <div className="trk__route" aria-hidden="true">
           <span className="trk__pin">
-            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round">{MARK}</svg>
+            {/* the mark alone, framed tight so it fills the pin as it fills the app icon (.trk__pin svg is 20px) */}
+            <svg viewBox="-6 -3 52 52" fill="currentColor" aria-hidden><path fillRule="evenodd" d={DUKKAN_MARK_PATH} /></svg>
           </span>
           <span ref={road} className={`trk__road${going ? " go" : ""}`} style={{ "--p": ".6667" } as React.CSSProperties}>
             <span className="trk__fill" />
