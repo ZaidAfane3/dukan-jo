@@ -59,7 +59,7 @@ export const LEGAL_WORDS = {
 
 export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
   privacy: {
-    updated: "2026-12-07",
+    updated: "2026-12-10",
     title: bi("Privacy policy", "سياسة الخصوصية"),
     description: bi(
       "What personal data Dukkan collects from merchants and their customers, why, how it is protected, and what you can ask of us.",
@@ -245,6 +245,14 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         body: [
           list(
             bi("Your account and store: while your account is open.", "حسابك ومتجرك: ما دام حسابك مفتوحًا."),
+            bi(
+              "Orders: while your account is open. Archiving an order only hides it from your order board; no order is ever deleted automatically.",
+              "الطلبات: ما دام حسابك مفتوحًا. أرشفة الطلب تُخفيه من لوحة الطلبات فقط، ولا يُحذف أيّ طلب تلقائيًا.",
+            ),
+            bi(
+              "Customers' names, phone numbers and addresses on orders: 3 years from the order, then they are erased. The order's items, amounts and date stay, so the store's records and reports still add up.",
+              "أسماء العملاء وأرقام هواتفهم وعناوينهم في الطلبات: 3 سنوات من تاريخ الطلب، ثم تُمحى. وتبقى أصناف الطلب ومبالغه وتاريخه كي تبقى سجلات المتجر وتقاريره صحيحة.",
+            ),
             bi("Baskets left without an order: 30 days.", "السلال المتروكة دون طلب: 30 يومًا."),
             bi("Detailed visit records: 2 days; after that only daily totals.", "سجلات الزيارة التفصيلية: يومان، ثم المجاميع اليومية فقط."),
             bi(
@@ -253,8 +261,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
             ),
           ),
           bi(
-            "When you ask us to close your account, we delete your data, except what the law requires us to keep.",
-            "عندما تطلب منّا إغلاق حسابك، نحذف بياناتك، باستثناء ما يُلزمنا القانون بالاحتفاظ به.",
+            "When you ask us to close your account, you can first download all your orders in one file. We keep your data for 90 days in case you come back, then delete it, except what the law requires us to keep.",
+            "عندما تطلب منّا إغلاق حسابك، يمكنك أولًا تنزيل كل طلباتك في ملف واحد. ونحتفظ ببياناتك 90 يومًا في حال عدت، ثم نحذفها، باستثناء ما يُلزمنا القانون بالاحتفاظ به.",
           ),
         ],
       },
