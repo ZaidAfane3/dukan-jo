@@ -83,7 +83,7 @@ export default function FeedbackPage() {
         {(d) => (
           <>
             {d.rows.length === 0 && <p className={`${card} text-center text-sm text-muted`}>{t("Nothing here.", "لا يوجد شيء هنا.")}</p>}
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {d.rows.map((r) => (
                 <article key={r.number} className={`${card} flex flex-col gap-3`}>
                   <div className="flex flex-wrap items-center gap-2">

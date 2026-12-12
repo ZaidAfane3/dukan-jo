@@ -418,6 +418,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const priceAt = (p: StoreProduct) => priceFix[p.id] ?? priceOf(p);
   /* the public store: the coupon's terms as the server gave them, the order being sent, why it was not, and what was placed */
   const [remoteCoupon, setRemoteCoupon] = useState<Coupon | null>(null);
+  /* a code being checked by the server (its Apply button waits), and which ask is the newest */
+  const [couponBusy, setCouponBusy] = useState(false);
+  const couponAsk = useRef(0);
   const [couponFail, setCouponFail] = useState(false);
   const [sending, setSending] = useState(false);
   /* a send that takes long says it is still working, so the customer doesn't think the button did nothing */
@@ -603,9 +606,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      checked again as the basket changes, like any coupon taken) */
   const applyRemoteCoupon = async (typed: string, keep = false) => {
     setCouponFail(false);
+    /* only the answer to the code asked last counts: a slower answer to an earlier code can't show next to it */
+    const n = ++couponAsk.current;
+    setCouponBusy(true);
     try {
       const r = await fetch(`/api/public/store/${encodeURIComponent(orderTo ?? "")}/coupon`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: typed }) });
       const j = (await r.json().catch(() => ({}))) as { result?: string; why?: CouponRefusal; coupon?: unknown };
+      if (n !== couponAsk.current) return;
       const c = j.result === "ok" && j.coupon && typeof j.coupon === "object" ? cleanCoupon(j.coupon as Record<string, unknown>) : null;
       if (c) {
         /* its minimum is checked here, against this basket */
@@ -619,7 +626,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       } else if (j.result === "refused" && j.why) setCouponErr(j.why);
       else setCouponFail(true);
     } catch {
-      setCouponFail(true);
+      if (n === couponAsk.current) setCouponFail(true);
+    } finally {
+      if (n === couponAsk.current) setCouponBusy(false);
     }
   };
 
@@ -1040,13 +1049,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       {cp?.ok ? (
         <div className={`flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold ${s.couponOn}`}>
           <span className="flex items-center gap-1.5">{svg("m5 12 4 4 10-10", 2.4)}{w.couponOn.replace("{code}", cp.coupon.code)}</span>
-          <button type="button" onClick={() => setCoupon("")} className="underline underline-offset-2 opacity-70 hover:opacity-100">{w.remove}</button>
+          <button type="button" onClick={() => { setCoupon(""); setCouponErr(null); }} className="underline underline-offset-2 opacity-70 hover:opacity-100">{w.remove}</button>
         </div>
       ) : (
         <form onSubmit={(e) => { e.preventDefault(); applyCoupon(); }} className="flex gap-2">
           <input
             value={couponText}
-            onChange={(e) => { setCouponText(e.target.value.toUpperCase().slice(0, 24)); setCouponErr(null); setCouponFail(false); if (coupon) setCoupon(""); }}
+            onChange={(e) => { setCouponText(e.target.value.toUpperCase().slice(0, 24)); setCouponErr(null); setCouponFail(false); if (coupon) setCoupon(""); couponAsk.current++; setCouponBusy(false); }}
             aria-label={w.coupon}
             aria-invalid={!!couponMsg}
             placeholder={w.coupon}
@@ -1054,7 +1063,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             autoComplete="off"
             className={`${field(couponMsg || undefined)} !h-10 min-w-0 flex-1 text-start uppercase placeholder:normal-case`}
           />
-          <button type="submit" disabled={!couponText.trim()} className={`h-10 shrink-0 px-4 text-xs font-bold transition disabled:opacity-40 ${s.couponBtn}`}>{w.apply}</button>
+          <button type="submit" disabled={!couponText.trim() || couponBusy} aria-busy={couponBusy} className={`h-10 shrink-0 px-4 text-xs font-bold transition disabled:opacity-40 ${s.couponBtn}`}>{w.apply}</button>
         </form>
       )}
       {couponMsg && <p role="alert" className="mt-1.5 text-xs text-rose-600">{couponMsg}</p>}
@@ -1379,7 +1388,7 @@ const skins: Record<CartStyle, Skin> = {
     hidden: "ltr:translate-x-full rtl:-translate-x-full",
     head: "flex items-center justify-between gap-3 px-4 pb-2.5 pt-4",
     title: "flex items-center gap-2 text-lg font-extrabold",
-    count: "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold",
+    count: "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold leading-none",
     countStyle: onPrimary,
     close: "grid h-9 w-9 place-items-center rounded-full bg-sf-text/[0.06] transition hover:bg-sf-text/10",
     back: "inline-flex items-center gap-1.5 text-sm font-bold text-[var(--sf-accent)] hover:underline",

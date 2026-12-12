@@ -186,8 +186,9 @@ export function ThemePreview({ theme, height, scroll = false, sample = false }: 
         {/* The browser's bar with the store's address */}
         <div dir="ltr" className="flex items-center border-b border-black/10 bg-[#f6f2ea] px-3 py-2">
           <span className="mx-auto flex h-6 w-4/5 min-w-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-white px-2 text-[11px] text-[#7a6f62] ring-1 ring-black/5">
-            <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-            {address}
+            <svg viewBox="0 0 24 24" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+            {/* a long address ends in "…" instead of being cut on both sides (with the lock) in a narrow card */}
+            <span className="min-w-0 truncate">{address}</span>
           </span>
         </div>
 

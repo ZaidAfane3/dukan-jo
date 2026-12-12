@@ -18,6 +18,9 @@ const words = {
     paused: "Store not live",
     openHint: "Visitors can see your store.",
     pausedHint: "Visitors can't see your store right now.",
+    /* switched on but never published (its design not saved yet): visitors can't see it anyway */
+    notLive: "Store not live yet",
+    notLiveHint: "Visitors can't see your store until you save its design.",
     see: "See what visitors see",
     saving: "Saving…",
     failed: "Couldn't save. Try again.",
@@ -37,6 +40,8 @@ const words = {
     paused: "المتجر غير منشور",
     openHint: "يستطيع الزوار رؤية متجرك.",
     pausedHint: "لا يستطيع الزوار رؤية متجرك الآن.",
+    notLive: "المتجر لم يُنشر بعد",
+    notLiveHint: "لا يستطيع الزوار رؤية متجرك حتى تحفظ تصميمه.",
     see: "عرض ما يراه الزوار",
     saving: "جارٍ الحفظ…",
     failed: "تعذّر الحفظ. حاول مرة أخرى.",
@@ -83,8 +88,10 @@ function useOpenNeeds() {
 /** The profile menu's switch to take the store offline and make it live again ("live" / "not live" to him). Visitors
     of a store that is not live see Dukkan's own "under maintenance" page (MaintenancePage.tsx); the merchant can't write his own text on it.
     The switch goes to the server at once, on its own, and says "Saving…" until the server kept it: a pause that never
-    reached the server would leave the store open while the menu says paused. Not kept: it shows the server's state again. */
-export function StoreStatus({ lang, disabled = false, disabledTitle, onLink }: { lang: Lang; disabled?: boolean; disabledTitle?: string; onLink?: () => void }) {
+    reached the server would leave the store open while the menu says paused. Not kept: it shows the server's state again.
+    `live`: the store was published (its design saved once). Until then visitors can't see it anyway, so the switch
+    never says they can. */
+export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, live: published = true }: { lang: Lang; disabled?: boolean; disabledTitle?: string; onLink?: () => void; live?: boolean }) {
   const w = words[lang];
   const [m, setM] = useState<Maintenance | null>(null);
   const [saving, setSaving] = useState(false);
@@ -125,6 +132,8 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink }: {
   const sell = useOpenNeeds();
   if (!m) return null;
   const open = !m.on;
+  /* switched on but never published: visitors still can't see it */
+  const waiting = open && !published;
   const needs = sell.needs;
   const cantOpen = !open && sell.read && needs.length > 0;
   const flip = async (sure = false) => {
@@ -164,10 +173,10 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink }: {
         className={`flex w-full items-center justify-between gap-3 text-start text-sm ${disabled ? "cursor-not-allowed opacity-40" : cantOpen ? "cursor-not-allowed" : saving ? "cursor-wait" : ""}`}
       >
         <span className="flex min-w-0 items-start gap-3">
-          <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${open ? "bg-emerald-500" : "bg-amber-500"}`} />
+          <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${open && !waiting ? "bg-emerald-500" : "bg-amber-500"}`} />
           <span className="min-w-0">
-            <span className="block font-semibold">{open ? w.open : w.paused}</span>
-            <span aria-live="polite" className="block text-xs text-muted">{saving ? w.saving : open ? w.openHint : w.pausedHint}</span>
+            <span className="block font-semibold">{waiting ? w.notLive : open ? w.open : w.paused}</span>
+            <span aria-live="polite" className="block text-xs text-muted">{saving ? w.saving : waiting ? w.notLiveHint : open ? w.openHint : w.pausedHint}</span>
           </span>
         </span>
         <span aria-hidden dir="ltr" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${open ? "bg-emerald-500" : "bg-amber-500"} ${saving ? "opacity-60" : ""}`}>

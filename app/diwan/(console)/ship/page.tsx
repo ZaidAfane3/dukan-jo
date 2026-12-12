@@ -70,7 +70,7 @@ export default function ShipPage() {
         {(d) => (
           <div className="space-y-6">
             <PriceCard d={d} onSaved={s.reload} />
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
               <Cities d={d} onSaved={s.reload} />
               <Words d={d} onSaved={s.reload} />
             </div>

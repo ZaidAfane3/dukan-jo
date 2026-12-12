@@ -93,7 +93,7 @@ export default function ThemesPage() {
                 {shown.length === 0 ? (
                   <p className={`${card} text-sm text-muted`}>{filter === "hidden" ? t("No hidden theme. A new theme starts here.", "لا يوجد ثيم مخفي. الثيم الجديد يبدأ هنا.") : t("No theme is in the store.", "لا يوجد ثيم في المتجر.")}</p>
                 ) : (
-                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {shown.map((e) => <ThemeCard key={e.row.id} theme={e.theme} row={e.row} nums={d.nums[e.row.id] ?? noNums} onOpen={() => setOpenId(e.row.id)} />)}
                   </div>
                 )}
@@ -101,7 +101,7 @@ export default function ThemesPage() {
               <section>
                 <h2 className="mb-1 text-lg font-bold">{t("Free designs every store has", "التصاميم المجانية لكل متجر")}</h2>
                 <p className="mb-3 text-sm text-muted">{t("Not sold: every store has them. Their look is in Dukkan's code.", "لا تُباع: كل متجر يملكها. شكلها في كود دكان.")}</p>
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {FREE.map((th) => <ThemeCard key={th.id} theme={th} nums={d.nums[th.id] ?? noNums} onOpen={() => setOpenId(th.id)} />)}
                 </div>
               </section>

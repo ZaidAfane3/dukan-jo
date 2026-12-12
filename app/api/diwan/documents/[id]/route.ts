@@ -39,6 +39,9 @@ export const POST = staffRoute("documents", async (req: NextRequest, me, { param
   /* the status the change starts from: the one the page showed, or (no `from` sent) the one just read */
   const seen = from ?? b.status;
   if (b.status !== seen) return answer({ result: "reviewed" }, 409);
+  /* the same answer it already has (sent twice: a double click, two tabs) changes nothing and does not tell the
+     merchant twice */
+  if (b.status === status && (b.note ?? "") === note) return answer({ result: "ok" });
   /* a rejection is shown to the merchant in a pop-up, again even if an earlier one was already seen. The removal and
      the status are checked again here, for a change that lands between the read above and this one. */
   let approvedPhone: string | null = null;

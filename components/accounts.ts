@@ -604,12 +604,23 @@ export async function syncOnOpen() {
   if (tabState() === "inactive") return;
   lastCheck = Date.now();
   /* this tab already has the store as the server has it (then only the session is asked) */
-  let done = false;
+  let mark: string | null = null;
   try {
-    done = sessionStorage.getItem(SYNCED) === "1";
+    mark = sessionStorage.getItem(SYNCED);
   } catch {
     /* storage blocked */
   }
+  /* The merchant reloaded the page: the store may have changed on another device since this tab took it, so it is taken
+     again. Not after the reload made below ("fresh": it already has the server's copy, and a store this browser can't
+     hold whole would reload forever). */
+  let reloaded = false;
+  try {
+    reloaded = (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
+  } catch {
+    /* an older browser: as before, a new tab takes it again */
+  }
+  if (mark === "fresh") markSynced();
+  const done = mark === "fresh" || (mark === "1" && !reloaded);
   /* taken before asking: a change that lands while the answers come is not in them (the outbox's keys are in it too,
      which resumeSaves below sends) */
   const keep = waitingKeys();
@@ -674,6 +685,12 @@ export async function syncOnOpen() {
   adoptVersions(r.reply.data, r.reply.versions, kept);
   if (same) return pictures();
   replaceAccountData(server);
+  /* the reload below has the server's copy: it does not take it again (see `reloaded` above) */
+  try {
+    sessionStorage.setItem(SYNCED, "fresh");
+  } catch {
+    /* storage blocked */
+  }
   /* what is still on its way is in the outbox and goes on the next load: no "leave site?" for this reload */
   leaveWithoutAsking();
   window.location.reload();

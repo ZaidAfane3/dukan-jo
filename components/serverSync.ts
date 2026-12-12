@@ -330,6 +330,8 @@ function listen() {
     e.preventDefault();
     e.returnValue = "";
   });
+  /* the connection is back: what waits goes now, not after the longer wait between tries */
+  window.addEventListener("online", () => pending.size && schedule(300));
 }
 
 /** A change to the signed-in account's data (the key without its acct: prefix) */
@@ -348,6 +350,8 @@ export function queueSave(key: string, value: string | null) {
   relayOtherTabs();
   listen();
   schedule(800);
+  /* no connection: said now (a save already on its way when the connection dropped can take long to fail) */
+  if (typeof navigator !== "undefined" && navigator.onLine === false) waiting(true);
 }
 
 /** Puts back to wait the changes of this account that a page left in the outbox when it closed or reloaded before the
@@ -397,6 +401,16 @@ export const pictureSavesHeld = () => holds > 0;
     "invalid", or "media-full" when the store's space for pictures is full) */
 export const SAVE_REFUSED = "dukkan-save-refused";
 const refused = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
+
+/** Fired on window when changes could not reach the server and wait to be sent again (detail true: no connection, or
+    the server is busy), and when they have gone since (detail false). SaveNotice.tsx says so. */
+export const SAVE_WAITING = "dukkan-save-waiting";
+let waitingNow = false;
+const waiting = (on: boolean) => {
+  if (on === waitingNow || typeof window === "undefined") return;
+  waitingNow = on;
+  window.dispatchEvent(new CustomEvent(SAVE_WAITING, { detail: on }));
+};
 
 /** What the server said was missing the last time it refused a save as "not-ready" (app/api/store PUT: `missing`, and
     `why`: components/sellWhy.ts), read by SaveNotice.tsx when SAVE_REFUSED says "not-ready", to name exactly what this
@@ -1063,10 +1077,12 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
   if (!again.size) {
     /* a key waiting for its pictures keeps the growing wait between tries */
     if (!wait) failures = 0;
+    if (!quick) waiting(false);
     return;
   }
   /* put them back (anything changed since is newer and wins) and try again a little later */
   again.forEach((k) => !newer(k) && putBack(owner, k, batch.get(k) ?? null));
+  waiting(true);
   failures++;
   schedule(Math.min(60_000, 2_000 * 2 ** failures));
 }

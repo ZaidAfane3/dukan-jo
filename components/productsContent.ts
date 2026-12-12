@@ -94,6 +94,8 @@ type Copy = {
   visibility: string;
   hidden: string;
   hiddenHint: string;
+  /* the small label beside a hidden product in the list */
+  hiddenTag: string;
   featured: string;
   featuredHint: string;
   shipping: string;
@@ -233,6 +235,7 @@ export const productsCopy: Record<Lang, Copy> = {
     visibility: "Visibility and options",
     hidden: "Hide product from the store",
     hiddenHint: "Customers cannot see or buy a hidden product.",
+    hiddenTag: "Hidden",
     featured: "Feature this product",
     featuredHint: "Featured products are highlighted on your store.",
     shipping: "Needs shipping",
@@ -256,7 +259,7 @@ export const productsCopy: Record<Lang, Copy> = {
     cancel: "Cancel",
     delete: "Delete product",
     errName: "Enter the product name",
-    errPrice: "Enter a valid price",
+    errPrice: "Enter a price from 0 to 1,000,000 JOD",
     priceZero: "The price is zero. Is this product free?",
     saleZero: "A sale price of 0 makes this product free. Leave it empty for no sale.",
     discardAsk: "You have changes that are not saved. Leave without saving?",
@@ -266,7 +269,7 @@ export const productsCopy: Record<Lang, Copy> = {
     errImages: "Add at least one product photo. Customers need to see what they are buying.",
     imagesUploading: "Wait for the photo to finish uploading, then save.",
     imageBroken: "This photo could not be loaded. Remove it and upload it again.",
-    errQuantity: "Enter how many you have, or choose Unlimited quantity.",
+    errQuantity: "Enter how many you have (up to 1,000,000), or choose Unlimited quantity.",
     errStockAsk: "Confirm this big quantity, or make it unlimited.",
     unlimited: "Unlimited quantity",
     unlimitedHint: "For products you can always make or order again. They never sell out in your store.",
@@ -366,6 +369,7 @@ export const productsCopy: Record<Lang, Copy> = {
     visibility: "الظهور والخيارات",
     hidden: "إخفاء المنتج من المتجر",
     hiddenHint: "لا يستطيع العملاء رؤية المنتج المخفي أو شراءه.",
+    hiddenTag: "مخفي",
     featured: "تثبيت المنتج",
     featuredHint: "تُبرز المنتجات المثبتة في متجرك.",
     shipping: "يتطلب شحنًا",
@@ -389,7 +393,7 @@ export const productsCopy: Record<Lang, Copy> = {
     cancel: "إلغاء",
     delete: "حذف المنتج",
     errName: "أدخل اسم المنتج",
-    errPrice: "أدخل سعرًا صحيحًا",
+    errPrice: "أدخل سعرًا من 0 إلى 1,000,000 دينار",
     priceZero: "السعر صفر، هل المنتج مجاني؟",
     saleZero: "سعر التخفيض 0 يجعل المنتج مجانيًا. اتركه فارغًا إن لم يكن هناك تخفيض.",
     discardAsk: "لديك تعديلات لم تُحفظ. هل تريد الخروج دون حفظ؟",
@@ -399,7 +403,7 @@ export const productsCopy: Record<Lang, Copy> = {
     errImages: "أضف صورة واحدة للمنتج على الأقل، ليرى العملاء ما يشترونه.",
     imagesUploading: "انتظر حتى ينتهي رفع الصورة، ثم احفظ.",
     imageBroken: "تعذّر تحميل هذه الصورة. احذفها وارفعها من جديد.",
-    errQuantity: "أدخل الكمية المتوفرة لديك، أو اختر «كمية غير محدودة».",
+    errQuantity: "أدخل الكمية المتوفرة لديك (حتى 1,000,000)، أو اختر «كمية غير محدودة».",
     errStockAsk: "أكّد هذه الكمية الكبيرة، أو اجعلها غير محدودة.",
     unlimited: "كمية غير محدودة",
     unlimitedHint: "للمنتجات التي يمكنك دائمًا صنعها أو طلبها من جديد. لا تنفد أبدًا في متجرك.",

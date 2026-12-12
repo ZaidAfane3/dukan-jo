@@ -23,8 +23,10 @@ export const GET = staffRoute("shops.read", async () => {
         FROM shops s`),
     pool.query(`
       /* tickets: the support tickets the Tickets page lists under "Needs work", where this number links (bug reports and
-         ideas have their own board): every one not solved or closed */
+         ideas have their own board): every one not solved or closed. feedback: the bug reports and ideas on that board
+         still open */
       SELECT (SELECT count(*) FROM tickets WHERE kind = 'support' AND status NOT IN ('resolved', 'closed'))::int AS tickets,
+             (SELECT count(*) FROM tickets WHERE kind IN ('bug', 'idea') AND status NOT IN ('resolved', 'closed'))::int AS feedback,
              (SELECT count(*) FROM store_reports WHERE status = 'new')::int AS reports,
              (SELECT count(*) FROM documents WHERE status = 'waiting' AND removed_at IS NULL AND NOT draft)::int AS documents`),
     pool.query(`

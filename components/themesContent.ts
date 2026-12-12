@@ -33,6 +33,8 @@ export const themeWords = {
       methodOff: "This way to pay was just switched off. Choose another one.",
       priceChanged: "The price of this theme just changed. Nothing was charged. Check the new price, then pay again.",
       failed: "The purchase didn't go through. Nothing was charged. Please try again.",
+      /* staff took the theme out of the store (Diwan) while the checkout was open: the server answers "invalid" */
+      gone: "This theme was just taken out of the theme store, so it can't be bought now. Nothing was charged.",
       close: "Close",
     },
     mine: {
@@ -129,6 +131,7 @@ export const themeWords = {
       methodOff: "أُوقفت طريقة الدفع هذه للتو. اختر طريقة أخرى.",
       priceChanged: "تغيّر سعر هذا الثيم للتو ولم يُسحب أي مبلغ. راجع السعر الجديد ثم ادفع مرة أخرى.",
       failed: "لم تكتمل عملية الشراء ولم يُسحب أي مبلغ. حاول مرة أخرى.",
+      gone: "أُزيل هذا الثيم من متجر الثيمات للتو، لذلك لا يمكن شراؤه الآن. لم يُسحب أي مبلغ.",
       close: "إغلاق",
     },
     mine: {

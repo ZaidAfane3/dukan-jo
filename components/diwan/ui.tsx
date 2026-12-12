@@ -203,7 +203,7 @@ export function PageHead({ title, sub, actions, eyebrow }: { title: string; sub?
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {over && <p className="mb-1 text-[13px] font-medium text-muted [font-variant-caps:all-small-caps] tracking-[0.05em]">{over}</p>}
-        <h1 className="text-[28px] font-extrabold leading-tight tracking-tight sm:text-[32px]">{title}</h1>
+        <h1 className="break-words text-[28px] font-extrabold leading-tight tracking-tight sm:text-[32px]">{title}</h1>
         {sub && <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

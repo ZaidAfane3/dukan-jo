@@ -10,7 +10,7 @@ import { ThemePreview } from "./ThemePreview";
 import { themeWords } from "./themesContent";
 import { refreshCatalog, useCatalog } from "./catalog";
 import { payNote, themePays, usePublicSettings, type ThemePay } from "./platformPublic";
-import { buyTheme, findTheme, isFeatured, isFreeTheme, loadThemeState, storeThemes, type ThemeInfo, type ThemeState } from "./themes";
+import { buyTheme, catalogKnown, findTheme, isFeatured, isFreeTheme, loadThemeState, storeThemes, type ThemeInfo, type ThemeState } from "./themes";
 import { usePageTitle } from "./pageTitle";
 
 const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10 sm:p-7";
@@ -33,15 +33,31 @@ export function ThemeStore() {
   const [state, setState] = useState<ThemeState>({ owned: [], custom: [], active: "" });
   const [buying, setBuying] = useState<ThemeInfo | null>(null);
   const [previewing, setPreviewing] = useState<ThemeInfo | null>(null);
+  /* the theme being bought as the store's list has it now (its price and name follow Diwan while the checkout is open);
+     once the server answered "price-changed", its price is the server's, even if the list could not be asked again */
+  const [serverPriced, setServerPriced] = useState(false);
+  const listed = buying ? findTheme(buying.id) ?? buying : null;
+  const buyingNow = listed && buying ? (serverPriced ? { ...listed, price: buying.price } : listed) : null;
   /* the list Dukkan's staff run from Diwan (what is in the store, its order and prices), and the free designs */
   useCatalog();
   usePublicSettings();
 
   usePageTitle(`${brandName(lang)} | ${w.store.title}`);
   useEffect(() => setState(loadThemeState()), []);
+  /* The themes are drawn once this browser has the theme store's list (its saved copy, or the server's answer), so the page
+     never shows a theme staff took out, or an old price, for a moment, and its first draw is the server's (the server can't
+     know the list in this browser). With no answer at all (no server), the code's own list is shown. */
+  const [mounted, setMounted] = useState(false);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    void refreshCatalog().then(() => setSettled(true));
+  }, []);
+  const ready = settled || (mounted && catalogKnown());
   /* Opened from the designer on one theme (?theme=lamma): that theme is brought into view and marked for a moment */
   const [focus, setFocus] = useState("");
   useEffect(() => {
+    if (!ready) return;
     const id = new URLSearchParams(window.location.search).get("theme");
     if (!id) return;
     setFocus(id);
@@ -51,7 +67,7 @@ export function ThemeStore() {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, []);
+  }, [ready]);
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -64,7 +80,8 @@ export function ThemeStore() {
         </div>
 
         {/* only the themes in the store now (Diwan: live), in the store's order; one taken out (hidden) is not listed */}
-        {storeThemes().map((t) => {
+        {!ready && [0, 1].map((i) => <div key={i} aria-hidden className={`${card} skeleton h-[420px] lg:h-[600px]`} />)}
+        {ready && storeThemes().map((t) => {
           /* a free design (Mada) is every merchant's already: no checkout, it waits in My themes */
           const free = isFreeTheme(t.id);
           const owned = free || state.owned.some((o) => o.id === t.id);
@@ -122,7 +139,7 @@ export function ThemeStore() {
                       <Link href="/themes/mine" className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold leading-[2.75rem] text-onink transition hover:bg-deep">{w.store.goMine}</Link>
                     </>
                   ) : (
-                    <button type="button" onClick={() => setBuying(t)} className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">
+                    <button type="button" onClick={() => { setServerPriced(false); setBuying(t); }} className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">
                       {w.store.buy} · <span dir="ltr">{priceText(t.price, lang, w.store.free)}</span>
                     </button>
                   )}
@@ -138,22 +155,25 @@ export function ThemeStore() {
 
       {previewing && <PreviewWindow theme={previewing} onClose={() => setPreviewing(null)} />}
 
-      {buying && (
+      {buyingNow && (
         <Checkout
-          theme={buying}
+          theme={buyingNow}
           onClose={() => setBuying(null)}
           onDone={async (method) => {
-            const r = await buyTheme(buying, method);
+            const r = await buyTheme(buyingNow, method);
             if (r.ok) setState(loadThemeState());
             if (r.ok) return null;
             /* staff changed the price since this page got the theme store's list: the list is asked again so every card
                shows it, and the checkout stays open at the server's price (a free theme made paid now asks how to pay) */
             if (r.why === "price-changed") {
               await refreshCatalog(true);
-              const now = findTheme(buying.id) ?? buying;
+              const now = findTheme(buyingNow.id) ?? buyingNow;
               setBuying({ ...now, price: r.price });
+              setServerPriced(true);
               return "price-changed";
             }
+            /* staff took it out of the store in Diwan since the page asked: the list is asked again so its card goes */
+            if (r.why === "gone") await refreshCatalog(true);
             /* the browser is signed in to another account now: the tab is already leaving (themes.ts buyTheme) */
             return r.why === "other-account" ? "failed" : r.why;
           }}
@@ -178,7 +198,7 @@ function Modal({ children, onClose, label, wide = false }: { children: React.Rea
   );
 }
 
-type Refusal = "method-off" | "failed" | "price-changed";
+type Refusal = "method-off" | "failed" | "price-changed" | "gone";
 
 /* The checkout. Prototype: it asks for nothing and takes nothing; it only adds the theme to My themes. */
 function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () => void; onDone: (method: ThemePay | undefined) => Promise<Refusal | null> }) {
@@ -249,7 +269,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
           {method && payNote(platform, method, lang) && <p dir="auto" className="mt-2 text-xs text-muted">{payNote(platform, method, lang)}</p>}
           </>
           )}
-          {refused && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{refused === "method-off" ? w.checkout.methodOff : refused === "price-changed" ? w.checkout.priceChanged : w.checkout.failed}</p>}
+          {refused && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{refused === "method-off" ? w.checkout.methodOff : refused === "price-changed" ? w.checkout.priceChanged : refused === "gone" ? w.checkout.gone : w.checkout.failed}</p>}
 
           <div className="mt-5 flex items-center justify-between border-t border-fg/10 pt-4">
             <span className="text-sm text-muted">{w.checkout.total}</span>

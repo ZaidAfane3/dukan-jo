@@ -56,11 +56,14 @@ export default function DocumentsPage() {
   useListScroll(s);
   /* once the list is in, the document the link named comes into view */
   const [jumped, setJumped] = useState(false);
+  /* and stays outlined (a link inside Diwan changes the address without the browser marking the card as its target) */
+  const [picked, setPicked] = useState("");
   /* said above the list when a document was removed while staff were checking it (its card may leave this tab) */
   const [gone, setGone] = useState("");
   useEffect(() => {
     if (jumped || !s.data || typeof window === "undefined" || !window.location.hash.startsWith("#doc-")) return;
     setJumped(true);
+    setPicked(window.location.hash.slice(5));
     document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "center" });
   }, [s.data, jumped]);
 
@@ -121,6 +124,7 @@ export default function DocumentsPage() {
                 <DocCard
                   key={row.id}
                   row={row}
+                  picked={row.id === picked}
                   statusName={statusName}
                   kindName={kindName}
                   onDone={() => { setGone(""); s.reload(); }}
@@ -135,8 +139,8 @@ export default function DocumentsPage() {
   );
 }
 
-function DocCard({ row, statusName, kindName, onDone, onGone }: {
-  row: Row; statusName: (x: Status) => string; kindName: (k: Kind) => string; onDone: () => void; onGone: (message: string) => void;
+function DocCard({ row, picked, statusName, kindName, onDone, onGone }: {
+  row: Row; picked: boolean; statusName: (x: Status) => string; kindName: (k: Kind) => string; onDone: () => void; onGone: (message: string) => void;
 }) {
   const t = useT();
   const f = useFmt();
@@ -144,6 +148,11 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  /* the answer just saved, shown at once until the list comes back with it (the reload can take a moment) */
+  const [saved, setSaved] = useState<{ status: Status; note: string } | null>(null);
+  useEffect(() => setSaved(null), [row]);
+  const status = saved?.status ?? row.status;
+  const shownNote = saved ? saved.note : row.note;
   const partnerKindName = (k: 0 | 1) => (k === 0 ? t("shipping company", "شركة شحن") : t("a person", "شخص"));
 
   const save = async (e: React.FormEvent) => {
@@ -155,6 +164,7 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
     const r = await send(`/api/diwan/documents/${row.id}`, "POST", { status: next, note, from: row.status });
     setBusy(false);
     if (r.ok) {
+      setSaved({ status: next, note: note.trim() });
       setNext(null);
       onDone();
     } else if ((r.status === 409 && r.data?.result === "removed") || (r.status === 404 && r.data?.result === "missing")) {
@@ -169,9 +179,9 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
   };
 
   return (
-    <div id={`doc-${row.id}`} className={`${card} scroll-mt-24 target:ring-2 target:ring-primary`}>
+    <div id={`doc-${row.id}`} className={`${card} scroll-mt-24 target:ring-2 target:ring-primary ${picked ? "ring-2 ring-primary" : ""}`}>
       <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-64">
           {/* what the document is for and its number among this store's documents of that kind, then the file's name */}
           <p className="font-bold">
             {kindName(row.kind)} <span dir="ltr" className="text-muted">#{String(row.seq).padStart(3, "0")}</span>
@@ -230,13 +240,13 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
         {/* the marks and the Contact button with room between them (gap-3), wrapping as whole pieces on a narrow card,
             the same in both directions (a gap has no side) */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Badge tone={tone[row.status]}>{statusName(row.status)}</Badge>
+          <Badge tone={tone[status]}>{statusName(status)}</Badge>
           {row.removedAt && <Badge tone="grey">{t("Removed by the merchant", "حذفه التاجر")}</Badge>}
           {/* the merchant's email and mobile are asked for with the staff member's password (security F08), never in the list */}
           <ContactButton shopId={row.shopId} info={{ owner: row.ownerName, storePhone: row.storePhone }} />
         </div>
       </div>
-      {row.note && <p className="mt-3 whitespace-pre-line rounded-xl bg-soft px-3 py-2 text-sm">{row.note}</p>}
+      {shownNote && <p dir="auto" className="mt-3 whitespace-pre-line rounded-xl bg-soft px-3 py-2 text-start text-sm">{shownNote}</p>}
 
       {/* a removed document has no file left to check: it stays only as a record */}
       {row.removedAt ? null : next ? (

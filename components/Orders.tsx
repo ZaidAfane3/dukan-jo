@@ -1166,7 +1166,7 @@ export function Orders() {
                       );
                     })()}
                   </div>
-                  <p dir="ltr" className="text-xl font-extrabold">
+                  <p dir="ltr" className="shrink-0 whitespace-nowrap text-xl font-extrabold">
                     {fmt(current.total)} <small className="text-xs font-bold opacity-70">{o.currency}</small>
                   </p>
                 </div>

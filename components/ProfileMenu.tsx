@@ -221,7 +221,7 @@ export function ProfileMenu() {
 
           {/* Live or not live (visitors then see Dukkan's own "back soon" page). Not in the tour, whose store is made up. */}
           <div className="border-t border-fg/10">
-            <StoreStatus lang={lang} disabled={tour} disabledTitle={demoOffText(lang)} onLink={go} />
+            <StoreStatus lang={lang} disabled={tour} disabledTitle={demoOffText(lang)} onLink={go} live={live || tour} />
           </div>
 
           {/* Notifications settings, Dukkan's guides and news, technical support, and the language (as a full row, with the language it switches to) */}

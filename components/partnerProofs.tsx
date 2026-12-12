@@ -335,7 +335,7 @@ export function ProofStatusLine({ f, s, phone }: { f: ProofFile; s: Words; phone
   return (
     <p className={`text-xs font-semibold ${tone}`}>
       {text}
-      {f.status === "rejected" && f.note ? <span className="font-normal">: {f.note}</span> : null}
+      {f.status !== "waiting" && f.note ? <span className="font-normal">: <bdi>{f.note}</bdi></span> : null}
     </p>
   );
 }

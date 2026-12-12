@@ -1261,7 +1261,8 @@ function ThreadView({ number, onClose, onChanged }: { number: number; onClose: (
                 </span>
                 <div className={`max-w-[80%] rounded-2xl px-4 py-3 ${mine ? "rounded-ee-md bg-primary/10" : "rounded-es-md bg-card ring-1 ring-fg/10"}`}>
                   <p className={`text-xs font-bold ${mine ? "text-deep dark:text-primary" : "text-fg"}`}>{mine ? sv.you : sv.dukkan}</p>
-                  {m.body && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{m.body}</p>}
+                  {/* each message in its own direction (an Arabic message reads right in the English page too), as in Diwan */}
+                  {m.body && <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-start text-sm">{m.body}</p>}
                   {!!m.pictures.length && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {m.pictures.map((p) => (

@@ -12,7 +12,7 @@ import { cleanCoupon, cleanCouponDescription, cleanCouponName, type Coupon, COUP
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { LengthCounter, lineLength, nameTooLong } from "./LengthCounter";
 import { usePageTitle } from "./pageTitle";
-import { leaveUnasked } from "./serverSync";
+import { leaveUnasked, pullOnlineKeys } from "./serverSync";
 import { merchantMoney } from "./moneyText";
 
 /* ====================================================================
@@ -188,15 +188,15 @@ function CouponDialog({
     const days = parseInt(validDays, 10);
     /* The same rules the server will use (records.ts) */
     const bad = couponProblems({ type, name, code: cleanCode, kind, value: kind === "shipping" ? 0 : amount, minOrder: min, start, end, limit: 0, validDays: days }, taken, initial?.end, isoToday());
-    const say: Record<string, [string, string]> = { code: ["code", f.errCode], dup: ["code", f.errDup], value: ["value", f.errValue], percent: ["value", f.errPercent], overMin: ["value", f.errOverMin], past: ["end", f.errPast], dates: ["end", f.errDates], days: ["validDays", f.errDays] };
+    const say: Record<string, [string, string]> = { code: ["code", f.errCode], dup: ["code", f.errDup], value: ["value", f.errValue], percent: ["value", f.errPercent], overMin: ["value", f.errOverMin], min: ["min", f.errMin], past: ["end", f.errPast], dates: ["end", f.errDates], days: ["validDays", f.errDays] };
     for (const b of bad) if (!next[say[b][0]]) next[say[b][0]] = say[b][1];
     /* a name over the limit is refused, never cut */
     if (lineLength(name) > COUPON_MAX.name) next.name = nameTooLong(COUPON_MAX.name)[lang];
     setErrors(next);
     /* the first field with a mistake comes into view with the cursor in it */
-    const firstBad = (["name", "code", "value", "validDays", "end"] as const).find((k) => next[k]);
+    const firstBad = (["name", "code", "value", "validDays", "min", "end"] as const).find((k) => next[k]);
     if (firstBad) {
-      const el = document.getElementById({ name: "c-name", code: "c-code", value: "c-value", validDays: "c-days", end: "c-end" }[firstBad]);
+      const el = document.getElementById({ name: "c-name", code: "c-code", value: "c-value", validDays: "c-days", min: "c-min", end: "c-end" }[firstBad]);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
       el?.focus({ preventScroll: true });
       return;
@@ -301,7 +301,8 @@ function CouponDialog({
 
           <div>
             <label className={label} htmlFor="c-min">{f.min}</label>
-            <input id="c-min" dir="ltr" value={minOrder} onChange={(e) => { setMinOrder(typedMoney(e.target.value, 3)); fix("value"); }} inputMode="decimal" placeholder={currency} className={field} />
+            <input id="c-min" dir="ltr" aria-invalid={!!errors.min} value={minOrder} onChange={(e) => { setMinOrder(typedMoney(e.target.value, 3)); fix("value"); fix("min"); }} inputMode="decimal" placeholder={currency} className={`${field} ${errors.min ? bad : ""}`} />
+            {err("min")}
             <p className="mt-1.5 text-xs text-muted">{f.minHint}</p>
           </div>
 
@@ -434,6 +435,8 @@ export function Coupons() {
     };
     read();
     setReady(true);
+    /* orders on the public store counted coupon uses on the server since this browser last looked: bring them in */
+    void pullOnlineKeys();
     /* Another tab changed the coupons, or the server counted uses from his public store: take that list, so this page
        never writes back an older one */
     const onStorage = (e: StorageEvent) => e.key === KEY && read();

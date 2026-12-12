@@ -279,62 +279,48 @@ const productIcons: Record<ProductKind, React.ReactNode> = {
   service: <svg {...icon}><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4" /></svg>,
 };
 
-const chevron = (
-  <svg viewBox="0 0 24 24" className="h-5 w-5 rtl:rotate-180" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="m15 6-6 6 6 6" />
-  </svg>
-);
+/* Two-tone task icons (CLAUDE.md, Icons): a dark outline at 1.5 and one pale closed shape under it, nothing behind. The
+   two colours come from --icon-line and --icon-tint, set once on the page (Onboarding, TWO_TONE) for light and dark. */
+type TwoToneIcon = { line: string; tint: string; dots?: string };
+const TWO_TONE = "[--icon-line:#1B120C] [--icon-tint:#FBD9BF] dark:[--icon-line:#F6F1EC] dark:[--icon-tint:#E67726]";
 
-/** The seven-task launch path: done tasks fill in, the next one pulses. */
-function LaunchPath({ done, labels }: { done: boolean[]; labels: string[] }) {
-  const current = done.findIndex((d) => !d);
+function TwoTone({ icon: { line, tint, dots } }: { icon: TwoToneIcon }) {
   return (
-    <ol className="mt-5 flex items-center" aria-label="Launch path">
-      {labels.map((label, i) => {
-        const isDone = done[i];
-        const isCurrent = i === current;
-        return (
-          <li key={label} className={`flex items-center ${i < labels.length - 1 ? "flex-1" : ""}`} aria-current={isCurrent ? "step" : undefined}>
-            <span
-              title={label}
-              className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 text-xs font-bold transition-all duration-500 ${
-                isDone
-                  ? "border-primary bg-primary text-white"
-                  : isCurrent
-                    ? "border-primary bg-card text-primary shadow-[0_0_0_6px_rgb(var(--primary)/0.18)]"
-                    : "border-fg/20 bg-card text-muted"
-              }`}
-            >
-              {isDone ? "✓" : i + 1}
-              {isCurrent && <span className="absolute inset-0 animate-ping rounded-full border-2 border-primary/50" aria-hidden />}
-            </span>
-            {i < labels.length - 1 && (
-              <span className="mx-1 h-1 flex-1 overflow-hidden rounded-full bg-fg/10">
-                <span className="block h-full rounded-full bg-primary transition-all duration-700" style={{ width: isDone ? "100%" : "0%" }} />
-              </span>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-[color:var(--icon-line)]">
+      <path d={tint} stroke="none" className="fill-[var(--icon-tint)]" />
+      <path d={line} />
+      {dots && <path d={dots} fill="currentColor" stroke="none" />}
+    </svg>
   );
 }
 
-/** Shell shared by every step: title on one side, back button on the other. */
-function StepShell({ title, iconIndex, onBack, backLabel, children }: { title: string; iconIndex: number; onBack: () => void; backLabel: string; children: React.ReactNode }) {
+const storeLine = "M2 7.5L2 6.362C2 6.1281 2.082 5.9016 2.2318 5.7219L4.2002 3.3598C4.3901 3.1318 4.6716 3 4.9684 3L19.0316 3C19.3284 3 19.6099 3.1318 19.7998 3.3598L21.7682 5.7219C21.918 5.9016 22 6.1281 22 6.362L22 7.5C22 8.8807 20.8807 10 19.5 10C18.8281 10 18.1845 9.7296 17.7143 9.2496C17.5262 9.0577 17.2688 8.9495 17 8.9495C16.7312 8.9495 16.4738 9.0577 16.2857 9.2496C15.8155 9.7296 15.1719 10 14.5 10C13.8281 10 13.1845 9.7296 12.7143 9.2496C12.5262 9.0577 12.2688 8.9495 12 8.9495C11.7312 8.9495 11.4738 9.0577 11.2857 9.2496C10.8155 9.7296 10.1719 10 9.5 10C8.8281 10 8.1845 9.7296 7.7143 9.2496C7.5262 9.0577 7.2688 8.9495 7 8.9495C6.7312 8.9495 6.4738 9.0577 6.2857 9.2496C5.8155 9.7296 5.1719 10 4.5 10C3.1193 10 2 8.8807 2 7.5Z";
+const boxTint = "M12.9075 2.2178L20.9075 6.2914C21.5779 6.6328 22 7.3214 22 8.0737L22 15.9263C22 16.6786 21.5779 17.3672 20.9075 17.7086L12.9075 21.7822C12.3373 22.0726 11.6627 22.0726 11.0925 21.7822L3.0925 17.7086C2.4221 17.3672 2 16.6786 2 15.9263L2 8.0737C2 7.3214 2.4221 6.6328 3.0925 6.2914L11.0925 2.2178C11.6627 1.9274 12.3373 1.9274 12.9075 2.2178Z";
+const paletteLine = "M15.2184 21.4679C14.1819 21.8203 13.0947 22 12 22C6.4772 22 2 17.5228 2 12C2 6.4772 6.4772 2 12 2C17.5228 2 22 6.4772 22 12C22 13.7005 20.6215 15.079 18.921 15.079C18.7666 15.079 18.6124 15.0674 18.4598 15.0443C18.3111 15.0217 18.1608 15.0104 18.0104 15.0104C16.3536 15.0104 15.0104 16.3536 15.0104 18.0104C15.0104 18.6956 15.2449 19.3601 15.675 19.8935C15.8184 20.0713 15.8965 20.2928 15.8965 20.5212C15.8965 20.9494 15.6238 21.3301 15.2184 21.4679Z";
+
+/* one per task, in the tasks' order: a shop front, a chat, a link, a parcel, a truck, a palette (the approved mock-up's) */
+const rowIcons: TwoToneIcon[] = [
+  { tint: storeLine, line: `${storeLine}M4 10L4 19C4 20.1046 4.8954 21 6 21L18 21C19.1046 21 20 20.1046 20 19L20 10M9 21L9 15C9 14.4477 9.4477 14 10 14L14 14C14.5523 14 15 14.4477 15 15L15 21M7 8.9495L7 6.362M12 8.9495L12 6.362M17 8.9495L17 6.362` },
+  { tint: "M17 11c2.76 0 5 1.79 5 4 0 .99-.46 1.94-1.28 2.68L20.5 20l-2.29-1.12c-.4.08-.8.12-1.21.12-2.76 0-5-1.79-5-4s2.24-4 5-4Z", line: "M20.7157 17.6765C21.5425 16.9419 22 15.9885 22 15C22 12.7909 19.7614 11 17 11C14.2386 11 12 12.7909 12 15C12 17.2091 14.2386 19 17 19C17.4078 19 17.814 18.9601 18.2096 18.8812L20.5 20L20.7157 17.6765ZM8.0633 13.955C7.8086 13.9305 7.5559 13.8959 7.3065 13.8515L4.1 15.25L3.798 12.3457C2.6405 11.4274 2 10.2356 2 9C2 6.2386 5.134 4 9 4C11.8401 4 14.3988 5.2258 15.4765 7.1027" },
+  { tint: "M8.19 8.19a3.62 3.62 0 0 1 5.12 5.12l-5.12 5.13a3.62 3.62 0 0 1-5.13-5.13Z", line: "M8.1883 18.4383C7.5084 19.1181 6.5864 19.5 5.625 19.5C4.6636 19.5 3.7416 19.1181 3.0617 18.4383C2.3819 17.7584 2 16.8364 2 15.875C2 14.9136 2.3819 13.9916 3.0617 13.3117L8.1867 8.1867C8.8666 7.5069 9.7886 7.125 10.75 7.125C11.7114 7.125 12.6334 7.5069 13.3133 8.1867C13.9931 8.8666 14.375 9.7886 14.375 10.75C14.375 11.7114 13.9931 12.6334 13.3133 13.3133M15.8117 5.5617C16.4916 4.8819 17.4136 4.5 18.375 4.5C19.3364 4.5 20.2584 4.8819 20.9383 5.5617C21.6181 6.2416 22 7.1636 22 8.125C22 9.0864 21.6181 10.0084 20.9383 10.6883L15.8133 15.8133C15.1334 16.4931 14.2114 16.875 13.25 16.875C12.2886 16.875 11.3666 16.4931 10.6867 15.8133C10.0069 15.1334 9.625 14.2114 9.625 13.25C9.625 12.2886 10.0069 11.3666 10.6867 10.6867" },
+  { tint: boxTint, line: `M2.3084 7.0066L12 12M12 12L21.6916 7.0066M12 12L12 22M7 4.3017L17 9.4239${boxTint}` },
+  { tint: "M14 8h3a2 2 0 0 1 1.4.6l3 3A2 2 0 0 1 22 13v4a1 1 0 0 1-1 1h-7Z", line: "M14 18L14 7C14 5.34315 12.6569 4 11 4L2 4M2 8L8 8M2 12L5 12M2 16L2 17C2 17.5523 2.44772 18 3 18L4 18M10 18L14 18M20 18L21 18C21.5523 18 22 17.5523 22 17L22 13C22 12.4696 21.7893 11.9609 21.4142 11.5858L18.4142 8.58579C18.0391 8.21071 17.5304 8 17 8L14 8M9 18C9 19.1046 8.1046 20 7 20C5.8954 20 5 19.1046 5 18C5 16.8954 5.8954 16 7 16C8.1046 16 9 16.8954 9 18ZM19 18C19 19.1046 18.1046 20 17 20C15.8954 20 15 19.1046 15 18C15 16.8954 15.8954 16 17 16C18.1046 16 19 16.8954 19 18Z" },
+  { tint: paletteLine, line: paletteLine, dots: "M11.6189 17.1683C11.6189 17.9967 10.9473 18.6683 10.1189 18.6683C9.2905 18.6683 8.6189 17.9967 8.6189 17.1683C8.6189 16.3399 9.2905 15.6683 10.1189 15.6683C10.9473 15.6683 11.6189 16.3399 11.6189 17.1683ZM8.1304 13.1904C8.1304 14.0188 7.4588 14.6904 6.6304 14.6904C5.8019 14.6904 5.1304 14.0188 5.1304 13.1904C5.1304 12.362 5.8019 11.6904 6.6304 11.6904C7.4588 11.6904 8.1304 12.362 8.1304 13.1904ZM9.6109 8.1109C9.6109 8.9393 8.9393 9.6109 8.1109 9.6109C7.2825 9.6109 6.6109 8.9393 6.6109 8.1109C6.6109 7.2825 7.2825 6.6109 8.1109 6.6109C8.9393 6.6109 9.6109 7.2825 9.6109 8.1109ZM14.6904 6.6304C14.6904 7.4588 14.0188 8.1304 13.1904 8.1304C12.362 8.1304 11.6904 7.4588 11.6904 6.6304C11.6904 5.8019 12.362 5.1304 13.1904 5.1304C14.0188 5.1304 14.6904 5.8019 14.6904 6.6304ZM18.6683 10.1189C18.6683 10.9473 17.9967 11.6189 17.1683 11.6189C16.3399 11.6189 15.6683 10.9473 15.6683 10.1189C15.6683 9.2905 16.3399 8.6189 17.1683 8.6189C17.9967 8.6189 18.6683 9.2905 18.6683 10.1189Z" },
+];
+
+/* the shipping step's own-courier card: two people */
+const peopleIcon: TwoToneIcon = {
+  tint: "M8 13h2a6 6 0 0 1 6 6v1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-1a6 6 0 0 1 6-6Z",
+  line: "M8 13H10C13.3137 13 16 15.6863 16 19V20C16 20.5523 15.5523 21 15 21H3C2.44772 21 2 20.5523 2 20V19C2 15.6863 4.68629 13 8 13ZM9 3C10.6569 3 12 4.34315 12 6C12 7.65685 10.6569 9 9 9C7.34315 9 6 7.65685 6 6C6 4.34315 7.34315 3 9 3ZM16 3C17.6569 3 19 4.34315 19 6C19 7.65685 17.6569 9 16 9M18.3333 13.4713C20.554 14.409 22 16.589 22 19V20C22 20.5523 21.5523 21 21 21",
+};
+
+/** A task's check: an empty outlined circle, filled brand orange with a white tick once the task is done. */
+function TaskCheck({ done }: { done: boolean }) {
   return (
-    <section className="mt-8 rounded-3xl border border-fg/15 bg-card p-5 sm:p-7">
-      <div className="flex items-center justify-between">
-        <h2 className="flex items-center gap-2 text-lg font-bold">
-          <span className="grid h-9 w-9 place-items-center rounded-full border border-primary text-primary">{taskIcons[iconIndex]}</span>
-          {title}
-        </h2>
-        <button type="button" onClick={onBack} aria-label={backLabel} title={backLabel} className="grid h-10 w-10 place-items-center rounded-full border border-primary/60 text-primary transition hover:bg-primary hover:text-white">
-          {chevron}
-        </button>
-      </div>
-      {children}
-    </section>
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 ${done ? "text-brand" : "text-fg/25"}`}>
+      <circle cx="12" cy="12" r="10" stroke="currentColor" className={`transition duration-300 ${done ? "fill-brand" : "fill-transparent"}`} />
+      <path d="M8 12.2L10.7 15L16 9.3" className={`transition duration-300 ${done ? "stroke-white" : "stroke-current"}`} />
+    </svg>
   );
 }
 
@@ -1389,10 +1375,34 @@ function ShippingStep({ store, onSave }: StepProps) {
     );
   }
 
-  const changeLink = (
-    <button type="button" onClick={() => setMode(null)} className="text-sm font-semibold text-primary hover:underline">
-      {s.change}
-    </button>
+  /* Both delivery choices stay at the top once one is picked, the chosen one marked, so he can switch at any time
+     (owner, 12 Dec 2026); side by side, one under the other on a narrow screen */
+  const modeCards = (
+    <div role="radiogroup" aria-label={s.modeTitle} className="grid gap-3 min-[700px]:grid-cols-2">
+      {(["own", "seen"] as const).map((m, i) => {
+        const on = mode === m;
+        return (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => { setMode(m); setErrors({}); }}
+            className={`flex items-center gap-3.5 rounded-2xl border p-4 text-start transition ${on ? "border-brand bg-primary/5" : "border-fg/15 hover:-translate-y-0.5 hover:border-brand hover:shadow-md"}`}
+          >
+            <TwoTone icon={m === "own" ? peopleIcon : rowIcons[4]} />
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">{s.modes[i].title}</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                {s.modes[i].desc}
+                {m === "seen" && <> <b dir="auto" className="font-bold text-deep dark:text-primary">{s.price}{!s.free && ` ${s.perOrder}`}</b></>}
+              </span>
+            </span>
+            <span aria-hidden="true" className={`h-5 w-5 shrink-0 rounded-full transition-all ${on ? "border-[6px] border-brand bg-white" : "border-[1.5px] border-fg/25"}`} />
+          </button>
+        );
+      })}
+    </div>
   );
 
   /* ---------- Dukkan Ship ---------- */
@@ -1414,10 +1424,8 @@ function ShippingStep({ store, onSave }: StepProps) {
     return (
       <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
         <div className="space-y-8 lg:order-2">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {changeLink}
-            <RequiredNote text={c.requiredNote} show={!!error || Object.values(errors).some(Boolean)} />
-          </div>
+          {modeCards}
+          <RequiredNote text={c.requiredNote} show={!!error || Object.values(errors).some(Boolean)} />
           {pickupBox}
           {paysBox}
 
@@ -1535,10 +1543,8 @@ function ShippingStep({ store, onSave }: StepProps) {
   return (
     <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
       <div className="space-y-8 lg:order-2">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {changeLink}
-          <RequiredNote text={c.requiredNote} show={Object.values(errors).some(Boolean)} />
-        </div>
+        {modeCards}
+        <RequiredNote text={c.requiredNote} show={Object.values(errors).some(Boolean)} />
         {pickupBox}
         {paysBox}
 
@@ -1847,87 +1853,113 @@ export function Onboarding() {
   const needsProof = ownShip && shipProofs.read && done[SHIP_STEP - 1] === true && !proofSent(shipProofs.docs, store.shipping?.phone);
   const shown = needsProof ? done.map((d, i) => (i === SHIP_STEP - 1 ? false : d)) : done;
 
+  /* the row whose form was just opened, closed or saved: brought into view once it is drawn (never a jump to the top) */
+  const reveal = useRef<number | null>(null);
+  useEffect(() => {
+    const i = reveal.current;
+    if (i === null) return;
+    reveal.current = null;
+    const row = document.getElementById(`ob-row-${i}`);
+    /* "nearest" moves the page only as much as needed; a row left above the screen (the open form above it closed
+       first) is brought back to the top, under the page's sticky bar (the li's scroll margin) */
+    const li = row?.closest("li");
+    if (!row || !li) return;
+    const under = parseFloat(getComputedStyle(li).scrollMarginTop) || 0;
+    li.scrollIntoView({ block: row.getBoundingClientRect().top < under ? "start" : "nearest", behavior: "smooth" });
+  }, [view, done]);
+
+  /* One form open at a time, right under its row: opening another closes the first, the open one's row closes it. */
   const open = (i: number) => {
     /* The store design task is its own full-screen page, the designer. */
     if (i === 5) {
       router.push("/design");
       return;
     }
-    setView(i);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    reveal.current = i;
+    setView((v) => (v === i ? null : i));
   };
 
   const finish = (index: number, patch: Partial<Store>) => {
     pushNotification("taskDone", { task: String(index) });
     setStore((s) => ({ ...s, ...patch }));
     setDone((d) => d.map((v, i) => (i === index ? true : v)));
+    reveal.current = index;
     setView(null);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const back = () => setView(null);
   const doneCount = shown.filter(Boolean).length;
-  const taskTitles = c.tasks.map((t) => t.title);
 
   /* Wait for the saved setup (his phone, from signup) to load before mounting the steps: they copy "store" into their own state once, on mount. */
   if (!restored) return null;
 
-  const stepBody =
-    view === 0 ? <IdentityStep store={store} onSave={(p) => finish(0, p)} />
-    : view === 1 ? <ServiceStep store={store} onSave={(p) => finish(1, p)} />
-    : view === 2 ? <LinkStep store={store} onSave={(p) => finish(2, p)} />
-    : view === 3 ? <ProductStep store={store} onSave={(p) => finish(3, p)} />
-    : view === 4 ? <ShippingStep store={store} onSave={(p) => finish(4, p)} />
-    : (
-      <div className="mt-6 rounded-2xl bg-soft p-8 text-center">
-        <p className="font-semibold">{c.comingSoon}</p>
-        <button type="button" onClick={back} className="mt-5 rounded-xl border border-fg/20 px-5 py-2.5 text-sm font-semibold transition hover:bg-card">
-          {c.back}
-        </button>
-      </div>
-    );
+  const stepBody = (i: number) =>
+    i === 0 ? <IdentityStep store={store} onSave={(p) => finish(0, p)} />
+    : i === 1 ? <ServiceStep store={store} onSave={(p) => finish(1, p)} />
+    : i === 2 ? <LinkStep store={store} onSave={(p) => finish(2, p)} />
+    : i === 3 ? <ProductStep store={store} onSave={(p) => finish(3, p)} />
+    : <ShippingStep store={store} onSave={(p) => finish(4, p)} />;
 
   return (
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="home" subtabs={[c.summary]} activeSub={0} />
 
-      <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-10 md:px-10">
+      <main data-lang-fade className={`mx-auto max-w-[1720px] px-5 py-10 md:px-10 ${TWO_TONE}`}>
         <div className="flex items-end justify-between gap-4">
           <h1 className="text-xl font-extrabold sm:text-2xl">{c.title}</h1>
           <span dir="ltr" className="text-lg font-bold text-muted">{doneCount}/{TOTAL_TASKS}</span>
         </div>
-        <LaunchPath done={shown} labels={taskTitles} />
 
         {/* every task done: the store is live, said once here before the list (the home page says it too) */}
-        {view === null && doneCount >= TOTAL_TASKS && store.slug && <LiveMoment slug={store.slug} name={store.name} chosen={store.pays} />}
-        {view === null ? (
-          <ul className="mt-8 space-y-3">
-            {c.tasks.map((task, i) => (
-              <li key={task.title}>
+        {doneCount >= TOTAL_TASKS && store.slug && <LiveMoment slug={store.slug} name={store.name} chosen={store.pays} />}
+        <ul className="mt-8 space-y-3">
+          {c.tasks.map((task, i) => {
+            const isOpen = view === i;
+            const state = shown[i] ? c.taskDone : c.taskNotDone;
+            return (
+              <li key={task.title} className="scroll-mt-36 lg:scroll-mt-24">
                 <button
+                  id={`ob-row-${i}`}
                   type="button"
                   onClick={() => open(i)}
-                  className="flex w-full items-center justify-between gap-4 rounded-2xl border border-fg/15 bg-card px-5 py-4 text-start transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md"
+                  aria-expanded={i < 5 ? isOpen : undefined}
+                  aria-controls={isOpen ? `ob-task-${i}` : undefined}
+                  className={`flex w-full items-center gap-3.5 border bg-card px-4 py-4 text-start transition duration-300 sm:px-5 ${
+                    isOpen ? "rounded-t-2xl border-brand" : "rounded-2xl border-fg/15 hover:-translate-y-0.5 hover:border-brand hover:shadow-md"
+                  }`}
                 >
-                  <span className="flex items-center gap-3 font-bold">
-                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors ${shown[i] ? "bg-primary text-white" : "border border-primary/50 text-primary"}`}>
-                      {shown[i] ? "✓" : taskIcons[i]}
-                    </span>
-                    <span>
-                      {task.title}
-                      {needsProof && i === SHIP_STEP - 1 && <span className="mt-0.5 block text-xs font-medium text-amber-700 dark:text-amber-300">{c.shipping.proofMissing}</span>}
-                    </span>
+                  <TwoTone icon={rowIcons[i]} />
+                  <span className="min-w-0 flex-1 font-bold">
+                    {task.title}
+                    {needsProof && i === SHIP_STEP - 1 && <span className="mt-0.5 block text-xs font-medium text-amber-700 dark:text-amber-300">{c.shipping.proofMissing}</span>}
                   </span>
-                  <span className="rounded-lg border border-primary/60 px-4 py-1.5 text-sm font-semibold text-primary">{shown[i] ? c.edit : task.action}</span>
+                  <span title={state} className="grid place-items-center">
+                    <TaskCheck done={shown[i]} />
+                    <span className="sr-only">{state}</span>
+                  </span>
+                  {/* closed: points to the line's end (‹ in Arabic, › in English); open: points down */}
+                  <span
+                    aria-hidden="true"
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition duration-300 ${isOpen ? "rotate-0 text-brand" : "-rotate-90 text-muted rtl:rotate-90"}`}
+                  >
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M6 9L12 15L18 9" />
+                    </svg>
+                  </span>
                 </button>
+                {isOpen && (
+                  <div
+                    id={`ob-task-${i}`}
+                    role="region"
+                    aria-labelledby={`ob-row-${i}`}
+                    className="animate-[fadeIn_0.35s_ease] rounded-b-2xl border border-t-0 border-brand bg-card px-4 pb-6 sm:px-7 [&>*:first-child]:mt-5"
+                  >
+                    {stepBody(i)}
+                  </div>
+                )}
               </li>
-            ))}
-          </ul>
-        ) : (
-          <StepShell title={c.tasks[view].title} iconIndex={view} onBack={back} backLabel={c.back}>
-            {stepBody}
-          </StepShell>
-        )}
+            );
+          })}
+        </ul>
       </main>
     </div>
   );

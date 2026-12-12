@@ -577,7 +577,8 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
 
           <AudiencePicker name="pwho" value={form.audience} onChange={(v) => set("audience", v)} />
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          {/* two across: three were too narrow for a date and time, which got cut */}
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className={label} htmlFor="psa">{t("Starts", "تبدأ")}</label>
               <input id="psa" type="datetime-local" className={field} value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)} />

@@ -206,7 +206,8 @@ function TicketView({ first }: { first: Data }) {
   const sysLine = (m: Msg) => (
     <p key={m.id} className="mx-auto w-fit max-w-[90%] rounded-full bg-fg/[0.05] px-3 py-1 text-center text-xs text-muted">
       {systemLine(m.body, t)}
-      {m.staff ? ` · ${m.staff.name}` : ""} · <bdi>{time(m.at)}</bdi>
+      {/* the name and the time each in their own direction, so "Local dev" and "04:54 م" don't swap places in Arabic */}
+      {m.staff && <> · <bdi>{m.staff.name}</bdi></>} · <bdi className="whitespace-nowrap">{time(m.at)}</bdi>
       {m.internal && <span className="ms-1">({t("staff only", "للفريق فقط")})</span>}
     </p>
   );
@@ -317,7 +318,7 @@ function TicketView({ first }: { first: Data }) {
 
   return (
     <div>
-      <Link href={back.href} className="text-sm font-medium text-primary hover:underline">← {back.label}</Link>
+      <Link href={back.href} className="text-sm font-medium text-primary hover:underline"><span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {back.label}</Link>
       <div className="mb-5 mt-2 flex flex-wrap items-start gap-3">
         {/* what it is and its number: "Ticket #1001", "Bug report #1003", "Idea #1004" */}
         <span className="mt-0.5 whitespace-nowrap rounded-xl bg-primary/10 px-3 py-1.5 text-lg font-extrabold text-primary ring-1 ring-primary/25">
@@ -334,9 +335,9 @@ function TicketView({ first }: { first: Data }) {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0 space-y-4">
-          <section className={`${card} flex h-[calc(100dvh-14rem)] min-h-[32rem] flex-col overflow-hidden p-0`} aria-label={t("Conversation", "المحادثة")}>
+          <section className={`${card} flex h-[calc(100dvh-14rem)] min-h-[32rem] flex-col overflow-hidden !p-0`} aria-label={t("Conversation", "المحادثة")}>
             <div ref={scroller} onScroll={onScroll} className="diwan-scroll relative flex-1 space-y-3 overflow-y-auto bg-fg/[0.015] px-4 py-5 sm:px-6">
               {tk.where && (
                 <p className="rounded-xl bg-soft px-3 py-2 text-xs">

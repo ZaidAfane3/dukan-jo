@@ -12,6 +12,7 @@ const W: Record<string, [en: string, ar: string]> = {
   "staff.logout": ["Signed out", "سجّل الخروج"],
   "staff.login_failed": ["Sign-in failed", "فشل تسجيل الدخول"],
   "staff.code_failed": ["Wrong 2-step code", "رمز تحقق خاطئ"],
+  "staff.confirm_failed": ["Wrong password for a staff change", "كلمة مرور خاطئة لتغيير في الفريق"],
   /* the emailed sign-in code (since 2026-11-22) */
   "staff.email_confirmed": ["Confirmed their email with a sign-in code", "أكّد بريده برمز الدخول"],
   "staff.email_changed": ["Changed their email", "غيّر بريده الإلكتروني"],

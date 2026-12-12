@@ -21,6 +21,13 @@ import type { Bi } from "./siteContent";
    - ways to pay at a store: CliQ, cash on delivery, and "card" which asks for no card details (components/safeOrder.ts
      PAYMENTS, components/storefront/Cart.tsx)
 
+   - commission (owner, 12 Dec 2026): customers pay the merchant directly, the merchant pays Dukkan its commission within
+     72 h after the store's return period ends, or of delivery when the store has no return period (owner, 12 Dec), then a 7-day grace period (SAMPLE, owner to decide), then the store
+     may be paused and the debt claimed in court. Written ahead of the feature: the app does not charge or track it yet
+     (see the PR's notes), and the rate itself is not decided (docs/open-questions.md).
+   - payment methods and the Dukkan Card: cash on delivery from the start, CliQ at 20 delivered orders; card and Apple Pay
+     are "coming soon", not tied to the levels (owner, 12 Dec 2026; the Wallet mock-up, not in the app yet)
+
    Text may hold {email} (Dukkan support's email as staff set it in Diwan, shown as a link), {number} (the commercial
    registration number in siteContent.ts legal), {privacy} and {terms} (links to the other page). */
 
@@ -59,7 +66,7 @@ export const LEGAL_WORDS = {
 
 export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
   privacy: {
-    updated: "2026-12-07",
+    updated: "2026-12-12",
     title: bi("Privacy policy", "سياسة الخصوصية"),
     description: bi(
       "What personal data Dukkan collects from merchants and their customers, why, how it is protected, and what you can ask of us.",
@@ -166,6 +173,10 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
             ),
             bi("To answer your support tickets.", "للردّ على تذاكر الدعم."),
             bi(
+              "To work out the commission a merchant owes Dukkan, send reminders about it, and, if it stays unpaid, claim it through the courts using the merchant's account details and order records.",
+              "لاحتساب العمولة المستحقة على التاجر لدكان، وإرسال التذكير بها، والمطالبة بها أمام المحاكم إذا بقيت غير مدفوعة، باستخدام بيانات حساب التاجر وسجلات طلباته.",
+            ),
+            bi(
               "To send merchants news from Dukkan's team. You can pause or stop these from the link in any of them; emails about your account, such as codes and new orders, still come.",
               "لإرسال أخبار فريق دكان إلى التجّار. يمكنك إيقافها مؤقتًا أو نهائيًا من الرابط الموجود في أيٍّ منها، وتبقى رسائل حسابك، مثل الرموز والطلبات الجديدة، تصلك.",
             ),
@@ -245,6 +256,14 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         body: [
           list(
             bi("Your account and store: while your account is open.", "حسابك ومتجرك: ما دام حسابك مفتوحًا."),
+            bi(
+              "Orders: while your account is open. Archiving an order only hides it from your order board; no order is ever deleted automatically.",
+              "الطلبات: ما دام حسابك مفتوحًا. أرشفة الطلب تُخفيه من لوحة الطلبات فقط، ولا يُحذف أيّ طلب تلقائيًا.",
+            ),
+            bi(
+              "Customers' names, phone numbers and addresses on orders: 3 years from the order, then they are erased. The order's items, amounts and date stay, so the store's records and reports still add up.",
+              "أسماء العملاء وأرقام هواتفهم وعناوينهم في الطلبات: 3 سنوات من تاريخ الطلب، ثم تُمحى. وتبقى أصناف الطلب ومبالغه وتاريخه كي تبقى سجلات المتجر وتقاريره صحيحة.",
+            ),
             bi("Baskets left without an order: 30 days.", "السلال المتروكة دون طلب: 30 يومًا."),
             bi("Detailed visit records: 2 days; after that only daily totals.", "سجلات الزيارة التفصيلية: يومان، ثم المجاميع اليومية فقط."),
             bi(
@@ -253,8 +272,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
             ),
           ),
           bi(
-            "When you ask us to close your account, we delete your data, except what the law requires us to keep.",
-            "عندما تطلب منّا إغلاق حسابك، نحذف بياناتك، باستثناء ما يُلزمنا القانون بالاحتفاظ به.",
+            "When you ask us to close your account, you can first download all your orders in one file. We keep your data for 90 days in case you come back, then delete it, except what the law requires us to keep.",
+            "عندما تطلب منّا إغلاق حسابك، يمكنك أولًا تنزيل كل طلباتك في ملف واحد. ونحتفظ ببياناتك 90 يومًا في حال عدت، ثم نحذفها، باستثناء ما يُلزمنا القانون بالاحتفاظ به.",
           ),
         ],
       },
@@ -293,11 +312,11 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
   },
 
   terms: {
-    updated: "2026-12-03",
+    updated: "2026-12-12",
     title: bi("Terms of use", "شروط الاستخدام"),
     description: bi(
-      "The terms for using Dukkan to create an account and run an online store: accounts, what merchants sell, payments, delivery, suspension and the law that applies.",
-      "شروط استخدام دكان لإنشاء حساب وإدارة متجر إلكتروني: الحسابات، وما يبيعه التجّار، والدفع، والتوصيل، والإيقاف، والقانون المعمول به.",
+      "The terms for using Dukkan to create an account and run an online store: accounts, what merchants sell, payments, Dukkan's commission, delivery, suspension and the law that applies.",
+      "شروط استخدام دكان لإنشاء حساب وإدارة متجر إلكتروني: الحسابات، وما يبيعه التجّار، والدفع، وعمولة دكان، والتوصيل، والإيقاف، والقانون المعمول به.",
     ),
     intro: bi(
       "These terms apply when you use Dukkan to create an account and run an online store. Dukkan is run by Dukkan, a company registered in Jordan (commercial registration {number}) and based in Amman. By creating an account you agree to these terms and to our {privacy}.",
@@ -323,6 +342,10 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
               "احتفظ بكلمة المرور لنفسك. أنت مسؤول عمّا يتم عبر حسابك، وننصحك بتفعيل الدخول بخطوتين.",
             ),
             bi("Tell us at once at {email} if you think someone else used your account.", "أبلغنا فورًا على {email} إذا اعتقدت أن شخصًا آخر استخدم حسابك."),
+            bi(
+              "We may ask for your ID and your commercial registration before your store can sell, and keep them as the record of who runs the store.",
+              "قد نطلب هويتك وسجلك التجاري قبل أن يبدأ متجرك بالبيع، ونحتفظ بهما سجلًّا لمن يدير المتجر.",
+            ),
           ),
         ],
       },
@@ -338,6 +361,10 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
             bi(
               "Deliver what you sell as promised, with Dukkan Ship, your own courier, or pickup from your store.",
               "سلّم ما تبيعه كما وعدت، عبر دكان شيب أو مندوبك الخاص أو الاستلام من متجرك.",
+            ),
+            bi(
+              "Follow Jordan's consumer protection law with your customers, including refunds and honest advertising.",
+              "التزم بقانون حماية المستهلك الأردني مع عملائك، بما في ذلك الاسترداد والإعلان الصادق.",
             ),
             bi(
               "Publish a return policy and keep to it. Your store starts with return, terms and privacy pages that you can edit; what they say is your responsibility.",
@@ -358,8 +385,62 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Payments", "الدفع"),
         body: [
           bi(
-            "Customers pay the store in the ways it offers, such as cash on delivery or a CliQ transfer. The merchant confirms when a payment has arrived, and refunds are between the merchant and the customer. Dukkan does not ask for or keep customers' card details.",
-            "يدفع العملاء للمتجر بالطرق التي يوفّرها، مثل الدفع عند الاستلام أو التحويل عبر كليك (CliQ). يؤكّد التاجر وصول الدفعة، والاسترداد يتم بين التاجر والعميل. لا يطلب دكان بيانات بطاقات العملاء ولا يحتفظ بها.",
+            "Customers pay the merchant directly, in the ways the store offers: cash on delivery, a CliQ transfer to the merchant's own account, and later card or Apple Pay through the merchant's own payment account. Dukkan never receives or holds customers' money. The merchant confirms when a payment has arrived, and refunds are between the merchant and the customer. Dukkan does not ask for or keep customers' card details.",
+            "يدفع العملاء للتاجر مباشرة بالطرق التي يوفّرها المتجر: الدفع عند الاستلام، أو التحويل عبر كليك (CliQ) إلى حساب التاجر نفسه، ولاحقًا البطاقة أو Apple Pay عبر حساب الدفع الخاص بالتاجر. لا يستلم دكان أموال العملاء ولا يحتفظ بها. يؤكّد التاجر وصول الدفعة، والاسترداد يتم بين التاجر والعميل. لا يطلب دكان بيانات بطاقات العملاء ولا يحتفظ بها.",
+          ),
+          bi(
+            "Your store starts with cash on delivery, and CliQ opens with your store's Dukkan Card once your store has delivered enough orders; your dashboard shows your card and how many delivered orders are left. Card (Visa and Mastercard) and Apple Pay are coming later, and will also need approval from your own payment provider. The Dukkan Card is your store's level on Dukkan, not a payment card. We may change these numbers; we tell you first, and a way to pay you already have stays open.",
+            "يبدأ متجرك بالدفع عند الاستلام، ويُفتح كليك مع «بطاقة دكان» الخاصة بمتجرك عندما يسلّم متجرك عددًا كافيًا من الطلبات، وتعرض لوحة تحكمك بطاقتك وعدد الطلبات المُسلَّمة المتبقية. أما البطاقة (Visa وMastercard) وApple Pay فستتوفّر لاحقًا، وستحتاج أيضًا إلى موافقة مزوّد الدفع الخاص بك. و«بطاقة دكان» هي مستوى متجرك على دكان، وليست بطاقة دفع. قد نغيّر هذه الأعداد، ونُبلغك قبل ذلك، وتبقى طريقة الدفع التي فُتحت لك مفتوحة.",
+          ),
+        ],
+      },
+      {
+        title: bi("Dukkan's commission", "عمولة دكان"),
+        body: [
+          list(
+            bi(
+              "Dukkan charges a commission on each order your store delivers, at the rate shown in your dashboard when the order is placed. An order cancelled before delivery has no commission.",
+              "يتقاضى دكان عمولة عن كل طلب يسلّمه متجرك، بالنسبة الظاهرة في لوحة تحكمك وقت تقديم الطلب. ولا عمولة على طلب أُلغي قبل تسليمه.",
+            ),
+            bi(
+              "Because customers pay you directly, you pay Dukkan its commission yourself, within 72 hours, in the ways shown in your dashboard. The 72 hours start when your store's return period for the order ends; if your store has no return period, they start when the order is delivered. If the customer returns the order within the return period, no commission is due on it. The dashboard shows what you owe and the time left to pay.",
+              "لأن العملاء يدفعون لك مباشرة، تدفع أنت عمولة دكان خلال 72 ساعة، بالطرق الظاهرة في لوحة تحكمك. وتبدأ الـ72 ساعة عند انتهاء فترة الإرجاع في متجرك لهذا الطلب، فإن لم تكن لمتجرك فترة إرجاع تبدأ عند تسليم الطلب. وإذا أعاد العميل الطلب خلال فترة الإرجاع فلا عمولة عليه. وتعرض لوحة التحكم ما عليك والوقت المتبقي للدفع.",
+            ),
+            bi(
+              "Commission is subject to sales tax as Jordanian law requires, and Dukkan gives you a tax invoice for every payment. If the law requires you to withhold income tax from a commission, send us the withholding certificate; without it, the full amount stays due.",
+              "تخضع العمولة لضريبة المبيعات وفق القانون الأردني، ويصدر لك دكان فاتورة ضريبية عن كل دفعة. وإذا أوجب القانون عليك اقتطاع ضريبة دخل من العمولة، أرسل إلينا شهادة الاقتطاع، وإلا يبقى المبلغ كاملًا مستحقًّا.",
+            ),
+            bi(
+              "If you think a commission is wrong, for example for an order that was returned, write to us at {email} within 14 days of the order being delivered, before it falls due if you can. We check it against the order and correct it if it is wrong.",
+              "إذا رأيت أن عمولة ما غير صحيحة، مثلًا عن طلب أُرجع، راسلنا على {email} خلال 14 يومًا من تسليم الطلب، وقبل موعد استحقاقها إن أمكن. نراجعها مع الطلب ونصحّحها إن كانت خاطئة.",
+            ),
+            bi(
+              "The orders your store marks as delivered, and the records Dukkan keeps of them, are the basis of the commission you owe.",
+              "الطلبات التي يحدّدها متجرك على أنها مُسلَّمة، والسجلات التي يحتفظ بها دكان عنها، هي أساس العمولة المستحقة عليك.",
+            ),
+          ),
+        ],
+      },
+      {
+        title: bi("When a commission is not paid", "عند عدم دفع العمولة"),
+        body: [
+          list(
+            bi(
+              "When the 72 hours pass, the commission is overdue without any further notice being needed. We still remind you, and give you a grace period of 7 days to pay.",
+              "عند انتهاء الـ72 ساعة تصبح العمولة متأخرة دون حاجة إلى إنذار أو إخطار آخر. ومع ذلك نذكّرك، ونمنحك مهلة سماح مدتها 7 أيام للدفع.",
+            ),
+            bi(
+              "If the commission is still unpaid after the grace period, Dukkan may stop new ways to pay from opening, then pause your store until it is paid. We tell you before your store is paused. Your orders, products and customers' details stay safe: you can still sign in to your dashboard to see and download them, and the store opens again once you pay.",
+              "إذا بقيت العمولة غير مدفوعة بعد مهلة السماح، يحق لدكان إيقاف فتح طرق دفع جديدة، ثم إيقاف متجرك مؤقتًا حتى الدفع. ونُبلغك قبل إيقاف متجرك. تبقى طلباتك ومنتجاتك وبيانات عملائك محفوظة: يمكنك الدخول إلى لوحة تحكمك لعرضها وتنزيلها، ويعود متجرك عند الدفع.",
+            ),
+            bi(
+              "Dukkan may also claim the unpaid amount through the competent Jordanian courts, and enforce the judgment through the Execution Department, together with the costs and fees the court awards. To do so, Dukkan may use your account details and the records of your orders and payments.",
+              "ويحق لدكان أيضًا المطالبة بالمبلغ غير المدفوع أمام المحاكم الأردنية المختصة، وتنفيذ الحكم عبر دائرة التنفيذ، مع الرسوم والمصاريف التي تحكم بها المحكمة. ولهذا الغرض يحق لدكان استخدام بيانات حسابك وسجلات طلباتك ودفعاتك.",
+            ),
+            bi(
+              "Closing your account or your store does not cancel a commission you already owe.",
+              "إغلاق حسابك أو متجرك لا يُسقط عمولة مستحقة عليك.",
+            ),
           ),
         ],
       },
@@ -405,8 +486,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Suspension", "الإيقاف"),
         body: [
           bi(
-            "Dukkan may suspend a store or an account that breaks these terms or the law, including after checking reports from customers. A suspended store can't be visited, and you can contact us at {email} about it. You can pause your own store at any time, and you can ask us to close your account.",
-            "يحق لدكان إيقاف متجر أو حساب يخالف هذه الشروط أو القانون، بما في ذلك بعد التحقق من بلاغات العملاء. لا يمكن زيارة المتجر الموقوف، ويمكنك التواصل معنا بشأنه على {email}. ويمكنك إيقاف متجرك مؤقتًا في أي وقت، وأن تطلب منّا إغلاق حسابك.",
+            "Dukkan may suspend a store or an account that breaks these terms or the law, including after checking reports from customers, or that leaves a commission unpaid after the grace period. A suspended store can't be visited, and you can contact us at {email} about it. You can pause your own store at any time, and you can ask us to close your account.",
+            "يحق لدكان إيقاف متجر أو حساب يخالف هذه الشروط أو القانون، بما في ذلك بعد التحقق من بلاغات العملاء، أو يترك عمولة غير مدفوعة بعد مهلة السماح. لا يمكن زيارة المتجر الموقوف، ويمكنك التواصل معنا بشأنه على {email}. ويمكنك إيقاف متجرك مؤقتًا في أي وقت، وأن تطلب منّا إغلاق حسابك.",
           ),
         ],
       },
@@ -423,8 +504,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Changes to these terms", "التغييرات على هذه الشروط"),
         body: [
           bi(
-            "When we change these terms, we update this page and the date at the top, and tell merchants about important changes by email or in their dashboard. Using Dukkan after a change means you accept the new terms.",
-            "عندما نغيّر هذه الشروط، نحدّث هذه الصفحة والتاريخ في أعلاها، ونُبلغ التجّار بالتغييرات المهمة عبر البريد أو في لوحة التحكم. استمرارك في استخدام دكان بعد التغيير يعني قبولك للشروط الجديدة.",
+            "When we change these terms, we update this page and the date at the top, and tell merchants about important changes by email or in their dashboard. A change to the commission rate or to the time to pay applies only to orders placed at least 30 days after we tell you; if you don't accept it, you can close your store before then and pay only what was already due. Using Dukkan after a change means you accept the new terms.",
+            "عندما نغيّر هذه الشروط، نحدّث هذه الصفحة والتاريخ في أعلاها، ونُبلغ التجّار بالتغييرات المهمة عبر البريد أو في لوحة التحكم. ولا يسري تغيير نسبة العمولة أو مدة الدفع إلا على الطلبات المقدَّمة بعد 30 يومًا على الأقل من إبلاغك، وإن لم تقبله يمكنك إغلاق متجرك قبل ذلك ودفع ما كان مستحقًّا فقط. استمرارك في استخدام دكان بعد التغيير يعني قبولك للشروط الجديدة.",
           ),
         ],
       },
@@ -432,8 +513,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
         title: bi("Law and courts", "القانون والمحاكم"),
         body: [
           bi(
-            "These terms are governed by the laws of the Hashemite Kingdom of Jordan, and the courts of Amman decide any dispute about them.",
-            "تخضع هذه الشروط لقوانين المملكة الأردنية الهاشمية، وتختص محاكم عمّان بالنظر في أي نزاع بشأنها.",
+            "These terms are governed by the laws of the Hashemite Kingdom of Jordan, and the courts of Amman decide any dispute about them. You accept them electronically when you create your account; Dukkan keeps a record of that acceptance (the version, date and time), and it binds you as a signed contract would. If the Arabic and English texts differ, the Arabic text applies.",
+            "تخضع هذه الشروط لقوانين المملكة الأردنية الهاشمية، وتختص محاكم عمّان بالنظر في أي نزاع بشأنها. تقبل هذه الشروط إلكترونيًا عند إنشاء حسابك، ويحتفظ دكان بسجلّ لهذا القبول (النسخة والتاريخ والوقت)، ويُلزمك كما يُلزمك العقد الموقّع. وإذا اختلف النصّان العربي والإنجليزي، يُعتمد النص العربي.",
           ),
         ],
       },

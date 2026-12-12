@@ -88,7 +88,7 @@ export default function TicketsPage() {
             }}
             className="flex gap-2"
           >
-            <input id="tq" className={field} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("Store, email, number or subject", "المتجر أو البريد أو الرقم أو الموضوع")} placeholder={t("Store, email, number or subject…", "المتجر أو البريد أو الرقم أو الموضوع…")} />
+            <input id="tq" className={field} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("Store, full email, mobile or ticket number", "المتجر أو البريد كاملًا أو الجوال أو رقم التذكرة")} placeholder={t("Store, full email, mobile or ticket number…", "المتجر أو البريد كاملًا أو الجوال أو رقم التذكرة…")} />
             <Btn kind="ghost" type="submit">{t("Find", "بحث")}</Btn>
           </form>
         }
@@ -145,8 +145,8 @@ export default function TicketsPage() {
                   </td>
                   <td className={td}>
                     {/* the merchant's words, each in its own direction: an English line in the Arabic console ends with its "…" */}
-                    <p dir="auto" className="font-semibold ltr:text-left rtl:text-right">{r.subject}</p>
-                    <p dir="auto" className="mt-0.5 line-clamp-1 max-w-md text-xs text-muted ltr:text-left rtl:text-right">{r.preview}</p>
+                    <p dir="auto" className="font-semibold [overflow-wrap:anywhere] ltr:text-left rtl:text-right">{r.subject}</p>
+                    <p dir="auto" className="mt-0.5 line-clamp-1 max-w-md text-xs text-muted [overflow-wrap:anywhere] ltr:text-left rtl:text-right">{r.preview}</p>
                   </td>
                   <td className={td}>
                     <ShopAndOwner id={r.accountId} shop={r.shop} owner={r.owner} />

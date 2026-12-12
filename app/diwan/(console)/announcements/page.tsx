@@ -156,7 +156,8 @@ export default function AnnouncementsPage() {
                         <div className="mt-3 flex flex-wrap gap-2 border-t border-fg/10 pt-3">
                           <Btn kind="ghost" onClick={() => edit(r, d.shops)}>{t("Edit", "تعديل")}</Btn>
                           {r.status !== "ended" && <Btn kind="ghost" onClick={() => void end(r)}>{t("End now", "إنهاء الآن")}</Btn>}
-                          <Btn kind="danger" onClick={() => void remove(r)}>{t("Delete", "حذف")}</Btn>
+                          {/* quiet like Delete on Pop-ups and Pages: it asks before deleting, so it needn't be the loudest button */}
+                          <Btn kind="ghost" className="!text-red-600" onClick={() => void remove(r)}>{t("Delete", "حذف")}</Btn>
                         </div>
                       </article>
                     ))}

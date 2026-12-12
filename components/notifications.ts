@@ -24,16 +24,16 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   couponCreated: 5,
   ticketCreated: 5,
   reminderSent: 3, /* Abandoned carts */
-  orderCreated: 1, /* Important */
+  orderCreated: 2, /* Orders */
   ticketReplied: 1,
   ticketStatus: 5,
   documentStatus: 1,
   shopSuspended: 1,
   shopReactivated: 1,
   paymentReceived: 4, /* Payments */
-  orderPlaced: 1, /* a customer's order on the public store */
-  shipDelivered: 1, /* Dukkan Ship delivered one of his orders */
-  shipFailed: 1, /* Dukkan Ship could not deliver it */
+  orderPlaced: 2, /* a customer's order on the public store (Orders) */
+  shipDelivered: 2, /* Dukkan Ship delivered one of his orders */
+  shipFailed: 2, /* Dukkan Ship could not deliver it */
   shipCityGone: 1, /* Dukkan Ship no longer picks up from his city */
   payOff: 1, /* Dukkan switched off the last way to pay his store had */
   twoStepOff: 1, /* his 2-step sign-in was turned off (by Dukkan, or by him in Settings) */
@@ -218,6 +218,11 @@ export function notificationLink(item: AppNotification): string | null {
   if (item.kind === "campaignStopped") return "/marketing/campaigns";
   /* his store was turning customers away for an hour's worth of orders: Orders, where they all are */
   if (item.kind === "storeBusy") return "/orders";
+  /* "Support ticket #1008 was created": Support, with that ticket open when it was sent to Dukkan */
+  if (item.kind === "ticketCreated") {
+    const n = /^#(\d+)$/.exec(item.params.id ?? "")?.[1];
+    return n && serverMode() ? `/support?ticket=${n}` : "/support";
+  }
   return null;
 }
 
@@ -225,12 +230,15 @@ export function notificationLink(item: AppNotification): string | null {
 export function serverNotificationText(item: AppNotification, lang: Lang): string {
   const w = content[lang].notifications.server;
   const p = item.params;
+  /* what the merchant or staff wrote (a file's name, a subject, a note) keeps its own direction, so English inside an
+     Arabic sentence (or the other way) does not scramble the words and marks around it */
+  const iso = (v: string) => (v ? `\u2068${v}\u2069` : "");
   const fill = (t: string, extra: Record<string, string> = {}) =>
-    Object.entries({ ...p, ...extra }).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), t);
-  const note = p.note ? `${w.sep}${p.note}` : "";
+    Object.entries({ ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, iso(v)])), ...extra }).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), t);
+  const note = p.note ? `${w.sep}${iso(p.note)}` : "";
   /* an amount the server sent ("14.475", or "22.000" in older notices) written as on the merchant's other pages ("14.475",
      "22.00") */
-  const amount = (v: string | undefined) => (v !== undefined && /^\d+(\.\d+)?$/.test(v) ? merchantMoney(Number(v)) : v ?? "");
+  const amount = (v: string | undefined) => iso(v !== undefined && /^\d+(\.\d+)?$/.test(v) ? merchantMoney(Number(v)) : v ?? "");
   switch (item.kind) {
     case "announcement":
       return (lang === "ar" ? p.titleAr : p.titleEn) || p.titleEn || p.titleAr || "";
@@ -241,7 +249,7 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
     case "documentStatus":
       return fill(p.status === "approved" ? w.documentApproved : p.status === "rejected" ? w.documentRejected : w.documentOther, { note, status: w.statusWords[p.status] ?? p.status ?? "" });
     case "shopSuspended":
-      return fill(w.shopSuspended, { reason: p.reason ? `${w.sep}${p.reason}` : "" });
+      return fill(w.shopSuspended, { reason: p.reason ? `${w.sep}${iso(p.reason)}` : "" });
     case "shopReactivated":
       return w.shopReactivated;
     case "paymentReceived":

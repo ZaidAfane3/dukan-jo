@@ -177,8 +177,8 @@ function SideMenu({ lang, active, className }: { lang: Lang; active: Section; cl
     and what lies over it (a pop-up) */
 export function MockDashboard({ lang, phone, active, tab, bell, drawer = false, overlay, children }: Look & {
   active: Section; tab: string;
-  /** the bell: how many unread, and its open panel's items (null: closed) */
-  bell?: { unread: number; items: BellItem[] | null };
+  /** the bell: how many unread, and its open panel's items (null: closed); more: its "From Dukkan" link at the bottom */
+  bell?: { unread: number; items: BellItem[] | null; more?: boolean };
   /** a phone with its side menu open */
   drawer?: boolean;
   overlay?: React.ReactNode;
@@ -209,7 +209,7 @@ export function MockDashboard({ lang, phone, active, tab, bell, drawer = false, 
             </div>
             {bell?.items && (
               <BellPanel
-                lang={lang} items={bell.items} tab={0} setTab={() => {}} unread={unread} onMarkAll={() => {}} onPick={() => {}}
+                lang={lang} items={bell.items} tab={0} setTab={() => {}} unread={unread} onMarkAll={() => {}} onPick={() => {}} moreHref={bell.more ? "/from-dukkan" : undefined}
                 className={`absolute top-full z-50 mt-2 ${phone ? "inset-x-3" : "end-5 w-[26rem]"}`}
               />
             )}

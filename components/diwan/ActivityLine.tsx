@@ -70,6 +70,23 @@ const FIELD: Record<string, [string, string]> = {
   title: ["title", "العنوان"],
   body: ["text", "النص"],
   slug: ["address", "العنوان في الرابط"],
+  /* a page's fields (Diwan > Pages) */
+  titleEn: ["title (English)", "العنوان (إنجليزي)"],
+  titleAr: ["title (Arabic)", "العنوان (عربي)"],
+  summaryEn: ["summary (English)", "الملخص (إنجليزي)"],
+  summaryAr: ["summary (Arabic)", "الملخص (عربي)"],
+  bodyEn: ["text (English)", "النص (إنجليزي)"],
+  bodyAr: ["text (Arabic)", "النص (عربي)"],
+  inMenu: ["in the menu", "في القائمة"],
+  audience: ["who sees it", "من يراها"],
+  /* the parts of the platform settings (Dukkan Ship, ways to pay, the store legal pages, the support contact) */
+  cities: ["cities", "المدن"],
+  policy: ["short line", "السطر القصير"],
+  returns: ["return policy", "سياسة الاسترجاع"],
+  terms: ["terms", "الأحكام والشروط"],
+  privacy: ["privacy policy", "سياسة الخصوصية"],
+  phone: ["phone", "الهاتف"],
+  whatsapp: ["WhatsApp", "واتساب"],
   /* a corrected payment (shop.payment_edit) */
   amount: ["amount", "المبلغ"],
   method: ["method", "الطريقة"],
@@ -132,7 +149,7 @@ function valueWords(t: T, action: string, field: string, v: string | null): stri
   return v;
 }
 
-const fieldWords = (t: T, f: string) => (FIELD[f] ? t(FIELD[f][0], FIELD[f][1]) : f);
+const fieldWords = (t: T, f: string) => (FIELD[f] ? t(FIELD[f][0], FIELD[f][1]) : methodText(t, f));
 /* an arrow that points the way the text reads */
 const arrow = (t: T) => t(" → ", " ← ");
 

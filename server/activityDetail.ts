@@ -2,8 +2,11 @@
    here, on the server, and only a short list of safe facts goes to the page (Diwan's activity page and a store's page):
    which field changed and its old and new value for plain values (a status, a priority, a role, a price), the names of
    the staff members a ticket was given to (the log keeps their ids), a title, an amount. Nothing else from the details is
-   sent: never a password, a code, a setting's value or a note's text (the line's reason is already shown on its own).
+   sent: never a password, a code, a setting's value (only which parts of it changed, and a short plain one like Dukkan Ship's
+   price, which every store shows anyway) or a note's text (the line's reason is already shown on its own).
    A reviewed document is named by its kind and number ("Proof of delivery #002"), never by its file's name. */
+
+import { SETTING_DEFAULTS, type SettingKey } from "@/components/diwan/platformSettings";
 
 type Pool = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> };
 
@@ -57,8 +60,11 @@ function diff(before: Record<string, unknown> | null, after: Record<string, unkn
   return { ...(changes.length ? { changes } : {}), ...(named.length ? { changedFields: named.slice(0, 8) } : {}) };
 }
 
+/* a name kept in the log as text, or in both languages ({ en, ar }: a theme's) */
+const nameOf = (v: unknown): string | null => str(v) ?? str(obj(v)?.en) ?? str(obj(v)?.ar);
+
 /** The safe facts of one line (see the top of this file) */
-function detailOf(action: string, meta: Record<string, unknown> | null, staffNames: Map<string, string>, targetName: string | null): Detail | null {
+function detailOf(action: string, meta: Record<string, unknown> | null, staffNames: Map<string, string>, targetName: string | null, targetId: string | null = null): Detail | null {
   const m = meta ?? {};
   const before = obj(m.before);
   const after = obj(m.after);
@@ -138,10 +144,15 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
     case "flag.change":
     case "marketplace.item_change":
     case "marketplace.developer_change":
-      return { ...diff(before, after), title: str(after?.name) ?? str(before?.name) ?? undefined };
-    case "settings.change":
-      /* a setting's value is never repeated here: the setting's name (the line's target) says enough */
-      return null;
+      /* a theme whose name did not change is named by its id (its key, as "lamma") */
+      return { ...diff(before, after), title: nameOf(after?.name) ?? nameOf(before?.name) ?? (action.startsWith("theme.") ? targetId ?? undefined : undefined) };
+    case "settings.change": {
+      /* which parts of the setting changed, by name; only short plain values (Dukkan Ship's price) with both sides. A
+         first save compares with the starting value. */
+      const start = targetId && targetId in SETTING_DEFAULTS ? obj(SETTING_DEFAULTS[targetId as SettingKey]) : null;
+      const d = diff(before ?? start, after);
+      return d.changes || d.changedFields ? d : null;
+    }
     case "tickets.canned.save":
       return typeof m.count === "number" ? { count: m.count } : null;
     case "shops.export":
@@ -243,7 +254,7 @@ export async function describeActivity(pool: Pool, rows: any[]): Promise<Activit
       reason: r.reason,
       shop: sid && sname ? { id: sid, name: sname } : null,
       detail: (() => {
-        const d = detailOf(r.action, meta, staffNames, targetName);
+        const d = detailOf(r.action, meta, staffNames, targetName, r.target_id ? String(r.target_id) : null);
         if (r.target_type === "page") return withPageTitles(d, meta, r.target_id ? pageTitles.get(String(r.target_id)) : undefined);
         return withDocument(d, r.target_type === "document" && r.target_id ? documents.get(String(r.target_id)) : undefined);
       })(),
