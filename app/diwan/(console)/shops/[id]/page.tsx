@@ -1,16 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, use } from "react";
 import { ActivityText, type ActivityRow } from "@/components/diwan/ActivityLine";
-import { ContactDialog } from "@/components/diwan/Contact";
+import { MerchantLineText, type MerchantLine } from "@/components/diwan/merchantLogWords";
+import { usePrefs } from "@/components/Prefs";
+import { askShopContacts, ContactDialog, type ContactInfo } from "@/components/diwan/Contact";
 import { ticketHref } from "@/components/diwan/TicketChat";
 import { MARK_METHODS, MethodBadge, methodText, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, todayJo, type ShopStatus } from "@/components/diwan/shopBits";
 import { PRIORITY, STATUS as TICKET_STATUS, KIND, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
 import { area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
+import { ShopSkeleton } from "@/components/diwan/skeletons";
+import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
+import { OwnPasswordField, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { REASON_WORDS, type ReportReason } from "@/components/storeReports";
 import type { Bi } from "@/components/storefront/config";
 import { findTheme } from "@/components/themes";
+import { latin } from "@/components/digits";
 
 type Shop = {
   id: string;
@@ -22,6 +29,11 @@ type Shop = {
   published: boolean;
   paused: boolean;
   ship_mode: string;
+  /* its own courier's name (ship_mode "own"), and whether customers may pick up their orders */
+  ship_name?: string;
+  pickup?: boolean;
+  /* the ways to pay the merchant chose ("cliq,cash", "" none yet); null: never chosen, every way Dukkan has on */
+  store_pays?: string | null;
   pickup_city: string;
   pickup_address: string;
   shop_status: string;
@@ -29,10 +41,20 @@ type Shop = {
   suspended_at: string | null;
   product_count: number;
   order_count: number;
-  /* orders customers placed on its public page (test orders while payment is not open) */
+  /* order_count and total_sales are the merchant's Home's numbers (his own orders and his store page's, no test orders) */
+  /* of order_count, the orders customers placed on its public page */
   storefront_orders: number;
+  /* the same apart: through the store page (store_orders) and added by the merchant (his saved orders) */
+  store_orders?: number;
+  store_sales?: string;
+  hand_orders?: number;
+  hand_sales?: string;
+  /* card and CliQ orders placed on its page while payment is not open: test orders, in neither number */
+  storefront_test?: number;
   /* visitors of its store at its link over the last 30 days (each day's visitors added up) */
   visitors_30?: number;
+  /* what it still needs before it can sell (safeOrder readyToSell): no way to pay on, no way to get orders */
+  not_ready?: ("pay" | "delivery" | "setup")[];
   total_sales: string;
   first_product_at: string | null;
   published_at: string | null;
@@ -40,8 +62,6 @@ type Shop = {
   last_seen_at: string | null;
   created_at: string;
   owner: string;
-  email: string;
-  phone: string;
   last_login_at: string | null;
   login_count: number;
   totp_on: boolean;
@@ -53,11 +73,18 @@ type Part<R> = { rows: R[]; count: number } | null;
 type PayRow = { id: string; amount: string; method: string; reference: string; paid_on: string; note: string; marked_by: string | null };
 type ThemeRow = { id: string; theme_id: string; theme_name: Bi | null; price: string; method: string | null; paid_at: string };
 type TicketRow = { number: number; subject: string; kind: TKind; status: TStatus; priority: TPriority; created_at: string; updated_at: string };
-type DocRow = { id: string; kind: "courier_proof" | "commercial_registration" | "other"; status: "waiting" | "approved" | "rejected"; created_at: string; seq: number };
+type DocRow = {
+  id: string; kind: "courier_proof" | "commercial_registration" | "other"; status: "waiting" | "approved" | "rejected"; created_at: string; seq: number;
+  /* when the merchant removed it (the row stays as a record, without its file), or null */
+  removed_at: string | null;
+};
 type ReportRow = { id: string; reason: ReportReason; status: "new" | "checking" | "closed"; reporter_kind: "customer" | "staff"; created_at: string };
 type DeletionRow = { order_no: string; reason: string; deleted_by: string; deleted_at: string };
+/* the theme the store uses now (app/api/diwan/shops/[id]/route.ts ThemeInUse): when it was chosen is not saved, so not shown */
+type ThemeInUse = { id: string; name: Bi | null; kind: "free" | "listed" | "code" | "removed"; how: "free" | "bought" | "not_bought"; shownFree?: boolean };
 type Detail = {
   shop: Shop;
+  theme: ThemeInUse | null;
   payments: (Part<PayRow> & { total: string | null }) | null;
   themes: Part<ThemeRow>;
   tickets: Part<TicketRow>;
@@ -65,7 +92,8 @@ type Detail = {
   reports: Part<ReportRow>;
   deletions: Part<DeletionRow>;
   activity: Part<ActivityRow>;
-  can: { status: boolean; billing: boolean };
+  merchantLog: Part<MerchantLine>;
+  can: { status: boolean; billing: boolean; themes?: boolean };
 };
 
 type Panel = null | "suspend" | "reactivate" | "paid" | "totp";
@@ -77,18 +105,31 @@ const reportTone: Record<ReportRow["status"], Tone> = { new: "red", checking: "a
    documents, reports about it, deleted orders, the activity log), each part with its count, its newest rows and a "See
    all" to the full list narrowed to this store. A part shows only to staff whose role may open its own page (the server
    sends nothing for the others). The actions are only shown to staff whose role allows them (the server checks again).
-   The owner's email and mobile are behind the Contact button, not printed on the page. */
-export default function ShopPage({ params }: { params: { id: string } }) {
+   The owner's email and mobile are behind the Contact button and the staff member's password, not sent with the page. */
+export default function ShopPage(props: { params: Promise<{ id: string }> }) {
+  const params = use(props.params);
   const t = useT();
   const f = useFmt();
+  const { lang } = usePrefs();
   const s = useApi<Detail>(`/api/diwan/shops/${encodeURIComponent(params.id)}`);
   const [panel, setPanel] = useState<Panel>(null);
-  const [contact, setContact] = useState(false);
+  /* the owner's email and mobile, once asked for with the staff member's password (security F08) */
+  const [contact, setContact] = useState<ContactInfo | null>(null);
+  /* the payment being corrected (testing D-5) */
+  const [editing, setEditing] = useState<string | null>(null);
+  /* a suspend or reactivate the server just confirmed, shown at once over the page it was made on: loading the whole
+     page again takes a few seconds, and until then it would still show the old state. The fresh page replaces it. */
+  const [changed, setChanged] = useState<{ on: Detail; shop: Partial<Shop> } | null>(null);
 
   return (
-    <Loaded s={s}>
+    <Loaded
+      s={s}
+      skeleton={<ShopSkeleton />}
+      missing={{ title: t("This store doesn't exist or was deleted.", "هذا المتجر غير موجود أو حُذف."), back: { href: "/diwan/shops", label: t("Back to stores", "العودة إلى المتاجر") } }}
+    >
       {(d) => {
-        const sh = d.shop;
+        const updating = !!changed && changed.on === d;
+        const sh: Shop = updating ? { ...d.shop, ...changed.shop } : d.shop;
         const id = sh.id;
         const suspended = sh.shop_status === "suspended";
         const themeName = (r: ThemeRow) => {
@@ -104,7 +145,9 @@ export default function ShopPage({ params }: { params: { id: string } }) {
             <Link href="/diwan/shops" className="mb-3 inline-block text-sm font-semibold text-primary hover:underline">
               <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t("Stores", "المتاجر")}
             </Link>
+            {/* no "Stores" line above the title: the link back just above already says where this page belongs */}
             <PageHead
+              eyebrow=""
               title={sh.name || t("(no store name yet)", "(لا اسم للمتجر بعد)")}
               sub={sh.slug ? storeLink(sh.slug) : t("No store link chosen yet", "لم يُختر رابط المتجر بعد")}
             />
@@ -116,7 +159,7 @@ export default function ShopPage({ params }: { params: { id: string } }) {
               const look = STATUS_LOOK[key];
               const line =
                 key === "suspended"
-                  ? t(`Suspended by Dukkan on ${f.date(sh.suspended_at)}`, `أوقفته دكّان في ${f.date(sh.suspended_at)}`)
+                  ? t(`Suspended by Dukkan on ${f.date(sh.suspended_at)}`, `أوقفته دكان في ${f.date(sh.suspended_at)}`)
                   : key === "paused"
                     ? t("Under maintenance: its merchant paused the store", "تحت الصيانة: أوقف التاجر متجره مؤقتًا")
                     : sh.published
@@ -130,7 +173,19 @@ export default function ShopPage({ params }: { params: { id: string } }) {
                   <div className="min-w-0 flex-1">
                     <p className="text-[15px] font-bold">{line}</p>
                     {key === "suspended" && sh.suspend_reason && <p className="mt-0.5 break-words text-sm opacity-90">{sh.suspend_reason}</p>}
+                    {/* the store can't take an order: no way to pay is on, or customers have no way to get their orders */}
+                    {!!sh.not_ready?.length && (
+                      <p className="mt-0.5 text-sm font-semibold opacity-90">
+                        {t("Not ready to sell: ", "غير جاهز للبيع: ")}
+                        {sh.not_ready.map((m) => (m === "pay" ? t("no way to pay is on", "لا طريقة دفع مفعّلة") : m === "setup" ? t("setup steps not all done", "خطوات الإعداد لم تكتمل") : t("no delivery or pickup", "لا توصيل ولا استلام"))).join(t(" · ", " · "))}
+                      </p>
+                    )}
                     {key === "suspended" && <p className="mt-1 text-xs opacity-75">{t("The merchant sees this reason when they try to sign in.", "يرى التاجر هذا السبب عند محاولة الدخول.")}</p>}
+                    {updating && (
+                      <p role="status" className="mt-1 text-xs opacity-75">
+                        {t("Done. Updating the rest of the page…", "تم. جارٍ تحديث بقية الصفحة…")}
+                      </p>
+                    )}
                   </div>
                 </div>
               );
@@ -141,14 +196,17 @@ export default function ShopPage({ params }: { params: { id: string } }) {
               <ActionCard
                 icon="mail"
                 title={t("Contact the merchant", "التواصل مع التاجر")}
-                line={t("Email, call or WhatsApp the owner.", "راسل المالك أو اتصل به أو عبر واتساب.")}
-                onClick={() => setContact(true)}
+                line={t("The owner's email and mobile, after your own password.", "بريد المالك وجواله، بعد كتابة كلمة مرورك.")}
+                onClick={async () => {
+                  const got = await askShopContacts(t, id, { owner: sh.owner, storePhone: sh.store_phone });
+                  if (got) setContact(got);
+                }}
               />
               {d.can.billing && (
                 <ActionCard
                   icon="cash"
                   title={t("Mark a payment as received", "تسجيل دفعة مستلمة")}
-                  line={t("Record money the store paid Dukkan.", "سجّل مبلغًا دفعه المتجر لدكّان.")}
+                  line={t("Record money the store paid Dukkan.", "سجّل مبلغًا دفعه المتجر لدكان.")}
                   onClick={() => setPanel("paid")}
                 />
               )}
@@ -178,7 +236,7 @@ export default function ShopPage({ params }: { params: { id: string } }) {
                   />
                 ))}
             </section>
-            {contact && <ContactDialog info={{ owner: sh.owner, email: sh.email, phone: sh.phone, storePhone: sh.store_phone }} onClose={() => setContact(false)} />}
+            {contact && <ContactDialog info={contact} onClose={() => setContact(null)} />}
 
             {panel && (
               <ActionPanel
@@ -186,8 +244,9 @@ export default function ShopPage({ params }: { params: { id: string } }) {
                 panel={panel}
                 d={d}
                 close={() => setPanel(null)}
-                done={() => {
+                done={(shop) => {
                   setPanel(null);
+                  if (shop) setChanged({ on: d, shop });
                   s.reload();
                 }}
               />
@@ -210,7 +269,9 @@ export default function ShopPage({ params }: { params: { id: string } }) {
                   k={t("Store link", "رابط المتجر")}
                   v={
                     sh.slug ? (
-                      <a href={storeLinkHref(sh.slug)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                      /* on one line, cut with "…" when the card is narrow (the whole address in its tooltip), never broken
+                         in the middle of a word */
+                      <a href={storeLinkHref(sh.slug)} target="_blank" rel="noopener noreferrer" title={storeLink(sh.slug)} className="block truncate text-primary hover:underline">
                         {storeLink(sh.slug)}
                       </a>
                     ) : (
@@ -237,8 +298,32 @@ export default function ShopPage({ params }: { params: { id: string } }) {
                   k={t("Published", "منشور")}
                   v={sh.published ? `${t("Yes", "نعم")}${sh.published_at ? ` · ${f.date(sh.published_at)}` : ""}` : t("No", "لا")}
                 />
+                {d.theme && <ThemeLine theme={d.theme} link={!!d.can.themes} />}
                 <Line k={t("Paused for maintenance", "متوقف للصيانة")} v={sh.paused ? t("Yes", "نعم") : t("No", "لا")} />
-                <Line k={t("Dukkan Ship", "شحن دكّان")} v={sh.ship_mode === "seen" ? t("Yes", "نعم") : sh.ship_mode === "own" ? t("Own delivery", "توصيل خاص") : "—"} />
+                {/* the way it delivers, as the merchant chose it: Dukkan Ship, its own courier (by name), pickup only, or none yet.
+                    A live store with no choice saved (from before one was asked for) delivers with Dukkan Ship by default
+                    (safeOrder checkoutShipMode, server/shops.ts SHIP_SQL), pickup on or off */}
+                <Line
+                  k={t("Delivery", "التوصيل")}
+                  v={(() => {
+                    const way =
+                      sh.ship_mode === "seen"
+                        ? t("Dukkan Ship", "شحن دكان")
+                        : sh.ship_mode === "own"
+                          ? sh.ship_name
+                            ? t(`Own courier: ${sh.ship_name}`, `مندوب خاص: ${sh.ship_name}`)
+                            : t("Own courier", "مندوب خاص")
+                          : sh.published
+                            ? t("Dukkan Ship (default, not chosen)", "شحن دكان (تلقائي، لم يُختر)")
+                            : null;
+                    if (way) return sh.pickup ? `${way}${t(" · pickup too", " · والاستلام من المتجر")}` : way;
+                    return sh.pickup ? t("Pickup only", "استلام من المتجر فقط") : t("Not chosen yet", "لم يُختر بعد");
+                  })()}
+                />
+                <Line
+                  k={t("Ways to pay", "طرق الدفع")}
+                  v={sh.store_pays == null ? t("All Dukkan has on (not chosen)", "كل ما يتيحه دكان (لم يختر)") : sh.store_pays === "" ? t("None yet", "لا شيء بعد") : sh.store_pays.split(",").map((p) => (p === "cliq" ? t("CliQ", "كليك") : p === "cash" ? t("Cash on delivery", "الدفع عند الاستلام") : t("Card", "بطاقة"))).join(" · ")}
+                />
                 {sh.ship_mode === "seen" && (
                   <>
                     <Line k={t("Pickup city", "مدينة الاستلام")} v={sh.pickup_city || "—"} />
@@ -249,20 +334,34 @@ export default function ShopPage({ params }: { params: { id: string } }) {
               <Info title={t("Status and numbers", "الحالة والأرقام")}>
                 <Line k={t("Status", "الحالة")} v={<StatusBadge status={sh.status} />} />
                 <Line k={t("Products", "المنتجات")} v={f.num(sh.product_count)} />
-                <Line k={t("Orders", "الطلبات")} v={f.num(sh.order_count)} />
-                <Line k={t("Orders from its store page", "طلبات من صفحة المتجر")} v={f.num(sh.storefront_orders ?? 0)} />
+                {/* two figures, each labelled: what came through the store page (counted by Dukkan's server) and what the
+                    merchant added himself (server/shops.ts STORE_PAGE_SQL) */}
+                <Line k={t("Orders through the store page", "الطلبات عبر صفحة المتجر")} v={f.num(sh.store_orders ?? 0)} />
+                <Line k={t("Orders the merchant added", "طلبات أضافها التاجر")} v={f.num(sh.hand_orders ?? 0)} />
+                {(sh.storefront_test ?? 0) > 0 && <Line k={t("Test orders not counted", "طلبات تجريبية غير محسوبة")} v={f.num(sh.storefront_test ?? 0)} />}
                 <Line k={t("Visitors, last 30 days", "الزوار، آخر 30 يومًا")} v={f.num(sh.visitors_30 ?? 0)} />
-                <Line k={t("Total sales", "إجمالي المبيعات")} v={f.jod(sh.total_sales)} />
-                <Line k={t("First product", "أول منتج")} v={f.date(sh.first_product_at)} />
-                <Line k={t("First order", "أول طلب")} v={f.date(sh.first_order_at)} />
+                <Line k={t("Sales through the store page", "المبيعات عبر صفحة المتجر")} v={f.jod(sh.store_sales ?? "0")} />
+                <Line k={t("Sales the merchant added", "مبيعات أضافها التاجر")} v={f.jod(sh.hand_sales ?? "0")} />
+                {/* a date, or why there is none: none yet, or some counted without the date of the first being recorded */}
+                <Line
+                  k={t("First product", "أول منتج")}
+                  v={sh.first_product_at ? f.date(sh.first_product_at) : sh.product_count > 0 ? t("Not recorded", "غير مسجّل") : t("No products yet", "لا منتجات بعد")}
+                />
+                <Line
+                  k={t("First order", "أول طلب")}
+                  v={sh.first_order_at ? f.date(sh.first_order_at) : sh.order_count > 0 || (sh.storefront_orders ?? 0) > 0 ? t("Not recorded", "غير مسجّل") : t("No orders yet", "لا طلبات بعد")}
+                />
                 <p className="pt-2 text-xs text-muted">
-                  {t("Total sales leave out cancelled and refunded orders.", "إجمالي المبيعات لا يشمل الطلبات الملغاة والمستردة.")}
+                  {t(
+                    "Store page figures are counted by Dukkan from the orders customers placed; added figures are the orders the merchant added himself, which Dukkan can't check. Card and CliQ test orders are not counted, and sales are the paid orders (delivered, or marked paid when added by hand), without cancelled and refunded ones.",
+                    "أرقام صفحة المتجر يحسبها دكان من الطلبات التي قدّمها العملاء، والأرقام المضافة هي طلبات أضافها التاجر بنفسه ولا يستطيع دكان التحقق منها. الطلبات التجريبية بالبطاقة وكليك غير محسوبة، والمبيعات هي الطلبات المدفوعة (المُسلَّمة، أو المدفوعة إن أُضيفت يدويًا)، دون الملغاة والمستردة.",
+                  )}
                 </p>
               </Info>
             </div>
 
             {/* the store's history with Dukkan, newest first in each part */}
-            <h2 className="mb-4 mt-10 text-xl font-extrabold tracking-tight">{t("History with Dukkan", "السجل مع دكّان")}</h2>
+            <h2 className="mb-4 mt-10 text-xl font-extrabold tracking-tight">{t("History with Dukkan", "السجل مع دكان")}</h2>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {d.payments && (
                 <Part
@@ -280,10 +379,25 @@ export default function ShopPage({ params }: { params: { id: string } }) {
                         {r.reference && <> · <bdi dir="ltr" className="whitespace-nowrap">{r.reference}</bdi></>}
                       </>
                     }>
-                      <MethodBadge method={r.method} />
+                      <span className="flex items-center gap-2">
+                        <MethodBadge method={r.method} />
+                        <Btn kind="ghost" className="h-7 px-2 text-xs" onClick={() => setEditing(String(r.id))}>
+                          {t("Correct", "تصحيح")}
+                        </Btn>
+                      </span>
                     </Item>
                   ))}
                 </Part>
+              )}
+              {editing && (
+                <EditPaymentDialog
+                  id={editing}
+                  onClose={() => setEditing(null)}
+                  onSaved={() => {
+                    setEditing(null);
+                    s.reload();
+                  }}
+                />
               )}
               {d.themes && (
                 <Part
@@ -296,9 +410,13 @@ export default function ShopPage({ params }: { params: { id: string } }) {
                     <Item
                       key={r.id}
                       lead={<b>{themeName(r)}</b>}
-                      sub={[f.date(r.paid_at), Number(r.price) > 0 ? f.jod(r.price) : t("Free", "مجاني")].join(" · ")}
+                      /* the theme checkout takes no money yet (THEME_CHECKOUT_CHARGES): the price is the listed one, not paid */
+                      sub={[f.date(r.paid_at), Number(r.price) > 0 ? (THEME_CHECKOUT_CHARGES ? f.jod(r.price) : t(`${f.jod(r.price)}, not charged`, `${f.jod(r.price)}، دون تحصيل`)) : t("Free", "مجاني")].join(" · ")}
                     >
-                      {Number(r.price) > 0 ? <MethodBadge method={r.method} /> : <Badge>{t("Free", "مجاني")}</Badge>}
+                      <span className="flex flex-col items-end gap-1">
+                        {Number(r.price) > 0 ? <MethodBadge method={r.method} /> : <Badge>{t("Free", "مجاني")}</Badge>}
+                        {d.theme?.id === r.theme_id && <Badge tone="primary">{t("In use", "مستخدم")}</Badge>}
+                      </span>
                     </Item>
                   ))}
                 </Part>
@@ -350,9 +468,16 @@ export default function ShopPage({ params }: { params: { id: string } }) {
                           {docName(r.kind)} <span dir="ltr" className="text-muted">#{String(r.seq).padStart(3, "0")}</span>
                         </Link>
                       }
-                      sub={t(`sent ${f.date(r.created_at)}`, `أُرسل ${f.date(r.created_at)}`)}
+                      sub={
+                        r.removed_at
+                          ? t(`sent ${f.date(r.created_at)} · removed ${f.date(r.removed_at)}`, `أُرسل ${f.date(r.created_at)} · حُذف ${f.date(r.removed_at)}`)
+                          : t(`sent ${f.date(r.created_at)}`, `أُرسل ${f.date(r.created_at)}`)
+                      }
                     >
-                      <Badge tone={docTone[r.status]}>{docStatus(r.status)}</Badge>
+                      <div className="flex flex-col items-end gap-1">
+                        <Badge tone={docTone[r.status]}>{docStatus(r.status)}</Badge>
+                        {r.removed_at && <Badge tone="grey">{t("Removed by the merchant", "حذفه التاجر")}</Badge>}
+                      </div>
                     </Item>
                   ))}
                 </Part>
@@ -379,15 +504,29 @@ export default function ShopPage({ params }: { params: { id: string } }) {
                 <Part title={t("Deleted orders", "الطلبات المحذوفة")} count={d.deletions.count} empty={t("No orders deleted.", "لم تُحذف أي طلبات.")}>
                   {d.deletions.rows.map((r, i) => (
                     <Item key={`${r.order_no}-${i}`} lead={<b dir="ltr">#{r.order_no}</b>} sub={[f.dateTime(r.deleted_at), r.deleted_by].filter(Boolean).join(" · ")}>
-                      <span className="max-w-[12rem] truncate text-xs text-muted">{r.reason}</span>
+                      <span dir="auto" className="max-w-[12rem] truncate text-xs text-muted ltr:text-left rtl:text-right">{r.reason}</span>
                     </Item>
                   ))}
                 </Part>
               )}
+              {/* what the merchant did: signing in, password and email changes, setup steps, going live... */}
+              {d.merchantLog && (
+              <Part
+                wide
+                title={t("Merchant log", "سجل التاجر")}
+                count={d.merchantLog.count}
+                all={[{ href: `/diwan/merchant-log?shop=${id}`, label: t("See all", "عرض الكل") }]}
+                empty={t("Nothing logged yet.", "لا يوجد شيء مسجّل بعد.")}
+              >
+                {d.merchantLog.rows.map((r) => (
+                  <Item key={r.id} lead={<span className="font-medium"><MerchantLineText row={r} t={t} lang={lang} /></span>} sub={f.dateTime(r.at)} />
+                ))}
+              </Part>
+              )}
               {d.activity && (
                 <Part
                   wide
-                  title={t("Activity about this store", "النشاط على هذا المتجر")}
+                  title={t("Staff log about this store", "سجل الفريق عن هذا المتجر")}
                   count={d.activity.count}
                   all={[{ href: `/diwan/activity?shop=${id}`, label: t("See all", "عرض الكل") }]}
                   empty={t("Nothing logged yet.", "لا يوجد نشاط مسجّل بعد.")}
@@ -470,10 +609,42 @@ function Info({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
+/** "Theme in use": its name (to the Themes page, for staff who may open it), and whether it is free or bought. A store
+    that never chose a theme uses Dukkan's default design, so it shows that one's name. */
+function ThemeLine({ theme: th, link }: { theme: ThemeInUse; link: boolean }) {
+  const t = useT();
+  const n = th.name ?? findTheme(th.id)?.name;
+  const name = (n && t(n.en, n.ar)) || th.id;
+  const how =
+    th.how === "bought" ? <Badge tone="primary">{t("Bought", "مُشترى")}</Badge>
+    /* a paid theme with no purchase: customers see the store with the free theme (server/publicStore.ts) */
+    : th.how === "not_bought" && th.shownFree ? <Badge tone="amber">{t("No purchase recorded: customers see the free theme", "لا يوجد شراء مسجّل: يرى العملاء الثيم المجاني")}</Badge>
+    : th.how === "not_bought" ? <Badge tone="amber">{t("No purchase recorded", "لا يوجد شراء مسجّل")}</Badge>
+    : <Badge tone="green">{t("Free", "مجاني")}</Badge>;
+  return (
+    <Line
+      k={t("Theme in use", "الثيم المستخدم")}
+      v={
+        <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+          {link && th.kind !== "removed" ? (
+            <Link href="/diwan/themes" className="text-primary hover:underline">
+              <bdi>{name}</bdi>
+            </Link>
+          ) : (
+            <bdi>{name}</bdi>
+          )}
+          {how}
+          {th.kind === "removed" && <span className="w-full text-xs font-normal text-muted">{t("No longer in the theme list", "لم يعد في قائمة الثيمات")}</span>}
+        </span>
+      }
+    />
+  );
+}
+
 function Line({ k, v, ltr }: { k: string; v: React.ReactNode; ltr?: boolean }) {
   return (
     <div className="flex items-start justify-between gap-4">
-      <dt className="text-muted">{k}</dt>
+      <dt className="shrink-0 text-muted">{k}</dt>
       <dd className="min-w-0 break-words text-end font-medium" dir={ltr ? "ltr" : undefined}>
         {v || "—"}
       </dd>
@@ -521,7 +692,7 @@ function Item({ lead, sub, children }: { lead: React.ReactNode; sub?: React.Reac
 
 /* ---------------- actions ---------------- */
 
-function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d: Detail; close: () => void; done: () => void }) {
+function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d: Detail; close: () => void; done: (shop?: Partial<Shop>) => void }) {
   const t = useT();
   const sh = d.shop;
   const base = `/api/diwan/shops/${sh.id}`;
@@ -529,27 +700,38 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   const [note, setNote] = useState("");
   const [pay, setPay] = useState({ amount: "", method: "cliq", reference: "", paidOn: todayJo() });
   const [busy, setBusy] = useState(false);
+  /* every action here needs the staff member's own password with it (server/staffConfirm.ts passwordAgain) */
+  const [myPassword, setMyPassword] = useState("");
+  /* a second press before the first answer is ignored at once (the busy state can arrive a frame late) */
+  const sending = useRef(false);
+  /* this form's key for a payment: the server saves one payment per key, however many times it arrives */
+  const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
+  const [payKey, setPayKey] = useState(newKey);
   const [error, setError] = useState("");
 
   const errors: Record<string, string> = {
     "reason-needed": t("Write a reason (at least 5 characters).", "اكتب السبب (5 أحرف على الأقل)."),
     invalid: t("Check the fields.", "تحقق من الحقول."),
     already: t("Already done.", "تم ذلك بالفعل."),
+    /* Mark a payment pressed again with other details after an answer that never came: the first one is saved */
+    "key-used": t("A payment from this form was already saved, with other details. Reload the page to see it, and edit it there if it is wrong.", "حُفظت دفعة من هذا النموذج من قبل بتفاصيل أخرى. أعد تحميل الصفحة لتراها، وعدّلها من هناك إن كانت خاطئة."),
     "not-allowed": t("Your role can't do this.", "صلاحياتك لا تسمح بذلك."),
   };
 
-  /* a second press while the first is on its way does nothing (two quick presses used to mark the same payment twice) */
-  const sending = useRef(false);
-  const go = async (url: string, body: unknown) => {
+  /* shop: what the store's state is once the server said yes, for the page to show before it has loaded again */
+  const go = async (url: string, body: unknown, shop?: Partial<Shop>) => {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     setError("");
-    const r = await send(url, "POST", body);
+    const r = await send(url, "POST", { ...(body as object), myPassword });
     sending.current = false;
     setBusy(false);
-    if (!r.ok) return setError(errors[r.data?.result] ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
-    done();
+    if (!r.ok) return setError(passwordAgainWords(t, r.data) ?? errors[r.data?.result] ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
+    setMyPassword("");
+    /* the next payment marked from this form is a new one */
+    setPayKey(newKey());
+    done(shop);
   };
 
   const reasonBox = (label: string, required = true) => (
@@ -558,7 +740,8 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
         {label}
         {required && " *"}
       </span>
-      <textarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={area} />
+      {/* dir="auto": a reason written in Arabic runs right to left from its first letter */}
+      <textarea rows={2} maxLength={500} dir="auto" value={reason} onChange={(e) => setReason(e.target.value)} className={area} />
     </label>
   );
 
@@ -590,11 +773,13 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
         {reasonBox(t("Reason shown to the merchant", "السبب الذي يظهر للتاجر"))}
       </>
     );
-    submit = () => go(`${base}/status`, { action: "suspend", reason });
+    submit = () =>
+      go(`${base}/status`, { action: "suspend", reason }, { shop_status: "suspended", status: "suspended", suspend_reason: reason.trim(), suspended_at: new Date().toISOString() });
   } else if (panel === "reactivate") {
     title = t("Reactivate this store", "إعادة تفعيل هذا المتجر");
     body = reasonBox(t("Note (optional)", "ملاحظة (اختياري)"), false);
-    submit = () => go(`${base}/status`, { action: "reactivate", reason });
+    submit = () =>
+      go(`${base}/status`, { action: "reactivate", reason }, { shop_status: "active", status: sh.paused ? "paused" : "open", suspend_reason: null, suspended_at: null });
   } else if (panel === "totp") {
     title = t("Turn off the merchant's 2-step code", "إيقاف رمز التحقق للتاجر");
     ok = reason.trim().length >= 5;
@@ -602,8 +787,8 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
       <>
         <p className="text-sm text-muted">
           {t(
-            "Only after checking it is really the owner (for example a call to the mobile on the account). Their next sign-in needs only the password.",
-            "فقط بعد التأكد من أنه المالك فعلًا (مثلًا باتصال على جوال الحساب). يحتاج دخوله التالي إلى كلمة المرور فقط.",
+            "Only after checking it is really the owner (for example a call to the mobile on the account). Their next sign-in needs only the password. The merchant is told in Dukkan and by email.",
+            "فقط بعد التأكد من أنه المالك فعلًا (مثلًا باتصال على جوال الحساب). يحتاج دخوله التالي إلى كلمة المرور فقط. يُبلَّغ التاجر بذلك في دكان وبالبريد.",
           )}
         </p>
         {reasonBox(t("How you checked it is the owner", "كيف تأكدت من أنه المالك"))}
@@ -619,7 +804,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{t("Amount (JOD) *", "المبلغ (د.أ) *")}</span>
-            <input inputMode="decimal" dir="ltr" value={pay.amount} onChange={(e) => P("amount")(e.target.value.replace(/[^\d.]/g, ""))} className={field} />
+            <input inputMode="decimal" dir="ltr" value={pay.amount} onChange={(e) => P("amount")(latin(e.target.value).replace(/[^\d.]/g, ""))} className={field} />
           </label>
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{t("Method *", "الطريقة *")}</span>
@@ -634,24 +819,27 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
             <input maxLength={100} dir="ltr" value={pay.reference} onChange={(e) => P("reference")(e.target.value)} className={field} />
           </label>
         </div>
-        <input maxLength={300} placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
+        <input maxLength={300} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
       </>
     );
     /* a payment on its own: Dukkan has no plans or free trial, so nothing is extended with it */
-    submit = () => go(`${base}/payments`, { ...pay, note });
+    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey });
   }
 
   return (
     <section className={`${card} mb-6 space-y-4 ring-2 ${danger ? "ring-red-500/40" : "ring-primary/30"}`}>
       <h2 className="text-lg font-bold">{title}</h2>
       {body}
+      <div className="max-w-sm">
+        <OwnPasswordField t={t} value={myPassword} onChange={setMyPassword} />
+      </div>
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Btn kind={danger ? "danger" : "primary"} disabled={busy || !ok} onClick={submit}>
+        <Btn kind={danger ? "danger" : "primary"} disabled={busy || !ok || !myPassword} onClick={submit}>
           {busy ? t("Working…", "جارٍ التنفيذ…") : t("Confirm", "تأكيد")}
         </Btn>
         <Btn kind="ghost" onClick={close}>

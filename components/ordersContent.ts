@@ -58,19 +58,60 @@ type OrdersCopy = {
   /* an order a customer placed on the public store: no payment is taken yet */
   testOrder: string;
   testOrderHint: string;
+  /* how a store order is paid, worked out from its way to pay and its status (Orders.tsx payLine): cash is paid on
+     delivery (or at pickup) and is "Paid (cash)" once delivered; card and CliQ take nothing yet */
+  cashPickup: string;
+  paidCash: string;
+  cashHint: string;
+  cashPickupHint: string;
+  testCard: string;
+  testCliq: string;
+  /* a card or CliQ store order: nothing is charged online, so he marks it paid once the customer paid him ("Payment
+     received", POST /api/orders/<id>/paid: its stock is taken then); paid, it says so, also once cancelled */
+  payDueHint: string;
+  paidCard: string;
+  paidCliq: string;
+  cancelledPaid: string;
+  payReceived: string;
+  payReceivedAsk: string;
+  payReceivedYes: string;
+  payReceivedNo: string;
+  paySaving: string;
+  payFailed: string;
+  /* such an order moved on (Processing, Out for delivery, Delivered) before its payment was marked received */
+  payNotYet: string;
+  /* reaching the customer from the order: a call, WhatsApp with a first message ({n}: order number, {store}: store name) */
+  call: string;
+  whatsapp: string;
+  waText: string;
+  waTextNoStore: string;
   /* an order Dukkan Ship delivers: where its delivery is (Dukkan's staff mark it) */
   shipTitle: string;
   shipStates: { waiting: string; delivered: string; failed: string };
   shipWhy: string;
   /* a status change of such an order did not reach the server */
   statusFailed: string;
+  /* the order changed meanwhile (another tab or device): it was loaded again */
+  statusChanged: string;
+  /* confirming an order (it takes its stock then), or bringing it back out of cancelled or refunded: a product no longer
+     has enough stock for it ({items}) */
+  noStock: string;
+  /* a cancel gave the stock back, but some pieces had no size left to go back to ({items}) */
+  notBack: string;
+  /* "+ New order" waits for the store's orders, so its number follows theirs */
+  newOrderWait: string;
   /* the orders from his public store come a page at a time */
   storeShown: string;
+  /* the same with a status picked ({status}: its name), or a search typed: only those orders are counted */
+  storeShownStatus: string;
+  storeShownFound: string;
   loadMore: string;
   loadingMore: string;
   moreFailed: string;
+  /* the first list of his store orders did not come (server error or offline), and the button that asks again */
+  loadFailed: string;
+  retry: string;
   note: string;
-  payWith: string;
   payNames: { cliq: string; cash: string; card: string };
   cancelledPay: string;
   refundedPay: string;
@@ -103,7 +144,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     searchPh: "Search by order number, customer name or phone",
     all: "All orders",
     statuses: {
-      pending: "Awaiting payment",
+      pending: "New",
       review: "Awaiting review",
       processing: "Processing",
       shipping: "Out for delivery",
@@ -144,16 +185,44 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     paymentHint: "You can send the customer a payment link to complete the order.",
     testOrder: "Test order, not paid",
     testOrderHint: "Placed on your store's page while payment is not open yet. Nothing was charged.",
+    cashPickup: "Cash on pickup",
+    paidCash: "Paid (cash)",
+    cashHint: "The customer pays when the order arrives. Mark it Delivered once you have the cash.",
+    cashPickupHint: "The customer pays at your store when collecting the order. Mark it Delivered once you have the cash.",
+    testCard: "Card (test, nothing charged)",
+    testCliq: "CliQ (test, nothing charged)",
+    payDueHint: "Nothing was charged on your store's page. Once the customer has paid you, press “Payment received”.",
+    paidCard: "Paid (card)",
+    paidCliq: "Paid (CliQ)",
+    cancelledPaid: "Cancelled after it was paid",
+    payReceived: "Payment received",
+    payReceivedAsk: "Mark this order as paid? This takes the pieces from your stock.",
+    payReceivedYes: "Yes, it's paid",
+    payReceivedNo: "Not yet",
+    paySaving: "Saving…",
+    payFailed: "The payment couldn't be saved. Check your connection and try again.",
+    payNotYet: "Payment not received yet. The pieces stay in your stock until you press “Payment received”.",
+    call: "Call",
+    whatsapp: "WhatsApp",
+    waText: "Hello, about your order #{n} from {store}",
+    waTextNoStore: "Hello, about your order #{n}",
     shipTitle: "Dukkan Ship delivery",
     shipStates: { waiting: "Waiting for Dukkan Ship to deliver it", delivered: "Delivered by Dukkan Ship", failed: "Dukkan Ship couldn't deliver it" },
     shipWhy: "Why",
     statusFailed: "The status couldn't be saved. Check your connection and try again.",
+    statusChanged: "This order was changed elsewhere in the meantime. It now shows its latest status: change it again if you need to.",
+    noStock: "Not enough stock left for this order: {items}. Add stock on the Products page, then try again.",
+    notBack: "The order is cancelled, but some pieces could not go back to stock because their size no longer exists: {items}. Update the stock on the Products page.",
+    newOrderWait: "Wait until your store's orders have loaded.",
     storeShown: "Showing {n} of {total} orders from your store page",
+    storeShownStatus: "Showing {n} of {total} orders from your store page: {status}",
+    storeShownFound: "Showing {n} of {total} matching orders from your store page",
     loadMore: "Load more",
     loadingMore: "Loading…",
     moreFailed: "Couldn't load more. Try again.",
+    loadFailed: "Your orders couldn't be loaded. Check your connection and try again.",
+    retry: "Try again",
     note: "Customer note",
-    payWith: "Customer chose",
     payNames: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" },
     cancelledPay: "Cancelled, not paid",
     refundedPay: "Refunded to the customer",
@@ -184,7 +253,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     searchPh: "ابحث برقم الطلب، اسم العميل، أو رقم الجوال",
     all: "كل الطلبات",
     statuses: {
-      pending: "بانتظار الدفع",
+      pending: "جديد",
       review: "بانتظار المراجعة",
       processing: "قيد التنفيذ",
       shipping: "جاري التوصيل",
@@ -211,7 +280,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     delete: "حذف الطلب",
     deleteAsk: "هل تريد حذف هذا الطلب؟ لا يمكن التراجع عن ذلك.",
     deleteReason: "لماذا تحذف هذا الطلب؟",
-    deleteReasonPh: "سيتم إرسال هذا السبب إلى دكّان في حال حدوث أي مشكلة.",
+    deleteReasonPh: "سيتم إرسال هذا السبب إلى دكان في حال حدوث أي مشكلة.",
     deleteReasonHint: "اكتب {min} أحرف على الأقل.",
     deleteYes: "نعم، احذف",
     cancel: "إلغاء",
@@ -225,16 +294,44 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     paymentHint: "يمكنك إرسال رابط الدفع للعميل لإكمال الطلب.",
     testOrder: "طلب تجريبي، غير مدفوع",
     testOrderHint: "وصل من صفحة متجرك قبل تفعيل الدفع. لم يُخصم أي مبلغ.",
-    shipTitle: "توصيل دكّان شب",
-    shipStates: { waiting: "بانتظار أن يوصله دكّان شب", delivered: "سلّمه دكّان شب", failed: "تعذّر على دكّان شب تسليمه" },
+    cashPickup: "الدفع نقدًا عند الاستلام من المتجر",
+    paidCash: "مدفوع (نقدًا)",
+    cashHint: "يدفع العميل عند وصول الطلب. غيّر الحالة إلى «تم التوصيل» بعد استلام المبلغ.",
+    cashPickupHint: "يدفع العميل في متجرك عند استلام الطلب. غيّر الحالة إلى «تم التوصيل» بعد استلام المبلغ.",
+    testCard: "بطاقة (تجريبي، لم يُخصم شيء)",
+    testCliq: "كليك (تجريبي، لم يُخصم شيء)",
+    payDueHint: "لم يُخصم أي مبلغ عبر صفحة متجرك. بعد أن يدفع لك العميل، اضغط «تم استلام الدفع».",
+    paidCard: "مدفوع (بطاقة)",
+    paidCliq: "مدفوع (كليك)",
+    cancelledPaid: "أُلغي بعد أن دُفع",
+    payReceived: "تم استلام الدفع",
+    payReceivedAsk: "هل تريد تسجيل هذا الطلب كمدفوع؟ سيتم خصم القطع من مخزونك.",
+    payReceivedYes: "نعم، تم الدفع",
+    payReceivedNo: "ليس بعد",
+    paySaving: "جارٍ الحفظ…",
+    payFailed: "تعذّر حفظ الدفع. تأكد من اتصالك وحاول مرة أخرى.",
+    payNotYet: "لم يُستلم الدفع بعد. تبقى القطع في مخزونك حتى تضغط «تم استلام الدفع».",
+    call: "اتصال",
+    whatsapp: "واتساب",
+    waText: "مرحبًا، بخصوص طلبك رقم {n} من {store}",
+    waTextNoStore: "مرحبًا، بخصوص طلبك رقم {n}",
+    shipTitle: "التوصيل عبر شحن دكان",
+    shipStates: { waiting: "بانتظار أن يوصله شحن دكان", delivered: "سلّمه شحن دكان", failed: "تعذّر على شحن دكان تسليمه" },
     shipWhy: "السبب",
     statusFailed: "تعذّر حفظ الحالة. تأكد من اتصالك وحاول مرة أخرى.",
+    statusChanged: "تغيّر هذا الطلب من مكان آخر في هذه الأثناء. تظهر الآن آخر حالة له: غيّرها مرة أخرى إن احتجت.",
+    noStock: "لا يكفي المخزون المتبقي لهذا الطلب: {items}. أضف مخزونًا من صفحة المنتجات ثم حاول مرة أخرى.",
+    notBack: "أُلغي الطلب، لكن بعض القطع لم تعد إلى المخزون لأن مقاسها لم يعد موجودًا: {items}. عدّل المخزون من صفحة المنتجات.",
+    newOrderWait: "انتظر حتى يكتمل تحميل طلبات متجرك.",
     storeShown: "يظهر {n} من {total} طلبًا من صفحة متجرك",
+    storeShownStatus: "يظهر {n} من {total} طلبًا من صفحة متجرك: {status}",
+    storeShownFound: "يظهر {n} من {total} طلبًا مطابقًا من صفحة متجرك",
     loadMore: "عرض المزيد",
     loadingMore: "جارٍ التحميل…",
     moreFailed: "تعذّر تحميل المزيد. حاول مجددًا.",
+    loadFailed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.",
+    retry: "حاول مرة أخرى",
     note: "ملاحظة العميل",
-    payWith: "اختار العميل",
     payNames: { cliq: "كليك CliQ", cash: "الدفع عند الاستلام", card: "بطاقة" },
     cancelledPay: "ملغي — لم يُدفع",
     refundedPay: "أُعيد المبلغ للعميل",
@@ -408,7 +505,7 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     opacity: "Opacity",
     stampPos: "Stamp position",
     drop: "Drag the image here and drop it",
-    dropHint: "PNG or JPG. The image is only used for this preview and is not uploaded.",
+    dropHint: "PNG, JPG or WebP, up to 3 MB. The image is only used for this preview: it is not uploaded or saved.",
     choose: "Choose image",
     remove: "Remove",
     save: "Save",
@@ -480,7 +577,7 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     opacity: "الشفافية",
     stampPos: "موضع الختم",
     drop: "اسحب الصورة وأفلتها هنا",
-    dropHint: "PNG أو JPG. تُستخدم الصورة للمعاينة فقط ولا يتم رفعها.",
+    dropHint: "PNG أو JPG أو WebP حتى 3 ميغابايت. تُستخدم الصورة للمعاينة فقط: لا تُرفع ولا تُحفظ.",
     choose: "اختيار صورة",
     remove: "إزالة",
     save: "حفظ",

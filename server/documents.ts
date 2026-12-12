@@ -3,6 +3,9 @@ import { checkImageBytes, cleanFileName, cleanLine, imageRules, type FileKind } 
 import { ACCOUNT_LIMITS } from "@/components/safeAccount";
 import { answer, currentAccount, guarded, sameOrigin, type SessionAccount } from "./auth";
 import { openBytes } from "./crypto";
+import { NEXT_COURIER } from "./courierProof";
+import { db } from "./db";
+import { stripMetadata, stripPdf } from "./mediaBytes";
 
 /* Papers a merchant sends for Dukkan's staff to check (for now, proof for the merchant's own delivery partner). The
    merchant routes (app/api/documents) and Diwan's routes (app/api/diwan/documents) share what is here. A file is kept in
@@ -13,12 +16,19 @@ import { openBytes } from "./crypto";
 export const MERCHANT_KINDS = ["courier_proof"] as const;
 export type MerchantKind = (typeof MERCHANT_KINDS)[number];
 
+/* The limits below count only the files still in play: waiting for a check or approved. A rejected file never counts
+   (nor a removed one), so a merchant can send again and be rejected as many times as it takes, and no number of
+   rejections closes or blocks anything. ACTIVE (SQL) is that test, for the queries that count. */
 /** Files per delivery partner, the same 5 the upload box promises */
 export const PER_PARTNER = 5;
 /** Files one account can keep in all, of every kind, so one store can't fill the database */
 export const PER_ACCOUNT = 20;
 /** Bytes one account can keep in all (about four full partners' worth) */
 export const ACCOUNT_BYTES = 60_000_000;
+/** A document that counts toward the limits above: not removed and not rejected */
+export const ACTIVE = `removed_at IS NULL AND status <> 'rejected'`;
+/** How many rejected files the merchant's list shows, the latest ones (Diwan keeps them all) */
+export const REJECTED_SHOWN = 20;
 /** The largest file, as the upload box says (5 MB, read the same way components/safe.ts reads it) */
 export const FILE_BYTES = imageRules.proof.max;
 /** The request body: the file as base64 (a third bigger) and a few short fields */
@@ -29,21 +39,30 @@ const MIME: Partial<Record<FileKind, string>> = { jpeg: "image/jpeg", png: "imag
 export type CheckedFile = { bytes: Buffer; mime: string; size: number };
 
 /** The file a merchant sent: base64 whose bytes really are a JPEG, PNG, WebP or PDF (read from the bytes, never from the
-    name or the declared type), complete, at most 5 MB and not a huge picture. When the browser named a type, it must
-    agree with the bytes. Null when anything is wrong, with no detail: the page already explained the limits. */
-export function checkUpload(data: unknown, declared: unknown): CheckedFile | null {
+    name or the declared type), complete, at most 5 MB and not a huge picture. Null when anything is wrong, with no
+    detail: the page already explained the limits. The type the browser named (`_declared`) is not asked to agree any
+    more: it comes from the file's name, and a PNG named .jpg (common from WhatsApp) is still a good PNG; it is kept
+    as what its bytes are. A picture is kept without its hidden data (EXIF with GPS, XMP, comments:
+    server/mediaBytes.ts), a PDF without its author, title and the other words about who made it. */
+export function checkUpload(data: unknown, _declared?: unknown): CheckedFile | null {
   if (typeof data !== "string" || !data || data.length > BODY_MAX) return null;
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
-  const bytes = Buffer.from(data, "base64");
-  if (!bytes.length || bytes.length > FILE_BYTES) return null;
-  const check = checkImageBytes(bytes, imageRules.proof);
+  const raw = Buffer.from(data, "base64");
+  if (!raw.length || raw.length > FILE_BYTES) return null;
+  const check = checkImageBytes(raw, imageRules.proof);
   if ("problem" in check || check.kind === "svg") return null;
   const mime = MIME[check.kind];
   if (!mime) return null;
-  if (typeof declared === "string" && declared) {
-    const said = declared.toLowerCase().replace("image/jpg", "image/jpeg");
-    if (said !== mime) return null;
+  /* a PDF keeps its pages; who made it (its document information and XMP) is blanked in place, same length
+     (server/mediaBytes.ts stripPdf), or it is kept as it came when it is encrypted, signed or unusual */
+  if (check.kind === "pdf") {
+    const clean = stripPdf(raw);
+    const bytes = clean === raw ? raw : Buffer.from(clean.buffer, clean.byteOffset, clean.byteLength);
+    return { bytes, mime, size: bytes.length };
   }
+  const clean = stripMetadata(raw, check.kind as "jpeg" | "png" | "webp");
+  if (!clean) return null;
+  const bytes = Buffer.from(clean.buffer, clean.byteOffset, clean.byteLength);
   return { bytes, mime, size: bytes.length };
 }
 
@@ -75,6 +94,12 @@ export function merchantDocument(r: Record<string, any>) {
     seq: Number(r.seq) || 0,
     /* a rejection the merchant has already read in its pop-up */
     rejectionSeen: !!r.rejection_seen,
+    /* an approved courier proof: the phone of the courier it was approved for (his own courier's number, which he
+       entered), so his Delivery page can tell an approval for an earlier courier (server/courierProof.ts); null for an
+       approval from before that was kept (it counts for any courier); "none" (server/courierProof.ts NO_COURIER) for an
+       old one tied to no courier, which matches no phone on his page; null too for one approved for the courier he saves
+       next (NEXT_COURIER), which counts for any until then */
+    approvedPhone: r.status === "approved" && r.approved_phone !== NEXT_COURIER ? ((r.approved_phone ?? null) as string | null) : null,
   };
 }
 
@@ -104,16 +129,34 @@ export function fileResponse(row: { data: Buffer | null; mime: string | null; na
   });
 }
 
+/** How long a removed document keeps its file, so the merchant can undo the removal (POST /api/documents/[id]/restore).
+    It is never served in that time (every file route asks for removed_at IS NULL); after it the file goes for good. */
+export const RESTORE_MINUTES = 5;
+
+/* the last time this server let go of old removed files: at most once a minute */
+let purged = 0;
+/** Lets go of the files of documents removed more than RESTORE_MINUTES ago, every account's (the rows stay as Diwan's
+    record). Run by the merchant documents routes; a failure only waits for the next one. */
+async function purgeRemovedFiles(): Promise<void> {
+  if (Date.now() - purged < 60_000) return;
+  purged = Date.now();
+  await (await db())
+    .query(`UPDATE documents SET data = NULL, file_key = NULL WHERE removed_at < now() - make_interval(mins => $1) AND (data IS NOT NULL OR file_key IS NOT NULL)`, [RESTORE_MINUTES])
+    .catch(() => {});
+}
+
 /** Wraps a merchant documents route. Signed in, and for changes: from Dukkan's own pages and not a suspended store (the
     same refusals as saving the store, app/api/store). Database errors become a 503. */
 export function documentsRoute(fn: (req: NextRequest, me: SessionAccount, ctx: { params: Record<string, string> }) => Promise<NextResponse>) {
-  return async (req: NextRequest, ctx: { params: Record<string, string> } = { params: {} }) =>
+  /* Next 16 hands a route its URL parts as a promise; the routes inside get them already read */
+  return async (req: NextRequest, ctx?: { params?: Promise<Record<string, string>> }) =>
     guarded(async (r: NextRequest) => {
       const change = r.method !== "GET" && r.method !== "HEAD";
       if (change && !sameOrigin(r)) return answer({ result: "forbidden" }, 403);
       const a = await currentAccount(r);
       if (!a) return answer({ result: "signed-out" }, 401);
       if (change && a.suspended) return answer({ result: "suspended" }, 423);
-      return fn(r, a, ctx);
+      await purgeRemovedFiles();
+      return fn(r, a, { params: (await ctx?.params) ?? {} });
     })(req);
 }

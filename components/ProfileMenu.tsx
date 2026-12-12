@@ -1,7 +1,7 @@
 "use client";
 
-import { logOut } from "./accounts";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { brandName } from "./content";
 import { demoOff, demoOffText, useDemo } from "./demoSandbox";
@@ -13,6 +13,7 @@ import { loadConfig, storeIsLive } from "./storefront/storage";
 import { storeAddress, storeUrl } from "./siteAddress";
 import { onServer } from "./merchantApi";
 import { StoreStatus } from "./StoreStatus";
+import { useLogOut } from "./LogOut";
 
 const ico = {
   viewBox: "0 0 24 24",
@@ -67,7 +68,7 @@ const text = {
     soon: "متجرك غير منشور بعد",
     support: "الدعم",
     customer: "الدعم الفني",
-    fromDukkan: "من دكّان: أدلة وأخبار",
+    fromDukkan: "من دكان: أدلة وأخبار",
     settings: "الإعدادات",
     prefs: "الأدوات والتفضيلات",
     notif: "تخصيص الإشعارات",
@@ -125,7 +126,13 @@ export function ProfileMenu() {
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => !wrapper.current?.contains(e.target as Node) && setOpen(false);
+    /* a question asked on top (the Support page's "Leave this ticket?" when Log out is pressed with words not kept) is
+       not a click away: the menu, and the Log out it then follows, stay */
+    const onDown = (e: MouseEvent) => {
+      const at = e.target as Element | null;
+      if (wrapper.current?.contains(at) || at?.closest?.('[aria-modal="true"]')) return;
+      setOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -155,6 +162,8 @@ export function ProfileMenu() {
   const row = "flex w-full items-center gap-3 px-5 py-3.5 text-sm font-medium transition-colors hover:bg-fg/[0.05]";
   const head = "flex w-full items-center justify-between px-5 py-3.5 text-sm font-bold";
   const go = () => setOpen(false);
+  const router = useRouter();
+  const out = useLogOut(lang);
 
   return (
     <div ref={wrapper} className="relative">
@@ -167,7 +176,7 @@ export function ProfileMenu() {
         className="flex items-center gap-2 rounded-xl py-0.5 ps-1 pe-2 transition hover:bg-soft"
       >
         <Avatar logo={logo} name={store.name || brandName(lang)} color={store.color} size="h-9 w-9 text-sm" />
-        <span dir="auto" className="hidden max-w-[9rem] truncate text-sm font-semibold sm:block">{name}</span>
+        <span dir="auto" className="hidden max-w-[9rem] truncate text-sm font-semibold sm:block ltr:text-left rtl:text-right">{name}</span>
         <span className={`hidden text-muted transition-transform sm:block ${open ? "rotate-180" : ""}`}>{i.chevron}</span>
       </button>
 
@@ -176,7 +185,7 @@ export function ProfileMenu() {
           <div className="flex items-center gap-3 border-b border-fg/10 px-5 py-4">
             <Avatar logo={logo} name={store.name || brandName(lang)} color={store.color} size="h-14 w-14 text-xl" />
             <div className="min-w-0">
-              <p dir="auto" className="truncate text-base font-bold">{name}</p>
+              <p dir="auto" className="truncate text-base font-bold ltr:text-left rtl:text-right">{name}</p>
               {/* the store's address, written out: pressing it opens the store as visitors see it */}
               {link && (atAddress ? (
                 <a href={storeUrl(store.slug)} target="_blank" rel="noopener noreferrer" onClick={go} dir="ltr" className="mt-0.5 block truncate text-xs font-medium text-muted hover:text-primary hover:underline">{link}</a>
@@ -210,7 +219,7 @@ export function ProfileMenu() {
             </div>
           </div>
 
-          {/* Open, or under maintenance (Dukkan's own page for visitors). Not in the tour, whose store is made up. */}
+          {/* Live or not live (visitors then see Dukkan's own "back soon" page). Not in the tour, whose store is made up. */}
           <div className="border-t border-fg/10">
             <StoreStatus lang={lang} disabled={tour} disabledTitle={demoOffText(lang)} onLink={go} live={live || tour} />
           </div>
@@ -237,10 +246,12 @@ export function ProfileMenu() {
               <Switch on={theme === "dark"} />
             </button>
             <span aria-hidden className="h-6 w-px bg-fg/15" />
-            <Link href="/" onClick={() => { void logOut(); try { sessionStorage.removeItem("seen-signed-in"); } catch { /* storage blocked */ } go(); }} aria-label={t.logout} title={t.logout} className="grid h-9 w-9 place-items-center rounded-lg text-rose-500 transition hover:bg-rose-500/10">{i.power}</Link>
+            <Link href="/" onClick={(e) => { e.preventDefault(); go(); out.start(() => { try { sessionStorage.removeItem("seen-signed-in"); } catch { /* storage blocked */ } router.push("/"); }); }} aria-label={t.logout} title={t.logout} className="grid h-9 w-9 place-items-center rounded-lg text-rose-500 transition hover:bg-rose-500/10">{i.power}</Link>
           </div>
         </div>
       )}
+      {/* sending what waits before logging out, and the questions (LogOut.tsx): outside the menu, which closes */}
+      {out.dialog}
     </div>
   );
 }

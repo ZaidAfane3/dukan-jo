@@ -1,19 +1,31 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { STATUS_DOT, STATUS_KEYS, ordersCopy, type StatusKey } from "./ordersContent";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
-import { isJordanMobile, phoneError, savedMobile, typedAnyPhone } from "./phone";
-import { ORDER_MAX, cleanOrder, money, parseList, typedMoney, type Order } from "./records";
+import { isJordanMobile, jordanMobile, jordanNumber, phoneError, savedMobile, typedAnyPhone } from "./phone";
+import { ORDER_MAX, cleanOrder, countCouponUse, money, orderMatches, parseList, typedMoney, type Order, type OrderItem } from "./records";
 import { cleanLine, visibleLength } from "./safe";
-import { CITIES, KNOWN_CITIES, ORDER_LIMITS, inLang, isCity, type Fulfil } from "./safeOrder";
+import { CONFIRMED_STATUSES, KNOWN_CITIES, ORDER_LIMITS, deliveryCities, freeDeliveryFor, holdsStockAfter, inLang, isCity, stockNotBack, stockTaken, takeStock, type Fulfil } from "./safeOrder";
+import { nextOrderNumber } from "./orderNumbers";
+import { shipCityLists, usePublicSettings } from "./platformPublic";
+import { loadSetup } from "./setup";
+import { loadFreeDelivery } from "./freeDeliveryStore";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
-import { DELETE_REASON, cleanDeleteReason, deleteReasonOk, logDeletion } from "./orderDeletions";
+import { DELETE_REASON, cleanDeleteReason, deleteReasonOk, logDeletion, unlogDeletion } from "./orderDeletions";
 import { serverMode } from "./notifications";
 import { onlineRev, pullOnlineKeys } from "./serverSync";
+import { dropUndos, listUndo, offerUndo } from "./undo";
+import { serverRows, type StoreOrderRow } from "./useStoreOrders";
+import type { Lang } from "./content";
+import { usePageTitle } from "./pageTitle";
+import { Skeleton } from "./Skeleton";
+import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
+import { merchantMoney } from "./moneyText";
 
 
 /* Kept in this browser so orders are still there when he comes back. */
@@ -23,36 +35,78 @@ const field =
   "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 /* a field with a mistake in it */
 const bad = "!border-rose-500 focus:!ring-rose-500/25";
+/* the undo note at the bottom (UndoToast.tsx); {status} is the status's name as the page shows it */
+const undoWords: Record<Lang, { added: (n: number) => string; deleted: (n: number) => string; status: (n: number, st: string) => string }> = {
+  en: {
+    added: (n) => `Order #${n} added`,
+    deleted: (n) => `Order #${n} deleted`,
+    status: (n, st) => `Order #${n} marked “${st}”`,
+  },
+  ar: {
+    added: (n) => `أُضيف الطلب #${n}`,
+    deleted: (n) => `حُذف الطلب #${n}`,
+    status: (n, st) => `صارت حالة الطلب #${n}: «${st}»`,
+  },
+};
 /* Changing to these statuses is asked first */
 const ASK_FIRST: StatusKey[] = ["cancelled", "refunded"];
 
 /* An order on the list: one kept in this browser (added by hand, or from his own store preview), or one a customer
    placed on his public store, kept on the server (serverId: its id there; payment "test": no payment is taken yet).
-   Both look the same; the server's carry a "Test order, not paid" mark and their status changes go to the server. */
-type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number };
-type Row = Order & { serverId?: string; payment?: "test" | "unpaid"; ship?: Ship };
+   Both look the same; a store order says how it is paid (payLine below) and the server's status changes go there.
+   The server's answer is checked like the orders read from storage (serverRows, shared with the home page and Reports). */
+type Row = StoreOrderRow;
 const keyOf = (x: Row) => (x.serverId ? `s:${x.serverId}` : `l:${x.id}`);
 
-/* The server's answer, checked like the orders read from storage (cleanOrder) */
-function serverRows(list: unknown): Row[] {
-  if (!Array.isArray(list)) return [];
-  const out: Row[] = [];
-  for (const x of list) {
-    if (!x || typeof x !== "object") continue;
-    const r = x as Record<string, unknown>;
-    const o = cleanOrder(r);
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : "test", ...shipOf(r.ship) });
+type Copy = (typeof ordersCopy)[Lang];
+/* a store order (from his public store or his own preview of it) is paid the way the customer chose at checkout */
+const fromStore = (x: Row) => !!x.pay && (x.channel === 1 || x.payment === "test");
+
+/** How a store order is paid, worked out from its way to pay and its status (nothing is kept for it in the browser):
+    cash is "Cash on delivery" (or on pickup) until it is delivered, then "Paid (cash)", the same rule the home page and
+    Reports count a sale by (storeNumbers.ts saleState); card and CliQ take no money online, so they say nothing was
+    charged until he marks the payment received ("Payment received": `payment` "paid"), then "Paid (card)" / "Paid (CliQ)".
+    Null for an order he added himself. */
+function payLine(x: Row, o: Copy): { text: string; hint?: string; tone: "paid" | "due" | "test" | "off" } | null {
+  if (!fromStore(x)) return null;
+  if ((x.pay === "card" || x.pay === "cliq") && x.payment === "paid") {
+    if (x.status === "cancelled") return { text: o.cancelledPaid, tone: "off" };
+    if (x.status === "refunded") return { text: o.refundedPay, tone: "off" };
+    return { text: x.pay === "card" ? o.paidCard : o.paidCliq, tone: "paid" };
   }
-  return out;
+  /* a store order on the server can be marked paid (canMarkPaid); one from his own preview stays a test */
+  if (x.pay === "card" || x.pay === "cliq") return { text: x.pay === "card" ? o.testCard : o.testCliq, hint: canMarkPaid(x) ? o.payDueHint : o.testOrderHint, tone: "test" };
+  if (x.status === "delivered") return { text: o.paidCash, tone: "paid" };
+  if (x.status === "cancelled") return { text: o.cancelledPay, tone: "off" };
+  if (x.status === "refunded") return { text: o.refundedPay, tone: "off" };
+  const pickup = x.fulfil === "pickup";
+  return { text: pickup ? o.cashPickup : o.payNames.cash, hint: pickup ? o.cashPickupHint : o.cashHint, tone: "due" };
 }
 
-/* Dukkan Ship's delivery of the order, when Dukkan Ship delivers it (staff mark it in Diwan) */
-function shipOf(v: unknown): { ship?: Ship } {
-  if (!v || typeof v !== "object") return {};
-  const s = v as Record<string, unknown>;
-  if (s.state !== "waiting" && s.state !== "delivered" && s.state !== "failed") return {};
-  return { ship: { state: s.state, ...(typeof s.note === "string" && s.note ? { note: s.note.slice(0, 300) } : {}), ...(typeof s.at === "number" ? { at: s.at } : {}) } };
+/** A card or CliQ order from his public store whose payment he can mark received: not paid yet, not cancelled or refunded */
+function canMarkPaid(x: Row) {
+  return !!x.serverId && (x.pay === "card" || x.pay === "cliq") && x.payment !== "paid" && x.status !== "cancelled" && x.status !== "refunded";
 }
+
+/** A status as the page names it for this order: a new cash order says how it is paid ("Cash on delivery"), not just "New" */
+const statusName = (x: Pick<Row, "status" | "pay" | "channel" | "payment" | "fulfil">, k: StatusKey, o: Copy) =>
+  k === "pending" && x.pay === "cash" && (x.channel === 1 || x.payment === "test") ? (x.fulfil === "pickup" ? o.cashPickup : o.payNames.cash) : o.statuses[k];
+
+/* the customer's phone as links: a call (any Jordan number, or an international one) and WhatsApp (a mobile, as
+   international digits: 9627XXXXXXXX). Null when it is not a number that can be dialled. */
+function dialOf(phone: string): { tel: string; wa: string } | null {
+  const mobile = jordanMobile(phone);
+  if (mobile) return { tel: `+962${mobile}`, wa: `962${mobile}` };
+  const jo = jordanNumber(phone);
+  if (jo) return { tel: `+962${jo}`, wa: "" };
+  const d = latin(phone).replace(/[^\d+]/g, "");
+  const intl = d.startsWith("+") ? d.slice(1) : d.startsWith("00") ? d.slice(2) : "";
+  if (/^[1-9]\d{7,14}$/.test(intl)) return { tel: `+${intl}`, wa: intl };
+  return /^\d{6,15}$/.test(d) ? { tel: d, wa: "" } : null;
+}
+const EMAIL_LINK = /^[^\s@?&#<>"]+@[^\s@?&#<>"]+\.[^\s@?&#<>"]+$/;
+const contactBtn =
+  "inline-flex items-center rounded-lg border border-fg/20 px-3 py-1 text-xs font-semibold text-fg transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 /* The server's rows added to those already loaded: a row loaded again replaces its older copy, and none is ever dropped
    (the newest page moves on as new orders come in, and the older pages loaded stay) */
@@ -70,6 +124,95 @@ function loadOrders(): Order[] {
   }
 }
 
+/* a product line as the page names it to the merchant (one short of stock, or pieces that could not go back) */
+type StockLine = { name: string; qty: number; size?: string };
+const stockLines = (v: unknown): StockLine[] =>
+  Array.isArray(v)
+    ? v.flatMap((x) => (x && typeof x === "object" && typeof (x as StockLine).name === "string" && typeof (x as StockLine).qty === "number" ? [{ name: cleanLine((x as StockLine).name, 80), qty: (x as StockLine).qty, ...(typeof (x as StockLine).size === "string" ? { size: cleanLine((x as StockLine).size, 12) } : {}) }] : [])).slice(0, 20)
+    : [];
+
+/* the products and coupons as saved in this browser, every part kept as it is */
+function savedList(key: string): unknown[] | null {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    return Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An order from his own store preview takes its products out of the stock saved in this browser by the same rule as
+    the server's store orders (safeOrder holdsStockAfter): a cash order once he confirms it, never when it is placed
+    (storefront/Cart.tsx saveOrder; older preview orders took it then, `held` left out). Taking it (`take` true) is
+    refused ("short") when a product still in the store no longer has enough; giving it back (`take` false: cancelled,
+    refunded, or a cash order moved back to New) gives exactly what each line took. `dry`: only says whether it can.
+    Gives the order's lines as they are after it (each with what it took this time) and the pieces that could not go
+    back (their size no longer exists). */
+function moveLocalStock(order: Order, take: boolean, dry = false): { ok: true; items?: OrderItem[]; notBack: StockLine[] } | { ok: false; short: StockLine[] } {
+  const items = order.items ?? [];
+  const lines = items.flatMap((it, at) => (it.id !== undefined ? [{ at, id: it.id, name: it.name, qty: it.qty, took: it.took ?? it.qty, ...(it.size ? { size: it.size } : {}) }] : []));
+  const told = (it: StockLine): StockLine => ({ name: it.name, qty: it.qty, ...(it.size ? { size: it.size } : {}) });
+  const products = savedList("seen-products");
+  let next: OrderItem[] | undefined;
+  let notBack: StockLine[] = [];
+  try {
+    if (products && lines.length) {
+      if (take) {
+        const t = stockTaken(products, lines);
+        if (t.short.length) return { ok: false, short: t.short.map(told) };
+        if (dry) return { ok: true, notBack };
+        localStorage.setItem("seen-products", JSON.stringify(takeStock(products, t.lines.map((it) => ({ ...it, qty: it.took })))));
+        next = items.map((it, at) => {
+          const x = t.lines.find((l) => l.at === at);
+          return x ? { ...it, took: x.took } : it;
+        });
+      } else {
+        if (dry) return { ok: true, notBack };
+        notBack = stockNotBack(products, lines).map((it) => told({ ...it, qty: it.took }));
+        localStorage.setItem("seen-products", JSON.stringify(takeStock(products, lines.map((it) => ({ ...it, qty: -it.took })))));
+      }
+    }
+  } catch {
+    /* storage full or blocked: the status still changes */
+  }
+  if (dry) return { ok: true, notBack };
+  return { ok: true, items: next, notBack };
+}
+
+/** An order from his own store preview counted its coupon's use when it was placed: cancelling or refunding it gives
+    that back (`by` -1), bringing it back counts it again (1) */
+function moveLocalCoupon(order: Order, by: 1 | -1) {
+  try {
+    const coupons = order.coupon ? savedList("seen-coupons") : null;
+    if (order.coupon && coupons) localStorage.setItem("seen-coupons", JSON.stringify(countCouponUse(coupons, order.coupon.code, { by })));
+  } catch {
+    /* storage full or blocked: the status still changes */
+  }
+}
+
+/** Whether an order from his own store preview holds its stock now (one he added by hand never took any) */
+const localHeld = (x: Order) => x.channel === 1 && x.held !== false && x.status !== "cancelled" && x.status !== "refunded";
+
+/* ?open=<number> in the address (a notification, the search or the home page link here): read every time it changes,
+   also while the page is already open, and then taken out of the address, so the same link opens it again later and a
+   reload doesn't. Its own Suspense, so only this reads the address on the client. */
+function OpenFromAddress({ onOpen }: { onOpen: (id: number) => void }) {
+  const sp = useSearchParams();
+  const v = sp?.get("open") ?? null;
+  const router = useRouter();
+  const path = usePathname();
+  useEffect(() => {
+    if (v === null) return;
+    const id = Number(v);
+    if (Number.isSafeInteger(id) && id > 0) onOpen(id);
+    const rest = new URLSearchParams(sp?.toString() ?? "");
+    rest.delete("open");
+    router.replace(`${path}${rest.size ? `?${rest}` : ""}`, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v]);
+  return null;
+}
+
 export function Orders() {
   const { lang } = usePrefs();
   const o = ordersCopy[lang];
@@ -82,14 +225,30 @@ export function Orders() {
   const [selected, setSelected] = useState<string | null>(null);
   /* the orders customers placed on his public store (never in the tour), and whether a status change of one failed */
   const [serverOrders, setServerOrders] = useState<Row[]>([]);
-  const [serverReady, setServerReady] = useState(false);
+  /* the first list from the server: on its way, in (even an empty one), or it did not come (shown with "Try again").
+     Once a list is in, a later check that fails keeps it ("ready"). */
+  const [serverState, setServerState] = useState<"loading" | "ready" | "failed">("loading");
+  const serverReady = serverState !== "loading";
+  /* "Try again" after the first list did not come: set by the effect that loads the store orders */
+  const retryServer = useRef<() => void>(() => {});
+  /* the "Load more" request on its way (one at a time, aborted when the page closes or the list starts again) */
+  const moreReq = useRef<AbortController | null>(null);
   /* a page at a time: how many store orders there are, where the next older page starts (null: none), and the
      "Load more" button's state */
   const [serverTotal, setServerTotal] = useState(0);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [moreLoading, setMoreLoading] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
-  const [statusErr, setStatusErr] = useState(false);
+  /* while a status or a search is picked and not every store order is loaded, the server's pages of only those orders
+     (GET /api/orders?status=&q=): which status and search they are for (`key`, see viewKey), where their next older
+     page starts (null: none) and how many there are in all. "Load more" and the count under the list follow them then,
+     not every order (testing PERF-013) */
+  const [found, setFound] = useState<{ key: string; next: string | null; total: number } | null>(null);
+  /* what the last status change of an order left to say (it failed, was refused, or some stock could not go back), kept
+     with that order (its keyOf) and shown only on it */
+  const [notice, setNotice] = useState<{ key: string; text: string; warn?: boolean } | null>(null);
+  /* how many store orders the shop has in each status, all of them and not only the pages loaded (GET /api/orders) */
+  const [serverCounts, setServerCounts] = useState<Record<StatusKey, number> | null>(null);
   const all = useMemo<Row[]>(() => [...orders, ...serverOrders], [orders, serverOrders]);
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -99,6 +258,9 @@ export function Orders() {
   /* one deletion per dialog, even on a double click */
   const deleting = useRef(false);
   const [askStatus, setAskStatus] = useState<StatusKey | null>(null);
+  /* "Payment received" is asked first (it takes the stock); `paying`: the order (its server id) on its way */
+  const [askPaid, setAskPaid] = useState(false);
+  const [paying, setPaying] = useState<string | null>(null);
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -107,19 +269,75 @@ export function Orders() {
   const [source, setSource] = useState(0);
   const [fulfil, setFulfil] = useState<Fulfil>("delivery");
   const [city, setCity] = useState("");
+  /* the cities this store delivers to, the same list its checkout and the server take (safeOrder deliveryCities):
+     Dukkan Ship's from Diwan, or the ones he chose for his own courier. No delivery choice yet: every city (he types
+     his own order, so nothing stops him). Read when the form opens */
+  const platform = usePublicSettings();
+  const cityList = useMemo(() => {
+    const ship = creating ? loadSetup()?.shipping : null;
+    return ship ? deliveryCities(ship.mode, shipCityLists(platform), ship.cities) : KNOWN_CITIES;
+  }, [creating, platform]);
   const [address, setAddress] = useState("");
   const [errors, setErrors] = useState<{ name?: string; phone?: string; city?: string; address?: string; total?: string }>({});
   const nameRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    document.title = `${brandName(lang)} | ${o.title}`;
-  }, [lang, o]);
+  usePageTitle(`${brandName(lang)} | ${o.title}`);
 
+  /* the orders kept in this browser as they are now, for an undo (it checks nothing changed since) */
+  const ordersNow = useRef<Order[]>([]);
   useEffect(() => {
-    setOrders(loadOrders());
+    ordersNow.current = orders;
+  }, [orders]);
+  /* the store orders as they are now: an undo of a status sends the old one back only while the order still has the new one */
+  const serverNow = useRef<Row[]>([]);
+  useEffect(() => {
+    serverNow.current = serverOrders;
+  }, [serverOrders]);
+  /* only this page can put its orders back: its undos go when it closes */
+  useEffect(() => () => dropUndos("orders"), []);
+  /** A change to the orders kept in this browser, saved like any edit (below), with an Undo at the bottom that puts back
+      exactly the orders it changed, unless one of them changed again since */
+  /* `afterUndo`: runs after an undo was tried, whether or not it put the orders back (a deletion takes its record back) */
+  /* `guard`: checked before the undo puts anything back (false: it can't, nothing changes) */
+  const change = (next: Order[], label: (l: Lang) => string, afterUndo?: (undone: boolean) => void, guard?: () => boolean) => {
+    const before = ordersNow.current;
+    ordersNow.current = next;
+    setOrders(next);
+    const back = listUndo({
+      before,
+      after: next,
+      key: (x: Order) => x.id,
+      now: () => ordersNow.current,
+      put: (list: Order[]) => {
+        ordersNow.current = list;
+        setOrders(list);
+      },
+    });
+    offerUndo({
+      scope: "orders",
+      label,
+      undo: () => {
+        if (guard && !guard()) return false;
+        const ok = back();
+        afterUndo?.(ok);
+        return ok;
+      },
+    });
+  };
+
+  /* the list as read from storage: not saved back (only a change he makes is), so opening the page on a device with an
+     older copy never sends that copy over a newer one */
+  const loadedList = useRef<Order[] | null>(null);
+  useEffect(() => {
+    const read = () => {
+      const list = loadOrders();
+      loadedList.current = list;
+      setOrders(list);
+    };
+    read();
     setReady(true);
     /* A new order from the store, or a change in another tab: take that list, so this tab never writes back an old one */
-    const onStorage = (e: StorageEvent) => e.key === KEY && setOrders(loadOrders());
+    const onStorage = (e: StorageEvent) => e.key === KEY && read();
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
@@ -128,7 +346,7 @@ export function Orders() {
      back to it. Signed in only, never in the tour (serverMode). */
   useEffect(() => {
     if (!serverMode()) {
-      setServerReady(true);
+      setServerState("ready");
       return;
     }
     let stop = false;
@@ -136,20 +354,33 @@ export function Orders() {
        first list came in, even an empty one: from then on every check goes back as far as it must */
     const known = new Set<string>();
     let loaded = false;
-    const load = async () => {
+    /* the check on its way, with its own AbortController: one at a time (the minute timer and coming back to the tab
+       never pile requests up behind a slow server), aborted when the page closes or "Try again" starts a new one. An
+       answer that is no longer the current check's is dropped, and only the current check ends the loading. */
+    let live: AbortController | null = null;
+    const load = async (fresh = false) => {
+      if (live && !fresh) return;
+      live?.abort();
+      const req = new AbortController();
+      live = req;
+      const current = () => !stop && live === req;
+      let ok = false;
       try {
         let url = "/api/orders";
-        let j: { orders?: unknown; rev?: unknown; next?: unknown; total?: unknown } = {};
+        let j: { orders?: unknown; rev?: unknown; next?: unknown; total?: unknown; counts?: unknown } = {};
         /* the newest page, then older pages until they reach the orders already here, so no order between them is
            missed even when more than a page arrived while the tab was hidden. After 20 pages (2,000 new orders) the
            list starts again from what was just read, and "Load more" goes on from there, so it never has a hole */
         const fetched: Row[] = [];
         for (let page = 0; ; page++) {
-          const r = await fetch(url, { credentials: "same-origin", cache: "no-store" });
-          if (!r.ok || stop) return;
+          const r = await fetch(url, { credentials: "same-origin", cache: "no-store", signal: req.signal });
+          if (!r.ok || !current()) return;
           const got = (await r.json()) as typeof j;
-          if (stop) return;
-          if (page === 0) j = got;
+          if (!current()) return;
+          if (page === 0) {
+            j = got;
+            if (got.counts && typeof got.counts === "object") setServerCounts(Object.fromEntries(STATUS_KEYS.map((k) => [k, Number((got.counts as Record<string, unknown>)[k]) || 0])) as Record<StatusKey, number>);
+          }
           const rows = serverRows(got.orders);
           const first = !loaded;
           const meets = rows.some((x) => !!x.serverId && known.has(x.serverId));
@@ -158,6 +389,10 @@ export function Orders() {
           if (!first && !meets && typeof got.next === "string" && page === 19) {
             known.clear();
             fetched.forEach((x) => x.serverId && known.add(x.serverId));
+            /* a "Load more" on its way belongs to the list being replaced: it is stopped, its button ends loading */
+            moreReq.current?.abort();
+            moreReq.current = null;
+            setMoreLoading(false);
             setServerOrders(fetched.slice());
             setCursor(got.next);
             break;
@@ -169,15 +404,24 @@ export function Orders() {
           if (first || meets || typeof got.next !== "string") break;
           url = `/api/orders?before=${encodeURIComponent(got.next)}`;
         }
+        ok = true;
         if (typeof j.total === "number") setServerTotal(j.total);
         /* those orders took stock on the server: this browser's copy of the products is brought up to date */
         const mine = onlineRev();
         if (typeof j.rev === "number" && (mine === null || j.rev > mine)) void pullOnlineKeys();
       } catch {
-        /* offline: the list keeps what it has */
+        /* offline or aborted: the list keeps what it has */
       } finally {
-        if (!stop) setServerReady(true);
+        const still = current();
+        if (live === req) live = null;
+        /* the loading always ends with the current check's answer: the list (or its empty state), or, when no list
+           came in yet, the error with "Try again" */
+        if (still) setServerState((s) => (ok || loaded ? "ready" : s === "ready" ? s : "failed"));
       }
+    };
+    retryServer.current = () => {
+      setServerState("loading");
+      void load(true);
     };
     void load();
     const inView = () => document.visibilityState === "visible" && void load();
@@ -185,18 +429,31 @@ export function Orders() {
     document.addEventListener("visibilitychange", inView);
     return () => {
       stop = true;
+      live?.abort();
+      live = null;
+      retryServer.current = () => {};
       clearInterval(timer);
       document.removeEventListener("visibilitychange", inView);
     };
   }, []);
 
-  /* A search result or a notification links here with ?open=ID (once both lists are in) */
-  const opened = useRef(false);
+  /* the page closes: a "Load more" on its way is stopped */
+  useEffect(
+    () => () => {
+      moreReq.current?.abort();
+      moreReq.current = null;
+    },
+    [],
+  );
+
+  /* A search result or a notification links here with ?open=ID (OpenFromAddress, also while the page is open): opened
+     once both lists are in */
+  const [wantOpen, setWantOpen] = useState<number | null>(null);
   useEffect(() => {
-    if (!ready || !serverReady || opened.current) return;
-    opened.current = true;
-    const id = Number(new URLSearchParams(window.location.search).get("open"));
-    const hit = id ? serverOrders.find((x) => x.id === id) ?? orders.find((x) => x.id === id) : undefined;
+    if (!ready || !serverReady || wantOpen === null) return;
+    const id = wantOpen;
+    setWantOpen(null);
+    const hit = serverOrders.find((x) => x.id === id) ?? orders.find((x) => x.id === id);
     if (hit) setSelected(keyOf(hit));
     /* a store order older than the pages loaded: asked for by its number */
     else if (id && serverMode())
@@ -212,10 +469,10 @@ export function Orders() {
           /* offline: the order is not opened */
         });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, serverReady]);
+  }, [ready, serverReady, wantOpen]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || orders === loadedList.current) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(orders));
     } catch {
@@ -234,7 +491,7 @@ export function Orders() {
   useEffect(() => {
     setConfirmDelete(false);
     setAskStatus(null);
-    setStatusErr(false);
+    setAskPaid(false);
   }, [selected]);
 
   useEffect(() => {
@@ -247,43 +504,111 @@ export function Orders() {
     return () => document.removeEventListener("keydown", onKey);
   }, [confirmDelete]);
 
+  /* every order in each status: the ones kept in this browser, and all of his store orders as the server counted them
+     (not only the pages loaded) */
   const counts = useMemo(() => {
     const c = Object.fromEntries(STATUS_KEYS.map((k) => [k, 0])) as Record<StatusKey, number>;
-    all.forEach((x) => (c[x.status] += 1));
+    (serverCounts ? orders : all).forEach((x) => (c[x.status] += 1));
+    if (serverCounts) STATUS_KEYS.forEach((k) => (c[k] += serverCounts[k]));
     return c;
-  }, [all]);
+  }, [all, orders, serverCounts]);
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase().replace(/^#/, "");
-    /* a phone is found however it is typed: 079…, 79… or +962 79… */
-    const digitsOf = (v: string) => latin(v).replace(/\D/g, "").replace(/^(00962|962|0)/, "");
-    const qd = digitsOf(q);
-    return all
-      .filter((x) => (filter === "all" ? true : x.status === filter))
-      .filter((x) => !q || String(x.id).includes(q) || x.customer.toLowerCase().includes(q) || x.phone.includes(q) || !!x.email?.includes(q) || (qd.length >= 3 && digitsOf(x.phone).includes(qd)))
-      .sort((a, b) => b.created - a.created);
-  }, [all, filter, query]);
+  const shown = useMemo(
+    () => all.filter((x) => (filter === "all" ? true : x.status === filter)).filter((x) => orderMatches(x, query)).sort((a, b) => b.created - a.created),
+    [all, filter, query],
+  );
+
+  /* a search or a status picked while not every store order is loaded: the server finds them among all of them, and
+     they join the list (a moment after the last key press) */
+  const allLoaded = serverOrders.length >= serverTotal && !cursor;
+  /* the status and search picked now, as the server is asked for them (none: every order) */
+  const viewQuery = (): URLSearchParams | null => {
+    const q = query.trim().slice(0, 60);
+    return q || filter !== "all" ? new URLSearchParams({ ...(q ? { q } : {}), ...(filter !== "all" ? { status: filter } : {}) }) : null;
+  };
+  const viewKey = viewQuery()?.toString() ?? "";
+  /* the server's pages for the status and search picked now, once they came (see `found`) */
+  const view = viewKey && !allLoaded && found?.key === viewKey ? found : null;
+  useEffect(() => {
+    const sp = viewQuery();
+    if (!serverMode() || serverState !== "ready" || allLoaded || !sp) return;
+    const key = sp.toString();
+    const req = new AbortController();
+    const t = window.setTimeout(() => {
+      fetch(`/api/orders?${sp}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { orders?: unknown; next?: unknown; total?: unknown } | null) => {
+          const rows = serverRows(j?.orders);
+          if (rows.length) setServerOrders((list) => upsert(list, rows));
+          if (!j || typeof j.total !== "number") return;
+          const total = j.total;
+          const next = typeof j.next === "string" ? j.next : null;
+          /* asked again for the same status and search (the list was all loaded meanwhile, or the server came back):
+             the pages "Load more" already added stay, only the count is new */
+          setFound((f) => (f && f.key === key ? { ...f, total } : { key, next, total }));
+        })
+        .catch(() => {
+          /* offline: the search covers the orders loaded */
+        });
+    }, 350);
+    return () => {
+      window.clearTimeout(t);
+      req.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, filter, serverState, allLoaded]);
 
   const current = all.find((x) => keyOf(x) === selected) ?? null;
 
-  /* "Load more": the next older page of his store orders, added below */
+  /* "Load more": the next older page of his store orders, added below. With a status or a search picked (and their
+     pages from the server in: `view`), the next older page of those orders only, so each click adds orders the list
+     shows (before, it went on with every order, and a click could add none of them: testing PERF-013) */
   const loadMore = () => {
-    if (!cursor || moreLoading) return;
+    const key = view?.key ?? "";
+    const from = view ? view.next : cursor;
+    if (!from || moreReq.current) return;
+    /* its own AbortController: an answer for a list that was replaced meanwhile (or after the page closed) is dropped */
+    const req = new AbortController();
+    moreReq.current = req;
+    const current = () => moreReq.current === req;
     setMoreLoading(true);
     setMoreFailed(false);
-    fetch(`/api/orders?before=${encodeURIComponent(cursor)}`, { credentials: "same-origin", cache: "no-store" })
+    const sp = new URLSearchParams(key);
+    sp.set("before", from);
+    fetch(`/api/orders?${sp}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
       .then(async (r) => {
         const j = (r.ok ? await r.json() : null) as { orders?: unknown; next?: unknown; total?: unknown } | null;
+        if (!current()) return;
         if (!j || !Array.isArray(j.orders)) return setMoreFailed(true);
         setServerOrders((list) => upsert(list, serverRows(j.orders)));
+        const next = typeof j.next === "string" ? j.next : null;
+        /* the status or search may have changed meanwhile: its orders are added, but its place goes only with its own pages */
+        if (key) return setFound((f) => (f && f.key === key ? { ...f, next } : f));
         if (typeof j.total === "number") setServerTotal(j.total);
-        setCursor(typeof j.next === "string" ? j.next : null);
+        setCursor(next);
       })
-      .catch(() => setMoreFailed(true))
-      .finally(() => setMoreLoading(false));
+      .catch(() => current() && setMoreFailed(true))
+      .finally(() => {
+        if (!current()) return;
+        moreReq.current = null;
+        setMoreLoading(false);
+      });
   };
-  const fmt = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const dateOf = (t: number, time = false) => {
+  /* the count under the list and its "Load more": every store order, or with a status or a search picked, those orders
+     only ("Showing 100 of 399 orders: Delivered"), null until their count came (or once every order is loaded) */
+  const pager = viewKey
+    ? view && (() => {
+        const n = serverOrders.filter((x) => (filter === "all" || x.status === filter) && orderMatches(x, query)).length;
+        const words = query.trim() || filter === "all" ? o.storeShownFound : o.storeShownStatus.replace("{status}", o.statuses[filter]);
+        /* a status alone: the count of its tab (serverCounts, which every list check brings again), so an order moved
+           by Dukkan Ship, another tab or another device leaves it right too; with a search, the server's count of it.
+           An order he just moved into this status counts too, so the total is never below what is shown */
+        const counted = !query.trim() && filter !== "all" && serverCounts ? serverCounts[filter] : view.total;
+        return { n, total: Math.max(counted, n), more: view.next, words };
+      })()
+    : { n: serverOrders.length, total: serverTotal, more: cursor, words: o.storeShown };
+  const fmt = merchantMoney;
+  const dateOf =(t: number, time = false) => {
     const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).format(new Date(t));
     if (!time) return day;
     /* Date and time side by side, without the word "at" that some languages add between them */
@@ -298,7 +623,7 @@ export function Orders() {
     /* In Jordan the mobile is how an order is confirmed, delivered and paid in cash, so it is required */
     if (!isJordanMobile(phone)) next.phone = phoneError[lang];
     /* where to deliver, unless the customer collects it */
-    if (fulfil === "delivery" && !isCity(city)) next.city = o.errCity;
+    if (fulfil === "delivery" && !isCity(city, cityList)) next.city = o.errCity;
     if (fulfil === "delivery" && visibleLength(address) < 3) next.address = o.errAddress;
     if (!(amount > 0)) next.total = o.errTotal;
     setErrors(next);
@@ -309,9 +634,10 @@ export function Orders() {
       return;
     }
 
-    /* after every number in use, his store's orders too */
-    const id = 1001 + all.reduce((m, x) => Math.max(m, x.id - 1000), 0);
-    setOrders((list) => [{ id, customer: cleanLine(name, ORDER_MAX.customer), phone: savedMobile(phone), total: amount, status, channel: 0, source, fulfil, ...(fulfil === "delivery" ? { city, address: cleanLine(address, ORDER_LIMITS.address) } : {}), created: Date.now() }, ...list]);
+    /* after every number in use (his store's orders too) and every number given before (orderNumbers.ts) */
+    if (serverState !== "ready") return;
+    const id = nextOrderNumber(all);
+    change([{ id, customer: cleanLine(name, ORDER_MAX.customer), phone: savedMobile(phone), total: amount, status, channel: 0, source, fulfil, ...(fulfil === "delivery" ? { city, address: cleanLine(address, ORDER_LIMITS.address) } : {}), created: Date.now() }, ...ordersNow.current], (l) => undoWords[l].added(id));
     setSelected(`l:${id}`);
     setName("");
     setPhone("");
@@ -324,22 +650,137 @@ export function Orders() {
     setCreating(false);
   };
 
+  const statusLabel = (n: number, st: StatusKey) => (l: Lang) => undoWords[l].status(n, ordersCopy[l].statuses[st]);
+  /* the lines named in a message: "Shirt (size M) ×2, Cap ×1" */
+  const itemsText = (lines: StockLine[]) => lines.map((l) => `${l.name}${l.size ? ` (${o.size}: ${l.size})` : ""} ×${l.qty}`).join(lang === "ar" ? "، " : ", ");
+  /* each store order's latest status change: an older one that fails never puts its status back over a newer one */
+  const changeSeq = useRef(new Map<string, number>());
+  const off = (st: StatusKey) => st === "cancelled" || st === "refunded";
   const setOrderStatus = (row: Row, s: StatusKey) => {
+    if (row.status === s) return;
     const serverId = row.serverId;
-    if (!serverId) return setOrders((list) => list.map((x) => (x.id === row.id ? { ...x, status: s } : x)));
-    /* an order from his public store: shown at once, saved on the server, and put back if the server did not take it */
     const was = row.status;
-    const put = (st: StatusKey) => setServerOrders((list) => list.map((x) => (x.serverId === serverId ? { ...x, status: st } : x)));
+    const key = keyOf(row);
+    if (!serverId) {
+      /* an order from his own store preview: its stock is in this browser (moveLocalStock), taken once he confirms it and
+         given back when he cancels it; its coupon's use goes with cancelling. One he added by hand took none. */
+      const local = row.channel === 1;
+      const heldNow = localHeld(row);
+      const holdsNext = local && holdsStockAfter({ pay: row.pay }, heldNow, was, s);
+      const stockGo = heldNow !== holdsNext;
+      const couponGo = local && off(was) !== off(s);
+      const m = stockGo ? moveLocalStock(row, holdsNext) : null;
+      if (m && !m.ok) return setNotice({ key, text: o.noStock.replace("{items}", itemsText(m.short)) });
+      setNotice(m?.notBack.length ? { key, text: o.notBack.replace("{items}", itemsText(m.notBack)), warn: true } : null);
+      if (couponGo) moveLocalCoupon(row, off(s) ? -1 : 1);
+      const after: Order = { ...row, status: s, ...(local ? { held: holdsNext } : {}), ...(m?.items ? { items: m.items } : {}) };
+      return change(
+        ordersNow.current.map((x) => (x.id === row.id ? after : x)),
+        statusLabel(row.id, s),
+        (undone) => {
+          if (!undone || !local) return;
+          if (couponGo) moveLocalCoupon(row, off(s) ? 1 : -1);
+          if (!stockGo) return;
+          /* the stock goes back the other way; taken again, each line keeps what it took this time */
+          const back = moveLocalStock(after, heldNow);
+          if (back.ok && back.items) {
+            const next = ordersNow.current.map((x) => (x.id === row.id ? { ...x, items: back.items } : x));
+            ordersNow.current = next;
+            setOrders(next);
+          }
+        },
+        /* an undo that would take the stock again only while there is enough */
+        () => !stockGo || moveLocalStock(after, heldNow, true).ok,
+      );
+    }
+    /* an order from his public store: shown at once, saved on the server, and put back if the server did not take it */
+    const put = (st: StatusKey) => {
+      const was = serverNow.current.find((x) => x.serverId === serverId);
+      const from = was?.status;
+      serverNow.current = serverNow.current.map((x) => (x.serverId === serverId ? { ...x, status: st } : x));
+      setServerOrders((list) => list.map((x) => (x.serverId === serverId ? { ...x, status: st } : x)));
+      /* the counts follow at once (the next list brings the server's own) */
+      if (from && from !== st) setServerCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - 1), [st]: c[st] + 1 } : c));
+      /* and so does the count of the status picked (the server's, fetched once): an order moved out of it no longer
+         counts, one moved into it does, so "Showing 147 of 150" can't promise orders "Load more" will never bring */
+      if (was && from && from !== st)
+        setFound((f) => {
+          if (!f) return f;
+          const p = new URLSearchParams(f.key);
+          const want = p.get("status");
+          const q = p.get("q") ?? "";
+          if (!want || (q && !orderMatches(was, q))) return f;
+          return { ...f, total: Math.max(0, f.total + (st === want ? 1 : 0) - (from === want ? 1 : 0)) };
+        });
+    };
+    /* the order as the server has it now, after a refusal: the page shows its real status */
+    const reload = () =>
+      fetch(`/api/orders?number=${row.id}`, { credentials: "same-origin", cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { orders?: unknown } | null) => {
+          const got = serverRows(j?.orders).find((x) => x.serverId === serverId);
+          if (got) put(got.status);
+        })
+        .catch(() => {
+          /* offline: the next list brings it */
+        });
+    /* `moved`: the order took its stock or gave it back (confirming, cancelling...): the products are fetched again */
+    type Sent = { ok: true; notBack: StockLine[]; moved: boolean } | { ok: false; why: "offline" | "changed" | "no-stock" | "failed"; short?: StockLine[] };
+    /* `from`: always the status the page showed, so the server changes it only while the order still has it (a change
+       or an undo never overwrites a newer change made elsewhere) */
+    const send = async (st: StatusKey, from: StatusKey): Promise<Sent> => {
+      let r: Response;
+      try {
+        r = await fetch(`/api/orders/${serverId}`, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: st, from }) });
+      } catch {
+        return { ok: false, why: "offline" };
+      }
+      const j = (await r.json().catch(() => null)) as { result?: unknown; notBack?: unknown; short?: unknown; moved?: unknown } | null;
+      if (r.ok) return { ok: true, notBack: stockLines(j?.notBack), moved: j?.moved === true };
+      if (r.status === 409 && j?.result === "no-stock") return { ok: false, why: "no-stock", short: stockLines(j.short) };
+      if (r.status === 409 && j?.result === "changed") return { ok: false, why: "changed" };
+      return { ok: false, why: "failed" };
+    };
+    const refusal = (x: Extract<Sent, { ok: false }>) =>
+      x.why === "no-stock" ? o.noStock.replace("{items}", itemsText(x.short ?? [])) : x.why === "changed" ? o.statusChanged : o.statusFailed;
+    const seq = (changeSeq.current.get(serverId) ?? 0) + 1;
+    changeSeq.current.set(serverId, seq);
+    const latest = () => changeSeq.current.get(serverId) === seq;
     put(s);
-    setStatusErr(false);
-    fetch(`/api/orders/${serverId}`, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: s }) })
-      .then((r) => {
-        if (!r.ok) throw new Error(String(r.status));
-      })
-      .catch(() => {
-        put(was);
-        setStatusErr(true);
+    setNotice(null);
+    void send(s, was).then((r) => {
+      if (!r.ok) {
+        /* a newer change of this order is on its way: it decides what shows */
+        if (!latest()) return;
+        setNotice({ key, text: refusal(r) });
+        /* refused: the order as the server has it; not reached: the status it had */
+        if (r.why === "offline") put(was);
+        else void reload();
+        return;
+      }
+      if (r.moved) void pullOnlineKeys();
+      if (r.notBack.length) setNotice({ key, text: o.notBack.replace("{items}", itemsText(r.notBack)), warn: true });
+      /* a status change sends the customer nothing, so it can be undone: the old status goes back the same way */
+      offerUndo({
+        scope: "orders",
+        label: statusLabel(row.id, s),
+        undo: async () => {
+          if (serverNow.current.find((x) => x.serverId === serverId)?.status !== s) return false;
+          const n = (changeSeq.current.get(serverId) ?? 0) + 1;
+          changeSeq.current.set(serverId, n);
+          const back = await send(was, s);
+          if (back.ok) {
+            put(was);
+            if (back.moved) void pullOnlineKeys();
+            return true;
+          }
+          if (back.why === "offline") return "offline";
+          setNotice({ key, text: refusal(back) });
+          void reload();
+          return false;
+        },
       });
+    });
   };
   /* Cancelling or refunding is asked first, other statuses change right away */
   const pickStatus = (row: Row, s: StatusKey) => {
@@ -349,24 +790,100 @@ export function Orders() {
       setOrderStatus(row, s);
     }
   };
+  /* "Payment received" on a card or CliQ order from his public store (canMarkPaid): the server marks it paid and takes
+     its stock then (POST /api/orders/<id>/paid), or refuses when a product no longer has enough (nothing changes). Paid,
+     it shows so, and the products are fetched again (the stock moved). Not undone from here: the stock it took goes back
+     when he cancels or refunds the order. */
+  const markPaid = async (row: Row) => {
+    const serverId = row.serverId;
+    if (!serverId || paying) return;
+    const key = keyOf(row);
+    setPaying(serverId);
+    setNotice(null);
+    let r: Response | null = null;
+    try {
+      r = await fetch(`/api/orders/${serverId}/paid`, { method: "POST", credentials: "same-origin" });
+    } catch {
+      r = null;
+    }
+    const j = r ? ((await r.json().catch(() => null)) as { result?: unknown; moved?: unknown; short?: unknown } | null) : null;
+    setPaying(null);
+    setAskPaid(false);
+    if (r?.ok) {
+      const paid = (x: Row): Row => (x.serverId === serverId ? { ...x, payment: "paid" } : x);
+      serverNow.current = serverNow.current.map(paid);
+      setServerOrders((list) => list.map(paid));
+      if (j?.moved === true) void pullOnlineKeys();
+      return;
+    }
+    if (r?.status === 409 && j?.result === "no-stock") return setNotice({ key, text: o.noStock.replace("{items}", itemsText(stockLines(j.short))) });
+    if (r?.status === 400 || r?.status === 404) {
+      /* changed elsewhere (cancelled meanwhile, or gone): the order as the server has it now */
+      setNotice({ key, text: o.statusChanged });
+      fetch(`/api/orders?number=${row.id}`, { credentials: "same-origin", cache: "no-store" })
+        .then((x) => (x.ok ? x.json() : null))
+        .then((g: { orders?: unknown } | null) => {
+          const got = serverRows(g?.orders).find((x) => x.serverId === serverId);
+          if (!got) return;
+          serverNow.current = serverNow.current.map((x) => (x.serverId === serverId ? got : x));
+          setServerOrders((list) => list.map((x) => (x.serverId === serverId ? got : x)));
+        })
+        .catch(() => {
+          /* offline: the next list brings it */
+        });
+      return;
+    }
+    setNotice({ key, text: o.payFailed });
+  };
   /* Deleting needs a reason; the reason is kept with the deletion (orderDeletions.ts) */
   const remove = (id: number) => {
     if (deleting.current || !deleteReasonOk(reason)) return;
     deleting.current = true;
     logDeletion(id, cleanDeleteReason(reason));
-    setOrders((list) => list.filter((x) => x.id !== id));
+    /* an order from his own store preview that still holds its stock (it took it and is not cancelled or refunded,
+       which gave it back already) gives it back, once, the way a cancel does (moveLocalStock: the saved products, which
+       go to the server like any change); one not cancelled or refunded gives its coupon's use back too */
+    const row = ordersNow.current.find((x) => x.id === id);
+    const held = !!row && localHeld(row);
+    const couponOn = !!row && row.channel === 1 && !off(row.status);
+    const m = held && row ? moveLocalStock(row, false) : null;
+    if (couponOn && row) moveLocalCoupon(row, -1);
+    const gone: Order | undefined = row && m?.ok && m.items ? { ...row, items: m.items } : row;
+    /* an Undo puts the order back and takes the deletion's record back with it. The record also goes when the undo had
+       nothing to do because the order is in the list again anyway (another device's copy brought it back). An order
+       that gave its stock back takes it again, so the undo waits while a product no longer has enough. */
+    change(
+      ordersNow.current.filter((x) => x.id !== id),
+      (l) => undoWords[l].deleted(id),
+      (undone) => {
+        if (undone && couponOn && row) moveLocalCoupon(row, 1);
+        if (undone && held && gone) {
+          const back = moveLocalStock(gone, true);
+          if (back.ok && back.items) {
+            const next = ordersNow.current.map((x) => (x.id === id ? { ...x, items: back.items } : x));
+            ordersNow.current = next;
+            setOrders(next);
+          }
+        }
+        if (ordersNow.current.some((x) => x.id === id)) unlogDeletion(id);
+      },
+      () => !held || !gone || moveLocalStock(gone, true, true).ok,
+    );
     setSelected(null);
     setConfirmDelete(false);
   };
   const reasonOk = deleteReasonOk(reason);
 
   const statusList: { key: StatusKey | "all"; label: string; count: number; dot?: string }[] = [
-    { key: "all", label: o.all, count: all.length },
+    { key: "all", label: o.all, count: serverCounts ? orders.length + STATUS_KEYS.reduce((n, k) => n + serverCounts[k], 0) : all.length },
     ...STATUS_KEYS.map((k) => ({ key: k, label: o.statuses[k], count: counts[k], dot: STATUS_DOT[k] })),
   ];
 
   return (
     <div className="dash min-h-screen bg-page">
+      <Suspense fallback={null}>
+        <OpenFromAddress onOpen={setWantOpen} />
+      </Suspense>
       <DashboardBar
         active="orders"
         subtabs={o.tabs}
@@ -383,7 +900,8 @@ export function Orders() {
           </svg>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={o.searchPh} aria-label={o.searchPh} className={`${field} h-12 ps-12`} />
         </div>
-          <button type="button" onClick={() => setCreating(true)} className="h-12 shrink-0 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep"> + {o.newOrder} </button>
+          {/* a new order's number follows his store's orders: it waits until they are in */}
+          <button type="button" onClick={() => setCreating(true)} disabled={serverState !== "ready"} title={serverState !== "ready" ? o.newOrderWait : undefined} className="h-12 shrink-0 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep disabled:cursor-not-allowed disabled:opacity-50"> + {o.newOrder} </button>
         </div>
 
         <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,22rem)_minmax(0,1fr)]">
@@ -400,7 +918,8 @@ export function Orders() {
                   >
                     {s.dot ? <span className={`h-2 w-2 shrink-0 rounded-full ${s.dot}`} /> : <span className="h-2 w-2 shrink-0" />}
                     <span className="flex-1 text-start">{s.label}</span>
-                    <span dir="ltr" className="text-xs">{s.count}</span>
+                    {/* the counts wait for the store's orders: never a count of the hand-added ones alone */}
+                    {serverState === "loading" ? <Skeleton className="h-3 w-5 !rounded" /> : <span dir="ltr" className="text-xs">{s.count}</span>}
                   </button>
                 </li>
               ))}
@@ -409,9 +928,28 @@ export function Orders() {
 
           {/* Orders */}
           <section className={`${card} overflow-hidden`}>
-            {shown.length === 0 && all.length === 0 && !serverReady ? (
-              /* the store's orders are still on their way: never "No orders yet" before the server answered */
-              <p role="status" className="px-5 py-14 text-center text-sm text-muted">{o.loadingMore}</p>
+            {/* the first list of his store orders did not come: said, with "Try again" (above the orders kept in this
+                browser when there are some, in place of "No orders yet" when there are none) */}
+            {serverState === "failed" && (
+              <p role="alert" className={`px-5 text-center text-sm text-rose-600 ${all.length === 0 ? "py-14" : "border-b border-fg/10 py-4"}`}>
+                {o.loadFailed}{" "}
+                <button type="button" onClick={() => retryServer.current()} className="font-semibold underline">{o.retry}</button>
+              </p>
+            )}
+            {all.length === 0 && serverState === "failed" ? null : serverState === "loading" ? (
+              /* the store's orders are still on their way: the loading look, never "No orders yet" nor only the orders
+                 kept in this browser before the server answered */
+              <div role="status" aria-label={o.loadingMore} className="divide-y divide-fg/10">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="flex items-center gap-3 px-5 py-4">
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <Skeleton className="h-4 w-2/3" />
+                      <Skeleton className="h-3 w-1/3" />
+                    </div>
+                    <Skeleton className="h-6 w-16" />
+                  </div>
+                ))}
+              </div>
             ) : shown.length === 0 ? (
               <div className="px-5 py-14 text-center">
                 <p className="font-bold">{all.length === 0 ? o.listEmpty : o.noMatch}</p>
@@ -433,13 +971,13 @@ export function Orders() {
                       className={`w-full px-5 py-4 text-start transition-colors ${selected === keyOf(x) ? "bg-black/[0.07] dark:bg-white/[0.1]" : "hover:bg-fg/[0.05]"}`}
                     >
                       <span className="flex items-center justify-between gap-3">
-                        <span dir="auto" className="truncate font-semibold">{x.customer}</span>
+                        <span dir="auto" className="truncate font-semibold ltr:text-left rtl:text-right">{x.customer}</span>
                         <span dir="ltr" className="shrink-0 text-xs text-muted">#{x.id}</span>
                       </span>
                       <span className="mt-1.5 flex items-center justify-between gap-3 text-xs text-muted">
                         <span className="inline-flex items-center gap-2">
                           <span className={`h-2 w-2 rounded-full ${STATUS_DOT[x.status]}`} />
-                          {o.statuses[x.status]}
+                          {statusName(x, x.status, o)}
                         </span>
                         <span>{dateOf(x.created)}</span>
                       </span>
@@ -447,7 +985,14 @@ export function Orders() {
                         <span dir="ltr" className="text-sm font-bold">
                           {fmt(x.total)} <small className="font-semibold opacity-70">{o.currency}</small>
                         </span>
-                        {x.payment === "test" && <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">{o.testOrder}</span>}
+                        {/* how a store order is paid; a new cash order already says it in its status, a cancelled one needs none */}
+                        {(() => {
+                          const p = payLine(x, o);
+                          if (!p) return x.payment === "test" ? <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">{o.testOrder}</span> : null;
+                          if (p.tone === "off" || (p.tone === "due" && x.status === "pending")) return null;
+                          const tone = p.tone === "paid" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : p.tone === "test" ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-fg/10 text-fg";
+                          return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${tone}`}>{p.text}</span>;
+                        })()}
                       </span>
                     </button>
                   </li>
@@ -455,10 +1000,12 @@ export function Orders() {
               </ul>
             )}
             {/* the orders from his store page come a page at a time: how many are loaded, and the older ones on request */}
-            {serverTotal > 0 && (serverOrders.length < serverTotal || !!cursor) && (
+            {/* with a status or a search picked, it counts those orders only (`view`); nothing until their count came, and
+                nothing once every order is loaded (the list then shows them all) */}
+            {pager && pager.total > 0 && (pager.n < pager.total || !!pager.more) && (
               <div className="flex flex-col items-center gap-2 border-t border-fg/10 px-5 py-4 text-sm">
-                <p className="text-xs text-muted">{o.storeShown.replace("{n}", String(serverOrders.length)).replace("{total}", String(serverTotal))}</p>
-                {cursor && (
+                <p className="text-xs text-muted">{pager.words.replace("{n}", String(pager.n)).replace("{total}", String(pager.total))}</p>
+                {pager.more && (
                   <button type="button" onClick={loadMore} disabled={moreLoading} className="rounded-xl border border-fg/20 px-5 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">
                     {moreLoading ? o.loadingMore : o.loadMore}
                   </button>
@@ -478,12 +1025,33 @@ export function Orders() {
                   <div>
                     <h2 className="text-lg font-extrabold">{o.details}</h2>
                     <p className="mt-1 text-2xl font-extrabold">{current.customer}</p>
-                    {(current.phone || current.email) && <p dir="ltr" className="mt-1 text-start text-sm text-muted">{current.phone || current.email}</p>}
+                    {/* reaching the customer: a call or WhatsApp (with a first message about this order), or an email */}
+                    {current.phone && (() => {
+                      const dial = dialOf(current.phone);
+                      const store = loadSetup()?.name?.trim() ?? "";
+                      const text = (store ? o.waText.replace("{store}", store) : o.waTextNoStore).replace("{n}", String(current.id));
+                      return (
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+                          <bdi dir="ltr">{current.phone}</bdi>
+                          {dial && <a href={`tel:${dial.tel}`} className={contactBtn}>{o.call}</a>}
+                          {dial?.wa && <a href={`https://wa.me/${dial.wa}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className={contactBtn}>{o.whatsapp}</a>}
+                        </div>
+                      );
+                    })()}
+                    {current.email && (
+                      <p className="mt-1 text-start text-sm text-muted">
+                        {EMAIL_LINK.test(current.email) ? (
+                          <a href={`mailto:${current.email}`} className="rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><bdi dir="ltr">{current.email}</bdi></a>
+                        ) : (
+                          <bdi dir="ltr">{current.email}</bdi>
+                        )}
+                      </p>
+                    )}
                     {current.fulfil === "pickup" ? <p className="mt-1 text-sm text-muted">{o.pickedUp}</p> : (current.city || current.address) && <p dir="auto" className="mt-1 text-sm text-muted">{[current.city && inLang(current.city, KNOWN_CITIES, lang), current.address].filter(Boolean).join(" · ")}</p>}
                   </div>
                   <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${current.status === "pending" ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-fg/10 text-fg"}`}>
                     <span className={`h-2 w-2 rounded-full ${STATUS_DOT[current.status]}`} />
-                    {o.statuses[current.status]}
+                    {statusName(current, current.status, o)}
                   </span>
                 </div>
 
@@ -527,10 +1095,8 @@ export function Orders() {
                       {current.items.map((it, n) => (
                         <li key={n} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
                           <span className="flex min-w-0 items-center gap-3 font-semibold">
-                            {it.image && (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={it.image} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover ring-1 ring-black/10" />
-                            )}
+                            {/* the store's own placeholder when the product has no photo */}
+                            <ProductPhoto src={it.image} hue={noPhotoHue(it.id)} className="h-12 w-12 shrink-0 rounded-lg ring-1 ring-black/10" />
                             <span className="min-w-0">
                               {it.name} <span dir="ltr" className="whitespace-nowrap font-bold text-muted">×{it.qty}</span>
                               {/* the size the customer chose (clothing and shoes) */}
@@ -542,6 +1108,14 @@ export function Orders() {
                           </span>
                         </li>
                       ))}
+                      {/* the subtotal before the coupon and the delivery, as on the customer's receipt, so the lines add up
+                          to the total */}
+                      {(current.coupon || (current.delivery !== undefined && current.fulfil !== "pickup")) && (
+                        <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold">
+                          <span>{lang === "ar" ? "المجموع" : "Subtotal"}</span>
+                          <span dir="ltr" className="shrink-0 font-bold">{fmt(current.items.reduce((n, it) => n + it.qty * it.price, 0))} <small className="text-xs opacity-70">{o.currency}</small></span>
+                        </li>
+                      )}
                       {/* the coupon the customer used at checkout (the total is already after it) */}
                       {current.coupon && (
                         <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
@@ -549,17 +1123,24 @@ export function Orders() {
                           <span dir="ltr" className="shrink-0 font-bold">−{fmt(current.coupon.discount)} <small className="text-xs opacity-70">{o.currency}</small></span>
                         </li>
                       )}
-                      {/* the delivery fee the customer paid (already in the total), so the lines add up to it */}
-                      {current.delivery !== undefined && current.fulfil !== "pickup" && (
-                        <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold">
-                          <span>{lang === "ar" ? "التوصيل" : "Delivery"}</span>
-                          {current.delivery > 0 ? (
-                            <span dir="ltr" className="shrink-0 font-bold">{fmt(current.delivery)} <small className="text-xs opacity-70">{o.currency}</small></span>
-                          ) : (
-                            <span className="shrink-0 font-bold">{lang === "ar" ? "مجاني" : "Free"}</span>
-                          )}
-                        </li>
-                      )}
+                      {/* an order from his store: the delivery it was charged (in the total), so the lines add up to it.
+                          Nothing charged: "Free", or, delivered by his own courier with no fee set (not free by his offer
+                          or a free delivery coupon), the store confirms the fee, as the customer was told */}
+                      {current.delivery !== undefined && current.fulfil !== "pickup" && (() => {
+                        /* what the order was told when it was placed (kept with it since); an older order: worked out from the settings now */
+                        const ship = current.delivery === 0 && current.feeOpen === undefined ? loadSetup()?.shipping : null;
+                        const fd = ship ? loadFreeDelivery() : null;
+                        const sub = (current.items ?? []).reduce((n, it) => n + it.qty * it.price, 0);
+                        const open = current.delivery === 0 && current.feeOpen !== undefined ? current.feeOpen : !!ship && ship.mode === "own" && ship.fee === undefined && !(current.coupon && current.coupon.discount === 0) && !(fd && freeDeliveryFor(fd, sub, current.coupon?.discount ?? 0));
+                        return (
+                          <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold">
+                            <span>{lang === "ar" ? "التوصيل" : "Delivery"}</span>
+                            <span dir={current.delivery > 0 ? "ltr" : "auto"} className="shrink-0 font-bold">
+                              {current.delivery > 0 ? <>{fmt(current.delivery)} <small className="text-xs opacity-70">{o.currency}</small></> : open ? (lang === "ar" ? "يؤكدها المتجر" : "Confirmed by the store") : lang === "ar" ? "مجاني" : "Free"}
+                            </span>
+                          </li>
+                        );
+                      })()}
                     </ul>
                   </div>
                 )}
@@ -567,22 +1148,54 @@ export function Orders() {
                 <div className="mt-6 flex items-center justify-between gap-4 rounded-xl bg-soft/70 px-4 py-4">
                   <div>
                     {/* A cancelled order was never paid, a refunded one was paid back */}
-                    {/* an order from his public store: no payment is taken yet, whatever its status */}
-                    <p className="text-sm font-bold">{current.payment === "test" ? o.testOrder : current.status === "pending" ? o.unpaid : current.status === "cancelled" ? o.cancelledPay : current.status === "refunded" ? o.refundedPay : o.paid}</p>
-                    {current.payment === "test" ? <p className="mt-0.5 text-xs text-muted">{o.testOrderHint}</p> : current.status === "pending" && <p className="mt-0.5 text-xs text-muted">{o.paymentHint}</p>}
-                    {current.payment === "test" && current.pay && <p className="mt-0.5 text-xs text-muted">{o.payWith}: {o.payNames[current.pay]}</p>}
+                    {/* an order from his store: how the customer pays (payLine): cash on delivery or pickup, "Paid (cash)" once
+                        delivered; card and CliQ take nothing yet */}
+                    {(() => {
+                      const p = payLine(current, o);
+                      if (p) return (
+                        <>
+                          <p className={`text-sm font-bold ${p.tone === "paid" ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{p.text}</p>
+                          {p.hint && <p className="mt-0.5 text-xs text-muted">{p.hint}</p>}
+                        </>
+                      );
+                      return (
+                        <>
+                          <p className="text-sm font-bold">{current.payment === "test" ? o.testOrder : current.status === "pending" ? o.unpaid : current.status === "cancelled" ? o.cancelledPay : current.status === "refunded" ? o.refundedPay : o.paid}</p>
+                          {current.payment === "test" ? <p className="mt-0.5 text-xs text-muted">{o.testOrderHint}</p> : current.status === "pending" && <p className="mt-0.5 text-xs text-muted">{o.paymentHint}</p>}
+                        </>
+                      );
+                    })()}
                   </div>
                   <p dir="ltr" className="shrink-0 whitespace-nowrap text-xl font-extrabold">
                     {fmt(current.total)} <small className="text-xs font-bold opacity-70">{o.currency}</small>
                   </p>
                 </div>
 
+                {/* a card or CliQ order from his store: he marks it paid once the customer paid him (it takes the stock then) */}
+                {canMarkPaid(current) && (
+                  <div className="mt-4">
+                    {!askPaid ? (
+                      <button type="button" onClick={() => setAskPaid(true)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700">{o.payReceived}</button>
+                    ) : (
+                      <div role="alert" className="flex flex-wrap items-center gap-3">
+                        <p className="text-sm font-semibold">{o.payReceivedAsk}</p>
+                        <button type="button" disabled={!!paying} onClick={() => void markPaid(current)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60">
+                          {paying === current.serverId ? o.paySaving : o.payReceivedYes}
+                        </button>
+                        <button type="button" disabled={!!paying} onClick={() => setAskPaid(false)} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">{o.payReceivedNo}</button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="mt-6 max-w-xs">
                   <label htmlFor="o-status" className="mb-2 block text-sm font-semibold">{o.changeStatus}</label>
                   <select id="o-status" value={askStatus ?? current.status} onChange={(e) => pickStatus(current, e.target.value as StatusKey)} className={`${field} h-11`}>
-                    {STATUS_KEYS.map((k) => <option key={k} value={k}>{o.statuses[k]}</option>)}
+                    {STATUS_KEYS.map((k) => <option key={k} value={k}>{statusName(current, k, o)}</option>)}
                   </select>
                 </div>
+                {/* moved on before its payment was marked received: it takes no stock until then */}
+                {canMarkPaid(current) && CONFIRMED_STATUSES.includes(current.status) && current.ship?.state !== "delivered" && <p role="status" className="mt-3 text-sm font-semibold text-amber-700 dark:text-amber-400">{o.payNotYet}</p>}
                 {askStatus && (
                   <div role="alert" className="mt-3 flex flex-wrap items-center gap-3">
                     <p className="text-sm text-rose-600">{o.statusAsk.replace("{status}", o.statuses[askStatus])}</p>
@@ -600,7 +1213,7 @@ export function Orders() {
                   </div>
                 )}
 
-                {statusErr && <p role="alert" className="mt-3 text-sm text-rose-600">{o.statusFailed}</p>}
+                {notice?.key === keyOf(current) && <p role={notice.warn ? "status" : "alert"} className={`mt-3 text-sm ${notice.warn ? "text-amber-700 dark:text-amber-400" : "text-rose-600"}`}>{notice.text}</p>}
 
                 {/* an order from his public store stays on the server: it is cancelled, not deleted */}
                 {!current.serverId && (
@@ -688,7 +1301,7 @@ export function Orders() {
                     <label htmlFor="n-city" className="mb-2 block text-sm font-semibold">{o.city}<RequiredMark /></label>
                     <select id="n-city" aria-required aria-invalid={!!errors.city} value={city} onChange={(e) => { setCity(e.target.value); setErrors((x) => ({ ...x, city: undefined })); }} className={`${field} h-11 ${errors.city ? bad : ""}`}>
                       <option value="">{o.cityPh}</option>
-                      {CITIES[lang].map((c) => <option key={c} value={c}>{c}</option>)}
+                      {cityList[lang].map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
                     {errors.city && <p className="mt-1.5 text-xs text-rose-600">{errors.city}</p>}
                   </div>

@@ -16,8 +16,10 @@ export type PublicSetup = {
   slug: string;
   logo: string;
   pickup: boolean;
-  /* only how the store delivers and, with its own courier, its fee per order */
-  shipping: { mode: "own" | "seen"; fee?: number } | null;
+  /* only how the store delivers and, with its own courier, its fee per order and the cities it delivers to (left out: all) */
+  shipping: { mode: "own" | "seen"; fee?: number; cities?: string[] } | null;
+  /* the ways to pay the merchant chose (left out: an older store, every way Dukkan has on) */
+  pays?: ("cliq" | "cash" | "card")[];
 };
 
 /** An open store: what its storefront needs to draw itself */
@@ -43,8 +45,9 @@ export type PublicStore =
   | { status: "unavailable" };
 
 /** The parts of a saved product a visitor's storefront reads (useStoreData.ts toStoreProduct). Anything else saved with
-    a product (its cost, notes for himself, dates, the bin) never leaves the server. */
+    a product (its cost, notes for himself, dates, the bin) never leaves the server. `kind` and `shipping` tell the cart
+    whether it is delivered to an address (safeOrder productShips). */
 export const PUBLIC_PRODUCT_FIELDS = [
-  "id", "name", "category", "categories", "price", "sale", "featured", "quantity", "unlimited", "kind", "sizes", "sizeChart",
+  "id", "name", "category", "categories", "price", "sale", "featured", "quantity", "unlimited", "kind", "shipping", "sizes", "sizeChart",
   "images", "notes", "badge", "description", "brand", "focus",
 ] as const;

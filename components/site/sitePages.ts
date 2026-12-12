@@ -1,0 +1,80 @@
+/* Dukkan's own public website pages beside the landing page (/ and /en): every address the site's menus, footer,
+   sitemap (app/sitemap.ts) and llms.txt lead to. Each page has an Arabic address and an English twin under /en
+   (/solutions/payments and /en/solutions/payments), like the landing page, so search engines see each language at an
+   address of its own. A new page is added here (and its folders in app/ and app/en/); its first part ("solutions",
+   "industries"...) must be in components/safe.ts (PAGES_ADDED_LATER and APP_PAGES) so no store can take that name. */
+
+type Bi = { en: string; ar: string };
+const bi = (en: string, ar: string): Bi => ({ en, ar });
+
+export type SitePage = { path: string; title: Bi; priority: number };
+
+export const INDUSTRY_SLUGS = ["fashion", "perfumes", "jewelry", "beauty", "electronics", "home", "digital-products"] as const;
+export type IndustrySlug = (typeof INDUSTRY_SLUGS)[number];
+export const GUIDE_SLUGS = ["start-online-store-jordan", "cliq-cash-on-delivery"] as const;
+export type GuideSlug = (typeof GUIDE_SLUGS)[number];
+
+const INDUSTRY_TITLES: Record<IndustrySlug, Bi> = {
+  fashion: bi("Fashion", "الأزياء"),
+  perfumes: bi("Perfumes", "العطور"),
+  jewelry: bi("Jewelry", "المجوهرات"),
+  beauty: bi("Beauty", "العناية والتجميل"),
+  electronics: bi("Electronics", "الإلكترونيات"),
+  home: bi("Home", "المنزل"),
+  "digital-products": bi("Digital products", "المنتجات الرقمية"),
+};
+const GUIDE_TITLES: Record<GuideSlug, Bi> = {
+  "start-online-store-jordan": bi("Start an online store in Jordan", "ابدأ متجرك الإلكتروني في الأردن"),
+  "cliq-cash-on-delivery": bi("CliQ and cash on delivery", "كليك والدفع عند الاستلام"),
+};
+
+export const SITE_PAGES: SitePage[] = [
+  { path: "/solutions/payments", title: bi("Payments", "المدفوعات"), priority: 0.8 },
+  { path: "/solutions/shipping", title: bi("Shipping", "الشحن"), priority: 0.8 },
+  { path: "/solutions/store-design", title: bi("Store design", "تصميم المتجر"), priority: 0.8 },
+  { path: "/solutions/marketing", title: bi("Marketing", "التسويق"), priority: 0.8 },
+  { path: "/solutions/themes", title: bi("Themes", "الثيمات"), priority: 0.7 },
+  { path: "/industries", title: bi("Industries", "القطاعات"), priority: 0.7 },
+  ...INDUSTRY_SLUGS.map((s) => ({ path: `/industries/${s}`, title: INDUSTRY_TITLES[s], priority: 0.6 })),
+  { path: "/guides", title: bi("Guides", "الأدلة"), priority: 0.7 },
+  ...GUIDE_SLUGS.map((s) => ({ path: `/guides/${s}`, title: GUIDE_TITLES[s], priority: 0.6 })),
+  { path: "/faq", title: bi("FAQ", "الأسئلة الشائعة"), priority: 0.7 },
+  { path: "/about", title: bi("About", "من نحن"), priority: 0.5 },
+  { path: "/contact", title: bi("Contact", "تواصل معنا"), priority: 0.5 },
+];
+
+/** The first part of every page above: names no store may take (components/safe.ts) */
+export const SITE_SECTIONS = ["solutions", "industries", "guides", "faq", "about", "contact"];
+
+const PATHS = new Set(SITE_PAGES.map((p) => p.path));
+export const industryTitle = (s: IndustrySlug) => INDUSTRY_TITLES[s];
+export const guideTitle = (s: GuideSlug) => GUIDE_TITLES[s];
+
+/** "/solutions/payments" → "/en/solutions/payments"; "/" → "/en" */
+export const enPath = (path: string) => (path === "/" ? "/en" : `/en${path}`);
+
+/** A page of the website (the landing page or one above), by its Arabic address, with or without "/en" in front.
+    Gives its Arabic address, or null for any other page. */
+export function sitePageOf(pathname: string): string | null {
+  const p = pathname.replace(/(.)\/+$/, "$1");
+  const ar = p === "/en" ? "/" : p.startsWith("/en/") ? p.slice(3) : p;
+  return ar === "/" || PATHS.has(ar) ? ar : null;
+}
+
+/** The same page in the other language: /x ↔ /en/x, or null when the page has no twin */
+export function twinPath(pathname: string, to: "ar" | "en"): string | null {
+  const ar = sitePageOf(pathname);
+  if (!ar) return null;
+  return to === "en" ? enPath(ar) : ar;
+}
+
+/** The address of a page in the language on screen ("/solutions/payments" on an English page → "/en/solutions/payments").
+    Other links (sign-up, a store, "#faq") are given back as they are. */
+export function inLang(href: string, lang: "ar" | "en"): string {
+  if (lang !== "en") return href;
+  const [path, rest = ""] = href.split(/(?=[?#])/);
+  return path === "/" || PATHS.has(path) ? enPath(path) + rest : href;
+}
+
+/** Search engines' language twins for a page's metadata (alternates.languages) */
+export const pageLanguages = (path: string) => ({ ar: path, en: enPath(path), "x-default": path });

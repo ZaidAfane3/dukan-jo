@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
+import { inLang } from "./site/sitePages";
+import { usePathname } from "next/navigation";
 import type { Lang } from "./content";
 import { usePrefs } from "./Prefs";
-import { localize, SITE_DEFAULTS, type SiteContent, type SiteView } from "./siteContent";
+import { usePageTitle } from "./pageTitle";
+import { localize, SITE_DEFAULTS, type Bi, type SiteContent, type SiteView } from "./siteContent";
 
 /* How the landing page reads its words (components/siteContent.ts). Since 2026-11-16 they come from the code only: the
    website is changed by editing siteContent.ts, not from Diwan, so nothing is fetched from the server and nothing saved
@@ -26,13 +29,29 @@ export function useSite(): { s: SiteView; lang: Lang } {
   return { s, lang };
 }
 
+/** A link to a part of the landing page ("#solutions", "#industries") as the nav and the footer must give it: as it is
+    on the landing page itself (/ and /en), and leading back to that part of the landing page ("/#solutions") on the
+    other pages drawn with the same nav and footer (the privacy policy and the terms), where "#solutions" went nowhere. */
+export function useHomeLink(): (href: string) => string {
+  const path = usePathname();
+  const lang = useSiteLang();
+  const home = path === "/" || path === "/en";
+  /* a page of the website goes to its twin in the language on screen (/solutions/payments → /en/solutions/payments) */
+  return useCallback(
+    (href: string) => (href.startsWith("#") ? (home ? href : `${lang === "en" ? "/en" : "/"}${href}`) : inLang(href, lang)),
+    [home, lang],
+  );
+}
+
 /** Puts the landing page's title and description (the `seo` part of components/siteContent.ts) on the page, in the
-    language on screen. app/layout.tsx keeps the English ones as what the page is first sent with. */
-export function SiteMeta() {
-  const { s } = useSite();
-  const { title, description } = s.seo;
+    language on screen, or another page's own (`page`: the privacy policy, the terms). app/layout.tsx keeps the English
+    ones as what the page is first sent with. */
+export function SiteMeta({ page }: { page?: { title: Bi; description: Bi } }) {
+  const { s, lang } = useSite();
+  const title = page ? page.title[lang] : s.seo.title;
+  const description = page ? page.description[lang] : s.seo.description;
+  usePageTitle(title);
   useEffect(() => {
-    document.title = title;
     let m = document.querySelector<HTMLMetaElement>('meta[name="description"]');
     if (!m) {
       m = document.createElement("meta");
@@ -40,6 +59,6 @@ export function SiteMeta() {
       document.head.appendChild(m);
     }
     m.content = description;
-  }, [title, description]);
+  }, [description]);
   return null;
 }

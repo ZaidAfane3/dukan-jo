@@ -5,6 +5,7 @@
    so the browser and the server can share them. */
 
 import { isJordanNumber } from "./phone";
+import { sitePageOf } from "./site/sitePages";
 
 /* ============================== uploads ============================== */
 
@@ -24,10 +25,14 @@ export async function sniff(file: Blob): Promise<FileKind | null> {
   if (at(0, "GIF87a") || at(0, "GIF89a")) return "gif";
   if (at(0, "RIFF") && at(8, "WEBP")) return "webp";
   if (at(0, "%PDF-")) return "pdf";
-  if (at(4, "ftyp")) return "mp4";
+  /* an iPhone's HEIC (or an AVIF) photo starts like an MP4: its brand says it is a still picture, which no box takes */
+  if (at(4, "ftyp")) return STILL_BRAND.test(String.fromCharCode(...Array.from(b.subarray(8, 12)))) ? null : "mp4";
   if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return "webm";
   return null;
 }
+
+/** The brands of an HEIC or AVIF photo, which start like an MP4 video ("ftyp" at byte 4) */
+export const STILL_BRAND = /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1|avif|avis)$/;
 
 export type UploadRule = { kinds: FileKind[]; max: number; maxByKind?: Partial<Record<FileKind, number>> };
 
@@ -84,7 +89,77 @@ export function safeImage(src: unknown): string {
 export const MAX_SIDE = 10_000;
 export const MAX_PIXELS = 40_000_000;
 
-/** The width and height written at the start of a picture, read without opening the picture. */
+/** A GIF's size: its "screen", or more when a frame reaches past it (a browser draws such a frame whole, so a tiny GIF
+    whose screen says 1x1 can open as 12000x12000: testing FZ-04). Every frame's place and size is read by walking the
+    blocks, the way the server's stripGif walks them. Null when the blocks don't read to the end mark. */
+function gifSize(b: Uint8Array): { w: number; h: number } | null {
+  const le16 = (i: number) => b[i] | (b[i + 1] << 8);
+  let w = le16(6);
+  let h = le16(8);
+  /* the length of the little blocks from k, up to and with the 0 that ends them, or -1 */
+  const blocks = (k: number): number => {
+    for (;;) {
+      if (k >= b.length) return -1;
+      const n = b[k];
+      k += 1 + n;
+      if (n === 0) return k;
+    }
+  };
+  let i = 13 + (b[10] & 0x80 ? 3 * 2 ** ((b[10] & 7) + 1) : 0);
+  for (;;) {
+    if (i >= b.length) return null;
+    const t = b[i];
+    if (t === 0x3b) return { w, h };
+    if (t === 0x2c) {
+      if (i + 10 > b.length) return null;
+      w = Math.max(w, le16(i + 1) + le16(i + 5));
+      h = Math.max(h, le16(i + 3) + le16(i + 7));
+      const table = b[i + 9] & 0x80 ? 3 * 2 ** ((b[i + 9] & 7) + 1) : 0;
+      i = blocks(i + 10 + table + 1);
+    } else if (t === 0x21 && i + 2 <= b.length) i = blocks(i + 2);
+    else return null;
+    if (i < 0) return null;
+  }
+}
+
+/** Where a JPEG's picture ends: just after the end mark of its data, found by walking its blocks and then its data (the
+    end mark is not always the file's last bytes: phones add their own data after it). 0 when it has no end. The server's
+    stripJpeg walks the same way and keeps only what comes before. */
+export function jpegEnd(b: Uint8Array): number {
+  const u16 = (i: number) => (b[i] << 8) | b[i + 1];
+  if (b[0] !== 0xff || b[1] !== 0xd8) return 0;
+  let i = 2;
+  for (;;) {
+    if (i + 4 > b.length || b[i] !== 0xff) return 0;
+    const m = b[i + 1];
+    if (m === 0xff) {
+      i++;
+      continue;
+    }
+    if (m === 0xd9) return 0;
+    const len = u16(i + 2);
+    if (len < 2 || i + 2 + len > b.length) return 0;
+    if (m === 0xda) break;
+    i += 2 + len;
+  }
+  /* inside the data FF is followed by 00 or a restart mark; other marks (a progressive JPEG's tables and next scans)
+     have a length */
+  let j = i + 2 + u16(i + 2);
+  for (;;) {
+    while (j < b.length && b[j] !== 0xff) j++;
+    if (j + 1 >= b.length) return 0;
+    const m = b[j + 1];
+    if (m === 0x00 || m === 0xff || (m >= 0xd0 && m <= 0xd7)) {
+      j += m === 0xff ? 1 : 2;
+      continue;
+    }
+    if (m === 0xd9) return j + 2;
+    if (j + 4 > b.length) return 0;
+    j += 2 + u16(j + 2);
+  }
+}
+
+/** The width and height written at the start of a picture, read without opening the picture (a GIF's: see gifSize). */
 export function imageSize(b: Uint8Array): { w: number; h: number } | null {
   const u16 = (i: number) => (b[i] << 8) | b[i + 1];
   const u32 = (i: number) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
@@ -92,7 +167,7 @@ export function imageSize(b: Uint8Array): { w: number; h: number } | null {
   const le24 = (i: number) => b[i] | (b[i + 1] << 8) | (b[i + 2] << 16);
   const at = (i: number, s: string) => s.split("").every((ch, k) => b[i + k] === ch.charCodeAt(0));
   if (b.length >= 24 && b[0] === 0x89 && at(12, "IHDR")) return { w: u32(16), h: u32(20) };
-  if (b.length >= 10 && at(0, "GIF8")) return { w: le16(6), h: le16(8) };
+  if (b.length >= 13 && at(0, "GIF8")) return gifSize(b);
   if (b.length >= 30 && at(0, "RIFF") && at(8, "WEBP")) {
     if (at(12, "VP8X")) return { w: le24(24) + 1, h: le24(27) + 1 };
     if (at(12, "VP8L")) return { w: (le16(21) & 0x3fff) + 1, h: (((b[22] >> 6) | (b[23] << 2) | (b[24] << 10)) & 0x3fff) + 1 };
@@ -114,15 +189,22 @@ export function imageSize(b: Uint8Array): { w: number; h: number } | null {
   return null;
 }
 
-/** Whether the file ends the way its kind must end. A cut-off upload or a broken copy is refused. */
+/** Whether the file ends the way its kind must end. A cut-off upload or a broken copy is refused. A phone photo with
+    its own data after the picture's end mark (a Samsung trailer, a motion photo's video) is whole: its picture ends
+    (jpegEnd), and the server keeps only the picture. A PDF may end in spaces or zero bytes after its %%EOF. */
 export function isComplete(b: Uint8Array, kind: FileKind): boolean {
-  const tail = (n: number) => b.subarray(Math.max(0, b.length - n));
+  const tail = (n: number, upTo = b.length) => b.subarray(Math.max(0, upTo - n), upTo);
   const has = (part: Uint8Array, bytes: number[]) => part.some((_, i) => bytes.every((v, k) => part[i + k] === v));
-  if (kind === "jpeg") return has(tail(64), [0xff, 0xd9]);
+  if (kind === "jpeg") return has(tail(64), [0xff, 0xd9]) || jpegEnd(b) > 0;
   if (kind === "png") return has(tail(32), [0x49, 0x45, 0x4e, 0x44]); /* IEND */
   if (kind === "gif") return tail(16).includes(0x3b);
   if (kind === "webp") return b.length >= 12 && ((b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24)) >>> 0) + 8 <= b.length;
-  if (kind === "pdf") return has(tail(1024), [0x25, 0x25, 0x45, 0x4f, 0x46]); /* %%EOF */
+  if (kind === "pdf") {
+    /* PDF white space: NUL, tab, line feed, form feed, carriage return, space */
+    let end = b.length;
+    while (end > 0 && (b[end - 1] === 0 || b[end - 1] === 9 || b[end - 1] === 10 || b[end - 1] === 12 || b[end - 1] === 13 || b[end - 1] === 32)) end--;
+    return has(tail(1024, end), [0x25, 0x25, 0x45, 0x4f, 0x46]); /* %%EOF */
+  }
   return true;
 }
 
@@ -189,7 +271,7 @@ export function checkImageBytes(b: Uint8Array, rule: ImageRule): ImageCheck {
   else if (at(0, "GIF87a") || at(0, "GIF89a")) kind = "gif";
   else if (at(0, "RIFF") && at(8, "WEBP")) kind = "webp";
   else if (at(0, "%PDF-")) kind = "pdf";
-  else if (at(4, "ftyp")) kind = "mp4";
+  else if (at(4, "ftyp")) kind = STILL_BRAND.test(String.fromCharCode(...Array.from(head.subarray(8, 12)))) ? null : "mp4";
   else if (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) kind = "webm";
   else if (rule.svg && looksLikeSvg(b)) kind = "svg";
   if (kind === "svg") return b.length > SVG_MAX ? { problem: "size" } : { kind, animated: false };
@@ -243,9 +325,11 @@ export function uploadProblemFor(p: UploadProblem, rule: ImageRule, lang: "en" |
   if (p === "type") return lang === "ar" ? `نوع هذا الملف غير مقبول. استخدم ${orList(names, " أو ")}.`.replace(/, /g, " أو ") : `This file type isn't accepted. Use ${orList(names, " or ")}.`;
   if (p === "size") {
     const extra = Object.entries(rule.maxByKind ?? {}).filter(([, v]) => v !== rule.max) as [FileKind, number][];
-    const more = extra.map(([k, v]) => (lang === "ar" ? `${kindName[k]} حتى ${mb(v)} ميجابايت` : `${kindName[k]} max ${mb(v)} MB`));
+    const more = extra.map(([k, v]) => (lang === "ar" ? `${kindName[k]} حتى ${mb(v)} ميغابايت` : `${kindName[k]} max ${mb(v)} MB`));
+    /* an SVG has its own, much smaller limit (SVG_MAX): say it, or a 300 KB SVG would read "max 10 MB" */
+    if (rule.svg) more.push(lang === "ar" ? `SVG حتى ${mb(SVG_MAX)} ميغابايت` : `SVG max ${mb(SVG_MAX)} MB`);
     return lang === "ar"
-      ? `الملف كبير جدًا (الحد الأقصى ${mb(rule.max)} ميجابايت${more.length ? `، و${more.join("، و")}` : ""}).`
+      ? `الملف كبير جدًا (الحد الأقصى ${mb(rule.max)} ميغابايت${more.length ? `، و${more.join("، و")}` : ""}).`
       : `File too large (max ${mb(rule.max)} MB${more.length ? `; ${more.join(", ")}` : ""}).`;
   }
   return uploadProblemText[p][lang];
@@ -406,12 +490,46 @@ export function emailOf(s: unknown): string {
   return /^[^\s@"(),:;<>[\\\]]{1,64}@(?:[^\s@."(),:;<>[\\\]_]{1,63}\.)+[^\s@.\d"(),:;<>[\\\]_-]{2,63}$/.test(t) ? t : "";
 }
 
-/** A password people can set: 8 to 128 characters, not only spaces. Never trimmed or changed. */
+/* Passwords tried first by anyone guessing: the most common ones, and the names closest to Dukkan and its merchants.
+   Compared after the password is put in small letters, its look-alike signs are read as letters ("p@ssw0rd") and the
+   digits and signs at its end are dropped ("Password123!"). */
+const COMMON_PASSWORDS = new Set([
+  "password", "passwort", "pass", "passcode", "letmein", "welcome", "admin", "administrator", "root", "login", "master", "secret",
+  "qwerty", "qwertyui", "qwertyuiop", "asdfgh", "asdfghjk", "asdfghjkl", "zxcvbn", "zxcvbnm", "qazwsx", "qazwsxedc", "iqazwsx", "iqweear", "iqaz",
+  "iloveyou", "iloveu", "loveyou", "lovely", "princess", "sunshine", "monkey", "dragon", "shadow", "superman", "batman", "football",
+  "baseball", "soccer", "starwars", "whatever", "computer", "internet", "samsung", "iphone", "google", "facebook", "instagram",
+  "changeme", "default", "guest", "test", "testtest", "testing", "demo", "hello", "abc", "abcd", "aaa", "trustno", "freedom",
+  "dukkan", "dukan", "dukkanjo", "diwan", "store", "mystore", "shop", "myshop", "jordan", "amman", "irbid", "zarqa", "aqaba",
+  "habibi", "habibti", "mohammad", "mohammed", "muhammad", "ahmad", "ahmed", "allah", "bismillah", "yarab",
+]);
+const RUNS = ["abcdefghijklmnopqrstuvwxyz", "qwertyuiop", "asdfghjkl", "zxcvbnm", "01234567890123456789"];
+const backwards = (s: string) => s.split("").reverse().join("");
+
+/** True for a password that would be among the first guesses: only digits (a mobile, a date), one character or a short
+    piece repeated, letters or digits in a row ("12345678", "abcdefgh", "qwertyui"), or a very common word with or without
+    digits after it. The rule is the same in the browser and on the server. */
+export function isWeakPassword(s: string): boolean {
+  const t = s.toLowerCase();
+  if (/^\d+$/.test(t)) return true;
+  if (/^(.{1,4})\1+$/.test(t)) return true;
+  if (new Set(t).size < 4) return true;
+  if (RUNS.some((r) => r.includes(t) || backwards(r).includes(t))) return true;
+  const word = t
+    .replace(/[^a-z0-9@$!]+$/g, "")
+    .replace(/[0-9!@$]+$/g, "")
+    .replace(/@/g, "a").replace(/\$/g, "s").replace(/0/g, "o").replace(/[1!]/g, "i").replace(/3/g, "e").replace(/4/g, "a").replace(/5/g, "s").replace(/7/g, "t")
+    .replace(/[^a-z]/g, "");
+  return COMMON_PASSWORDS.has(word) || COMMON_PASSWORDS.has(t.replace(/[^a-z]/g, ""));
+}
+
+/** A password people can set: 8 to 128 characters, not only spaces, and not one that is easy to guess ("common": see
+    isWeakPassword). Never trimmed or changed. Passwords set before this rule keep working: it is only asked of a new one. */
 export const PASSWORD = { min: 8, max: 128 };
-export function passwordProblem(s: unknown): "short" | "long" | "blank" | null {
+export function passwordProblem(s: unknown): "short" | "long" | "blank" | "common" | null {
   if (typeof s !== "string" || s.length < PASSWORD.min) return "short";
   if (s.length > PASSWORD.max) return "long";
-  return /\S/.test(s) ? null : "blank";
+  if (!/\S/.test(s)) return "blank";
+  return isWeakPassword(s) ? "common" : null;
 }
 
 /** An amount of money in JOD: at most 3 decimals (fils), never negative, at most `max`. "1.50" becomes "1.5".
@@ -462,12 +580,107 @@ export function typedSlug(s: unknown): string {
   return typeof s === "string" ? s.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "").slice(0, 30) : "";
 }
 
+/** What the link box says when typing dropped letters (slugDropped) */
+export const slugDroppedText = { en: "Links can only use English letters (a–z), numbers and dashes.", ar: "يمكن أن يحتوي الرابط على حروف إنجليزية (a–z) وأرقام وشرطات فقط." };
+
+/** Whether typing this dropped something a link can't hold (Arabic letters, symbols), so the page can say why */
+export const slugDropped = (s: string): boolean => /[^a-zA-Z0-9\s-]/.test(s);
+
+/* Arabic letters in Latin ones, for a link suggested from an Arabic store name ("متجر الورد" -> "mtjr-alwrd") */
+const AR_LATIN: Record<string, string> = {
+  "ا": "a", "أ": "a", "إ": "i", "آ": "a", "ب": "b", "ت": "t", "ث": "th", "ج": "j", "ح": "h", "خ": "kh", "د": "d", "ذ": "th",
+  "ر": "r", "ز": "z", "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "a", "غ": "gh", "ف": "f", "ق": "q",
+  "ك": "k", "ل": "l", "م": "m", "ن": "n", "ه": "h", "ة": "a", "و": "w", "ي": "y", "ى": "a", "ئ": "e", "ؤ": "o", "ء": "",
+  "پ": "p", "چ": "ch", "گ": "g", "ڤ": "v",
+};
+
+/** A name in letters a link can hold: Arabic letters spelled in Latin ones, Arabic digits as 0-9, marks dropped */
+export function latinName(s: string): string {
+  return s
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0600-\u06FF]/g, (ch) => AR_LATIN[ch] ?? "");
+}
+
 export const isSlug = (s: unknown): s is string => typeof s === "string" && SLUG_RULE.test(s) && !RESERVED_SLUGS.has(s);
 
 /* Pages of the platform added at the top of the site after stores could already choose names. Nobody can choose one
    from now on, but a store that took one before keeps it in its setup (it is never erased) and is asked on its Store link
-   page to choose another, since the platform's page wins at that address. */
-const PAGES_ADDED_LATER = ["store-link", "delivery", "diwan", "from-dukkan", "media", "suspended"];
+   page to choose another, since the platform's page wins at that address. "privacy" and "terms": Dukkan's own privacy
+   policy and terms of use (app/privacy, app/terms), added 2026-12-03. "your-store" is the example address the site shows
+   everywhere: it has a page of its own (app/your-store), and "yourstore" is sent on to it (next.config.mjs). */
+const PAGES_ADDED_LATER = [
+  "store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe", "privacy", "terms", "your-store", "yourstore",
+  /* the website's own pages (components/site/sitePages.ts SITE_SECTIONS), added 2026-12-07 */
+  "solutions", "industries", "guides", "faq", "about", "contact",
+];
+
+/* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
+   (or a page inside a route group, like Diwan's). A reserved name that is not one of these ("login", "blog", "api",
+   "marketing" whose pages are only under it) has no page: middleware.ts answers it with the not-found page and a 404,
+   rather than letting it fall into app/[slug] as "store not found" with a 200. Add a new top-level page here. */
+export const APP_PAGES = new Set([
+  "dashboard", "delivery", "demo", "design", "diwan", "en", "from-dukkan", "onboarding", "orders", "pages", "preview",
+  "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
+  "unsubscribe", "your-store", "solutions", "industries", "guides", "faq", "about", "contact",
+]);
+
+/** Dukkan's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy,
+    the terms and the example store address's page. Not a page of the merchant's dashboard: a signed-out tab is not sent from it to sign in (accounts.ts),
+    and it never takes the account's one working tab (oneTab.ts). */
+export const isSitePage = (pathname: string): boolean =>
+  ["/", "/en", "/privacy", "/terms", "/your-store"].includes(pathname.replace(/(.)\/+$/, "$1")) || sitePageOf(pathname) !== null;
+
+/* The merchant's dashboard: the pages (and every page under them) only a signed-in merchant may open. Each one shows
+   that merchant's own store, so a visitor with no session is sent to sign in (middleware.ts before the page is sent,
+   accounts.ts syncOnOpen once it is open) and comes back to it afterwards (SignupForm.tsx ?next=). A guest (the sign-in
+   page's "Continue without an account", components/guest.ts) is let in too, with a store kept in his browser only: the
+   page decides that from his cookie, not this list. "marketing" has pages only under it. Everything else stays open to
+   anyone: the website (isSitePage), sign-in and sign-up, the tour's start (/demo, which sends to sign-in itself), the
+   stores at their links, Diwan, the suspended and unsubscribe pages. */
+const DASHBOARD_PAGES = new Set([
+  "dashboard", "delivery", "design", "from-dukkan", "marketing", "onboarding", "orders", "pages", "preview", "products",
+  "reports", "settings", "store", "store-link", "support", "themes",
+]);
+
+/** Who may open a page: "merchant" (a dashboard page: signed-in merchants only), "staff" (the starter template and theme
+    designer Diwan opens, /design?template=1 or ?catalog=, and its previews, /store?original=1 or ?starter=1: Diwan staff
+    only) or "anyone". A theme's sample store (/store?theme=..., shown on the landing page and in the theme store) is for
+    anyone. A file (a last part with an extension, like /themes/lamma.w480.webp) is never a dashboard page: the theme
+    pictures in public/themes are shown on the landing page to everyone, and middleware.ts sees them before they are
+    served, so gating them sent every signed-out visitor's picture to sign-in. */
+export function pageAccess(pathname: string, search: string | URLSearchParams): "merchant" | "staff" | "anyone" {
+  const parts = pathname.replace(/^\/+|\/+$/g, "").split("/");
+  const top = parts[0];
+  if (parts.length > 1 && /\.\w+$/.test(parts[parts.length - 1])) return "anyone";
+  if (!DASHBOARD_PAGES.has(top) || (top === "marketing" && parts.length < 2)) return "anyone";
+  const q = typeof search === "string" ? new URLSearchParams(search) : search;
+  if (parts.length === 1 && top === "design" && (q.get("template") === "1" || !!q.get("catalog"))) return "staff";
+  if (parts.length === 1 && top === "store") {
+    if (q.get("original") === "1" || q.get("starter") === "1") return "staff";
+    if (q.get("theme")) return "anyone";
+  }
+  return "merchant";
+}
+
+/** The sign-in form, coming back to `next` (a page's path and query) once signed in (SignupForm.tsx, dashboardNext) */
+export const signInAddress = (next: string) => `/signup?tab=login&next=${encodeURIComponent(next)}`;
+
+/** The page to go to after signing in, from the sign-in form's ?next=: only a dashboard page of this same site (never
+    another site, "//host", a backslash trick, or a page that isn't the merchant's), else null */
+export function dashboardNext(raw: string | null | undefined): string | null {
+  if (!raw || raw.length > 2000 || !raw.startsWith("/") || raw.startsWith("//") || /[\\\u0000-\u001f]/.test(raw)) return null;
+  try {
+    /* any fixed site will do: the address is read against it only to see that it stays on it */
+    const base = "http://dukkan.invalid";
+    const u = new URL(raw, base);
+    if (u.origin !== base || pageAccess(u.pathname, u.searchParams) !== "merchant") return null;
+    return `${u.pathname}${u.search}${u.hash}`;
+  } catch {
+    return null;
+  }
+}
 
 /** A name that is one of the platform's own pages at the top of the site (each folder in app/), not a store's address */
 export const isPlatformPage = (name: string): boolean => RESERVED_SLUGS.has(name) || PAGES_ADDED_LATER.includes(name);
@@ -480,9 +693,9 @@ export function isStoreAddress(pathname: string): boolean {
 }
 
 /* Names reserved later, for new choices only: a store that already took one keeps it (saved setups are read with isSlug,
-   so its link never disappears), but nobody can choose it from now on. The later pages above, and "your-store": the
-   example address the site shows everywhere (and the tour's sample store), so no real store may own it. */
-const RESERVED_FOR_NEW = new Set([...PAGES_ADDED_LATER, "your-store", "yourstore"]);
+   so its link never disappears), but nobody can choose it from now on: the later pages above (among them "your-store",
+   the example address the site shows everywhere and the tour's sample store, so no real store may own it). */
+const RESERVED_FOR_NEW = new Set(PAGES_ADDED_LATER);
 /* Rude words a store link may not hold, in English and in Arabic written in Latin letters (Arabic letters can't be typed
    at all: a link is English letters, digits and dashes). Long words are found anywhere in the link, dashes ignored
    ("my-fuck-shop", "sharmoota"); short ones only as a whole part between dashes, so "glass" or "sussex" stay allowed. */
@@ -501,7 +714,32 @@ export const isRudeSlug = (s: string): boolean => {
   const flat = s.replace(/-/g, "");
   return BAD_ANYWHERE.some((w) => flat.includes(w)) || s.split("-").some((part) => BAD_PART.has(part));
 };
-/** A name the platform keeps, or a rude one, when a store chooses or changes its link */
-export const reservedForNew = (s: string) => RESERVED_SLUGS.has(s) || RESERVED_FOR_NEW.has(s) || isRudeSlug(s);
+/* Links that would look like Dukkan itself. Every store lives at Dukkan's own address, so a store at
+   ".../secure-login" or ".../dukkan-support" could pass for a page of the platform and ask people for their password.
+   - a part between dashes that names such a page ("my-login", "account-verify", "payments")
+   - the same words written without dashes ("helpcenter", "securelogin")
+   - Dukkan's or Diwan's name with one of those words, or a word a team uses, before or after it ("dukkan-team",
+     "pay-dukkan", "diwanstaff", "dukkan-jo"). The name with anything else stays free ("dukkan-ali"): it is an everyday
+     word for a shop. */
+const OFFICIAL_PART = new Set([
+  "login", "logon", "signin", "signup", "verify", "verified", "verification", "secure", "security", "official", "admin", "billing",
+  "password", "account", "accounts", "payment", "payments", "support", "helpdesk", "helpcenter", "helpcentre", "staff", "moderator",
+  "refund", "refunds",
+]);
+const OFFICIAL_ANYWHERE = ["helpcenter", "helpcentre", "helpdesk", "customerservice", "customercare", "securelogin", "signin", "resetpassword"];
+const BRANDS = ["dukkan", "dukan", "dokkan", "diwan"];
+const BRAND_COMPANION = new Set([
+  ...Array.from(OFFICIAL_PART), "team", "help", "care", "service", "services", "pay", "app", "jo", "store", "shop", "online", "com", "net",
+  "hq", "info", "news", "center", "centre", "portal", "panel", "dashboard",
+]);
+/** Whether a link could pass for a page of Dukkan's own */
+export const isOfficialSlug = (s: string): boolean => {
+  const flat = s.replace(/-/g, "");
+  if (s.split("-").some((part) => OFFICIAL_PART.has(part)) || OFFICIAL_ANYWHERE.some((w) => flat.includes(w))) return true;
+  return BRANDS.some((b) => (flat.startsWith(b) && BRAND_COMPANION.has(flat.slice(b.length))) || (flat.endsWith(b) && BRAND_COMPANION.has(flat.slice(0, -b.length))));
+};
+/** A name the platform keeps, a rude one, or one that looks like Dukkan's own, when a store chooses or changes its link. A
+    store that already has such a link keeps it (app/api/store checks only a link that changes). */
+export const reservedForNew = (s: string) => RESERVED_SLUGS.has(s) || RESERVED_FOR_NEW.has(s) || isRudeSlug(s) || isOfficialSlug(s);
 /** A link a store may choose now */
-export const isNewSlug = (s: unknown): s is string => isSlug(s) && !RESERVED_FOR_NEW.has(s) && !isRudeSlug(s);
+export const isNewSlug = (s: unknown): s is string => isSlug(s) && !RESERVED_FOR_NEW.has(s) && !isRudeSlug(s) && !isOfficialSlug(s);

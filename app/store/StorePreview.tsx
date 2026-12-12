@@ -6,14 +6,15 @@ import { usePrefs } from "@/components/Prefs";
 import { StorefrontTheme } from "@/components/storefront/StorefrontTheme";
 import { defaultConfig, type StorefrontConfig } from "@/components/storefront/config";
 import { StoreSkeleton } from "@/components/StoreSkeletons";
-import { loadConfig, loadTemplate, refreshTemplate, TEMPLATE_EVENT } from "@/components/storefront/storage";
-import { accountName, loadSetup } from "@/components/setup";
+import { loadConfig, loadTemplate, refreshTemplate, storeIsLive, TEMPLATE_EVENT } from "@/components/storefront/storage";
+import { defaultStoreName, loadSetup } from "@/components/setup";
 import { useCatalog } from "@/components/catalog";
 import { composeDesign, findTheme, loadThemeState, previewProducts } from "@/components/themes";
 import { safeStoredImage } from "@/components/safe";
 import type { StoreProduct } from "@/components/storefront/useStoreData";
 import { loadMaintenance } from "@/components/maintenance";
 import { MaintenancePage } from "@/components/MaintenancePage";
+import { OpenStoreButton } from "@/components/StoreStatus";
 import { demoActive } from "@/components/demoSandbox";
 
 const banner = {
@@ -21,7 +22,8 @@ const banner = {
   ar: { title: "متجرك حاليًا قيد الإنشاء", body: "كل ما عليك هو إتمام خطوات التدشين اليوم لبدء رحلتك في التجارة مع دكان.", button: "استكمل خطوات التدشين", preview: "معاينة" },
 };
 
-/* The merchant's store as visitors see it: his saved design with the products he has added.
+/* The merchant's store as visitors see it: his saved design with the products he has added. Like the public store, the
+   address follows the product, page or category he opens (StorefrontTheme `addressed`), so Back closes it.
    `owner` turns the empty state into a shortcut to add the first product. The browser tab
    shows his store name and his tab icon (favicon).
    `preview` is the owner's own look at the store before it is launched: the same store, with
@@ -87,14 +89,16 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
     setConfig(original ? defaultConfig : starter ? loadTemplate() ?? defaultConfig : loadConfig());
     /* /store?demo=1 shows the store with sample products, for screenshots. Nothing is saved. */
     setDemo(original || starter || q.get("demo") === "1");
-    /* his own store, not a preview of it: paused, it shows the maintenance page instead */
+    /* his own store, not a preview of it: paused, it shows the maintenance page instead. Only once it is live: visitors of
+       a store that never went live see "coming soon" whether it is paused or not (server/publicStore.ts asks "published"
+       before "paused"), so the maintenance page would not be what they see. */
     const m = loadMaintenance();
-    setPaused(!preview && !original && !starter && q.get("demo") !== "1" && !demoActive() && m.on ? "" : null);
+    setPaused(!preview && !original && !starter && q.get("demo") !== "1" && !demoActive() && storeIsLive() && m.on ? "" : null);
     setReady(true);
   }, [lang, preview, catalog, templateRev]);
 
   useEffect(() => {
-    const name = loadSetup()?.name || accountName();
+    const name = loadSetup()?.name?.trim() || defaultStoreName(lang);
     if (name) document.title = preview ? `${b.preview} | ${name}` : name;
     /* only picture data or the site's own file: never a link to another site or a javascript: address */
     const icon = safeStoredImage(config.identity.favicon);
@@ -110,16 +114,14 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
       link.remove();
       old.forEach((l) => document.head.appendChild(l));
     };
-  }, [config.identity.favicon, preview, b.preview]);
+  }, [config.identity.favicon, preview, b.preview, lang]);
 
   if (!ready) return <StoreSkeleton />;
 
   if (paused !== null) {
-    const setup = loadSetup();
-    const lg = config.identity.logo;
-    /* his own logo picture, or the one from setup; otherwise the first letter on the store color */
-    const logo = safeStoredImage(lg.kind === "image" ? lg.image : lg.kind === "auto" ? setup?.logo : "");
-    return <MaintenancePage lang={lang} name={setup?.name || accountName()} logo={logo} color={setup?.color || "#e67726"} message={paused} owner />;
+    /* the visitors' page as they see it (no logo: Dukkan's maintenance mark), with his bar on top and "Open your store
+       now", which makes it live by the profile menu switch's rules and then shows his store here */
+    return <MaintenancePage lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} message={paused} owner ownerAction={<OpenStoreButton lang={lang} onOpened={() => setPaused(null)} />} />;
   }
 
   return (
@@ -151,9 +153,9 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
       {/* Like a real website, the store keeps a comfortable width on a big screen */}
       <div className="mx-auto max-w-[1180px] bg-white shadow-sm">
         {showcase ? (
-          <StorefrontTheme config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
+          <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
         ) : (
-          <StorefrontTheme config={config} owner={!demo} sample={demo} />
+          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} />
         )}
       </div>
     </div>

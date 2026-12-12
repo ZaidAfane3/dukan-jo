@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { askConfirm } from "@/components/diwan/dialogs";
 import { area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
+import { ThemesSkeleton } from "@/components/diwan/skeletons";
+import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
 import { ThemePreview } from "@/components/ThemePreview";
+import { latin } from "@/components/digits";
 import { defaultConfig } from "@/components/storefront/config";
 import { designFrom } from "@/components/storefront/storage";
 import { defaultTheme, designTheme, madaTheme, themes, withListing, type ThemeInfo } from "@/components/themes";
@@ -50,13 +54,18 @@ function entryOf(row: ListingRow): Entry | null {
 }
 
 type Filter = "live" | "hidden";
+/* the tab, kept in the address (?show=hidden) so Back brings the list back as it was */
+const LIST = { show: oneOf(["live", "hidden"]) };
 
 export default function ThemesPage() {
   const t = useT();
   const s = useApi<Data>("/api/diwan/themes");
   const [openId, setOpenId] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
-  const [filter, setFilter] = useState<Filter>("live");
+  const [list, setList] = useListState(LIST);
+  const filter = list.show as Filter;
+  const setFilter = (x: Filter) => setList({ show: x });
+  useListScroll(s);
   return (
     <div>
       <PageHead
@@ -65,7 +74,7 @@ export default function ThemesPage() {
         actions={<Btn onClick={() => setMaking(true)}>{t("New theme", "ثيم جديد")}</Btn>}
       />
       <Steps />
-      <Loaded s={s}>
+      <Loaded s={s} skeleton={<ThemesSkeleton />}>
         {(d) => {
           const all = d.themes.map(entryOf).filter((x): x is Entry => !!x);
           const shown = all.filter((e) => inFilter(e.row.status, filter));
@@ -91,7 +100,7 @@ export default function ThemesPage() {
               </section>
               <section>
                 <h2 className="mb-1 text-lg font-bold">{t("Free designs every store has", "التصاميم المجانية لكل متجر")}</h2>
-                <p className="mb-3 text-sm text-muted">{t("Not sold: every store has them. Their look is in Dukkan's code.", "لا تُباع: كل متجر يملكها. شكلها في كود دكّان.")}</p>
+                <p className="mb-3 text-sm text-muted">{t("Not sold: every store has them. Their look is in Dukkan's code.", "لا تُباع: كل متجر يملكها. شكلها في كود دكان.")}</p>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {FREE.map((th) => <ThemeCard key={th.id} theme={th} nums={d.nums[th.id] ?? noNums} onOpen={() => setOpenId(th.id)} />)}
                 </div>
@@ -148,14 +157,19 @@ function ThemeCard({ theme: th, row, nums: n, onOpen }: { theme: ThemeInfo; row?
   const f = useFmt();
   const w = useWords();
   return (
-    /* not a <button>: the preview inside draws the store's own buttons, and a button can't hold buttons */
-    <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }} className={`${card} cursor-pointer !p-3 text-start transition hover:ring-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}>
-      <div className="pointer-events-none">
+    /* The card is a plain box: the preview holds a whole (inert) store with its own buttons, so the
+       one real button is the theme's name, stretched over the card so a click anywhere opens it */
+    <div className={`${card} relative !p-3 text-start transition hover:ring-primary/50 focus-within:ring-2 focus-within:ring-primary`}>
+      <div className="pointer-events-none" aria-hidden="true">
         <ThemePreview theme={th} height={200} sample />
       </div>
       <div className="px-2 pb-1 pt-3">
         <div className="flex items-start justify-between gap-2">
-          <p className="min-w-0 truncate font-bold">{t(th.name.en, th.name.ar)}</p>
+          <h3 className="min-w-0 truncate font-bold">
+            <button type="button" onClick={onOpen} dir="auto" className="block w-full truncate font-bold after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none ltr:text-left rtl:text-right">
+              {t(th.name.en, th.name.ar)}
+            </button>
+          </h3>
           <PriceBadge price={th.price} />
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -163,9 +177,9 @@ function ThemeCard({ theme: th, row, nums: n, onOpen }: { theme: ThemeInfo; row?
           {row?.featured && <Badge tone="amber">★ {t("Featured", "مميّز")}</Badge>}
           {row?.source === "design" && <Badge tone="blue">{t("Made in Diwan", "صُنع في الديوان")}</Badge>}
         </div>
-        <p className="mt-2 line-clamp-2 text-sm text-muted">{t(th.tagline.en, th.tagline.ar) || "—"}</p>
+        <p dir="auto" className="mt-2 line-clamp-2 text-sm text-muted ltr:text-left rtl:text-right">{t(th.tagline.en, th.tagline.ar) || "—"}</p>
         <p className="mt-2 text-xs text-muted">
-          {t(n.stores === 1 ? "1 store uses it" : `${f.num(n.stores)} stores use it`, `يستخدمه ${f.num(n.stores)} متجر`)}
+          {f.count(n.stores, ["store uses it", "stores use it"], { one: "يستخدمه متجر واحد", two: "يستخدمه متجران", few: "متاجر تستخدمه", many: "متجرًا يستخدمه" })}
           {row && ` · ${t(`${f.num(n.bought)} bought`, `اشتراه ${f.num(n.bought)}`)}`}
           {row && ` · ${t("place", "الترتيب")} ${f.num(row.sort)}`}
         </p>
@@ -263,7 +277,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
             <Badge tone={statusTone[row.status]}>{w.status(row.status)}</Badge>
             <PriceBadge price={row.price} />
             {row.featured && <Badge tone="amber">★ {t("Featured", "مميّز")}</Badge>}
-            <Badge tone={row.source === "design" ? "blue" : "grey"}>{row.source === "design" ? t("Made in Diwan", "صُنع في الديوان") : t("In Dukkan's code", "في كود دكّان")}</Badge>
+            <Badge tone={row.source === "design" ? "blue" : "grey"}>{row.source === "design" ? t("Made in Diwan", "صُنع في الديوان") : t("In Dukkan's code", "في كود دكان")}</Badge>
           </div>
           <div className="mx-5 mt-4 flex gap-1 rounded-xl bg-soft p-1" role="tablist">
             {(["release", "details"] as const).map((k) => (
@@ -277,7 +291,8 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
               <div className="grid grid-cols-3 gap-2">
                 <Num label={t("Stores using it", "متاجر تستخدمه")} value={f.num(n.stores)} />
                 <Num label={t("Bought", "مرات الشراء")} value={f.num(n.bought)} />
-                <Num label={t("Money in", "الدخل")} value={f.jod(n.revenue)} />
+                {/* the theme checkout takes no money yet (THEME_CHECKOUT_CHARGES): a theme bought brought nothing in */}
+                <Num label={t("Money in", "الدخل")} value={THEME_CHECKOUT_CHARGES ? f.jod(n.revenue) : t("Not charged", "دون تحصيل")} />
               </div>
               <div className="space-y-2">
                 <p className="text-sm font-bold">{t("Where it is", "أين هو الآن")}</p>
@@ -359,6 +374,21 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
   const [sort, setSort] = useState(String(row.sort));
   const [featured, setFeatured] = useState(row.featured);
   const [demo, setDemo] = useState({ name: biText(row.demo?.name), about: biText(row.demo?.about), color: row.demo?.color ?? "#1c1a17" });
+  /* the theme's "last changed" this form was filled from: the server refuses the save when another staff member saved
+     it since (app/api/diwan/themes/[id] PATCH, "changed"), instead of this form putting back what they changed */
+  const [version, setVersion] = useState(row.updatedAt ?? "");
+  const fill = (r: ListingRow) => {
+    setName(biText(r.name));
+    setTagline(biText(r.tagline));
+    setAbout(biText(r.about));
+    setFeatures(linesOf(r.features));
+    setTags(linesOf(r.tags));
+    setPrice(String(r.price));
+    setSort(String(r.sort));
+    setFeatured(r.featured);
+    setDemo({ name: biText(r.demo?.name), about: biText(r.demo?.about), color: r.demo?.color ?? "#1c1a17" });
+    setVersion(r.updatedAt ?? "");
+  };
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   /* on a code theme an empty box keeps the code's own words: they show greyed in it */
@@ -372,11 +402,18 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
     const r = await send(`/api/diwan/themes/${row.id}`, "PATCH", {
       name, tagline, about, features: listOf(features), tags: listOf(tags), price, sort: Number(sort), featured,
       demo: row.source === "design" ? demo : undefined,
+      updatedAt: version,
     });
     setBusy(false);
     if (r.ok) {
+      if (typeof r.data?.updatedAt === "string") setVersion(r.data.updatedAt);
       setMsg({ ok: true, text: t("Saved.", "تم الحفظ.") });
       reload();
+    } else if (r.data?.result === "changed" && r.data?.row) {
+      /* someone else saved first: the form now shows the theme as it is, and nothing of this one was saved */
+      fill(r.data.row as ListingRow);
+      reload();
+      setMsg({ ok: false, text: t("Another staff member changed this theme meanwhile. The form now shows it as it is; check it and save again.", "عدّل عضو آخر هذا الثيم في هذه الأثناء. يعرض النموذج الآن قيمه الحالية؛ راجعها واحفظ مجددًا.") });
     } else {
       const fieldName = r.data?.field;
       setMsg({ ok: false, text: fieldName === "price" ? t(`The price must be 0 to ${LISTING_LIMITS.maxPrice} JOD.`, `يجب أن يكون السعر بين 0 و${LISTING_LIMITS.maxPrice} د.أ.`) : fieldName === "name" ? t("A theme made here needs a name.", "الثيم المصنوع هنا يحتاج اسمًا.") : fieldName === "sort" ? t("The place must be a whole number.", "يجب أن يكون الترتيب رقمًا صحيحًا.") : t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا.") });
@@ -398,7 +435,7 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
 
   return (
     <form onSubmit={save} className="space-y-4 p-5">
-      {code && <p className="rounded-xl bg-soft px-3 py-2 text-xs text-muted">{t("A theme in Dukkan's code: an empty box keeps the code's own words (shown grey).", "ثيم في كود دكّان: الخانة الفارغة تُبقي كلمات الكود (تظهر باهتة).")}</p>}
+      {code && <p className="rounded-xl bg-soft px-3 py-2 text-xs text-muted">{t("A theme in Dukkan's code: an empty box keeps the code's own words (shown grey).", "ثيم في كود دكان: الخانة الفارغة تُبقي كلمات الكود (تظهر باهتة).")}</p>}
       {Pair({ label: t("Name", "الاسم"), v: name, set: setName, max: LISTING_LIMITS.name, phv: code ? { en: ph(code.name, "en"), ar: ph(code.name, "ar") } : undefined })}
       {Pair({ label: t("Short line", "سطر قصير"), v: tagline, set: setTagline, max: LISTING_LIMITS.tagline, phv: code ? { en: ph(code.tagline, "en"), ar: ph(code.tagline, "ar") } : undefined })}
       {Pair({ label: t("About it", "عنه"), v: about, set: setAbout, max: LISTING_LIMITS.about, ml: true, phv: code ? { en: ph(code.about, "en"), ar: ph(code.about, "ar") } : undefined })}
@@ -407,11 +444,11 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
       <div className="grid grid-cols-2 gap-3">
         <label className="space-y-1 text-sm font-semibold">
           <span>{t("Price (JOD, 0 is free)", "السعر (د.أ، 0 مجاني)")}</span>
-          <input inputMode="decimal" dir="ltr" className={field} value={price} onChange={(e) => setPrice(e.target.value)} />
+          <input inputMode="decimal" dir="ltr" className={field} value={price} onChange={(e) => setPrice(latin(e.target.value))} />
         </label>
         <label className="space-y-1 text-sm font-semibold">
           <span>{t("Place in the store", "الترتيب في المتجر")}</span>
-          <input inputMode="numeric" dir="ltr" className={field} value={sort} onChange={(e) => setSort(e.target.value.replace(/\D/g, ""))} />
+          <input inputMode="numeric" dir="ltr" className={field} value={sort} onChange={(e) => setSort(latin(e.target.value).replace(/\D/g, ""))} />
         </label>
       </div>
       <p className="-mt-2 text-xs text-muted">{t("Smaller places come first; featured themes come before all others.", "الترتيب الأصغر يظهر أولًا، والثيمات المميزة قبل غيرها.")}</p>
@@ -454,7 +491,7 @@ function FreePanel({ theme: th, nums: n, onClose }: { theme: ThemeInfo; nums: Nu
         <div className="space-y-5 border-t border-fg/10 p-5 lg:overflow-y-auto lg:border-s lg:border-t-0">
           <Num label={t("Stores using it", "متاجر تستخدمه")} value={f.num(n.stores)} />
           {about && <p className="text-sm leading-relaxed">{about}</p>}
-          <p className="text-xs text-muted">{t("Free for every store, so it is not in the theme store. Its look changes with Dukkan's code; the starter design new stores get is in Platform settings.", "مجاني لكل متجر، لذلك ليس في متجر الثيمات. شكله يتغير مع كود دكّان، والتصميم الذي تبدأ به المتاجر الجديدة في إعدادات المنصة.")}</p>
+          <p className="text-xs text-muted">{t("Free for every store, so it is not in the theme store. Its look changes with Dukkan's code; the starter design new stores get is in Platform settings.", "مجاني لكل متجر، لذلك ليس في متجر الثيمات. شكله يتغير مع كود دكان، والتصميم الذي تبدأ به المتاجر الجديدة في إعدادات المنصة.")}</p>
           <a href={th.id === "dukkan" ? "/store?original=1" : `/store?theme=${th.id}`} target="_blank" rel="noreferrer" className="block rounded-xl border border-fg/15 px-3 py-2 text-center text-sm font-semibold hover:bg-soft">
             {t("Open the full sample store", "فتح المتجر التجريبي كاملًا")}
           </a>
@@ -486,7 +523,7 @@ function NewTheme({ from, taken, onClose, onMade }: { from: ThemeInfo[]; taken: 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const close = useCallback(onClose, [onClose]);
-  const choices = useMemo(() => [{ id: "starter", label: t("The starter design (Platform settings)", "التصميم الأساسي (إعدادات المنصة)") }, { id: "original", label: t("Dukkan's original design", "تصميم دكّان الأصلي") }, ...[madaTheme, ...from].map((x) => ({ id: `theme:${x.id}`, label: t(`A copy of ${x.name.en}`, `نسخة من ${x.name.ar}`) }))], [from, t]);
+  const choices = useMemo(() => [{ id: "starter", label: t("The starter design (Platform settings)", "التصميم الأساسي (إعدادات المنصة)") }, { id: "original", label: t("Dukkan's original design", "تصميم دكان الأصلي") }, ...[madaTheme, ...from].map((x) => ({ id: `theme:${x.id}`, label: t(`A copy of ${x.name.en}`, `نسخة من ${x.name.ar}`) }))], [from, t]);
 
   const make = async (e: React.FormEvent) => {
     e.preventDefault();

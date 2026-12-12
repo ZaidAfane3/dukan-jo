@@ -24,7 +24,21 @@ export function cleanWords(v: unknown, max: number): string | undefined {
   if (typeof v === "number" && Number.isFinite(v)) v = String(v);
   if (typeof v !== "string") return undefined;
   // eslint-disable-next-line no-control-regex
-  return v.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u2028\u2029\u202a-\u202e\ufeff]/g, "").slice(0, max);
+  return withoutTags(v.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u2028\u2029\u202a-\u202e\ufeff]/g, "")).slice(0, max);
+}
+
+/* Text shaped like an HTML tag (<script>, <img onerror=...>, </b>, <!-- -->) is taken out of the store's words. Every
+   page shows them as plain text (React escapes them), so this changes nothing on screen; it keeps markup from ever being
+   stored, in case a later page or email puts these words in as HTML (testing round NF-1). A "<" that does not open a
+   tag ("<3", "a < b") stays. Repeated until nothing is left, so "<scr<b>ipt>" can't become "<script>". */
+const TAG = /<\/?[A-Za-z!][^<>]*>/g;
+export function withoutTags(s: string): string {
+  for (let i = 0; i < 10 && TAG.test(s); i++) {
+    TAG.lastIndex = 0;
+    s = s.replace(TAG, "");
+  }
+  TAG.lastIndex = 0;
+  return s;
 }
 
 const text = (max: number): Spec => (v) => cleanWords(v, max);
@@ -165,7 +179,7 @@ const tab: Spec = (v, i) => {
 
 const column: Spec = (v, i) => {
   if (!isObj(v)) return undefined;
-  const c = obj({ id, kind: oneOf("about", "pages", "contact", "social", "licenses", "custom"), visible: bool, title: bi(), links: list(tab, 30) })(v, i) as Obj;
+  const c = obj({ id, kind: oneOf("about", "pages", "contact", "social", "licenses", "custom"), visible: bool, title: bi(), links: list(tab, 30), byHim: bool })(v, i) as Obj;
   if (!c.kind) return undefined;
   return { ...c, id: c.id ?? `col-${i}`, visible: c.visible ?? true };
 };
@@ -323,7 +337,7 @@ const top: Top = {
   texture: obj({ pattern: (v) => (v === true ? "stars" : v === false ? "none" : oneOf("none", "stars", "dots", "lines", "diamonds", "waves")(v, 0)), watermark: bi(80), area: oneOf("all", "below", "top"), strength: oneOf("light", "medium", "strong"), fade: bool }),
   header: obj({ showMenu: bool, showSearch: bool, showUser: bool, showCart: bool, showLanguage: bool, sticky: bool }),
   identity: obj({
-    showLogo: bool, align: oneOf("start", "center", "end"), logo: obj({ kind: oneOf("auto", "letter", "sample", "image"), sample: oneOf("shop", "bag", "star", "heart", "leaf", "bolt"), image: pic }),
+    showLogo: bool, showLogoByHim: bool, align: oneOf("start", "center", "end"), logo: obj({ kind: oneOf("auto", "letter", "sample", "image"), sample: oneOf("shop", "bag", "star", "heart", "leaf", "bolt"), image: pic }),
     favicon: pic, showName: bool, nameFont: heroFont, nameColor: color, nameSize: num(12, 72, true), tagline: bi(160), taglineFont: heroFont, taglineColor: color,
   }),
   sections: sanitizeSections,

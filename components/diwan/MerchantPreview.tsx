@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Badge } from "../Badge";
 import { brandName, content, type Lang } from "../content";
 import { barIcons, menuEntries, type BellItem, type Section, BellPanel } from "../DashboardBar";
 import { useT } from "./ui";
+import { DukkanMark } from "../DukkanMark";
 
 /* "How merchants see it": a small copy of the merchant dashboard in Diwan's editors (pop-ups, announcements, pages),
    showing where the item will be for real merchants once they sign in. The side menu, the bell's panel, the banner,
@@ -146,7 +148,7 @@ function SideMenu({ lang, active, className }: { lang: Lang; active: Section; cl
     <aside className={`flex flex-col border-e border-fg/10 bg-card ${className}`}>
       <div className="flex h-16 shrink-0 items-center gap-2 border-b border-fg/10 px-4 text-xl font-extrabold">
         <span className="grid h-8 w-8 place-items-center rounded-xl bg-primary text-white">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M4 9 5.5 4h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6" /></svg>
+          <DukkanMark />
         </span>
         {brandName(lang)}
       </div>
@@ -157,7 +159,12 @@ function SideMenu({ lang, active, className }: { lang: Lang; active: Section; cl
             <div key={e.key} className={`relative flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium ${on ? "bg-black/[0.07] font-bold text-fg ring-2 ring-primary dark:bg-white/[0.1]" : "text-muted"}`}>
               {e.icon}
               <span className="min-w-0 flex-1 truncate">{e.label}</span>
-              {e.sub && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-primary" />}
+              {/* as the real menu: an arrow on a menu that opens (no dot: it read as "something new") */}
+              {e.sub && (
+                <svg viewBox="0 0 24 24" aria-hidden className="h-4 w-4 shrink-0 opacity-50" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              )}
             </div>
           );
         })}
@@ -195,7 +202,8 @@ export function MockDashboard({ lang, phone, active, tab, bell, drawer = false, 
               {!phone && <span className="grid h-9 w-9 place-items-center rounded-lg border border-fg/15">{barIcons.ticket}</span>}
               <span className={`relative grid h-9 w-9 place-items-center rounded-lg border ${bell?.items ? "border-primary bg-soft" : "border-fg/15"}`}>
                 {barIcons.bell}
-                {unread > 0 && <span className="absolute -end-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white"><bdi dir="ltr">{unread > 9 ? "9+" : unread}</bdi></span>}
+                {/* the same red badge as the real bell's */}
+                <Badge n={unread} corner ring="ring-card" />
               </span>
               <span className="grid h-9 w-9 place-items-center rounded-full bg-primary/15 text-sm font-bold text-primary">{lang === "ar" ? "م" : "S"}</span>
             </div>

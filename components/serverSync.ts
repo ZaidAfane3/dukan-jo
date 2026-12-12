@@ -9,11 +9,17 @@
 
    A save is never lost quietly, and one change can't sink the others: a big batch goes key by key, a refused batch is
    sent again key by key, and a key the server still refuses (too big, not valid) is announced with SAVE_REFUSED so the
-   page says it was not saved (SaveNotice.tsx). */
+   page says it was not saved (SaveNotice.tsx).
 
-import { accountValue, demoActive, replaceAccountValue, signedInAs } from "./demoSandbox";
-import { cleanOrder, type Order } from "./records";
+   Nor is it lost when the page reloads or closes before it went: the keys still waiting (or on their way) are written
+   down in this browser, per account (the "outbox"), until the server confirms them, and the next page load of that
+   account sends them first (resumeSaves). Leaving the page while a change is still on its way asks first. */
+
+import { accountFrozen, accountValue, replaceAccountValue, restoreAccountValue, signedInAs } from "./demoSandbox";
+import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
+import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, type ListMarks } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
+import { timeoutSignal } from "./timeoutSignal";
 
 /* ---------------- store orders and the saved stock ----------------
    Customers' orders on the public store take their products out of the saved stock on the server, and count a
@@ -25,7 +31,7 @@ import { bounceIfSuspended } from "./suspended";
    The "rev" kept here (per account, in a dukkan- key: never sent as store data) is only the newest store order this
    browser has fetched the products after, so the Orders page knows when to fetch them again (pullOnlineKeys). */
 
-const ONLINE_KEYS = ["seen-products", "seen-coupons"];
+export const ONLINE_KEYS = ["seen-products", "seen-coupons"];
 const revsKey = () => `dukkan-revs:${signedInAs() ?? ""}`;
 
 function readRevs(): Record<string, number> {
@@ -59,49 +65,34 @@ export const onlineRev = (): number | null => {
     browser has a change of them waiting to go or on its way: the server takes the orders again from that save, and its
     answer brings the kept value). */
 export async function pullOnlineKeys(): Promise<void> {
-  if (!signedInAs() || running) return;
+  if (!signedInAs() || running || paused || !gate()) return;
   const before = Object.fromEntries(ONLINE_KEYS.map((k) => [k, accountValue(k)]));
   try {
-    const r = await fetch(`/api/store?keys=${ONLINE_KEYS.join(",")}`, { credentials: "same-origin", cache: "no-store" });
-    if (!r.ok) return;
-    const j = (await r.json()) as { data?: Record<string, unknown>; rev?: unknown };
+    const r = await fetch(`/api/store?keys=${[...ONLINE_KEYS, ORDER_NUMBER_KEY].join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
+    if (r.status === 401 || r.status === 409) return lostSession();
+    /* another tab signed this browser out or in as someone else meanwhile: the answer is not this tab's account's */
+    if (!r.ok || halted) return;
+    const j = (await r.json()) as { data?: Record<string, unknown>; rev?: unknown; versions?: Record<string, unknown> };
     for (const k of ONLINE_KEYS) {
       const v = j.data?.[k];
       const was = before[k];
-      if (typeof v !== "string" || was === null || pending.has(k) || running) continue;
+      if (typeof v !== "string" || was === null || pending.has(k) || inOutbox(k) || running) continue;
       if (replaceAccountValue(k, v, was)) {
         setOnlineRev(j.rev, [k]);
+        const ver = j.versions?.[k];
+        const me = signedInAs();
+        if (me && typeof ver === "string") writeBases(me, { [k]: baseOf(k, ver, v) });
         showAgain(k);
       }
     }
+    /* the last order number given: store orders raised it on the server, and this browser's next order (his own, or one
+       from his preview) goes on from the higher one (components/orderNumbers.ts) */
+    const num = j.data?.[ORDER_NUMBER_KEY];
+    const mine = accountValue(ORDER_NUMBER_KEY);
+    if (typeof num === "string" && lastOrderNumber(num) > lastOrderNumber(mine) && !pending.has(ORDER_NUMBER_KEY) && !inOutbox(ORDER_NUMBER_KEY) && !running) restoreAccountValue(ORDER_NUMBER_KEY, num, mine);
   } catch {
     /* offline: the next page load tries again */
   }
-}
-
-/** The orders customers placed on the public store (GET /api/orders, newest first, at most `pages` pages of 100), as the
-    home page and Reports count them next to the orders kept in this browser (channel 1: the online store). Empty when
-    not signed in, in the tour, or offline. */
-export async function fetchStoreOrders(pages = 20): Promise<Order[]> {
-  if (typeof window === "undefined" || demoActive() || !signedInAs()) return [];
-  const out: Order[] = [];
-  let url = "/api/orders";
-  try {
-    for (let i = 0; i < pages; i++) {
-      const r = await fetch(url, { credentials: "same-origin", cache: "no-store" });
-      if (!r.ok) break;
-      const j = (await r.json()) as { orders?: unknown; next?: unknown };
-      for (const x of Array.isArray(j.orders) ? j.orders : []) {
-        const o = x && typeof x === "object" ? cleanOrder(x as Record<string, unknown>) : null;
-        if (o) out.push({ ...o, channel: 1 });
-      }
-      if (typeof j.next !== "string") break;
-      url = `/api/orders?before=${encodeURIComponent(j.next)}`;
-    }
-  } catch {
-    /* offline: the orders read so far */
-  }
-  return out;
 }
 
 /* The pages that show the products or coupons (Products, Coupons, the store preview) read them again: the same event a
@@ -136,77 +127,195 @@ let holds = 0;
    later batch already has (a quick save while the tab closes can overtake a batch still sending its pictures) */
 let taken = 0;
 const latest = new Map<string, number>();
+/* the requests on their way, by key: a key sent on its own at once (saveNow) goes after them, never before */
+const onTheWay = new Map<string, Promise<unknown>>();
 
-/* ---------------- changes the server has not confirmed ----------------
-   Each change of the account's data is noted in this browser with the time it was made (a dukkan- key, per account:
-   never sent as store data), until the server has it. So a change made without a connection, or just as the tab
-   closed, is not lost: when a tab next takes the store from the server (keepUnsent, accounts.ts), the key keeps this
-   browser's value and is sent again, unless the server's copy changed after it (on another device). */
-const unsentKey = (who: string) => `dukkan-unsent:${who}`;
+/** The header naming the account a save or load is for (server/auth.ts otherAccount): the server refuses it with 409
+    "other-account" when the browser's session is now another account's (signed in from another tab) */
+export const ACCOUNT_HEADER = "X-Dukkan-Account";
+export const accountHeader = (owner: string | null = signedInAs()): Record<string, string> => (owner ? { [ACCOUNT_HEADER]: encodeURIComponent(owner) } : {});
+/* Sent with every save from this version of the page (server/auth.ts CLIENT_HEADER): such a save always names its
+   account too, so the server refuses one that does not. A tab opened before this version sends neither, and is not refused. */
+const CLIENT_HEADER = "X-Dukkan-Client";
 
-function unsentChanges(who: string | null): Record<string, number> {
-  if (!who) return {};
+/* ---------------- the account's email changed (Settings.tsx) ----------------
+   The browser keeps everything under the account's email. A save, a confirmation or a merge that started under the old
+   email belongs to the same account under its new one: `follow` gives the email it goes by now. */
+const renamed = new Map<string, string>();
+const follow = (owner: string | null): string | null => (owner ? renamed.get(owner) ?? owner : null);
+const revsKeyOf = (owner: string) => `dukkan-revs:${owner}`;
+
+/* the other "dukkan-<name>:<email>" keys kept beside the store (forgetAccount.ts has the whole list): the support ticket
+   drafts (ticketDrafts.ts), when this browser first saw the account (TwoStepPrompt.tsx: the 2-step reminder's clock) and
+   the "Use here" message between tabs (oneTab.ts). Left under the old email, nothing would read them again, and the next
+   sign-in would remove them as another account's. */
+const NAMED_BESIDE = ["dukkan-ticket-drafts:", "dukkan-2fa-first-seen:", "dukkan-tab-message:"];
+/* this tab's sends held for Undo, "<key>:<email>", each naming its account inside too (heldSend.tsx keepDraft) */
+const HELD_SENDS = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
+
+/** Moves this browser's waiting changes, saved versions, ticket drafts and the rest it keeps for the account to its new
+    email (the store itself is moved by Settings.tsx). Saves already taken under the old email go on under the new one. */
+export function renameAccount(from: string, to: string) {
+  if (!from || !to || from === to) return;
+  renamed.delete(to);
+  renamed.forEach((v, k) => v === from && renamed.set(k, to));
+  renamed.set(from, to);
   try {
-    const v = JSON.parse(localStorage.getItem(unsentKey(who)) ?? "{}") as Record<string, unknown>;
-    return Object.fromEntries(Object.entries(v).filter(([, t]) => typeof t === "number" && Number.isFinite(t))) as Record<string, number>;
+    const ls = window.localStorage;
+    for (const name of [outboxKey, basesKey, revsKeyOf, ...NAMED_BESIDE.map((p) => (owner: string) => p + owner)]) {
+      const v = ls.getItem(name(from));
+      if (v === null) continue;
+      ls.setItem(name(to), v);
+      ls.removeItem(name(from));
+    }
+  } catch {
+    /* storage blocked: what waits still goes from memory */
+  }
+  try {
+    const ss = window.sessionStorage;
+    const keys = Array.from({ length: ss.length }, (_, i) => ss.key(i)).filter((k): k is string => !!k && k.endsWith(`:${from}`) && HELD_SENDS.some((p) => p.test(k)));
+    for (const k of keys) {
+      const raw = ss.getItem(k);
+      if (raw === null) continue;
+      let v = raw;
+      try {
+        const d = JSON.parse(raw) as Record<string, unknown>;
+        /* it is only ever given back to the account it names */
+        if (d && typeof d === "object" && d.owner === from) v = JSON.stringify({ ...d, owner: to });
+      } catch {
+        /* not ours to read: moved as it is */
+      }
+      ss.setItem(`${k.slice(0, -from.length)}${to}`, v);
+      ss.removeItem(k);
+    }
+  } catch {
+    /* storage blocked: nothing kept to move */
+  }
+}
+
+/* While the account's email is being changed nothing is sent: a save naming the old email would be refused as another
+   account's and stop this tab. Changes made meanwhile wait (and are in the outbox) and go once it is over. */
+let paused = 0;
+/** Holds this tab's saves back; gives the function that lets them go again */
+export function pauseSaves(): () => void {
+  paused++;
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    paused = Math.max(0, paused - 1);
+    if (!paused && pending.size) schedule(300);
+  };
+}
+
+/* ---------------- the outbox ----------------
+   { key: mark } in localStorage, per account, for each change not confirmed by the server yet. Only the key's name is
+   kept: its value is the account's own copy in this browser. Each change gets a new mark, so a confirmation of an
+   older value (this tab's, or another tab's) never crosses out a newer change of the same key. `marks` are this tab's
+   own changes still unconfirmed (they decide the leave warning). */
+const marks = new Map<string, string>();
+const outboxKey = (owner: string) => `dukkan-outbox:${owner}`;
+const newMark = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+function readOutbox(owner: string): Record<string, string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(outboxKey(owner)) ?? "{}") as Record<string, unknown>;
+    return v && typeof v === "object" ? (Object.fromEntries(Object.entries(v).filter(([, m]) => typeof m === "string")) as Record<string, string>) : {};
   } catch {
     return {};
   }
 }
 
-function noteUnsent(who: string | null, add: string[], drop: string[]) {
-  if (!who || (!add.length && !drop.length)) return;
+function editOutbox(owner: string, change: (o: Record<string, string>) => void) {
   try {
-    const u = unsentChanges(who);
-    const now = Date.now();
-    add.forEach((k) => (u[k] = now));
-    drop.forEach((k) => delete u[k]);
-    if (Object.keys(u).length) localStorage.setItem(unsentKey(who), JSON.stringify(u));
-    else localStorage.removeItem(unsentKey(who));
+    const o = readOutbox(owner);
+    change(o);
+    if (Object.keys(o).length) localStorage.setItem(outboxKey(owner), JSON.stringify(o));
+    else localStorage.removeItem(outboxKey(owner));
   } catch {
-    /* storage full or blocked: the change still goes as usual while the tab is open */
+    /* storage full or blocked: the change still goes from memory, it only can't outlive this page */
   }
 }
 
-/** The store as the server sent it, with the changes of this browser it has not confirmed kept in it and sent again.
-    `times`: when the server last changed each key; a key it changed after this browser's change keeps the server's copy. */
-export function keepUnsent(server: Record<string, string>, times: unknown): Record<string, string> {
-  const who = signedInAs();
-  const u = unsentChanges(who);
-  const keys = Object.keys(u);
-  if (!keys.length) return server;
-  const at = times && typeof times === "object" ? (times as Record<string, unknown>) : {};
-  const out = { ...server };
-  const older: string[] = [];
-  for (const k of keys) {
-    const t = at[k];
-    if (k in server && (typeof t !== "number" || t > u[k])) {
-      older.push(k);
-      continue;
-    }
-    const v = accountValue(k);
-    if (v === null) delete out[k];
-    else out[k] = v;
-    pending.set(k, v);
+/** Deletes the outbox of every account but `keep` (null: all of them). An account signing in or up here: changes another
+    account left unsent in this browser are never sent under this one, and are not kept for later either. */
+export function forgetOutboxes(keep: string | null) {
+  try {
+    const ls = window.localStorage;
+    const all = Array.from({ length: ls.length }, (_, i) => ls.key(i)).filter((k): k is string => !!k?.startsWith("dukkan-outbox:"));
+    all.forEach((k) => k !== (keep && outboxKey(keep)) && ls.removeItem(k));
+  } catch {
+    /* storage blocked */
   }
-  noteUnsent(who, [], older);
-  if (pending.size) {
-    listen();
-    schedule(1_000);
-  }
-  return out;
 }
 
-/** A change to the signed-in account's data (the key without its acct: prefix) */
-export function queueSave(key: string, value: string | null) {
-  pending.set(key, value);
-  noteUnsent(signedInAs(), [key], []);
-  relayOtherTabs();
-  listen();
-  schedule(800);
-  /* no connection: said now (a save already on its way when the connection dropped can take long to fail) */
-  if (typeof navigator !== "undefined" && navigator.onLine === false) waiting(true);
+const inOutbox = (k: string) => {
+  const me = signedInAs();
+  return !!me && k in readOutbox(me);
+};
+
+/* The server took this change, or refused it for good: it is no longer waiting (unless a newer change of it is, or it was
+   put back to go again: a list merged with the server's, see mergeStale) */
+function settle(owner: string | null, k: string, mark: string | undefined) {
+  if (!mark || pending.has(k)) return;
+  if (marks.get(k) === mark) {
+    marks.delete(k);
+    replay.delete(k);
+  }
+  const o = follow(owner);
+  if (o) editOutbox(o, (box) => box[k] === mark && delete box[k]);
 }
+
+/* A failed save goes back to wait only for the account that made it, and only while that account is still the one
+   signed in here: never under another account, nor with none. Otherwise it stays in its own account's outbox, and goes
+   when that account signs in here again. */
+function putBack(owner: string | null, k: string, v: string | null) {
+  const o = follow(owner);
+  if (!o || o !== signedInAs() || pending.has(k)) return;
+  pending.set(k, v);
+}
+
+/* The keys this tab put back to wait from the outbox (resumeSaves) and has not changed itself since: for the keys that
+   are not lists (VERSION_KEYS), their save names the version of the server's copy they were made from, so a page that
+   closed long ago never puts its older value over what another device saved since. */
+const replay = new Set<string>();
+
+/* This tab's session is gone (signed out here or in another tab, another account signed in, the store suspended):
+   nothing more is sent from it, since the browser's cookie may now be another account's. What is still waiting stays
+   in the account's outbox, and goes once that same account signs in again (accounts.ts signedIn). */
+let halted = false;
+/** Stops this tab's saves for good (see `halted`); leaving is not held up either */
+export function stopSaves() {
+  halted = true;
+  if (timer) clearTimeout(timer);
+  timer = null;
+}
+/* what accounts.ts does when a save or load is answered "signed out" (it sends the tab to sign in, or to the suspended page) */
+let onLost: (() => void) | null = null;
+export const whenSignedOut = (fn: () => void) => {
+  onLost = fn;
+};
+/** A save or load of this tab was answered "signed out" or "other account" (also from media.ts) */
+export function lostSession() {
+  stopSaves();
+  if (onLost) onLost();
+  else void bounceIfSuspended();
+}
+/* Whether this tab may save the account's data: only its one active Dukkan tab may (oneTab.ts). Another one sends
+   nothing and keeps nothing waiting. */
+let gate: () => boolean = () => true;
+export const gateSaves = (fn: () => boolean) => {
+  gate = fn;
+};
+
+/* the page reloads itself on purpose (accounts.ts syncOnOpen): what is still waiting is in the outbox and goes on that load */
+let leavingOnPurpose = false;
+export const leaveWithoutAsking = () => {
+  leavingOnPurpose = true;
+};
+/** True when this tab is being left on purpose (signed out, or reloading itself): a page with work not sent keeps it
+    but does not ask the browser to hold the leave (components/Support.tsx drafts) */
+export const leaveUnasked = () => halted || leavingOnPurpose;
 
 function listen() {
   if (listening || typeof window === "undefined") return;
@@ -214,8 +323,57 @@ function listen() {
   /* closing the tab or switching away: send what is left straight away */
   window.addEventListener("pagehide", () => void flushSaves({ quick: true }));
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && void flushSaves({ quick: true }));
+  /* leaving while a change of this tab is still waiting or on its way: the browser asks first ("leave site?"). The
+     outbox would send it on the next load anyway, but only if he comes back. */
+  window.addEventListener("beforeunload", (e) => {
+    if (halted || leavingOnPurpose || !marks.size || !gate()) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
   /* the connection is back: what waits goes now, not after the longer wait between tries */
   window.addEventListener("online", () => pending.size && schedule(300));
+}
+
+/** A change to the signed-in account's data (the key without its acct: prefix) */
+export function queueSave(key: string, value: string | null) {
+  /* not the account's active tab: nothing of it is sent */
+  if (!gate()) return;
+  pending.set(key, value);
+  /* this tab's own change now: saved as before */
+  replay.delete(key);
+  const owner = signedInAs();
+  if (owner) {
+    const mark = newMark();
+    marks.set(key, mark);
+    editOutbox(owner, (o) => (o[key] = mark));
+  }
+  relayOtherTabs();
+  listen();
+  schedule(800);
+  /* no connection: said now (a save already on its way when the connection dropped can take long to fail) */
+  if (typeof navigator !== "undefined" && navigator.onLine === false) waiting(true);
+}
+
+/** Puts back to wait the changes of this account that a page left in the outbox when it closed or reloaded before the
+    server confirmed them, and sends them now. Once per page load, and only once the session is known to be this
+    account's (accounts.ts syncOnOpen, through resendOldPictures): another account's outbox is never read. */
+let resumed: string | null = null;
+export function resumeSaves() {
+  const me = signedInAs();
+  if (!me || halted || !gate() || resumed === me) return;
+  resumed = me;
+  let any = false;
+  for (const [k, mark] of Object.entries(readOutbox(me))) {
+    /* this tab already has its own change of it on the way */
+    if (pending.has(k) || marks.has(k)) continue;
+    pending.set(k, accountValue(k));
+    marks.set(k, mark);
+    replay.add(k);
+    any = true;
+  }
+  if (!any) return;
+  listen();
+  schedule(0);
 }
 
 function schedule(ms: number) {
@@ -239,7 +397,7 @@ export function holdPictureSaves(): () => void {
 /** True while a picture is being cut (see holdPictureSaves) */
 export const pictureSavesHeld = () => holds > 0;
 
-/** Fired on window when the server refused a save for good; detail is its answer ("slug-taken", "suspended", "too-big",
+/** Fired on window when the server refused a save for good; detail is its answer ("slug-taken", "suspended", "not-ready", "too-big",
     "invalid", or "media-full" when the store's space for pictures is full) */
 export const SAVE_REFUSED = "dukkan-save-refused";
 const refused = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
@@ -254,23 +412,70 @@ const waiting = (on: boolean) => {
   window.dispatchEvent(new CustomEvent(SAVE_WAITING, { detail: on }));
 };
 
-/** True while some changes have not reached the server yet */
-export const savesPending = () => pending.size > 0;
+/** What the server said was missing the last time it refused a save as "not-ready" (app/api/store PUT: `missing`, and
+    `why`: components/sellWhy.ts), read by SaveNotice.tsx when SAVE_REFUSED says "not-ready", to name exactly what this
+    store is missing. Raw as the server sent it: the reader cleans it (sellWhy.ts cleanWhy). */
+let notReadyReason: { missing: unknown; why: unknown } = { missing: null, why: null };
+export const lastNotReady = () => notReadyReason;
+
+/** Fired on window when the server did not keep a theme put on the store because it is a paid one this store has not
+    bought (app/api/store PUT "theme-not-bought"); detail is the theme's id. The page also fires it when it stops such a
+    change itself before saving anything (the designer, My themes). SaveNotice.tsx says so, with a way to buy it. */
+export const THEME_NOT_BOUGHT = "dukkan-theme-not-bought";
+
+/* his themes with none in use (Dukkan's default), for a refused save of them when the server had none yet */
+function themesWithoutActive(v: string): string | null {
+  try {
+    const s = JSON.parse(v) as unknown;
+    return s && typeof s === "object" && !Array.isArray(s) ? JSON.stringify({ ...(s as Record<string, unknown>), active: "" }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** This browser's storage is full: a change could not even be kept here. Said once per page (as "out of space"),
+    never in a loop: the page goes on with what it shows. */
+let toldFull = false;
+export function storageFull() {
+  if (toldFull || typeof window === "undefined") return;
+  toldFull = true;
+  refused("too-big");
+}
+
+/** True while some changes have not reached the server yet: waiting here, on their way, or left in the outbox by a page
+    that closed (so the server's copy, older, must not be put over them) */
+export const savesPending = () => waitingKeys().size > 0;
+
+/** The keys of the signed-in account that have a change the server has not confirmed yet: the server's copy of them is
+    older than this browser's, so it must not be put over them */
+export function waitingKeys(): Set<string> {
+  const me = signedInAs();
+  return new Set([...Array.from(pending.keys()), ...(me ? Object.keys(readOutbox(me)) : [])]);
+}
 
 /** Sends the changes waiting to go. Resolves once the server has them (or they could not be sent). `quick`: the tab is
     closing or hidden, so they go at once as they are (no picture is sent on its own first; the server moves them). */
 export function flushSaves(o: { quick?: boolean } = {}): Promise<void> {
   if (timer) clearTimeout(timer);
   timer = null;
+  if (halted || paused || !gate()) return running ?? Promise.resolve();
+  const owner = signedInAs();
+  /* nobody signed in here any more: nothing is sent with no account (each change is still in its own account's outbox,
+     for that account's next sign-in) */
+  if (!owner) {
+    pending = new Map();
+    return running ?? Promise.resolve();
+  }
   /* taken now, not when the save before it is done: the caller may sign out or drop what is left right after */
   const batch = pending;
   pending = new Map();
   if (!batch.size) return running ?? Promise.resolve();
   const n = ++taken;
   batch.forEach((_, k) => latest.set(k, n));
-  const owner = signedInAs();
-  if (o.quick) return sendBatch(batch, n, owner, true);
-  const mine: Promise<void> = (running ?? Promise.resolve()).then(() => sendBatch(batch, n, owner, false));
+  /* the mark of each change taken, so its confirmation crosses out only that change */
+  const sent = new Map(Array.from(batch.keys(), (k) => [k, marks.get(k)] as const));
+  if (o.quick) return sendBatch(batch, n, owner, true, sent);
+  const mine: Promise<void> = (running ?? Promise.resolve()).then(() => sendBatch(batch, n, owner, false, sent));
   running = mine;
   void mine.finally(() => {
     if (running === mine) running = null;
@@ -284,29 +489,425 @@ const SPLIT = 1_000_000;
    8 MB, and keeps at most 3 MB per key once the pictures are out) */
 const WAIT_OVER = 7_000_000;
 
-type Reply = { status: number; result: string; rewritten?: Record<string, string> } | null;
+type Stale = { value: string | null; v: string };
+/* a key the server did not keep while it kept the rest: a paid theme put on the store without a purchase
+   (app/api/store PUT), with the server's copy of the key to put back */
+type Held = { result?: string; theme?: string; value?: string | null; missing?: unknown; why?: unknown };
+type Reply = { status: number; result: string; rewritten?: Record<string, string>; versions?: Record<string, string>; stale?: Record<string, Stale>; refused?: Record<string, Held>; missing?: unknown; why?: unknown } | null;
 
-async function put(set: Record<string, string>, remove: string[]): Promise<Reply> {
-  const body = JSON.stringify({ set, remove });
+/* ---------------- the lists' versions (listMerge.ts) ----------------
+   Per account, for each list of LIST_KEYS: the version of the server's copy this browser's copy goes on from, and the
+   marks of its items then. Each save of a list names that version; a list the server has changed since comes back
+   "stale" with its current copy, is merged item by item (and field by field) and sent again (at most 3 times, then the
+   page says so). */
+type Base = { v: string } & ListMarks;
+const basesKey = (owner: string) => `dukkan-base:${owner}`;
+
+/* A key's base: its version, and for a list the marks of its items and of their fields as in `text` */
+function baseOf(k: string, v: string, text: string | null | undefined): Base {
+  const marks = LIST_KEYS.has(k) ? marksOf(text) : null;
+  return marks ? { v, ...marks } : { v, m: {} };
+}
+
+function readBases(owner: string): Record<string, Base> {
   try {
-    /* keepalive lets the request finish if the tab closes while it is on its way (its keys have already left the
-       waiting list, so nothing would send them again); browsers allow it only for small bodies */
-    const r = await fetch("/api/store", { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive: body.length < 60_000, credentials: "same-origin" });
-    const j = ((await r.json().catch(() => null)) ?? {}) as { result?: string; rewritten?: unknown };
-    const rewritten = j.rewritten && typeof j.rewritten === "object" ? (j.rewritten as Record<string, string>) : undefined;
-    return { status: r.status, result: j.result ?? (r.ok ? "ok" : "refused"), rewritten };
+    const v = JSON.parse(localStorage.getItem(basesKey(owner)) ?? "{}") as Record<string, Base>;
+    return v && typeof v === "object" ? v : {};
   } catch {
-    /* offline or the server is restarting */
-    return null;
+    return {};
   }
 }
 
-/* What happened to a request: sent, worth trying again later, or refused for good */
-type Outcome = "ok" | "retry" | "stop" | "out";
+function writeBases(owner: string, change: Record<string, Base>) {
+  /* only for the account signed in here: a save answered after a log out (accounts.ts forgetAccount) never writes
+     anything of the account back into this browser. A change still waiting keeps the version it was made from. */
+  if (owner !== signedInAs() || accountFrozen()) return;
+  const all = { ...readBases(owner), ...change };
+  try {
+    localStorage.setItem(basesKey(owner), JSON.stringify(all));
+  } catch {
+    /* storage full: kept without the field marks (an item both sides changed is then taken whole from the side saved
+       now, as before they were kept); if even that does not fit, the next save of these lists goes whole */
+    try {
+      localStorage.setItem(basesKey(owner), JSON.stringify(Object.fromEntries(Object.entries(all).map(([k, b]) => [k, { v: b.v, m: b.m }]))));
+    } catch {
+      /* storage full */
+    }
+  }
+}
 
-function outcome(r: Reply, sent: Record<string, string>): Outcome {
+/** Notes the versions of the server's lists this browser now holds (accounts.ts, after it took the server's copy).
+    `keep`: lists it kept its own copy of (a change still waiting): their version stays the one that change goes on from. */
+export function adoptVersions(data: Record<string, string>, versions: unknown, keep: Set<string>) {
+  const owner = signedInAs();
+  if (!owner || !versions || typeof versions !== "object") return;
+  const v = versions as Record<string, unknown>;
+  const change: Record<string, Base> = {};
+  [...Array.from(LIST_KEYS), ...Array.from(VERSION_KEYS)].forEach((k) => {
+    if (keep.has(k)) return;
+    if (typeof v[k] === "string") change[k] = baseOf(k, v[k] as string, data[k]);
+    /* none on the server: a save of it must find none there either */
+    else if (!(k in data)) change[k] = { v: "", m: {} };
+  });
+  writeBases(owner, change);
+}
+
+const staleTries = new Map<string, number>();
+
+/* The marks of the list items this tab sent that the server has not confirmed yet, per account and list. A save whose
+   answer was lost may still have been kept, so the server's list can hold this tab's own copy of an item: that copy is
+   what this tab's newer one goes on from (its base), not another device's change. Without this, an item added and then
+   edited before the answer came would be kept twice, and one edited and then removed would come back (mergeStale). */
+const sentItems = new Map<string, Map<string, Set<number>>>();
+const sentKey = (owner: string, k: string) => `${owner}\n${k}`;
+function noteSent(owner: string, set: Record<string, string>) {
+  for (const [k, v] of Object.entries(set)) {
+    if (!LIST_KEYS.has(k)) continue;
+    const m = listMarks(v);
+    if (!m) continue;
+    const ids = sentItems.get(sentKey(owner, k)) ?? new Map<string, Set<number>>();
+    for (const [id, h] of Object.entries(m)) ids.set(id, (ids.get(id) ?? new Set<number>()).add(h));
+    sentItems.set(sentKey(owner, k), ids);
+  }
+}
+/* The same for the design, which is not a list: the copies of it this tab sent that the server has not confirmed yet, per
+   account, oldest first (at most a few: each confirmation drops it and the older ones). A save whose answer was lost
+   (the connection dropped after the server kept it) leaves the design's version behind, so the next save comes back
+   "stale" with that very copy: his own, not another window's (takeTheirs). */
+const sentDesigns = new Map<string, string[]>();
+function noteSentDesign(owner: string, set: Record<string, string>) {
+  const v = set[DESIGN_KEY];
+  if (typeof v !== "string") return;
+  const list = (sentDesigns.get(owner) ?? []).filter((x) => x !== v);
+  list.push(v);
+  sentDesigns.set(owner, list.slice(-4));
+}
+/* whether `v` is a copy of the design this tab sent, unconfirmed; `drop`: the server now holds it, so it and the ones
+   sent before it are forgotten */
+function ownDesign(owner: string, v: string, drop: boolean): boolean {
+  const list = sentDesigns.get(owner);
+  const i = list ? list.lastIndexOf(v) : -1;
+  if (i >= 0 && drop && list) {
+    if (i === list.length - 1) sentDesigns.delete(owner);
+    else sentDesigns.set(owner, list.slice(i + 1));
+  }
+  return i >= 0;
+}
+
+/* the base marks, with each server item that is a copy this tab sent counted as the base (its fields' marks too) */
+function withOwnCopies(owner: string, k: string, base: ListMarks, theirs: string | null): ListMarks {
+  const ids = sentItems.get(sentKey(owner, k));
+  const now = ids && listMarks(theirs);
+  if (!ids || !now) return base;
+  const own = new Set<string>();
+  for (const [id, h] of Object.entries(now)) if (ids.get(id)?.has(h)) own.add(id);
+  return withItemsOf(base, theirs, own);
+}
+
+/* The server's list changed since this copy (another device saved it): merged item by item with this browser's newest
+   copy, shown, and sent again with the server's version. A list that can not be merged goes whole, as before.
+   False when this tab is no longer that account's (signed out while the save was on its way): the change is not
+   dropped, it stays in the account's outbox and is merged after its next sign-in here. */
+function mergeStale(who: string | null, k: string, sent: string, theirs: Stale): boolean {
+  const owner = follow(who);
+  if (!owner || signedInAs() !== owner || halted) return false;
+  const tries = (staleTries.get(k) ?? 0) + 1;
+  if (tries > 3) {
+    /* still changing under it: not kept. A reload brings the server's list (this tab takes it again) */
+    staleTries.delete(k);
+    settle(owner, k, marks.get(k));
+    try {
+      sessionStorage.removeItem("dukkan-synced");
+    } catch {
+      /* storage blocked */
+    }
+    refused("stale");
+    return true;
+  }
+  staleTries.set(k, tries);
+  const mine = accountValue(k) ?? sent;
+  const base = readBases(owner)[k];
+  const next = (base && mergeList(k, withOwnCopies(owner, k, base, theirs.value), mine, theirs.value)) ?? mine;
+  if (next === mine || replaceAccountValue(k, next, mine)) {
+    writeBases(owner, { [k]: baseOf(k, theirs.v, theirs.value) });
+    /* the pages showing it read it again: the other device's items appear */
+    if (next !== mine) showAgain(k);
+    pending.set(k, next);
+  } else {
+    /* the page changed it meanwhile: that newer copy goes with the old version, comes back stale, and is merged then */
+    pending.set(k, accountValue(k) ?? mine);
+  }
+  schedule(300);
+  return true;
+}
+
+/* A key put back from the outbox, as it was before its picture data was sent as files (picturesOutOf, in sendBatch):
+   { out: what went, src: the copy with the picture data }. The server kept the lost save's pictures from the data
+   itself, and the browser may have made each picture smaller before sending it, so the two files differ: takeTheirs
+   compares the server's copy with the data. Only the keys being sent; cleared once answered. */
+const withPictureData = new Map<string, { out: string; src: string }>();
+
+/** True when `theirs` is `mine` with some picture data (data:image/...) replaced by file addresses (/media/<id>), and
+    nothing else different. Only the places that held picture data may differ, so another device's change of a picture
+    already kept as a file, or of anything else, is never taken for this one. */
+function sameButFiles(mine: string, theirs: string): boolean {
+  if (!mine.includes("data:image/")) return false;
+  let a: unknown;
+  let b: unknown;
+  try {
+    a = JSON.parse(mine);
+    b = JSON.parse(theirs);
+  } catch {
+    return false;
+  }
+  const same = (x: unknown, y: unknown, depth: number): boolean => {
+    if (depth > 40) return false;
+    if (typeof x === "string" && typeof y === "string") return x === y || (x.startsWith("data:image/") && /^\/media\/[A-Za-z0-9_-]{24}$/.test(y));
+    if (Array.isArray(x)) return Array.isArray(y) && x.length === y.length && x.every((v, i) => same(v, y[i], depth + 1));
+    if (x && typeof x === "object") {
+      if (!y || typeof y !== "object" || Array.isArray(y)) return false;
+      const kx = Object.keys(x);
+      const ky = Object.keys(y);
+      return kx.length === ky.length && kx.every((k) => Object.hasOwn(y, k) && same((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k], depth + 1));
+    }
+    return x === y;
+  };
+  return same(a, b, 0);
+}
+
+/* A key that is not a list (VERSION_KEYS), put back from the outbox, that another device saved after this browser's
+   copy was made: the server keeps its newer copy and this browser takes it (a design sent is kept as the designer's
+   draft first), and the page says some changes were not saved. False as for mergeStale: it stays in the outbox.
+   The design comes here from any save (see request: it always names its version), so it is told apart: the page says
+   exactly that the design was changed in another window or device (DESIGN_CHANGED_ELSEWHERE: the designer, when open,
+   says it itself and offers to load the newest design or save its own over it), and its version moves to the server's
+   only once this browser holds the server's copy. A newer change of it made since this one went then still names the
+   older version, comes back "stale" too and is told then: never put over the other window's design without a word. */
+function takeTheirs(who: string | null, k: string, sent: string, theirs: Stale, quiet = false): boolean {
+  const owner = follow(who);
+  if (!owner || signedInAs() !== owner || halted) return false;
+  const design = k === DESIGN_KEY;
+  const takeVersion = () => writeBases(owner, { [k]: { v: theirs.v, m: {} } });
+  if (!design) takeVersion();
+  /* the server already has exactly this copy: it is this browser's own save (sent as the tab closed, kept, its answer
+     lost), not another device's. Saved: it goes on from the server's version, and nothing is said */
+  if (theirs.value === sent) {
+    if (design) {
+      takeVersion();
+      ownDesign(owner, sent, true);
+    }
+    return true;
+  }
+  /* the same, but that save went with its picture data inside (sent as the tab closed, when they are not sent first)
+     and the server kept each picture as a file: equal once every picture data of this copy is matched with a file
+     address at the same place. This browser takes the server's copy (the files), and nothing is said. */
+  const before = withPictureData.get(k);
+  withPictureData.delete(k);
+  if (typeof theirs.value === "string" && sameButFiles(before && before.out === sent ? before.src : sent, theirs.value)) {
+    replaceAccountValue(k, theirs.value, sent);
+    if (design) takeVersion();
+    return true;
+  }
+  if (design) {
+    /* the server's copy is an earlier save of this tab whose answer was lost (sentDesigns): his own work, not another
+       window's. It goes on from the server's version, and the newest copy here goes again, without a word */
+    if (typeof theirs.value === "string" && ownDesign(owner, theirs.value, true)) {
+      takeVersion();
+      if (accountValue(k) !== theirs.value) {
+        pending.set(k, accountValue(k) ?? sent);
+        schedule(300);
+      }
+      return true;
+    }
+    /* changed again here since it went: that newer copy is told about when it comes back stale (see above) */
+    if (accountValue(k) !== sent) return true;
+    if (!restoreAccountValue(k, typeof theirs.value === "string" ? theirs.value : null, sent)) return true;
+    takeVersion();
+    showAgain(k);
+    /* the designer open in this tab says it itself (it cancels the event), and his work stays on its screen as changes
+       not saved yet (it asks before he leaves them). Any other page (a theme put on from My themes) has the general
+       note, and the design sent is kept as the designer's draft, which opens there next time. */
+    if (window.dispatchEvent(new CustomEvent(DESIGN_CHANGED_ELSEWHERE, { cancelable: true }))) {
+      keepRefusedDesign(sent);
+      refused("design-stale");
+    }
+    return true;
+  }
+  if (restoreAccountValue(k, typeof theirs.value === "string" ? theirs.value : null, sent)) showAgain(k);
+  /* the themes not kept only because the design saved with them was not (app/api/store): the design's note says it */
+  if (!quiet) refused("stale");
+  return true;
+}
+
+function put(set: Record<string, string>, remove: string[], owner: string | null): Promise<Reply> {
+  const p = request(set, remove, owner);
+  const keys = [...Object.keys(set), ...remove];
+  keys.forEach((k) => onTheWay.set(k, p));
+  void p.then(() => keys.forEach((k) => onTheWay.get(k) === p && onTheWay.delete(k)));
+  return p;
+}
+
+async function request(set: Record<string, string>, remove: string[], owner: string | null): Promise<Reply> {
+  /* the session is gone: nothing is sent (it stays in the outbox) */
+  if (halted) return null;
+  /* the account's email now (it may have changed since the save was taken: renameAccount) */
+  const me = follow(owner);
+  if (!me) return null;
+  /* each list names the version of the server's copy it goes on from, and so does a key that is not a list when it
+     comes from the outbox (see replay) */
+  const bases = readBases(me);
+  /* the design names it on every save, not only from the outbox: two windows (or devices) of the same store each open
+     the designer on the design as it was, and the second Save would put its whole design over the first one's without
+     a word (QA EDGE-035). Named, the server keeps it only when nobody saved the design since, and otherwise answers
+     "stale" (takeTheirs: the designer says so and lets him choose). No version known (a browser from before): as before. */
+  const based = (k: string) => !!bases[k] && (LIST_KEYS.has(k) || (VERSION_KEYS.has(k) && (replay.has(k) || k === DESIGN_KEY)));
+  const base = Object.fromEntries(Object.keys(set).filter(based).map((k) => [k, bases[k].v]));
+  const body = JSON.stringify(Object.keys(base).length ? { set, remove, base } : { set, remove });
+  noteSent(me, set);
+  if (based(DESIGN_KEY)) noteSentDesign(me, set);
+  /* keepalive lets the request finish if the tab closes while it is on its way. Browsers allow it only while all such
+     requests still on their way carry at most 64 KiB together, counted in bytes (an Arabic letter takes 2): one that
+     does not fit goes the normal way (cut off by the closing tab, it stays in the outbox for the next load) */
+  const bytes = new TextEncoder().encode(body).length;
+  const keepalive = keptAlive + bytes <= KEEPALIVE_MAX;
+  if (keepalive) keptAlive += bytes;
+  try {
+    /* a save with no answer in 90 s counts as not sent (it stays in the outbox and goes again), so one that hangs never
+       holds up every save after it; 90 s leaves room for a big save on a slow line, under Cloudflare's 100 s */
+    const r = await fetch("/api/store", { method: "PUT", headers: { "Content-Type": "application/json", [CLIENT_HEADER]: "1", ...accountHeader(me) }, body, keepalive, credentials: "same-origin", signal: timeoutSignal(90_000) });
+    const j = ((await r.json().catch(() => null)) ?? {}) as { result?: string; rewritten?: unknown; versions?: unknown; stale?: unknown; refused?: unknown; missing?: unknown; why?: unknown };
+    return { status: r.status, result: j.result ?? (r.ok ? "ok" : "refused"), rewritten: asObject(j.rewritten), versions: asObject(j.versions), stale: asObject(j.stale), refused: asObject(j.refused), missing: j.missing, why: j.why };
+  } catch {
+    /* offline or the server is restarting */
+    return null;
+  } finally {
+    if (keepalive) keptAlive -= bytes;
+  }
+}
+
+/* the bytes of this page's keepalive requests still on their way (browsers allow 64 KiB in all; a little is left for
+   the page's other requests) */
+const KEEPALIVE_MAX = 60_000;
+let keptAlive = 0;
+
+/* What happened to a request: sent, worth trying again later, or refused for good */
+type Outcome = "ok" | "retry" | "stop";
+
+const asObject = <T,>(v: unknown): T | undefined => (v && typeof v === "object" && !Array.isArray(v) ? (v as T) : undefined);
+
+/* The design the browser sent when the server did not keep it because the store is not ready to sell: kept as the
+   designer's draft (Designer.tsx loadDraft), so the work is not lost and the designer opens on it; once the store can
+   sell, its Save publishes it. Only the design: the designer fills the store's name and contact from the setup. */
+const DESIGN_KEY = "seen-storefront";
+/** Fired on window (cancelable) when a save of the design was not kept because the design was saved from another window
+    or device since this browser's copy was made (takeTheirs). This browser now has that newer design. The designer,
+    when open, cancels it and says so itself (his work stays on its screen); otherwise the design sent is kept as the
+    designer's draft and the page says it (SaveNotice.tsx "design-stale"). */
+export const DESIGN_CHANGED_ELSEWHERE = "dukkan-design-changed-elsewhere";
+const DESIGN_DRAFT_KEY = "seen-design-draft";
+function keepRefusedDesign(design: string) {
+  try {
+    const config = JSON.parse(design) as unknown;
+    if (!config || typeof config !== "object" || Array.isArray(config)) return;
+    /* written as the page writes it, so it is kept on the server too and opens on his other devices */
+    localStorage.setItem(DESIGN_DRAFT_KEY, JSON.stringify({ config }));
+  } catch {
+    /* not a design, or storage full: the server's copy still comes back */
+  }
+}
+
+/* The keys a save sent that the server did not keep (app/api/store PUT "refused"), put back here as the server has
+   them, unless the page changed the key again since, and the page says why (SaveNotice.tsx).
+   - not ready to sell ("not-ready"): exactly the server's copy, none when it has none (a design the server does not
+     have is removed here, so the store does not look live in this browser, and the designer's Save opens it once it
+     can sell); the design sent is kept as the designer's draft first.
+   - a paid theme he has not bought ("theme-not-bought"): the store stays on the theme it had (SaveNotice.tsx offers a
+     way to the theme store). */
+function takeBackRefused(held: Record<string, Held> | undefined, sent: Record<string, string>, notReady = false) {
+  let notBought = "";
+  for (const [k, h] of Object.entries(held ?? {})) {
+    if (h && h.result === "not-ready") {
+      notReady = true;
+      notReadyReason = { missing: h.missing, why: h.why };
+      /* not in `set`: a removal the server did not keep */
+      const mine = typeof sent[k] === "string" ? sent[k] : null;
+      const theirs = typeof h.value === "string" ? h.value : null;
+      if (k === DESIGN_KEY && mine !== null && mine !== theirs && accountValue(k) === mine) keepRefusedDesign(mine);
+      if (mine !== theirs && restoreAccountValue(k, theirs, mine)) showAgain(k);
+      continue;
+    }
+    if (!h || h.result !== "theme-not-bought" || typeof sent[k] !== "string") continue;
+    notBought ||= typeof h.theme === "string" ? h.theme : "";
+    const mine = sent[k];
+    /* his themes, when the server had none yet: kept, with none in use (dropping them would lose his own copies) */
+    const theirs = typeof h.value === "string" ? h.value : k === "seen-themes" ? themesWithoutActive(mine) : null;
+    /* the design: as for "not-ready", kept as the draft, then exactly the server's copy (none: removed here) */
+    if (k === DESIGN_KEY && mine !== theirs && accountValue(k) === mine) keepRefusedDesign(mine);
+    if (mine !== theirs && (theirs !== null || k === DESIGN_KEY) && restoreAccountValue(k, theirs, mine)) showAgain(k);
+  }
+  if (notBought) window.dispatchEvent(new CustomEvent(THEME_NOT_BOUGHT, { detail: notBought }));
+  if (notReady) refused("not-ready");
+}
+
+/* A setup refused for its store link (taken by another store, or a reserved name): this browser takes the server's link
+   back into it (none on the server: no link), unless the page changed the setup again since, and the rest of the setup
+   goes again. Left as it was, the refused link would stay in his saved setup, and every later save of the setup would be
+   refused for it (testing S-3). */
+const SETUP = "seen-setup";
+function slugOf(v: string): string {
+  try {
+    const s = JSON.parse(v) as { slug?: unknown } | null;
+    return s && typeof s.slug === "string" ? s.slug : "";
+  } catch {
+    return "";
+  }
+}
+async function takeBackSlug(owner: string | null, mine: string) {
+  const theirs = await serverValue(SETUP);
+  if (theirs === undefined || halted || signedInAs() !== follow(owner)) return;
+  try {
+    const setup = JSON.parse(mine) as Record<string, unknown>;
+    const server = theirs === null ? null : (JSON.parse(theirs) as Record<string, unknown> | null);
+    let slug = server && typeof server.slug === "string" ? server.slug : "";
+    /* the server's setup names the refused link too: it lost that link to another store that took it at the same moment
+       (server/shops.ts syncShop, from before that took it out of the setup). No link then: his pages ask for a new one */
+    if (typeof setup?.slug === "string" && slug.toLowerCase() === setup.slug.toLowerCase()) slug = "";
+    if (!setup || typeof setup !== "object" || setup.slug === slug) return;
+    const back = JSON.stringify({ ...setup, slug });
+    if (!replaceAccountValue(SETUP, back, mine)) return;
+    showAgain(SETUP);
+    window.dispatchEvent(new Event(SETUP));
+    queueSave(SETUP, back);
+  } catch {
+    /* not a setup: the pages read it back as none */
+  }
+}
+
+/* `keep` gets the keys that must stay waiting in the outbox although the server answered (a "changed elsewhere" answer
+   that came after this tab's account signed out); `removed`: the keys the save removed */
+function outcome(r: Reply, sent: Record<string, string>, owner: string | null = signedInAs(), keep?: Set<string>, removed: string[] = []): Outcome {
   if (!r) return "retry";
   if (r.status >= 200 && r.status < 300) {
+    const me = follow(owner);
+    /* the lists (and VERSION_KEYS) saved: their new version, and the marks of their items as saved */
+    const kept: Record<string, Base> = {};
+    for (const [k, v] of Object.entries(r.versions ?? {})) {
+      if (typeof v !== "string" || typeof sent[k] !== "string") continue;
+      staleTries.delete(k);
+      if (me) sentItems.delete(sentKey(me, k));
+      if (me && k === DESIGN_KEY) ownDesign(me, sent[k], true);
+      kept[k] = baseOf(k, v, r.rewritten?.[k] ?? sent[k]);
+    }
+    /* removed on the server: a later save of it must find none there */
+    for (const k of removed) if ((LIST_KEYS.has(k) || VERSION_KEYS.has(k)) && !r.refused?.[k]) kept[k] = { v: "", m: {} };
+    if (me && Object.keys(kept).length) writeBases(me, kept);
+    /* the lists not saved because another device changed them: merged and sent again; a key that is not a list takes
+       the server's newer copy */
+    for (const [k, st] of Object.entries(r.stale ?? {})) {
+      if (typeof sent[k] !== "string" || !st || typeof st.v !== "string") continue;
+      const handled = LIST_KEYS.has(k) ? mergeStale(owner, k, sent[k], st) : takeTheirs(owner, k, sent[k], st, k === "seen-themes" && !!r.stale?.[DESIGN_KEY]);
+      if (!handled) keep?.add(k);
+    }
     /* the server kept some values with their pictures as files: this browser keeps that smaller copy, unless the page
        changed the key again since */
     for (const [k, v] of Object.entries(r.rewritten ?? {})) {
@@ -314,31 +915,60 @@ function outcome(r: Reply, sent: Record<string, string>): Outcome {
       /* the server took again from the products or coupons what the store sold online since this copy: the pages
          showing them take the kept list, so their next save goes on from it */
       if (ONLINE_KEYS.includes(k)) showAgain(k);
+      /* his orders, where one he just added got another number (a store order took its number first: app/api/store):
+         the Orders page shows the kept list */
+      else if (k === "seen-orders") showAgain(k);
+      /* his setup without the store link another store took in the same second (app/api/store, server/shops.ts
+         dropSetupSlug): his pages stop showing that link and ask for a new one */
+      else if (k === SETUP && slugOf(v) !== slugOf(sent[k])) {
+        showAgain(k);
+        window.dispatchEvent(new Event(SETUP));
+      }
     }
+    for (const k of Object.keys(sent)) withPictureData.delete(k);
+    /* a paid theme he has not bought was put on the store: those keys were not kept. This browser takes the server's copy
+       back (the store stays on the theme it had), unless the page changed the key again since, and the page says why
+       (SaveNotice.tsx, with a way to the theme store) */
+    takeBackRefused(r.refused, sent);
     return "ok";
   }
-  /* signed out: maybe because Dukkan suspended the store while this tab was open, which the merchant should be told */
+  /* not kept at all because the store is not ready to sell: the keys come back as the server has them (its answer
+     names them in "refused", as above), the design is kept as the designer's draft, and the page says why */
+  if (r.status === 409 && r.result === "not-ready") {
+    notReadyReason = { missing: r.missing, why: r.why };
+    takeBackRefused(r.refused, sent, true);
+    return "stop";
+  }
+  /* signed out (here, in another tab, or because Dukkan suspended the store): the tab stops saving and leaves; the
+     change is not dropped, it stays in the outbox for the same account's next sign-in */
   if (r.status === 401) {
-    void bounceIfSuspended();
-    /* not kept: still noted as not sent, so it goes again once the account signs in here */
-    return "out";
+    lostSession();
+    return "retry";
+  }
+  /* the browser's session is now another account's (signed in from another tab): the same, never a refusal to show */
+  if (r.status === 409 && r.result === "other-account") {
+    /* sent under the account's old email just before it changed (renameAccount): the same account, sent again */
+    if (owner && follow(owner) !== owner && follow(owner) === signedInAs()) return "retry";
+    lostSession();
+    return "retry";
   }
   /* refused by Dukkan (a request not from its own pages, a taken store link, a suspended store) or for its size or form: sending it again
      would not help, so the page says it was not kept (SaveNotice.tsx) */
   if (r.status === 403 || r.status === 409 || r.status === 423 || r.status === 400 || r.status === 413) {
     refused(r.status === 413 ? "too-big" : r.status === 400 ? "invalid" : r.result);
+    if (r.status === 409 && (r.result === "slug-taken" || r.result === "slug-reserved") && typeof sent[SETUP] === "string") void takeBackSlug(owner, sent[SETUP]);
     return "stop";
   }
   /* too many tries, or the server is not ready: later */
   return "retry";
 }
 
-async function sendBatch(batch: Map<string, string | null>, n: number, owner: string | null, quick: boolean): Promise<void> {
+async function sendBatch(batch: Map<string, string | null>, n: number, owner: string | null, quick: boolean, sent: Map<string, string | undefined>): Promise<void> {
   /* the account these changes belong to: if another one signs in while pictures are on their way, they are not sent.
      Signing out is fine: its session still holds until logOut has waited for this. */
   const stillOwner = () => {
     const now = signedInAs();
-    return now === owner || now === null;
+    return !halted && (now === follow(owner) || now === null);
   };
   const newer = (k: string) => pending.has(k) || (latest.get(k) ?? 0) > n;
   /* some keys were put back to wait for their pictures */
@@ -351,7 +981,7 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
       batch.forEach((v, k) => {
         if (v !== null && holdsPictures(k, v)) {
           batch.delete(k);
-          if (!pending.has(k)) pending.set(k, v);
+          putBack(owner, k, v);
         }
       });
       if (pending.size) schedule(1_500);
@@ -363,6 +993,8 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
         if (v === null || !holdsPictures(k, v) || !stillOwner()) continue;
         const next = await picturesOutOf(k, v).catch(() => v);
         if (next === v || !stillOwner()) continue;
+        /* a change left in the outbox: kept with its picture data until answered (takeTheirs) */
+        if (replay.has(k) && VERSION_KEYS.has(k)) withPictureData.set(k, { out: next, src: v });
         replaceAccountValue(k, next, v);
         batch.set(k, next);
       }
@@ -373,7 +1005,7 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
     batch.forEach((v, k) => {
       if (v !== null && v.length > WAIT_OVER && v.includes("data:image/")) {
         batch.delete(k);
-        if (!pending.has(k)) pending.set(k, v);
+        putBack(owner, k, v);
         wait = true;
       }
     });
@@ -381,6 +1013,13 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
       failures++;
       schedule(Math.min(60_000, 2_000 * 2 ** failures));
     }
+  }
+  /* the saves of one key reach the server in order: a request still carrying one of these keys (an older value: a quick
+     save as the tab hid does not wait in line with the others) is answered first */
+  const ahead = new Set(Array.from(batch.keys(), (k) => onTheWay.get(k)).filter((p): p is Promise<Reply> => !!p));
+  if (ahead.size) {
+    await Promise.all(Array.from(ahead));
+    if (!stillOwner()) return;
   }
   /* a key changed again while the pictures were going: its newer value goes with the next save instead */
   Array.from(batch.keys()).forEach((k) => newer(k) && batch.delete(k));
@@ -391,33 +1030,49 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
   batch.forEach((v, k) => (v === null ? remove.push(k) : (set[k] = v)));
   const size = Object.entries(set).reduce((t, [k, v]) => t + k.length + v.length, 0);
 
-  /* the keys to send again later, and those the server answered for good */
+  /* the keys to send again later */
   const again = new Set<string>();
-  const settled = new Set<string>();
   const oneByOne = async () => {
-    const asks: [string[], Record<string, string>, string[]][] = Object.keys(set).map((k) => [[k], { [k]: set[k] }, []]);
+    /* the setup and the keys that open the store go in one request: the designer's first save marks the last setup step
+       done and opens the store at once, and the server checks the store is ready against the setup in the same save
+       (app/api/store PUT "not-ready"). Sent apart, the design would come first and be refused. */
+    const together = ["seen-setup", "seen-storefront", "seen-maintenance"].filter((k) => Object.hasOwn(set, k));
+    const asks: [string[], Record<string, string>, string[]][] = Object.keys(set)
+      .filter((k) => together.length < 2 || !together.includes(k))
+      .map((k) => [[k], { [k]: set[k] }, []]);
+    if (together.length >= 2) asks.unshift([together, Object.fromEntries(together.map((k) => [k, set[k]])), []]);
     if (remove.length) asks.push([remove, {}, remove]);
     const run = async ([keys, s, r]: (typeof asks)[number]) => {
-      const o = outcome(await put(s, r), s);
-      keys.forEach((k) => (o === "retry" ? again : o === "out" ? null : settled)?.add(k));
+      /* taken by a later save while the ones before it went (saveNow): that one sends it */
+      const ks = keys.filter((k) => !newer(k));
+      if (!ks.length) return;
+      const rm = r.filter((k) => ks.includes(k));
+      const keep = new Set<string>();
+      const o = outcome(await put(Object.fromEntries(Object.entries(s).filter(([k]) => ks.includes(k))), rm, owner), s, owner, keep, rm);
+      ks.forEach((k) => (o === "retry" ? again.add(k) : !keep.has(k) && settle(owner, k, sent.get(k))));
     };
-    /* closing: all at once, there may be no time to wait; otherwise in order */
-    if (quick) await Promise.all(asks.map(run));
-    else for (const a of asks) await run(a);
+    /* closing: two at a time, there may be no time to wait (the server runs at most two saves of an account at once
+       and asks the others to wait: app/api/store PUT); otherwise in order */
+    if (quick) {
+      let next = 0;
+      await Promise.all([0, 1].map(async () => {
+        while (next < asks.length) await run(asks[next++]);
+      }));
+    } else for (const a of asks) await run(a);
   };
 
   if (size > SPLIT && batch.size > 1) await oneByOne();
   else {
-    const r = await put(set, remove);
-    /* refused for its size or form with several keys in it: each key on its own, so only the one at fault is refused */
-    if (r && (r.status === 400 || r.status === 413) && batch.size > 1) await oneByOne();
-    else {
-      const o = outcome(r, set);
-      batch.forEach((_, k) => (o === "retry" ? again : o === "out" ? null : settled)?.add(k));
-    }
+    const r = await put(set, remove, owner);
+    /* refused with several keys in it, for one key's fault (its size or form, a store link taken or reserved) or for a
+       reason that may be one key's (403): each key on its own, so only the one at fault is refused and the rest is kept */
+    const oneKeys = !!r && (r.status === 400 || r.status === 413 || r.status === 403 || (r.status === 409 && (r.result === "slug-taken" || r.result === "slug-reserved")));
+    const keep = new Set<string>();
+    if (oneKeys && batch.size > 1) await oneByOne();
+    else if (outcome(r, set, owner, keep, remove) === "retry") batch.forEach((_, k) => again.add(k));
+    /* kept, or refused for good (already said): either way no longer waiting */
+    else batch.forEach((_, k) => !keep.has(k) && settle(owner, k, sent.get(k)));
   }
-  /* the server has them (or refused them for good): no longer noted, unless the page changed them again since */
-  noteUnsent(owner, [], Array.from(settled).filter((k) => !newer(k)));
 
   if (!again.size) {
     /* a key waiting for its pictures keeps the growing wait between tries */
@@ -426,7 +1081,7 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
     return;
   }
   /* put them back (anything changed since is newer and wins) and try again a little later */
-  again.forEach((k) => !newer(k) && pending.set(k, batch.get(k) ?? null));
+  again.forEach((k) => !newer(k) && putBack(owner, k, batch.get(k) ?? null));
   waiting(true);
   failures++;
   schedule(Math.min(60_000, 2_000 * 2 ** failures));
@@ -434,22 +1089,167 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
 
 /** Sends again, once, the keys of this browser that still hold pictures inside them (saved before pictures went to the
     server as files, or the background kept only in this browser): they are moved out on the way (see sendBatch). Called
-    once the tab has the store as the server has it (accounts.ts syncOnOpen). */
-export async function resendOldPictures(data: Record<string, string>) {
+    once the tab has the store as the server has it (accounts.ts syncOnOpen), or keeps its own because changes were
+    still waiting: those go first (resumeSaves).
+    `check`: the tab did not ask the server for the store on this load (it synced earlier), so its copy may be older than
+    what another device saved since: a key is sent again only when the server still has exactly this browser's copy of
+    it, never over a newer one. Only a key with a picture that can still become a file is sent (a tiny icon is kept inside
+    its key for good, and would otherwise go again on every load). */
+export async function resendOldPictures(data: Record<string, string>, { check = false }: { check?: boolean } = {}) {
+  resumeSaves();
   const { holdsPictures } = await import("./media");
-  let any = false;
-  for (const [k, v] of Object.entries(data)) {
-    if (!pending.has(k) && holdsPictures(k, v)) {
-      pending.set(k, v);
-      any = true;
+  const { picturesIn } = await import("./mediaRules");
+  const me = signedInAs();
+  let keys = Object.keys(data).filter((k) => !pending.has(k) && holdsPictures(k, data[k]) && (picturesIn(data[k]).length > 0 || /"media":"bg-[a-z0-9]+"/i.test(data[k])));
+  if (keys.length && check) {
+    try {
+      const r = await fetch(`/api/store?keys=${keys.map(encodeURIComponent).join(",")}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
+      if (!r.ok || halted || signedInAs() !== me) return;
+      const j = (await r.json()) as { data?: Record<string, unknown> };
+      keys = keys.filter((k) => j.data?.[k] === data[k] && accountValue(k) === data[k]);
+    } catch {
+      /* offline: the next page load tries again */
+      return;
     }
   }
-  if (any) schedule(2_000);
+  let any = false;
+  for (const k of keys) {
+    if (pending.has(k)) continue;
+    pending.set(k, data[k]);
+    any = true;
+  }
+  /* a save already coming takes them along */
+  if (any && !timer) schedule(2_000);
 }
 
-/** Forgets the changes waiting to go (used when signing out after they were sent, or when the account changes) */
-export function dropSaves() {
+/** Before a log out: sends every change of the signed-in account the server has not confirmed yet (this page's, and any
+    a page left in the outbox), and waits for the answers. True once none is left waiting; false when some could not
+    go (no connection, the server not answering, this tab may not save: oneTab.ts), so the merchant is asked before
+    they are lost. A change the server refused for good is not waiting any more (the page already said so). */
+export async function sendAllWaiting(): Promise<boolean> {
+  const me = signedInAs();
+  if (!me) return true;
+  /* this tab may send nothing (stopped, or not the account's active tab): what waits stays as it is */
+  if (halted || !gate()) return !waitingKeys().size;
+  /* a list the server changed since comes back to be merged and sent again (mergeStale): a few rounds for that */
+  for (let round = 0; round < 4; round++) {
+    for (const [k, mark] of Object.entries(readOutbox(me))) {
+      if (pending.has(k) || onTheWay.has(k)) continue;
+      /* not this page's own change: it names the version it was made from, as when resumeSaves takes it */
+      if (marks.get(k) !== mark) replay.add(k);
+      pending.set(k, accountValue(k));
+      marks.set(k, mark);
+    }
+    failures = 0;
+    await flushSaves();
+    /* the quick saves sent as the tab was hidden are still answered first */
+    await Promise.all(Array.from(onTheWay.values()));
+    if (signedInAs() !== me) return false;
+    if (!waitingKeys().size) return true;
+    /* could not be sent (put back to try later), or nothing could even be tried: asking is next */
+    if (failures > 0 || halted || paused || !gate()) return false;
+  }
+  return !waitingKeys().size;
+}
+
+/** Forgets the changes waiting to go in this page (used when signing out after they were sent, or when the account
+    changes), and the signed-in account's outbox with them unless `keepOutbox`. A kept outbox stays with its own account:
+    it is read only once that account's session is confirmed again (resumeSaves), so another account never sends it. */
+export function dropSaves(o: { keepOutbox?: boolean } = {}) {
   if (timer) clearTimeout(timer);
   timer = null;
   pending = new Map();
+  marks.clear();
+  replay.clear();
+  halted = false;
+  resumed = null;
+  const me = signedInAs();
+  if (me && !o.keepOutbox) editOutbox(me, (box) => Object.keys(box).forEach((k) => delete box[k]));
+}
+
+/** Sends one small key of the signed-in account at once, on its own, and says whether the server kept it (the store's
+    pause switch: the merchant must know it took). It goes after any request still carrying that key, and a batch taken
+    before it no longer sends it, so an older value can't land after it. When it fails it is not tried again: this
+    browser puts back the server's value (asked once) or else `before`, without sending, and the page shows that. */
+export async function saveNow(key: string, before: string): Promise<boolean> {
+  const owner = signedInAs();
+  /* nobody signed in: only this browser keeps it */
+  if (!owner) return true;
+  if (!gate()) return false;
+  listen();
+  const value = accountValue(key);
+  const mark = marks.get(key);
+  pending.delete(key);
+  const n = ++taken;
+  latest.set(key, n);
+  await onTheWay.get(key);
+  /* changed again meanwhile (another tab), or another account signed in: that save is the one that counts */
+  if (signedInAs() !== owner || pending.has(key) || latest.get(key) !== n) return true;
+  const set: Record<string, string> = value === null ? {} : { [key]: value };
+  const keep = new Set<string>();
+  const o = outcome(await put(set, value === null ? [key] : [], owner), set, owner, keep, value === null ? [key] : []);
+  /* the session is gone (or signed out while it went): the change waits in the outbox for this account's next sign-in */
+  if (halted || keep.has(key)) return false;
+  /* kept, or not kept and not tried again (it is undone below): no longer waiting */
+  settle(owner, key, mark);
+  if (o === "ok") return true;
+  /* a newer change of it since is not undone */
+  if (signedInAs() !== owner || marks.has(key) || pending.has(key)) return false;
+  const real = await serverValue(key);
+  if (value !== null && !halted && signedInAs() === owner) replaceAccountValue(key, real ?? before, value);
+  return false;
+}
+
+/** Sends one small key of the signed-in account straight to the server from a page that never sends the account's
+    saves (the store as visitors see it, /store: oneTab.ts gate), and puts `value` in this browser only once the server
+    kept it: until then this browser (and the dashboard tab beside it, which reads the same storage) goes on showing what
+    the server has. The server checks it as any save (app/api/store PUT: "not-ready" with what is missing, a suspended
+    store...), and a refusal is said as for any save (SaveNotice.tsx). Only this key goes: the account's other changes
+    stay the dashboard tab's to send. True when the server kept it. */
+export async function saveFromPreview(key: string, value: string): Promise<boolean> {
+  const owner = signedInAs();
+  if (!owner || halted) return false;
+  const before = accountValue(key);
+  const set = { [key]: value };
+  const r = await put(set, [], owner);
+  if (halted || signedInAs() !== owner) return false;
+  if (outcome(r, set, owner) !== "ok" || !r || r.refused?.[key]) return false;
+  /* the browser's storage event tells the dashboard tab (Dashboard.tsx reads the switch again) */
+  restoreAccountValue(key, value, before);
+  return true;
+}
+
+/** The server's copy of one key, put in this browser when it has none (nothing is sent back), with its version for the
+    next save of it. For a page that would otherwise start the key from its defaults: the Info pages take the legal pages
+    the server kept for a live store (server/legalPages.ts) instead of making them again from Diwan's newest text. True
+    when it took one. */
+export async function takeServerCopy(key: string): Promise<boolean> {
+  const owner = signedInAs();
+  if (halted || !owner) return false;
+  try {
+    const r = await fetch(`/api/store?keys=${encodeURIComponent(key)}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(owner), signal: timeoutSignal(20_000) });
+    if (!r.ok || halted || signedInAs() !== owner) return false;
+    const j = (await r.json()) as { data?: Record<string, unknown>; versions?: Record<string, unknown> };
+    const v = j.data?.[key];
+    if (typeof v !== "string" || !restoreAccountValue(key, v, null)) return false;
+    const ver = j.versions?.[key];
+    if (typeof ver === "string") writeBases(owner, { [key]: baseOf(key, ver, v) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* One key as the server has it: null when it has none, undefined when it can't be asked */
+async function serverValue(key: string): Promise<string | null | undefined> {
+  if (halted) return undefined;
+  try {
+    const r = await fetch(`/api/store?keys=${encodeURIComponent(key)}`, { credentials: "same-origin", cache: "no-store", headers: accountHeader(), signal: timeoutSignal(20_000) });
+    if (!r.ok || halted) return undefined;
+    const j = (await r.json()) as { data?: Record<string, unknown> };
+    if (!j.data || typeof j.data !== "object") return undefined;
+    return typeof j.data[key] === "string" ? (j.data[key] as string) : null;
+  } catch {
+    return undefined;
+  }
 }

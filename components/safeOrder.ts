@@ -5,20 +5,31 @@
    these rules; once Dukkan has a backend, the server must run the same functions on its own catalog before
    it saves an order. No React and no browser APIs in this file, so the server can import it as it is. */
 
-import { jordanMobile } from "./phone";
-import { cleanParagraph, cleanText } from "./safe";
+import { isJordanMobile, jordanMobile } from "./phone";
+import { cleanParagraph, cleanText, visibleLength } from "./safe";
+import { roundFils } from "./moneyText";
 
 export const ORDER_LIMITS = {
   name: 80,
   address: 200,
   note: 300,
   email: 120,
-  /* the most of one product in a single order, and the most different products */
-  qty: 99,
+  /* the most of one product (or one size) in a single order: its stock, never more than the most stock a product can
+     have (stock() below), and the most different products */
+  qty: 1_000_000,
+  /* a product with no limit on its stock: at most this many of it in one order */
+  unlimitedQty: 999,
   lines: 50,
   /* no price in JOD can be higher than this */
   price: 100_000,
+  /* no order's products can come to more than this, in JOD (the most any amount in a store can be: records.ts MAX_MONEY) */
+  total: 1_000_000,
 };
+
+/** Whether the store's free delivery offer covers an order: it is on, and what the products come to AFTER the coupon's
+    discount (`discount`) reaches its amount. The checkout (storefront/Cart.tsx), the server (server/storeOrders.ts) and
+    the Orders page all decide with this, so they agree. */
+export const freeDeliveryFor = (fd: { on: boolean; min: number }, subtotal: number, discount = 0): boolean => fd.on && toFils(subtotal - discount) >= fd.min;
 
 /** The cities orders are delivered to today. Anything else sent as a city for a new order is refused. */
 export const CITIES = {
@@ -39,6 +50,64 @@ export const isKnownCity = (s: unknown): s is string => typeof s === "string" &&
 export const FULFILS = ["delivery", "pickup"] as const;
 export type Fulfil = (typeof FULFILS)[number];
 
+/** The cities a merchant with his own courier delivers to, from the list he saved (the English names of KNOWN_CITIES, as
+    the Delivery page and the setup save them), in both languages. Nothing saved (stores from before he could choose), or
+    nothing left that is on the list: every city. */
+export function ownCities(saved: unknown): { en: string[]; ar: string[] } {
+  const picked = Array.isArray(saved) ? KNOWN_CITIES.en.map((_, i) => i).filter((i) => saved.includes(KNOWN_CITIES.en[i])) : [];
+  const at = picked.length ? picked : KNOWN_CITIES.en.map((_, i) => i);
+  return { en: at.map((i) => KNOWN_CITIES.en[i]), ar: at.map((i) => KNOWN_CITIES.ar[i]) };
+}
+
+/** A merchant's delivery cities as they are saved: the English names of KNOWN_CITIES he picked, each once, in the list's
+    order (an empty list is not a choice: the pages ask for at least one) */
+export const savedCities = (v: unknown): string[] => (Array.isArray(v) ? KNOWN_CITIES.en.filter((c) => v.includes(c)) : []);
+
+/** The cities a store's checkout offers for delivery. With Dukkan Ship: the cities Ship serves, as Dukkan's staff set
+    them in Diwan. With his own courier: the cities he chose on the Delivery page or in setup (`own`, see ownCities; none
+    saved: every city). No choice made yet: none (home delivery is not offered, see storeDelivery). The checkout
+    (Cart.tsx) and the server (server/storeOrders.ts) take the list from here, so they accept the same cities; the
+    add-order form (Orders.tsx) takes every city when he has no choice yet (he types his own order). An order already
+    placed keeps its city when he takes that city off later. */
+export const deliveryCities = (mode: "own" | "seen" | null | undefined, ship: { en: readonly string[]; ar: readonly string[] }, own?: unknown): { en: readonly string[]; ar: readonly string[] } =>
+  mode === "own" ? ownCities(own) : mode === "seen" ? ship : { en: [], ar: [] };
+
+/** What a store's checkout offers for home delivery, the same on the page (Cart.tsx) and on the server
+    (server/storeOrders.ts). null: he has not chosen how he delivers yet, so home delivery is not offered at all (only
+    pickup when he offers it; neither: no order can be placed, the server answers "no-delivery"). Otherwise the cities
+    (deliveryCities) and the fee per order: his own courier's fee as saved (none ever set: null, the store confirms it,
+    never "Free"), or Dukkan Ship's price from Diwan. No city to deliver to (Dukkan Ship with every city taken off in
+    Diwan): null too, so the checkout says the store has not set up delivery yet instead of an empty list of cities. */
+export function storeDelivery(
+  mode: "own" | "seen" | null | undefined,
+  ship: { price: number; cities: { en: readonly string[]; ar: readonly string[] } },
+  own: { fee?: number; cities?: unknown } = {},
+): { cities: { en: readonly string[]; ar: readonly string[] }; fee: number | null } | null {
+  if (mode !== "own" && mode !== "seen") return null;
+  const cities = deliveryCities(mode, ship.cities, own.cities);
+  if (!cities.en.length) return null;
+  return {
+    cities,
+    fee: mode === "own" ? (typeof own.fee === "number" && Number.isFinite(own.fee) ? toFils(own.fee) : null) : toFils(ship.price),
+  };
+}
+
+/** The delivery way a store's checkout goes by: the merchant's own choice. A store with no choice saved is one from before
+    a choice was asked for (the setup and the Delivery page always save one; a store can no longer open with neither a
+    choice nor pickup: readyToSell), and it delivered with Dukkan Ship then; it still does, so it keeps taking orders
+    until he chooses. Turning pickup on does not take that away: his customers can then choose Dukkan Ship's delivery or
+    pickup (the owner's decision), never pickup only. His dashboard and Diwan say it delivers with Dukkan Ship by default
+    (ReadyToSell shipsByDefault, server/shops.ts SHIP_SQL). The public store (server/publicStore.ts), the order
+    (server/storeOrders.ts) and his own preview all ask this, so the checkout offers what the server accepts. */
+export const checkoutShipMode = (setup: { pickup?: boolean; shipping?: { mode?: "own" | "seen" | null } | null } | null | undefined): "own" | "seen" => {
+  const mode = setup?.shipping?.mode;
+  return mode === "own" ? "own" : "seen";
+};
+
+/** How the order can reach the customer at this store: delivery when storeDelivery offers it, pickup when he allows it.
+    Neither: the store hasn't set up delivery, no order is taken. */
+export const storeFulfils = (delivery: boolean, pickup: boolean): Fulfil[] => [...(delivery ? (["delivery"] as const) : []), ...(pickup ? (["pickup"] as const) : [])];
+
 /** A city orders are delivered to now (in either language): Dukkan Ship's cities from Diwan when given, else the list above. */
 export const isCity = (s: unknown, list: { en: readonly string[]; ar: readonly string[] } = CITIES): s is string =>
   typeof s === "string" && (list.en.includes(s) || list.ar.includes(s));
@@ -53,10 +122,85 @@ export function inLang(v: string, list: { en: readonly string[]; ar: readonly st
 export const PAYMENTS = ["cliq", "cash", "card"] as const;
 export type Payment = (typeof PAYMENTS)[number];
 
+/** The ways to pay a merchant chose for his store, as saved in his setup (`pays`): only known ways, each once, in the
+    checkout's order. Not saved (undefined: a store from before he could choose): undefined, every way Dukkan has on. An
+    empty list (a new store that has not chosen yet) stays empty. */
+export const savedPays = (v: unknown): Payment[] | undefined => (Array.isArray(v) ? PAYMENTS.filter((p) => v.includes(p)) : undefined);
+
+/** The ways a store's customer can pay now, the same on the page (Cart.tsx) and on the server (server/storeOrders.ts):
+    the ones Dukkan has on (Diwan, `dukkanOn`) that the merchant chose (`chosen`, see savedPays; not saved: all of
+    Dukkan's). None: the store can't take orders. */
+export const orderPays = (dukkanOn: readonly Payment[], chosen: readonly Payment[] | undefined): Payment[] =>
+  PAYMENTS.filter((p) => dukkanOn.includes(p) && (chosen === undefined || chosen.includes(p)));
+
+/** What a store still needs before it can sell: "pay" (no way to pay is on: orderPays is empty) and "delivery" (no way
+    for customers to get their orders: pickup is off and there is no valid delivery choice). */
+export type SellNeed = "pay" | "delivery" | "setup";
+
+/** How many first-time setup steps there are (Onboarding): all of them must be marked done before a store can go live */
+export const SETUP_STEPS = 6;
+
+/** The setup step where he chooses how orders are delivered (Onboarding ShippingStep), by its number (1 to SETUP_STEPS) */
+export const SHIP_STEP = 5;
+
+/** Whether the shipping step has what it needs beyond its Done: with his own courier, a proof sent for it (`courierProof`,
+    see readyToSell; left out, not counted). Dukkan Ship and pickup need none. */
+export const shipStepProved = (setup: { shipping?: { mode?: "own" | "seen" | null } | null } | null | undefined, courierProof?: boolean): boolean =>
+  setup?.shipping?.mode !== "own" || courierProof !== false;
+
+/** The parts of a saved setup (setup.ts SavedSetup, safeAccount cleanSetup) that decide whether the store can sell */
+type SellSetup = {
+  done?: readonly boolean[];
+  pays?: readonly Payment[];
+  pickup?: boolean;
+  shipping?: { mode?: "own" | "seen" | null; name?: string; phone?: string; fee?: number; cities?: unknown } | null;
+} | null | undefined;
+
+/** Whether a store is ready to sell, the same on every page and on the server: at least one way to pay is on (his
+    choice of the ways Dukkan has on in Diwan, orderPays; no choice saved: every way Dukkan has on), and customers have
+    a way to get their orders: pickup on, or a delivery choice storeDelivery offers with at least one city (Dukkan Ship:
+    a city Ship serves in Diwan; his own courier: the courier's name and Jordan mobile as the Delivery page asks, and his
+    cities; the fee may be left for the store to confirm). A store that is not ready can't be made live (the designer's
+    first save, the profile menu's open switch, app/api/store PUT "not-ready"); a live one is never taken offline by it,
+    but he can't make a change that leaves it so. `platform`: what Diwan has on now (platformPublic storePays and
+    shipCityLists on the pages; server/storeOrders.ts sellPlatform on the server). */
+/* `courierApproved`: whether Diwan approved his own courier's proof (server/courierProof.ts). Only the server knows; left
+   out (the browser's own check) it is not counted. Until it is approved his own courier does not deliver (testing T-5),
+   so a store with only that and no pickup can't take an order and can't go live (owner decision 2026-11-23).
+   `courierProof`: whether his own courier has a proof sent, waiting for Dukkan's review or approved for it (sellWhy.ts
+   proofSent). The shipping step can't be finished with his own courier and no proof (owner decision 2026-12-04), so
+   without one that step counts as not done: "setup", which only stops a store going live the first time (liveMissing),
+   never one already live. A store that saved his own courier before the proof was asked is told to send one (step
+   SHIP_STEP), not taken offline. Left out (the tour, a page that did not read his proofs) it is not counted. */
+export function readyToSell(setup: SellSetup, platform: { pays: readonly Payment[]; shipCities: { en: readonly string[]; ar: readonly string[] }; courierApproved?: boolean; courierProof?: boolean }): { ok: boolean; missing: SellNeed[] } {
+  const missing: SellNeed[] = [];
+  if (orderPays(platform.pays, setup?.pays ? savedPays(setup.pays) : undefined).length === 0) missing.push("pay");
+  const ship = setup?.shipping;
+  const offer = storeDelivery(ship?.mode, { price: 0, cities: platform.shipCities }, { fee: ship?.fee, cities: ship?.cities });
+  const courierOk = ship?.mode !== "own" || (visibleLength(ship.name ?? "") >= 2 && isJordanMobile(ship.phone ?? "") && platform.courierApproved !== false);
+  const delivers = !!offer && offer.cities.en.length > 0 && courierOk;
+  if (setup?.pickup !== true && !delivers) missing.push("delivery");
+  /* every setup step finished (its Done pressed), not only the ones selling needs */
+  const done = setup?.done ?? [];
+  if (done.length < SETUP_STEPS || done.slice(0, SETUP_STEPS).some((d) => d !== true) || !shipStepProved(setup, platform.courierProof)) missing.push("setup");
+  return { ok: missing.length === 0, missing };
+}
+
+/** What a store that was live (its design saved once) still needs to take orders, from readyToSell's `missing`: setup
+    steps left don't stop it (only going live the first time needs them), and with no delivery choice saved it delivers
+    with Dukkan Ship by default while Ship serves a city (checkoutShipMode, `shipDefault`). The same rule keeps a live
+    store selling (its pages, ReadyToSell liveMissing) and lets a paused one open again (app/api/store PUT). */
+export const liveMissing = (missing: SellNeed[], shipDefault: boolean): SellNeed[] =>
+  missing.filter((m) => m !== "setup" && !(shipDefault && m === "delivery"));
+
+/** A store with no delivery choice saved that delivers with Dukkan Ship by default (Ship serves a city) */
+export const shipsByDefaultFor = (setup: SellSetup, shipCities: { en: readonly string[] }) => !setup?.shipping && shipCities.en.length > 0;
+
 /* ============================== catalog ============================== */
 
-/** Amounts in JOD are kept to the fils (3 decimals). */
-export const toFils = (n: number) => Math.round(n * 1000) / 1000;
+/** Amounts in JOD are kept to the fils (3 decimals), half a fils going up: the one rule of moneyText.ts roundFils, so
+    the cart in the browser and the server's order pricing (priceCart, server/storeOrders.ts) round alike. */
+export const toFils = roundFils;
 
 /** A price that can be charged: a finite amount from 0 up to the limit, otherwise null. */
 export function money(v: unknown): number | null {
@@ -70,7 +214,7 @@ export function stock(v: unknown): number {
 }
 
 /** The stock a product with no limit counts as: never sold out and never "only a few left". A visitor can still
-    order at most ORDER_LIMITS.qty of it at a time. */
+    order at most ORDER_LIMITS.unlimitedQty of it at a time (lineMost). */
 export const UNLIMITED_STOCK = 1_000_000;
 
 /** The stock had no limit. Saved products say so with `unlimited: true`. Products saved before that flag existed
@@ -90,12 +234,49 @@ export const productKind = (v: unknown): ProductKind => (PRODUCT_KINDS.includes(
 export const kindHasSizes = (k: ProductKind) => k === "clothing" || k === "shoes";
 /** The kind is something delivered to an address (a code, a gift card or a service is not) */
 export const kindShips = (k: ProductKind) => k !== "digital" && k !== "service";
+/** A saved product is delivered to an address: its kind ships (kindShips) and he did not switch "Needs shipping" off
+    (`shipping: false`, the product form). Products saved before that switch ship. A cart of only products that don't
+    ship has no delivery fee and asks no city or address, the same in the cart (Cart.tsx) and on the server
+    (server/storeOrders.ts); a cart with one product that ships is delivered as usual. */
+export const productShips = (p: { kind?: unknown; shipping?: unknown }) => kindShips(productKind(p.kind)) && p.shipping !== false;
 
 /** One size of a product and how many of it the store has */
 export type SizeStock = { name: string; quantity: number };
 export const SIZE_MAX = { name: 12, count: 30 };
 /** A size's name as it is saved: one short line, or "" */
 export const sizeName = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, SIZE_MAX.name) : "");
+/** Two sizes are the same size when their names differ only in capitals or spaces ("M", "m", " M ", "X L" and "XL"):
+    a product can't have both, or one of them would lose its stock */
+export const sizeKey = (v: unknown) => sizeName(v).toLowerCase().replace(/\s/g, "");
+/** The first size named twice in a list (see sizeKey), as he typed it, or "" when each size has its own name */
+export function sizeTwice(sizes: unknown): string {
+  if (!Array.isArray(sizes)) return "";
+  const seen = new Set<string>();
+  for (const x of sizes) {
+    const name = x && typeof x === "object" ? sizeName((x as { name?: unknown }).name) : "";
+    if (!name) continue;
+    if (seen.has(sizeKey(name))) return name;
+    seen.add(sizeKey(name));
+  }
+  return "";
+}
+/** A save of the products (`incoming`) that names a size twice in a product sold in sizes, where the server's copy of
+    that product (`stored`) does not already have exactly those sizes (an old product saved that way before this rule is
+    not held against a save that leaves it as it is). The server refuses such a save. */
+export function newSizeTwice(incoming: unknown[], stored: unknown[]): boolean {
+  const before = new Map<number, string>();
+  for (const s of stored) {
+    const id = s && typeof s === "object" && !Array.isArray(s) ? productId((s as Record<string, unknown>).id) : null;
+    if (id !== null) before.set(id, JSON.stringify((s as Record<string, unknown>).sizes ?? null));
+  }
+  return incoming.some((raw) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+    const p = raw as Record<string, unknown>;
+    if (!kindHasSizes(productKind(p.kind)) || !sizeTwice(p.sizes)) return false;
+    const id = productId(p.id);
+    return id === null || before.get(id) !== JSON.stringify(p.sizes ?? null);
+  });
+}
 /** The sizes of a product (only a kind sold in sizes has them): each named once, with a whole stock */
 export function productSizes(p: { kind?: unknown; sizes?: unknown }): SizeStock[] {
   if (!kindHasSizes(productKind(p.kind)) || !Array.isArray(p.sizes)) return [];
@@ -116,6 +297,15 @@ export function sellableStock(p: { unlimited?: unknown; quantity?: unknown; kind
   const sizes = productSizes(p);
   if (sizes.length) return sizes.reduce((n, s) => n + s.quantity, 0);
   return isUnlimited(p) ? UNLIMITED_STOCK : stock(p.quantity);
+}
+
+/** The size of a product an order line names: the one saved with exactly that name, or else the first one that is the
+    same size (sizeKey). An order keeps the size as it was when it was placed, and the merchant may since have written it
+    with other capitals or spaces ("m" -> "M"): taking or giving back its stock still finds it. undefined: none. */
+export function sizeOf(sizes: SizeStock[], size: unknown): SizeStock | undefined {
+  const name = sizeName(size);
+  if (!name) return undefined;
+  return sizes.find((z) => z.name === name) ?? sizes.find((z) => sizeKey(z.name) === sizeKey(name));
 }
 
 /** How many of one size can be sold (0 for a size it does not have) */
@@ -143,10 +333,18 @@ export function unitPrice(p: { price: unknown; sale?: unknown }): number | null 
   return salePrice(price, p.sale) ?? price;
 }
 
-/** A quantity a visitor asks for, cut to what can be sold: a whole number from 0 to the stock (and the per order limit). */
+/** The most of one product (or one size) a single order takes, from its stock: all of it (at most ORDER_LIMITS.qty),
+    and for a product with no limit (UNLIMITED_STOCK) ORDER_LIMITS.unlimitedQty. The cart's + button, the checkout and
+    the server all stop there. */
+export function lineMost(available: unknown): number {
+  const s = stock(available);
+  return s >= UNLIMITED_STOCK ? ORDER_LIMITS.unlimitedQty : Math.min(s, ORDER_LIMITS.qty);
+}
+
+/** A quantity a visitor asks for, cut to what can be sold: a whole number from 0 to the stock (lineMost). */
 export function cartQty(n: unknown, available: unknown): number {
   const v = typeof n === "number" && Number.isFinite(n) ? Math.floor(n) : 0;
-  return Math.max(0, Math.min(v, stock(available), ORDER_LIMITS.qty));
+  return Math.max(0, Math.min(v, lineMost(available)));
 }
 
 export type PricedLine = { id: number; name: string; qty: number; price: number; /* the size chosen (clothing and shoes) */ size?: string };
@@ -197,34 +395,44 @@ export function priceCart(lines: { id: unknown; qty: unknown; size?: unknown }[]
 const INVISIBLE = /[\s\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g;
 const visible = (s: string) => s.replace(INVISIBLE, "").length;
 
-export type CheckoutField = "name" | "phone" | "city" | "address" | "note" | "pay";
+export type CheckoutField = "name" | "phone" | "email" | "city" | "address" | "note" | "pay" | "fulfil";
 
-/* `phone` or `email`: the customer gives one of them (the receipt goes there); the other is "" */
+/* the customer gives both (the owner's rule, for delivery and pickup and any way to pay): `phone` a Jordan mobile
+   (+962…) and `email`. Older orders kept only one of them (the other is "") and still show. */
 export type CheckoutValue = { customer: string; phone: string; email: string; fulfil: Fulfil; city: string; address: string; note: string; pay: Payment };
 
-/** Checks the checkout form. Returns the cleaned order details, or the fields that are wrong. The city and the
-    address are asked only for delivery; "pickup" counts only when the store allows it (`pickup`). `pays`: the ways to
-    pay Dukkan offers now (platform settings in Diwan); one that is switched off is refused like one that does not exist. */
-export function checkCheckout(f: Record<string, unknown>, opts: { pickup?: boolean; pays?: readonly Payment[]; cities?: { en: readonly string[]; ar: readonly string[] } } = {}): { ok: true; value: CheckoutValue } | { ok: false; errors: CheckoutField[] } {
+/** Checks the checkout form. Returns the cleaned order details, or the fields that are wrong. Every order needs a Jordan
+    mobile (`phone`) and an email (`email`). The city and the address are asked only for delivery; "pickup" counts only
+    when the store allows it (`pickup`); `delivery: false` (no delivery choice yet, see storeDelivery) refuses a
+    delivered order ("fulfil"). `pays`: the ways to pay this store takes now (orderPays: Dukkan's and his own choice); one
+    that is off is refused like one that does not exist. `ships: false`: nothing in the cart is delivered to an address
+    (productShips), so no city, no address and no delivery choice are asked. */
+export function checkCheckout(f: Record<string, unknown>, opts: { pickup?: boolean; delivery?: boolean; pays?: readonly Payment[]; cities?: { en: readonly string[]; ar: readonly string[] }; ships?: boolean } = {}): { ok: true; value: CheckoutValue } | { ok: false; errors: CheckoutField[] } {
   const errors: CheckoutField[] = [];
   const name = cleanText(f.name, ORDER_LIMITS.name).replace(/\s+/g, " ").trim();
   if (visible(name) < 2) errors.push("name");
-  /* one contact field: a Jordan mobile or an email address, where the receipt is sent */
-  const contact = typeof f.phone === "string" ? f.phone.trim() : "";
-  const mobile = jordanMobile(contact);
-  const email = mobile ? "" : visitorEmail(contact);
-  if (!mobile && !email) errors.push("phone");
+  const mobile = jordanMobile(typeof f.phone === "string" ? f.phone.trim() : "");
+  if (!mobile) errors.push("phone");
+  const email = visitorEmail(f.email);
+  if (!email) errors.push("email");
   const fulfil: Fulfil = opts.pickup && f.fulfil === "pickup" ? "pickup" : "delivery";
-  const delivered = fulfil === "delivery";
-  const city = delivered && typeof f.city === "string" ? f.city : "";
-  if (delivered && !isCity(city, opts.cities)) errors.push("city");
-  const address = delivered ? cleanText(f.address, ORDER_LIMITS.address).replace(/\s+/g, " ").trim() : "";
-  if (delivered && visible(address) < 3) errors.push("address");
+  /* pickup asked for at a store that no longer offers it (he turned it off while the page was open): refused ("fulfil",
+     the delivery options changed), never quietly turned into a delivery the customer did not choose */
+  const pickupGone = f.fulfil === "pickup" && !opts.pickup;
+  if (pickupGone) errors.push("fulfil");
+  const ships = opts.ships !== false;
+  const delivered = fulfil === "delivery" && ships && !pickupGone;
+  const deliverable = delivered && opts.delivery !== false;
+  if (delivered && !deliverable) errors.push("fulfil");
+  const city = deliverable && typeof f.city === "string" ? f.city : "";
+  if (deliverable && !isCity(city, opts.cities)) errors.push("city");
+  const address = deliverable ? cleanText(f.address, ORDER_LIMITS.address).replace(/\s+/g, " ").trim() : "";
+  if (deliverable && visible(address) < 3) errors.push("address");
   const note = cleanParagraph(f.note, ORDER_LIMITS.note).trim();
   const pay = (opts.pays ?? PAYMENTS).find((p) => p === f.pay);
   if (!pay) errors.push("pay");
   if (errors.length || !pay) return { ok: false, errors };
-  return { ok: true, value: { customer: name, phone: mobile ? `+962${mobile}` : "", email, fulfil, city, address, note, pay } };
+  return { ok: true, value: { customer: name, phone: `+962${mobile}`, email, fulfil, city, address, note, pay } };
 }
 
 /* ============================== newsletter ============================== */
@@ -255,14 +463,24 @@ export function takeStock(list: unknown[], items: { id?: unknown; qty: number; s
     /* an order from the public store also counts, on the product, how many it sold online (per size): see SOLD_ONLINE */
     if (o.online) {
       const sold = { ...soldOnline(p.soldOnline) };
+      /* a line with a quantity below zero gives stock back (an order cancelled: server/storeOrders.ts), and the count
+         goes down with it; a count that reaches zero is left out */
       for (const x of mine) {
         const k = sizes.length ? sizeName(x.size) : "";
-        sold[k] = (sold[k] ?? 0) + x.qty;
+        const n = (sold[k] ?? 0) + x.qty;
+        if (n > 0) sold[k] = n;
+        else delete sold[k];
       }
-      p = { ...p, soldOnline: sold };
+      if (Object.keys(sold).length) p = { ...p, soldOnline: sold };
+      else {
+        /* nothing sold online any more: the product is as it was before its first online order */
+        const { soldOnline: _none, ...rest } = p as Record<string, unknown>;
+        p = rest as typeof p;
+      }
     }
     if (sizes.length) {
-      const left = sizes.map((z) => ({ ...z, quantity: Math.max(0, z.quantity - mine.filter((x) => x.size === z.name).reduce((n, x) => n + x.qty, 0)) }));
+      /* each line takes from (or gives back to) the one size sizeOf finds for it, also when its capitals or spaces differ */
+      const left = sizes.map((z) => ({ ...z, quantity: Math.max(0, z.quantity - mine.filter((x) => sizeOf(sizes, x.size) === z).reduce((n, x) => n + x.qty, 0)) }));
       /* the saved sizes keep anything else they carry; only their stock changes */
       const saved = Array.isArray(p.sizes) ? p.sizes : [];
       const sizesOut = saved.map((z) => {
@@ -274,6 +492,76 @@ export function takeStock(list: unknown[], items: { id?: unknown; qty: number; s
     }
     if (isUnlimited(p)) return p;
     return { ...p, quantity: Math.max(0, stock(p.quantity) - mine.reduce((n, x) => n + x.qty, 0)) };
+  });
+}
+
+/** How many pieces each order line really takes out of the saved products (`took`): what it asks for, as far as the
+    product (or its size) has them; none for a product with no limit, and none for a product or size that is not there.
+    It is kept on each line of the order, so cancelling it gives back exactly that and nothing else (a product that had no
+    limit when it was ordered gets nothing added, whatever it has now). `short`: a line that could not have all it asks
+    for from a product that is still there (a product with no limit never is; one deleted for good has nothing to take). */
+export function stockTaken<T extends { id?: unknown; qty: number; size?: string }>(list: unknown[], items: T[]): { lines: (T & { took: number })[]; short: T[] } {
+  const byId = new Map<number, Record<string, unknown>>();
+  for (const raw of list) {
+    const id = raw && typeof raw === "object" && !Array.isArray(raw) ? productId((raw as Record<string, unknown>).id) : null;
+    if (id !== null && !byId.has(id)) byId.set(id, raw as Record<string, unknown>);
+  }
+  /* what earlier lines of the same product (and size) already took */
+  const used = new Map<string, number>();
+  const short: T[] = [];
+  const lines = items.map((it) => {
+    const id = productId(it.id);
+    const p = id === null ? undefined : byId.get(id);
+    if (!p) return { ...it, took: 0 };
+    const sizes = productSizes(p);
+    if (!sizes.length && isUnlimited(p)) return { ...it, took: 0 };
+    /* the size as the product has it now (sizeOf), so two lines naming it with other capitals share its stock */
+    const z = sizes.length ? sizeOf(sizes, it.size) : undefined;
+    const k = `${id}|${sizes.length ? z?.name ?? sizeKey(it.size) : ""}`;
+    const has = sizes.length ? z?.quantity ?? 0 : stock(p.quantity);
+    const took = Math.max(0, Math.min(it.qty, has - (used.get(k) ?? 0)));
+    used.set(k, (used.get(k) ?? 0) + took);
+    if (took < it.qty) short.push(it);
+    return { ...it, took };
+  });
+  return { lines, short };
+}
+
+/* ============================== when an order takes its stock ==============================
+   Placing an order takes no stock (anyone can place one, for free, F05): the store refuses only an order larger than the
+   stock there is. The stock is taken when the order is really on: a cash order (on delivery or at pickup) once the
+   merchant confirms it (moves it to one of CONFIRMED_STATUSES), a card or CliQ order once its payment is confirmed. It is
+   checked again then, and the confirmation is refused when there is not enough left. Cancelling or refunding gives back
+   what was taken, once; an order that took nothing gives nothing back. A cash order moved back to New or Awaiting review
+   (an undo of its confirmation) gives it back too. Orders placed before this rule took their stock when they were placed
+   and keep it. The server (server/storeOrders.ts) and the merchant's own preview orders (Orders.tsx) both decide with
+   holdsStockAfter. */
+
+/** The statuses that mean the merchant confirmed an order paid in cash */
+export const CONFIRMED_STATUSES: readonly string[] = ["processing", "shipping", "delivered"];
+const stockOff = (status: string) => status === "cancelled" || status === "refunded";
+
+/** Whether an order holds its stock after its status moves from `from` to `to`. `held`: whether it holds it now; `paid`:
+    a card or CliQ order whose payment is confirmed. */
+export function holdsStockAfter(o: { pay?: string; paid?: boolean }, held: boolean, from: string, to: string): boolean {
+  if (stockOff(to)) return false;
+  if (o.pay === "card" || o.pay === "cliq") return held || o.paid === true;
+  if (CONFIRMED_STATUSES.includes(to)) return true;
+  /* back to New or Awaiting review from a confirmed status: not confirmed any more */
+  if (CONFIRMED_STATUSES.includes(from)) return false;
+  return held;
+}
+
+/** The lines of an order whose pieces can't go back to the saved stock when it is cancelled: the product is now sold in
+    sizes and the line's size is no longer one of them (renamed or removed since), so nothing is added anywhere for it and
+    the merchant is told instead. A product with no limit now needs nothing back; one deleted for good is gone. */
+export function stockNotBack<T extends { id?: unknown; size?: string; took: number }>(list: unknown[], items: T[]): T[] {
+  return items.filter((it) => {
+    if (it.took <= 0) return false;
+    const id = productId(it.id);
+    const p = list.find((raw) => raw && typeof raw === "object" && !Array.isArray(raw) && productId((raw as Record<string, unknown>).id) === id) as Record<string, unknown> | undefined;
+    const sizes = p ? productSizes(p) : [];
+    return sizes.length > 0 && !sizeOf(sizes, it.size);
   });
 }
 
@@ -303,7 +591,8 @@ export function mergeSoldOnline(incoming: unknown[], stored: unknown[]): unknown
     if (!s || typeof s !== "object" || Array.isArray(s)) continue;
     const id = productId((s as Record<string, unknown>).id);
     const sold = soldOnline((s as Record<string, unknown>).soldOnline);
-    if (id !== null && Object.keys(sold).length) server.set(id, sold);
+    /* every product the server has, also one with no online sales left (all of them cancelled since) */
+    if (id !== null) server.set(id, sold);
   }
   if (!server.size) return incoming;
   return incoming.map((raw) => {
@@ -313,10 +602,13 @@ export function mergeSoldOnline(incoming: unknown[], stored: unknown[]): unknown
     const known = id !== null ? server.get(id) : undefined;
     if (!known) return p;
     const mine = soldOnline(p.soldOnline);
-    const behind = Object.entries(known).map(([size, n]) => ({ id, size: size || undefined, qty: n - (mine[size] ?? 0) })).filter((x) => x.qty > 0);
-    const counts = { ...mine };
-    for (const [k, n] of Object.entries(known)) counts[k] = Math.max(n, counts[k] ?? 0);
-    const taken = behind.length ? (takeStock([p], behind)[0] as Record<string, unknown>) : p;
-    return { ...taken, soldOnline: counts };
+    /* the server's count is the one that holds. Where his copy is behind it (orders placed since), that many are taken
+       again; where it is ahead of it (orders cancelled or refunded since, whose stock went back), that many are given
+       back. Either way his copy ends on the server's count, so saving it again changes nothing more. */
+    const sizes = Array.from(new Set([...Object.keys(known), ...Object.keys(mine)]));
+    const diff = sizes.map((size) => ({ id, size: size || undefined, qty: (known[size] ?? 0) - (mine[size] ?? 0) })).filter((x) => x.qty !== 0);
+    if (!diff.length) return p;
+    const { soldOnline: _was, ...moved } = takeStock([p], diff)[0] as Record<string, unknown>;
+    return Object.keys(known).length ? { ...moved, soldOnline: known } : moved;
   });
 }

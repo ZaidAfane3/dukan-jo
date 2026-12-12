@@ -6,6 +6,7 @@
 
 import { STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
 import { latin } from "./digits";
+import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
 import { isKnownCity, isUnlimited, kindHasSizes, productKind, productSizes, soldOnline, visitorEmail, type ProductKind, type SizeStock } from "./safeOrder";
 
@@ -28,9 +29,10 @@ export function count(v: unknown, fallback = 0, max = MAX_COUNT, min = 0): numbe
   return n === null || n < min ? fallback : n;
 }
 
-/** An amount as he types it: Arabic digits become Latin, one dot, at most `decimals` decimals, no extra zeros in
-    front ("007" becomes "7"). Letters, minus signs and exponents ("1e9") are dropped. */
-export const typedMoney = (v: string, decimals = 2) =>
+/** An amount as he types it: Arabic digits become Latin, one dot, at most `decimals` decimals (3 for JOD: its fils, the
+    same as money() keeps), no extra zeros in front ("007" becomes "7"). Letters, minus signs and exponents ("1e9") are
+    dropped. */
+export const typedMoney = (v: string, decimals = 3) =>
   latin(v).replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").replace(new RegExp(`^(\\d*\\.\\d{0,${decimals}}).*$`), "$1").replace(/^0+(?=\d)/, "").slice(0, 10);
 
 /** A whole number as he types it: what comes after a decimal point is dropped ("1.5" is 1, not 15), no extra zeros
@@ -212,13 +214,13 @@ export function productCategories(x: { categories?: unknown; category?: unknown 
 
 /* ============================== orders ============================== */
 
-export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string };
+export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string; /* how many pieces it took out of the stock (safeOrder stockTaken): a cancel gives back exactly that. Older orders have none (their qty) */ took?: number };
 
 export type Order = {
   id: number;
   customer: string;
   phone: string;
-  /* Orders from the store may give an email instead of a phone (the receipt goes there) */
+  /* The customer's email: every store order now has a phone and an email; older ones may have only one of them */
   email?: string;
   total: number;
   status: StatusKey;
@@ -239,6 +241,13 @@ export type Order = {
   /* Orders from the store: the delivery fee the customer paid (already in the total; 0 when delivery was free). Older
      orders and orders added by hand have none, so Reports leaves their delivery out instead of guessing it */
   delivery?: number;
+  /* Orders from the store: true when no fee was in the total because the store confirms it (his own courier with no fee
+     set), false when the delivery was free or charged. Older orders have none (the Orders page works it out as before) */
+  feeOpen?: boolean;
+  /* An order from his own store preview: whether it took its stock from the products saved in this browser. Since
+     2026-11-22 it takes it only once he confirms it (safeOrder holdsStockAfter), and is saved with false until then;
+     left out on older ones, which took it when they were placed (they hold it unless cancelled or refunded). */
+  held?: boolean;
   created: number;
 };
 
@@ -253,7 +262,10 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     const image = picture(i.image);
     const id = recordId(i.id);
     const size = cleanLine(i.size, 12);
-    return name && price !== null ? { ...(id ? { id } : {}), name, qty: count(i.qty, 1, 9999, 1), price, ...(image ? { image } : {}), ...(size ? { size } : {}) } : null;
+    /* up to the most a line can have (safeOrder ORDER_LIMITS.qty: a product's whole stock) */
+    const qty = count(i.qty, 1, MAX_COUNT, 1);
+    const took = typeof i.took === "number" && Number.isSafeInteger(i.took) && i.took >= 0 ? Math.min(i.took, qty) : null;
+    return name && price !== null ? { ...(id ? { id } : {}), name, qty, price, ...(image ? { image } : {}), ...(size ? { size } : {}), ...(took !== null ? { took } : {}) } : null;
   });
   return {
     id,
@@ -274,8 +286,22 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(x.pay !== undefined ? { pay: oneOf(x.pay, ["cliq", "cash", "card"] as const, "cash") } : {}),
     ...(couponOf(x.coupon) ? { coupon: couponOf(x.coupon) } : {}),
     ...(money(x.delivery) !== null ? { delivery: money(x.delivery) as number } : {}),
+    ...(typeof x.feeOpen === "boolean" ? { feeOpen: x.feeOpen } : {}),
+    ...(typeof x.held === "boolean" ? { held: x.held } : {}),
     created: time(x.created, 0),
   };
+}
+
+/** A phone's digits without the country code or leading 0, so 079…, 79… and +962 79… (in any digits) compare the same */
+export const phoneDigits = (v: string) => latin(v).replace(/\D/g, "").replace(/^(00962|962|0)/, "");
+
+/** The Orders page's search: an order whose number, customer name, phone or email has what was typed. A phone is found
+    however it is typed (079…, 79… or +962 79…). The server searches its store orders with this too (server/storeOrders.ts). */
+export function orderMatches(x: { id: number; customer: string; phone: string; email?: string }, query: string): boolean {
+  const q = query.trim().toLowerCase().replace(/^#/, "");
+  if (!q) return true;
+  const qd = phoneDigits(q);
+  return String(x.id).includes(q) || x.customer.toLowerCase().includes(q) || x.phone.includes(q) || !!x.email?.includes(q) || (qd.length >= 3 && phoneDigits(x.phone).includes(qd));
 }
 
 /** An order's coupon as saved: a valid code and a discount, or nothing */
@@ -307,11 +333,16 @@ export type Coupon = {
   end: string; /* YYYY-MM-DD, or "" for "no end date" */
   limit: number; /* 0 = unlimited */
   validDays: number; /* only for next-order coupons */
+  /* next-order coupons: the day it was made (YYYY-MM-DD), from which its days are counted when it has no start date */
+  from?: string;
   used: number;
   /* How many of those uses were orders on the public store, counted by the server: kept as it is, so a save of an older
      copy of the coupons gets the uses it has not seen added again (mergeUsedOnline) */
   usedOnline?: number;
   active: boolean;
+  /* When it was made (ms), kept when it is edited: two copies of it with the same id are the same coupon saved twice,
+     not two (listMerge.ts sameMaking). Coupons made before it have none. */
+  created?: number;
 };
 
 /** A coupon code: 3 to 16 Latin capital letters and digits. */
@@ -360,6 +391,25 @@ export function couponProblems(c: Omit<Coupon, "id" | "used" | "active">, taken:
   return out;
 }
 
+/** Where a coupon is in its dates today, in Jordan time with both days counting: before its start day ("soon"), after
+    its end day ("ended"), or inside them ("now"). The checkout (checkCoupon, here and on the server) and the merchant's
+    coupons list (Coupons.tsx) both go by this. */
+export function couponDates(c: { start: string; end: string }, today = storeToday()): "soon" | "ended" | "now" {
+  if (c.start && today < c.start) return "soon";
+  if (c.end && today > c.end) return "ended";
+  return "now";
+}
+
+/** A next-order coupon past its days: counted from its start date, or the day it was made, both days included */
+export function nextOrderEnded(c: { type?: CouponType; validDays?: number; start?: string; from?: string }, today = storeToday()): boolean {
+  if (c.type !== 3 || !c.validDays || c.validDays <= 0) return false;
+  const base = c.start || c.from;
+  if (!base || !/^\d{4}-\d{2}-\d{2}$/.test(base)) return false;
+  const last = new Date(`${base}T00:00:00Z`);
+  last.setUTCDate(last.getUTCDate() + c.validDays - 1);
+  return today > last.toISOString().slice(0, 10);
+}
+
 /** Why a code typed at checkout is not taken */
 export type CouponRefusal = "unknown" | "off" | "soon" | "ended" | "usedUp" | "min";
 
@@ -371,41 +421,55 @@ export function checkCoupon(code: unknown, coupons: Coupon[], subtotal: number, 
   const c = COUPON_CODE.test(typed) ? coupons.find((x) => x.code.toUpperCase() === typed) : undefined;
   if (!c) return { ok: false, why: "unknown" };
   if (!c.active) return { ok: false, why: "off" };
-  if (c.start && today < c.start) return { ok: false, why: "soon" };
-  if (c.end && today > c.end) return { ok: false, why: "ended" };
+  const when = couponDates(c, today);
+  if (when !== "now") return { ok: false, why: when };
+  if (nextOrderEnded(c, today)) return { ok: false, why: "ended" };
   if (c.limit > 0 && c.used >= c.limit) return { ok: false, why: "usedUp" };
   if (c.minOrder > 0 && subtotal < c.minOrder) return { ok: false, why: "min" };
-  const off = c.kind === "percent" ? (subtotal * c.value) / 100 : c.kind === "fixed" ? c.value : 0;
-  return { ok: true, coupon: c, discount: Math.round(Math.min(subtotal, Math.max(0, off)) * 1000) / 1000, freeDelivery: c.kind === "shipping" };
+  /* a percent is worked out in whole fils, half a fils going up (moneyText.ts percentOf): the same in the cart and on the server */
+  const off = c.kind === "percent" ? percentOf(subtotal, c.value) : c.kind === "fixed" ? c.value : 0;
+  return { ok: true, coupon: c, discount: roundFils(Math.min(subtotal, Math.max(0, off))), freeDelivery: c.kind === "shipping" };
 }
 
 /** The saved coupons after an order used one: that code counts one more use (its limit is checked against this).
     Every other part of each coupon is kept exactly as saved. Used by the merchant's preview (Cart.tsx) and the server
-    (server/storeOrders.ts). */
-export function countCouponUse(list: unknown[], code: string, o: { online?: boolean } = {}): unknown[] {
+    (server/storeOrders.ts). `by: -1`: an order that used it was cancelled or refunded, so the use is given back (never
+    below zero); it counts again (+1) when the order comes back, even past the coupon's limit (that order already had
+    its discount). */
+export function countCouponUse(list: unknown[], code: string, o: { online?: boolean; by?: 1 | -1 } = {}): unknown[] {
   const typed = code.toUpperCase();
+  const by = o.by ?? 1;
   return list.map((c) => {
     if (!c || typeof c !== "object" || Array.isArray(c)) return c;
     const x = c as Record<string, unknown>;
     if (typeof x.code !== "string" || x.code.toUpperCase() !== typed) return x;
-    const used = (typeof x.used === "number" && x.used >= 0 ? x.used : 0) + 1;
-    /* an order on the public store also counts as an online use (see mergeUsedOnline) */
-    return o.online ? { ...x, used, usedOnline: count(x.usedOnline) + 1 } : { ...x, used };
+    const used = Math.max(0, (typeof x.used === "number" && x.used >= 0 ? x.used : 0) + by);
+    if (!o.online) return { ...x, used };
+    /* an order on the public store also counts as an online use (see mergeUsedOnline); none left: left out */
+    const online = Math.max(0, count(x.usedOnline) + by);
+    const { usedOnline: _was, ...rest } = x;
+    return online > 0 ? { ...rest, used, usedOnline: online } : { ...rest, used };
   });
 }
 
-/** The merchant's coupons as he saves them (`incoming`), with the online uses his copy has not seen yet added to their
-    count, from the coupons as the server has them (`stored`), matched by their id. Every other part is kept. */
+/** The merchant's coupons as he saves them (`incoming`), with their online uses brought to the server's count, from the
+    coupons as the server has them (`stored`), matched by their id: uses his copy has not seen yet are added, and uses
+    given back since (an order cancelled or refunded) are taken off, so his copy ends on the server's count and saving it
+    again changes nothing more (as safeOrder.ts mergeSoldOnline does for stock). A coupon the server does not have yet
+    (new in his copy) is kept as it is. Every other part is kept. */
 export function mergeUsedOnline(incoming: unknown[], stored: unknown[]): unknown[] {
   const server = new Map<string, number>();
   for (const s of stored) if (s && typeof s === "object" && typeof (s as Record<string, unknown>).id === "string") server.set((s as Record<string, unknown>).id as string, count((s as Record<string, unknown>).usedOnline));
   return incoming.map((c) => {
     if (!c || typeof c !== "object" || Array.isArray(c)) return c;
     const x = c as Record<string, unknown>;
-    const known = typeof x.id === "string" ? server.get(x.id) ?? 0 : 0;
+    const known = typeof x.id === "string" ? server.get(x.id) : undefined;
+    if (known === undefined) return x;
     const mine = count(x.usedOnline);
-    if (known <= mine) return x;
-    return { ...x, used: count(x.used) + (known - mine), usedOnline: known };
+    if (known === mine) return x;
+    const { usedOnline: _was, ...rest } = x;
+    const used = Math.max(0, count(x.used) + (known - mine));
+    return known > 0 ? { ...rest, used, usedOnline: known } : { ...rest, used };
   });
 }
 
@@ -430,9 +494,11 @@ export function cleanCoupon(x: Record<string, unknown>): Coupon | null {
     end: cleanDate(x.end),
     limit: count(x.limit),
     validDays: type === 3 ? count(x.validDays, 30, 365, 1) : 0,
+    ...(type === 3 && cleanDate(x.from) ? { from: cleanDate(x.from) } : {}),
     used: count(x.used),
     ...(count(x.usedOnline) > 0 ? { usedOnline: count(x.usedOnline) } : {}),
     active: x.active !== false,
+    ...(time(x.created, 0) ? { created: time(x.created, 0) } : {}),
   };
 }
 

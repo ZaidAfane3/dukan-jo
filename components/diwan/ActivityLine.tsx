@@ -2,19 +2,33 @@
 
 import Link from "next/link";
 import { REASON_WORDS, type ReportReason } from "../storeReports";
-import { actionWords } from "./activityWords";
+import { actionWords, documentKindWords, documentNumber, settingWords } from "./activityWords";
 import { can, roleName } from "./perms";
 import { methodText } from "./shopBits";
 import { PRIORITY, STATUS, type TPriority, type TStatus } from "./ticketWords";
 import { useFmt, useStaff, useT } from "./ui";
 
 /* One activity-log line in full words: what was done, to which ticket (a link to it), and what changed from what to
-   what ("Changed ticket #1001 priority: Normal → High", "Assigned ticket #1001 to Sara"). The facts come from the
+   what ("Changed ticket #1001 priority: Normal → High", "Assigned ticket #1001 to Sara", "Rejected Proof of delivery
+   #002"). The facts come from the
    server (server/activityDetail.ts), which sends only safe ones; this file only puts them into words, with the same
    names for statuses and priorities as the pages they belong to. Shared by the activity page and a store's page. */
 
 export type Change = { field: string; from: string | null; to: string | null };
-export type Detail = { changes?: Change[]; title?: string; amount?: string; method?: string; member?: string; count?: number; changedFields?: string[] };
+/* the document a review was about: its kind, its number among its store's documents of that kind, and whether the
+   merchant has removed it since; publicId is its address, as its card on the Documents page is named (#doc-<publicId>) */
+export type DocumentFacts = { kind: string; seq: number | null; removed: boolean; publicId?: string };
+export type Detail = {
+  changes?: Change[]; title?: string; amount?: string; method?: string; member?: string; count?: number; changedFields?: string[];
+  /* a Diwan page's title in both languages: the line shows the staff's language, else the other */
+  titles?: { en: string; ar: string };
+  /* a document review: the status it left (said even when only the note changed) and the document, when it is still known */
+  status?: string; document?: DocumentFacts;
+  /* a staff sign-in: with the emailed code, or the password alone on a remembered browser */
+  via?: "email" | "remembered";
+  /* a Dukkan Ship mark: the store's order number (its delivery state is the "shipState" change) */
+  order?: string;
+};
 export type ActivityRow = {
   id: string;
   at: string;
@@ -35,6 +49,7 @@ const FIELD: Record<string, [string, string]> = {
   priority: ["priority", "الأولوية"],
   assignee: ["assigned to", "مسندة إلى"],
   role: ["role", "الدور"],
+  email: ["email", "البريد"],
   active: ["access", "الدخول"],
   notes: ["notes", "الملاحظات"],
   note: ["note", "الملاحظة"],
@@ -64,19 +79,28 @@ const FIELD: Record<string, [string, string]> = {
   bodyAr: ["text (Arabic)", "النص (عربي)"],
   inMenu: ["in the menu", "في القائمة"],
   audience: ["who sees it", "من يراها"],
-  /* the parts of the platform settings (Dukkan Ship, ways to pay, the store legal pages) */
+  /* the parts of the platform settings (Dukkan Ship, ways to pay, the store legal pages, the support contact) */
   cities: ["cities", "المدن"],
   policy: ["short line", "السطر القصير"],
   returns: ["return policy", "سياسة الاسترجاع"],
   terms: ["terms", "الأحكام والشروط"],
   privacy: ["privacy policy", "سياسة الخصوصية"],
+  phone: ["phone", "الهاتف"],
+  whatsapp: ["WhatsApp", "واتساب"],
+  /* a corrected payment (shop.payment_edit) */
+  amount: ["amount", "المبلغ"],
+  method: ["method", "الطريقة"],
+  paidOn: ["paid on", "تاريخ الدفع"],
+  reference: ["reference", "المرجع"],
+  /* a Dukkan Ship mark (ship.order.mark) */
+  shipState: ["delivery", "التوصيل"],
 };
 
-/* the platform settings by name, as their pages call them */
-const SETTING: Record<string, [string, string]> = {
-  dukkan_ship: ["Dukkan Ship", "دكّان شب"],
-  payment_methods: ["Ways to pay", "طرق الدفع"],
-  store_legal_templates: ["Store legal pages", "الصفحات القانونية للمتاجر"],
+/* Dukkan Ship's delivery states, in the same words as Diwan's Dukkan Ship page (components/diwan/ShipOrders.tsx) */
+const SHIP_STATE: Record<string, [string, string]> = {
+  waiting: ["To deliver", "بانتظار التوصيل"],
+  delivered: ["Delivered", "تم التوصيل"],
+  failed: ["Not delivered", "لم يُسلَّم"],
 };
 
 /* statuses of the other things Diwan changes (store reports, documents, pop-ups, pages, themes, developers' work) */
@@ -109,6 +133,14 @@ function valueWords(t: T, action: string, field: string, v: string | null): stri
   if (field === "reason" && REASON_WORDS[v as ReportReason]) return t(REASON_WORDS[v as ReportReason].en, REASON_WORDS[v as ReportReason].ar);
   if (field === "active") return v === "true" ? t("has access", "له دخول") : t("no access", "بلا دخول");
   if (field === "featured") return v === "true" ? t("yes", "نعم") : t("no", "لا");
+  if (field === "shipState" && SHIP_STATE[v]) return t(SHIP_STATE[v][0], SHIP_STATE[v][1]);
+  if (action === "shop.payment_edit" && field === "method") return methodText(t, v);
+  if (action === "shop.payment_edit" && field === "amount") {
+    /* written as Diwan writes an amount (ui.tsx f.jod): "30", "12.50", "4.125", not the stored "30.000" */
+    const n = Number(v);
+    const x = !Number.isFinite(n) ? String(v) : Math.round(n * 1000) % 1000 === 0 ? String(Math.round(n)) : n.toFixed(3).replace(/0$/, "");
+    return t(`${x} JOD`, `${x} د.أ`);
+  }
   if (field === "status") {
     if (v === "new") return t("New", "جديد");
     if (v === "closed") return t("Closed", "مغلق");
@@ -138,6 +170,38 @@ function TicketRef({ n }: { n: string }) {
     </Link>
   ) : (
     <b>{label}</b>
+  );
+}
+
+/** A document by its kind and number ("Proof of delivery #002", as its card says), a link to the store's documents
+    for staff who may open them, and a word when the merchant has removed it since */
+function DocumentRef({ doc, shopId }: { doc: DocumentFacts; shopId: string | null }) {
+  const t = useT();
+  const staff = useStaff();
+  const label = (
+    <>
+      {documentKindWords(t, doc.kind)}
+      {doc.seq != null && (
+        <>
+          {" "}
+          <span dir="ltr">{documentNumber(doc.seq)}</span>
+        </>
+      )}
+    </>
+  );
+  /* every status, so an approved or rejected one shows too; the page scrolls to the card (#doc-<publicId>) */
+  const href = `/diwan/documents?${shopId ? `shop=${shopId}&` : ""}status=all${doc.publicId && /^[A-Za-z0-9]+$/.test(doc.publicId) ? `#doc-${doc.publicId}` : ""}`;
+  return (
+    <>
+      {staff && can(staff, "documents") ? (
+        <Link href={href} className="font-semibold text-primary hover:underline">
+          {label}
+        </Link>
+      ) : (
+        <b>{label}</b>
+      )}
+      {doc.removed && <span className="text-muted">{t(" (removed by the merchant)", " (حذفه التاجر)")}</span>}
+    </>
   );
 }
 
@@ -197,18 +261,49 @@ export function ActivityText({ row }: { row: ActivityRow }) {
       </>
     );
 
+  /* a document review names the document; an old line whose document is gone keeps the plain words below */
+  if (row.action === "document.review" && d.document) {
+    const status = changes.find((c) => c.field === "status");
+    const noteOnly = !status && !!d.changedFields?.includes("note");
+    const verb =
+      status?.to === "approved"
+        ? t("Approved ", "قبِل ")
+        : status?.to === "rejected"
+          ? t("Rejected ", "رفض ")
+          : noteOnly && d.status === "rejected"
+            ? t("Changed the rejection note on ", "غيّر ملاحظة الرفض على ")
+            : noteOnly
+              ? t("Changed the note on ", "غيّر الملاحظة على ")
+              : t("Reviewed ", "راجع ");
+    return (
+      <>
+        {verb}
+        <DocumentRef doc={d.document} shopId={row.shop?.id ?? null} />
+        {status && <span className="block text-[13px] font-normal text-muted">{changeWords(t, row.action, status, false)}</span>}
+      </>
+    );
+  }
+
   /* every other line: what was done, on what, then what changed */
   const bits: string[] = [];
   if (d.member) bits.push(d.member);
-  if (d.title) bits.push(`“${d.title}”`);
-  if (row.action === "shop.payment" && d.amount) bits.push(`${f.jod(d.amount)}${d.method ? `, ${methodText(t, d.method)}` : ""}`);
-  if (row.action === "settings.change" && row.targetId) bits.push(SETTING[row.targetId] ? t(SETTING[row.targetId][0], SETTING[row.targetId][1]) : row.targetId);
+  /* the Dukkan Ship order, by its number in its store */
+  if (d.order && /^\d+$/.test(d.order)) bits.push(`#${d.order}`);
+  /* a page's title in the staff's language, else the other (server/activityDetail.ts withPageTitles) */
+  if (d.titles) bits.push(`“${t(d.titles.en || d.titles.ar, d.titles.ar || d.titles.en)}”`);
+  else if (d.title) bits.push(`“${d.title}”`);
+  if (row.action === "shop.payment" && d.amount) bits.push(`${f.jod(d.amount)}${d.method ? `${t(", ", "، ")}${methodText(t, d.method)}` : ""}`);
+  if (row.action === "settings.change" && row.targetId) bits.push(settingWords(t, row.targetId));
   const said = [
     ...changes.map((c) => changeWords(t, row.action, c, !(row.action === "document.review" || (row.action === "staff.role" && c.field === "role")))),
     ...(more ? [more] : []),
   ];
-  if (typeof d.count === "number" && (row.action === "shops.export" || row.action === "payments.export")) said.push(t(`${f.num(d.count)} rows`, `${f.num(d.count)} صف`));
-  if (typeof d.count === "number" && row.action === "tickets.canned.save") said.push(t(`${f.num(d.count)} ready replies`, `${f.num(d.count)} رد جاهز`));
+  if (typeof d.count === "number" && (row.action === "shops.export" || row.action === "payments.export")) said.push(f.count(d.count, ["row", "rows"], { one: "صف واحد", two: "صفّان", few: "صفوف", many: "صفًا" }));
+  if (row.action === "staff.login" && d.via === "remembered") said.push(t("with the password, on a remembered browser (no code)", "بكلمة المرور، من متصفح محفوظ (دون رمز)"));
+  if (row.action === "staff.login" && d.via === "email") said.push(t("with the password and the emailed code", "بكلمة المرور ورمز البريد"));
+  if (typeof d.count === "number" && row.action === "staff.devices_forgotten") said.push(f.count(d.count, ["browser", "browsers"], { one: "متصفح واحد", two: "متصفحان", few: "متصفحات", many: "متصفحًا" }));
+  if (typeof d.count === "number" && row.action === "campaign.stop") said.push(t("not sent to ", "لم تُرسل إلى ") + f.count(d.count, ["customer", "customers"], { one: "عميل واحد", two: "عميلين", few: "عملاء", many: "عميلًا" }));
+  if (typeof d.count === "number" && row.action === "tickets.canned.save") said.push(f.count(d.count, ["ready reply", "ready replies"], { one: "رد جاهز واحد", two: "ردّان جاهزان", few: "ردود جاهزة", many: "ردًا جاهزًا" }));
   return (
     <>
       {actionWords(t, row.action)}

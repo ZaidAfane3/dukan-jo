@@ -1,5 +1,5 @@
 /* The activity log in plain words. Diwan's log keeps what staff changed and their sign-ins, never what they only looked
-   at: the old "opened a page" lines (any "….view") and the half-way "password right, waiting for the code" stay in the database,
+   at (but for a merchant's contacts shown, "shop.contacts", the one reading of private details that is logged): the old "opened a page" lines (any "….view") and the half-way "password right, waiting for the code" stay in the database,
    which allows no deleting, but are left out of every list (HIDDEN_ACTIONS, read by the routes). */
 
 export const HIDDEN_ACTIONS = ["staff.password_ok"];
@@ -13,10 +13,16 @@ const W: Record<string, [en: string, ar: string]> = {
   "staff.login_failed": ["Sign-in failed", "فشل تسجيل الدخول"],
   "staff.code_failed": ["Wrong 2-step code", "رمز تحقق خاطئ"],
   "staff.confirm_failed": ["Wrong password for a staff change", "كلمة مرور خاطئة لتغيير في الفريق"],
+  /* the emailed sign-in code (since 2026-11-22) */
+  "staff.email_confirmed": ["Confirmed their email with a sign-in code", "أكّد بريده برمز الدخول"],
+  "staff.email_changed": ["Changed their email", "غيّر بريده الإلكتروني"],
   "staff.2step_on": ["Turned on 2-step sign-in", "فعّل التحقق بخطوتين"],
   "staff.password_changed": ["Changed their password", "غيّر كلمة المرور"],
+  /* remembered browsers (since 2026-11-22): a sign-in there says so in its details (server/activityDetail.ts) */
+  "staff.devices_forgotten": ["Made their other browsers ask for a code again", "جعل متصفحاته الأخرى تطلب الرمز من جديد"],
   "staff.setup": ["Created the first owner", "أنشأ المالك الأول"],
   "staff.setup_wrong_key": ["Wrong setup key", "مفتاح إعداد خاطئ"],
+  "staff.password_again_failed": ["Typed a wrong password to confirm a change", "كتب كلمة مرور خاطئة لتأكيد تغيير"],
   /* the team */
   "staff.add": ["Added a team member", "أضاف عضوًا للفريق"],
   "staff.role": ["Changed a member's role", "غيّر دور عضو"],
@@ -24,13 +30,18 @@ const W: Record<string, [en: string, ar: string]> = {
   "staff.reactivate": ["Gave a member access again", "أعاد دخول عضو"],
   "staff.reset_2step": ["Reset a member's 2-step sign-in", "أعاد ضبط التحقق بخطوتين لعضو"],
   "staff.reset_password": ["Reset a member's password", "أعاد ضبط كلمة مرور عضو"],
+  "staff.email_fixed": ["Corrected a member's email before they confirmed it", "صحّح بريد عضو قبل أن يؤكّده"],
   /* stores */
   "shop.suspend": ["Suspended a store", "أوقف متجرًا"],
   "shop.reactivate": ["Reopened a store", "أعاد تشغيل متجر"],
   "shop.payment": ["Marked a payment as received", "سجّل دفعة"],
+  /* testing D-5: a recorded payment corrected (the values before are in the line's details) */
+  "shop.payment_edit": ["Corrected a recorded payment", "صحّح دفعة مسجّلة"],
   /* no longer written (Dukkan has no plans or free trial since 2026-11-16); kept so older log lines still read in words */
   "shop.plan": ["Changed a store's plan", "غيّر باقة متجر"],
   "shop.totp.off": ["Turned off a merchant's 2-step sign-in", "أوقف التحقق بخطوتين لتاجر"],
+  /* "Show contacts" (security F08): a merchant's email and mobile shown, after the staff member's password */
+  "shop.contacts": ["Looked at a merchant's email and mobile", "اطّلع على بريد تاجر وجواله"],
   /* no longer written ("Log in as merchant" was removed on 2026-11-16); kept so older log lines still read in words */
   "shop.impersonate.start": ["Opened a store as its merchant", "دخل متجرًا كتاجر"],
   "shop.impersonate.end": ["Left a store opened as its merchant", "خرج من متجر دخله كتاجر"],
@@ -45,6 +56,11 @@ const W: Record<string, [en: string, ar: string]> = {
   "tickets.canned.save": ["Saved the ready replies", "حفظ الردود الجاهزة"],
   "complaint.add": ["Added a store report", "أضاف بلاغًا عن متجر"],
   "complaint.update": ["Changed a store report", "عدّل بلاغًا عن متجر"],
+  /* written by Dukkan itself, not by staff: a store got more customer reports in an hour than are kept (app/api/store-reports) */
+  "store_report.over_cap": ["Too many customer reports about this store in an hour: the ones after the first 30 were not kept", "بلاغات عملاء كثيرة عن هذا المتجر خلال ساعة: لم تُحفظ البلاغات بعد أول 30 بلاغًا"],
+  /* written by Dukkan itself too: a store took 1,000 orders in an hour, so customers were asked to try again shortly, and
+     its merchant got a bell notice; at most once an hour per store (server/storeBusy.ts) */
+  "store_order.over_cap": ["This store reached 1,000 orders in an hour: new customers were asked to try again shortly, and the merchant was told in their notifications", "وصل هذا المتجر إلى 1,000 طلب خلال ساعة: طُلب من العملاء الجدد المحاولة بعد قليل، وأُبلغ التاجر في إشعاراته"],
   "document.review": ["Reviewed a document", "راجع مستندًا"],
   /* marketing */
   "announcement.create": ["Created an announcement", "أنشأ إعلانًا"],
@@ -57,6 +73,16 @@ const W: Record<string, [en: string, ar: string]> = {
   "popup.status": ["Changed a pop-up's status", "غيّر حالة نافذة منبثقة"],
   "popup.restart": ["Started a pop-up again", "شغّل نافذة منبثقة مجددًا"],
   "popup.delete": ["Deleted a pop-up", "حذف نافذة منبثقة"],
+  /* a store's marketing campaign stopped while sending (Diwan > Campaigns) */
+  "campaign.stop": ["Stopped a store's campaign", "أوقف حملة متجر"],
+  /* Dukkan's own campaigns to merchants (Diwan > Campaigns to merchants) */
+  "merchant_campaign.create": ["Created a campaign to merchants", "أنشأ حملة للتجار"],
+  "merchant_campaign.edit": ["Edited a campaign to merchants", "عدّل حملة للتجار"],
+  "merchant_campaign.delete": ["Deleted a draft campaign to merchants", "حذف مسودة حملة للتجار"],
+  "merchant_campaign.send": ["Sent a campaign to merchants", "أرسل حملة للتجار"],
+  "merchant_campaign.stop": ["Stopped a campaign to merchants", "أوقف حملة للتجار"],
+  "merchant_campaign.unsub_text": ["Changed the message of the page that stops Dukkan's emails", "عدّل رسالة صفحة إيقاف رسائل دكان"],
+  "ship.order.mark":["Marked a Dukkan Ship order", "علّم طلب شحن دكان"],
   "page.create": ["Created a page", "أنشأ صفحة"],
   "page.edit": ["Edited a page", "عدّل صفحة"],
   "page.status": ["Changed a page's status", "غيّر حالة صفحة"],
@@ -80,6 +106,7 @@ const W: Record<string, [en: string, ar: string]> = {
   "settings.change": ["Changed platform settings", "عدّل إعدادات المنصة"],
   "settings.template": ["Changed the starter store", "عدّل المتجر المبدئي"],
   "settings.template_cleared": ["Cleared the starter store", "مسح المتجر المبدئي"],
+  "media.takedown": ["Took a store file down", "أزال ملفًا من متجر"],
   "settings.legal_unlock": ["Unlocked the store legal pages", "فتح قفل الصفحات القانونية للمتاجر"],
   "settings.legal_unlock_failed": ["Failed to unlock the store legal pages", "فشل في فتح قفل الصفحات القانونية للمتاجر"],
   "flag.add": ["Added a feature flag", "أضاف ميزة"],
@@ -97,5 +124,44 @@ export const actionWords = (t: (en: string, ar: string) => string, action: strin
   return w ? t(w[0], w[1]) : action;
 };
 
+/* Each platform setting's name (the target of a "settings.change" line), in the same words as its card on Diwan's
+   Settings page (or its own page: Dukkan Ship). The keys no longer used stay here too, so their old lines still read
+   (components/diwan/platformSettings.ts says why each went). */
+const SETTING: Record<string, [en: string, ar: string]> = {
+  payment_methods: ["Payment methods", "طرق الدفع"],
+  dukkan_ship: ["Dukkan Ship", "شحن دكان"],
+  store_legal_templates: ["Store legal pages", "الصفحات القانونية للمتاجر"],
+  support_contact: ["Support contact", "التواصل مع الدعم"],
+  support_reply_hours: ["Support reply time", "مدة الرد على الدعم"],
+  starter_template: ["Starter store", "المتجر المبدئي"],
+  domain_prices: ["Domain prices", "أسعار النطاقات"],
+  trial_days: ["Free trial days", "أيام التجربة المجانية"],
+  shipping_companies: ["Shipping companies", "شركات الشحن"],
+  default_themes: ["Default themes", "الثيمات الافتراضية"],
+  seo_defaults: ["Search engine defaults", "إعدادات محركات البحث الافتراضية"],
+};
+
+/** A platform setting's name in words (one without words reads as its key, with spaces) */
+export const settingWords = (t: (en: string, ar: string) => string, key: string) => {
+  const w = SETTING[key];
+  return w ? t(w[0], w[1]) : key.replace(/_/g, " ");
+};
+
+/* A document's kind, in the same words as the cards on Diwan's Documents page, so a log line and its card match */
+const DOCUMENT_KIND: Record<string, [en: string, ar: string]> = {
+  courier_proof: ["Proof of delivery", "إثبات التوصيل"],
+  commercial_registration: ["Commercial registration", "السجل التجاري"],
+  other: ["Other document", "مستند آخر"],
+};
+
+/** A document's kind in words (a kind without words reads as "Document") */
+export const documentKindWords = (t: (en: string, ar: string) => string, kind: string) => {
+  const w = DOCUMENT_KIND[kind];
+  return w ? t(w[0], w[1]) : t("Document", "مستند");
+};
+
+/** A document's number among its store's documents of its kind, as the cards show it ("#002") */
+export const documentNumber = (seq: number) => `#${String(seq).padStart(3, "0")}`;
+
 /** Sign-in lines, for the "Sign-ins only" filter */
-export const SIGN_IN_ACTIONS = ["staff.login", "staff.logout", "staff.login_failed", "staff.code_failed", "staff.setup_wrong_key"];
+export const SIGN_IN_ACTIONS = ["staff.login", "staff.logout", "staff.login_failed", "staff.code_failed", "staff.email_confirmed", "staff.setup_wrong_key", "staff.devices_forgotten"];

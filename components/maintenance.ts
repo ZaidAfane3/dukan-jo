@@ -6,13 +6,16 @@ import { cleanLines } from "./safe";
 
 export type Maintenance = { on: boolean; message: { en: string; ar: string } };
 
-const KEY = "seen-maintenance";
+/* the pause switch sends this key on its own, at once (StoreStatus.tsx) */
+export const MAINTENANCE_KEY = "seen-maintenance";
+const KEY = MAINTENANCE_KEY;
 export const MAINTENANCE_MAX = 300;
 
-/** What the page says (always Dukkan's words: the merchant no longer writes his own) */
+/** What the visitors' page says (MaintenancePage.tsx): Dukkan's words, then his own message when one is kept. Only
+    visitors are told "maintenance"; to him his store is "not live" (StoreStatus.tsx). */
 export const maintenanceDefault = {
-  en: { title: "This store is under maintenance", message: "We're making some improvements to the store. Please come back soon." },
-  ar: { title: "المتجر قيد الصيانة", message: "نجري بعض التحسينات على المتجر. يرجى العودة قريبًا." },
+  en: { title: "This store is under maintenance", message: "We'll be back soon." },
+  ar: { title: "المتجر تحت الصيانة", message: "سنعود قريبًا." },
 };
 
 export function loadMaintenance(): Maintenance {
@@ -28,9 +31,12 @@ export function loadMaintenance(): Maintenance {
   }
 }
 
+/** How it is saved */
+export const maintenanceText = (m: Maintenance) => JSON.stringify({ on: m.on, message: { en: cleanLines(m.message.en, MAINTENANCE_MAX), ar: cleanLines(m.message.ar, MAINTENANCE_MAX) } });
+
 export function saveMaintenance(m: Maintenance) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ on: m.on, message: { en: cleanLines(m.message.en, MAINTENANCE_MAX), ar: cleanLines(m.message.ar, MAINTENANCE_MAX) } }));
+    localStorage.setItem(KEY, maintenanceText(m));
   } catch {
     /* storage unavailable */
   }

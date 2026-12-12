@@ -1,5 +1,6 @@
 import { sanitizeDesign, sanitizePages } from "../safeDesign";
 import { publicSettings, shipCityLists } from "../platformPublic";
+import type { PublicSettings } from "../diwan/platformSettings";
 import { loadSetup } from "../setup";
 import { ANNOUNCE_MESSAGES_MAX, defaultConfig, relinkPages, type Bi, type PageRef, type SectionConfig, type StorefrontConfig } from "./config";
 
@@ -106,7 +107,8 @@ let templateAsked: Promise<void> | null = null;
 export function refreshTemplate(force = false): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   if (templateAsked && !force) return templateAsked;
-  return (templateAsked = fetch("/api/platform/template", { cache: "no-store" })
+  /* the browser may answer from its own copy of under 30 s (the route says how long); a forced ask never does */
+  return (templateAsked = fetch("/api/platform/template", { cache: force ? "no-store" : "default" })
     .then((r) => (r.ok ? r.json() : null))
     .then((j: { template?: unknown } | null) => {
       if (!j || !("template" in j)) return;
@@ -182,32 +184,33 @@ export function loadConfig(): StorefrontConfig {
 
 /** A store's design as its visitors see it (the public store, app/[slug]), from what Dukkan's server sent: its own
     design (led to its published pages like loadConfig does), else the starter template the server sent, else the
-    original. Nothing is read from this browser's storage, which belongs to the visitor. */
-export function visitorDesign(own: unknown, template: unknown, pages: unknown[] | null, shipMode: "own" | "seen" | undefined): StorefrontConfig {
+    original. Nothing is read from this browser's storage, which belongs to the visitor. `platform`: Dukkan's settings
+    as the page has them (usePublicSettings), so the server's drawing and the browser's first one say the same. */
+export function visitorDesign(own: unknown, template: unknown, pages: unknown[] | null, shipMode: "own" | "seen" | undefined, platform?: PublicSettings): StorefrontConfig {
   const isObj = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
   const cfg = isObj(own)
     ? relinkPages(designFrom(own), pages ? ((sanitizePages(pages) ?? null) as PageRef[] | null) : null)
     : isObj(template)
       ? designFrom(template)
       : defaultConfig;
-  return withDeliveryLine(cfg, shipMode);
+  return withDeliveryLine(cfg, shipMode, platform);
 }
 
 /* The line under a delivery perk that Dukkan wrote (he never changed it) follows how the store delivers: with Dukkan's delivery,
    the cities it reaches (the list of the delivery setup); with his own delivery, or none chosen yet, no city at all. */
 const cityList = (l: string[], and: string, comma: string) => (l.length > 1 ? `${l.slice(0, -1).join(comma)}${and}${l[l.length - 1]}` : l[0] ?? "");
 /* Dukkan Ship's cities as Dukkan's staff set them in Diwan (platform settings, dukkan_ship) */
-const dukkanCities = (): Bi => {
-  const l = shipCityLists(publicSettings());
+const dukkanCities = (platform?: PublicSettings): Bi => {
+  const l = shipCityLists(platform ?? publicSettings());
   return { en: cityList(l.en, " and ", ", "), ar: l.ar.join(" و") };
 };
 const anyCity: Bi = { en: "Straight to your door", ar: "حتى باب بيتك" };
 /* `shipMode`: how the store delivers (none chosen yet: undefined); the merchant's own pages read it from his setup */
-function withDeliveryLine(cfg: StorefrontConfig, shipMode: "own" | "seen" | undefined): StorefrontConfig {
-  const stock = [{ en: "Irbid, Amman and Salt", ar: "إربد وعمّان والسلط" }, dukkanCities(), anyCity];
+function withDeliveryLine(cfg: StorefrontConfig, shipMode: "own" | "seen" | undefined, platform?: PublicSettings): StorefrontConfig {
+  const stock = [{ en: "Irbid, Amman and Salt", ar: "إربد وعمّان والسلط" }, dukkanCities(platform), anyCity];
   const ours = (d?: Bi) => !!d && stock.some((x) => x.en === d.en && x.ar === d.ar);
   if (!cfg.sections.some((s) => s.type === "perks" && s.settings.items.some((p) => ours(p.desc)))) return cfg;
-  const line = shipMode === "seen" ? dukkanCities() : anyCity;
+  const line = shipMode === "seen" ? dukkanCities(platform) : anyCity;
   return { ...cfg, sections: cfg.sections.map((s) => (s.type === "perks" ? { ...s, settings: { ...s.settings, items: s.settings.items.map((p) => (ours(p.desc) ? { ...p, desc: { ...line } } : p)) } } : s)) };
 }
 
@@ -222,6 +225,33 @@ function write(key: string, config: StorefrontConfig): boolean {
 }
 
 export const saveConfig = (config: StorefrontConfig) => write(KEY, config);
+
+/* The designer's draft: work not on the store yet, that the designer opens on next time (designer/Designer.tsx
+   loadDraft, which keeps it under this key with the store's name and contact as `identity`). Kept on the server too, as
+   every account key. */
+const DRAFT_KEY = "seen-design-draft";
+
+/** The design kept in the designer's draft, or null when there is none */
+export function loadDesignDraft(): StorefrontConfig | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as { config?: unknown } | null;
+    return d && typeof d === "object" && d.config && typeof d.config === "object" ? relinkPages(designFrom(d.config), savedPages()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Puts a design in the designer's draft (the name and contact kept there stay). False when the browser could not keep it. */
+export function saveDesignDraft(config: StorefrontConfig): boolean {
+  try {
+    const was = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as Record<string, unknown> | null;
+    const keep = was && typeof was === "object" && !Array.isArray(was) && was.identity && typeof was.identity === "object" ? { identity: was.identity } : {};
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...keep, config: merge(sanitizeDesign(config)) }));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Whether customers can see the store: in this prototype, once its design has been saved one time. The designer's badge and the
     dashboard's "Visit store" both ask this, so they always agree; a backend answers it from the store's real published state. */

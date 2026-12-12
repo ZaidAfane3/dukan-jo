@@ -1,12 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { dateLocale } from "../content";
 import { usePrefs } from "../Prefs";
 import { ArchOutline, type IconName } from "./icons";
 import { DIWAN_NAV, NAV_GROUPS } from "./nav";
 import type { Role } from "./perms";
+import { timeoutSignal } from "../timeoutSignal";
+import { arManyAt } from "../undo";
+import { toSignIn } from "./signInAgain";
 
 /* Diwan's shared building blocks, so every page looks and behaves the same. Every page reads live data from
    /api/diwan/... with useApi; there is no sample data anywhere in Diwan. Merchant text is always shown as plain text
@@ -25,7 +29,8 @@ export function useT() {
 
 export type ApiState<T> = { data: T | null; error: string | null; loading: boolean; reload: () => void };
 
-/** Loads JSON from a Diwan API route. A signed-out answer sends the page to the sign-in. */
+/** Loads JSON from a Diwan API route. A signed-out answer sends the page to the sign-in, keeping the text typed on it
+    and coming back here afterwards (signInAgain.tsx toSignIn). */
 export function useApi<T>(url: string | null): ApiState<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,10 +40,13 @@ export function useApi<T>(url: string | null): ApiState<T> {
     if (!url) return;
     let alive = true;
     setLoading(true);
-    fetch(url, { credentials: "same-origin", cache: "no-store" })
+    /* stopped when the page closes or asks again, and given up after 20 s (the page shows its error and "Try again"
+       instead of a spinner that turns forever) */
+    const stop = new AbortController();
+    fetch(url, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(20_000, stop.signal) })
       .then(async (r) => {
         if (r.status === 401) {
-          window.location.href = "/diwan/login";
+          toSignIn();
           return;
         }
         const j = await r.json().catch(() => null);
@@ -53,24 +61,79 @@ export function useApi<T>(url: string | null): ApiState<T> {
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
+      stop.abort();
     };
   }, [url, n]);
   return { data, error, loading, reload: () => setN((x) => x + 1) };
 }
 
-/** Sends a change to a Diwan API route. Resolves to the JSON answer and whether it worked. */
+/** Sends a change to a Diwan API route. Resolves to the JSON answer and whether it worked. It never throws: with no
+    connection it resolves to status 0 (like the sign-in form), so every page ends its "Saving…" and shows its message. */
+/** A form that makes something (an announcement, a pop-up, a page): `key()` is its request's key, the same for a repeat
+    of that request (a double click, a retry after a lost answer) and new once it was made (`made()`), so the server makes
+    it once (server/onceKey.ts); `begin()` is false while a save is already on its way (a second click does nothing), and
+    `end()` lets the next one go. */
+export function useCreateOnce() {
+  /* the key belongs to exactly what was sent: the same form sent again (its answer was lost) reuses it, so the server
+     makes it once; a form changed since gets a new key, so its changes are saved, never answered with the first save */
+  const key = useRef<{ what: string; key: string } | null>(null);
+  const busy = useRef(false);
+  return {
+    key: (sent?: unknown) => {
+      const what = JSON.stringify(sent ?? null);
+      if (!key.current || key.current.what !== what)
+        key.current = { what, key: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}` };
+      return key.current.key;
+    },
+    made: () => {
+      key.current = null;
+    },
+    begin: () => !busy.current && (busy.current = true),
+    end: () => {
+      busy.current = false;
+    },
+  };
+}
+
 export async function send(url: string, method: "POST" | "PUT" | "PATCH" | "DELETE", body?: unknown): Promise<{ ok: boolean; status: number; data: any }> {
-  const r = await fetch(url, {
-    method,
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (r.status === 401) window.location.href = "/diwan/login";
+  let r: Response;
+  try {
+    r = await fetch(url, {
+      method,
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      /* a save with no answer in a minute ends like one with no connection (a theme's design can be a few MB to send) */
+      signal: timeoutSignal(60_000),
+    });
+  } catch {
+    return { ok: false, status: 0, data: null };
+  }
+  if (r.status === 401) toSignIn();
+  /* a change was made: the sidebar's red numbers are asked again (components/diwan/badges.tsx) */
+  if (r.ok) window.dispatchEvent(new Event(DIWAN_CHANGED));
   return { ok: r.ok, status: r.status, data: await r.json().catch(() => null) };
 }
 
+/** The window event send() raises after every change that worked */
+export const DIWAN_CHANGED = "diwan:changed";
+
+/** What a refusal of the sign-in or of the request itself means, in words (null for any other answer). Diwan has no
+    roles, so a 403 is not about what someone may do: "forbidden" is a change sent from a page opened at another address
+    or left open from before (server/auth.ts sameOrigin), "not-allowed" what the account can't do; a 401 is a session
+    that ended (the page is on its way to the sign-in). */
+export function refusedWords(t: (en: string, ar: string) => string, r: { status: number; data: any }): string | null {
+  if (r.status === 401) return t("You were signed out. Sign in again and try once more.", "انتهت جلستك. سجّل الدخول مجددًا وحاول مرة أخرى.");
+  if (r.status !== 403) return null;
+  if (r.data?.result === "not-allowed") return t("This account can't do this.", "لا يستطيع هذا الحساب القيام بذلك.");
+  return t("This page is out of date or was opened from another address. Reload it from Dukkan's own address and try again.", "هذه الصفحة قديمة أو فُتحت من عنوان آخر. أعد تحميلها من عنوان دكان نفسه وحاول مجددًا.");
+}
+
 /* ---------------- formatting ---------------- */
+
+/** The Arabic forms of a counted noun for f.count: one and two are whole phrases (no number), few (3–10, and 0) and many
+    (11 and more) follow the number */
+export type ArForms = { one: string; two: string; few: string; many: string };
 
 export function useFmt() {
   const { lang } = usePrefs();
@@ -80,10 +143,26 @@ export function useFmt() {
     date: (v: string | number | null | undefined) => (v ? new Date(v).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" }) : "—"),
     dateTime: (v: string | number | null | undefined) =>
       v ? new Date(v).toLocaleString(loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—",
-    /* an amount with fils shows at least two decimals (15.60, as the merchant sees it, never 15.6); a whole one stays short */
-    jod: (v: number | string | null | undefined) =>
-      `${Number(v ?? 0).toLocaleString(loc, { minimumFractionDigits: Number.isInteger(Number(v ?? 0)) ? 0 : 2, maximumFractionDigits: 3 })} ${lang === "ar" ? "د.أ" : "JOD"}`,
+    /** An amount the way the store pages write one (components/storefront/parts.tsx money): each amount on its own, a
+        whole one without decimals ("22"), any other with at least two ("12.50", never "12.5"; fils kept: "4.125") */
+    jod: (v: number | string | null | undefined) => {
+      const n = Number(v ?? 0) || 0;
+      const whole = Math.round(n * 1000) % 1000 === 0;
+      return `${n.toLocaleString(loc, { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 3 })} ${lang === "ar" ? "د.أ" : "JOD"}`;
+    },
     num: (v: number | string | null | undefined) => Number(v ?? 0).toLocaleString(loc),
+    /** A counted noun in the page's language, the one way every Diwan count is written: English "1 store" / "2 stores";
+        Arabic by its own forms, 1 «متجر واحد», 2 «متجران», 3–10 «3 متاجر», 11 and more «11 متجرًا», 0 «0 متاجر» (the
+        rule of components/undo.ts arCount, with the number written as f.num writes it). A form can carry the words
+        that go with it ("store matches" / "stores match", «متجر واحد مطابق» …). */
+    count: (n: number, en: readonly [one: string, many: string], ar: ArForms) => {
+      const num = Number(n).toLocaleString(loc);
+      if (lang !== "ar") return `${n === 1 ? "1" : num} ${n === 1 ? en[0] : en[1]}`;
+      if (n === 1) return ar.one;
+      if (n === 2) return ar.two;
+      const r = Math.abs(n) % 100;
+      return `${num} ${n === 0 || (r >= 3 && r <= 10) ? ar.few : arManyAt(n, ar.many)}`;
+    },
     ago: (v: string | number | null | undefined) => {
       if (!v) return "—";
       const s = (Date.now() - new Date(v).getTime()) / 1000;
@@ -128,6 +207,44 @@ export function PageHead({ title, sub, actions, eyebrow }: { title: string; sub?
         {sub && <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/** A list's top row, the same on every Diwan list: its tabs (the status chips, "Waiting · Approved · Rejected …") at the
+    start and its filters (search, lists, dates, sort) at the end, on one line, so in Arabic the row is mirrored (tabs on
+    the right, filters on the left). From 1280px wide the row never breaks (the owner's rule): the filters keep their
+    size and the tabs, when they don't all fit beside them, scroll sideways in their own strip, the chosen tab kept in
+    view. Narrower than that, the filters move under the tabs, still at the end. A page with only one of them keeps it
+    on its own side. Tabs come first for the keyboard, then the filters.
+    `bottom`: the two sides meet at their bottom edge instead of their middle (underlined tabs sitting on a line). */
+export function ListBar({ tabs, filters, className = "mb-4", bottom = false }: { tabs?: React.ReactNode; filters?: React.ReactNode; className?: string; bottom?: boolean }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const shown = useRef<Element | null>(null);
+  /* the chosen tab (a tab or a pressed chip) brought into the strip's view when it changes, by scrolling the strip
+     only (scrollIntoView would move the page too); measured on the screen, so it works the same in Arabic */
+  useEffect(() => {
+    const box = strip.current;
+    const on = box?.querySelector('[aria-selected="true"],[aria-pressed="true"]') ?? null;
+    /* nothing to do while every tab shows; noted only once it was looked at with the strip too narrow */
+    if (!box || !on || on === shown.current || box.scrollWidth <= box.clientWidth) return;
+    shown.current = on;
+    const b = box.getBoundingClientRect();
+    const r = on.getBoundingClientRect();
+    if (r.right > b.right) box.scrollBy({ left: r.right - b.right + 8 });
+    else if (r.left < b.left) box.scrollBy({ left: r.left - b.left - 8 });
+  });
+  return (
+    <div className={`flex flex-wrap xl:flex-nowrap ${bottom ? "items-end" : "items-center"} gap-x-6 gap-y-3 xl:gap-x-4 ${className}`}>
+      {/* from xl: one line of tabs (a group of them inside too: *:flex-nowrap) that scrolls sideways; the padding and
+          the same margin taken back leave room for the chips' rings, focus rings and underlines, which a scrolling box
+          would otherwise cut off, without moving anything */}
+      {tabs && (
+        <div ref={strip} className="flex min-w-0 flex-wrap items-center gap-2 xl:-m-1 xl:flex-nowrap xl:overflow-x-auto xl:whitespace-nowrap xl:p-1 xl:[scrollbar-width:thin] xl:*:flex-nowrap">
+          {tabs}
+        </div>
+      )}
+      {filters && <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:w-full xl:shrink-0 xl:flex-nowrap">{filters}</div>}
     </div>
   );
 }
@@ -210,14 +327,17 @@ export function Btn({
 }
 
 /** A table that scrolls sideways on its own on small screens, never the page. Airy rows, soft lines between them. */
-export function DataTable({ head, children, empty }: { head: React.ReactNode[]; children: React.ReactNode; empty?: string | false }) {
+/** dense: narrower cell padding (use tdDense in its rows), for a table with many columns that must fit its card */
+/** fit: no smallest width, for a small table in a narrow column (a few rows on the overview): its cells truncate
+    instead, so it never scrolls sideways */
+export function DataTable({ head, children, empty, dense = false, fit = false }: { head: React.ReactNode[]; children: React.ReactNode; empty?: string | false; dense?: boolean; fit?: boolean }) {
   return (
     <div className={`${card} overflow-x-auto p-0`}>
-      <table className="w-full min-w-[640px] text-sm">
+      <table className={`w-full text-sm ${fit ? "" : "min-w-[640px]"}`}>
         <thead>
           <tr className="border-b border-fg/10 text-start text-[13px] text-muted [font-variant-caps:all-small-caps] tracking-[0.04em]">
             {head.map((h, i) => (
-              <th key={i} className="whitespace-nowrap px-5 py-3.5 text-start font-medium">
+              <th key={i} className={`${dense ? "whitespace-nowrap px-3" : "px-5"} py-3.5 text-start font-medium`}>
                 {h}
               </th>
             ))}
@@ -231,27 +351,285 @@ export function DataTable({ head, children, empty }: { head: React.ReactNode[]; 
 }
 
 export const td = "px-5 py-4 align-top";
+export const tdDense = "px-3 py-3.5 align-top";
 
-/** Loading / error / content, the same way on every page */
-export function Loaded<T>({ s, children }: { s: ApiState<T>; children: (d: T) => React.ReactNode }) {
+/** What a detail page shows when its thing isn't there (a wrong or old link): what is missing, in words, and the way back
+    to its list */
+export type Missing = { title: string; back: { href: string; label: string } };
+
+/* the answers that mean "there is no such thing": the routes' own words for it and a 404 without words; on a detail page
+   also an address its route can't read (an id that is not a number) */
+const NOT_FOUND = new Set(["none", "not-found", "gone", "error 404"]);
+const BAD_ADDRESS = new Set(["invalid", "bad"]);
+
+/** A load that did not work, in words in the page's language (never the server's code): a missing thing with the way
+    back to its list (`missing`, on detail pages), or what went wrong with "Try again". */
+export function LoadProblem({ error, reload, missing }: { error: string; reload?: () => void; missing?: Missing }) {
   const t = useT();
-  if (s.error === "not-allowed") return <p className={`${card} text-sm text-muted`}>{t("Your role can't open this page. Ask an owner if you need it.", "دورك لا يسمح بفتح هذه الصفحة. اطلب من المالك إن احتجت إليها.")}</p>;
-  if (s.error) return <p className={`${card} text-sm text-red-600`}>{t("Could not load this: ", "تعذر التحميل: ")}{s.error}</p>;
-  if (!s.data)
+  if (error === "not-allowed") return <p className={`${card} text-sm text-muted`}>{t("You can't open this page.", "لا يمكنك فتح هذه الصفحة.")}</p>;
+  if (NOT_FOUND.has(error) || (missing && BAD_ADDRESS.has(error)))
     return (
-      <div role="status" aria-label={t("Loading…", "جارٍ التحميل…")} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className={`${card} h-28 animate-pulse motion-reduce:animate-none`}>
-              <div className="h-3 w-1/2 rounded-full bg-fg/10" />
-              <div className="mt-4 h-6 w-1/3 rounded-full bg-fg/10" />
-            </div>
-          ))}
-        </div>
-        <div className={`${card} h-48 animate-pulse motion-reduce:animate-none`} />
+      <div className={card}>
+        <Empty
+          title={missing?.title ?? t("This wasn't found. It may have been deleted.", "لم يُعثر على هذا. ربما حُذف.")}
+          sub={missing && t("Check the link, or find it again from the list.", "تحقّق من الرابط، أو ابحث عنه مجددًا في القائمة.")}
+          action={missing && (
+            <Link href={missing.back.href} className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-semibold ring-1 ring-fg/15 transition-colors hover:bg-fg/[0.04]">
+              {missing.back.label}
+            </Link>
+          )}
+        />
       </div>
     );
+  const words =
+    error === "offline"
+      ? t("Dukkan couldn't be reached. Check your connection and try again.", "تعذّر الوصول إلى دكان. تحقّق من اتصالك وحاول مجددًا.")
+      : error === "slow-down"
+        ? t("Too many requests in a short time. Wait a minute and try again.", "طلبات كثيرة في وقت قصير. انتظر دقيقة وحاول مجددًا.")
+        : error === "forbidden"
+          ? t("This page is out of date or was opened from another address. Reload it from Dukkan's own address.", "هذه الصفحة قديمة أو فُتحت من عنوان آخر. أعد تحميلها من عنوان دكان نفسه.")
+          : t("This couldn't be loaded. Try again in a moment.", "تعذّر تحميل هذا. حاول مجددًا بعد قليل.");
+  return (
+    <p role="alert" className={`${card} text-sm text-red-600 dark:text-red-400`}>
+      {words}{" "}
+      {reload && (
+        <button type="button" className="font-semibold underline" onClick={reload}>
+          {t("Try again", "حاول مجددًا")}
+        </button>
+      )}
+    </p>
+  );
+}
+
+/** Loading / error / content, the same way on every page. `skeleton`: the page's own shape while it loads (built from the
+    pieces below: SkelTable, SkelCards, SkelList, SkelForm, SkelFigures...), so nothing jumps when the data arrives;
+    without one, a plain block (never number boxes a page doesn't have). A load that did not work shows in words
+    (LoadProblem); a detail page passes `missing` for its "doesn't exist" state. */
+export function Loaded<T>({ s, children, skeleton, missing }: { s: ApiState<T>; children: (d: T) => React.ReactNode; skeleton?: React.ReactNode; missing?: Missing }) {
+  /* while "Try again" asks again, the skeleton, so the click shows it did something */
+  if (s.error && !s.loading) return <LoadProblem error={s.error} reload={s.reload} missing={missing} />;
+  if (!s.data || s.error) return <Busy>{skeleton ?? <SkelBlock />}</Busy>;
   return <>{children(s.data)}</>;
+}
+
+/* ---------------- skeletons: a loading page shaped like itself ----------------
+   Grey bars (bg-fg/10) where the words and numbers will be, pulsing gently (not at all with reduced motion). Loaded
+   shows a page's own skeleton while its data loads, and each Diwan route's loading.tsx shows the same one (SkelPage,
+   in place of the page's heading) while the route itself loads, so the page keeps one shape from the first frame. */
+
+/** One grey bar */
+export function Bone({ className = "" }: { className?: string }) {
+  return <span aria-hidden className={`block rounded-full bg-fg/10 ${className}`} />;
+}
+
+/** Marks a skeleton as loading for screen readers, and makes it pulse */
+export function Busy({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  const t = useT();
+  return (
+    <div role="status" aria-label={t("Loading…", "جارٍ التحميل…")} className={`animate-pulse motion-reduce:animate-none ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+/** The place of a page's heading (PageHead): its group, its title, the line under it, and a button's place (`actions`) */
+export function SkelHead({ actions = false }: { actions?: boolean }) {
+  return (
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0 flex-1">
+        <Bone className="mb-2 h-3 w-20" />
+        <Bone className="h-8 w-56 max-w-full" />
+        <Bone className="mt-3 h-3.5 w-80 max-w-full" />
+      </div>
+      {actions && <Bone className="h-10 w-32 !rounded-lg" />}
+    </div>
+  );
+}
+
+/** A whole page while its route loads (a route's loading.tsx): the heading's place, the row of tabs and filters when the
+    page has them (tabs at the start, filters at the end, as ListBar lays them out), then the page's own skeleton, the
+    same one its Loaded shows */
+export function SkelPage({ children, filters = false, tabs = false, actions = false, head = true }: { children?: React.ReactNode; filters?: boolean; tabs?: boolean; actions?: boolean; head?: boolean }) {
+  return (
+    <Busy>
+      {head && <SkelHead actions={actions} />}
+      {(filters || tabs) && (
+        <ListBar
+          className="mb-6"
+          tabs={tabs && [0, 1, 2, 3].map((i) => <Bone key={i} className="h-8 w-20" />)}
+          filters={filters && (
+            <>
+              <Bone className="h-10 w-72 max-w-full !rounded-xl" />
+              <Bone className="h-10 w-28 !rounded-xl" />
+            </>
+          )}
+        />
+      )}
+      {children ?? <SkelBlock />}
+    </Busy>
+  );
+}
+
+/** A conversation (a ticket, a bug report): the heading, messages from both sides and the reply box, and the side panel */
+export function SkelChat() {
+  return (
+    <>
+      <SkelHead />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className={`${card} space-y-5`}>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className={`flex ${i % 2 ? "justify-end" : ""}`}>
+              <div aria-hidden className={`h-16 rounded-2xl bg-fg/10 ${i % 2 ? "w-1/2" : "w-2/3"}`} />
+            </div>
+          ))}
+          <div aria-hidden className="h-24 w-full rounded-xl bg-fg/10" />
+        </div>
+        <aside className="space-y-4">
+          <SkelBlock lines={3} />
+          <SkelBlock lines={2} />
+        </aside>
+      </div>
+    </>
+  );
+}
+
+/** A plain block of lines, for a page with no better shape */
+export function SkelBlock({ lines = 5 }: { lines?: number }) {
+  return (
+    <div className={`${card} space-y-3`}>
+      <Bone className="h-4 w-1/3" />
+      {Array.from({ length: lines }, (_, i) => (
+        <Bone key={i} className={`h-3 ${i % 3 === 2 ? "w-2/3" : "w-full"}`} />
+      ))}
+    </div>
+  );
+}
+
+/** The row of big figures (Figures) */
+export function SkelFigures({ n = 4 }: { n?: number }) {
+  return (
+    <div className="grid grid-cols-2 gap-y-6 border-y border-fg/10 py-6 sm:grid-cols-3 lg:flex lg:divide-x lg:divide-fg/10 lg:py-7 rtl:lg:divide-x-reverse">
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className="min-w-0 px-1 sm:px-4 lg:flex-1 lg:px-6 lg:first:ps-0 lg:last:pe-0">
+          <Bone className="h-3 w-20" />
+          <Bone className="mt-2 h-9 w-16" />
+          <Bone className="mt-3 h-2.5 w-28" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Number boxes (Stat cards), only for a page that has them */
+export function SkelStats({ n = 4, className = "grid gap-4 sm:grid-cols-2 xl:grid-cols-4" }: { n?: number; className?: string }) {
+  return (
+    <div className={className}>
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className={card}>
+          <Bone className="h-3 w-1/2" />
+          <Bone className="mt-3 h-8 w-1/3" />
+          <Bone className="mt-3 h-2.5 w-2/3" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A DataTable with its columns: the heading's labels when given (they don't change while it loads), and `rows` rows */
+export function SkelTable({ cols, rows = 8, dense = false }: { cols: number | React.ReactNode[]; rows?: number; dense?: boolean }) {
+  const head = typeof cols === "number" ? null : cols;
+  const n = typeof cols === "number" ? cols : cols.length;
+  const cell = dense ? "px-3 py-3.5" : "px-5 py-4";
+  return (
+    <div className={`${card} overflow-x-auto p-0`}>
+      <table className="w-full min-w-[640px] text-sm">
+        <thead>
+          <tr className="border-b border-fg/10 text-start text-[13px] text-muted [font-variant-caps:all-small-caps] tracking-[0.04em]">
+            {Array.from({ length: n }, (_, i) => (
+              <th key={i} className={`${dense ? "whitespace-nowrap px-3" : "px-5"} py-3.5 text-start font-medium`}>
+                {head ? head[i] : <Bone className="h-3 w-16" />}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-fg/[0.06]">
+          {Array.from({ length: rows }, (_, r) => (
+            <tr key={r}>
+              {Array.from({ length: n }, (_, c) => (
+                <td key={c} className={`${cell} align-top`}>
+                  <Bone className={`h-3.5 ${c === 0 ? "w-28" : (r + c) % 3 === 0 ? "w-12" : "w-20"}`} />
+                  {c === 0 && <Bone className="mt-2 h-2.5 w-20" />}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Cards in a grid (themes, feedback, the ways to pay...): a title line and `lines` lines each; `picture`: a preview
+    picture on top (theme cards) */
+export function SkelCards({ n = 6, lines = 3, className = "grid gap-4 md:grid-cols-2 xl:grid-cols-3", picture = false }: { n?: number; lines?: number; className?: string; picture?: boolean }) {
+  return (
+    <div className={className}>
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className={`${card} space-y-3`}>
+          {picture && <div aria-hidden className="aspect-[4/3] w-full rounded-lg bg-fg/10" />}
+          <div className="flex items-center gap-2">
+            <Bone className="h-3 w-16" />
+            <Bone className="ms-auto h-3 w-12" />
+          </div>
+          <Bone className="h-4 w-2/3" />
+          {Array.from({ length: lines }, (_, l) => (
+            <Bone key={l} className={`h-3 ${l === lines - 1 ? "w-1/2" : "w-full"}`} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Cards one under the other (announcements, documents, reports...): a title, lines, and room for its buttons (`side`) */
+export function SkelList({ n = 4, lines = 2, side = false }: { n?: number; lines?: number; side?: boolean }) {
+  return (
+    <div className="space-y-3">
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className={`${card} flex flex-wrap items-start gap-3`}>
+          <div className="min-w-0 flex-1 space-y-3">
+            <Bone className="h-3 w-24" />
+            <Bone className="h-4 w-1/2" />
+            {Array.from({ length: lines }, (_, l) => (
+              <Bone key={l} className={`h-3 ${l === lines - 1 ? "w-2/3" : "w-full"}`} />
+            ))}
+          </div>
+          {side && <Bone className="h-9 w-24 !rounded-lg" />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A settings form: cards with a title and labelled fields */
+export function SkelForm({ cards = 2, fields = 3, className = "grid items-start gap-6 xl:grid-cols-2" }: { cards?: number; fields?: number; className?: string }) {
+  return (
+    <div className={className}>
+      {Array.from({ length: cards }, (_, i) => (
+        <div key={i} className={`${card} space-y-4 p-6`}>
+          <Bone className="h-4 w-40" />
+          <Bone className="h-3 w-2/3" />
+          {Array.from({ length: fields }, (_, f) => (
+            <div key={f} className="space-y-2">
+              <Bone className="h-3 w-24" />
+              <div aria-hidden className="h-10 w-full rounded-xl bg-fg/10" />
+            </div>
+          ))}
+          <Bone className="h-10 w-28 !rounded-lg" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /* ---------------- long lists: "Load more" instead of pages ---------------- */
@@ -262,6 +640,13 @@ export type MoreState<T> = ApiState<T> & { more: () => void; hasMore: boolean; m
     `page=2` or `before=123`, or null when there is no more) and adds its rows below the ones shown, so the page stays
     where it is. New filters or a reload start again from the first batch. data.rows is every row loaded so far; the
     rest of data comes from the newest batch. */
+/* a row's identity in a list (its id or number, and its kind where two kinds share numbers: Payments) */
+const rowKey = (r: unknown): string | null => {
+  const o = r as Record<string, unknown> | null;
+  const id = o && typeof o === "object" ? o.id ?? o.number : undefined;
+  return typeof id === "string" || typeof id === "number" ? `${String(o?.kind ?? "")}|${id}` : null;
+};
+
 export function useMore<T extends { rows: unknown[] }>(url: string | null, nextOf: (d: T, loaded: number) => string | null): MoreState<T> {
   const first = useApi<T>(url);
   /* the batches after the first, kept only while the first batch they follow is the one shown */
@@ -281,17 +666,24 @@ export function useMore<T extends { rows: unknown[] }>(url: string | null, nextO
     if (!url || !base || !next || moreLoading) return;
     setMoreLoading(true);
     setMoreFailed(false);
-    fetch(`${url}${url.includes("?") ? "&" : "?"}${next}`, { credentials: "same-origin", cache: "no-store" })
+    fetch(`${url}${url.includes("?") ? "&" : "?"}${next}`, { credentials: "same-origin", cache: "no-store", signal: timeoutSignal(20_000) })
       .then(async (r) => {
         if (r.status === 401) {
-          window.location.href = "/diwan/login";
+          toSignIn();
           return;
         }
         const j = (await r.json().catch(() => null)) as T | null;
         if (!r.ok || !j?.rows) return setMoreFailed(true);
         setExtra((e) => {
           const prev = e.base === base ? e : { base, rows: [] as T["rows"], last: null, loaded: 1 };
-          return { base, rows: [...prev.rows, ...j.rows] as T["rows"], last: j, loaded: prev.loaded + 1 };
+          /* a list sorted by something that moves (the last update) can give again a row already shown when rows
+             moved up since the first batch: it is shown once */
+          const shown = new Set([...base.rows, ...prev.rows].map(rowKey).filter((k): k is string => k !== null));
+          const added = j.rows.filter((r) => {
+            const k = rowKey(r);
+            return k === null || !shown.has(k);
+          });
+          return { base, rows: [...prev.rows, ...added] as T["rows"], last: j, loaded: prev.loaded + 1 };
         });
       })
       .catch(() => setMoreFailed(true))
@@ -333,4 +725,93 @@ export function downloadCsv(name: string, rows: (string | number | null | undefi
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ---------------- right after a save: the saved row in the list at once ---------------- */
+
+export type SavedNoteState = { id: string; text: string; step: 0 | 1 | 2; n: number };
+
+/** For a list a form saves into (announcements, pop-ups, pages). After the server confirms a save, `show` puts the saved
+    row in the list at once (the row the server answered with, or one built from what was sent), until the list's next
+    load (started with the save) brings the server's copy in its place: same key, so nothing flickers or jumps. The row is
+    lit for a moment (`ring`, on an element with id `row-<id>`), brought into view if the closed form left it off screen,
+    and a line above the list (SavedNote) says what happened. `data` is the list's useApi data. */
+export function useJustSaved<D, R extends { id: string }>(data: D | null) {
+  const [fresh, setFresh] = useState<{ base: D | null; row: R; names?: Record<string, { name: string; slug?: string | null }> } | null>(null);
+  const [note, setNote] = useState<SavedNoteState | null>(null);
+  const n = note?.n;
+  const id = note?.id;
+  useEffect(() => {
+    if (n === undefined || id === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      const el = document.getElementById(`row-${id}`);
+      const box = el?.getBoundingClientRect();
+      if (el && box && (box.top < 72 || box.bottom > window.innerHeight))
+        el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
+    /* lit, then the light fades (its transition), then the line fades and goes */
+    const at = (ms: number, step: SavedNoteState["step"] | null) =>
+      setTimeout(() => setNote((x) => (!x || x.n !== n ? x : step === null ? null : { ...x, step })), ms);
+    const timers = [at(1600, 1), at(4000, 2), at(4600, null)];
+    return () => {
+      cancelAnimationFrame(frame);
+      timers.forEach(clearTimeout);
+    };
+  }, [n, id]);
+  const now = fresh && fresh.base === data ? fresh : null;
+  return {
+    /** the saved row, the confirmation's words, and the names of shops chosen in it that the list may not know yet */
+    show: (row: R, text: string, names?: Record<string, { name: string; slug?: string | null }>) => {
+      setFresh({ base: data, row, names });
+      setNote((x) => ({ id: row.id, text, step: 0, n: (x?.n ?? 0) + 1 }));
+    },
+    /** the list with the saved row in it (in place on an edit, else first, then in `order` when given) */
+    rows: (rows: R[], order?: (a: R, b: R) => number) => {
+      const r = now?.row;
+      if (!r) return rows;
+      const out = rows.some((x) => x.id === r.id) ? rows.map((x) => (x.id === r.id ? r : x)) : [r, ...rows];
+      return order ? out.sort(order) : out;
+    },
+    /** the list's shop names with the saved row's */
+    names: <N extends Record<string, { name: string; slug?: string | null }>>(base: N): N => (now?.names ? { ...base, ...now.names } : base),
+    /** the classes of a row: a soft ring while it is lit, fading in and out (no fade with reduced motion) */
+    ring: (rowId: string) => `transition-shadow duration-700 motion-reduce:transition-none ${note?.id === rowId && note.step === 0 ? "!ring-2 !ring-primary/45" : ""}`,
+    note,
+  };
+}
+
+/** The line above the list after a save, inside an element with `relative` around the list. It takes no room (it sits in
+    the space above the list), so nothing moves when it comes and goes. */
+export function SavedNote({ note }: { note: SavedNoteState | null }) {
+  return (
+    <p
+      role="status"
+      className={`pointer-events-none absolute bottom-full start-0 mb-2 flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-emerald-700 transition-opacity duration-500 motion-reduce:transition-none dark:text-emerald-300 ${note && note.step < 2 ? "opacity-100" : "opacity-0"}`}
+    >
+      {note && (
+        <>
+          <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          {note.text}
+        </>
+      )}
+    </p>
+  );
+}
+
+type SavedAudience = { all: true } | { newStores: true } | { accounts: (number | string)[] };
+
+/** How many stores a row built in the page after a save reaches, until the server counts it: as before when its audience
+    did not change, the stores chosen, every store (as any row for everyone says), none yet for new stores from a time
+    still to come; null when only the server can tell. `since` is when it goes out (a start, or a page's first publish). */
+export function reachOf(
+  a: SavedAudience, since: string | null, rows: { audience: SavedAudience; reach: number | null }[],
+  prev?: { audience: SavedAudience; reach: number | null }, prevSince?: string | null,
+): number | null {
+  const key = (x: SavedAudience | undefined) =>
+    !x || typeof x !== "object" ? "" : "accounts" in x && Array.isArray(x.accounts) ? `a:${x.accounts.map(String).sort().join(",")}` : "newStores" in x ? "new" : "all" in x ? "all" : "";
+  const time = (v: string | null | undefined) => (v ? new Date(v).getTime() : null);
+  if (prev && key(prev.audience) === key(a) && (key(a) !== "new" || time(since) === time(prevSince))) return prev.reach;
+  if ("accounts" in a) return new Set(a.accounts.map(String)).size;
+  if ("all" in a) return rows.find((r) => key(r.audience) === "all")?.reach ?? null;
+  return !since || new Date(since).getTime() >= Date.now() - 60_000 ? 0 : null;
 }

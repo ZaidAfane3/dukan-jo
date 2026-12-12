@@ -1,9 +1,12 @@
 import { answer, readJson, tooManyFor } from "@/server/auth";
 import { seal } from "@/server/crypto";
 import { db } from "@/server/db";
-import { addMessage, checkPictures, inTransaction, merchantRoute, merchantStatus } from "@/server/tickets";
+import { addMessage, checkPictures, inTransaction, merchantRoute, merchantStatus, pictureRoom, pictureRoomAnswer } from "@/server/tickets";
 import { cleanLine, cleanLines, visibleLength } from "@/components/safe";
 import { ACCOUNT_LIMITS, TICKET_MIN } from "@/components/safeAccount";
+import { onceByKey } from "@/server/onceKey";
+import { logMerchant } from "@/server/merchantLog";
+import { ticketChanged } from "@/server/ticketEvents";
 
 export const dynamic = "force-dynamic";
 
@@ -61,13 +64,23 @@ export const POST = merchantRoute(async (req, me) => {
   const pictures = checkPictures(body.pictures);
   if (!pictures) return answer({ result: "bad", field: "pictures" }, 400);
 
-  const number = await inTransaction(async (c) => {
-    const { rows } = await c.query(
-      `INSERT INTO tickets (account_id, kind, category, subject, where_text) VALUES ($1, $2, $3, $4, $5) RETURNING id, number`,
-      [me.id, kind, category, seal(subject), seal(where)],
-    );
-    await addMessage(c, String(rows[0].id), { author: "merchant", body: message, pictures });
-    return Number(rows[0].number);
+  /* sent twice (a double click, a retry after a lost answer) with the same key: one ticket (server/onceKey.ts) */
+  return onceByKey(`ticket:${me.id}`, body.requestKey, async () => {
+    const number = await inTransaction(async (c) => {
+      /* the account's room for ticket pictures (server/tickets.ts pictureRoom) */
+      const room = await pictureRoom(c, me.id, pictures);
+      if (room !== "ok") return room;
+      const { rows } = await c.query(
+        `INSERT INTO tickets (account_id, kind, category, subject, where_text) VALUES ($1, $2, $3, $4, $5) RETURNING id, number`,
+        [me.id, kind, category, seal(subject), seal(where)],
+      );
+      await addMessage(c, String(rows[0].id), { author: "merchant", body: message, pictures });
+      return Number(rows[0].number);
+    });
+    if (typeof number === "string") return pictureRoomAnswer(number);
+    logMerchant(me.id, "ticket.opened", { number });
+    /* Diwan's red numbers count it at once (server/ticketEvents.ts) */
+    await ticketChanged(number, me.id, "merchant");
+    return answer({ result: "ok", number });
   });
-  return answer({ result: "ok", number });
 });

@@ -22,11 +22,18 @@ import {
   type AppNotification,
 } from "./notifications";
 import { GlobalSearch } from "./GlobalSearch";
+import { SEARCH_OPEN } from "./searchSources";
 import { usePrefs } from "./Prefs";
 import { ordersCopy } from "./ordersContent";
 import { ProfileMenu } from "./ProfileMenu";
+import { useProofs } from "./proofStatus";
+import { PROOF_LINK } from "./ReadyToSell";
 import { loadSetup } from "./setup";
 import { TwoStepPrompt } from "./TwoStepPrompt";
+import { UndoToast } from "./UndoToast";
+import { Badge, newWords } from "./Badge";
+import { bellSeen as markBellSeen, countFor, tabOf, useMerchantBadges } from "./merchantBadges";
+import { useTicketStream } from "./ticketStream";
 
 export type Section = "home" | "pages" | "store" | "orders" | "products" | "marketing" | "reports" | "support" | "settings" | "dukkan";
 
@@ -95,7 +102,7 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
       label: nav[4],
       icon: icons.marketing,
       section: "marketing",
-      sub: mk.map((label, i) => ({ label, href: ["/marketing/abandoned-carts", "/marketing/coupons", "/marketing/repurchase", "/marketing/free-delivery"][i] ?? null })),
+      sub: mk.map((label, i) => ({ label, href: ["/marketing/abandoned-carts", "/marketing/coupons", "/marketing/campaigns", "/marketing/repurchase", "/marketing/free-delivery", "/marketing/emails"][i] ?? null })),
     },
     {
       key: "store",
@@ -136,6 +143,85 @@ function TopTip({ children, hide = false }: { children: React.ReactNode; /* whil
   );
 }
 
+/* ====================================================================
+   His own courier's proof: where it stands, always in sight while he has one
+   ==================================================================== */
+
+/* short: the tip under the mark is one line */
+const proofWords = {
+  en: {
+    waiting: "Courier proof: waiting for Dukkan's review",
+    approved: "Courier proof approved",
+    rejected: "Courier proof not accepted: see why",
+    other: "Approved proof is for another courier",
+  },
+  ar: {
+    waiting: "إثبات المندوب: بانتظار مراجعة دكان",
+    approved: "تمت الموافقة على إثبات المندوب",
+    rejected: "لم يُقبل إثبات المندوب: اعرف السبب",
+    other: "الإثبات المقبول لمندوب آخر",
+  },
+};
+/* the newest approval he has seen (opened the Delivery page or this mark after it): the green mark then goes away. Per
+   browser, by the proof's id, which no other account has. */
+const PROOF_SEEN = "dukkan-proof-approved-seen";
+
+/** A small mark beside the support tickets while he has courier proofs (proofStatus.ts, read every minute and when he
+    comes back to the tab): a clock while one waits for Dukkan's review, a cross when it was not accepted, a warning when
+    the approval is for another courier, and a check once approved, until he has seen it. Each goes to the proofs on the
+    Delivery page. Signed in only (none in the tour). */
+function ProofMark() {
+  const { lang } = usePrefs();
+  const path = usePathname();
+  const p = useProofs();
+  const [seen, setSeen] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      setSeen(localStorage.getItem(PROOF_SEEN));
+    } catch {
+      /* storage blocked: the check stays */
+    }
+  }, []);
+  const newestApproved = p.docs.filter((d) => d.status === "approved").sort((a, b) => a.createdAt.localeCompare(b.createdAt)).pop()?.id ?? "";
+  const markSeen = () => {
+    if (!newestApproved) return;
+    setSeen(newestApproved);
+    try {
+      localStorage.setItem(PROOF_SEEN, newestApproved);
+    } catch {
+      /* storage blocked */
+    }
+  };
+  /* on the Delivery page an approval is seen there */
+  const onDelivery = path === "/delivery";
+  useEffect(() => {
+    if (onDelivery && p.state === "approved") markSeen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onDelivery, p.state, newestApproved]);
+  if (!p.read || !p.docs.length || p.state === "none") return null;
+  if (p.state === "approved" && seen === newestApproved) return null;
+  const tone =
+    p.state === "approved" ? "text-emerald-600 dark:text-emerald-400" : p.state === "rejected" ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400";
+  const icon =
+    p.state === "waiting" ? <svg {...ico}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+    : p.state === "approved" ? <svg {...ico}><circle cx="12" cy="12" r="8.5" /><path d="m8.5 12.2 2.4 2.4 4.6-4.8" /></svg>
+    : p.state === "rejected" ? <svg {...ico}><circle cx="12" cy="12" r="8.5" /><path d="m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6" /></svg>
+    : <svg {...ico}><path d="M12 4 3 19.5h18L12 4Z" /><path d="M12 10v4.5M12 17v.01" /></svg>;
+  const label = proofWords[lang][p.state];
+  return (
+    <Link
+      href={PROOF_LINK}
+      data-nav-item
+      aria-label={label}
+      onClick={() => p.state === "approved" && markSeen()}
+      className={`group relative grid h-9 w-9 place-items-center rounded-lg border border-fg/15 transition hover:bg-soft ${tone}`}
+    >
+      {icon}
+      <TopTip>{label}</TopTip>
+    </Link>
+  );
+}
+
 /** One line of the bell's list, as the panel draws it */
 export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolean; text: string; body?: string; when: string };
 
@@ -143,9 +229,7 @@ export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolea
     of an announcement (components/diwan/MerchantPreview.tsx), so both show the same thing. */
 export function BellPanel({
   lang, items, tab, setTab, unread, onMarkAll, onPick, moreHref,
-  /* on a phone the panel spans the screen under the top bar (anchored to the bell it would run off the side); from sm it
-     hangs under the bell */
-  className = "fixed inset-x-3 top-[3.75rem] z-50 animate-[fadeIn_0.2s_ease] sm:absolute sm:inset-x-auto sm:end-0 sm:top-full sm:mt-3 sm:w-[26rem] sm:max-w-[92vw]",
+  className = "absolute inset-x-3 top-full z-50 mt-3 animate-[fadeIn_0.2s_ease] sm:inset-x-auto sm:end-0 sm:w-[26rem] sm:max-w-[92vw]",
 }: {
   lang: "en" | "ar"; items: BellItem[]; tab: number; setTab: (i: number) => void; unread: number;
   onMarkAll: () => void; onPick: (id: string) => void; className?: string; moreHref?: string;
@@ -190,7 +274,7 @@ export function BellPanel({
       {/* Dukkan's guides, news and rules (Diwan's marketing pages), under the notifications they are announced in */}
       {moreHref && (
         <Link href={moreHref} className="flex items-center justify-between gap-3 border-t border-fg/10 px-5 py-3.5 text-sm font-semibold text-primary transition-colors hover:bg-soft/60">
-          {lang === "ar" ? "من دكّان: كل الأدلة والأخبار" : "From Dukkan: all guides and news"}
+          {lang === "ar" ? "من دكان: كل الأدلة والأخبار" : "From Dukkan: all guides and news"}
           <span aria-hidden className="rtl:-scale-x-100">→</span>
         </Link>
       )}
@@ -198,7 +282,19 @@ export function BellPanel({
   );
 }
 
-function NotificationBell() {
+/* the newest notification of this browser's own (kept for the tab only, as they are) the bell's open panel showed */
+const LOCAL_SEEN = "seen-bell-local";
+const readLocalSeen = () => {
+  try {
+    return Number(sessionStorage.getItem(LOCAL_SEEN)) || 0;
+  } catch {
+    return 0;
+  }
+};
+
+/** `seenAt`: the newest notification from the server the open panel showed, on any of his devices (merchantBadges.ts);
+    null until it is known */
+function NotificationBell({ seenAt }: { seenAt: number | null }) {
   const { lang } = usePrefs();
   const tour = useDemo();
   const n = content[lang].notifications;
@@ -234,6 +330,11 @@ function NotificationBell() {
   useEffect(() => {
     if (open) void refreshServerNotifications();
   }, [open]);
+  /* and the moment Dukkan's team writes to him or solves one of his tickets (a live stream, components/ticketStream.ts;
+     the minute above stays as the safety net) */
+  const [live, setLive] = useState(false);
+  useEffect(() => setLive(serverMode()), []);
+  useTicketStream(live ? "/api/tickets/events" : null, () => void refreshServerNotifications(), { poll: false, catchUp: false });
 
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
@@ -249,6 +350,28 @@ function NotificationBell() {
   }, []);
 
   const unread = list.filter((x) => !x.read).length;
+  /* The red number: the unread notifications that came after the panel was last open. Opening it clears the number (the
+     unread ones stay marked in the list until read), and only something newer brings it back. What came from the server
+     is compared with the server's moment (unknown yet: not counted, rather than a number that then drops); this tab's
+     own notices with this tab's. */
+  const [localSeen, setLocalSeen] = useState(0);
+  useEffect(() => setLocalSeen(readLocalSeen()), []);
+  const fresh = list.filter((x) => !x.read && (x.at !== undefined ? seenAt !== null && x.at > seenAt : x.ts > localSeen)).length;
+  /* while the panel is open, what it shows is seen: when it opens, and again when a check brings something new into it */
+  useEffect(() => {
+    if (!open) return;
+    const newest = list.reduce((m, x) => (x.at !== undefined ? Math.max(m, x.at) : m), 0);
+    if (newest) markBellSeen(newest);
+    const newestHere = list.reduce((m, x) => (x.at === undefined ? Math.max(m, x.ts) : m), 0);
+    if (newestHere > readLocalSeen()) {
+      try {
+        sessionStorage.setItem(LOCAL_SEEN, String(newestHere));
+      } catch {
+        /* storage blocked: cleared for this page only */
+      }
+      setLocalSeen(newestHere);
+    }
+  }, [open, list]);
   const shown = list.filter((x) => tab === 0 || NOTIFICATION_TAB[x.kind] === tab);
 
   const router = useRouter();
@@ -261,6 +384,14 @@ function NotificationBell() {
     if (href.startsWith("/support?") && window.location.pathname === "/support") {
       window.dispatchEvent(new CustomEvent("dukkan-open-ticket", { detail: Number(new URLSearchParams(href.slice(href.indexOf("?"))).get("ticket")) }));
       window.history.replaceState(null, "", href);
+      return;
+    }
+    /* a notice about an item on the page already open (a stock notice while on Products): the page is not opened
+       again, so it is told to open the item, as the search does (GlobalSearch go); Orders follows its address itself */
+    const to = new URL(href, window.location.href);
+    if (to.pathname === window.location.pathname && to.searchParams.has("open") && to.pathname !== "/orders") {
+      window.history.replaceState(window.history.state, "", to.pathname + to.search + to.hash);
+      window.dispatchEvent(new Event(SEARCH_OPEN));
     } else router.push(href);
   };
 
@@ -285,22 +416,22 @@ function NotificationBell() {
   };
 
   return (
-    <div ref={wrapper} className="relative">
+    /* relative only from the sm size up: on a phone the panel is placed against the whole header bar instead (the
+       sticky header is its nearest placed box), from 12 px inside its one side to 12 px inside the other, like Diwan's
+       phone preview of it. Hung from the bell's end, as on a computer, its 26rem (or 92% of the screen) reached past the
+       screen's other side, as the bell isn't at the very end of the bar, and the title and the tabs were cut. */
+    <div ref={wrapper} className="sm:relative">
       <button
         type="button"
         data-nav-item
-        aria-label={n.title}
+        aria-label={fresh ? `${n.title}${lang === "ar" ? "، " : ", "}${newWords(fresh, lang)}` : n.title}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={`group relative grid h-9 w-9 place-items-center rounded-lg border text-fg transition hover:bg-soft ${open ? "border-primary bg-soft" : "border-fg/15"}`}
       >
         {icons.bell}
         <TopTip hide={open}>{n.title}</TopTip>
-        {unread > 0 && (
-          <span className="absolute -end-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1 text-[11px] font-bold leading-none text-white">
-            <bdi dir="ltr">{unread > 9 ? "9+" : unread}</bdi>
-          </span>
-        )}
+        <Badge n={fresh} corner ring="ring-page" />
       </button>
 
       {open && (
@@ -445,6 +576,12 @@ export function DashboardBar({
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  /* the red numbers: what is new on Orders, Abandoned carts and Customer emails since he last opened them, and the bell's
+     moment (merchantBadges.ts). Opening one of those pages clears its number. */
+  const { counts, bellSeen: seenAt, seen } = useMerchantBadges(pathname);
+  const allNew = Object.values(counts).reduce((a, b) => a + (b || 0), 0);
+  const sep = lang === "ar" ? "، " : ", ";
+
   const narrow = collapsed; /* icon-only on large screens */
   const row = "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors";
 
@@ -482,11 +619,24 @@ export function DashboardBar({
             /* the open section in the brand colour with white text (Option 2 of the colour choice), the rest quiet */
             const state = `${isActive ? "bg-bar font-bold text-white dark:bg-primary/[0.3]" : "text-muted hover:bg-soft/60 hover:text-fg active:bg-fg/[0.14]"}`;
 
+            /* its red number: a page's own, or for a menu the sum of its pages', shown on the line while the menu is
+               closed (open, each page carries its own), and on the icon's corner in the slim sidebar. A menu no longer
+               has a dot (it read as "something new"): an arrow says it opens. */
+            const total = e.sub ? e.sub.reduce((sum, x) => sum + countFor(counts, x.href), 0) : countFor(counts, e.href);
             const label = (
               <>
-                {e.icon}
-                <span className={`min-w-0 flex-1 truncate text-start ${narrow ? "lg:hidden" : ""}`}>{e.label}</span>
-                {hasSub && <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full bg-primary ${narrow ? "lg:hidden" : ""}`} />}
+                <span className="relative grid shrink-0 place-items-center">
+                  {e.icon}
+                  {narrow && <Badge n={total} corner ring="ring-page" className="hidden lg:inline-flex" />}
+                </span>
+                {/* slim: the name is not drawn but still read, so the link is "Orders, 3 new" */}
+                <span className={`min-w-0 flex-1 truncate text-start ${narrow ? "lg:sr-only" : ""}`}>{e.label}</span>
+                {!expanded && <Badge n={total} label={total ? sep + newWords(total, lang) : null} className={narrow ? "lg:hidden" : ""} />}
+                {hasSub && (
+                  <svg viewBox="0 0 24 24" aria-hidden className={`h-4 w-4 shrink-0 opacity-50 transition-transform duration-200 ${expanded ? "rotate-180" : ""} ${narrow ? "lg:hidden" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                )}
               </>
             );
 
@@ -517,20 +667,32 @@ export function DashboardBar({
 
                 {expanded && (
                   <ul className="mt-1 space-y-0.5 border-s border-fg/10 ps-3 ms-[1.4rem]">
-                    {e.sub!.map((s) =>
-                      s.href ? (
+                    {e.sub!.map((s) => {
+                      const subNew = countFor(counts, s.href);
+                      return s.href ? (
                         <li key={s.label} className="relative">
                           {pathname === s.href && <span aria-hidden className="absolute -start-[13px] bottom-1.5 top-1.5 w-[3px] rounded-full bg-primary" />}
-                          <Link href={s.href} onClick={() => setMobileOpen(false)} aria-current={pathname === s.href ? "page" : undefined} className={`block rounded-lg px-3 py-2 text-sm transition-colors active:bg-fg/[0.14] ${pathname === s.href ? "bg-primary/[0.14] font-bold text-[rgb(var(--brand-deep))] dark:bg-primary/[0.2] dark:text-primary" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}>
-                            {s.label}
+                          <Link
+                            href={s.href}
+                            onClick={() => {
+                              setMobileOpen(false);
+                              /* opening the page you are already on clears its number too */
+                              const t = tabOf(s.href);
+                              if (t && pathname === s.href) seen(t);
+                            }}
+                            aria-current={pathname === s.href ? "page" : undefined}
+                            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors active:bg-fg/[0.14] ${pathname === s.href ? "bg-primary/[0.14] font-bold text-[rgb(var(--brand-deep))] dark:bg-primary/[0.2] dark:text-primary" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
+                          >
+                            <span className="min-w-0 flex-1">{s.label}</span>
+                            <Badge n={subNew} label={subNew ? sep + newWords(subNew, lang) : null} />
                           </Link>
                         </li>
                       ) : (
                         <li key={s.label}>
                           <span aria-disabled="true" title={sb.soon} className="block cursor-not-allowed rounded-lg px-3 py-2 text-sm text-muted/60">{s.label}</span>
                         </li>
-                      ),
-                    )}
+                      );
+                    })}
                   </ul>
                 )}
               </div>
@@ -560,11 +722,14 @@ export function DashboardBar({
       <header className="sticky top-0 z-30 border-b border-fg/10 bg-page/90 backdrop-blur">
         <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 md:flex-nowrap md:gap-4 md:px-10">
           <div className="flex min-w-0 items-center gap-3">
-            <button type="button" onClick={() => setMobileOpen(true)} aria-label={sb.open} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-fg/15 lg:hidden">
+            {/* the menu is hidden behind this button on a small screen: it carries the red number of everything new in it */}
+            <button type="button" onClick={() => setMobileOpen(true)} aria-label={allNew ? sb.open + sep + newWords(allNew, lang) : sb.open} className="relative grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-fg/15 lg:hidden">
               {icons.menu}
+              <Badge n={allNew} corner ring="ring-page" />
             </button>
             <div className="flex gap-6 overflow-x-auto text-sm font-medium [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {subtabs.map((t, i) => (inSidebar.has(t) ? null : { t, i })).filter((x): x is { t: string; i: number } => !!x).map(({ t, i }) => {
+              {/* a tab the side menu already lists is left out, except the page you are on: the bar always names it */}
+              {subtabs.map((t, i) => (inSidebar.has(t) && i !== activeSub ? null : { t, i })).filter((x): x is { t: string; i: number } => !!x).map(({ t, i }) => {
                 const cls = `shrink-0 border-b-2 py-5 ${i === activeSub ? "border-primary font-semibold text-fg" : "border-transparent text-muted"}`;
                 const href = subHrefs?.[i];
                 return href && i !== activeSub ? (
@@ -581,30 +746,33 @@ export function DashboardBar({
           <div className="flex shrink-0 items-center gap-2">
             <SetupChip lang={lang} />
             {action}
+            <ProofMark />
             <Link
               href="/support"
               data-nav-item
               aria-label={support.title}
-              className={`group relative grid h-9 w-9 place-items-center rounded-lg border text-fg transition hover:bg-soft ${active === "support" ? "border-primary bg-soft" : "border-fg/15"}`}
+              className={`group relative grid h-9 w-9 place-items-center rounded-lg border border-fg/15 text-fg transition hover:bg-soft ${active === "support" ? "bg-soft" : ""}`}
             >
               {icons.ticket}
               <TopTip>{support.title}</TopTip>
             </Link>
-            <NotificationBell />
+            <NotificationBell seenAt={seenAt} />
             <ProfileMenu />
           </div>
         </div>
       </header>
       {/* Outside the sticky header, so it scrolls away with the page and is there again at the top */}
       <DemoStrip />
-      {/* right after signing in or up without a 2-step code: a pop-up over the whole page asking to turn it on. It takes
-          the tab's pop-up place first, before the two below (TwoStepPrompt.tsx) */}
+      {/* right after signing in or up without a 2-step code: a full page over the dashboard asking to turn it on, only as
+          a page opens and never over something already started. It takes the tab's pop-up place first, before the two
+          below (TwoStepPrompt.tsx) */}
       <TwoStepPrompt />
       {/* Dukkan's pop-ups (Diwan: /diwan/popups): every merchant page draws this bar, so a pop-up for "any page" can show on
           any of them, and one for the home page on /dashboard */}
       <MerchantPopup />
       {/* a document Dukkan's team rejected: told once, with the reason (DocumentRejected.tsx) */}
       <DocumentRejected />
+      <UndoToast />
     </>
   );
 }

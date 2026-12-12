@@ -1,23 +1,69 @@
 "use client";
 
-import { createAccount, logIn, logOut } from "./accounts";
+import { createAccount, logIn, logInCode, logInResend, loginCodeTo, madeProfile, signupCancel, signupCode, signupResend, signupWaiting } from "./accounts";
+import { EmailCodeStep } from "./EmailCodeStep";
+import { useLogOut } from "./LogOut";
+import { startGuest } from "./guest";
 import { demoActive, endDemo } from "./demoSandbox";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { FlagJO } from "./Flag";
 import { Logo } from "./Nav";
 import { LangSwitch, ThemeToggle, usePrefs } from "./Prefs";
+import type { Lang } from "./content";
 import { isJordanMobile, jordanMobile, phoneError, savedMobile, typedPhone } from "./phone";
-import { cleanLine, emailOf, isBlank, passwordProblem, visibleLength } from "./safe";
+import { cleanLine, dashboardNext, emailOf, isBlank, passwordProblem, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { ACCOUNT_LIMITS, passwordError } from "./safeAccount";
+import { LengthCounter, lineLength, nameTooLong } from "./LengthCounter";
 import { loadSetup, saveSetup } from "./setup";
+import { SETUP_STEPS } from "./safeOrder";
 import { resetToStarterDesign } from "./storefront/storage";
 import { SUSPENDED_PATH } from "./suspended";
-import { TwoStepCodeStep } from "./TwoStepSettings";
+import { ForgotPassword } from "./ForgotPassword";
+import { usePageTitle } from "./pageTitle";
+import { LegalText } from "./LegalText";
+import { SignupPanel } from "./signup/SignupPanel";
+import { LEGAL_WORDS } from "./legalContent";
 
 type Tab = "create" | "login";
+
+/* Words only this page uses: the button before the page is ready, and what is said once a forgotten password was
+   reset by code (ForgotPassword.tsx, which also keeps the ways to reach support for when no code comes) */
+const words = {
+  en: {
+    loading: "Loading…",
+    confirmTitle: "Confirm your email",
+    changeDetails: "Change my details",
+    signInCodeTitle: "Enter your sign-in code",
+    backToSignIn: "Back to sign in",
+    /* no time is promised: an hour's cap or a day's cap may be the one that was reached */
+    emailSlow: "Too many codes were sent to this email. Try again later.",
+    sendFailed: "We couldn't send a code to this email. Check it's typed right.",
+    locked: "Too many wrong tries. For your safety, wait an hour and try again.",
+    gone: "That took too long. Please send the form again.",
+    made: "Your account is ready. Sign in with your email and password.",
+    resetDone: "Your password was changed.",
+    resetSigningIn: "Your password was changed. Signing you in…",
+    resetTitle: "Reset password",
+  },
+  ar: {
+    loading: "جارٍ التحميل…",
+    confirmTitle: "أكّد بريدك الإلكتروني",
+    changeDetails: "تعديل بياناتي",
+    signInCodeTitle: "أدخل رمز تسجيل الدخول",
+    backToSignIn: "العودة إلى تسجيل الدخول",
+    emailSlow: "أُرسلت رموز كثيرة إلى هذا البريد. حاول مرة أخرى لاحقًا.",
+    sendFailed: "لم نتمكّن من إرسال رمز إلى هذا البريد. تأكّد من كتابته بشكل صحيح.",
+    locked: "محاولات خاطئة كثيرة. حفاظًا على أمانك، انتظر ساعة ثم حاول مرة أخرى.",
+    gone: "استغرق الأمر وقتًا طويلًا. أرسل النموذج مرة أخرى.",
+    made: "حسابك جاهز. سجّل الدخول ببريدك وكلمة المرور.",
+    resetDone: "تم تغيير كلمة المرور.",
+    resetSigningIn: "تم تغيير كلمة المرور. جارٍ تسجيل دخولك…",
+    resetTitle: "إعادة تعيين كلمة المرور",
+  },
+};
 
 const iconProps = {
   viewBox: "0 0 24 24",
@@ -69,12 +115,15 @@ function Field({
   hint,
   error,
   children,
+  below,
 }: {
   label: string;
   icon?: React.ReactNode;
   hint?: string;
   error?: string;
   children: React.ReactNode;
+  /* shown under the mistake or hint (the length of a name) */
+  below?: React.ReactNode;
 }) {
   return (
     <div>
@@ -86,6 +135,7 @@ function Field({
         </span>
       </label>
       {error ? <p className="mt-1.5 text-xs text-rose-600">{error}</p> : hint && <p className="mt-1.5 text-xs text-muted">{hint}</p>}
+      {below}
     </div>
   );
 }
@@ -95,54 +145,111 @@ const inputClass =
 /* a field with a mistake in it */
 const bad = "!border-rose-500 focus:!ring-rose-500/25";
 
-type Errors = { name?: string; email?: string; phone?: string; password?: string; loginId?: string };
+/* A message kept as "how to say it" rather than the words: shown in the language the page is in now, so switching the
+   language after a mistake turns the message too (not only once the form is sent again) */
+type Msg = (l: Lang) => string;
+const tr =
+  (f: (c: (typeof content)["ar"]["signup"], w: (typeof words)["ar"], l: Lang) => string): Msg =>
+  (l) =>
+    f(content[l].signup, words[l], l);
+type Errors = { name?: Msg; email?: Msg; phone?: Msg; password?: Msg; loginId?: Msg };
 
 export function SignupForm() {
   const { lang, t } = usePrefs();
   const c = content[lang].signup;
+  const w = words[lang];
+  /* "Forgot your password?" opens the reset by code in place of the form (ForgotPassword.tsx); notice: what is said on
+     the sign-in form when it is done */
+  const [forgot, setForgot] = useState(false);
+  const [notice, setNotice] = useState<Msg | null>(null);
+  /* Until the page has loaded its script, pressing the button (or Enter) would send the form the browser's way: the
+     page reloads and everything typed is gone. So the button waits, disabled, until the page is ready. */
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   const [tab, setTab] = useState<Tab>("create");
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
+  /* the guest button signs out an account still signed in here, the same way the account menu does */
+  const out = useLogOut(lang);
   const [form, setForm] = useState({ name: "", email: "", phone: "", password: "", loginId: "" });
   const [errors, setErrors] = useState<Errors>({});
+  /* a message about the whole form, not one field (too many sign-ups from this connection) */
+  const [formErr, setFormErr] = useState<Msg | null>(null);
+  const er = (k: keyof Errors) => errors[k]?.(lang);
   /* while the server answers, the button can't be pressed twice */
   const [busy, setBusy] = useState(false);
-  /* signing in to an account with 2-step codes: the code step is open, and tells the sign-in how it ended */
-  const [codeStep, setCodeStep] = useState<((r: "ok" | "cancel") => void) | null>(null);
+  /* the emailed code's page, in place of the form: signing up (the account is made once the code is right), or signing
+     in with 2-step on. It tells the form how it ended. */
+  const [codeStep, setCodeStep] = useState<{ kind: "signup" | "login"; to: string; sent: boolean; locked?: boolean; done: (r: "ok" | "cancel") => void } | null>(null);
+  const askCode = (kind: "signup" | "login", to: string, sent = true, locked = false) =>
+    new Promise<"ok" | "cancel">((done) => setCodeStep({ kind, to, sent, locked, done }));
+  /* the field the cursor goes to once the code page has given the form its place back (it is drawn only then) */
+  const focusAfterCode = useRef("");
+  useEffect(() => {
+    if (codeStep || !focusAfterCode.current) return;
+    document.getElementById(focusAfterCode.current)?.focus();
+    focusAfterCode.current = "";
+  }, [codeStep]);
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((f) => ({ ...f, [key]: e.target.value }));
     /* a field's mistake goes away as soon as he edits it */
     if (key in errors) setErrors((x) => ({ ...x, [key]: undefined }));
   };
 
+  /* the form was sent on this page: a waiting sign-up found as the page opens no longer takes its place */
+  const sentForm = useRef(false);
+
   /* Open on the login tab when arriving from the "Log in" button. */
   const [tour, setTour] = useState(false);
+  /* the dashboard page he was sent here from (?next=, safe.ts dashboardNext): signing in goes back to it */
+  const [nextPage, setNextPage] = useState<string | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get("tab") === "login") setTab("login");
-    /* "Try the platform" needs an account first, and goes to the tour after signing in */
-    if (q.get("next") === "demo") {
+    /* Signing in or up ends the platform tour: otherwise his store would be saved into the tour's made-up perfume store
+       (the tour lives in this tab). The page opens again with his real data, the same address (and ?next=). */
+    if (demoActive()) endDemo(window.location.pathname + window.location.search);
+    /* "Try the platform" needs an account first: he signs in (or up) for real, and goes to the tour after */
+    else if (q.get("next") === "demo") {
       setTour(true);
       setTab((t) => (q.get("tab") ? t : "login"));
     }
-    /* Making his own account ends the platform tour: otherwise his new store would be saved into the tour's made-up
-       perfume store (the tour lives in this tab). The page opens again with his real data. */
-    else if (demoActive()) endDemo(window.location.pathname + window.location.search);
+    else {
+      setNextPage(dashboardNext(q.get("next")));
+      /* A sign-up of this browser still waits for its code (the page was loaded again on the code step): its code page
+         comes back as it was, with no new code sent, instead of an empty form whose new send would use up another of
+         the address's codes. Not when he already pressed the button meanwhile. */
+      let off = false;
+      void signupWaiting().then(async (email) => {
+        if (!email || off || sentForm.current) return;
+        setTab("create");
+        setForm((f) => ({ ...f, email }));
+        setBusy(true);
+        const r = await askCode("signup", email);
+        setCodeStep(null);
+        setBusy(false);
+        /* what was typed is gone with the old page: the account just made, as the server has it, is what setup keeps */
+        if (r === "ok") enter("create", madeProfile() ?? { name: "", email, phone: "" });
+      });
+      return () => {
+        off = true;
+      };
+    }
   }, []);
 
-  useEffect(() => {
-    document.title = `${brandName(lang)} | ${tab === "create" ? c.tabs.create : c.tabs.login}`;
-  }, [tab, c]);
+  usePageTitle(`${brandName(lang)} | ${forgot ? w.resetTitle : tab === "create" ? c.tabs.create : c.tabs.login}`);
 
   /* The create form is checked when he presses the button, each mistake shown under its field */
   const check = (): Errors => {
     const e: Errors = {};
-    if (visibleLength(form.name) < 2) e.name = c.errName;
-    if (!emailOf(form.email)) e.email = c.errEmail;
-    if (!isJordanMobile(form.phone)) e.phone = phoneError[lang];
+    if (visibleLength(form.name) < 2) e.name = tr((c) => c.errName);
+    /* a name over the limit is refused, never cut */
+    else if (lineLength(form.name) > ACCOUNT_LIMITS.name) e.name = tr((_c, _w, l) => nameTooLong(ACCOUNT_LIMITS.name)[l]);
+    if (!emailOf(form.email)) e.email = tr((c) => c.errEmail);
+    if (!isJordanMobile(form.phone)) e.phone = tr((_c, _w, l) => phoneError[l]);
     const pw = passwordProblem(form.password);
-    if (pw) e.password = pw === "short" ? c.errPassword : passwordError[pw][lang];
+    if (pw) e.password = tr((c, _w, l) => (pw === "short" ? c.errPassword : passwordError[pw][l]));
     return e;
   };
   const loginValid = !isBlank(form.loginId) && !isBlank(form.password);
@@ -150,7 +257,8 @@ export function SignupForm() {
   /* Creates the account (or signs in) on the server, then goes to first-time setup or the dashboard */
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || !ready) return;
+    sentForm.current = true;
     let valid = loginValid;
     if (tab === "create") {
       const found = check();
@@ -165,23 +273,39 @@ export function SignupForm() {
     const name = cleanLine(form.name, ACCOUNT_LIMITS.name);
     const email = emailOf(form.email);
     const phone = savedMobile(form.phone);
-    if (valid && tab === "create" && !tour) {
+    if (valid && tab === "create") {
       setBusy(true);
-      const r = await createAccount({ email, name, phone, password: form.password });
+      setFormErr(null);
+      let r: Awaited<ReturnType<typeof createAccount>> | "cancel" = await createAccount({ email, name, phone, password: form.password, lang });
+      if (r === "code") {
+        r = await askCode("signup", email);
+        setCodeStep(null);
+      }
       setBusy(false);
+      if (r === "cancel") return;
+      if (r === "slow-down" || r === "email-slow-down" || r === "locked") {
+        /* not about one field: said under the button, where he is looking */
+        setFormErr(() => tr((c, w) => (r === "slow-down" ? c.errSignupMany : r === "locked" ? w.locked : w.emailSlow)));
+        return;
+      }
+      if (r === "send-failed") {
+        setErrors({ email: tr((_c, w) => w.sendFailed) });
+        document.getElementById("s-email")?.focus();
+        return;
+      }
       if (r !== "ok") {
         const field = r === "taken-phone" ? "phone" : r === "taken" ? "email" : "password";
-        setErrors({ [field]: r === "taken-phone" ? c.errPhoneTaken : r === "taken" ? c.errTaken : c.errServer });
+        setErrors({ [field]: tr((c) => (r === "taken-phone" ? c.errPhoneTaken : r === "taken" ? c.errTaken : c.errServer)) });
         document.getElementById(`s-${field}`)?.focus();
         return;
       }
     }
     let goTo = "/onboarding";
-    if (valid && tab === "login" && !tour) {
+    if (valid && tab === "login") {
       setBusy(true);
-      let r: Awaited<ReturnType<typeof logIn>> | "cancel" = await logIn(form.loginId, form.password);
+      let r: Awaited<ReturnType<typeof logIn>> | "cancel" = await logIn(form.loginId, form.password, lang);
       if (r === "code") {
-        r = await new Promise<"ok" | "cancel">((done) => setCodeStep(() => done));
+        r = await askCode("login", loginCodeTo().to, loginCodeTo().sent, loginCodeTo().locked);
         setCodeStep(null);
       }
       setBusy(false);
@@ -189,55 +313,97 @@ export function SignupForm() {
       /* the password was right but Dukkan suspended the store: a page of its own says why (logIn kept the reason) */
       if (r === "suspended") return router.push(SUSPENDED_PATH);
       if (r !== "ok") {
-        setErrors({ password: r === "wrong" ? c.errWrongPassword : r === "slow-down" ? c.errSlow : c.errServer });
+        /* one message for a wrong email, mobile or password: the server does not say which it was */
+        setErrors({ password: tr((c) => (r === "wrong" ? c.errWrongPassword : r === "slow-down" ? c.errTooMany : r === "server" ? c.errServerDown : c.errServer)) });
         document.getElementById("s-password")?.focus();
         return;
       }
-      /* his store is ready: the dashboard, or the setup if it is not finished */
-      if ((loadSetup()?.done ?? []).filter(Boolean).length >= 6) goTo = "/dashboard";
+      /* back to the dashboard page he was sent here from; else his store is ready: the dashboard, or the setup if it is
+         not finished. A new account always starts with its setup. */
+      goTo = nextPage ?? ((loadSetup()?.done ?? []).filter(Boolean).length >= 6 ? "/dashboard" : "/onboarding");
     }
-    if (valid) {
-      /* Kept only for this browser session, so setup can offer it as the support number. */
-      try {
-        if (tab === "create") {
-          /* A new account starts from the starter template (the default design). Not in the tour: it must never touch real data. */
-          if (!tour) resetToStarterDesign();
-          sessionStorage.setItem("seen-account-phone", phone);
-          /* Never the password, only what the settings page can show. */
-          sessionStorage.setItem("seen-account-profile", JSON.stringify({ name, email, phone }));
-          /* His name and the number he registered with are the starting name and contact number of his store, until he changes them in setup or the designer. */
-          const prev = loadSetup();
-          if (!prev?.name || !prev?.phone) {
-            saveSetup({
-              name: prev?.name || name,
-              description: prev?.description ?? "",
-              color: prev?.color ?? "#e67726",
-              phone: prev?.phone || phone,
-              slug: prev?.slug ?? "",
-              done: prev?.done ?? Array.from({ length: 6 }, () => false),
-              pickup: prev?.pickup,
-              logo: prev?.logo,
-              product: prev?.product ?? null,
-              shipping: prev?.shipping ?? null,
-            });
-          }
+    if (valid) enter(tab, { name, email, phone }, goTo);
+  };
+
+  /* Signed up or in (or into the platform tour): what this tab keeps of the account, then on to setup, the dashboard or
+     the tour. `p`: the account's name, email and mobile as kept (the form's, or the server's after a refresh). */
+  function enter(kind: Tab, p: { name: string; email: string; phone: string }, goTo = "/onboarding") {
+    /* Kept only for this browser session, so setup can offer it as the support number. */
+    try {
+      if (kind === "create") {
+        /* A new account starts from the starter template (the default design). The tour was ended before this page
+           could sign up (see above), so this is his real store. */
+        resetToStarterDesign();
+        sessionStorage.setItem("seen-account-phone", p.phone);
+        /* Never the password, only what the settings page can show. */
+        sessionStorage.setItem("seen-account-profile", JSON.stringify({ name: p.name, email: p.email, phone: p.phone }));
+        /* The number he registered with is the starting contact number of his store, until he changes it in setup or the
+           designer. His own name is the account's name only: the store name starts empty in setup, for him to type. */
+        const prev = loadSetup();
+        if (!prev?.phone) {
+          saveSetup({
+            name: prev?.name ?? "",
+            description: prev?.description ?? "",
+            color: prev?.color ?? "#e67726",
+            phone: prev?.phone || p.phone,
+            slug: prev?.slug ?? "",
+            done: prev?.done ?? Array.from({ length: SETUP_STEPS }, () => false),
+            pickup: prev?.pickup,
+            logo: prev?.logo,
+            product: prev?.product ?? null,
+            shipping: prev?.shipping ?? null,
+            /* a new store takes no way to pay until he turns one on (setup or Delivery options); an older one keeps its choice */
+            pays: prev ? prev.pays : [],
+          });
         }
-        else sessionStorage.removeItem("seen-account-phone");
-      } catch {
-        /* storage unavailable: setup just won't offer the registered number */
       }
-      try {
-        sessionStorage.setItem("seen-signed-in", "1");
-      } catch {
-        /* storage unavailable */
-      }
-      router.push(tour ? "/demo" : goTo);
+      else sessionStorage.removeItem("seen-account-phone");
+    } catch {
+      /* storage unavailable: setup just won't offer the registered number */
     }
+    try {
+      sessionStorage.setItem("seen-signed-in", "1");
+    } catch {
+      /* storage unavailable */
+    }
+    router.push(tour ? "/demo" : goTo);
+  }
+
+  /* The password was reset by code: back on the sign-in form, signed in with the new one the usual way (so the 2-step
+     code is still asked for when it is on, and a suspended store still goes to its page). If that does not work out
+     (the code step closed, the server can't be reached), the form just says the password was changed, ready for him to
+     sign in. Then on to the tour, the dashboard page he came from, or his store, as after any sign-in. */
+  const afterReset = async (id: string, password: string) => {
+    setForgot(false);
+    setTab("login");
+    setErrors({});
+    setForm((f) => ({ ...f, loginId: id, password: "" }));
+    const back = () => {
+      setNotice(() => tr((_c, w) => w.resetDone));
+      setTimeout(() => document.getElementById("s-password")?.focus(), 0);
+    };
+    setNotice(() => tr((_c, w) => w.resetSigningIn));
+    setBusy(true);
+    let r: Awaited<ReturnType<typeof logIn>> | "cancel" = await logIn(id, password, lang);
+    if (r === "code") {
+      r = await askCode("login", loginCodeTo().to, loginCodeTo().sent, loginCodeTo().locked);
+      setCodeStep(null);
+    }
+    setBusy(false);
+    if (r === "suspended") return router.push(SUSPENDED_PATH);
+    if (r !== "ok") return back();
+    try {
+      sessionStorage.removeItem("seen-account-phone");
+      sessionStorage.setItem("seen-signed-in", "1");
+    } catch {
+      /* storage unavailable */
+    }
+    router.push(tour ? "/demo" : nextPage ?? ((loadSetup()?.done ?? []).filter(Boolean).length >= 6 ? "/dashboard" : "/onboarding"));
   };
 
   const creating = tab === "create";
   const passwordField = (
-    <Field label={c.password} icon={icons.lock} hint={creating ? c.passwordHint : undefined} error={errors.password}>
+    <Field label={c.password} icon={icons.lock} hint={creating ? c.passwordHint : undefined} error={er("password")}>
       <input
         id="s-password"
         type={showPassword ? "text" : "password"}
@@ -246,31 +412,29 @@ export function SignupForm() {
         placeholder={c.passwordPh}
         autoComplete={creating ? "new-password" : "current-password"}
         aria-required aria-invalid={!!errors.password}
-        className={`${inputClass} ps-11 pe-11 ${errors.password ? bad : ""}`}
+        className={`${inputClass} ps-11 pe-12 ${errors.password ? bad : ""}`}
       />
+      {/* the eye is a finger's size (48 px, the field's height); its icon stays where it was */}
       <button
         type="button"
         onClick={() => setShowPassword((v) => !v)}
         aria-label={showPassword ? c.hidePassword : c.showPassword}
-        className="absolute end-3 top-1/2 -translate-y-1/2 text-muted transition hover:text-fg"
+        className="absolute end-0 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center text-muted transition hover:text-fg"
       >
         {showPassword ? icons.eyeOff : icons.eye}
       </button>
     </Field>
   );
 
-  const launch = c.side;
-  const done = 2;
-
   return (
-    <main className="grid min-h-screen bg-page lg:grid-cols-2">
+    <main className="grid min-h-screen bg-page lg:grid-cols-[minmax(0,1fr)_clamp(420px,40vw,560px)]">
       {/* Form column */}
       <div className="flex flex-col px-6 py-6 sm:px-10">
         <header className="flex items-center justify-between">
           <Logo />
           <div className="flex items-center gap-2">
             <LangSwitch />
-            <ThemeToggle />
+            <ThemeToggle circle />
           </div>
         </header>
 
@@ -280,6 +444,77 @@ export function SignupForm() {
               {lang === "ar" ? "سجّل دخولك أو أنشئ حسابًا لتجربة المنصة." : "Log in or create an account to try the platform."}
             </p>
           )}
+          {codeStep ? (
+            codeStep.kind === "signup" ? (
+              <EmailCodeStep
+                title={w.confirmTitle}
+                to={codeStep.to}
+                sent={codeStep.sent}
+                backLabel={w.changeDetails}
+                onSubmit={async (code) => {
+                  const r = await signupCode(code);
+                  if (r === "ok") codeStep.done("ok");
+                  /* someone took the email or mobile meanwhile, or the hour ran out: back to the form, which says so */
+                  else if (r === "made") {
+                    /* the account was already made with this code (another tab): it signs in the usual way */
+                    codeStep.done("cancel");
+                    setTab("login");
+                    setErrors({});
+                    setForm((f) => ({ ...f, loginId: f.email, password: "" }));
+                    setNotice(() => tr((_c, w) => w.made));
+                    focusAfterCode.current = "s-password";
+                  } else if (r === "taken" || r === "taken-phone" || r === "gone") {
+                    codeStep.done("cancel");
+                    if (r === "gone") setFormErr(() => tr((_c, w) => w.gone));
+                    else {
+                      const field = r === "taken-phone" ? "phone" : "email";
+                      setErrors({ [field]: tr((c) => (r === "taken-phone" ? c.errPhoneTaken : c.errTaken)) });
+                      focusAfterCode.current = `s-${field}`;
+                    }
+                  }
+                  return r;
+                }}
+                onResend={() => signupResend(lang)}
+                onBack={() => {
+                  void signupCancel();
+                  /* back on the form, with what he typed: the cursor goes to its first field, so Enter sends it again */
+                  focusAfterCode.current = "s-name";
+                  codeStep.done("cancel");
+                }}
+              />
+            ) : (
+              <EmailCodeStep
+                title={w.signInCodeTitle}
+                to={codeStep.to}
+                sent={codeStep.sent}
+                locked={codeStep.locked}
+                recovery
+                backLabel={w.backToSignIn}
+                onSubmit={async (code) => {
+                  const r = await logInCode(code);
+                  if (r === "ok") codeStep.done("ok");
+                  return r;
+                }}
+                onResend={() => logInResend(lang)}
+                onBack={() => {
+                  focusAfterCode.current = "s-loginId";
+                  codeStep.done("cancel");
+                }}
+              />
+            )
+          ) : forgot ? (
+            <ForgotPassword
+              initial={form.loginId}
+              onBack={() => {
+                setForgot(false);
+                setTimeout(() => document.getElementById("s-loginId")?.focus(), 0);
+              }}
+              onDone={afterReset}
+            />
+          ) : (
+          <>
+          {/* the page's own heading for readers and search engines; the tabs below already say it on screen */}
+          <h1 className="sr-only">{c.tabs[tab]}</h1>
           <div role="tablist" className="grid grid-cols-2 overflow-hidden rounded-xl border border-primary/30">
             {(["login", "create"] as const).map((id) => (
               <button
@@ -294,17 +529,25 @@ export function SignupForm() {
             ))}
           </div>
 
-          <form onSubmit={onSubmit} className="mt-8 space-y-5" noValidate>
+          {/* method post and no named fields: even a send before the page is ready never puts what he typed (the password)
+              into the address */}
+          <form method="post" action="#" onSubmit={onSubmit} className="mt-8 space-y-5" noValidate>
             <RequiredNote text={requiredNote[lang]} show={hasErrors(errors)} />
+            {notice && tab === "login" && (
+              <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep dark:text-primary">
+                {notice(lang)}
+              </p>
+            )}
             {tab === "create" ? (
               <>
-                <Field label={c.fullName} icon={icons.user} error={errors.name}>
+                <Field label={c.fullName} icon={icons.user} error={er("name")} below={<LengthCounter value={form.name} max={ACCOUNT_LIMITS.name} lang={lang} hideMessage={!!errors.name} />}>
+                  {/* room past the limit, so a longer name is shown as too long instead of being stopped or cut */}
                   <input id="s-name" maxLength={ACCOUNT_LIMITS.name * 2} value={form.name} onChange={set("name")} placeholder={c.fullNamePh} autoComplete="name" aria-required aria-invalid={!!errors.name} className={`${inputClass} ps-11 ${errors.name ? bad : ""}`} />
                 </Field>
-                <Field label={c.email} icon={icons.mail} error={errors.email}>
+                <Field label={c.email} icon={icons.mail} error={er("email")}>
                   <input id="s-email" type="email" maxLength={254} value={form.email} onChange={set("email")} placeholder={c.emailPh} autoComplete="email" aria-required aria-invalid={!!errors.email} className={`${inputClass} ps-11 ${errors.email ? bad : ""}`} />
                 </Field>
-                <Field label={c.phone} error={errors.phone}>
+                <Field label={c.phone} error={er("phone")}>
                   <span dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border border-fg/15 bg-card text-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 ${errors.phone ? "!border-rose-500 focus-within:!ring-rose-500/25" : ""}`}>
                     <span className="flex h-full items-center gap-2 border-e border-fg/15 bg-soft/60 px-3 font-semibold"><FlagJO />+962</span>
                     <input
@@ -327,11 +570,23 @@ export function SignupForm() {
               </>
             ) : (
               <>
-                <Field label={c.loginId} icon={icons.user} error={errors.loginId}>
+                <Field label={c.loginId} icon={icons.user} error={er("loginId")}>
                   <input id="s-loginId" maxLength={254} value={form.loginId} onChange={set("loginId")} placeholder={c.loginIdPh} autoComplete="username" aria-required aria-invalid={!!errors.loginId} className={`${inputClass} ps-11 ${errors.loginId ? bad : ""}`} />
                 </Field>
                 {passwordField}
-                <a href="#" className="block text-sm font-medium text-primary hover:underline">{c.forgot}</a>
+                <div>
+                  {/* the reset by code, in place of this form; its last line keeps the ways to reach support */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotice(null);
+                      setForgot(true);
+                    }}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    {c.forgot}
+                  </button>
+                </div>
               </>
             )}
 
@@ -348,17 +603,26 @@ export function SignupForm() {
             {/* Always pressable when creating an account: pressing it shows what is missing */}
             <button
               type="submit"
-              disabled={busy || (tab === "login" && !loginValid)}
-              className="h-12 w-full rounded-xl bg-ink text-sm font-semibold text-white transition enabled:hover:-translate-y-0.5 enabled:hover:bg-deep disabled:cursor-not-allowed disabled:bg-primary/20 disabled:text-muted"
+              disabled={!ready || busy || (tab === "login" && !loginValid)}
+              aria-disabled={!ready || undefined}
+              className={`h-12 w-full rounded-xl bg-ink text-sm font-semibold text-white transition enabled:hover:-translate-y-0.5 enabled:hover:bg-deep disabled:cursor-not-allowed disabled:bg-primary/20 disabled:text-muted ${ready ? "" : "!cursor-wait"}`}
             >
-              {tab === "create" ? c.register : c.loginBtn}
+              {!ready ? w.loading : tab === "create" ? c.register : c.loginBtn}
             </button>
+            {/* what creating an account agrees to, with Dukkan's own terms and privacy policy (each opens in a new tab, so
+                what was typed here stays) */}
+            {tab === "create" && (
+              <p className="text-center text-xs leading-relaxed text-muted">
+                <LegalText text={LEGAL_WORDS.signupAgree[lang]} newTab />
+              </p>
+            )}
+            {formErr && <p role="alert" className="text-center text-sm text-rose-600 dark:text-rose-400">{formErr(lang)}</p>}
 
           </form>
-          {codeStep && <TwoStepCodeStep onDone={codeStep} />}
 
-
-          {/* Prototype shortcut: go in without creating an account (also for the platform tour) */}
+          {/* Kept for the team's testing (owner, 4 Dec): go in without an account, also into the platform tour. The
+              dashboard is then an empty store kept in this browser only; the server gives a guest nothing (guest.ts).
+              Its cookie mark is what lets middleware.ts open the dashboard pages and /demo for him. */}
           <div className="mt-6 flex items-center gap-3 text-xs text-muted" aria-hidden>
             <span className="h-px flex-1 bg-fg/15" />
             {c.or}
@@ -366,63 +630,31 @@ export function SignupForm() {
           </div>
           <button
             type="button"
-            onClick={() => {
-              try {
-                void logOut();
-                sessionStorage.removeItem("seen-account-phone");
-                sessionStorage.setItem("seen-signed-in", "1");
-              } catch {
-                /* ignore */
-              }
-              router.push(tour ? "/demo" : "/onboarding");
-            }}
+            onClick={() =>
+              out.start(() => {
+                try {
+                  sessionStorage.removeItem("seen-account-phone");
+                  sessionStorage.setItem("seen-signed-in", "1");
+                } catch {
+                  /* ignore */
+                }
+                /* after the log out above, which ends any guest mode before it: this one starts now */
+                startGuest();
+                router.push(tour ? "/demo" : "/onboarding");
+              })
+            }
             className="mt-6 h-12 w-full rounded-xl border border-fg/20 text-sm font-semibold transition hover:-translate-y-0.5 hover:bg-soft"
           >
             {c.guest}
           </button>
-
-          {tab === "create" && (
-            <p className="mt-6 text-center text-xs leading-relaxed text-muted">
-              {c.terms.before}
-              <a href="#" className="font-semibold text-fg hover:underline">{c.terms.terms}</a>
-              {c.terms.and}
-              <a href="#" className="font-semibold text-fg hover:underline">{c.terms.privacy}</a>
-            </p>
+          {out.dialog}
+          </>
           )}
         </div>
       </div>
 
-      {/* Promo panel (desktop) */}
-      <aside data-lang-fade className="m-3 hidden flex-col items-center justify-center rounded-[2rem] bg-soft px-10 py-12 text-center lg:flex">
-        <p className="text-lg text-muted">{launch.kicker}</p>
-        <h2 className="mt-2 max-w-md text-3xl font-extrabold leading-snug">{launch.heading}</h2>
-
-        <div className="mt-10 w-full max-w-md rounded-3xl bg-card p-6 text-start shadow-[0_24px_60px_-24px_rgba(0,73,86,0.35)]">
-          <div className="flex items-center justify-between">
-            <p className="font-bold">{launch.panelTitle}</p>
-            <span className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-deep dark:text-primary">
-              {done}/{launch.steps.length}
-            </span>
-          </div>
-          <div className="mt-4 flex gap-1.5" aria-hidden>
-            {launch.steps.map((s, i) => (
-              <span key={s} className={`h-1.5 flex-1 rounded-full ${i < done ? "bg-primary" : "bg-fg/10"}`} />
-            ))}
-          </div>
-          <ul className="mt-5 space-y-3">
-            {launch.steps.map((s, i) => (
-              <li key={s} className="flex items-center gap-3 text-sm">
-                <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] ${i < done ? "bg-primary text-white" : "border border-fg/25 text-muted"}`}>
-                  {i < done ? "✓" : i + 1}
-                </span>
-                <span className={i < done ? "font-semibold" : "text-muted"}>{s}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <p className="mt-8 text-lg text-muted">{launch.caption}</p>
-      </aside>
+      {/* The dark panel (desktop): three short pages that take turns, the redesign's (components/signup/SignupPanel.tsx) */}
+      <SignupPanel />
     </main>
   );
 }

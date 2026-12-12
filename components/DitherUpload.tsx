@@ -31,7 +31,6 @@ const words = {
     tooBig: (s: string) => `That file is over ${s}`,
     notPicture: "That file is not a picture",
     ready: "Ready",
-    of: "of",
     retry: "Try again",
     change: "Change",
     remove: (n: string) => `Remove ${n}`,
@@ -39,7 +38,6 @@ const words = {
     adding: (n: string) => `Adding ${n}`,
     added: (n: string) => `${n} added`,
     progress: "Upload progress",
-    left: "s left",
   },
   ar: {
     drop: "اسحب صورة وأفلتها هنا",
@@ -52,7 +50,6 @@ const words = {
     tooBig: (s: string) => `الملف أكبر من ${s}`,
     notPicture: "هذا الملف ليس صورة",
     ready: "جاهزة",
-    of: "من",
     retry: "حاول مجددًا",
     change: "تغيير",
     remove: (n: string) => `إزالة ${n}`,
@@ -60,7 +57,6 @@ const words = {
     adding: (n: string) => `جارٍ إضافة ${n}`,
     added: (n: string) => `تمت إضافة ${n}`,
     progress: "تقدّم الرفع",
-    left: " ث متبقية",
   },
 } as const;
 
@@ -170,8 +166,6 @@ export type DitherUploadProps = Omit<React.ComponentProps<"div">, "children"> & 
   file?: DitherUploadFile | null;
   /** 0 to 1; at 1 it has arrived. A file that arrives already at 1 (a saved picture) is shown at once, with no scan. */
   progress?: number;
-  /** Bytes per second, for the speed and the time left (only for a real upload) */
-  rate?: number;
   /** Dropped or chosen files that match `accept` and `maxSize` */
   onFiles?: (files: File[]) => void;
   /** The X: Remove once it is there, Cancel while it is being added. Without it there is no X. */
@@ -191,6 +185,9 @@ export type DitherUploadProps = Omit<React.ComponentProps<"div">, "children"> & 
   fit?: "cover" | "contain";
   /** Classes for the drop zone itself (its height or aspect ratio, for one), so it keeps the shape the spot had */
   zoneClassName?: string;
+  /** Classes for the zone once it holds a picture (arriving or there). It takes this size at once when a file is picked,
+      so the scan plays at the size the picture (or the cropper after it) keeps, and nothing grows when it ends. */
+  fullClassName?: string;
   /** No card around it: the zone and the line under it sit straight in the page's own box */
   bare?: boolean;
   /** The low row look (round icon and words side by side) the designer's picture rows have, instead of the tall zone */
@@ -334,6 +331,145 @@ function accepts(file: File, accept: string) {
   return list.some((a) => (a.startsWith(".") ? name.endsWith(a) : a.endsWith("/*") ? type.startsWith(a.slice(0, -1)) : type === a));
 }
 
+/* The preview levels of a picture for a W by H box, from the coarse 1 bit dither to the full picture: one level per task,
+   so a picture landing never holds up the page. Null when `stopped` says so meanwhile. Throws for another site's picture
+   (its pixels can't be read). */
+function buildLevels(img: HTMLImageElement, W: number, H: number, fit: "cover" | "contain", stopped: () => boolean): Promise<HTMLCanvasElement[] | null> {
+  const k = Math.max(2, Math.min(3, window.devicePixelRatio || 1));
+  /* cover or contain, on white: see-through parts of a logo never turn black */
+  const draw = (cw: number, ch: number, px: number) => {
+    const c = document.createElement("canvas");
+    c.width = cw;
+    c.height = ch;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    if (!x) return c;
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, cw, ch);
+    const nw = img.naturalWidth || cw;
+    const nh = img.naturalHeight || ch;
+    /* contained: never drawn bigger than its own size (a 64px icon stays sharp in a big box) */
+    const s0 = fit === "contain" ? Math.min((cw * 0.9) / nw, (ch * 0.9) / nh, px) : Math.max(cw / nw, ch / nh);
+    const dw = nw * s0;
+    const dh = nh * s0;
+    x.drawImage(img, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+    return c;
+  };
+  const hi = draw(Math.round(W * k), Math.round(H * k), k);
+  const lo = draw(W, H, 1);
+  const base = lo.getContext("2d", { willReadFrequently: true })?.getImageData(0, 0, W, H);
+  if (!base) return Promise.resolve(null);
+  const pal = paletteOf(base);
+  return new Promise((resolve) => {
+    const levels: HTMLCanvasElement[] = [];
+    const next = () => {
+      if (stopped()) return resolve(null);
+      const L = LEVELS[levels.length];
+      if (!L) return resolve(levels);
+      if (L.mode === "full") levels.push(hi);
+      else {
+        const c = document.createElement("canvas");
+        c.width = W;
+        c.height = H;
+        c.getContext("2d")?.putImageData(buildLevel(base, L, pal), 0, 0);
+        levels.push(c);
+      }
+      window.setTimeout(next, 0);
+    };
+    next();
+  });
+}
+
+/* Draws the scan at `q` (0 to 1): the level it has reached, and the next one sweeping down to a scan line */
+function drawScan(ctx: CanvasRenderingContext2D, levels: (HTMLCanvasElement | null)[], q: number, W: number, H: number, crawl: boolean) {
+  let lv = 0;
+  while (lv < EDGES.length - 1 && q >= (EDGES[lv + 1] ?? 1)) lv++;
+  const cur = levels[lv];
+  if (cur) {
+    ctx.imageSmoothingEnabled = lv === 5;
+    ctx.drawImage(cur, 0, 0, W, H);
+  }
+  const next = levels[lv + 1];
+  if (lv < 5 && next) {
+    const e0 = EDGES[lv] ?? 0;
+    const e1 = EDGES[lv + 1] ?? 1;
+    const y = Math.round(clamp01((q - e0) / (e1 - e0)) * H);
+    if (y > 0) {
+      ctx.imageSmoothingEnabled = lv + 1 === 5;
+      ctx.drawImage(next, 0, 0, next.width, (y / H) * next.height, 0, 0, W, y);
+      /* the scan line where the new part is landing */
+      if (crawl) {
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        ctx.fillRect(0, y - 0.5, W, 1);
+      }
+    }
+  }
+}
+
+/**
+ * The scan played once over a box that already shows the picture: the cropper's frame, so the picture arrives right where
+ * it is cut, with the zoom and turn already there and nothing changing size when it ends. It covers the box (the cropper
+ * starts with the picture filling its frame, centred), sweeps from the coarse dither to the full picture, and fades out.
+ */
+export function DitherScan({ src, fit = "cover", onDone }: { src: string; fit?: "cover" | "contain"; /* the scan has ended (or could not play): the page may let him work on the picture */ onDone?: () => void }) {
+  const ref = React.useRef<HTMLCanvasElement>(null);
+  const [gone, setGone] = React.useState(false);
+  const doneRef = React.useRef(onDone);
+  doneRef.current = onDone;
+  React.useEffect(() => {
+    if (gone) doneRef.current?.();
+  }, [gone]);
+  React.useEffect(() => {
+    const cv = ref.current;
+    const box = cv?.parentElement;
+    const W = Math.round(box?.clientWidth ?? 0);
+    const H = Math.round(box?.clientHeight ?? 0);
+    const ctx = cv?.getContext("2d");
+    if (!cv || !ctx || !W || !H || readReduced()) return setGone(true);
+    let cancelled = false;
+    let raf = 0;
+    const img = new Image();
+    img.decoding = "async";
+    img.src = src;
+    img
+      .decode()
+      .then(() => (cancelled ? null : buildLevels(img, W, H, fit, () => cancelled)))
+      .then((levels) => {
+        if (cancelled) return;
+        if (!levels) return setGone(true);
+        const dpr = Math.min(3, window.devicePixelRatio || 1);
+        cv.width = Math.round(W * dpr);
+        cv.height = Math.round(H * dpr);
+        const start = performance.now();
+        const frame = (now: number) => {
+          if (cancelled) return;
+          const t = clamp01((now - start) / MIN_SCAN_MS);
+          const reveal = clamp01((now - start) / 350);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, W, H);
+          ctx.save();
+          /* it opens from the middle, as a dropped file does in the upload box */
+          if (reveal < 1) {
+            ctx.beginPath();
+            ctx.arc(W / 2, H / 2, Math.hypot(W, H) * (1 - (1 - reveal) ** 3), 0, Math.PI * 2);
+            ctx.clip();
+          }
+          drawScan(ctx, levels, 1 - (1 - t) ** 2, W, H, t < 1);
+          ctx.restore();
+          if (t < 1) raf = requestAnimationFrame(frame);
+          else setGone(true);
+        };
+        raf = requestAnimationFrame(frame);
+      })
+      .catch(() => !cancelled && setGone(true));
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [src, fit]);
+  /* the page's soft colour covers the picture under it until the scan has drawn it */
+  return <canvas ref={ref} aria-hidden className={`pointer-events-none absolute inset-0 z-10 h-full w-full bg-soft transition-opacity duration-300 ${gone ? "opacity-0" : ""}`} />;
+}
+
 const EASE = "ease-[cubic-bezier(0.23,1,0.32,1)]";
 
 const upArrow = (size: number) => (
@@ -351,7 +487,6 @@ export function DitherUpload({
   lang,
   file,
   progress = 0,
-  rate,
   onFiles,
   onRemove,
   error,
@@ -364,6 +499,7 @@ export function DitherUpload({
   fit = "cover",
   className,
   zoneClassName,
+  fullClassName = "h-64",
   bare,
   compact,
   label,
@@ -461,55 +597,11 @@ export function DitherUpload({
     img.src = src;
     img
       .decode()
-      .then(() => {
-        if (cancelled) return;
-        const W = Math.round(zone.clientWidth);
-        const H = Math.round(zone.clientHeight);
-        const k = Math.max(2, Math.min(3, window.devicePixelRatio || 1));
-        /* cover or contain, on white: see-through parts of a logo never turn black */
-        const draw = (cw: number, ch: number) => {
-          const c = document.createElement("canvas");
-          c.width = cw;
-          c.height = ch;
-          const x = c.getContext("2d", { willReadFrequently: true });
-          if (!x) return c;
-          x.fillStyle = "#fff";
-          x.fillRect(0, 0, cw, ch);
-          const nw = img.naturalWidth || cw;
-          const nh = img.naturalHeight || ch;
-          const s0 = fit === "contain" ? Math.min((cw * 0.9) / nw, (ch * 0.9) / nh) : Math.max(cw / nw, ch / nh);
-          const dw = nw * s0;
-          const dh = nh * s0;
-          x.drawImage(img, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
-          return c;
-        };
-        const hi = draw(Math.round(W * k), Math.round(H * k));
-        const lo = draw(W, H);
-        /* throws for another site's picture (a tainted canvas): no preview then */
-        const base = lo.getContext("2d", { willReadFrequently: true })?.getImageData(0, 0, W, H);
-        if (!base) return;
-        const pal = paletteOf(base);
-        /* one level per task, so a picture landing never holds up the page */
-        const levels: HTMLCanvasElement[] = [];
-        const next = () => {
-          if (cancelled) return;
-          const L = LEVELS[levels.length];
-          if (!L) {
-            s.levels = levels;
-            loopRef.current?.wake();
-            return;
-          }
-          if (L.mode === "full") levels.push(hi);
-          else {
-            const c = document.createElement("canvas");
-            c.width = W;
-            c.height = H;
-            c.getContext("2d")?.putImageData(buildLevel(base, L, pal), 0, 0);
-            levels.push(c);
-          }
-          window.setTimeout(next, 0);
-        };
-        next();
+      .then(() => (cancelled ? null : buildLevels(img, Math.round(zone.clientWidth), Math.round(zone.clientHeight), fit, () => cancelled)))
+      .then((levels) => {
+        if (cancelled || !levels) return;
+        s.levels = levels;
+        loopRef.current?.wake();
       })
       .catch(() => {
         if (cancelled) return;
@@ -576,22 +668,16 @@ export function DitherUpload({
       ctx.clearRect(0, 0, W, H);
       const showPhoto = ready && s.src;
       if (!showPhoto || s.reveal < 1 || s.fade < 1) {
-        /* the empty zone: a quiet grid of dots; a file over it lights a dithered spotlight */
-        const C = 4;
-        ctx.fillStyle = css(colors.dot);
-        ctx.globalAlpha = 0.45;
-        const lit: [number, number][] = [];
-        for (let cy = 0; cy < H / C; cy++)
-          for (let cx = 0; cx < W / C; cx++) {
-            const x = cx * C + C / 2;
-            const y = cy * C + C / 2;
-            const glow = s.spot.a * clamp01(1 - Math.hypot(x - s.spot.x, y - s.spot.y) / 120) ** 1.6 * 0.85;
-            if (glow > bayer(cx, cy)) lit.push([cx, cy]);
-            else if ((cx & 1) === 0 && (cy & 1) === 0) ctx.fillRect(x - 0.7, y - 0.7, 1.4, 1.4);
-          }
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = css(colors.ink);
-        for (const [cx, cy] of lit) ctx.fillRect(cx * C + 0.6, cy * C + 0.6, C - 1.2, C - 1.2);
+        /* the empty zone keeps the page's own look (no grid); only a file dragged over it lights a dithered spotlight */
+        if (s.spot.a > 0.01) {
+          const C = 4;
+          ctx.fillStyle = css(colors.ink);
+          for (let cy = 0; cy < H / C; cy++)
+            for (let cx = 0; cx < W / C; cx++) {
+              const glow = s.spot.a * clamp01(1 - Math.hypot(cx * C + C / 2 - s.spot.x, cy * C + C / 2 - s.spot.y) / 120) ** 1.6 * 0.85;
+              if (glow > bayer(cx, cy)) ctx.fillRect(cx * C + 0.6, cy * C + 0.6, C - 1.2, C - 1.2);
+            }
+        }
       }
       if (showPhoto) {
         ctx.save();
@@ -603,28 +689,7 @@ export function DitherUpload({
           ctx.arc(ox, oy, Math.hypot(W, H) * (1 - (1 - s.reveal) ** 3), 0, Math.PI * 2);
           ctx.clip();
         }
-        let lv = 0;
-        while (lv < EDGES.length - 1 && s.q >= (EDGES[lv + 1] ?? 1)) lv++;
-        const cur = s.levels[lv];
-        if (cur) {
-          ctx.imageSmoothingEnabled = lv === 5;
-          ctx.drawImage(cur, 0, 0, W, H);
-        }
-        const next = s.levels[lv + 1];
-        if (lv < 5 && next) {
-          const e0 = EDGES[lv] ?? 0;
-          const e1 = EDGES[lv + 1] ?? 1;
-          const y = Math.round(clamp01((s.q - e0) / (e1 - e0)) * H);
-          if (y > 0) {
-            ctx.imageSmoothingEnabled = lv + 1 === 5;
-            ctx.drawImage(next, 0, 0, next.width, (y / H) * next.height, 0, 0, W, y);
-            /* the scan line where the new part is landing */
-            if (s.crawl) {
-              ctx.fillStyle = "rgba(255,255,255,0.75)";
-              ctx.fillRect(0, y - 0.5, W, 1);
-            }
-          }
-        }
+        drawScan(ctx, s.levels, s.q, W, H, s.crawl);
         ctx.restore();
       }
 
@@ -633,7 +698,7 @@ export function DitherUpload({
       const bctx = bar?.getContext("2d");
       if (bar && bctx) {
         const BW = box.bar;
-        const BH = 8;
+        const BH = 6;
         if (bar.width !== Math.round(BW * dpr)) {
           bar.width = Math.round(BW * dpr);
           bar.height = Math.round(BH * dpr);
@@ -764,7 +829,7 @@ export function DitherUpload({
           const files = Array.from(e.dataTransfer?.files ?? []);
           if (files.length) take(files);
         }}
-        className={`relative w-full overflow-hidden rounded-xl has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/40 ${compact ? `${empty ? "h-[72px]" : "h-36"} bg-primary/5 transition-[height] duration-300 ${EASE}` : `${zoneClassName ? "" : "aspect-[16/10]"} bg-soft/50`} ${zoneClassName ?? ""}`}
+        className={`relative w-full overflow-hidden rounded-xl has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/40 ${compact ? "bg-primary/5" : "bg-soft/50"} ${empty ? (compact ? "h-[72px]" : zoneClassName ?? "aspect-[16/10]") : fullClassName}`}
       >
         <canvas ref={cvRef} aria-hidden className="absolute inset-0 h-full w-full" />
         {empty ? (
@@ -815,6 +880,67 @@ export function DitherUpload({
             <span className="rounded-xl bg-card px-3 py-2 text-[13px] font-medium text-muted shadow-sm">{w.noPreview}</span>
           </div>
         ) : null}
+        {/* Everything else sits inside the same rectangle, so the field never grows or shrinks: Change and the X at the top
+            corner, how it went at the bottom corner, and the dithered bar along the bottom edge while it arrives */}
+        {busy && ((done && onFiles && !disabled) || onRemove) ? (
+          <div className="absolute end-1.5 top-1.5 z-20 flex items-center gap-1">
+            {done && onFiles && !disabled ? (
+              <button
+                type="button"
+                onClick={() => {
+                  st.current.revealAt = { x: -1, y: -1 };
+                  inputRef.current?.click();
+                }}
+                className="rounded-lg bg-card/90 px-2 py-1 text-xs font-semibold text-primary shadow-sm outline-none backdrop-blur transition hover:bg-card focus-visible:ring-2 focus-visible:ring-primary/40"
+              >
+                {w.change}
+              </button>
+            ) : null}
+            {onRemove ? (
+              <button
+                type="button"
+                aria-label={done || failed ? w.remove(name) : w.cancel(name)}
+                title={done || failed ? w.remove(name) : w.cancel(name)}
+                onClick={leave}
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-card/90 text-muted shadow-sm outline-none backdrop-blur transition-[background-color,transform,color] hover:bg-card hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.94]"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+                </svg>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {failed ? (
+          <span className="absolute bottom-1.5 start-1.5 z-20 flex max-w-[calc(100%-0.75rem)] items-center gap-2 rounded-lg bg-card/95 px-2 py-1 text-xs shadow-sm">
+            <span className="min-w-0 truncate text-rose-600">{error}</span>
+            {onRetry ? (
+              <button type="button" onClick={onRetry} className="shrink-0 rounded font-semibold text-fg underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+                {w.retry}
+              </button>
+            ) : null}
+          </span>
+        ) : done && !compact ? (
+          <span className="pointer-events-none absolute bottom-1.5 start-1.5 z-20 inline-flex items-center gap-1 rounded-lg bg-card/90 px-2 py-1 text-[11px] font-semibold tabular-nums text-primary shadow-sm backdrop-blur motion-safe:animate-[dither-upload-rise_320ms_cubic-bezier(0.23,1,0.32,1)_100ms_both]">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m5 12.5 4.5 4.5L19 7.5" pathLength={1} strokeDasharray="1" className="motion-safe:animate-[dither-upload-draw_340ms_cubic-bezier(0.23,1,0.32,1)_160ms_both]" />
+            </svg>
+            {w.ready}
+            {shown?.size ? <span dir="ltr">· {mb(shown.size)}</span> : null}
+            {shown?.dimensions ? <span dir="ltr">· {shown.dimensions}</span> : null}
+          </span>
+        ) : null}
+        <div
+          role="progressbar"
+          aria-label={w.progress}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(clamp01(progress) * 100)}
+          aria-hidden={!busy || done || failed || undefined}
+          className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 transition-opacity duration-300 ${busy && !done && !failed ? "opacity-100" : "opacity-0"}`}
+        >
+          <canvas ref={barRef} aria-hidden className="block h-1.5 w-full" />
+        </div>
       </div>
       <input
         ref={inputRef}
@@ -830,89 +956,6 @@ export function DitherUpload({
           e.target.value = "";
         }}
       />
-      <div className={`grid transition-[grid-template-rows,opacity] duration-300 ${EASE}`} style={{ gridTemplateRows: busy ? "1fr" : "0fr", opacity: busy ? 1 : 0 }}>
-        <div className="min-h-0 overflow-hidden">
-          <div className={`px-1 pb-1 ${compact ? "pt-2.5" : "pt-3.5"}`}>
-            <div className="flex h-[22px] items-center justify-between gap-3">
-              <div dir="auto" className="min-w-0 truncate text-sm font-medium text-fg">
-                {name}
-              </div>
-              {!done && !failed && rate && shown?.size ? (
-                <span dir="ltr" className="ms-auto shrink-0 whitespace-nowrap text-[13px] tabular-nums text-muted">
-                  {(rate / 1e6).toFixed(1)}
-                  {NBSP}MB/s · {Math.max(1, Math.ceil(((1 - progress) * shown.size) / Math.max(rate, 1)))}
-                  {w.left}
-                </span>
-              ) : null}
-              <span className="ms-auto flex shrink-0 items-center gap-1.5">
-                {done && onFiles && !disabled ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      st.current.revealAt = { x: -1, y: -1 };
-                      inputRef.current?.click();
-                    }}
-                    className="rounded-lg px-2 py-1 text-[13px] font-semibold text-primary outline-none transition hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary/40"
-                  >
-                    {w.change}
-                  </button>
-                ) : null}
-                {busy && onRemove ? (
-                  <button
-                    type="button"
-                    aria-label={done || failed ? w.remove(name) : w.cancel(name)}
-                    title={done || failed ? w.remove(name) : w.cancel(name)}
-                    onClick={leave}
-                    className="relative -me-1 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-fg/5 text-muted outline-none transition-[background-color,transform,color] after:absolute after:-inset-2 hover:bg-fg/10 hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-primary/40 active:scale-[0.94]"
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                      <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
-                    </svg>
-                  </button>
-                ) : null}
-              </span>
-            </div>
-            <div className={`${compact ? "mb-2 mt-1" : "mb-3 mt-1.5"} flex h-[18px] items-center`}>
-              {failed ? (
-                <span className="flex min-w-0 flex-1 items-center gap-2.5 text-[13px]">
-                  <span className="min-w-0 truncate text-rose-600">{error}</span>
-                  {onRetry ? (
-                    <button
-                      type="button"
-                      onClick={onRetry}
-                      className="relative shrink-0 rounded-md font-medium text-fg underline underline-offset-2 outline-none after:absolute after:-inset-x-1 after:-inset-y-2 focus-visible:ring-2 focus-visible:ring-primary/40"
-                    >
-                      {w.retry}
-                    </button>
-                  ) : null}
-                </span>
-              ) : done ? (
-                <span className="inline-flex items-center gap-1.5 text-[13px] tabular-nums text-emerald-600 motion-safe:animate-[dither-upload-rise_320ms_cubic-bezier(0.23,1,0.32,1)_100ms_both] dark:text-emerald-400">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="m5 12.5 4.5 4.5L19 7.5" pathLength={1} strokeDasharray="1" className="motion-safe:animate-[dither-upload-draw_340ms_cubic-bezier(0.23,1,0.32,1)_160ms_both]" />
-                  </svg>
-                  {w.ready}
-                  {shown?.size ? <span dir="ltr">· {mb(shown.size)}</span> : null}
-                  {shown?.dimensions ? <span dir="ltr">· {shown.dimensions}</span> : null}
-                </span>
-              ) : shown ? (
-                <span className="text-[13px] tabular-nums text-muted">
-                  {shown.size ? (
-                    <>
-                      <span dir="ltr">{mb(progress * shown.size)}</span> {w.of} <span dir="ltr">{mb(shown.size)}</span>
-                    </>
-                  ) : (
-                    <span dir="ltr">{Math.round(clamp01(progress) * 100)}%</span>
-                  )}
-                </span>
-              ) : null}
-            </div>
-            <div role="progressbar" aria-label={w.progress} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(clamp01(progress) * 100)} aria-hidden={!busy || undefined}>
-              <canvas ref={barRef} aria-hidden className="block h-2 w-full" />
-            </div>
-          </div>
-        </div>
-      </div>
       {/* said once per change, not on every step */}
       <span role="status" className="sr-only">
         {status}
@@ -1012,18 +1055,49 @@ export type DitherPictureProps = Omit<DitherUploadProps, "file" | "progress" | "
   onFile: (file: File) => Promise<(() => void) | void | undefined>;
   /** Removes the picture there is now; without it there is no X once it is there */
   onRemove?: () => void;
+  /** Hears true when a chosen file starts arriving and false once it is in place, turned away or cancelled (a form
+      that must not save meanwhile) */
+  onBusy?: (busy: boolean) => void;
+  /** false: the picture is not scanned here. What `onFile` gives back runs as soon as the file is read, because the next
+      step (the cropper, with <DitherScan> in its frame) plays the scan where the picture stays. */
+  scanHere?: boolean;
 };
 
 /** One picture field: empty, a file arriving, or the picture there is now (with Change and, when it may go, the X) */
-export function DitherPicture({ value, name, onFile, onRemove, ...rest }: DitherPictureProps) {
+export function DitherPicture({ value, name, onFile, onRemove, onBusy, scanHere = true, disabled, ...rest }: DitherPictureProps) {
   const r = useDitherRun();
+  /* a file being read for the next step (scanHere false): nothing else is taken meanwhile */
+  const [reading, setReading] = React.useState(false);
+  const readFor = async (f: File) => {
+    setReading(true);
+    try {
+      const put = await onFile(f);
+      put?.();
+    } finally {
+      setReading(false);
+    }
+  };
+  const busy = !!r.file;
+  const busyRef = React.useRef(onBusy);
+  busyRef.current = onBusy;
+  const said = React.useRef(false);
+  /* said on each change only (not "not busy" on first show); the picture is applied before "false" is heard */
+  React.useEffect(() => {
+    if (busy === said.current) return;
+    said.current = busy;
+    busyRef.current?.(busy);
+  }, [busy]);
+  React.useEffect(() => () => {
+    if (said.current) busyRef.current?.(false);
+  }, []);
   const current = value ? { name: name ?? "", size: dataUrlSize(value), src: value } : null;
   return (
     <DitherUpload
       {...rest}
       file={r.file ?? current}
       progress={r.file ? r.progress : 1}
-      onFiles={([f]) => f && void r.run(f, () => onFile(f))}
+      disabled={disabled || reading}
+      onFiles={([f]) => f && void (scanHere ? r.run(f, () => onFile(f)) : readFor(f))}
       onRemove={r.file ? r.clear : onRemove}
     />
   );

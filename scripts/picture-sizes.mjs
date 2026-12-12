@@ -1,0 +1,71 @@
+/* Makes the phone-sized copies of Dukkan's own pictures (the demo stores' photos in public/demo and the theme screenshots
+   in public/themes) and writes the list the pages use to offer them (components/pictureSizes.ts). Run it again after
+   adding or changing a picture there:  node scripts/picture-sizes.mjs
+
+   For each picture "x.jpg" (or "x.webp"), it makes WebP copies at fixed widths next to it ("x.w480.webp", "x.w960.webp",
+   "x.w1600.webp", never wider than the picture itself), and a browser picks the smallest one that is sharp enough for the
+   box it fills (srcset). The picture itself keeps its name and type, because saved store designs point at it
+   ("/demo/mada/hero.jpg"); a JPEG is only made lighter in place (re-encoded, never smaller than it was drawn), so an old
+   design that still asks for it gets the lighter file too. sharp comes with Next (its optional dependency). */
+import fs from "node:fs";
+import path from "node:path";
+import sharp from "sharp";
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
+const DIRS = ["public/demo", "public/themes"];
+/* the widths offered: a phone's card (about half the screen), a phone's full width, a computer's full width */
+const WIDTHS = [480, 960, 1600];
+/* JPEG and WebP quality: photos stay clean at these, and weigh about half */
+const JPEG_Q = 78;
+const WEBP_Q = 74;
+
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+const isSource = (f) => /\.(jpe?g|webp)$/i.test(f) && !/\.w\d+\.webp$/i.test(f);
+
+const list = {};
+let before = 0;
+let after = 0;
+for (const dir of DIRS) {
+  for (const file of walk(path.join(ROOT, dir)).filter(isSource).sort()) {
+    const input = fs.readFileSync(file);
+    const meta = await sharp(input).metadata();
+    const web = "/" + path.relative(path.join(ROOT, "public"), file).split(path.sep).join("/");
+    const stem = file.replace(/\.(jpe?g|webp)$/i, "");
+    /* a screenshot of a theme ("x.jpg" next to "x.webp") is shown as its WebP: its copies are made once, from the WebP */
+    if (/\.jpe?g$/i.test(file) && fs.existsSync(stem + ".webp")) {
+      before += input.length;
+      const jpg = await sharp(input).jpeg({ quality: JPEG_Q, mozjpeg: true, progressive: true }).toBuffer();
+      if (jpg.length < input.length) fs.writeFileSync(file, jpg);
+      after += Math.min(jpg.length, input.length);
+      continue;
+    }
+    const widths = WIDTHS.filter((w) => w < meta.width);
+    widths.push(Math.min(meta.width, WIDTHS[WIDTHS.length - 1]));
+    for (const w of [...new Set(widths)]) {
+      const out = await sharp(input).resize({ width: w, withoutEnlargement: true }).webp({ quality: WEBP_Q, effort: 6 }).toBuffer();
+      fs.writeFileSync(`${stem}.w${w}.webp`, out);
+    }
+    list[web] = [...new Set(widths)];
+    before += input.length;
+    if (/\.jpe?g$/i.test(file)) {
+      const jpg = await sharp(input).jpeg({ quality: JPEG_Q, mozjpeg: true, progressive: true }).toBuffer();
+      if (jpg.length < input.length) fs.writeFileSync(file, jpg);
+      after += Math.min(jpg.length, input.length);
+    } else after += input.length;
+  }
+}
+
+const body = Object.entries(list)
+  .map(([k, v]) => `  ${JSON.stringify(k)}: [${v.join(", ")}],`)
+  .join("\n");
+fs.writeFileSync(
+  path.join(ROOT, "components/pictureSizes.ts"),
+  `/* Made by scripts/picture-sizes.mjs: do not edit by hand, run it again after changing a picture in public/demo or
+   public/themes. Each of Dukkan's own pictures with the widths of its WebP copies ("<name>.w<width>.webp" next to it),
+   offered to the browser by components/picture.ts. */
+export const PICTURE_WIDTHS: Readonly<Record<string, readonly number[]>> = {
+${body}
+};
+`,
+);
+console.log(`${Object.keys(list).length} pictures; originals ${Math.round(before / 1024)} KB -> ${Math.round(after / 1024)} KB`);

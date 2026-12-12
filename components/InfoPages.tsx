@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SEARCH_OPEN } from "./searchSources";
 import { brandName } from "./content";
 import type { SectionConfig } from "./storefront/config";
 import { sanitizePages } from "./safeDesign";
@@ -9,6 +10,15 @@ import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required"
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { publicSettings, refreshPublicSettings } from "./platformPublic";
+import { legalTemplateOf, starterLegalPages } from "./diwan/platformSettings";
+import { takeServerCopy } from "./serverSync";
+import { dropUndos, listUndo, offerUndo } from "./undo";
+import type { Lang } from "./content";
+import { usePageTitle } from "./pageTitle";
+import { onServer } from "./merchantApi";
+import { loadSetup } from "./setup";
+import { storeUrl } from "./siteAddress";
+import { storeIsLive } from "./storefront/storage";
 import { Skeleton } from "./Skeleton";
 
 type Bi = { en: string; ar: string };
@@ -36,15 +46,8 @@ const field =
 
 /* The pages every store starts with: the return policy, the terms and the privacy policy Dukkan's staff write in Diwan
    (platform settings, store_legal_templates; the copy this browser has, or the original text). The text is a starting point
-   he can edit: once his pages are saved they are his, and a later change in Diwan reaches only new stores. */
-const defaults = (): Omit<InfoPage, "id" | "created">[] => {
-  const t = publicSettings().store_legal_templates;
-  return [
-    { type: 1, published: true, footer: true, title: { ...t.returns.title }, content: { ...t.returns.body } },
-    { type: 2, published: true, footer: true, title: { ...t.terms.title }, content: { ...t.terms.body } },
-    { type: 2, published: true, footer: true, title: { ...t.privacy.title }, content: { ...t.privacy.body } },
-  ];
-};
+   he can edit: once his pages are saved they are his. A live store keeps the copy it had when it went live (the server
+   keeps it: server/legalPages.ts), so a later change in Diwan reaches only stores that go live after it. */
 
 const copy = {
   en: {
@@ -53,11 +56,13 @@ const copy = {
     searchPh: "Search for a page",
     sort: "Sort",
     sorts: ["Newest first", "Title"],
-    types: ["General", "Return policy", "Terms and privacy"],
+    /* the third is the type of both the terms and the privacy page, so it names either */
+    types: ["General", "Return policy", "Legal: terms or privacy"],
     published: "Published",
     draft: "Draft",
     visit: "View page",
     soon: "Your store isn't live yet",
+    unpublished: "Publish this page and save it to view it",
     info: "Page information",
     pageTitle: "Page title",
     titlePh: "For example: About us",
@@ -70,7 +75,7 @@ const copy = {
     save: "Save",
     saved: "Page saved",
     delete: "Delete page",
-    deleteAsk: "Delete this page? This cannot be undone.",
+    deleteAsk: "Delete this page for good?",
     deleteYes: "Yes, delete",
     cancel: "Cancel",
     errTitle: "Enter the page title",
@@ -80,7 +85,15 @@ const copy = {
     noMatch: "No pages match your search",
     pickOne: "Select a page to edit it, or add a new one",
     sample: "These pages start with sample text. Read them and change them to match how your store works.",
+    newest: "Use Dukkan's newest text",
+    newestHint: "Puts Dukkan's latest wording for this page in the form, in this language. Nothing changes until you save.",
     untitled: "Untitled page",
+    /* the page has text in the other language only (its text shows faded in the boxes) */
+    onlyOther: "This page has no English text yet. Visitors reading in English see the Arabic text, shown faded in the boxes, until you write it here.",
+    /* the undo note at the bottom (UndoToast.tsx) */
+    undoAdded: (t: string) => `Page “${t}” added`,
+    undoEdited: (t: string) => `Changes to page “${t}” saved`,
+    undoDeleted: (t: string) => `Page “${t}” deleted`,
   },
   ar: {
     title: "الصفحات التعريفية",
@@ -88,11 +101,12 @@ const copy = {
     searchPh: "ابحث عن صفحة",
     sort: "ترتيب",
     sorts: ["الأحدث أولًا", "العنوان"],
-    types: ["عامة", "سياسة الاستبدال والاسترجاع", "الأحكام والخصوصية"],
+    types: ["عامة", "سياسة الاستبدال والاسترجاع", "قانونية: الأحكام أو الخصوصية"],
     published: "منشور",
     draft: "مسودة",
     visit: "زيارة الصفحة",
     soon: "متجرك غير منشور بعد",
+    unpublished: "انشر هذه الصفحة واحفظها لتتمكن من زيارتها",
     info: "معلومات الصفحة",
     pageTitle: "عنوان الصفحة",
     titlePh: "مثال: من نحن",
@@ -105,7 +119,7 @@ const copy = {
     save: "حفظ",
     saved: "تم حفظ الصفحة",
     delete: "حذف الصفحة",
-    deleteAsk: "هل تريد حذف هذه الصفحة؟ لا يمكن التراجع عن ذلك.",
+    deleteAsk: "هل تريد حذف هذه الصفحة نهائيًا؟",
     deleteYes: "نعم، احذف",
     cancel: "إلغاء",
     errTitle: "أدخل عنوان الصفحة",
@@ -115,7 +129,13 @@ const copy = {
     noMatch: "لا توجد صفحات مطابقة لبحثك",
     pickOne: "اختر صفحة لتعديلها، أو أضف صفحة جديدة",
     sample: "تبدأ هذه الصفحات بنص تجريبي. اقرأها وعدّلها لتناسب طريقة عمل متجرك.",
+    newest: "استخدم أحدث نص من دكان",
+    newestHint: "يضع أحدث صياغة من دكان لهذه الصفحة في النموذج، بهذه اللغة. لا يتغير شيء حتى تحفظ.",
     untitled: "صفحة بدون عنوان",
+    onlyOther: "لا يوجد نص عربي لهذه الصفحة بعد. يرى الزوار بالعربية النص الإنجليزي، الظاهر باهتًا في الحقول، حتى تكتبه هنا.",
+    undoAdded: (t: string) => `أُضيفت الصفحة «${t}»`,
+    undoEdited: (t: string) => `حُفظت تعديلات الصفحة «${t}»`,
+    undoDeleted: (t: string) => `حُذفت الصفحة «${t}»`,
   },
 };
 
@@ -139,8 +159,7 @@ export function load(): InfoPage[] {
 /** The pages a store has before it saved any of its own (the return policy, the terms and the privacy policy). The
     public store (app/[slug]) shows these too for a store that never saved its pages. */
 export function starterPages(): InfoPage[] {
-  const now = Date.now();
-  return defaults().map((d, i) => ({ ...d, id: i + 1, created: now - i * 1000 }));
+  return starterLegalPages(publicSettings().store_legal_templates);
 }
 
 /** Saves the list of pages (the same list the Info pages dashboard shows) */
@@ -228,17 +247,32 @@ export function InfoPages() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [flash, setFlash] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+  /* the store's link name, once the store is on Dukkan's server and live (its pages open at their own address then) */
+  const [liveSlug, setLiveSlug] = useState("");
+  /* the list and the page being edited as they are now, for an undo (it checks nothing changed since) */
+  const pagesNow = useRef<InfoPage[]>([]);
+  /* the list as read from storage (see the save below) */
+  const loadedList = useRef<InfoPage[] | null>(null);
+  const editingNow = useRef<number | "new" | null>(null);
+  useEffect(() => {
+    pagesNow.current = pages;
+    editingNow.current = editing;
+  }, [pages, editing]);
+  /* only this page can put its list back: its undos go when it closes */
+  useEffect(() => () => dropUndos("pages"), []);
 
   /* Show the text in the current language, or the other one if this one is empty. */
   const t = (b: Bi) => b[lang] || b[other];
 
-  useEffect(() => {
-    document.title = `${brandName(lang)} | ${c.title}`;
-  }, [lang, c]);
+  usePageTitle(`${brandName(lang)} | ${c.title}`);
+
+  useEffect(() => setLiveSlug(onServer() && storeIsLive() ? loadSetup()?.slug ?? "" : ""), []);
 
   useEffect(() => {
-    /* A store with no pages saved yet gets them now (they are saved below), so it first asks Dukkan for the templates its
-       staff wrote in Diwan: a store opening this page for the first time starts from the latest ones. */
+    /* A store with no pages saved in this browser takes the server's copy first (a live store's pages are kept there from
+       when it went live: server/legalPages.ts). With none there either it gets them now (they are saved below), so it
+       first asks Dukkan for the templates its staff wrote in Diwan: a store opening this page for the first time starts
+       from the latest ones. */
     let gone = false;
     let saved = true;
     try {
@@ -246,18 +280,55 @@ export function InfoPages() {
     } catch {
       /* storage blocked: nothing is kept anyway */
     }
-    void (saved ? Promise.resolve(true) : refreshPublicSettings()).then(() => {
+    void (saved ? Promise.resolve(true) : Promise.all([refreshPublicSettings(), takeServerCopy(pagesScope())]).then(([, took]) => took)).then((had) => {
       if (gone) return;
-      setPages(load());
+      const list = load();
+      /* a store's first pages (the templates) are saved; a list it already had is not saved back (see below) */
+      loadedList.current = had ? list : null;
+      setPages(list);
       setReady(true);
+      /* The dashboard search links here with ?open=ID: that page opens in the editor (an unknown id: just the list). The
+         address loses ?open so a reload doesn't open it again. */
+      const url = new URL(window.location.href);
+      const want = url.searchParams.get("open");
+      if (want !== null) {
+        const hit = list.find((x) => x.id === Number(want));
+        if (hit) open(hit);
+        url.searchParams.delete("open");
+        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      }
     });
+    /* His save was merged with another device's pages (serverSync.ts mergeStale), or another tab changed them: take that
+       list, so this page never writes its older one back over it */
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== pagesScope()) return;
+      const list = load();
+      loadedList.current = list;
+      setPages(list);
+    };
+    window.addEventListener("storage", onStorage);
+    /* a page picked in the search while this page is open (its address got ?open=ID): opened in the editor */
+    const onOpen = () => {
+      const url = new URL(window.location.href);
+      const want = url.searchParams.get("open");
+      if (want === null) return;
+      const hit = pagesNow.current.find((x) => x.id === Number(want));
+      if (hit) open(hit);
+      url.searchParams.delete("open");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    };
+    window.addEventListener(SEARCH_OPEN, onOpen);
     return () => {
       gone = true;
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(SEARCH_OPEN, onOpen);
     };
   }, []);
 
+  /* the list as read from storage is not saved back (only a change he makes is), so opening the page on a device with
+     an older copy never sends that copy over a newer one */
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || pages === loadedList.current) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(pages));
     } catch {
@@ -274,9 +345,11 @@ export function InfoPages() {
 
   const open = (p: InfoPage) => {
     setEditing(p.id);
-    setTitle(t(p.title));
+    /* only this language's text: the other language's shows faded in the boxes (below). Filling the box with it would
+       save it as this language's text too, and a later change in the other language would no longer reach here. */
+    setTitle(p.title[lang]);
     setType(p.type);
-    setContent(t(p.content));
+    setContent(p.content[lang]);
     setFooter(p.footer);
     setPublished(p.published);
     setErrors({});
@@ -295,37 +368,89 @@ export function InfoPages() {
     setTimeout(() => titleRef.current?.focus(), 0);
   };
 
+  /** A change to the pages, saved like any edit (below), with an Undo at the bottom that puts back exactly the pages it
+      changed, unless one of them changed again since. The editor follows: it shows the page as the undo left it. */
+  const change = (next: InfoPage[], label: (l: Lang) => string) => {
+    const before = pagesNow.current;
+    pagesNow.current = next;
+    setPages(next);
+    offerUndo({
+      scope: "pages",
+      label,
+      undo: listUndo({
+        before,
+        after: next,
+        key: (x) => x.id,
+        now: () => pagesNow.current,
+        put: (list) => {
+          const was = pagesNow.current;
+          pagesNow.current = list;
+          setPages(list);
+          const e = editingNow.current;
+          if (typeof e !== "number") return;
+          const now = list.find((x) => x.id === e);
+          if (JSON.stringify(now) === JSON.stringify(was.find((x) => x.id === e))) return;
+          if (now) open(now);
+          else setEditing(null);
+        },
+      }),
+    });
+  };
+  const named = (b: Bi, l: Lang) => cleanLine(b[l] || b[l === "ar" ? "en" : "ar"], 80) || copy[l].untitled;
+
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     const next: typeof errors = {};
-    if (visibleLength(title) < 2) next.title = c.errTitle;
-    if (visibleLength(content) < 5) next.content = c.errContent;
+    /* A page written only in the other language can still be saved from this one (to hide it, say): with both of this
+       language's boxes empty they stay empty (the other language's text shows faded, above) and the page is checked by
+       the other language's text. Anything typed in this language is checked as usual. */
+    const saved = typeof editing === "number" ? pagesNow.current.find((p) => p.id === editing) : undefined;
+    const byOther = !!saved && visibleLength(title) === 0 && visibleLength(content) === 0 && visibleLength(saved.title[other] + saved.content[other]) > 0;
+    const checkTitle = byOther && saved ? saved.title[other] : title;
+    const checkContent = byOther && saved ? saved.content[other] : content;
+    if (visibleLength(checkTitle) < 2) next.title = c.errTitle;
+    if (visibleLength(checkContent) < 5) next.content = c.errContent;
     setErrors(next);
     if (Object.keys(next).length) return;
 
     /* Editing in one language only changes that language's text. */
+    const l = pagesNow.current;
     if (editing === "new") {
-      const id = pages.reduce((m, p) => Math.max(m, p.id), 0) + 1;
+      /* a new page never takes the id of a deleted one (links to that page would open this one): above every id in
+         the list and above the starting pages (1 to 3), and at least the seconds since 2026 began, which only grow */
+      const id = Math.max(l.reduce((m, p) => Math.max(m, p.id), 0), 3, Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 1000)) + 1;
       const bi = (v: string): Bi => ({ en: lang === "en" ? v : "", ar: lang === "ar" ? v : "" });
-      setPages((l) => [{ id, type, published, footer, title: bi(cleanLine(title, 80)), content: bi(cleanLines(content, 10000)), created: Date.now() }, ...l]);
+      const made: InfoPage = { id, type, published, footer, title: bi(cleanLine(title, 80)), content: bi(cleanLines(content, 10000)), created: Date.now() };
+      change([made, ...l], (x) => copy[x].undoAdded(named(made.title, x)));
       setEditing(id);
+      editingNow.current = id;
     } else {
-      setPages((l) =>
-        l.map((p) =>
-          p.id === editing
-            ? { ...p, type, published, footer, title: { ...p.title, [lang]: cleanLine(title, 80) }, content: { ...p.content, [lang]: cleanLines(content, 10000) } }
-            : p,
-        ),
+      const was = l.find((p) => p.id === editing);
+      const next = l.map((p) =>
+        p.id === editing
+          ? { ...p, type, published, footer, title: { ...p.title, [lang]: cleanLine(title, 80) }, content: { ...p.content, [lang]: cleanLines(content, 10000) } }
+          : p,
       );
+      const now = next.find((p) => p.id === editing);
+      /* saving without a change has nothing to undo */
+      if (now && JSON.stringify(now) !== JSON.stringify(was)) change(next, (x) => copy[x].undoEdited(named(now.title, x)));
     }
     setFlash(true);
     setTimeout(() => setFlash(false), 1800);
   };
 
+  /* deleting a page is for good, so it still asks first; the Undo after it puts it back for a moment */
+  /* the page being edited as last saved */
+  const page = typeof editing === "number" ? pages.find((p) => p.id === editing) : undefined;
+  /* the starting legal page it is (its text can be taken again from Dukkan's newest), with the type picked in the form */
+  const legal = page ? legalTemplateOf({ id: page.id, type, created: page.created }) : null;
+
   const remove = (id: number) => {
-    setPages((l) => l.filter((p) => p.id !== id));
+    const gone = pagesNow.current.find((p) => p.id === id);
     setEditing(null);
+    editingNow.current = null;
     setConfirmDelete(false);
+    if (gone) change(pagesNow.current.filter((p) => p.id !== id), (x) => copy[x].undoDeleted(named(gone.title, x)));
   };
 
   return (
@@ -385,7 +510,8 @@ export function InfoPages() {
                           {p.published ? c.published : c.draft}
                         </span>
                       </span>
-                      <span className="mt-1.5 block text-xs text-muted">{c.types[p.type]}</span>
+                      {/* the type under the title, unless it only says the title again (the return policy) */}
+                      {c.types[p.type].trim() !== t(p.title).trim() && <span className="mt-1.5 block text-xs text-muted">{c.types[p.type]}</span>}
                     </button>
                   </li>
                 ))}
@@ -411,15 +537,21 @@ export function InfoPages() {
                     <option value="1">{c.published}</option>
                     <option value="0">{c.draft}</option>
                   </select>
-                  <span title={c.soon} className="cursor-not-allowed rounded-lg border border-fg/15 px-4 py-2 text-sm font-semibold text-muted/70">{c.visit}</span>
+                  {/* the page at its own address in the live store (StorefrontTheme opens ?page=<id>), once it is saved and published */}
+                  {liveSlug && page?.published ? (
+                    <a href={`${storeUrl(liveSlug)}?page=${page.id}`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft">{c.visit}</a>
+                  ) : (
+                    <span title={liveSlug ? c.unpublished : c.soon} className="cursor-not-allowed rounded-lg border border-fg/15 px-4 py-2 text-sm font-semibold text-muted/70">{c.visit}</span>
+                  )}
                 </div>
 
                 <h2 className="text-lg font-extrabold">{c.info}</h2>
                 <RequiredNote text={requiredNote[lang]} show={hasErrors(errors)} />
+                {page && (!page.title[lang] || !page.content[lang]) && (page.title[other] || page.content[other]) && <p className="rounded-xl bg-soft px-4 py-3 text-xs text-muted">{c.onlyOther}</p>}
 
                 <div>
                   <label htmlFor="pg-title" className="mb-2 block text-sm font-semibold">{c.pageTitle}<RequiredMark /></label>
-                  <input id="pg-title" ref={titleRef} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={c.titlePh} maxLength={80} aria-required className={`${field} h-12`} />
+                  <input id="pg-title" ref={titleRef} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={page?.title[other] || c.titlePh} maxLength={80} aria-required className={`${field} h-12`} />
                   {errors.title && <p className="mt-1.5 text-xs text-rose-600">{errors.title}</p>}
                 </div>
 
@@ -440,9 +572,29 @@ export function InfoPages() {
                   </div>
                 </div>
 
+                {legal && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void refreshPublicSettings().then(() => {
+                          if (editingNow.current !== editing) return;
+                          const tpl = publicSettings().store_legal_templates[legal];
+                          setTitle(tpl.title[lang] || t(tpl.title));
+                          setContent(tpl.body[lang] || t(tpl.body));
+                        })
+                      }
+                      className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft"
+                    >
+                      {c.newest}
+                    </button>
+                    <span className="text-xs text-muted">{c.newestHint}</span>
+                  </div>
+                )}
+
                 <div>
                   <label htmlFor="pg-content" className="mb-2 block text-sm font-semibold">{c.content}<RequiredMark /></label>
-                  <textarea id="pg-content" value={content} onChange={(e) => setContent(e.target.value)} placeholder={c.contentPh} rows={14} maxLength={10000} aria-required className={`${field} resize-y py-3 leading-7`} />
+                  <textarea id="pg-content" value={content} onChange={(e) => setContent(e.target.value)} placeholder={page?.content[other] || c.contentPh} rows={14} maxLength={10000} aria-required className={`${field} resize-y py-3 leading-7`} />
                   {errors.content && <p className="mt-1.5 text-xs text-rose-600">{errors.content}</p>}
                 </div>
 

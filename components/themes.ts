@@ -2,6 +2,7 @@ import type { Lang } from "./content";
 import { demoSeed } from "./demoData";
 import { demoActive, isOwnCopy } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
+import { accountHeader, lostSession } from "./serverSync";
 import { FREE_THEME_IDS } from "./platformDefaults";
 import { refreshPublicSettings } from "./platformPublic";
 import { THEME_PRICES } from "./themePrices";
@@ -12,12 +13,13 @@ import { lammaPages } from "./storefront/lammaPages";
 import { lammaConfig, lammaProducts } from "./storefront/lammaTheme";
 import { madaPages } from "./storefront/madaPages";
 import { madaConfig, madaProducts } from "./storefront/madaTheme";
-import { footerColumns, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
-import { designFrom, loadConfig, loadTemplate, saveConfig } from "./storefront/storage";
+import { footerColumns, isHisColumn, matchPage, pageIdOf, relinkPages, samplePageId, type Bi, type FooterColumn, type FooterTab, type StorefrontConfig } from "./storefront/config";
+import { designFrom, loadConfig, loadDesignDraft, loadTemplate, saveConfig, saveDesignDraft, storeIsLive } from "./storefront/storage";
 import type { ListingRow } from "./themeListing";
 import { defaultConfig } from "./storefront/config";
 import { sanitizeDesign } from "./safeDesign";
 import { toStoreProduct, type StoreProduct } from "./storefront/useStoreData";
+import { stripPaidLooks } from "./themeLooks";
 
 /* The theme store: ready-made store designs a merchant can buy and use. A theme is a function that builds a
    store design (the same plain JSON the store designer edits), so once it is in use everything in it can be
@@ -50,6 +52,33 @@ export type ThemeLook = {
    The logo itself, the tab icon and the line under the name are his. */
 const lookIdentity = ["showLogo", "align", "nameFont", "nameColor"] as const;
 type LookIdentity = (typeof lookIdentity)[number];
+
+/* Some switches of a design show what is his own, not a look: "Show the store logo" once he has a logo picture of his
+   own, and the footer columns of his own details (isHisColumn in storefront/config.ts): the "Important links" column
+   (kind "pages"), which lists his info pages (return, terms, privacy, and each page set to "Show in store footer"), and
+   the about, contact details and social columns. A theme that turns them off (one drawn with the name alone, or with its
+   own link columns, as Founders hides the pages and contact columns) took his logo off the store, left his policy pages
+   linked from nowhere and hid how to reach him, though "Use this theme" says his logo, his pages and his contact details
+   stay (testing BUILD-012, BUILD-016). So whenever a design is put on (composeDesign, adoptTheme, mergeFooter), these
+   follow his own choice, when he made one with the switch in the designer (identity.showLogoByHim, the column's byHim),
+   and are on when he did not; every other switch still comes from the theme.
+   Only his choice is kept, never the value an earlier theme left: a store that took a theme's "off" before it had a logo
+   picture (or while that theme was on) would otherwise keep his logo or his pages hidden on every theme after it. A store
+   with no logo picture (the mark is a letter Dukkan draws) takes the theme's choice, as the theme was drawn. */
+/** Whether the store has a logo picture of its own: one put in the designer, or the one uploaded in setup that the
+    designer's "auto" logo shows (storefront/parts.tsx resolveLogo) */
+function hasOwnLogo(cur: StorefrontConfig): boolean {
+  const logo = cur.identity?.logo;
+  if (!logo) return false;
+  return logo.kind === "image" ? !!logo.image : logo.kind === "auto" && !!loadSetup()?.logo;
+}
+/** "Show the store logo" with a design put on: with a logo picture, his own choice (shown when he never made one); without
+    one, the design's (see above) */
+function keptShowLogo(cur: StorefrontConfig, theirs: boolean | undefined): boolean {
+  if (typeof theirs !== "boolean") return cur.identity.showLogo;
+  if (!hasOwnLogo(cur)) return theirs;
+  return cur.identity.showLogoByHim ? cur.identity.showLogo : true;
+}
 
 type Footer = StorefrontConfig["footer"];
 
@@ -126,7 +155,7 @@ export const themes: ThemeInfo[] = [
     ),
     price: THEME_PRICES.atelier,
     tags: [bi("Dukkan design", "تصميم دكان")],
-    shot: "/themes/atelier.jpg?v=2x",
+    shot: "/themes/atelier.webp",
     features: [
       bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
       bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
@@ -149,7 +178,7 @@ export const themes: ThemeInfo[] = [
     ),
     price: THEME_PRICES.lamma,
     tags: [bi("Dukkan design", "تصميم دكان")],
-    shot: "/themes/lamma.jpg?v=3",
+    shot: "/themes/lamma.webp",
     features: [
       bi("Edit everything: change every text, every picture and every color", "عدّل كل شيء: غيّر كل نص وكل صورة وكل لون"),
       bi("Your current products are imported into it automatically", "تُستورد منتجاتك الحالية فيه تلقائيًا"),
@@ -267,8 +296,10 @@ export type OwnedTheme = { id: string; at: number; paid: number };
 /* `from` is the theme (bought or free) a copy was made from. The one customized copy of a bought theme ("Customize") has no
    `copyOf`: it is never deleted, it can be reset to the original look. A copy made with "Make a copy" has `copyOf` (the name
    of the theme it was copied from, to show): it can be renamed and deleted like a design he saved, and deleting it never
-   touches the theme it came from. `from` is only ever the id of a theme he owns or a free one, so a copy of a bought theme is
-   no new purchase: the server still sees the bought theme (server/shops.ts themeOf), and ownsLook still asks seen-themes.owned. */
+   touches the theme it came from. `from` is the id of a theme he owns or a free one, so a copy of a bought theme is
+   no new purchase: the server still sees the bought theme (server/shops.ts themeOf), and ownsLook still asks seen-themes.owned.
+   The one exception is the draft kept when the store goes back to the free theme from a paid one it never bought
+   (leaveUnboughtTheme): it keeps that theme as `from`, so it can't go on the store until he buys it (unboughtBase). */
 export type CustomTheme = { id: string; name: string; at: number; look: ThemeLook; from?: string; copyOf?: string };
 /* names: the names he gave to Dukkan's and bought themes in My themes (his saved designs keep theirs in `custom`) */
 export type ThemeState = { owned: OwnedTheme[]; custom: CustomTheme[]; active: string; names?: Record<string, string> };
@@ -314,38 +345,117 @@ export function baseTheme(id: string): string {
 }
 export const ownsLook = (themeId: string) => isOwnCopy() || isFreeTheme(themeId) || findTheme(themeId)?.inStore === false || loadThemeState().owned.some((o) => o.id === themeId);
 
-/** The store design with every look of a theme he has not bought put back to the plain one. */
-/* Round category pictures belong to the free Mada design, so every store keeps them. The round-photo hero ("orbit"), the centered
-   statement text and the ornament titles came with a jewelry theme removed on 2026-10-28: no theme offers them any more, but a
-   design that already uses one keeps it (as it did before, when they were open to everyone); the designer no longer offers them. */
-export function withoutUnboughtLooks(c: StorefrontConfig): StorefrontConfig {
-  const lamma = ownsLook("lamma");
-  const sections = c.sections.map((s): StorefrontConfig["sections"][number] => {
-    if (s.type === "hero" && s.settings.layout === "pop" && !lamma) return { ...s, settings: { ...s.settings, layout: "banner" } };
-    if (s.type === "banners" && !lamma && s.settings.items.some((b) => b.variant === "card")) return { ...s, settings: { ...s.settings, items: s.settings.items.map((b) => (b.variant === "card" ? { ...b, variant: "photo" as const } : b)) } };
-    return s;
-  });
-  const ts = c.theme.titleStyle;
-  const titleStyle = ts === "pop" && !lamma ? "bold" : ts;
-  return { ...c, sections, theme: { ...c.theme, titleStyle } };
+/** The store design with every look of a theme he has not bought put back to the plain one (the rule is in
+    components/themeLooks.ts; the server runs it again for the store's visitors, from the purchases it recorded). */
+export const withoutUnboughtLooks = (c: StorefrontConfig): StorefrontConfig => stripPaidLooks(c, ownsLook);
+
+/* ---------------- A paid theme needs a purchase (owner's decision, QA 94) ----------------
+   The server holds the rule (server/themeOwnership.ts themeOwner): a store uses a paid theme only once Dukkan recorded its
+   purchase. A save that puts one on the store anyway is refused (app/api/store PUT, "theme-not-bought"), and the public
+   store shows the free theme in its place. The pages ask first, with the same rule, so he is told before anything
+   changes: from the server's lists (/api/themes/access) once they are here, else from what this browser knows (the theme
+   store's prices and the themes he holds). Trying a paid theme in the designer's preview is always allowed. */
+let access: { paid: Set<string>; bought: Set<string> } | null = null;
+
+/** Asks the server which themes need a purchase and which ones this store bought. False when it could not be asked
+    (signed out, the platform tour, no connection): the pages then go on what this browser knows. */
+export async function refreshThemeAccess(): Promise<boolean> {
+  if (!onServer()) return false;
+  const r = await merchantCall("/api/themes/access", "GET");
+  if (!r || r.status !== 200 || !Array.isArray(r.data.paid) || !Array.isArray(r.data.bought)) return false;
+  access = { paid: new Set(r.data.paid.filter((x: unknown) => typeof x === "string")), bought: new Set(r.data.bought.filter((x: unknown) => typeof x === "string")) };
+  return true;
+}
+
+/** Whether a theme is a paid one this store has not bought (so it can't be put on the store, only tried in the preview) */
+export function notBought(themeId: string | null | undefined): boolean {
+  if (!themeId || themeId.startsWith("mine-") || isOwnCopy() || isFreeTheme(themeId)) return false;
+  if (access) return access.paid.has(themeId) && !access.bought.has(themeId);
+  const t = findTheme(themeId);
+  if (!t) return false;
+  /* for sale at a price now: live in the theme store's list at a price, or a theme of the code with no row there and a price */
+  const row = listing?.get(themeId);
+  const paid = row ? row.status === "live" && row.price > 0 : t.price > 0 && t.inStore !== false;
+  return paid && !loadThemeState().owned.some((o) => o.id === themeId);
+}
+
+/** The paid theme he has not bought that a theme of My themes is (or that his copy of one comes from, since using a copy or
+    an edit of a theme is using it), or null when it may go on the store */
+export function unboughtBase(id: string | null | undefined, s: ThemeState = loadThemeState()): string | null {
+  if (!id) return null;
+  const base = s.custom.find((c) => c.id === id)?.from ?? id;
+  return notBought(base) ? base : null;
+}
+
+/** The same for a saved seen-themes value (its text, as an undo would put it back): the paid theme it would put on the
+    store without a purchase, or null */
+export function unboughtIn(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const s = JSON.parse(raw) as Partial<ThemeState>;
+    if (!s || typeof s.active !== "string") return null;
+    return unboughtBase(s.active, { owned: [], active: s.active, custom: Array.isArray(s.custom) ? s.custom : [] });
+  } catch {
+    return null;
+  }
+}
+
+/** On the dashboard (ThemeAccessNotice.tsx): a store whose theme in use is a paid one it did not buy (from before the
+    rule, or bought nowhere but in this browser) goes back to Dukkan's free default theme, the normal way (applyTheme), so
+    it is saved like any change. His work is kept: when the theme in use is the paid theme itself, his design as it is now
+    is kept in My themes as his copy of it (the one a bought theme's "Customize" makes), a draft he can use once he buys
+    it; a copy of his own already keeps its design. No undo is offered (it would put the unbought theme back). Gives
+    the paid theme's id, or null when nothing had to change (or it could not be saved). */
+export async function leaveUnboughtTheme(lang: Lang): Promise<string | null> {
+  if (!onServer() || isOwnCopy()) return null;
+  /* the server could not say which themes he bought (offline, or it failed): nothing changes until it can. The prices in
+     the code are not the rule (Diwan may have made a theme free or taken it out of the store). */
+  if (!(await refreshThemeAccess())) return null;
+  const s = loadThemeState();
+  const base = unboughtBase(s.active, s);
+  if (!base) return null;
+  if (s.active === base && !s.custom.some((c) => c.from === base && !isOwnMade(c))) {
+    const t = findTheme(base);
+    const name = t ? t.name[lang] : base;
+    /* his design not kept as the draft (storage full): the store stays as it is rather than lose it */
+    if (!saveThemeState({ ...s, custom: [...s.custom, { id: newId(), name: `${name} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`.slice(0, NAME_MAX), at: Date.now(), look: lookOf(loadConfig()), from: base }] })) return null;
+  }
+  return applyTheme(defaultTheme, lang) ? base : null;
+}
+
+/** After the designer saved a theme being tried (/design?theme=...) as the store design: that theme is now the one in
+    use, so the server holds the save to the same rule as "Use this theme" (a paid one needs a purchase). */
+export function markThemeInUse(id: string): boolean {
+  if (unboughtBase(id)) return false;
+  return saveThemeState({ ...loadThemeState(), active: id });
 }
 
 /** Adds the theme to the merchant's themes (prototype: no payment is taken). `method`: the way he chose to pay (one Diwan
     has on; the server checks it again). */
-export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: true; state: ThemeState } | { ok: false; why: "method-off" | "failed" | "price-changed" | "gone" }> {
-  /* a signed-in account asks Dukkan first (/api/themes/purchase takes the price from the theme store's list on the server,
-     refuses when it is no longer the one shown here, and checks the way to pay is still open); the theme is saved as theirs
-     only when the server took it */
+export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: true; state: ThemeState } | { ok: false; why: "method-off" | "failed" | "gone" | "other-account" } | { ok: false; why: "price-changed"; price: number }> {
+  /* a signed-in account asks Dukkan first (/api/themes/purchase takes the price from the theme store's list on the server and
+     checks the way to pay is still open); the theme is saved as theirs only when the server took it. It sends the price the
+     checkout shows, so he is never charged one he did not see, and names the account the page is for. */
   if (onServer()) {
-    const r = await merchantCall("/api/themes/purchase", "POST", { themeId: t.id, method, price: t.price });
+    const r = await merchantCall("/api/themes/purchase", "POST", { themeId: t.id, method, price: t.price }, accountHeader());
     if (!r || r.status >= 300) {
-      const res = r?.data?.result;
-      const why = res === "method-off" ? "method-off" : res === "price-changed" ? "price-changed" : res === "invalid" ? "gone" : "failed";
+      const result = r?.data?.result;
+      /* the price changed since the page got the list (staff set it in Diwan): the checkout shows the new one */
+      if (result === "price-changed" && typeof r?.data?.price === "number") return { ok: false, why: "price-changed", price: r.data.price };
+      /* the browser's session is now another account's (signed in from another tab): this tab stops and leaves, as a
+         refused save does (serverSync.ts) */
+      if (r?.status === 409 && result === "other-account") {
+        lostSession();
+        return { ok: false, why: "other-account" };
+      }
+      /* "invalid": staff took the theme out of the store (Diwan) since the page got the list */
+      const why = result === "method-off" ? "method-off" : result === "invalid" ? "gone" : "failed";
       /* the way to pay was switched off since the page last asked: get the current ones so the checkout shows them */
       if (why === "method-off") void refreshPublicSettings(true);
       return { ok: false, why };
     }
   }
+  access?.bought.add(t.id);
   const s = loadThemeState();
   if (!s.owned.some((o) => o.id === t.id)) s.owned = [...s.owned, { id: t.id, at: Date.now(), paid: t.price }];
   saveThemeState(s);
@@ -425,7 +535,17 @@ export function mergeFooter(cur: Footer, look: ThemeLook["footer"] & Partial<Foo
   f.style = look.style ?? cur.style;
   f.sizes = look.sizes;
   f.labels = look.labels ?? cur.labels;
+  /* The columns of his own details (about, info pages, contact, social: isHisColumn) follow his own switch, and are on when he
+     never used it: "Use this theme" says they stay, so a theme drawn without them (Founders hides the contact and pages
+     columns, as it has link columns of its own) must not take them off his store (see hasOwnLogo above). The theme still
+     places them; only whether they show is his. */
+  const mineNow = footerColumns(cur);
   const theirs = footerColumns({ columns: look.columns }).flatMap((col): FooterColumn[] => {
+    if (isHisColumn(col.kind)) {
+      const now = mineNow.find((c) => c.kind === col.kind);
+      const byHim = !!now?.byHim;
+      return [{ id: col.id, kind: col.kind, visible: !byHim || now?.visible !== false, ...(byHim ? { byHim: true } : {}) }];
+    }
     if (col.kind !== "custom") return [{ id: col.id, kind: col.kind, visible: col.visible !== false }];
     const links = fixLinks(col.links, fix);
     /* a column whose every link led to a missing page goes with them */
@@ -456,14 +576,16 @@ function mergeDrawer(cur: StorefrontConfig["drawer"], look?: ThemeLook["drawer"]
 
 /** His identity with the look of a theme's store name (see lookIdentity). A look that has the name's look but no font or color
     of its own draws the name in the theme's usual font and color, so his are taken off. */
-function mergeIdentity(cur: StorefrontConfig["identity"], look?: ThemeLook["identity"]): StorefrontConfig["identity"] {
+function mergeIdentity(design: StorefrontConfig, look?: ThemeLook["identity"]): StorefrontConfig["identity"] {
+  const cur = design.identity;
   if (!look || typeof look !== "object") return cur;
   const { nameFont: _f, nameColor: _c, ...rest } = cur;
   void _f;
   void _c;
   return {
     ...rest,
-    showLogo: typeof look.showLogo === "boolean" ? look.showLogo : cur.showLogo,
+    /* his logo picture shows unless he hid it himself (see hasOwnLogo) */
+    showLogo: keptShowLogo(design, look.showLogo),
     align: look.align === "start" || look.align === "center" || look.align === "end" ? look.align : cur.align,
     ...(typeof look.nameFont === "string" && look.nameFont ? { nameFont: look.nameFont } : {}),
     ...(typeof look.nameColor === "string" && look.nameColor ? { nameColor: look.nameColor } : {}),
@@ -480,7 +602,7 @@ export function composeDesign(cur: StorefrontConfig, look: ThemeLook, pages?: In
   const theirs = l.header && typeof l.header === "object" ? Object.fromEntries(Object.entries(l.header).filter(([k, v]) => k in cur.header && typeof v === "boolean")) : {};
   const header = { ...cur.header, ...theirs, showLanguage: cur.header.showLanguage };
   /* the theme's links to its sample pages lead to his own pages (or his products) */
-  return relinkPages({ ...cur, theme: l.theme, nav: { ...l.nav, links: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []) }, texture: l.texture, sections: l.sections, cards: l.cards, cart: l.cart ?? cur.cart, productPage: l.productPage ?? cur.productPage, header, identity: mergeIdentity(cur.identity, l.identity), drawer: mergeDrawer(cur.drawer, l.drawer), footer: mergeFooter(cur.footer, l.footer, list) }, list, sampleWords);
+  return relinkPages({ ...cur, theme: l.theme, nav: { ...l.nav, links: mergeNavLinks(cur.nav?.links, l.nav?.links ?? []) }, texture: l.texture, sections: l.sections, cards: l.cards, cart: l.cart ?? cur.cart, productPage: l.productPage ?? cur.productPage, header, identity: mergeIdentity(cur, l.identity), drawer: mergeDrawer(cur.drawer, l.drawer), footer: mergeFooter(cur.footer, l.footer, list) }, list, sampleWords);
 }
 
 /** A whole theme design (as its build makes it) on his store: all of the theme, but who the store is stays his: the logo, the tab
@@ -491,7 +613,8 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
   return relinkPages({
     ...b,
     nav: { ...b.nav, links: mergeNavLinks(cur.nav?.links, b.nav.links) },
-    identity: { ...b.identity, logo: cur.identity.logo, favicon: cur.identity.favicon },
+    /* whether he chose "Show the store logo" himself is his, never the theme's (a theme made in Diwan may carry one) */
+    identity: { ...b.identity, logo: cur.identity.logo, favicon: cur.identity.favicon, showLogo: keptShowLogo(cur, b.identity.showLogo), showLogoByHim: cur.identity.showLogoByHim || undefined },
     announcement: cur.announcement,
     pageBackground: cur.pageBackground,
     texts: cur.texts,
@@ -500,10 +623,23 @@ export function adoptTheme(cur: StorefrontConfig, built: StorefrontConfig, pages
   }, list, sampleWords);
 }
 
-/** Makes the theme the store's design. */
+/** Whether a design put on now (a theme used, customized or reset in My themes) goes to the designer's draft rather than
+    on the store: a signed-in store that is not live yet. Its store design is setup step 6, which the designer's Save
+    does (the server opens a store only with every setup step done: app/api/store PUT "not-ready"). Sent as the store's
+    design before that, the server refused it and the page said "Not saved" next to "the theme is now your store design",
+    though it was kept as the draft (testing BUILD-008). So it goes to the draft from the start: the designer opens on
+    it, and its Save puts it on the store once the store can open. In the tour nothing is sent: the store design is kept. */
+export const designGoesToDraft = () => onServer() && !storeIsLive();
+/* the design a theme is put on: his draft when the design goes there (it holds what he did in the designer), else the store's */
+const designNow = (): StorefrontConfig => (designGoesToDraft() && loadDesignDraft()) || loadConfig();
+const putDesign = (c: StorefrontConfig): boolean => (designGoesToDraft() ? saveDesignDraft(c) : saveConfig(c));
+
+/** Makes the theme the store's design (the designer's draft while the store is not live: designGoesToDraft). A paid theme
+    he has not bought (or a copy of one) is not put on: false, nothing changes (the pages ask unboughtBase first, to say why). */
 export function applyTheme(t: ThemeInfo, lang: Lang): boolean {
+  if (unboughtBase(t.id)) return false;
   const look = t.look ?? lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
-  if (!saveConfig(composeDesign(loadConfig(), look))) return false;
+  if (!putDesign(composeDesign(designNow(), look))) return false;
   return saveThemeState({ ...loadThemeState(), active: t.id });
 }
 
@@ -518,13 +654,19 @@ export function saveDesignAsTheme(name: string, cfg: StorefrontConfig = loadConf
 }
 
 /** Deletes a design the merchant saved himself, or a copy he made. A bought theme, and the customized copy of one, can never be
-    deleted (they can be reset). Deleting a copy never touches the theme it was copied from. */
-export function deleteSavedTheme(id: string): ThemeState {
+    deleted (they can be reset). Deleting a copy never touches the theme it was copied from.
+    When it is the store's design now, the store first really switches to Dukkan's default design, the same way "Use this
+    theme" puts it on (applyTheme: the store design and seen-themes.active both change), so the public store, the designer,
+    My themes and Diwan's "theme in use" agree. The changes he made in the deleted one go with it. If the switch cannot be
+    saved, nothing is deleted ("failed"). Deleting one not in use never touches the store design. */
+export function deleteSavedTheme(id: string, lang: Lang): "ok" | "failed" {
   const s = loadThemeState();
   const gone = s.custom.find((c) => c.id === id && isOwnMade(c));
-  const next: ThemeState = { ...s, custom: s.custom.filter((c) => c !== gone), active: gone && s.active === id ? "" : s.active };
-  saveThemeState(next);
-  return next;
+  if (!gone) return "failed";
+  if (s.active === id && !applyTheme(defaultTheme, lang)) return "failed";
+  /* read again: applyTheme just changed `active` */
+  const now = loadThemeState();
+  return saveThemeState({ ...now, custom: now.custom.filter((c) => c.id !== id) }) ? "ok" : "failed";
 }
 
 /** Renames a theme in My themes. An empty name gives a Dukkan or bought theme its own name back (a saved design keeps its old one). */
@@ -562,13 +704,15 @@ export function savedThemeInfo(c: CustomTheme): ThemeInfo {
 
 /** "Customize" on a bought theme: starts a copy of it in My themes (once), makes it the store design, and returns so the
     designer can open on it. The bought theme itself is never changed. */
-export function customizeTheme(t: ThemeInfo, lang: Lang): "ok" | "full" {
+export function customizeTheme(t: ThemeInfo, lang: Lang): "ok" | "full" | "not-bought" {
+  /* his copy goes on the store: a copy of a paid theme he has not bought can't */
+  if (unboughtBase(t.id)) return "not-bought";
   const s = loadThemeState();
   const mine = s.custom.find((c) => c.from === t.id && !isOwnMade(c));
   const look = mine ? mine.look : lookOf(t.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
   const id = mine ? mine.id : newId();
   const custom = mine ? s.custom : [...s.custom, { id, name: `${t.name[lang]} ${lang === "ar" ? "(نسختي)" : "(my copy)"}`, at: Date.now(), look, from: t.id }];
-  if (!saveConfig(composeDesign(loadConfig(), look))) return "full";
+  if (!putDesign(composeDesign(designNow(), look))) return "full";
   return saveThemeState({ ...s, custom, active: id }) ? "ok" : "full";
 }
 
@@ -579,7 +723,7 @@ export function resetCopy(id: string, lang: Lang): "ok" | "full" {
   const original = findTheme(c?.from);
   if (!c || !original) return "full";
   const look = lookOf(original.build(lang, { samples: demoActive(), storeName: loadSetup()?.name }));
-  if (s.active === id && !saveConfig(composeDesign(loadConfig(), look))) return "full";
+  if (s.active === id && !putDesign(composeDesign(designNow(), look))) return "full";
   return saveThemeState({ ...s, custom: s.custom.map((x) => (x.id === id ? { ...x, look } : x)) }) ? "ok" : "full";
 }
 

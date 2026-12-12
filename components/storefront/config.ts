@@ -45,8 +45,18 @@ export const FOOTER_SIZES = { title: [10, 24], text: [10, 20], name: [12, 40] } 
 /* The announcement bar: the longest a message can be (characters) and how many messages it can have. The designer shows both counts. */
 export const ANNOUNCE_TEXT_MAX = 90;
 export const ANNOUNCE_MESSAGES_MAX = 5;
+/* Written in a message of the announcement bar, this stands for the store's own "free delivery above" amount (Marketing >
+   Free delivery), with its currency, so a message never names another amount than the cart and the product page use. While
+   the offer is off, a message with it is not shown, as it would promise what the store doesn't give. */
+export const FREE_DELIVERY_AMOUNT = "{free}";
 /* The small line under the store name: the longest it can be (characters); the designer shows the count */
 export const TAGLINE_MAX = 40;
+/* Is there a saved list (wishlist) shoppers can keep products in? Not yet: nothing saves a product and there is no page
+   or panel that lists saved ones. So the links header's heart (or the word "Saved") beside the basket is not drawn,
+   even when nav.showSaved is on (it is on by default), as a button that does nothing tells the shopper the store is
+   broken; and the designer hides its switch, as it would change nothing. nav.showSaved is still kept in the saved designs,
+   so the day a saved list exists, turning this on brings the button and the merchants' choices back as they were. */
+export const HAS_SAVED_LIST = false;
 
 export const cartStyles = ["drawer", "editorial", "luxe", "pop"] as const;
 export type CartStyle = (typeof cartStyles)[number];
@@ -146,10 +156,18 @@ export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; vi
 export type FooterTab = { id: string; label: Bi; link: string; visible: boolean };
 
 /* A column of the footer. The built-in ones ("pages", "contact", "social", "licenses", "about") follow their own data and switches;
-   a "custom" one is the merchant's own: a title and his own links. The list is in the order they show. */
-export type FooterColumn = { id: string; kind: "about" | "pages" | "contact" | "social" | "licenses" | "custom"; visible: boolean; title?: Bi; links?: FooterTab[] };
+   a "custom" one is the merchant's own: a title and his own links. The list is in the order they show.
+   byHim: a column that shows his own details (see hisColumnKinds) was shown or hidden by him in the designer, not left as a theme
+   set it (themes.ts mergeFooter). */
+export type FooterColumn = { id: string; kind: "about" | "pages" | "contact" | "social" | "licenses" | "custom"; visible: boolean; title?: Bi; links?: FooterTab[]; byHim?: boolean };
 
 const builtinColumns = ["about", "pages", "contact", "social", "licenses"] as const;
+
+/* The built-in columns that show his own details: his about text, his info pages, his contact details and his social accounts.
+   "Use this theme" tells him these stay (applyKeeps in themesContent.ts), so a theme never hides them: they follow his own switch
+   (byHim) and are on when he never used it (themes.ts mergeFooter). Keep this list in step with that promise. */
+export const hisColumnKinds: readonly FooterColumn["kind"][] = ["about", "pages", "contact", "social"];
+export const isHisColumn = (kind: FooterColumn["kind"]) => hisColumnKinds.includes(kind);
 
 /** The columns of a footer in their order. A design saved before columns existed gets the usual five; a missing built-in one is added at the end. */
 export function footerColumns(f: { columns?: FooterColumn[] }): FooterColumn[] {
@@ -236,7 +254,8 @@ export type StorefrontConfig = {
   /* showName: the store name beside the logo (off: the logo stands alone; with no logo the name always shows) */
   /* align: where the logo and name sit in the header. "start" is the side the language reads from (the right in Arabic, the left
      in English), "end" the other side; the header's buttons move to the side the name leaves free */
-  identity: { showLogo: boolean; showName?: boolean; align: "start" | "center" | "end"; logo: LogoConfig; favicon: string; nameFont?: HeroFont; nameColor?: string; /* the store name's size in the header, in px (none: the theme's) */ nameSize?: number; tagline?: Bi; taglineFont?: HeroFont; taglineColor?: string };
+  /* showLogoByHim: "Show the store logo" was turned on or off by him in the designer, not left as a theme set it (themes.ts keptShowLogo) */
+  identity: { showLogo: boolean; showLogoByHim?: boolean; showName?: boolean; align: "start" | "center" | "end"; logo: LogoConfig; favicon: string; nameFont?: HeroFont; nameColor?: string; /* the store name's size in the header, in px (none: the theme's) */ nameSize?: number; tagline?: Bi; taglineFont?: HeroFont; taglineColor?: string };
   sections: SectionConfig[];
   /* A picture, GIF or looping video behind the whole page. The file itself is kept in the browser's
      media storage under `media`. `veil` is how much of the page color covers it, so text stays readable. */

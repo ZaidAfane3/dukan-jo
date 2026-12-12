@@ -1,30 +1,52 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { MaintenancePage } from "@/components/MaintenancePage";
 import { Notice } from "@/components/StoreNotice";
 import { usePrefs } from "@/components/Prefs";
+import { usePublicSettings } from "@/components/platformPublic";
 import type { PublicStore as Store, PublicStoreOpen } from "@/components/publicStore";
 import { safeStoredImage } from "@/components/safe";
-import { StoreSkeleton } from "@/components/StoreSkeletons";
-import type { StorefrontConfig } from "@/components/storefront/config";
 import { visitorDesign } from "@/components/storefront/storage";
-import { StorefrontTheme } from "@/components/storefront/StorefrontTheme";
-import { VisitorStoreContext } from "@/components/storefront/visitorStore";
+import { StorefrontTheme, type FirstView } from "@/components/storefront/StorefrontTheme";
+import { VisitorRefreshContext, VisitorStoreContext } from "@/components/storefront/visitorStore";
 
 /* A merchant's store at its address, for its visitors (app/[slug]/page.tsx). Everything shown comes from what the server
    sent; the visitor's own browser storage is never read or written for it (see storefront/visitorStore.ts), so a visitor
-   who has a Dukkan store of their own sees this store only. The language is the visitor's own choice. */
+   who has a Dukkan store of their own sees this store only. Only the visitor's basket is kept there, per store
+   (storefront/visitorBasket.ts). A product, page or category open has its own address (?p=<id>, ?page=<id>,
+   ?category=<name>, see StorefrontTheme).
+   The language is the visitor's own choice. */
 
-/* An open store: its design is put together in the browser (like the merchant's own preview, app/store), then drawn */
-function OpenStore({ store }: { store: PublicStoreOpen }) {
-  const [config, setConfig] = useState<StorefrontConfig | null>(null);
-  useEffect(() => {
-    setConfig(visitorDesign(store.design, store.template, store.pages, store.setup.shipping?.mode));
-  }, [store]);
+/* An open store: its design is put together from what the server sent, the same way on the server and in the browser,
+   so the store with its products is in the page's first HTML (no placeholders while the page's code arrives).
+   `view`: the product, page or category of the address, as the server read it, so a shared ?p= link is drawn on that
+   product from the start. `phone`: the server guessed a phone from the browser's name, so the first drawing is the
+   phone layout (it follows the real width once the page's code runs). `lang`: the language the server drew it in. */
+function OpenStore({ store, view, phone, lang }: { store: PublicStoreOpen; view?: FirstView; phone?: boolean; lang?: "en" | "ar" }) {
+  /* Dukkan's own settings (the delivery line of the perks): the starting values on the server and the browser's first
+     drawing, then the newest ones */
+  const platform = usePublicSettings();
+  const config = useMemo(() => visitorDesign(store.design, store.template, store.pages, store.setup.shipping?.mode, platform), [store, platform]);
+  /* the store as read last: the page's own copy, or a fresh one asked for after an order (the cart asks, so a product
+     that just sold out shows as sold out). Only an open store's answer replaces it: a store that closed meanwhile keeps
+     its page until the next visit, and its checkout says it is closed. The design stays the one the page opened with. */
+  const [live, setLive] = useState(store);
+  useEffect(() => setLive(store), [store]);
+  const slug = store.setup.slug;
+  const refresh = useCallback(async () => {
+    try {
+      /* (a new address each time, so no cache in between answers with the copy from before the order) */
+      const r = await fetch(`/api/public/store/${encodeURIComponent(slug)}?fresh=${Date.now()}`, { cache: "no-store", headers: { accept: "application/json" } });
+      const j = (await r.json().catch(() => null)) as { result?: string; store?: Store } | null;
+      if (j?.result === "ok" && j.store?.status === "open") setLive(j.store);
+    } catch {
+      /* offline: the page keeps what it has; the server checks the stock at every order anyway */
+    }
+  }, [slug]);
 
   /* the store's own tab icon while it is open (only picture data or the site's own file, never another site's) */
-  const favicon = config?.identity.favicon;
+  const favicon = config.identity.favicon;
   useEffect(() => {
     const icon = safeStoredImage(favicon);
     if (!icon) return;
@@ -40,25 +62,26 @@ function OpenStore({ store }: { store: PublicStoreOpen }) {
     };
   }, [favicon]);
 
-  if (!config) return <StoreSkeleton />;
   return (
-    <VisitorStoreContext.Provider value={store}>
-      <div className="min-h-screen bg-[#eef0f0]">
-        {/* Like a real website, the store keeps a comfortable width on a big screen */}
-        <div className="mx-auto max-w-[1180px] bg-white shadow-sm">
-          <StorefrontTheme config={config} />
+    <VisitorStoreContext.Provider value={live}>
+      <VisitorRefreshContext.Provider value={refresh}>
+        <div className="min-h-screen bg-[#eef0f0]">
+          {/* Like a real website, the store keeps a comfortable width on a big screen */}
+          <div className="mx-auto max-w-[1180px] bg-white shadow-sm">
+            <StorefrontTheme config={config} firstView={view} firstWidth={phone ? 390 : undefined} firstLang={lang} />
+          </div>
         </div>
-      </div>
+      </VisitorRefreshContext.Provider>
     </VisitorStoreContext.Provider>
   );
 }
 
-export function PublicStore({ store }: { store: Store }) {
+export function PublicStore({ store, view, phone, lang: firstLang }: { store: Store; view?: FirstView; phone?: boolean; /* the language the server drew the store in */ lang?: "en" | "ar" }) {
   const { lang } = usePrefs();
   if (store.status === "unavailable") return <Notice kind="unavailable" lang={lang} />;
   if (store.status === "soon") return <Notice kind="soon" name={store.name} lang={lang} />;
   if (store.status === "paused") {
-    return <MaintenancePage lang={lang} name={store.name} logo={safeStoredImage(store.logo)} color={store.color} message={store.message[lang]} />;
+    return <MaintenancePage lang={lang} name={store.name} message={store.message[lang]} />;
   }
-  return <OpenStore store={store} />;
+  return <OpenStore store={store} view={view} phone={phone} lang={firstLang} />;
 }

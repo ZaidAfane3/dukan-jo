@@ -1,22 +1,39 @@
-import { STORE_PREFIX } from "./siteAddress";
 /* The words, links and pictures of Dukkan's own landing page (the page at "/"), its nav and its footer. Since 2026-11-16
    this file is the only source of the website's copy: to change the website, edit SITE_DEFAULTS below and ship the code.
-   Diwan no longer has a Website page, and the old platform_settings row 'site_content' it saved is no longer read, so
-   nothing in the database can change what the public site says.
+   Diwan no longer has a Website page, and the old platform_settings row 'site_content' it saved is gone (server/schema.ts),
+   so nothing in the database can change what the public site says.
+   Since the redesign (PR #33, Dec 2026) the page is the approved new landing: its sections, in order, are drawn by
+   components/Nav.tsx (header and phone menu), Hero.tsx, and Sections.tsx (payment strip, features, buying / delivery /
+   dashboard, themes, industries, the registration, FAQ, final banner, footer), styled by components/home.css.
 
    Plain TypeScript with no browser or server APIs, so the server and the browser draw the same page
    (components/useSiteContent.ts reads it for the landing page's sections). */
 
 export type Bi = { en: string; ar: string };
-/** A link: its words in both languages and where it goes. An empty `href` hides the link instead of a dead "#". */
-export type SiteLink = { label: Bi; href: string };
+/** A link: its words in both languages and where it goes. An empty `href` hides the link instead of a dead "#".
+    `soon`: a part that does not exist yet (pricing): the English page marks it "Later". */
+export type SiteLink = { label: Bi; href: string; soon?: boolean };
+/** A heading with one word in the orange calligraphic hand: before, the word, after (partGap puts the spaces) */
+export type Headline = { before: Bi; highlight: Bi; after: Bi };
 
-/* The pictures each industry, feature and social link can have. They are drawn in code (components/Sections.tsx), and each
-   item below picks one by name. */
-export const INDUSTRY_ICONS = ["fashion", "perfume", "jewelry", "digital", "electronics", "beauty", "home", "store"] as const;
+/** A link's address that stands for Dukkan support's email as staff set it in Diwan (Platform settings > Support
+    contact): the page puts in the address there is now (platformPublic.ts supportLinks), so a change in Diwan reaches
+    these links too, and with no email set the link is left out like any link with no address */
+export const SUPPORT_EMAIL = "support:email";
+export const withSupport = (href: string, mailto: string) => (href === SUPPORT_EMAIL ? mailto : href);
+
+/* The pictures each menu item, feature, industry and social link can have. They are drawn in code (components/Nav.tsx,
+   components/Sections.tsx), and each item below picks one by name. */
+export const MENU_ICONS = ["card", "truck", "brush", "megaphone", "help", "book", "building", "mail"] as const;
+export type MenuIcon = (typeof MENU_ICONS)[number];
+export const INDUSTRY_ICONS = ["fashion", "perfume", "jewelry", "digital", "electronics", "beauty", "home"] as const;
 export type IndustryIcon = (typeof INDUSTRY_ICONS)[number];
-export const FEATURE_KINDS = ["solutions", "design", "payments", "shipping", "marketing"] as const;
+/** The features grid's tiles; each kind has its own picture or live card (Sections.tsx Features) */
+export const FEATURE_KINDS = ["launch", "design", "payments", "shipping", "marketing", "reports", "invoices"] as const;
 export type FeatureKind = (typeof FEATURE_KINDS)[number];
+/** Dukkan's commercial registration number: written once here, used by the hero's note and the footer and legal line */
+export const REGISTRATION_NUMBER = "016703";
+
 export const SOCIAL_KINDS = ["tiktok", "x", "youtube", "instagram", "facebook", "linkedin"] as const;
 export type SocialKind = (typeof SOCIAL_KINDS)[number];
 export const SOCIAL_NAMES: Record<SocialKind, Bi> = {
@@ -28,49 +45,99 @@ export const SOCIAL_NAMES: Record<SocialKind, Bi> = {
   linkedin: { en: "LinkedIn", ar: "لينكدإن" },
 };
 
-/* An industry can have a detail card: a title, a short text, a few points, and pictures of a store of that kind (each
-   picture is a part of a long picture of the page: `y` is how far down it, in percent). `stores` are several stores of
-   the industry in one window, taking turns (in place of the shots). */
-export type IndustryDetail = {
-  title: Bi;
-  body: Bi;
-  bullets: Bi[];
-  shots: { src: string; y: number }[];
-  stores: { src: string; address: string; view: string }[];
-};
-export type SiteIndustry = { icon: IndustryIcon; name: Bi; blurb: Bi; detail: IndustryDetail | null };
-/** `kind` picks the feature's picture and icons; `anchor` is its place on the page (/#design), empty for none */
-export type SiteFeature = { kind: FeatureKind; anchor: string; tag: Bi; title: Bi; body: Bi; points: Bi[] };
-export type SiteQuote = { quote: Bi; name: Bi; role: Bi; avatar: string };
-export type PaymentLogo = { name: string; src: string; height: number; invertInDark: boolean };
+/** A link in a header menu: its words, a short line under them and its icon */
+export type MenuLink = SiteLink & { desc: Bi; icon: MenuIcon };
+export type SiteIndustry = { icon: IndustryIcon; name: Bi; blurb: Bi };
+/** `wide`: two columns of the grid; `tone`: the dark or the orange tile; `more`: the "More on ..." line of a small tile;
+    `alt`: what its picture shows */
+export type SiteFeature = { kind: FeatureKind; title: Bi; body: Bi; href: string; wide: boolean; tone: "" | "dark" | "brand"; more: Bi; alt: Bi };
+/** One of the three rows under the features (buying, delivery, the dashboard) */
+export type SiteRow = { eyebrow: Bi; title: Headline; points: Bi[]; link: SiteLink };
+/** A theme card. `src` per language (a picture with words in it has one per language) */
+export type SiteTheme = { name: Bi; href: string; src: Bi; width: number; height: number; alt: Bi };
+/** One question of the FAQ section (/#faq) and its answer. `pending`: a part of the answer still to be confirmed,
+    marked on the page and left out of the search engines' copy (components/jsonLd.tsx) */
+export type SiteQuestion = { q: Bi; a: Bi; pending?: Bi };
+export type PaymentLogo = { name: Bi; src: string; width: number; height: number };
 
 export type SiteContent = {
-  nav: { links: SiteLink[]; resources: Bi; resourceLinks: SiteLink[]; login: SiteLink; start: SiteLink };
-  hero: { before: Bi; highlight: Bi; after: Bi; sub: Bi; cta1: SiteLink; cta2: SiteLink; note: Bi };
-  industries: { title: Bi; finale: Bi; items: SiteIndustry[] };
-  experience: {
-    title: Bi;
-    captions: Bi[];
-    login: { brand: Bi; title: Bi; label: Bi; button: Bi; link: Bi };
-    pay: { title: Bi; options: Bi[]; button: Bi };
-    track: { title: Bi; order: Bi; steps: Bi[] };
+  nav: {
+    label: Bi;
+    home: Bi;
+    skip: Bi;
+    solutions: Bi;
+    solutionLinks: MenuLink[];
+    links: SiteLink[];
+    resources: Bi;
+    resourceLinks: MenuLink[];
+    /** the phone menu's second group */
+    more: Bi;
+    menu: Bi;
+    close: Bi;
+    /** the language link: the other language's name, and what it does */
+    otherLang: Bi;
+    otherLangLabel: Bi;
+    darkMode: Bi;
+    lightMode: Bi;
+    login: SiteLink;
+    start: SiteLink;
+    /** what "Start free" says, and where it goes, for a merchant who is signed in */
+    dashboard: Bi;
   };
-  features: { title: Bi; items: SiteFeature[] };
-  testimonials: { title: Bi; items: SiteQuote[] };
-  finalCta: { title: Bi; body: Bi; button: SiteLink };
-  footer: { tagline: Bi; columns: { title: Bi; links: SiteLink[] }[]; industriesTitle: Bi; availableIn: Bi; country: Bi; legal: Bi; payments: PaymentLogo[] };
+  hero: {
+    eyebrow: Bi;
+    title: Headline;
+    sub: Bi;
+    cta1: SiteLink;
+    cta2: SiteLink;
+    /** the line under the buttons: a registered company, with the emblem */
+    note: Bi;
+    emblem: Bi;
+    address: string;
+    dashboardAlt: Bi;
+    phoneAlt: Bi;
+    paid: { title: Bi; sub: Bi };
+    ship: { title: Bi; sub: Bi };
+  };
+  payments: { title: Bi; label: Bi; logos: PaymentLogo[]; cod: Bi };
+  features: { eyebrow: Bi; title: Headline; sub: Bi; items: SiteFeature[] };
+  experience: {
+    buy: SiteRow & { phoneAlt: Bi };
+    ship: SiteRow;
+    dashboard: SiteRow & { alt: Bi };
+    track: { title: Bi; courier: Bi; order: Bi; arrives: Bi; steps: Bi[] };
+  };
+  themes: { eyebrow: Bi; title: Headline; sub: Bi; items: SiteTheme[] };
+  industries: { eyebrow: Bi; title: Headline; items: SiteIndustry[]; all: Bi; explore: Bi };
+  faq: { eyebrow: Bi; title: Bi; items: SiteQuestion[]; all: SiteLink };
+  finalCta: { title: Headline; body: Bi; cta1: SiteLink; cta2: SiteLink };
+  footer: {
+    tagline: Bi;
+    columns: { title: Bi; links: SiteLink[] }[];
+    /** the industries column lists the industries above; its place among the columns */
+    industriesTitle: Bi;
+    industriesAt: number;
+    rights: Bi;
+    made: Bi;
+  };
   social: { kind: SocialKind; href: string }[];
-  /* whatsapp: Dukkan support's WhatsApp number, shown where a merchant needs help (the suspended-store page); empty hides it */
-  contact: { phone: string; place: Bi; email: string; whatsapp: string };
+  /* where Dukkan is. Its phone, WhatsApp and email are not here: staff set them in Diwan > Platform settings (the
+     setting support_contact, components/platformPublic.ts), so the website and the suspended-store page show one live copy */
+  contact: { place: Bi; whatsapp: Bi };
   legal: {
     number: string;
     url: string;
     verified: Bi;
     label: Bi;
     tag: Bi;
-    title: Bi;
+    title: Headline;
     sub: Bi;
     check: Bi;
+    /* how to find the record on the ministry's site: its register has no address of its own for one company's record,
+       so the link opens the register and this line says what to search for */
+    howTo: Bi;
+    /* the ministry's emblem beside the registration, for readers and search engines */
+    emblem: Bi;
     cards: { title: Bi; body: Bi }[];
   };
   seo: { title: Bi; description: Bi };
@@ -78,203 +145,299 @@ export type SiteContent = {
 
 const bi = (en: string, ar: string): Bi => ({ en, ar });
 const link = (en: string, ar: string, href: string): SiteLink => ({ label: bi(en, ar), href });
+const menu = (en: string, ar: string, href: string, desc: Bi, icon: MenuIcon): MenuLink => ({ label: bi(en, ar), href, desc, icon });
+const head = (before: Bi, highlight: Bi, after: Bi): Headline => ({ before, highlight, after });
+const none = bi("", "");
+
+/* the links several parts share (header menus, phone menu, footer) */
+const SOLUTIONS = [
+  menu("Payments", "المدفوعات", "/solutions/payments", bi("Cards, wallets, CliQ and cash on delivery.", "بطاقات ومحافظ إلكترونية وكليك والدفع عند الاستلام."), "card"),
+  menu("Shipping", "الشحن", "/solutions/shipping", bi("Dukkan Ship at a flat price per order, or your own courier.", "شحن دكان بسعر ثابت لكل طلب، أو شركة التوصيل التي تعمل معها."), "truck"),
+  menu("Store design", "تصميم المتجر", "/solutions/store-design", bi("Click any element and edit it live.", "اضغط على أي عنصر وعدّله مباشرة."), "brush"),
+  menu("Marketing", "التسويق", "/solutions/marketing", bi("Coupons, offers and abandoned cart recovery.", "كوبونات وعروض واسترجاع السلات المتروكة."), "megaphone"),
+];
+const RESOURCES = [
+  menu("FAQ", "الأسئلة الشائعة", "/faq", bi("Straight answers about Dukkan.", "إجابات مباشرة عن دكان."), "help"),
+  menu("Guides", "الأدلة", "/guides", bi("Practical steps for selling online in Jordan.", "خطوات عملية للبيع أونلاين في الأردن."), "book"),
+  menu("About", "من نحن", "/about", bi("A registered Jordanian company in Amman.", "شركة أردنية مسجّلة في عمّان."), "building"),
+  menu("Contact", "تواصل معنا", "/contact", bi("Write to us at any time.", "راسلنا في أي وقت."), "mail"),
+];
+const START = link("Start free", "ابدأ مجانًا", "/signup");
+const LOGIN = link("Log in", "تسجيل الدخول", "/signup?tab=login");
+const CREATE = link("Create your store for free", "أنشئ متجرك مجانًا", "/signup");
+const DEMO = link("Try the demo", "تجربة المنصة", "/demo");
+const THEMES = link("Themes", "الثيمات", "/solutions/themes");
 
 /** Today's landing page, word for word. Links that pointed nowhere ("#") have an empty address, so they stay hidden until
     an address is added here. */
 export const SITE_DEFAULTS: SiteContent = {
   nav: {
-    links: [link("Solutions", "الحلول", "#solutions"), link("Industries", "القطاعات", "#industries"), link("Themes", "الثيمات", "#design")],
+    label: bi("Main", "القائمة الرئيسية"),
+    home: bi("Dukkan home", "دكان، الصفحة الرئيسية"),
+    skip: bi("Skip to content", "تخطَّ إلى المحتوى"),
+    solutions: bi("Solutions", "الحلول"),
+    solutionLinks: SOLUTIONS,
+    links: [link("Industries", "القطاعات", "/industries"), THEMES],
     resources: bi("Resources", "الموارد"),
-    resourceLinks: [link("Help center", "مركز المساعدة", ""), link("FAQ", "الأسئلة الشائعة", ""), link("Contact us", "تواصل معنا", "mailto:hello@dukkan.store")],
-    login: link("Log in", "تسجيل دخول", "/signup?tab=login"),
-    start: link("Start free", "ابدأ مجانًا", "/signup"),
+    resourceLinks: RESOURCES,
+    more: bi("More", "المزيد"),
+    menu: bi("Menu", "القائمة"),
+    close: bi("Close menu", "إغلاق القائمة"),
+    otherLang: bi("العربية", "English"),
+    otherLangLabel: bi("التبديل إلى العربية", "Switch to English"),
+    darkMode: bi("Dark mode", "الوضع الداكن"),
+    lightMode: bi("Light mode", "الوضع الفاتح"),
+    login: LOGIN,
+    start: START,
+    dashboard: bi("Dashboard", "لوحة التحكم"),
   },
   hero: {
-    before: bi("Commerce, made", "التِّجارة، بشكلٍ"),
-    highlight: bi("simple", "بسيطٍ"),
-    after: bi("and smart.", "وذكيٍّ."),
+    eyebrow: bi("Built for merchants in Jordan", "مُصمّم للتجّار في الأردن"),
+    title: head(bi("Commerce, made", "التِّجارة، بشكلٍ"), bi("simple", "بسيطٍ"), bi("and smart.", "وذكيٍّ.")),
     sub: bi(
       "Build your store in minutes and connect payments, shipping, inventory and marketing in one place. Your success shouldn't need complexity.",
       "أنشئ متجرك الإلكتروني في دقائق، واربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد. نجاحك لا يحتاج إلى تعقيد.",
     ),
-    cta1: link("Create your store for free", "أنشئ متجرك مجانًا", "/signup"),
-    cta2: link("Try the demo", "تجربة المنصة", "/demo"),
-    note: bi("Built for merchants in Jordan.", "مُصمّم للتجّار في الأردن."),
+    cta1: CREATE,
+    cta2: DEMO,
+    note: bi(`Registered Jordanian company · Registration ${REGISTRATION_NUMBER}`, `شركة أردنية مسجّلة · السجل التجاري ${REGISTRATION_NUMBER}`),
+    emblem: bi("Emblem of Jordan", "شعار المملكة الأردنية الهاشمية"),
+    address: "dukkan.store/dashboard",
+    dashboardAlt: bi("Dukkan dashboard: sales, visits and orders summary", "لوحة تحكم دكان: ملخص المبيعات والزيارات والطلبات"),
+    phoneAlt: bi("A demo fashion store on Dukkan, on a phone", "متجر أزياء تجريبي على دكان كما يظهر على الجوال"),
+    paid: { title: bi("Paid with CliQ", "تم الدفع عبر كليك"), sub: bi("Order #1025 · 23 JOD", "طلب #1025 · 23 د.أ") },
+    ship: { title: bi("Dukkan Ship", "شحن دكان"), sub: bi("Or your own courier", "أو شركة التوصيل الخاصة بك") },
   },
-  industries: {
-    title: bi("Launch in any industry", "انطلق بتجارتك مهما كان قطاعك"),
-    finale: bi("Every industry, one platform.", "كل قطاع، ومنصة واحدة تجمعها."),
-    items: [
-      {
-        icon: "fashion",
-        name: bi("Fashion", "أزياء"),
-        blurb: bi("Colors, sizes and new drops every week, handled.", "ألوان ومقاسات وموديلات جديدة كل أسبوع، كلها بسهولة."),
-        detail: {
-          title: bi("A clothing store that looks like you", "متجر ملابس يشبه ذوقك"),
-          body: bi(
-            "Hoodies, tees, caps or anything you can wear. Your store comes alive with bold colors, quick category buttons and a product page with sizes and reviews.",
-            "هوديز وتيشيرتات وكابات وكل ما يُلبس. يصير متجرك مليان حياة بألوان جريئة، وأزرار تصنيفات سريعة، وصفحة منتج فيها مقاسات وتقييمات.",
-          ),
-          bullets: [
-            bi("Colorful quick buttons for Men, Women and more", "أزرار ملوّنة سريعة لرجالي ونسائي وغيرها"),
-            bi("Product pages with sizes, stars and customer opinions", "صفحات منتجات بمقاسات ونجوم وآراء العملاء"),
-            bi("A page for every category, ready to fill", "صفحة جاهزة لكل تصنيف وتنتظر منتجاتك"),
-          ],
-          shots: [{ src: "/themes/lamma.jpg?v=3", y: 0 }, { src: "/themes/lamma-product.jpg", y: 0 }],
-          stores: [
-            { src: "/themes/mada.jpg?v=4", address: `${STORE_PREFIX}your-store`, view: "/store?theme=mada" },
-            { src: "/themes/lamma.jpg?v=3", address: `${STORE_PREFIX}your-store`, view: "/store?theme=lamma" },
-          ],
-        },
-      },
-      {
-        icon: "perfume",
-        name: bi("Perfumes", "العطور"),
-        blurb: bi("Collections, gift sets and samples, handled.", "مجموعات وأطقم هدايا وعيّنات، كلها بسهولة."),
-        detail: {
-          title: bi("Smart tools for selling your perfumes", "حلول ذكية لبيع عطورك"),
-          body: bi(
-            "Whether you sell fine fragrances, oud or gift sets, your store shows every scent with elegance and takes orders without any technical fuss.",
-            "سواء كنت تبيع عطورًا فاخرة أو دهن عود أو أطقم هدايا، يعرض متجرك كل عطر بأناقة ويستقبل الطلبات بدون أي تعقيدات تقنية.",
-          ),
-          bullets: [
-            bi("Show each perfume's notes and size on its card", "اعرض نوتات كل عطر وحجمه على بطاقته"),
-            bi("A ready luxury design for your collections and banners", "تصميم فاخر جاهز لمجموعاتك وبنراتك"),
-            bi("Choose which part of each bottle's picture shows", "اختر الجزء الظاهر من صورة كل زجاجة"),
-          ],
-          shots: [{ src: "/themes/atelier.jpg?v=2x", y: 0 }, { src: "/themes/atelier.jpg?v=2x", y: 34 }],
-          stores: [],
-        },
-      },
-      { icon: "jewelry", name: bi("Jewelry", "المجوهرات"), blurb: bi("Premium presentation with secure checkout.", "عرض فاخر مع دفع آمن."), detail: null },
-      { icon: "digital", name: bi("Digital products", "المنتجات الرقمية"), blurb: bi("Instant delivery for downloads, courses and licenses.", "تسليم فوري للملفات والدورات والتراخيص."), detail: null },
-      { icon: "electronics", name: bi("Electronics", "الإلكترونيات"), blurb: bi("Warranty, serial tracking and fast fulfilment.", "ضمان وتتبع للأرقام التسلسلية وتجهيز سريع للطلبات."), detail: null },
-      { icon: "beauty", name: bi("Beauty", "العناية والتجميل"), blurb: bi("Routines, bundles and loyalty rewards.", "روتين وباقات ومكافآت ولاء لعملائك."), detail: null },
-      { icon: "home", name: bi("Home", "مستلزمات المنزل"), blurb: bi("Large catalogs with flexible shipping.", "كتالوجات كبيرة مع خيارات شحن مرنة."), detail: null },
+  payments: {
+    title: bi("Payment methods", "طرق الدفع"),
+    label: bi("Familiar payment methods your customers already trust", "طرق دفع مألوفة يثق بها عملاؤك"),
+    logos: [
+      { name: bi("Visa", "Visa"), src: "/landing/logos/visa-t.png", width: 92, height: 30 },
+      { name: bi("Apple Pay", "Apple Pay"), src: "/landing/logos/applepay-t.png", width: 73, height: 30 },
+      { name: bi("CliQ", "كليك"), src: "/landing/logos/cliq-t.png", width: 67, height: 30 },
     ],
-  },
-  experience: {
-    title: bi("Delight your customers with an easy buying experience", "أسعد عملاءك بتجربة شراء سهلة"),
-    captions: [
-      bi("Buy directly, with no account needed", "شراء مباشر دون تعقيد أو إنشاء حساب"),
-      bi("Familiar payment methods your customers already trust", "طرق دفع مألوفة يثق بها عملاؤك"),
-      bi("Track every order, step by step, to the doorstep", "تتبّع كل طلب خطوة بخطوة حتى باب البيت"),
-    ],
-    login: {
-      brand: bi("Perfume Store", "متجر عطور"),
-      title: bi("Log in", "تسجيل الدخول"),
-      label: bi("Mobile number", "رقم الجوال"),
-      button: bi("Continue", "متابعة"),
-      link: bi("Log in with email instead", "تسجيل الدخول بالبريد الإلكتروني"),
-    },
-    pay: {
-      title: bi("Choose a payment method", "اختر طريقة الدفع"),
-      options: [bi("Visa", "فيزا"), bi("Apple Pay", "ابل باي"), bi("CliQ", "كليك"), bi("Cash on delivery (COD)", "الدفع عند الاستلام")],
-      button: bi("Pay now", "ادفع الآن"),
-    },
-    track: {
-      title: bi("Your order is on its way", "طلبك في الطريق"),
-      order: bi("Order #10428", "طلب رقم 10428"),
-      steps: [bi("Confirmed", "تم التأكيد"), bi("Preparing", "قيد التجهيز"), bi("Shipped", "تم الشحن"), bi("Delivered", "تم التسليم")],
-    },
+    cod: bi("Cash on delivery", "الدفع عند الاستلام"),
   },
   features: {
-    title: bi("Dukkan supports every step of your journey", "يدعمك دكان في كل خطوة من رحلتك"),
+    eyebrow: bi("One platform", "منصة واحدة"),
+    title: head(bi("Everything you need to sell online, in", "كل ما تحتاجه لتبيع أونلاين، في"), bi("one place", "مكانٍ واحد"), bi(".", ".")),
+    sub: bi(
+      "Dukkan supports every step of your journey, from your first product to the customer’s doorstep.",
+      "يدعمك دكان في كل خطوة من رحلتك، من أول منتج حتى باب بيت العميل.",
+    ),
     items: [
       {
-        kind: "solutions",
-        anchor: "solutions",
-        tag: bi("Launch", "الانطلاق"),
-        title: bi("Start easy, even if you're busy", "ابدأ بسهولة حتى مع انشغالك"),
-        body: bi("No experience or full-time commitment needed to start selling.", "لا تحتاج إلى خبرة سابقة أو تفرّغ كامل لتبدأ البيع."),
-        points: [
-          bi("Guided setup that gets you live fast", "إعداد موجَّه يجعل متجرك جاهزًا بسرعة"),
-          bi("Orders, products and reports in one dashboard", "الطلبات والمنتجات والتقارير في لوحة واحدة"),
-          bi("Explore a ready demo store before you start", "جرّب متجرًا تجريبيًا جاهزًا قبل أن تبدأ"),
-        ],
+        kind: "launch",
+        title: bi("Launch", "الانطلاق"),
+        body: bi("Guided setup that gets you live fast, with orders, products and reports in one dashboard.", "إعداد موجَّه يجعل متجرك جاهزًا بسرعة، والطلبات والمنتجات والتقارير في لوحة واحدة."),
+        href: "/guides/start-online-store-jordan",
+        wide: true,
+        tone: "",
+        more: none,
+        alt: bi("The orders page in Dukkan", "صفحة إدارة الطلبات في دكان"),
       },
       {
         kind: "design",
-        anchor: "design",
-        tag: bi("Design", "التصميم"),
-        title: bi("A store that stands out at first glance", "متجر يلفت النظر من أول لمحة"),
-        body: bi("Design your store yourself, with no coding.", "صمّم متجرك بنفسك، بدون أي خبرة برمجية."),
-        points: [
-          bi("Click any element and edit it live", "اضغط على أي عنصر وعدّله مباشرة"),
-          bi("Hero and website background in picture, GIF or video", "غلاف وخلفية بصورة أو GIF أو فيديو"),
-          bi("Arrange your sections your way", "رتّب أقسام متجرك كما تريد"),
-        ],
+        title: bi("Design", "التصميم"),
+        body: bi("Click any element and edit it live, and arrange your sections your way.", "اضغط على أي عنصر وعدّله مباشرة، ورتّب أقسام متجرك كما تريد."),
+        href: "/solutions/store-design",
+        wide: true,
+        tone: "dark",
+        more: none,
+        alt: bi("The Dukkan store designer with the Dukkan Founders theme", "مصمّم المتجر في دكان بثيم مؤسسو دكان"),
       },
       {
         kind: "payments",
-        anchor: "payments",
-        tag: bi("Payments", "المدفوعات"),
-        title: bi("Secure payments, lasting trust", "مدفوعات آمنة وثقة تدوم"),
-        body: bi("Manage store and customer payments with one integrated system.", "أدر مدفوعات متجرك وعملائك عبر نظام متكامل واحد."),
-        points: [
-          bi("Cards, wallets and local payment methods", "بطاقات ومحافظ إلكترونية ووسائل دفع محلية"),
-          bi("Activate payments within a day", "فعّل المدفوعات خلال يوم واحد"),
-          bi("Payouts 24 hours after each order", "تحويل المبالغ بعد 24 ساعة من كل طلب"),
-        ],
+        title: bi("Payments", "المدفوعات"),
+        body: bi("Cards, wallets and local payment methods. Activate payments within a day.", "بطاقات ومحافظ إلكترونية ووسائل دفع محلية. فعّل المدفوعات خلال يوم واحد."),
+        href: "/solutions/payments",
+        wide: false,
+        tone: "brand",
+        more: bi("More on payments", "المزيد عن المدفوعات"),
+        alt: none,
       },
       {
         kind: "shipping",
-        anchor: "shipping",
-        tag: bi("Shipping", "الشحن"),
-        title: bi("A complete shipping fleet for your products", "أسطول شحن متكامل لخدمة منتجاتك"),
-        body: bi("Connect your store to carriers without contracts or friction.", "اربط متجرك بشركات الشحن بلا عقود ولا تعقيد."),
-        points: [
-          bi("Dukkan Ship: our own delivery at a flat price per order", "شحن دكان: توصيلنا الخاص بسعر ثابت لكل طلب"),
-          bi("Already have a courier? Add them and keep working together", "لديك شركة توصيل؟ أضفها وواصل العمل معها"),
-          bi("Track every order from pickup to the doorstep", "تتبّع كل طلب من الاستلام حتى باب البيت"),
-        ],
+        title: bi("Shipping", "الشحن"),
+        body: bi("Dukkan Ship: our own delivery at a flat price per order. Or add the courier you already use.", "شحن دكان: توصيلنا الخاص بسعر ثابت لكل طلب. أو أضف شركة التوصيل التي تعمل معها."),
+        href: "/solutions/shipping",
+        wide: false,
+        tone: "",
+        more: bi("More on shipping", "المزيد عن الشحن"),
+        alt: none,
       },
       {
         kind: "marketing",
-        anchor: "marketing",
-        tag: bi("Marketing", "التسويق"),
-        title: bi("Every marketing tool in one place", "كل أدوات التسويق في مكان واحد"),
-        body: bi("Reach more customers with campaigns made for your store.", "صِل إلى عملاء أكثر بحملات مصممة لمتجرك."),
-        points: [
-          bi("Discount coupons that close the sale", "كوبونات خصم تساعد على إتمام الشراء"),
-          bi("Full control of offers and promotions", "تحكم كامل في العروض والخصومات"),
-          bi("Abandoned-cart recovery and ad management", "استرجاع السلات المتروكة وإدارة الإعلانات"),
-        ],
+        title: bi("Marketing", "التسويق"),
+        body: bi("Discount coupons, full control of offers, abandoned cart recovery and ad management.", "كوبونات خصم، وتحكم كامل في العروض، واسترجاع السلات المتروكة وإدارة الإعلانات."),
+        href: "/solutions/marketing",
+        wide: false,
+        tone: "",
+        more: bi("More on marketing", "المزيد عن التسويق"),
+        alt: none,
+      },
+      {
+        kind: "reports",
+        title: bi("Reports", "التقارير"),
+        body: bi("Sales, orders, customers, visitors, abandoned carts, payments and inventory, in clear reports.", "المبيعات والطلبات والعملاء والزوار والسلات المتروكة والمدفوعات والمخزون، في تقارير واضحة."),
+        href: "",
+        wide: true,
+        tone: "",
+        more: none,
+        alt: bi("The store performance page in Dukkan", "صفحة أداء المتجر في دكان"),
+      },
+      {
+        kind: "invoices",
+        title: bi("Invoices in your brand", "فواتير بهويتك"),
+        body: bi(
+          "Set the invoice title and language, Arabic or English, and add your tax number and your brand design.",
+          "خصّص عنوان الفاتورة ولغتها، بالعربية أو الإنجليزية، وأضف رقمك الضريبي وتصميم علامتك التجارية.",
+        ),
+        href: "",
+        wide: true,
+        tone: "",
+        more: none,
+        alt: none,
       },
     ],
   },
-  testimonials: {
-    title: bi("Be the next success story", "كن صاحب قصة النجاح القادمة"),
+  experience: {
+    buy: {
+      eyebrow: bi("Checkout", "تجربة الشراء"),
+      title: head(bi("Delight your customers with an", "أسعد عملاءك بتجربة شراء"), bi("easy", "سهلة"), bi("buying experience.", ".")),
+      points: [
+        bi("Buy directly, with no account needed.", "شراء مباشر دون تعقيد أو إنشاء حساب."),
+        bi("Sign in with a mobile number or email.", "تسجيل دخول برقم الجوال أو بالبريد الإلكتروني."),
+        bi("Visa, Apple Pay, CliQ and cash on delivery.", "فيزا وابل باي وكليك والدفع عند الاستلام."),
+      ],
+      link: link("Explore payments", "تعرّف على المدفوعات", "#payments"),
+      phoneAlt: bi("Buying from your store on Dukkan, step by step", "شراء من متجرك على دكان خطوة بخطوة"),
+    },
+    ship: {
+      eyebrow: bi("Delivery", "التوصيل"),
+      title: head(bi("Track every order, step by step, to the doorstep.", "تتبّع كل طلب خطوة بخطوة حتى باب البيت."), none, none),
+      points: [
+        bi("Dukkan Ship: our own delivery at a flat price per order.", "شحن دكان: توصيلنا الخاص بسعر ثابت لكل طلب."),
+        bi("Already have a courier? Add them and keep working together.", "لديك شركة توصيل؟ أضفها وواصل العمل معها."),
+        bi("Track every order from pickup to the doorstep.", "تتبّع كل طلب من الاستلام حتى باب البيت."),
+      ],
+      link: link("Explore shipping", "تعرّف على الشحن", "#shipping"),
+    },
+    dashboard: {
+      eyebrow: bi("Dashboard", "لوحة التحكم"),
+      title: head(bi("Orders, products and reports in one dashboard.", "الطلبات والمنتجات والتقارير في لوحة واحدة."), none, none),
+      points: [
+        bi("See discounted products, and what is sold out or running low.", "تابع المنتجات المخفّضة والتي نفدت أو قاربت على النفاد."),
+        bi("Every order’s status: new, awaiting review, processing, out for delivery.", "حالة كل طلب: جديد، بانتظار المراجعة، قيد التنفيذ، جاري التوصيل."),
+        bi("Explore a ready demo store before you start.", "جرّب متجرًا تجريبيًا جاهزًا قبل أن تبدأ."),
+      ],
+      link: link("Open the demo dashboard", "افتح لوحة التحكم التجريبية", "/demo"),
+      alt: bi("Product management in Dukkan", "إدارة المنتجات في دكان"),
+    },
+    track: {
+      title: bi("Your order is on its way", "طلبك في الطريق"),
+      courier: bi("Dukkan Ship", "شحن دكان"),
+      order: bi("Order #1042", "طلب #1042"),
+      arrives: bi("Arrives today", "يصل اليوم"),
+      steps: [bi("Confirmed", "تم التأكيد"), bi("Preparing", "قيد التجهيز"), bi("Shipped", "تم الشحن"), bi("Delivered", "تم التسليم")],
+    },
+  },
+  themes: {
+    eyebrow: bi("Themes", "الثيمات"),
+    title: head(bi("Ready designs that become", "تصاميم جاهزة، تصبح"), bi("yours", "لك"), bi("in minutes.", "في دقائق.")),
+    sub: bi(
+      "Pick a theme and use it, then make it yours in the store designer: change every text, image and colour, and your existing products are imported automatically.",
+      "اختر ثيمًا واستخدمه، ثم اجعله لك في مصمّم المتجر: غيّر كل نص وكل صورة وكل لون، وتُستورد منتجاتك الحالية فيه تلقائيًا.",
+    ),
     items: [
-      { quote: bi("Setup took an afternoon. Our first order came in that same night.", "استغرق الإعداد عصر يوم واحد، وجاءنا أول طلب في الليلة نفسها."), name: bi("Omar K.", "عمر ك."), role: bi("Fashion store", "متجر أزياء"), avatar: "/avatars/omar.jpg" },
-      { quote: bi("Shipping and payments finally live in one dashboard. That alone saves me hours.", "أخيرًا صار الشحن والمدفوعات في لوحة واحدة، وهذا وحده يوفّر عليّ ساعات."), name: bi("Layla A.", "ليلى أ."), role: bi("Home goods", "مستلزمات منزلية"), avatar: "/avatars/layla.jpg" },
-      { quote: bi("We went from a side project to a real brand without changing platform.", "انتقلنا من مشروع جانبي إلى علامة تجارية حقيقية دون أن نغيّر المنصة."), name: bi("Sara M.", "سارة م."), role: bi("Beauty brand", "علامة تجميل"), avatar: "/avatars/sara.jpg" },
-      { quote: bi("Customers pay by CliQ or cash on delivery, and every order shows up in one place.", "عملاؤنا يدفعون بكليك أو عند الاستلام، وكل الطلبات تصلني في مكان واحد."), name: bi("Yazan H.", "يزن ح."), role: bi("Gifts", "متجر هدايا"), avatar: "/avatars/yazan.jpg" },
-      { quote: bi("The store designer let me change the look myself, without calling anyone.", "مصمم المتجر سمح لي بتغيير الشكل بنفسي دون أن أتصل بأحد."), name: bi("Ahmad S.", "أحمد س."), role: bi("Jewelry", "متجر مجوهرات"), avatar: "/avatars/ahmad.jpg" },
-      { quote: bi("The reports show me which products get left in carts, so I know who to remind.", "التقارير تُريني المنتجات التي تُترك في السلات، فأعرف لمن أرسل التذكير."), name: bi("Noor S.", "نور س."), role: bi("Electronics", "متجر إلكترونيات"), avatar: "/avatars/noor.jpg" },
+      { name: bi("Dukkan Founders", "مؤسسو دكان"), href: "/store?theme=mada", src: bi("/landing/themes/mada-card.jpg", "/landing/themes/mada-card.jpg"), width: 1440, height: 1440, alt: bi("The Dukkan Founders theme on Dukkan", "ثيم مؤسسو دكان على دكان") },
+      { name: bi("Lamma", "لَمّة"), href: "/store?theme=lamma", src: bi("/landing/themes/lamma-store-en.jpg", "/landing/themes/lamma-store-ar.jpg"), width: 2360, height: 1622, alt: bi("The Lamma theme on Dukkan", "ثيم لَمّة على دكان") },
+      { name: bi("Misk", "مِسك"), href: "/store?theme=atelier", src: bi("/landing/themes/atelier-card.jpg", "/landing/themes/atelier-card.jpg"), width: 1440, height: 900, alt: bi("The Misk theme on Dukkan", "ثيم مِسك على دكان") },
     ],
   },
+  industries: {
+    eyebrow: bi("Industries", "القطاعات"),
+    title: head(bi("Launch in", "انطلق بتجارتك مهما كان"), bi("any", "قطاعك"), bi("industry.", ".")),
+    items: [
+      { icon: "fashion", name: bi("Fashion", "أزياء"), blurb: bi("A clothing store that looks like you.", "متجر ملابس يشبه ذوقك.") },
+      { icon: "perfume", name: bi("Perfumes", "العطور"), blurb: bi("Smart tools for selling your perfumes.", "حلول ذكية لبيع عطورك.") },
+      { icon: "jewelry", name: bi("Jewelry", "المجوهرات"), blurb: bi("Premium presentation with secure checkout.", "عرض فاخر مع دفع آمن.") },
+      { icon: "digital", name: bi("Digital products", "المنتجات الرقمية"), blurb: bi("Instant delivery for downloads, courses and licenses.", "تسليم فوري للملفات والدورات والتراخيص.") },
+      { icon: "electronics", name: bi("Electronics", "الإلكترونيات"), blurb: bi("Warranty, serial tracking and fast fulfilment.", "ضمان وتتبع للأرقام التسلسلية وتجهيز سريع للطلبات.") },
+      { icon: "beauty", name: bi("Beauty", "العناية والتجميل"), blurb: bi("Routines, bundles and loyalty rewards.", "روتين وباقات ومكافآت ولاء لعملائك.") },
+      { icon: "home", name: bi("Home", "مستلزمات المنزل"), blurb: bi("Large catalogs with flexible shipping.", "كتالوجات كبيرة مع خيارات شحن مرنة.") },
+    ],
+    all: bi("All industries", "كل القطاعات"),
+    explore: bi("Explore", "استكشف"),
+  },
+  /* The FAQ section near the end of the page (/#faq), opened from the Resources menu and the footer */
+  faq: {
+    eyebrow: bi("FAQ", "الأسئلة الشائعة"),
+    title: bi("Straight answers before you start.", "إجابات مباشرة قبل أن تبدأ."),
+    items: [
+      {
+        q: bi("What is Dukkan?", "ما هو دكان؟"),
+        a: bi(
+          "Dukkan is a Jordanian platform for building online stores. You build your store in minutes and connect payments, shipping, inventory and marketing in one place, with no technical fuss.",
+          "دكان منصة أردنية لإنشاء المتاجر الإلكترونية. تنشئ متجرك في دقائق، وتربط المدفوعات والشحن والمخزون والتسويق في مكانٍ واحد، بدون أي تعقيد تقني.",
+        ),
+      },
+      {
+        q: bi("Do I need technical skills?", "هل أحتاج إلى خبرة تقنية؟"),
+        a: bi(
+          "No. Pick a theme, then click any part of your store in the designer to change its words, pictures, colours and order of sections.",
+          "لا. اختر ثيمًا، ثم اضغط على أي جزء من متجرك في المصمم لتغيير نصوصه وصوره وألوانه وترتيب أقسامه.",
+        ),
+      },
+      {
+        q: bi("How much does it cost to create a store on Dukkan?", "كم تكلفة إنشاء متجر على دكان؟"),
+        a: bi(
+          "You can start free, and your first 5 orders are free. Some ready made themes in the theme store are paid.",
+          "يمكنك أن تبدأ مجانًا، وأول 5 طلبات مجانية. بعض الثيمات الجاهزة في متجر الثيمات مدفوعة.",
+        ),
+      },
+      {
+        q: bi("Which payment methods can my customers use?", "ما طرق الدفع التي يستطيع عملائي استخدامها؟"),
+        a: bi(
+          "Visa, Apple Pay, CliQ and cash on delivery: cards, wallets and local payment methods your customers already know and trust.",
+          "فيزا وابل باي وكليك والدفع عند الاستلام، أي بطاقات ومحافظ إلكترونية ووسائل دفع محلية يعرفها عملاؤك ويثقون بها.",
+        ),
+      },
+      {
+        q: bi("When do I get my sales money?", "متى تصلني المبيعات؟"),
+        a: bi("After the customer’s return period ends, or after one day.", "بعد انتهاء فترة الإرجاع لدى الزبون، أو بعد يوم واحد."),
+      },
+      {
+        q: bi("How are orders delivered?", "كيف يتم توصيل الطلبات؟"),
+        a: bi(
+          "Dukkan Ship is our own delivery at a flat price per order. Already have a courier? Add them and keep working together. Every order is tracked from pickup to the doorstep. The flat price and the cities covered",
+          "شحن دكان هو توصيلنا الخاص بسعر ثابت لكل طلب. وإذا كانت لديك شركة توصيل، أضفها وواصل العمل معها. وتتبّع كل طلب من الاستلام حتى باب البيت. سعر الشحن الثابت والمدن المشمولة",
+        ),
+        pending: bi("To confirm with Dukkan", "بانتظار التأكيد من دكان"),
+      },
+    ],
+    all: link("All questions", "كل الأسئلة", "/faq"),
+  },
   finalCta: {
-    title: bi("Own a professional store on Dukkan", "امتلك متجرًا احترافيًا مع دكان"),
-    body: bi("Create your store now with flexible tools and complete solutions to grow your sales.", "أنشئ متجرك الآن بأدوات مرنة وحلول متكاملة تساعدك على نمو مبيعاتك."),
-    button: link("Create your store for free", "أنشئ متجرك مجانًا", "/signup"),
+    title: head(bi("Own a", "امتلك متجرًا"), bi("professional", "احترافيًا"), bi("store on Dukkan", "مع دكان")),
+    body: bi("Build your store in minutes, or explore a ready demo store before you start.", "أنشئ متجرك في دقائق، أو جرّب متجرًا تجريبيًا جاهزًا قبل أن تبدأ."),
+    cta1: CREATE,
+    cta2: DEMO,
   },
   footer: {
     tagline: bi("Smart commerce for Jordan and beyond.", "تجارة ذكية للأردن وما بعده."),
     columns: [
-      { title: bi("About Dukkan", "عن دكان"), links: [link("Join the Dukkan team", "انضم لفريق دكان", ""), link("Terms of use", "شروط الاستخدام", ""), link("Privacy policy", "سياسة الخصوصية", "")] },
-      { title: bi("Resources", "الموارد"), links: [link("Help center", "مركز المساعدة", ""), link("FAQ", "الأسئلة الشائعة", ""), link("Contact us", "تواصل معنا", "mailto:hello@dukkan.store")] },
+      { title: bi("Solutions", "الحلول"), links: [...SOLUTIONS.map(({ label, href }) => ({ label, href })), THEMES] },
+      { title: bi("Resources", "الموارد"), links: RESOURCES.map(({ label, href }) => ({ label, href })) },
+      {
+        title: bi("Your account", "حسابك"),
+        links: [START, LOGIN, DEMO, link("Privacy policy", "سياسة الخصوصية", "/privacy"), link("Terms of service", "الشروط والأحكام", "/terms")],
+      },
     ],
     industriesTitle: bi("Industries", "القطاعات"),
-    availableIn: bi("Available in:", "متاح في:"),
-    country: bi("Jordan", "الأردن"),
-    legal: bi("© 2026 Dukkan. All rights reserved. Prototype, not a live service.", "© 2026 دكان. جميع الحقوق محفوظة. نموذج أولي وليس خدمة فعلية."),
-    payments: [
-      { name: "Visa", src: "/logos/visa.png", height: 16, invertInDark: false },
-      { name: "Apple Pay", src: "/logos/applepay.png", height: 18, invertInDark: true },
-      { name: "CliQ", src: "/logos/cliq-tight.png", height: 22, invertInDark: true },
-      { name: "PayPal", src: "/logos/paypal.png", height: 14, invertInDark: false },
-    ],
+    industriesAt: 1,
+    rights: bi("© 2026 Dukkan. All rights reserved.", "© 2026 جميع الحقوق محفوظة لدكان"),
+    made: bi("Made in Jordan", "صُنع في الأردن"),
   },
   social: [
     { kind: "tiktok", href: "" },
@@ -282,38 +445,25 @@ export const SITE_DEFAULTS: SiteContent = {
     { kind: "youtube", href: "" },
     { kind: "instagram", href: "" },
   ],
-  contact: { phone: "+962 6 000 0000", place: bi("Amman, Jordan", "عمّان، الأردن"), email: "hello@dukkan.store", whatsapp: "" },
+  contact: { place: bi("Amman, Jordan", "عمّان، الأردن"), whatsapp: bi("WhatsApp", "واتساب") },
   legal: {
-    number: "016703",
+    number: REGISTRATION_NUMBER,
     url: "https://ccr.mit.gov.jo/mitq/faces/HomePage",
     verified: bi("Verified with a commercial registration", "موثق بسجل تجاري"),
     label: bi("Commercial registration number", "رقم السجل التجاري"),
     tag: bi("Reliability", "موثوقية"),
-    title: bi("A registered company you can check", "شركة مسجّلة يمكنك التحقق منها"),
+    title: head(bi("A registered company you can", "شركة"), bi("check", "مسجّلة"), bi(".", "يمكنك التحقق منها.")),
     sub: bi(
       "Dukkan is a registered Jordanian company. Our commercial registration is public, and you can look it up yourself.",
       "دكان شركة أردنية مسجّلة. سجلنا التجاري معلن، ويمكنك التحقق منه بنفسك.",
     ),
     check: bi("Check the registration", "تحقق من السجل"),
+    howTo: bi("Search the number on the ministry register to check it.", "ابحث عن الرقم في سجل الوزارة للتحقق."),
+    emblem: bi("Emblem of the Ministry of Industry, Trade and Supply", "شعار وزارة الصناعة والتجارة والتموين"),
     cards: [
-      {
-        title: bi("Commercial registration", "سجل تجاري"),
-        body: bi(
-          "Registered with the Ministry of Industry and Trade. You can check our registration on the ministry's own register.",
-          "مسجّلة لدى وزارة الصناعة والتجارة والتموين. يمكنك التحقق من تسجيلنا في سجل الوزارة نفسه.",
-        ),
-      },
-      {
-        title: bi("Based in Jordan", "مقرّنا في الأردن"),
-        body: bi(
-          "Our team and our office are in Amman, so you deal with a company that is close to you, in your own language.",
-          "فريقنا ومكتبنا في عمّان، فتتعامل مع شركة قريبة منك وبلغتك.",
-        ),
-      },
-      {
-        title: bi("A real team to talk to", "فريق حقيقي تتحدث معه"),
-        body: bi("Call or write to us at any time. Our contact details are on every page.", "اتصل بنا أو راسلنا في أي وقت. بيانات التواصل معنا في كل صفحة."),
-      },
+      { title: bi("Commercial registration", "سجل تجاري"), body: bi("Registered with the Ministry of Industry, Trade and Supply.", "مسجّلة لدى وزارة الصناعة والتجارة والتموين.") },
+      { title: bi("Based in Jordan", "مقرّنا في الأردن"), body: bi("Our team and office are in Amman, in your language.", "فريقنا ومكتبنا في عمّان، بلغتك.") },
+      { title: bi("A real team", "فريق حقيقي"), body: bi("Write to us at any time.", "راسلنا في أي وقت.") },
     ],
   },
   seo: {

@@ -1,16 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
-import { accountName, accountPhone, loadSetup } from "../setup";
+import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
+import { usePublicSettings } from "../platformPublic";
+import { starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
 import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import type { SectionConfig } from "./config";
-import { isUnlimited, money, productId, productSizes, salePrice, sellableStock, type SizeStock } from "../safeOrder";
+import { checkoutShipMode, isUnlimited, money, productId, productShips, productSizes, salePrice, sellableStock, type Payment, type SizeStock } from "../safeOrder";
+import { storeIsLive } from "./storage";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
+import { noPhotoHue } from "./NoPhoto";
 import { PRODUCT_MAX, productCategories } from "../records";
 import { shownMobile } from "../phone";
+import { storeCategories, withOtherCategory } from "./categories";
 
 /* What the storefront shows comes from what the merchant has saved in this browser,
    so a product added in the dashboard appears in the store by itself. A new store has
@@ -30,6 +35,9 @@ export type StoreProduct = {
   /* What can be sold: an unlimited product gets UNLIMITED_STOCK, so it is never sold out or "only a few left" */
   quantity: number;
   unlimited?: boolean;
+  /* Not delivered to an address (a digital product, a service, or "Needs shipping" off: safeOrder productShips): a cart of
+     only such products has no delivery fee and asks no city or address */
+  noShip?: boolean;
   /* Clothing and shoes: each size and how many of it (the customer picks one before adding it to the cart) */
   sizes?: SizeStock[];
   /* Clothing and shoes: a picture of the size chart, opened from the product page */
@@ -66,9 +74,17 @@ export type StoreData = {
   pages: { id: number; title: string; content: string; sections: SectionConfig[] }[];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
   pickup: boolean;
-  /* With his own courier: his delivery fee per order (0 is free). null with Dukkan Ship or no choice yet: the checkout
+  /* With his own courier: his delivery fee per order (0 is free, his choice), or "ask" when he never set one (the
+     checkout then says the store confirms the fee, never "Free"). null with Dukkan Ship or no choice yet: the checkout
      charges Dukkan Ship's price from Diwan */
-  ownFee: number | null;
+  ownFee: number | "ask" | null;
+  /* With his own courier: the cities he delivers to as saved (safeOrder deliveryCities reads them; none saved: all) */
+  ownCities?: string[];
+  /* How he delivers: his own courier, Dukkan Ship, or null when he has not chosen yet (then home delivery is not
+     offered at checkout: safeOrder storeDelivery) */
+  shipMode: "own" | "seen" | null;
+  /* The ways to pay he chose (safeOrder orderPays); left out: an older store, every way Dukkan has on */
+  pays?: Payment[];
   isDemo: boolean;
 };
 
@@ -120,8 +136,8 @@ export function toStoreProduct(p: Record<string, unknown>): StoreProduct {
   const price = money(p.price);
   return {
     id: productId(p.id) ?? NaN,
-    /* the words are cleaned like the dashboard cleans them (cleanProduct): a save sent straight to the server could
-       hold a huge name or hidden direction marks */
+    /* the words are cleaned like the dashboard and the server clean them (cleanProduct, publicStore.ts): a save sent
+       straight to the server could hold a huge name or hidden direction marks */
     name: cleanLine(p.name, PRODUCT_MAX.name),
     ...(() => {
       const all = productCategories(p);
@@ -134,7 +150,9 @@ export function toStoreProduct(p: Record<string, unknown>): StoreProduct {
     ...(productSizes(p).length ? { sizes: productSizes(p) } : {}),
     ...(productSizes(p).length && safeStoredImage(p.sizeChart) ? { sizeChart: safeStoredImage(p.sizeChart) } : {}),
     ...(isUnlimited(p) ? { unlimited: true } : {}),
-    hue: (Number(p.id) * 47) % 360,
+    ...(productShips(p) ? {} : { noShip: true }),
+    /* the color of its placeholder when it has no photo, the same one the dashboard shows */
+    hue: noPhotoHue(Number(p.id)),
     /* a picture saved in this browser, never a link to another site (it could track the visitors) */
     image: Array.isArray(p.images) ? safeStoredImage(p.images[0]) || undefined : undefined,
     ...(() => {
@@ -153,38 +171,13 @@ export function toStoreProduct(p: Record<string, unknown>): StoreProduct {
   };
 }
 
-/** The group of products that have no category. A category the merchant named "Other" or "أخرى" himself is the
-    same group, so the store never shows two of them. */
-export const OTHER_CATEGORY: Record<Lang, string> = { en: "Other", ar: "أخرى" };
-const isOther = (c: string) => {
-  const v = c.trim().toLowerCase();
-  return !v || v === OTHER_CATEGORY.en.toLowerCase() || v === OTHER_CATEGORY.ar;
-};
-
-/** Every category a store product is in (one, or several) */
-export const categoriesOf = (p: { category: string; categories?: string[] }): string[] => (p.categories?.length ? p.categories : [p.category]);
-
-/** Whether a product is in a category he named (the "Other" group, in either language, holds the products with none) */
-export const inCategory = (p: { category: string; categories?: string[] }, c: string): boolean => {
-  const k = c.trim().toLowerCase();
-  return categoriesOf(p).some((x) => (isOther(k) ? isOther(x) : x.trim().toLowerCase() === k));
-};
-
-/** Every product with a category to show: no category (or "Other") becomes the "Other" group of this language. */
-export function withOtherCategory<T extends { category: string }>(products: T[], lang: Lang): T[] {
-  return products.map((p) => (isOther(p.category) ? { ...p, category: OTHER_CATEGORY[lang] } : p));
-}
-
-/** The categories the store shows, in the order the products have them, with "Other" always last and only when a
-    product is in it. Used by every theme (filters, the menu, the footer column). */
-export function storeCategories(products: { category: string; categories?: string[] }[], lang: Lang): string[] {
-  const named = Array.from(new Set(products.flatMap(categoriesOf).filter((c) => !isOther(c))));
-  return [...named, ...(products.some((p) => isOther(p.category)) ? [OTHER_CATEGORY[lang]] : [])];
-}
+/* The category rules (the "Other" group, matching a name) live in categories.ts, with no React, so the store's page on
+   the server reads a category the same way; kept importable from here for the themes and the designer. */
+export { OTHER_CATEGORY, categoriesOf, inCategory, matchCategory, withOtherCategory, storeCategories } from "./categories";
 
 /* `visitor`: the public store (app/[slug]), built from what the server sent instead of this browser's storage. Its
    name and phone then never fall back to the signed-in account's own (that would be the visitor's account). */
-function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null): StoreData {
+function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"]): StoreData {
   const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
@@ -197,12 +190,12 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
 
   const other = lang === "ar" ? "en" : "ar";
   /* the same list the Info pages dashboard and the designer's page menu show: a store that never saved its pages has the starting ones */
-  const allPages = ((visitor ? visitor.pages ?? starterPages() : loadPages()) as { id: number; published: boolean; footer: boolean; title: Bi; content?: Bi; sections?: SectionConfig[] }[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
+  const allPages = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : loadPages()) as { id: number; published: boolean; footer: boolean; title: Bi; content?: Bi; sections?: SectionConfig[] }[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
   const pages = allPages.filter((p) => p.footer).map((p) => ({ id: p.id, title: p.title[lang] || p.title[other] }));
   const pageList = allPages.map((p) => ({ id: p.id, title: p.title[lang] || p.title[other], content: p.content?.[lang] || p.content?.[other] || "", sections: Array.isArray(p.sections) ? p.sections : [] }));
 
   return {
-    name: setup?.name?.trim() || (visitor ? "" : accountName()) || (lang === "ar" ? "متجرك" : "Your store"),
+    name: setup?.name?.trim() || defaultStoreName(lang),
     description: setup?.description?.trim() || "",
     color: setup?.color || "#e67726",
     /* the phone is optional once the contact step is answered (it has a WhatsApp then): empty stays empty */
@@ -219,32 +212,54 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     links: pages,
     pages: pageList,
     pickup: setup?.pickup === true,
-    /* read through the setup's own checks (a fee that is not a valid amount is dropped, so delivery is free) */
+    /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {
       const ship = visitor ? visitor.setup.shipping : loadSetup()?.shipping;
-      return ship?.mode === "own" ? ship.fee ?? 0 : null;
+      return ship?.mode === "own" ? ship.fee ?? "ask" : null;
+    })(),
+    ownCities: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.cities,
+    /* his own preview of a live store goes by the same rule as its checkout: no choice saved, Dukkan Ship (checkoutShipMode) */
+    shipMode: visitor ? visitor.setup.shipping?.mode ?? null : loadSetup()?.shipping?.mode ?? (storeIsLive() ? checkoutShipMode(loadSetup()) : null),
+    ...(() => {
+      const pays = visitor ? visitor.setup.pays : loadSetup()?.pays;
+      return pays ? { pays } : {};
     })(),
     isDemo,
   };
 }
 
-const empty: StoreData = { name: "", description: "", color: "#e67726", phone: "", whatsapp: "", slug: "", logo: "", products: [], categories: [], links: [], pages: [], pickup: false, ownFee: null, isDemo: true };
+const empty: StoreData = { name: "", description: "", color: "#e67726", phone: "", whatsapp: "", slug: "", logo: "", products: [], categories: [], links: [], pages: [], pickup: false, ownFee: null, shipMode: null, isDemo: true };
+
+/** The store's data has been read (the first draw has none yet: it is read after the page is in the browser) */
+export const storeDataReady = (d: StoreData) => d !== empty;
 
 export function useStoreData(lang: Lang, sample = false): StoreData {
-  const [data, setData] = useState<StoreData>(empty);
   const visitor = useVisitorStore();
+  /* the public store's legal pages when it never saved its own: Diwan's text, the same on the server's drawing and the
+     browser's first one (usePublicSettings gives the starting values until the page is in the browser) */
+  const platform = usePublicSettings();
+  const legal = visitor && !visitor.pages ? platform.store_legal_templates : undefined;
+  /* The public store has its data at once, from what the server sent: the server draws the store's products in the
+     page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
+     code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
+  const [data, setData] = useState<StoreData>(() => (visitor ? build(lang, sample, visitor, legal) : empty));
+  const built = useRef(visitor ? { lang, sample, visitor, legal } : null);
   useEffect(() => {
-    /* the public store: the server's copy, which this browser's storage can't change */
+    /* the public store: the server's copy, which this browser's storage can't change (already built for the first drawing) */
     if (visitor) {
-      setData(build(lang, sample, visitor));
+      const b = built.current;
+      if (b && b.lang === lang && b.sample === sample && b.visitor === visitor && b.legal === legal) return;
+      built.current = { lang, sample, visitor, legal };
+      setData(build(lang, sample, visitor, legal));
       return;
     }
+    built.current = null;
     setData(build(lang, sample));
     /* Other tabs (the dashboard) can change the data while the storefront is open. */
     const onStorage = () => setData(build(lang, sample));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [lang, sample, visitor]);
+  }, [lang, sample, visitor, legal]);
   return data;
 }
 

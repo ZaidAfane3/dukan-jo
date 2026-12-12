@@ -35,8 +35,8 @@ const config: Config = {
         "sf-text": mix("sf-text"),
         "sf-primary": mix("sf-primary"),
       },
-      /* "transition" also carries `scale`, so the press below (globals.css) eases in and out on every button that already
-         has a transition, without touching its hover lift (scale and transform add up) */
+      /* "transition" also carries `scale`, so the press in globals.css eases on every button that already has a
+         transition, without touching its hover lift (scale and transform add up) */
       transitionProperty: {
         DEFAULT: "color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-backdrop-filter, backdrop-filter, scale",
       },

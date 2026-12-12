@@ -1,0 +1,59 @@
+# Dukkan (دكان)
+
+> Dukkan is an online store builder for merchants in Jordan. A merchant creates a store in Arabic (with an English version of its texts), adds products, takes orders and arranges delivery, all from one dashboard, without coding.
+
+> دكان منصة لإنشاء المتاجر الإلكترونية للتجّار في الأردن. ينشئ التاجر متجره بالعربية (مع نسخة إنجليزية من نصوصه)، ويضيف منتجاته، ويستقبل الطلبات، وينظّم التوصيل، كل ذلك من لوحة تحكم واحدة ودون برمجة.
+
+## Who it is for
+
+- Merchants and small businesses in Jordan who want their own online store: fashion, perfumes, jewelry, beauty, electronics, home goods, digital products and more.
+- People starting out: a guided setup of six steps takes a new store from sign-up to live.
+
+## What a merchant gets
+
+- Guided setup: store name and logo, customer service number, store link, first product, delivery and payment, store design.
+- Store designer: ready themes; click any part of the store to change its words, pictures, colours and order of sections.
+- Store address: each store lives at dukkan-demo.afaneh.dev/<store-link>, with a link name the merchant chooses.
+- Products: pictures, prices, sale prices, sizes for clothing and shoes, stock, categories.
+- Orders: every order in the dashboard; customers order without creating an account.
+- Payment methods the merchant chooses, such as cash on delivery and CliQ.
+- Delivery: Dukkan Ship (Dukkan's own delivery), the merchant's own courier (turned on after Dukkan approves a proof of the arrangement), or pickup.
+- Marketing: discount coupons, free delivery offers, abandoned-cart reminders.
+- Reports on sales, products and customers.
+- Arabic and English: the dashboard in both languages; the store in Arabic with an optional language button for English.
+- Support tickets from the dashboard, answered by Dukkan's team in Amman.
+
+## لمن دكان
+
+- للتجّار والمشاريع الصغيرة في الأردن الذين يريدون متجرًا إلكترونيًا خاصًا بهم: أزياء وعطور ومجوهرات وعناية وتجميل وإلكترونيات ومستلزمات منزلية ومنتجات رقمية وغيرها.
+- لمن يبدأ لأول مرة: ست خطوات موجَّهة تنقل المتجر الجديد من التسجيل إلى الإطلاق.
+
+## ماذا يحصل التاجر
+
+- إعداد موجَّه: اسم المتجر وشعاره، ورقم خدمة العملاء، ورابط المتجر، وأول منتج، والتوصيل والدفع، وتصميم المتجر.
+- مصمم المتجر: ثيمات جاهزة، واضغط على أي جزء من المتجر لتغيير نصوصه وصوره وألوانه وترتيب أقسامه.
+- عنوان المتجر: كل متجر على العنوان dukkan-demo.afaneh.dev/<رابط-المتجر> باسم رابط يختاره التاجر.
+- المنتجات: صور وأسعار وأسعار تخفيض ومقاسات للملابس والأحذية ومخزون وتصنيفات.
+- الطلبات: كل طلب في لوحة التحكم، ويطلب العملاء دون إنشاء حساب.
+- طرق دفع يختارها التاجر، مثل الدفع عند الاستلام وكليك.
+- التوصيل: شحن دكان (توصيل دكان الخاص)، أو شركة توصيل التاجر (تُفعَّل بعد موافقة دكان على إثبات الاتفاق)، أو الاستلام من المتجر.
+- التسويق: كوبونات خصم، وعروض توصيل مجاني، وتذكير بالسلات المتروكة.
+- تقارير عن المبيعات والمنتجات والعملاء.
+- العربية والإنجليزية: لوحة التحكم باللغتين، والمتجر بالعربية مع زر لغة اختياري للإنجليزية.
+- تذاكر دعم من لوحة التحكم، يرد عليها فريق دكان في عمّان.
+
+## Key links / روابط مهمة
+
+- [Home / الرئيسية](https://dukkan-demo.afaneh.dev/): what Dukkan offers.
+- [Create a store / أنشئ متجرك](https://dukkan-demo.afaneh.dev/signup): sign up or log in.
+- [Questions and answers / الأسئلة الشائعة](https://dukkan-demo.afaneh.dev/faq): common questions from merchants.
+- [Payments / المدفوعات](https://dukkan-demo.afaneh.dev/solutions/payments): the ways customers pay a Dukkan store.
+- [Shipping / الشحن](https://dukkan-demo.afaneh.dev/solutions/shipping): Dukkan Ship, the merchant's own courier, or pickup.
+- [Store design / تصميم المتجر](https://dukkan-demo.afaneh.dev/solutions/store-design): the store designer.
+- [Marketing / التسويق](https://dukkan-demo.afaneh.dev/solutions/marketing): coupons, free delivery offers, abandoned carts, email campaigns.
+- [Themes / الثيمات](https://dukkan-demo.afaneh.dev/solutions/themes): the ready-made store themes.
+- [Industries / القطاعات](https://dukkan-demo.afaneh.dev/industries): Dukkan for fashion, perfumes, jewelry, beauty, electronics, home goods and digital products (one page each under /industries/).
+- [Guides / الأدلة](https://dukkan-demo.afaneh.dev/guides): practical guides, such as starting an online store in Jordan and taking CliQ and cash on delivery.
+- [About / من نحن](https://dukkan-demo.afaneh.dev/about) and [Contact / تواصل معنا](https://dukkan-demo.afaneh.dev/contact).
+- Every page above has an English version under /en (for example https://dukkan-demo.afaneh.dev/en/solutions/payments).
+- [Sitemap](https://dukkan-demo.afaneh.dev/sitemap.xml): the website's pages and every live store.

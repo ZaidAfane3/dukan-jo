@@ -13,15 +13,17 @@ export const dynamic = "force-dynamic";
 
 const headers = { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60", "X-Content-Type-Options": "nosniff" };
 
-export async function GET(req: NextRequest, ctx: { params: { slug: string } }) {
+export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: string }> }) {
+  const p = await ctx.params;
   try {
     /* per visitor: shared caches answer most visits, so only someone fetching it over and over gets here this often */
     if (tooMany(req, "public-store", 300, 10)) return NextResponse.json({ result: "slow-down" }, { status: 429, headers: { "Cache-Control": "no-store" } });
-    const store = await publicStore(ctx.params.slug);
+    const store = await publicStore(p.slug);
     if (!store) return NextResponse.json({ result: "none" }, { status: 404, headers });
+    /* a store Dukkan suspended answers 200 "unavailable": an open store page reads it to show the notice */
     return NextResponse.json({ result: "ok", store }, { headers });
   } catch (e) {
-    console.error("[public store]", ctx.params.slug, e);
+    console.error("[public store]", p.slug, e);
     return NextResponse.json({ result: "error" }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }

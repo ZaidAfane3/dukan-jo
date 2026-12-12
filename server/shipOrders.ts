@@ -2,9 +2,11 @@ import type { NextRequest } from "next/server";
 import { cleanLine, visibleLength } from "@/components/safe";
 import { seal } from "./crypto";
 import { db } from "./db";
-import { notify } from "./notify";
+import { emailNotice, emailStockNotices, notify } from "./notify";
 import { audit, type Staff } from "./staff";
-import type { ShipState } from "./storeOrders";
+import { holdsStockAfter } from "@/components/safeOrder";
+import { holdsStockNow, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
+import type { StockAlert } from "./stockAlerts";
 
 /* Diwan > Dukkan Ship > Orders: the store orders Dukkan Ship takes to the customer (store_orders.ship_by = 'dukkan',
    set when the order is placed, server/storeOrders.ts). Unlike the rest of Diwan, these show the customer's name,
@@ -20,7 +22,8 @@ export const isShipTab = (v: unknown): v is ShipTab => typeof v === "string" && 
 /* an order the merchant cancelled or refunded is not taken to anyone */
 const STOPPED = `o.status IN ('cancelled', 'refunded')`;
 const TAB_SQL: Record<ShipTab, string> = {
-  waiting: `o.ship_state = 'waiting' AND NOT ${STOPPED}`,
+  /* a big order waiting for the merchant to confirm it (status "review") isn't Dukkan's to deliver yet */
+  waiting: `o.ship_state = 'waiting' AND o.status <> 'review' AND NOT ${STOPPED}`,
   delivered: `o.ship_state = 'delivered'`,
   failed: `o.ship_state = 'failed'`,
   cancelled: `o.ship_state = 'waiting' AND ${STOPPED}`,
@@ -41,7 +44,7 @@ export type ShipOrder = {
   total: number;
   delivery: number;
   pay: "cliq" | "cash" | "card";
-  payment: "test" | "unpaid";
+  payment: "test" | "unpaid" | "paid";
 };
 
 /* the search: a store's name or link, or an order number */
@@ -126,7 +129,7 @@ function shipRow(r: Record<string, any>): ShipOrder {
     total: Number(r.total),
     delivery: Number(r.delivery_fee),
     pay: r.payment_method,
-    payment: r.payment_status === "unpaid" ? "unpaid" : "test",
+    payment: r.payment_status === "paid" ? "paid" : r.payment_status === "unpaid" ? "unpaid" : "test",
   };
 }
 
@@ -134,8 +137,9 @@ export const SHIP_NOTE_MAX = 300;
 
 /** Marks one Dukkan Ship order: "delivered" (the merchant's order becomes delivered too), "failed" (not delivered:
     `note` says why, 1 to 300 letters) or "waiting" (undoes a mark: a delivered order goes back to shipping). An order
-    the merchant cancelled or refunded is not marked. The merchant's bell hears of a delivered or failed one. */
-export async function markShipOrder(req: NextRequest, me: Staff, id: string, body: Record<string, unknown>): Promise<"ok" | "none" | "invalid" | "cancelled"> {
+    the merchant cancelled or refunded is not marked, nor a big order still waiting for him to review it ("review"). The
+    merchant's bell hears of a delivered or failed one. */
+export async function markShipOrder(req: NextRequest, me: Staff, id: string, body: Record<string, unknown>): Promise<"ok" | "none" | "invalid" | "cancelled" | "review"> {
   if (!/^\d{1,18}$/.test(id)) return "none";
   const state = body.state;
   if (state !== "delivered" && state !== "failed" && state !== "waiting") return "invalid";
@@ -144,10 +148,14 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
 
   const c = await (await db()).connect();
   let done: { account: string; number: number; from: string } | null = null;
+  let alerts: StockAlert[] = [];
   try {
     await c.query("BEGIN");
-    const { rows } = await c.query(`SELECT account_id, number, status, ship_state FROM store_orders WHERE id = $1 AND ship_by = 'dukkan' FOR UPDATE`, [id]);
-    const o = rows[0] as { account_id: string; number: number; status: string; ship_state: string } | undefined;
+    /* the shop's order lock first, as the merchant's status changes take it (a delivery may take the order's stock) */
+    const shop = await c.query(`SELECT account_id FROM store_orders WHERE id = $1 AND ship_by = 'dukkan'`, [id]);
+    if (shop.rows[0]) await shopLock(c, String(shop.rows[0].account_id));
+    const { rows } = await c.query(`SELECT account_id, number, status, ship_state, items, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND ship_by = 'dukkan' FOR UPDATE`, [id]);
+    const o = rows[0] as { account_id: string; number: number; status: string; ship_state: string; items: unknown; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
     if (!o) {
       await c.query("ROLLBACK");
       return "none";
@@ -156,15 +164,40 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
       await c.query("ROLLBACK");
       return "cancelled";
     }
-    /* the merchant's own status follows: delivered when Dukkan delivered it; back to shipping when that is undone */
-    const status = state === "delivered" ? "delivered" : state === "waiting" && o.ship_state === "delivered" && o.status === "delivered" ? "shipping" : o.status;
+    /* a big order the merchant has not reviewed yet isn't Dukkan's to deliver (it is kept off the To deliver tab): a mark
+       from the All tab or a search would mark it paid, take its stock and tell him before he accepted it */
+    if (o.status === "review") {
+      await c.query("ROLLBACK");
+      return "review";
+    }
+    /* the merchant's own status follows: delivered when Dukkan delivered it; back to shipping when a delivery Dukkan had
+       marked is undone or changed to "not delivered" (so a cash order no longer reads as paid either: paidSet) */
+    const status = state === "delivered" ? "delivered" : o.ship_state === "delivered" && o.status === "delivered" ? "shipping" : o.status;
+    /* a cash order the merchant never confirmed takes its stock once Dukkan delivered it (safeOrder holdsStockAfter; a
+       mark never gives stock back). A card or CliQ order whose payment he has not marked received yet takes it too: the
+       pieces left with the courier (nothing is marked paid: "Payment received" on his Orders page then takes nothing
+       again). It was delivered, so this is never refused: each line takes what there is, never below 0, and a cancel
+       gives back exactly that. */
+    const held = holdsStockNow(o);
+    const holds = holdsStockAfter({ pay: o.payment_method, paid: o.payment_method !== "cash" && o.payment_status === "paid" }, held, o.status, status) || held || status === "delivered";
+    let items: string | null = null;
+    if (holds && !held) {
+      const m = await moveOrderStock(c, String(o.account_id), o.items, true, false);
+      if (m.ok) {
+        items = m.items;
+        /* a product it took down to its low-stock number or to none: emailed to the merchant after the COMMIT */
+        alerts = m.alerts;
+      }
+    }
     await c.query(
-      `UPDATE store_orders SET ship_state = $2, ship_note = $3, ship_at = $4, ship_staff = $5, status = $6, updated_at = now() WHERE id = $1`,
-      [id, state, state === "failed" ? seal(note) : null, state === "waiting" ? null : new Date(), state === "waiting" ? null : me.id, status],
+      `UPDATE store_orders SET ship_state = $2, ship_note = $3, ship_at = $4, ship_staff = $5, status = $6, ${paidSet("$6")}, stock_taken = $7${items !== null ? ", items = $8" : ""}, updated_at = now() WHERE id = $1`,
+      [id, state, state === "failed" ? seal(note) : null, state === "waiting" ? null : new Date(), state === "waiting" ? null : me.id, status, holds, ...(items !== null ? [items] : [])],
     );
     if (state === "delivered" && o.ship_state !== "delivered") await notify(o.account_id, "shipDelivered", { number: o.number }, c);
     if (state === "failed") await notify(o.account_id, "shipFailed", { number: o.number, note }, c);
     await c.query("COMMIT");
+    if (state === "failed") emailNotice(o.account_id, "shipFailed", { number: o.number, note });
+    emailStockNotices(o.account_id, alerts);
     done = { account: o.account_id, number: Number(o.number), from: o.ship_state };
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});

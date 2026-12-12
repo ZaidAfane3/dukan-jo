@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { brandName, content } from "./content";
+import { brandName, content, type Lang } from "./content";
+import { dropUndos, listUndo, offerUndo } from "./undo";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
 import { REMINDER_MAX, cleanReminder, parseList, type Reminder } from "./records";
 import { cleanLine, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
+import { usePageTitle } from "./pageTitle";
 
 
 const KEYS = { abandoned: "seen-reminders", repurchase: "seen-repurchase" };
@@ -25,7 +27,10 @@ const copy = {
     channels: ["Email", "SMS"],
     none: "No discount",
     emptyTitle: "No reminders yet",
-    emptyHint: "Create a reminder and Dukkan sends it by itself when a customer leaves a cart.",
+    emptyHint: "Dukkan will send these by itself when a customer leaves a cart, by email or SMS.",
+    /* nothing sends these reminders yet (abandoned carts have their own email reminder, sent by hand from the list) */
+    soon: "Coming soon",
+    soonNote: "Automatic reminders are coming soon: Dukkan doesn't send them yet. Reminders you already made stay saved here.",
     noMatch: "No reminders match your search",
     formTitle: "New reminder",
     name: "Reminder name",
@@ -46,6 +51,11 @@ const copy = {
     delete: "Delete",
     deleteAsk: "Delete this reminder?",
     deleteYes: "Yes, delete",
+    /* the undo note at the bottom (UndoToast.tsx) */
+    undoAdded: (n: string) => `Reminder “${n}” added`,
+    undoDeleted: (n: string) => `Reminder “${n}” deleted`,
+    undoPaused: (n: string) => `Reminder “${n}” paused`,
+    undoResumed: (n: string) => `Reminder “${n}” turned on`,
   },
   ar: {
     title: "التذكيرات التلقائية",
@@ -56,7 +66,9 @@ const copy = {
     channels: ["البريد الإلكتروني", "رسالة نصية"],
     none: "بدون خصم",
     emptyTitle: "لا توجد تذكيرات بعد",
-    emptyHint: "أنشئ تذكيرًا وستُرسله دكان تلقائيًا عندما يترك العميل سلته.",
+    emptyHint: "سيُرسل دكان هذه التذكيرات تلقائيًا عندما يترك العميل سلته، بالبريد الإلكتروني أو برسالة نصية.",
+    soon: "قريبًا",
+    soonNote: "التذكيرات التلقائية قريبًا: لا يُرسلها دكان بعد. التذكيرات التي أنشأتها تبقى محفوظة هنا.",
     noMatch: "لا توجد تذكيرات مطابقة لبحثك",
     formTitle: "تذكير جديد",
     name: "اسم التذكير",
@@ -77,6 +89,10 @@ const copy = {
     delete: "حذف",
     deleteAsk: "هل تريد حذف هذا التذكير؟",
     deleteYes: "نعم، احذف",
+    undoAdded: (n: string) => `أُضيف التذكير «${n}»`,
+    undoDeleted: (n: string) => `حُذف التذكير «${n}»`,
+    undoPaused: (n: string) => `أُوقف التذكير «${n}»`,
+    undoResumed: (n: string) => `فُعّل التذكير «${n}»`,
   },
 };
 
@@ -85,13 +101,15 @@ const repurchase = {
   en: {
     title: "Repurchase reminders",
     cols: ["Reminder name", "Send after delivery", "Channel", "Discount", "Actions"],
-    emptyHint: "Create a reminder and Dukkan sends it by itself to customers some time after their order is delivered.",
+    emptyHint: "Dukkan will send these by itself to customers some time after their order is delivered.",
+    soonNote: "Repurchase reminders are coming soon: Dukkan doesn't send them yet. Reminders you already made stay saved here.",
     after: "Send after the order was delivered by",
   },
   ar: {
     title: "تذكيرات إعادة الشراء",
     cols: ["اسم التذكير", "الإرسال بعد التسليم", "قناة الإرسال", "الخصم", "إجراءات"],
-    emptyHint: "أنشئ تذكيرًا وستُرسله دكان تلقائيًا للعملاء بعد فترة من تسليم طلبهم.",
+    emptyHint: "سيُرسل دكان هذه التذكيرات تلقائيًا للعملاء بعد فترة من تسليم طلبهم.",
+    soonNote: "تذكيرات إعادة الشراء قريبًا: لا يُرسلها دكان بعد. التذكيرات التي أنشأتها تبقى محفوظة هنا.",
     after: "أرسل بعد تسليم الطلب بمدة",
   },
 };
@@ -124,18 +142,58 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
   const [discount, setDiscount] = useState("0");
   const [errors, setErrors] = useState<{ name?: string; amount?: string; discount?: string }>({});
   const nameRef = useRef<HTMLInputElement>(null);
+  /* the list as it is now, for an undo (it checks nothing changed since) */
+  const listNow = useRef<Reminder[]>([]);
+  /* the list as read from storage: not saved back (only a change he makes is), so opening the page on a device with an
+     older copy never sends that copy over a newer one */
+  const loadedList = useRef<Reminder[] | null>(null);
+  useEffect(() => {
+    listNow.current = list;
+  }, [list]);
+  /* only this page can put its list back: its undos go when it closes */
+  useEffect(() => () => dropUndos(KEY), [KEY]);
+  /** A change to the reminders, saved like any edit (below), with an Undo at the bottom that puts back exactly the
+      reminders it changed, unless one of them changed again since */
+  const change = (next: Reminder[], label: (l: Lang) => string) => {
+    const before = listNow.current;
+    listNow.current = next;
+    setList(next);
+    offerUndo({
+      scope: KEY,
+      label,
+      undo: listUndo({
+        before,
+        after: next,
+        key: (x) => x.id,
+        now: () => listNow.current,
+        put: (l) => {
+          listNow.current = l;
+          setList(l);
+          setConfirm(null);
+        },
+      }),
+    });
+  };
+
+  usePageTitle(`${brandName(lang)} | ${c.title}`);
 
   useEffect(() => {
-    document.title = `${brandName(lang)} | ${c.title}`;
-  }, [lang, c]);
-
-  useEffect(() => {
-    setList(load(KEY));
+    const read = () => {
+      const l = load(KEY);
+      loadedList.current = l;
+      setList(l);
+    };
+    read();
     setReady(true);
-  }, []);
+    /* His save was merged with another device's reminders (serverSync.ts mergeStale), or another tab changed them: take
+       that list, so this page never writes its older one back over it */
+    const onStorage = (e: StorageEvent) => e.key === KEY && read();
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [KEY]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || list === loadedList.current) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(list));
     } catch {
@@ -167,8 +225,10 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
     setErrors(next);
     if (Object.keys(next).length) return;
 
-    const id = list.reduce((mx, r) => Math.max(mx, r.id), 0) + 1;
-    setList((l) => [...l, { id, name: cleanLine(name, REMINDER_MAX.name), amount: Math.floor(amt), unit, channel, discount: Math.floor(disc), active: true }]);
+    const l = listNow.current;
+    const id = l.reduce((mx, r) => Math.max(mx, r.id), 0) + 1;
+    const made = cleanLine(name, REMINDER_MAX.name);
+    change([...l, { id, name: made, amount: Math.floor(amt), unit, channel, discount: Math.floor(disc), active: true }], (x) => copy[x].undoAdded(made));
     setName("");
     setAmount("1");
     setUnit(0);
@@ -191,7 +251,16 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
 
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
         <section className={`${card} p-5 sm:p-7`}>
-          <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-lg font-extrabold">{c.title}</h1><button type="button" onClick={() => setCreating(true)} className="shrink-0 rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-onink transition hover:bg-deep"> + {c.newReminder} </button></div>
+          {/* Nothing sends these reminders yet (owner's decision, 23 Nov 2026): the page says "Coming soon" and no new one
+              can be made. The ones a merchant already saved stay as they are, and he can still pause or delete them. */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="flex flex-wrap items-center gap-2 text-lg font-extrabold">
+              {c.title}
+              <span className="rounded-full bg-primary/[0.12] px-2.5 py-0.5 text-xs font-bold text-primary">{c.soon}</span>
+            </h1>
+            <button type="button" disabled title={c.soon} className="shrink-0 cursor-not-allowed rounded-lg bg-fg/10 px-4 py-2 text-sm font-semibold text-muted"> + {c.newReminder} </button>
+          </div>
+          <p className="mt-2 max-w-2xl text-sm text-muted">{c.soonNote}</p>
 
           <div className="relative mt-5">
             <svg viewBox="0 0 24 24" className="pointer-events-none absolute start-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
@@ -225,12 +294,12 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
                       {confirm === r.id ? (
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="text-xs text-rose-600">{c.deleteAsk}</span>
-                          <button type="button" onClick={() => { setList((l) => l.filter((x) => x.id !== r.id)); setConfirm(null); }} className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-700">{c.deleteYes}</button>
+                          <button type="button" onClick={() => { change(listNow.current.filter((x) => x.id !== r.id), (x) => copy[x].undoDeleted(r.name)); setConfirm(null); }} className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-rose-700">{c.deleteYes}</button>
                           <button type="button" onClick={() => setConfirm(null)} className="rounded-lg border border-fg/20 px-3 py-1.5 text-xs font-semibold transition hover:bg-soft">{c.cancel}</button>
                         </span>
                       ) : (
                         <span className="flex flex-wrap gap-2">
-                          <button type="button" onClick={() => setList((l) => l.map((x) => (x.id === r.id ? { ...x, active: !x.active } : x)))} className="rounded-lg border border-primary/50 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white">
+                          <button type="button" onClick={() => change(listNow.current.map((x) => (x.id === r.id ? { ...x, active: !x.active } : x)), (x) => (r.active ? copy[x].undoPaused : copy[x].undoResumed)(r.name))} className="rounded-lg border border-primary/50 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white">
                             {r.active ? c.pause : c.resume}
                           </button>
                           <button type="button" onClick={() => setConfirm(r.id)} className="rounded-lg border border-rose-500/50 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/10">{c.delete}</button>
@@ -246,8 +315,8 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
                 <p className="font-bold">{list.length === 0 ? c.emptyTitle : c.noMatch}</p>
                 {list.length === 0 && <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{c.emptyHint}</p>}
                 {list.length === 0 && (
-                  <button type="button" onClick={() => setCreating(true)} className="mt-5 rounded-xl border border-primary/60 px-5 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white">
-                    {c.newReminder}
+                  <button type="button" disabled title={c.soon} className="mt-5 cursor-not-allowed rounded-xl border border-fg/15 px-5 py-2.5 text-sm font-semibold text-muted">
+                    {c.newReminder} ({c.soon})
                   </button>
                 )}
               </div>

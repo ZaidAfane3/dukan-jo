@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, defaultConfig, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, type Banner, type DisplayFont, type HeroBg, type FooterColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, defaultConfig, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -17,7 +17,7 @@ import { checkImage, cleanFileName, hasStoreContact, imageRules, PICTURE_ACCEPT,
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
-import { countDiscounted, readProducts, storeCategories } from "../storefront/useStoreData";
+import { countDiscounted, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
 import { uploadImage } from "../media";
 import { DitherPicture } from "../DitherUpload";
@@ -31,9 +31,10 @@ const why = (lang: Lang, ar: string, en: string) => (lang === "ar" ? ar : en);
 import { DeleteAsk } from "./DeleteAsk";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, PictureMover, useStorePages } from "./PageLink";
-import { readSubscribers } from "../storefront/sections";
+import { emptyForCustomers, sellsOf } from "../storefront/sections";
+import { usePublicSettings } from "../platformPublic";
 import { load as loadInfoPages } from "../InfoPages";
-import { bannerSurface, dimOn, footerColors, footerNameSize, inkOn, legibleOn, readsOn } from "../storefront/footerColors";
+import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
 
 export type Identity = { name: string; description: string; color: string; phone: string };
 export type Draft = { config: StorefrontConfig; identity: Identity };
@@ -196,7 +197,8 @@ const popT = {
     navStart: "At the start of the row",
     cartLook: "Saved and cart buttons",
     cartIcon: "Icons",
-    cartText: "Words: Saved · Cart (0)",
+    /* the word "Saved" only while the store draws a saved (wishlist) button (HAS_SAVED_LIST in storefront/config.ts) */
+    cartText: HAS_SAVED_LIST ? "Words: Saved · Cart (0)" : "Word: Cart (0)",
     nameFont: "Font of the store name",
     nameColor: "Color of the store name",
     nameSize: "Size of the store name",
@@ -230,10 +232,8 @@ const popT = {
     nAfterMsg: "Show the thank-you message",
     nAfterLink: "Show it, then go to...",
     nSubs: "Subscribers",
-    nSubsCount: "emails saved in this browser",
-    nCsv: "Download the list (CSV)",
-    nClear: "Clear the list",
-    nSubsHint: "The emails are saved in this browser only. Download the list to keep a copy.",
+    nSubsOpen: "See the emails",
+    nSubsHint: "The emails visitors leave on your live store are saved for you in Marketing > Customer emails. Nothing is sent to them automatically.",
     colHidden: "This column is hidden, so customers don't see what you fill in here. Show it with its switch in Footer columns.",
     colHiddenOpen: "Open Footer columns",
     sizesTitle: "Footer text sizes",
@@ -336,7 +336,7 @@ const popT = {
     nButton: "Button",
     nPlaceholder: "Email field text",
     nThanks: "Thank-you message",
-    nHint: "The visitor writes an email and presses the button. The emails appear in the Subscribers list at the bottom of this panel.",
+    nHint: "The visitor writes an email and presses the button. On your live store the emails are saved for you in Marketing > Customer emails.",
     perks: "Perks", perkNew: "New perk", perkIcon: "Icon", perkTitlePh: "For example: Fast delivery", perkSubPh: "For example: Across Jordan in 2 days", perksLook: "How the boxes look", perksBg: "Box background", perksBorder: "Border", borderNone: "None", borderThin: "Thin", borderThick: "Thick", borderColor: "Border color",
     nBg: "Block color",
     nAccentColor: "Colored word color",
@@ -473,7 +473,7 @@ const popT = {
     navStart: "في بداية السطر",
     cartLook: "زرا المفضلة والسلة",
     cartIcon: "أيقونات",
-    cartText: "كلمات: المفضلة · السلة (٠)",
+    cartText: HAS_SAVED_LIST ? "كلمات: المفضلة · السلة (٠)" : "كلمة: السلة (٠)",
     nameFont: "خط اسم المتجر",
     nameColor: "لون اسم المتجر",
     nameSize: "حجم اسم المتجر",
@@ -507,10 +507,8 @@ const popT = {
     nAfterMsg: "إظهار رسالة الشكر",
     nAfterLink: "إظهارها ثم الذهاب إلى...",
     nSubs: "المشتركون",
-    nSubsCount: "إيميل محفوظ في هذا المتصفح",
-    nCsv: "تنزيل القائمة (CSV)",
-    nClear: "مسح القائمة",
-    nSubsHint: "تُحفظ الإيميلات في هذا المتصفح فقط. نزّل القائمة لتحتفظ بنسخة منها.",
+    nSubsOpen: "عرض الإيميلات",
+    nSubsHint: "الإيميلات التي يتركها الزوّار في متجرك المنشور تُحفظ لك في التسويق > إيميلات العملاء. لا يُرسل إليهم شيء تلقائيًا.",
     colHidden: "هذا العمود مخفي، فلا يرى العملاء ما تكتبه هنا. أظهره من مفتاحه في «أعمدة التذييل».",
     colHiddenOpen: "فتح أعمدة التذييل",
     sizesTitle: "أحجام نصوص التذييل",
@@ -613,7 +611,7 @@ const popT = {
     nButton: "الزر",
     nPlaceholder: "نص حقل الإيميل",
     nThanks: "رسالة الشكر",
-    nHint: "يكتب الزائر إيميله ويضغط الزر، فيظهر الإيميل في قائمة المشتركين أسفل هذه اللوحة.",
+    nHint: "يكتب الزائر إيميله ويضغط الزر، وفي متجرك المنشور تُحفظ الإيميلات لك في التسويق > إيميلات العملاء.",
     perks: "المزايا", perkNew: "ميزة جديدة", perkIcon: "الأيقونة", perkTitlePh: "مثال: توصيل سريع", perkSubPh: "مثال: لكل مناطق الأردن خلال يومين", perksLook: "شكل المربعات", perksBg: "خلفية المربع", perksBorder: "الإطار", borderNone: "بدون", borderThin: "رفيع", borderThick: "عريض", borderColor: "لون الإطار",
     nBg: "لون الكتلة",
     nAccentColor: "لون الكلمة الملوّنة",
@@ -765,7 +763,7 @@ export const TextColorNow = createContext("#1c1a17");
 /* the store color, for the colors that follow it until he picks one (a perk box's border) */
 export const StoreColorNow = createContext("#e67726");
 /** The page's background and the store color the cover falls back to, so a color box can say when its color vanishes there */
-export const PageLookNow = createContext({ bg: "#ffffff", primary: "#e67726" });
+export const PageLookNow = createContext({ bg: "#ffffff", primary: "#e67726", text: "#1c1a17", title: "#1c1a17", accent: "#e67726" });
 
 /** The color of one text: a swatch that opens the color picker and shows the color it has now.
     `auto` is the color the preview draws when nothing is chosen (white on a banner); without it, the store's text color.
@@ -1038,16 +1036,30 @@ function MoreButton({ lang, value, onChange, onRemove, children }: { lang: Lang;
 /** Where the store's products are (its products part, see shopTarget): a hero button he never set leads there */
 const ShopNow = createContext("");
 
-/** Where a button leads. A button set to nowhere gets a warning (`warn` false: a picture, where nowhere is normal). */
-function Leads({ lang, label, value, onChange, warn = true }: { lang: Lang; label: string; value: string; onChange: (v: string) => void; warn?: boolean }) {
+/* A button (or link) with words and nowhere to go is not shown, to customers or in the preview: what its card and its
+   destination say, and the note's look (it opens the place to choose a destination) */
+const hiddenWords = { en: "Hidden from customers: choose where it goes.", ar: "مخفي عن العملاء: اختر وجهته." };
+const hasWords = (b?: { en?: string; ar?: string }) => !!(b?.en?.trim() || b?.ar?.trim());
+const flagCls = "flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20";
+/* the note on a closed item card: opens the card, then the part inside it that the note points at */
+const openFlagged = (from: HTMLElement) => {
+  const card = from.closest<HTMLElement>("[data-item-card]");
+  card?.querySelector<HTMLButtonElement>(":scope > div > button[aria-expanded=false], :scope > div > div > button[aria-expanded=false]")?.click();
+  setTimeout(() => card?.querySelector<HTMLButtonElement>("[data-part-flag]")?.click(), 320);
+};
+
+/** Where a button leads. A button set to nowhere gets a warning (`warn` false: a picture, where nowhere is normal); given its
+    `words`, only when it has some (it is hidden from customers then), in the words of the other hidden buttons. */
+function Leads({ lang, label, value, onChange, warn = true, words }: { lang: Lang; label: string; value: string; onChange: (v: string) => void; warn?: boolean; words?: { en?: string; ar?: string } }) {
+  const hidden = warn && !value.trim() && (words === undefined || hasWords(words));
   return (
-    <div className="mt-3">
+    <div className="mt-3" data-leads={hidden ? "hidden" : undefined}>
       <p className="mb-1.5 text-xs font-semibold text-fg/80">{label}</p>
       <LinkPicker lang={lang} value={value} onChange={onChange} label={label} />
-      {warn && !value.trim() && (
+      {hidden && (
         <p role="status" className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">
           <span aria-hidden>⚠</span>
-          {lang === "ar" ? "هذا الزر لا يأخذ العميل إلى أي مكان. اختر وجهة له." : "This button takes customers nowhere. Choose where it leads."}
+          {hiddenWords[lang]}
         </p>
       )}
     </div>
@@ -1080,7 +1092,7 @@ const subscribeRoot = (l: () => void) => {
   return () => void rootListeners.delete(l);
 };
 
-function Part({ lang, label, hint, more, field, also, force = false, error, icon, preview, before, after, spot, onOpen, onClose, children }: { lang?: Lang; label: string; /* told when he opens or closes it himself (the cart design shows the cart while open) */ onOpen?: () => void; onClose?: () => void; /* a small picture before the name (a banner's color) */ icon?: React.ReactNode; /* in the name's row, outside the button that folds it */ before?: React.ReactNode; after?: React.ReactNode; hint?: string; more?: React.ReactNode; field?: string; /* other fields that sit inside it and open it too */ also?: string[]; /* opened from outside: the tour points at it */ force?: boolean; error?: string; /* while closed, a short grey look at what is written in it */ preview?: string; /* the part of the store it changes, when it is not its field (see SpotScope) */ spot?: string; children: React.ReactNode }) {
+function Part({ lang, label, hint, more, field, also, force = false, error, icon, preview, before, after, spot, onOpen, onClose, flag, children }: { lang?: Lang; label: string; /* while closed, a note under the name (a button hidden from customers): pressing it opens the part at its destination */ flag?: string; /* told when he opens or closes it himself (the cart design shows the cart while open) */ onOpen?: () => void; onClose?: () => void; /* a small picture before the name (a banner's color) */ icon?: React.ReactNode; /* in the name's row, outside the button that folds it */ before?: React.ReactNode; after?: React.ReactNode; hint?: string; more?: React.ReactNode; field?: string; /* other fields that sit inside it and open it too */ also?: string[]; /* opened from outside: the tour points at it */ force?: boolean; error?: string; /* while closed, a short grey look at what is written in it */ preview?: string; /* the part of the store it changes, when it is not its field (see SpotScope) */ spot?: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   /* opened by him (its name pressed, or its text clicked in the preview), not by a mistake or the tour: the preview shows where it is */
   const [aimed, setAimed] = useState(false);
@@ -1144,7 +1156,7 @@ function Part({ lang, label, hint, more, field, also, force = false, error, icon
       <div data-part-flat>
         <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg/80">
           {icon}
-          <span className="truncate">{must ? label.slice(0, -2) : label}</span>
+          <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{must ? label.slice(0, -2) : label}</span>
           {must && <span className="ms-1 text-rose-600">*</span>}
           <ThemeMark lang={lang} theme={fromTheme} />
         </p>
@@ -1165,7 +1177,7 @@ function Part({ lang, label, hint, more, field, also, force = false, error, icon
     <button type="button" onClick={() => { if (open) { hide(); onClose?.(); return; } setAimed(true); show(); onOpen?.(); }} aria-expanded={open} className={`flex items-center justify-between gap-2 text-start ${before || after ? "min-w-0 flex-1" : "w-full"}`}>
       <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg/80">
         {icon}
-        <span className="truncate">{must ? label.slice(0, -2) : label}</span>
+        <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{must ? label.slice(0, -2) : label}</span>
         {must && <span className="ms-1 text-rose-600">*</span>}
         <ThemeMark lang={lang} theme={fromTheme} />
       </span>
@@ -1179,6 +1191,21 @@ function Part({ lang, label, hint, more, field, also, force = false, error, icon
           opens below has the whole width */}
       {before || after ? <div className="flex items-center gap-1.5">{before}{head}{after}</div> : head}
       {error && !open && <p className="mt-1.5 text-xs text-rose-600">{error}</p>}
+      {flag && !open && (
+        <button
+          type="button"
+          data-part-flag
+          onClick={() => {
+            setAimed(true);
+            show();
+            setTimeout(() => box.current?.querySelector<HTMLElement>('[data-leads="hidden"] :is(button, select, input)')?.focus(), 320);
+          }}
+          className={`mt-1.5 ${flagCls}`}
+        >
+          <span aria-hidden>⚠</span>
+          {flag}
+        </button>
+      )}
       {/* it slides open and fades in, and slides closed again */}
       <div ref={box} onTransitionEnd={(e) => { if (e.target === e.currentTarget && open) setSettled(true); }} className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
         {/* cut only while it slides: once open, nothing inside is cut (an error under a field, a focus ring) */}
@@ -1272,9 +1299,9 @@ function AddLimited({ count, max, label, words, onAdd, onPick, multiple, compact
 /** One thing of a list. Its frame is thicker than the boxes inside it (teal while open), and it folds: closed, it shows its
     own name (what he wrote as its title, or "New …" while empty) and a small picture of it. Inside, each field has its name
     above it and an example in it (see Field), and the remove button comes last. */
-function ItemCard({ lang, name, empty, icon, force, extra, end, onRemove, removeLabel, children }: { lang: Lang; /* what he wrote as its title (or link text, message...) */ name?: string; /* shown while that is empty: "New perk" */ empty: string; icon?: React.ReactNode; /* opened from outside (just added) */ force?: boolean; /* beside the name, outside the fold (a drag handle, a show/hide switch) */ extra?: React.ReactNode; /* at the other end of the name row, outside the fold (an on/off switch) */ end?: React.ReactNode; onRemove?: () => void; removeLabel?: string; children: React.ReactNode }) {
+function ItemCard({ lang, name, empty, icon, force, extra, end, note, onRemove, removeLabel, children }: { lang: Lang; /* under the name row, outside the fold: seen while the card is closed too (what a link is missing) */ note?: React.ReactNode; /* what he wrote as its title (or link text, message...) */ name?: string; /* shown while that is empty: "New perk" */ empty: string; icon?: React.ReactNode; /* opened from outside (just added) */ force?: boolean; /* beside the name, outside the fold (a drag handle, a show/hide switch) */ extra?: React.ReactNode; /* at the other end of the name row, outside the fold (an on/off switch) */ end?: React.ReactNode; onRemove?: () => void; removeLabel?: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border-2 border-fg/15 bg-card px-3 py-2.5 shadow-sm transition has-[>div>button[aria-expanded=true]]:border-primary/45 has-[>div>div>button[aria-expanded=true]]:border-primary/45">
+    <div data-item-card className="rounded-2xl border-2 border-fg/15 bg-card px-3 py-2.5 shadow-sm transition has-[>div>button[aria-expanded=true]]:border-primary/45 has-[>div>div>button[aria-expanded=true]]:border-primary/45">
       {/* the grip and the switch sit in the name's row; what opens below has the whole width of the card */}
       <Part lang={lang} label={name?.trim() || empty} icon={icon} force={force} before={extra} after={end}>
         <div className="space-y-4">
@@ -1287,6 +1314,7 @@ function ItemCard({ lang, name, empty, icon, force, extra, end, onRemove, remove
           )}
         </div>
       </Part>
+      {note && <div className="mt-2">{note}</div>}
     </div>
   );
 }
@@ -1691,8 +1719,8 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     const id = setTimeout(() => (document.querySelector(`[data-field="${focusField}"]`) as HTMLElement | null)?.focus(), 60);
     return () => clearTimeout(id);
   }, [focusField, nonce, section.id]);
-  const text = (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area = false, field?: string, more?: React.ReactNode, extra?: React.ReactNode) => (
-    <Part lang={lang} label={label} more={more} field={field} preview={v[lang]?.trim() ? (v[lang].trim().length > 24 ? `${v[lang].trim().slice(0, 24)}…` : v[lang].trim()) : undefined}>
+  const text = (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area = false, field?: string, more?: React.ReactNode, extra?: React.ReactNode, flag?: string) => (
+    <Part lang={lang} label={label} more={more} field={field} flag={flag} preview={v[lang]?.trim() ? (v[lang].trim().length > 24 ? `${v[lang].trim().slice(0, 24)}…` : v[lang].trim()) : undefined}>
       {area ? (
         <textarea data-field={field} value={v[lang]} onChange={(e) => set({ ...v, [lang]: e.target.value })} rows={area ? 6 : 3} maxLength={600} className={`${input} resize-y py-3`} />
       ) : (
@@ -1727,10 +1755,24 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       <Stepper lang={lang} label={t.luxe.textSize} value={s.settings.sizes?.[key] ?? defaults[key]} auto={s.settings.sizes?.[key] === undefined} onChange={(v) => setSize(key, v)} onReset={() => setSize(key, undefined)} min={key === "title" ? HERO_TITLE_MIN : undefined} max={key === "title" ? HERO_TITLE_MAX : undefined} />
     );
     const setColor = (key: HeroKey, v: string | undefined) => onChange({ ...s, settings: { ...s.settings, colors: { ...(s.settings.colors ?? {}), [key]: v } } });
-    /* the color the preview draws when none is chosen: on the banner the words sit on the first picture or color (white on a dark one), and the button is dark on white */
+    /* the color the preview draws when none is chosen, worked out as the store does (Hero in sections.tsx), so the box shows
+       it next to "Auto": on the banner the words sit on the first picture or color (with none, the store color's gradient),
+       and the button is dark on white; the pop and orbit layouts use the page's text, titles and accent; the split one the
+       panel's own text */
     const first = s.settings.backgrounds?.[0];
-    const onBanner = first?.kind === "image" && first.image ? "#ffffff" : first?.color ? onColor(first.color) : "#ffffff";
-    const autoColor = (key: HeroKey) => (split || pop || orbit ? undefined : key === "button" ? "#12262b" : onBanner);
+    const onBanner = first?.kind === "image" && first.image ? "#ffffff" : onColor(first?.color || page.primary);
+    const splitPanel = s.settings.panelColor || (first?.kind === "color" ? first.color || page.primary : page.primary);
+    const splitLight = onColor(splitPanel) !== "#ffffff";
+    const autoColor = (key: HeroKey): string => {
+      if (pop) return key === "title" ? page.title : key === "button" ? page.bg : pageText;
+      if (orbit) return key === "title" ? page.title : key === "eyebrow" ? page.accent : key === "button" ? page.bg : key === "subtitle" && hex(pageText) && hex(page.bg) ? mix(hex(pageText), hex(page.bg), 0.8) : pageText;
+      if (split) {
+        /* the panel's words: the page's text color where it reads on the panel, else the page text's rule (surfaceInk) */
+        const text = legibleOn(pageText, splitPanel);
+        return key === "button" ? (splitLight ? onColor(page.primary) : "#12262b") : key === "eyebrow" && splitLight ? legibleOn(page.accent, splitPanel, text) : text;
+      }
+      return key === "button" ? "#12262b" : onBanner;
+    };
     /* what each text sits on (as the store draws it), so a chosen color that vanishes there is warned about: the page in the pop
        and orbit layouts, the text panel in the split one, every colored picture of the cover (a photo has its own dark fade) */
     const bgsNow = s.settings.backgrounds?.length ? s.settings.backgrounds : [{ kind: "color" as const, color: "", image: "" }];
@@ -1761,7 +1803,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       </div>
     );
     const set = (patch: Partial<typeof s.settings>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
-    const link2 = <Leads lang={lang} label={popT[lang].button2Leads} value={s.settings.link2 ?? ""} onChange={(link2) => set({ link2 })} />;
+    const link2 = <Leads lang={lang} label={popT[lang].button2Leads} value={s.settings.link2 ?? ""} onChange={(link2) => set({ link2 })} words={s.settings.button2} />;
     const photoField = (label: string, ratio: string, radius: string, max: number, fill = false, hint?: string) => (
       <Part lang={lang} label={label} hint={hint}>
         <div data-field="photo" className="space-y-3">
@@ -1774,12 +1816,12 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       <>
         {text(s.settings.title, (title) => set({ title }), t.form.title, false, "title", <>{more("title")}{fontGrid}</>)}
         {text(s.settings.subtitle, (subtitle) => set({ subtitle }), t.form.subtitle, true, "subtitle", <>{more("subtitle")}{subFont}</>)}
-        <Part lang={lang} label={t.form.button} more={more("button")} field="button" also={["button2"]} preview={s.settings.button[lang]?.trim() || undefined}>
+        <Part lang={lang} label={t.form.button} more={more("button")} field="button" also={["button2"]} preview={s.settings.button[lang]?.trim() || undefined} flag={hasWords(s.settings.button2) && !s.settings.link2?.trim() ? hiddenWords[lang] : undefined}>
           <input data-field="button" value={s.settings.button[lang]} onChange={(e) => set({ button: { ...s.settings.button, [lang]: e.target.value } })} maxLength={60} className={`${input} h-11`} />
           <CharCount value={s.settings.button[lang] ?? ""} max={60} />
           <RudeNote lang={lang} text={s.settings.button[lang]} />
           {!s.settings.button[lang]?.trim() && <ButtonHiddenNote lang={lang} />}
-          <Leads lang={lang} label={popT[lang].buttonLeads} value={s.settings.link ?? shopNow} onChange={(link) => set({ link })} />
+          <Leads lang={lang} label={popT[lang].buttonLeads} value={s.settings.link?.trim() || shopNow} onChange={(link) => set({ link })} />
           <MoreButton lang={lang} value={s.settings.button2 ?? noText} onChange={(button2) => set({ button2 })} onRemove={() => set({ button2: undefined, link2: undefined })}>{link2}</MoreButton>
         </Part>
         {/* the round-photo layout came with a theme that was removed: it is offered only to a design that already uses it */}
@@ -1802,11 +1844,11 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         {pop && (
           <FromTheme.Provider value="lamma">
             {text(s.settings.eyebrow ?? noText, (eyebrow) => set({ eyebrow }), pp.chip, false, "eyebrow", colorChip("eyebrow"))}
-            <Part lang={lang} label={pp.accentWord} hint={pp.accentWordHint} more={<ColorChip lang={lang} label={pp.colorAccent} value={s.settings.popColors?.accent} onChange={(accent) => setPop({ accent })} onReset={() => setPop({ accent: undefined })} on={page.bg} />}>
+            <Part lang={lang} label={pp.accentWord} hint={pp.accentWordHint} more={<ColorChip lang={lang} label={pp.colorAccent} value={s.settings.popColors?.accent} auto="#f2457f" onChange={(accent) => setPop({ accent })} onReset={() => setPop({ accent: undefined })} on={page.bg} />}>
               <input data-field="accentWord" value={(s.settings.accentWord ?? noText)[lang]} onChange={(e) => set({ accentWord: { ...(s.settings.accentWord ?? noText), [lang]: e.target.value } })} maxLength={30} className={`${input} h-11`} />
               <CharCount value={(s.settings.accentWord ?? noText)[lang] ?? ""} max={30} />
             </Part>
-            <Part lang={lang} label={pp.sticker} more={<ColorChip lang={lang} label={pp.colorSticker} value={s.settings.popColors?.sticker} onChange={(sticker) => setPop({ sticker })} onReset={() => setPop({ sticker: undefined })} />}>
+            <Part lang={lang} label={pp.sticker} more={<ColorChip lang={lang} label={pp.colorSticker} value={s.settings.popColors?.sticker} auto="#ffe36e" onChange={(sticker) => setPop({ sticker })} onReset={() => setPop({ sticker: undefined })} />}>
               <textarea data-field="sticker" value={(s.settings.sticker ?? noText)[lang]} onChange={(e) => set({ sticker: { ...(s.settings.sticker ?? noText), [lang]: e.target.value } })} rows={2} maxLength={30} className={`${input} resize-none py-2.5`} />
               <CharCount value={(s.settings.sticker ?? noText)[lang] ?? ""} max={30} />
               <RudeNote lang={lang} text={(s.settings.sticker ?? noText)[lang]} />
@@ -1815,13 +1857,13 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             <Part lang={lang} label={pp.photo2}>
               <div data-field="photo2" className="space-y-3"><PhotoPicker lang={lang} value={s.settings.photo2 ?? ""} onChange={(photo2) => set({ photo2, photo2Pos: undefined })} max={1200} /><PictureMover lang={lang} image={s.settings.photo2 ?? ""} value={s.settings.photo2Pos} onChange={(photo2Pos) => set({ photo2Pos })} ratio="3 / 4" radius="22px" /></div>
             </Part>
-            <ColorChip lang={lang} label={pp.colorBlob} value={s.settings.popColors?.blob} onChange={(blob) => setPop({ blob })} onReset={() => setPop({ blob: undefined })} />
+            <ColorChip lang={lang} label={pp.colorBlob} value={s.settings.popColors?.blob} auto="#c9b6ff" onChange={(blob) => setPop({ blob })} onReset={() => setPop({ blob: undefined })} />
           </FromTheme.Provider>
         )}
         {orbit && (
           <>
             {text(s.settings.eyebrow ?? noText, (eyebrow) => set({ eyebrow }), pp.kickerLatin, false, "eyebrow", more("eyebrow"))}
-            <Part lang={lang} label={pp.accentWord} hint={pp.accentWordHint} more={<ColorChip lang={lang} label={pp.colorGold} value={s.settings.popColors?.accent} onChange={(accent) => setPop({ accent })} onReset={() => setPop({ accent: undefined })} on={page.bg} />}>
+            <Part lang={lang} label={pp.accentWord} hint={pp.accentWordHint} more={<ColorChip lang={lang} label={pp.colorGold} value={s.settings.popColors?.accent} auto={page.primary} onChange={(accent) => setPop({ accent })} onReset={() => setPop({ accent: undefined })} on={page.bg} />}>
               <input data-field="accentWord" value={(s.settings.accentWord ?? noText)[lang]} onChange={(e) => set({ accentWord: { ...(s.settings.accentWord ?? noText), [lang]: e.target.value } })} maxLength={40} className={`${input} h-11`} />
               <CharCount value={(s.settings.accentWord ?? noText)[lang] ?? ""} max={40} />
             </Part>
@@ -2002,7 +2044,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       <>
         {k !== "button" && <StyleBar lang={lang} value={shownStyle(k)} onChange={(v) => setStyle(k as Exclude<TextKey, "button">, v)} boldNow={k === "title"} />}
         <Stepper lang={lang} label={t.luxe.textSize} value={s.settings.sizes?.[k] ?? defaults[k]} auto={s.settings.sizes?.[k] === undefined} onChange={(v) => set({ sizes: { ...(s.settings.sizes ?? {}), [k]: v } })} onReset={() => set({ sizes: { ...(s.settings.sizes ?? {}), [k]: undefined } })} />
-        <ColorChip lang={lang} label={t.luxe.textColor} value={s.settings.colors?.[k]} onChange={(v) => set({ colors: { ...(s.settings.colors ?? {}), [k]: v } })} onReset={() => set({ colors: { ...(s.settings.colors ?? {}), [k]: undefined } })} />
+        <ColorChip lang={lang} label={t.luxe.textColor} value={s.settings.colors?.[k]} auto={k === "title" ? page.title : k === "eyebrow" ? page.accent : k === "button" ? onColor(page.primary) : pageText} onChange={(v) => set({ colors: { ...(s.settings.colors ?? {}), [k]: v } })} onReset={() => set({ colors: { ...(s.settings.colors ?? {}), [k]: undefined } })} />
       </>
     );
     body = (
@@ -2016,7 +2058,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         {s.settings.style === "statement" && (
           <>
             {text(s.settings.eyebrow ?? noText, (eyebrow) => set({ eyebrow }), popT[lang].textEyebrow, false, "eyebrow", more("eyebrow"))}
-            {text(s.settings.button ?? noText, (button) => set({ button }), popT[lang].textButton, false, "button", more("button"), <Leads lang={lang} label={popT[lang].textLeads} value={s.settings.link ?? ""} onChange={(link) => set({ link })} />)}
+            {text(s.settings.button ?? noText, (button) => set({ button }), popT[lang].textButton, false, "button", more("button"), <Leads lang={lang} label={popT[lang].textLeads} value={s.settings.link ?? ""} onChange={(link) => set({ link })} words={s.settings.button} />, hasWords(s.settings.button) && !s.settings.link?.trim() ? hiddenWords[lang] : undefined)}
             <Part lang={lang} label={popT[lang].trustTitle}>
               <div data-field="trust" className="space-y-3.5">
                 <ItemList>
@@ -2174,7 +2216,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
      back the background that was there before */
   const [pending, setPending] = useState<{ id: string; src: string } | null>(null);
   const before = useRef(bg);
-  const saving = useRef<ReturnType<typeof setTimeout>>();
+  const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const store = (id: string, url: string) =>
     fetch(url)
       .then((r) => r.blob())
@@ -2203,51 +2245,61 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     [pending],
   );
 
-  /* Reads the chosen file and gives back what keeps it and puts it on the page: run once the dither scan has shown it
-     arriving (the empty zone), or at once (Replace). Nothing when the file was refused (the reason is shown). The file is
-     only kept in this browser when it is put on the page, so a cancelled scan leaves nothing behind. */
-  const take = async (file: File | undefined): Promise<(() => void) | undefined> => {
+  /* the newest pick: a file picked while an earlier one is still being read wins, and the earlier one, finishing later,
+     is let go (its copy in this browser too) instead of taking its place */
+  const pickSeq = useRef(0);
+  const take = async (file: File | undefined) => {
     if (!file || editLocked()) return;
+    const seq = ++pickSeq.current;
+    const stale = () => seq !== pickSeq.current;
     /* what the file really is, from its bytes */
     const check = await checkImage(file, imageRules.background);
+    if (stale()) return;
     if ("problem" in check) {
-      setProblem(uploadProblemFor(check.problem, imageRules.background, lang));
-      return;
+      /* an earlier pick still being read is let go, so nothing stays busy */
+      setBusy(false);
+      return setProblem(uploadProblemFor(check.problem, imageRules.background, lang));
     }
     const isVideo = check.kind === "mp4" || check.kind === "webm";
     setSmall(smallPictureNote(check.w, check.h, imageRules.background, lang));
-    const keep = async (media: Blob) => {
-      const id = `bg-${Date.now().toString(36)}`;
-      setBusy(true);
-      const ok = await putMedia(id, media);
-      setBusy(false);
-      setProblem(ok ? "" : t.failed);
-      return ok ? id : "";
-    };
+    setBusy(true);
     /* a still picture is redrawn: right way up, without its hidden data (EXIF, GPS) */
+    let media: Blob = file;
     if (!isVideo && !check.animated) {
       const picked = await pickPicture(file, imageRules.background, 2400, "image/jpeg", 0.85);
+      if (stale()) return;
       if ("problem" in picked) {
-        setProblem(uploadProblemFor(picked.problem, imageRules.background, lang));
+        setBusy(false);
+        return setProblem(uploadProblemFor(picked.problem, imageRules.background, lang));
+      }
+      media = await (await fetch(picked.url)).blob();
+      const id = `bg-${Date.now().toString(36)}${seq.toString(36)}`;
+      const ok = await putMedia(id, media);
+      if (stale()) {
+        if (ok) void deleteMedia(id);
         return;
       }
-      const media = await (await fetch(picked.url)).blob();
-      return () =>
-        void keep(media).then((id) => {
-          if (!id) return;
-          before.current = bg;
-          setLiveMedia(id, picked.url);
-          set({ kind: "image", media: id, name: cleanFileName(file.name), size: media.size, pos: undefined });
-          setPending({ id, src: picked.url });
-        });
+      setBusy(false);
+      if (!ok) return setProblem(t.failed);
+      setProblem("");
+      before.current = bg;
+      setLiveMedia(id, picked.url);
+      set({ kind: "image", media: id, name: cleanFileName(file.name), size: media.size, pos: undefined });
+      setPending({ id, src: picked.url });
+      return;
     }
-    return () =>
-      void keep(file).then((id) => {
-        if (!id) return;
-        if (bg.media) void deleteMedia(bg.media);
-        set({ kind: isVideo ? "video" : "image", media: id, name: cleanFileName(file.name), size: file.size, pos: undefined });
-        void promote(id);
-      });
+    const id = `bg-${Date.now().toString(36)}${seq.toString(36)}`;
+    const ok = await putMedia(id, media);
+    if (stale()) {
+      if (ok) void deleteMedia(id);
+      return;
+    }
+    setBusy(false);
+    if (!ok) return setProblem(t.failed);
+    setProblem("");
+    if (bg.media) void deleteMedia(bg.media);
+    set({ kind: isVideo ? "video" : "image", media: id, name: cleanFileName(file.name), size: media.size, pos: undefined });
+    void promote(id);
   };
 
   if (pending) {
@@ -2256,6 +2308,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     return (
       <ImageCropper
         lang={lang}
+        scan
         src={pending.src}
         shapes={["original", "wide"]}
         out={2400}
@@ -2296,7 +2349,24 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
       <p className="text-xs text-muted">{t.hint}</p>
 
       {bg.kind === "none" ? (
-        <DitherPicture lang={lang} bare compact accept={`${PICTURE_ACCEPT},video/mp4,video/webm`} label={busy ? "…" : t.upload} disabled={busy} onFile={take} />
+        <DitherPicture
+          lang={lang}
+          bare
+          compact
+          scanHere={false}
+          accept={`${PICTURE_ACCEPT},video/mp4,video/webm`}
+          label={busy ? "…" : t.upload}
+          disabled={busy}
+          onFile={async (f) => {
+            /* a file that is not a picture or video is refused at once; the rest is read and kept by take() once the scan has shown it */
+            const check = await checkImage(f, imageRules.background);
+            if ("problem" in check) {
+              setProblem(uploadProblemFor(check.problem, imageRules.background, lang));
+              return;
+            }
+            return () => void take(f);
+          }}
+        />
       ) : (
         <div className="space-y-3 rounded-xl border border-fg/10 p-3">
           <div className="flex items-center gap-3">
@@ -2316,7 +2386,7 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
             <button type="button" onClick={remove} aria-label={t.remove} title={t.remove} className={`${roundBtn} hover:!text-rose-600`}>{ic.trash}</button>
           </div>
           <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-primary/50 py-2 text-xs font-semibold text-primary transition hover:bg-primary/5 focus-within:ring-2 focus-within:ring-primary/40">
-            <input type="file" accept={`${PICTURE_ACCEPT},video/mp4,video/webm`} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void take(f).then((put) => put?.()); }} />
+            <input type="file" accept={`${PICTURE_ACCEPT},video/mp4,video/webm`} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void take(f); }} />
             {busy ? "…" : t.replace}
           </label>
           <div>
@@ -2357,6 +2427,10 @@ function PageBgChoice({ lang, draft, update, color }: { lang: Lang; draft: Draft
     </div>
   );
 }
+
+/** What the preview's products are, from the designer: with sample products or not, and a theme try-out's own samples
+    (none: the store's), so the link list can tell what the preview's parts hold */
+export const PreviewProducts = createContext<{ sample: boolean; products?: StoreProduct[] }>({ sample: false });
 
 /** The preview with sample products, from the designer (null: not offered, the store has products of its own) */
 export const SampleProducts = createContext<{ on: boolean; set: (on: boolean) => void } | null>(null);
@@ -2444,7 +2518,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
           </button>
         )}
       </Part>
-      <ColorChip lang={lang} label={popT[lang].priceColor} value={draft.config.cards.priceColor || undefined} onChange={(priceColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor: "" } } }))} />
+      <ColorChip lang={lang} label={popT[lang].priceColor} value={draft.config.cards.priceColor || undefined} on={[cardGround(draft.config.cards, draft.config.theme.background), draft.config.theme.background]} onChange={(priceColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor: "" } } }))} />
       <Blocked when={!(draft.config.cards.showAdd ?? true) || draft.config.cards.add !== "plus"} why={!(draft.config.cards.showAdd ?? true) ? why(lang, `غير متاح لأن «${t.showAdd}» مُطفأ.`, `Not available because “${t.showAdd}” is off.`) : why(lang, `غير متاح لأن «${popT[lang].cardAdd}» ليس «${popT[lang].addPlus}».`, `Not available because “${popT[lang].cardAdd}” isn't “${popT[lang].addPlus}”.`)}><ColorChip lang={lang} label={popT[lang].addColor} value={draft.config.cards.addColor} auto="#b9f3d0" onChange={(addColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor: undefined } } }))} /></Blocked>
       <Part lang={lang} label={t.cardImage}>
         <div className="grid grid-cols-3 gap-2">
@@ -2648,6 +2722,8 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
   const [problem, setProblem] = useState<PicNote>(null);
   /* the chosen picture, waiting to be cropped */
   const [pending, setPending] = useState("");
+  /* the cropper is open for a picture just chosen (it arrives as a dither scan), not for "Crop the picture" again */
+  const [fresh, setFresh] = useState(false);
   /* the picture there was before he started cropping (the preview shows the cut one meanwhile) */
   const before = useRef<string | undefined>(undefined);
 
@@ -2662,6 +2738,7 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
     if (!url.startsWith("data:image/png")) return () => onImage(url);
     return () => {
       before.current = current;
+      setFresh(true);
       setPending(url);
     };
   };
@@ -2669,17 +2746,17 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
   /* While he crops, the store preview already shows the cut picture; Cancel puts back what was there (or nothing) */
   const canGoBack = before.current !== undefined || !!onRemove;
   const goBack = () => (before.current !== undefined ? onImage(before.current) : onRemove?.());
-  if (pending) return <div className="space-y-2"><PicNoteLine note={problem} /><ImageCropper lang={lang} src={pending} shapes={shapes} out={size} onLive={onImage} onCancel={() => { setPending(""); if (canGoBack) goBack(); }} onDone={(url) => { setPending(""); onImage(url); }} /></div>;
+  if (pending) return <div className="space-y-2"><PicNoteLine note={problem} /><ImageCropper lang={lang} scan={fresh} src={pending} shapes={shapes} out={size} onLive={onImage} onCancel={() => { setPending(""); if (canGoBack) goBack(); }} onDone={(url) => { setPending(""); onImage(url); }} /></div>;
 
   return (
     <div>
-      <DitherPicture lang={lang} bare compact fit="contain" accept={PICTURE_ACCEPT} value={current} label={words[0]} hint={t.uploadHint} onFile={take} />
+      <DitherPicture lang={lang} bare compact scanHere={false} fit="contain" accept={PICTURE_ACCEPT} value={current} label={words[0]} hint={t.uploadHint} onFile={take} />
       <p className="mt-2 flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {spec}</span>
       </p>
       {current && (
-        <button type="button" onClick={() => setPending(current)} className="me-4 mt-2 text-xs font-semibold text-primary hover:underline">
+        <button type="button" onClick={() => { setFresh(false); setPending(current); }} className="me-4 mt-2 text-xs font-semibold text-primary hover:underline">
           {lang === "ar" ? "قصّ الصورة" : "Crop the picture"}
         </button>
       )}
@@ -2882,6 +2959,11 @@ const limitWords: Record<Lang, Record<"messages" | "reviews" | "promises" | "ite
     words: arLimit("الكلمات", "كلمات", "كلمةً"), buttons: arLimit("الأزرار", "أزرار", "زرًّا"), columns: arLimit("أعمدتك", "أعمدة خاصة بك", "عمودًا خاصًا بك"),
   },
 };
+/* said when pictures were picked past a list's limit: the ones that did not fit were not added */
+const picturesFullNote = (lang: Lang, n: number): PicNote => ({
+  tone: "warn",
+  text: lang === "ar" ? `يمكنك استخدام ${arCount(n, "صور", "صورةً")} كحد أقصى: لم تُضف الصور الزائدة.` : `You can use up to ${n} pictures: the extra ones were not added.`,
+});
 /* the cover's pictures run out before its backgrounds do: colors can still be added */
 const coverPicsFull = { en: (n: number) => `You can use up to ${n} pictures. You can still add colors.`, ar: (n: number) => `يمكنك استخدام ${arCount(n, "صور", "صورةً")} كحد أقصى، ويمكنك إضافة ألوان.` };
 /* moving one up or down its list, inside its card */
@@ -2908,17 +2990,22 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
   /* the picture just chosen is cropped in its own card; the cover shows each cut as he moves it */
   const [crop, setCrop] = useState<Cropping | null>(null);
 
+  /* the cover as it is now: a picture is read for a moment, and what he changed meanwhile must stay (see SlidesForm) */
+  const latest = useRef(settings);
+  latest.current = settings;
   const pickPhoto = async (file: File | undefined, i: number) => {
     if (!file) return;
     const { url, note } = await readPicture(file, lang);
     setBad(note);
     if (!url) return;
-    const old = list[i];
-    if (old) edit(i, { image: url, pos: undefined });
-    else {
-      set([...list, { kind: "image", color: "", image: url }]);
-      showSlide(id, i);
-    }
+    const now = latest.current;
+    const cur: HeroBg[] = now.backgrounds?.length ? now.backgrounds : [{ kind: "color", color: "", image: "" }];
+    const old = cur[i];
+    const backgrounds: HeroBg[] = old ? cur.map((b, j) => (j === i ? { ...b, image: url, pos: undefined } : b)) : [...cur, { kind: "image", color: "", image: url }];
+    const next = { ...now, backgrounds };
+    latest.current = next;
+    onChange(next);
+    showSlide(id, i);
     if (cuttable(url)) setCrop({ i, src: url, before: old ? { image: old.image, pos: old.pos } : null });
   };
 
@@ -3408,6 +3495,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   /* where the name sits: the header (the page's background), or in the pill style a pill of the text color; and the footer */
   const textNow = useContext(TextColorNow);
   const storeColor = useContext(StoreColorNow);
+  const pageNow = useContext(PageLookNow);
   const nameOn = cfg.nav.style === "pill" ? (cfg.nav.links.length ? [textNow] : [cfg.theme.background, textNow]) : [cfg.theme.background];
   const nameLostInFooter = !!id.nameColor && !footerColors(cfg, storeColor).name;
   const nameHardIn = [
@@ -3423,7 +3511,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
         <RudeNote lang={lang} text={draft.identity.name} />
         {visibleLength(draft.identity.name) < 2 && <span className="mt-1 block text-xs font-semibold text-rose-600">{t.identity.errName}</span>}
       </label>
-      <Toggle on={id.showLogo} onChange={(v) => setId({ showLogo: v })} label={t.header.showLogo} />
+      {/* his own choice: a theme put on later keeps it (themes.ts keptShowLogo) */}
+      <Toggle on={id.showLogo} onChange={(v) => setId({ showLogo: v, showLogoByHim: true })} label={t.header.showLogo} />
       <Blocked when={!id.showLogo} why={why(lang, `غير متاح لأن «${t.header.showLogo}» مُطفأ.`, `Not available because “${t.header.showLogo}” is off.`)}>
         <Toggle on={id.showName !== false} onChange={(v) => setId({ showName: v })} label={pt.showName} />
       </Blocked>
@@ -3461,7 +3550,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
           <Part lang={lang} label={pt.taglineFont}>
             <FontGrid lang={lang} value={id.taglineFont} onChange={(taglineFont) => setId({ taglineFont })} first={pt.taglineFontDefault} firstFamily={TAGLINE_DEFAULT_FONT} />
           </Part>
-          <ColorChip lang={lang} label={pt.taglineColor} value={id.taglineColor} auto={cfg.theme.accent || cfg.theme.primary} onChange={(taglineColor) => setId({ taglineColor })} onReset={() => setId({ taglineColor: undefined })} on={cfg.theme.background} />
+          <ColorChip lang={lang} label={pt.taglineColor} value={id.taglineColor} auto={cfg.theme.accent || pageNow.primary} onChange={(taglineColor) => setId({ taglineColor })} onReset={() => setId({ taglineColor: undefined })} on={cfg.theme.background} />
         </div>
       </Part>
       <Part lang={lang} label={t.identity.description} preview={draft.identity.description} spot="footer:about">
@@ -3537,6 +3626,11 @@ const scT = {
     withTotal: "أيقونة ومبلغ السلة",
     iconAlone: "أيقونة فقط",
     pillCart: "زر دائري (شكل «لَمّة»)",
+    language: "اللغة",
+    langBtn: "زر تغيير اللغة",
+    langOn: "يظهر زر في رأس الصفحة يبدّل المتجر بين العربية والإنجليزية للزائر، ويتذكّر اختياره في هذا المتجر.",
+    langOff: "يظهر المتجر بلغة الزائر دون زر لتغييرها.",
+    langWrite: "اكتب عناوينك ونصوصك باللغتين: النص المكتوب بلغة واحدة يظهر كما هو في اللغة الأخرى.",
   },
   en: {
     search: "Search",
@@ -3562,6 +3656,11 @@ const scT = {
     withTotal: "Icon and cart total",
     iconAlone: "Icon only",
     pillCart: "Round button (Lamma style)",
+    language: "Language",
+    langBtn: "Language switch button",
+    langOn: "A button in the header switches the store between Arabic and English for the visitor, and remembers the choice for this store.",
+    langOff: "The store shows in the visitor's language, with no button to change it.",
+    langWrite: "Write your titles and texts in both languages: a text written in one language only shows as it is in the other.",
   },
 } as const;
 
@@ -3614,10 +3713,20 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
           {nav.style === "links" && <Seg value={nav.cartLook ?? "icon"} onChange={(cartLook) => setNav({ cartLook })} options={[{ key: "icon", label: popT[lang].cartIcon }, { key: "text", label: popT[lang].cartText }]} />}
           {nav.style === "pill" && <p className="text-xs text-muted">{w.pillCart}</p>}
         </Part>
-        {/* the heart (or the word "Saved") beside the basket: only the links header has one */}
-        <Blocked when={nav.style !== "links"} why={why(lang, `غير متاح لأن «${dc[lang].luxe.navStyle}» ليس «${dc[lang].luxe.navLinks}».`, `Not available because “${dc[lang].luxe.navStyle}” isn't “${dc[lang].luxe.navLinks}”.`)}>
+        {/* the heart (or the word "Saved") beside the basket: only the links header has one, and only once there is a
+            saved list for it to open (HAS_SAVED_LIST in storefront/config.ts); until then the switch is not shown */}
+        {HAS_SAVED_LIST && <Blocked when={nav.style !== "links"} why={why(lang, `غير متاح لأن «${dc[lang].luxe.navStyle}» ليس «${dc[lang].luxe.navLinks}».`, `Not available because “${dc[lang].luxe.navStyle}” isn't “${dc[lang].luxe.navLinks}”.`)}>
           <Toggle on={nav.showSaved !== false} onChange={(showSaved) => setNav({ showSaved })} label={w.saved} />
-        </Blocked>
+        </Blocked>}
+      </div>
+      {/* the visitors' language button (header.showLanguage), in every header look; off unless he turns it on */}
+      <div className="space-y-3 border-t border-fg/10 pt-4">
+        <h3 className={heading}>{w.language}</h3>
+        <div>
+          <Toggle on={cfg.header.showLanguage} onChange={(showLanguage) => setCfg((c) => ({ ...c, header: { ...c.header, showLanguage } }))} label={w.langBtn} />
+          <p className="mt-1 text-[11px] leading-relaxed text-muted">{cfg.header.showLanguage ? w.langOn : w.langOff}</p>
+          {cfg.header.showLanguage && <p className="mt-1 text-[11px] leading-relaxed text-muted">{w.langWrite}</p>}
+        </div>
       </div>
     </div>
   );
@@ -3626,13 +3735,23 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
 /** Navigation design: how visitors move around the store from the top of the page (a sidebar button, links in the header or
     pill buttons), the header links themselves and their colors */
 /* what a header link still needs before customers see it */
+/* on a link customers do not see (it is not in the preview's header either): what it is missing, as a button that opens it */
 const navMissing = {
-  en: { both: "Write the link's name and choose where it leads: customers don't see it until then.", name: "Write the link's name: customers don't see it until then.", to: "This link takes customers nowhere, so they don't see it. Choose where it leads." },
-  ar: { both: "اكتب اسم الرابط واختر وجهته، فلن يراه العملاء قبل ذلك.", name: "اكتب اسم الرابط، فلن يراه العملاء قبل ذلك.", to: "هذا الرابط لا يأخذ العميل إلى أي مكان، لذلك لا يراه العملاء. اختر وجهة له." },
+  en: { both: "Hidden from customers: write its name and choose where it goes.", name: "Hidden from customers: write its name.", to: "Hidden from customers: choose where it goes." },
+  ar: { both: "مخفي عن العملاء: اكتب اسمه واختر وجهته.", name: "مخفي عن العملاء: اكتب اسمه.", to: "مخفي عن العملاء: اختر وجهته." },
 };
+/* on a link to a part of the page that shows customers nothing (no products, reviews or pictures in it yet): the preview's
+   header leaves it out too, though the preview still draws the part's dashed place */
+const navEmptyPart = { en: "Hidden from customers: this section is empty.", ar: "مخفي عن العملاء: هذا القسم فارغ." };
 
 function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const lx = dc[lang].luxe;
+  /* what the preview's parts hold, to tell a link to a part customers see empty (the same check as the store's header) */
+  const previewOf = useContext(PreviewProducts);
+  const stored = useStoreData(lang, previewOf.sample);
+  const partData = previewOf.products ? { products: previewOf.products, isDemo: false } : stored;
+  const sells = sellsOf(usePublicSettings(), stored);
+  const emptyPart = (to: string) => cfg.sections.some((x) => x.id === to && x.visible && emptyForCustomers(x, partData, lang, sells));
   /* the header link whose trash was pressed: it asks before it goes */
   const [asking, setAsking] = useState<number | null>(null);
   /* a link just added opens by itself, the others stay closed under their names */
@@ -3643,6 +3762,20 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
     const t = setTimeout(() => (document.querySelector(`[data-nav-name="${added}"]`) as HTMLInputElement | null)?.focus(), 260);
     return () => clearTimeout(t);
   }, [added]);
+  /* the note on a hidden link pressed: its card opens, with where it goes open too (or its name, when that is what is
+     missing), and the cursor goes there; let go right after, so the next press opens it again */
+  const [aim, setAim] = useState<{ i: number; to: boolean } | null>(null);
+  useEffect(() => {
+    if (!aim) return;
+    const t = setTimeout(() => {
+      const el = aim.to
+        ? document.querySelector<HTMLElement>(`[data-nav-to="${aim.i}"] :is(button, select, input)`)
+        : document.querySelector<HTMLElement>(`[data-nav-name="${aim.i}"]`);
+      el?.focus();
+      setAim(null);
+    }, 260);
+    return () => clearTimeout(t);
+  }, [aim]);
   return (
     <>
       <Part lang={lang} label={lx.navStyle}>
@@ -3658,7 +3791,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
       </Blocked>
       <Blocked when={cfg.nav.style !== "pill"} why={why(lang, `غير متاح لأن «${lx.navStyle}» ليس «${popT[lang].navPill}».`, `Not available because “${lx.navStyle}” isn't “${popT[lang].navPill}”.`)}>
         <div className="space-y-3">
-          <ColorChip lang={lang} label={popT[lang].navActive} value={cfg.nav.activeColor} onChange={(activeColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor: undefined } }))} />
+          <ColorChip lang={lang} label={popT[lang].navActive} value={cfg.nav.activeColor} auto="#ff8fb1" onChange={(activeColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor: undefined } }))} />
         </div>
       </Blocked>
       <div className="space-y-3.5">
@@ -3672,7 +3805,26 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                 name={l[lang]?.trim() || l[lang === "ar" ? "en" : "ar"]}
                 empty={itemWords[lang].newLink}
                 icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-fg/15" style={{ background: l.color || cfg.theme.text }} />}
-                force={added === i}
+                force={added === i || aim?.i === i}
+                note={(() => {
+                  /* customers only see a link with a name and somewhere to go: the card says so, open or closed */
+                  const noName = !(l.en.trim() || l.ar.trim()), noTo = !l.to?.trim();
+                  /* everything set, but it leads to a part customers see empty: nothing to fix on the link itself */
+                  if (!noName && !noTo && l.to && emptyPart(l.to.trim()))
+                    return (
+                      <p className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">
+                        <span aria-hidden>⚠</span>
+                        {navEmptyPart[lang]}
+                      </p>
+                    );
+                  if (!noName && !noTo) return null;
+                  return (
+                    <button type="button" onClick={() => setAim({ i, to: noTo })} className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20">
+                      <span aria-hidden>⚠</span>
+                      {navMissing[lang][noName ? (noTo ? "both" : "name") : "to"]}
+                    </button>
+                  );
+                })()}
                 /* it asks before it goes: while asking, the question takes the button's place */
                 onRemove={asking === i ? undefined : () => setAsking(i)}
                 removeLabel={lx.navRemove}
@@ -3682,18 +3834,13 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                   <CharCount value={l[lang] ?? ""} max={20} />
                   <RudeNote lang={lang} text={l[lang]} />
                 </Field>
-                <Part lang={lang} label={lx.navTarget} force={added === i}>
-                  <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined } : x)) } }))} label={lx.navTarget} />
+                <Part lang={lang} label={lx.navTarget} force={added === i || (aim?.i === i && aim.to)}>
+                  <div data-nav-to={i}>
+                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined } : x)) } }))} label={lx.navTarget} />
+                  </div>
                 </Part>
-                {/* customers only see a link with a name and somewhere to go: the card says what is missing (the preview keeps it) */}
-                {(!(l.en.trim() || l.ar.trim()) || !l.to?.trim()) && (
-                  <p role="status" className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">
-                    <span aria-hidden>⚠</span>
-                    {navMissing[lang][!(l.en.trim() || l.ar.trim()) ? (l.to?.trim() ? "name" : "both") : "to"]}
-                  </p>
-                )}
                 {/* a link can stand out in a color of its own, like a red "Sale" */}
-                <ColorChip lang={lang} label={popT[lang].linkColor} value={l.color} auto={cfg.theme.text} onChange={(color) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, color } : x)) } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, color: undefined } : x)) } }))} on={[cfg.nav.style === "pill" ? "#ffffff" : cfg.theme.background, ...(cfg.header.showMenu ? [cfg.theme.titleStyle === "pop" ? "#ffffff" : cfg.theme.background] : [])]} />
+                <ColorChip lang={lang} label={popT[lang].linkColor} value={l.color} onChange={(color) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, color } : x)) } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, color: undefined } : x)) } }))} on={[cfg.nav.style === "pill" ? "#ffffff" : cfg.theme.background, ...(cfg.header.showMenu ? [cfg.theme.titleStyle === "pop" ? "#ffffff" : cfg.theme.background] : [])]} />
                 {asking === i && <LinkAsk lang={lang} onYes={() => { setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.filter((_, j) => j !== i) } })); setAsking(null); }} onNo={() => setAsking(null)} />}
               </ItemCard>
             ))}
@@ -3814,8 +3961,10 @@ function colOn(f: FooterCfg, col: FooterColumn) {
   if (col.visible === false) return false;
   return hasFlag(col.kind) ? f[colFlag[col.kind]] : true;
 }
+/* a column of his own details (his pages, about, contact, social: isHisColumn) turned on or off here is his own choice: a theme
+   put on later keeps it (themes.ts mergeFooter) */
 function colTurn(f: FooterCfg, id: string, v: boolean): FooterCfg {
-  const columns = footerColumns(f).map((x) => (x.id === id ? { ...x, visible: v } : x));
+  const columns = footerColumns(f).map((x) => (x.id === id ? { ...x, visible: v, ...(isHisColumn(x.kind) ? { byHim: true } : {}) } : x));
   const kind = columns.find((x) => x.id === id)?.kind;
   return kind && hasFlag(kind) ? { ...f, columns, [colFlag[kind]]: v } : { ...f, columns };
 }
@@ -3913,7 +4062,7 @@ function Block({ id, title, icon: ico, preview, open, onToggle, children }: { id
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2.5 text-start">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-soft text-primary">{ico}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-bold text-black dark:text-white">{title}</span>
+          <span className="block text-sm font-bold leading-snug text-black [overflow-wrap:anywhere] dark:text-white">{title}</span>
           {preview && !open && <span dir="auto" className="block truncate text-xs text-muted">{preview}</span>}
         </span>
         <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-md transition duration-300 ${open ? "rotate-180 text-primary" : "text-muted"}`}>{ic.chevron}</span>
@@ -4205,13 +4354,22 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
   };
   /* the picture just added is cropped in its own card; the slider shows each cut as he moves it */
   const [crop, setCrop] = useState<Cropping | null>(null);
+  /* the section as it is now: a picture is read for a moment, and what he changed meanwhile (or another picture added)
+     must not be undone by the list as it was when he picked it */
+  const latest = useRef(s);
+  latest.current = s;
   const add = async (file: File | undefined) => {
     if (!file) return;
     const { url, note } = await readPicture(file, lang);
     setBad(note);
     if (!url) return;
-    set({ slides: [...slides, { image: url, link: "" }] });
-    if (cuttable(url)) setCrop({ i: slides.length, src: url, before: null });
+    const now = latest.current;
+    const list = now.settings.slides ?? [];
+    if (list.length >= 8) return setBad(picturesFullNote(lang, 8));
+    const next = { ...now, settings: { ...now.settings, slides: [...list, { image: url, link: "" }] } };
+    latest.current = next;
+    onChange(next);
+    if (cuttable(url)) setCrop({ i: list.length, src: url, before: null });
   };
   /* a picture has no words of its own: it is named by where it leads (a part of the page, a page, a web address) */
   const sections = useContext(LinkTargets);
@@ -4332,10 +4490,10 @@ function PhotoPicker({ lang, value, onChange, max = 1200 }: { lang: Lang; value:
       setPending(url);
     };
   };
-  if (pending) return <div className="space-y-2"><PicNoteLine note={bad} /><ImageCropper lang={lang} src={pending} shapes={["original", "square", "tall", "wide"]} out={max} type="image/jpeg" onLive={onChange} onCancel={() => { setPending(""); onChange(before.current); }} onDone={(url) => { setPending(""); onChange(url); }} /></div>;
+  if (pending) return <div className="space-y-2"><PicNoteLine note={bad} /><ImageCropper lang={lang} scan src={pending} shapes={["original", "square", "tall", "wide"]} out={max} type="image/jpeg" onLive={onChange} onCancel={() => { setPending(""); onChange(before.current); }} onDone={(url) => { setPending(""); onChange(url); }} /></div>;
   return (
     <div className="space-y-2">
-      <DitherPicture lang={lang} bare compact accept={PICTURE_ACCEPT} value={value} label={t.pic} onFile={pick} onRemove={() => onChange("")} />
+      <DitherPicture lang={lang} bare compact scanHere={false} accept={PICTURE_ACCEPT} value={value} label={t.pic} onFile={pick} onRemove={() => onChange("")} />
       <PicNoteLine note={bad} />
     </div>
   );
@@ -4420,14 +4578,24 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
   /* the pictures just added are cropped one after another, each in its own card; the tiles show each cut as he moves it */
   const [queue, setQueue] = useState<{ key: string; src: string }[]>([]);
   const cropping = queue[0];
+  /* the section as it is now (see SlidesForm): what he changed while the pictures were read stays */
+  const latest = useRef(s);
+  latest.current = s;
   const add = async (files: FileList | null) => {
     if (!files) return;
-    const read = await Promise.all(Array.from(files).map((f) => readPicture(f, lang, { max: 900 })));
+    const all = Array.from(files);
+    /* only the pictures that fit are read: 10 tiles in all */
+    const fits = all.slice(0, Math.max(0, 10 - items.length));
+    const read = await Promise.all(fits.map((f) => readPicture(f, lang, { max: 900 })));
     const ok = read.map((r) => r.url).filter((u): u is string => !!u);
-    /* the first refusal, else the first warning */
-    setBad(read.find((r) => r.note?.tone === "error")?.note ?? read.find((r) => r.note)?.note ?? null);
-    const added = ok.map((image) => ({ key: newKey(), image, label: { en: "", ar: "" }, link: "" })).slice(0, Math.max(0, 10 - items.length));
-    set({ items: [...items, ...added] });
+    const now = latest.current;
+    const cur = now.settings.items ?? [];
+    const added = ok.map((image) => ({ key: newKey(), image, label: { en: "", ar: "" }, link: "" })).slice(0, Math.max(0, 10 - cur.length));
+    /* the first refusal, else that some did not fit, else the first warning: never dropped without a word */
+    setBad(read.find((r) => r.note?.tone === "error")?.note ?? (all.length > fits.length || ok.length > added.length ? picturesFullNote(lang, 10) : null) ?? read.find((r) => r.note)?.note ?? null);
+    const next = { ...now, settings: { ...now.settings, items: [...cur, ...added] } };
+    latest.current = next;
+    onChange(next);
     setQueue((q) => [...q, ...added.filter((x) => cuttable(x.image)).map((x) => ({ key: x.key, src: x.image }))]);
   };
 
@@ -4558,6 +4726,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
           icon={<span aria-hidden className="h-6 w-6 shrink-0 rounded-md ring-1 ring-black/10" style={{ background: x.variant === "card" ? x.bg || "#b9f3d0" : x.image ? `center / cover url(${x.image})` : "linear-gradient(135deg, #7a3ea1, #2f6fde)" }} />}
           onRemove={() => set(items.filter((_, j) => j !== i))}
           removeLabel={t.removeBanner}
+          note={hasWords(x.button) && !x.link?.trim() ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{hiddenWords[lang]}</button> : undefined}
         >
           <Part lang={lang} label={popT[lang].bannerVariant}>
             <Seg lang={lang} value={x.variant ?? "photo"} onChange={(variant) => edit(i, { variant })} options={[{ key: "photo", label: popT[lang].variantPhoto }, { key: "card", label: popT[lang].variantCard, theme: "lamma" }]} />
@@ -4599,7 +4768,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
                   <Seg value={x.font ?? "default"} onChange={(font) => edit(i, { font })} options={fonts} />
                 </Field>
                 <Stepper lang={lang} label={lx.titleSize} value={x.titleSize ?? (x.variant === "card" ? 64 : 84)} auto={x.titleSize === undefined} min={20} max={200} onChange={(titleSize) => edit(i, { titleSize })} onReset={() => edit(i, { titleSize: undefined })} />
-                <ColorChip lang={lang} label={lx.bannerTitleColor} value={x.titleColor} auto={x.variant === "card" ? textNow : x.panel === "light" ? "#5a3a34" : x.panel === "dark" ? "#e9dfcf" : "#ffffff"} onChange={(titleColor) => edit(i, { titleColor })} onReset={() => edit(i, { titleColor: undefined })} on={bannerSurface(x, page.primary, storeColor)} />
+                <ColorChip lang={lang} label={lx.bannerTitleColor} value={x.titleColor} auto={x.variant === "card" ? textNow : bannerInk(x, page.primary, storeColor)} onChange={(titleColor) => edit(i, { titleColor })} onReset={() => edit(i, { titleColor: undefined })} on={bannerSurface(x, page.primary, storeColor)} />
               </>
             }>
               <input value={x.title?.[lang] ?? ""} onChange={(e) => bi(i, "title", e.target.value)} placeholder={listB[lang].bannerTitlePh} aria-label={t.bannerTitle} maxLength={60} className={`${input} h-10`} />
@@ -4631,7 +4800,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               <CharCount value={x.eyebrow?.[lang] ?? ""} max={40} />
               <RudeNote lang={lang} text={x.eyebrow?.[lang]} />
             </Part>
-            <Part lang={lang} label={t.bannerButton} more={
+            <Part lang={lang} label={t.bannerButton} flag={hasWords(x.button) && !x.link?.trim() ? hiddenWords[lang] : undefined} more={
               <>
                 <Blocked when={x.variant === "card"} why={why(lang, `غير متاح لأن «${popT[lang].bannerVariant}» ليس «${popT[lang].variantPhoto}».`, `Not available because “${popT[lang].bannerVariant}” isn't “${popT[lang].variantPhoto}”.`)}>
                   <Field label={lx.bannerButtonStyle}>
@@ -4644,7 +4813,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               <input value={x.button?.[lang] ?? ""} onChange={(e) => bi(i, "button", e.target.value)} placeholder={listB[lang].bannerButtonPh} aria-label={t.bannerButton} maxLength={30} className={`${input} h-10`} />
               <CharCount value={x.button?.[lang] ?? ""} max={30} />
               <RudeNote lang={lang} text={x.button?.[lang]} />
-              <Leads lang={lang} label={t.bannerLink} value={x.link} onChange={(link) => edit(i, { link })} />
+              <Leads lang={lang} label={t.bannerLink} value={x.link} onChange={(link) => edit(i, { link })} words={x.button} />
             </Part>
             <Blocked when={x.variant === "card"} why={why(lang, `غير متاح لأن «${popT[lang].bannerVariant}» ليس «${popT[lang].variantPhoto}».`, `Not available because “${popT[lang].bannerVariant}” isn't “${popT[lang].variantPhoto}”.`)}>
               <div className="space-y-3">
@@ -4803,6 +4972,7 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
             }
             onRemove={() => set(items.filter((_, j) => j !== i))}
             removeLabel={pp.chipRemove}
+            note={hasWords(x.label) && !x.link?.trim() ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{hiddenWords[lang]}</button> : undefined}
           >
             <Field label={pp.chipLabel}>
               <input value={x.label[lang] ?? ""} onChange={(e) => edit(i, { label: { ...x.label, [lang]: e.target.value } })} placeholder={listB[lang].chipPh} aria-label={pp.chipLabel} maxLength={24} className={`${input} h-10`} />
@@ -4812,8 +4982,10 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
             <Part lang={lang} label={pp.chipColor}>
               <ColorPicker value={x.color} onChange={(color) => edit(i, { color })} label={pp.chipColor} bad={dc[lang].identity.hexBad} list={popPastels} />
             </Part>
-            <Part lang={lang} label={pp.chipLink}>
-              <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={pp.chipLink} />
+            <Part lang={lang} label={pp.chipLink} flag={hasWords(x.label) && !x.link?.trim() ? hiddenWords[lang] : undefined}>
+              <div data-leads={hasWords(x.label) && !x.link?.trim() ? "hidden" : undefined}>
+                <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={pp.chipLink} />
+              </div>
             </Part>
           </ItemCard>
         </div>
@@ -5346,34 +5518,15 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
   );
 }
 
-/* The emails left in the newsletter block: how many, a file to download, and a way to clear them */
+/* Where the emails left in the newsletter block are: the merchant's list on Dukkan's server (Marketing > Customer
+   emails), opened in a new tab so the designer stays as it is */
 function SubscribersBox({ lang }: { lang: Lang }) {
   const pp = popT[lang];
-  const [list, setList] = useState<{ email: string; at: number }[]>([]);
-  useEffect(() => {
-    const read = () => setList(readSubscribers());
-    read();
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, []);
-  const download = () => {
-    const rows = ["email,date", ...list.map((x) => `${x.email},${new Date(x.at).toISOString().slice(0, 10)}`)].join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([rows], { type: "text/csv" }));
-    a.download = "subscribers.csv";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
   return (
     <div className="space-y-2 rounded-xl bg-soft/70 p-3">
-      <p className="text-sm font-semibold">{pp.nSubs}: <span dir="ltr" className="tabular-nums">{list.length}</span> {pp.nSubsCount}</p>
+      <p className="text-sm font-semibold">{pp.nSubs}</p>
       <p className="text-xs leading-relaxed text-muted">{pp.nSubsHint}</p>
-      {list.length > 0 && (
-        <div className="flex flex-wrap gap-3">
-          <button type="button" onClick={download} className="text-sm font-semibold text-primary hover:underline">{pp.nCsv}</button>
-          <button type="button" onClick={() => { try { localStorage.removeItem("seen-subscribers"); } catch { /* storage unavailable */ } setList([]); }} className="text-sm font-semibold text-rose-600 hover:underline">{pp.nClear}</button>
-        </div>
-      )}
+      <a href="/marketing/emails" target="_blank" rel="noreferrer" className="inline-block text-sm font-semibold text-primary hover:underline">{pp.nSubsOpen}</a>
     </div>
   );
 }

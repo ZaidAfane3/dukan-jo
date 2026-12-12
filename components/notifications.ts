@@ -1,6 +1,7 @@
 import { content, type Lang } from "./content";
 import { demoActive, signedInAs } from "./demoSandbox";
 import { bounceIfSuspended } from "./suspended";
+import { merchantMoney } from "./moneyText";
 
 /* The bell's list. Two sources, shown as one list:
    - this browser session: pages add to it when something happens here (a task is finished, a coupon is created, ...).
@@ -14,7 +15,7 @@ export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "ticketC
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
 export type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed";
+  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy";
 export type NotificationKind = LocalKind | ServerKind;
 
 /** Which filter tab a notification belongs to (matches the tab order in content.ts). */
@@ -30,9 +31,16 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   shopSuspended: 1,
   shopReactivated: 1,
   paymentReceived: 4, /* Payments */
-  orderPlaced: 2, /* a customer's order on the public store */
+  orderPlaced: 2, /* a customer's order on the public store (Orders) */
   shipDelivered: 2, /* Dukkan Ship delivered one of his orders */
   shipFailed: 2, /* Dukkan Ship could not deliver it */
+  shipCityGone: 1, /* Dukkan Ship no longer picks up from his city */
+  payOff: 1, /* Dukkan switched off the last way to pay his store had */
+  twoStepOff: 1, /* his 2-step sign-in was turned off (by Dukkan, or by him in Settings) */
+  lowStock: 1, /* an order took a product down to his low-stock number */
+  outOfStock: 1, /* an order took a product's last piece */
+  campaignStopped: 1, /* Dukkan stopped one of his marketing campaigns */
+  storeBusy: 1, /* his store took as many orders as it can in an hour: new customers are asked to try again */
   supportViewed: 1,
   announcement: 1,
 };
@@ -42,6 +50,9 @@ export type AppNotification = {
   kind: NotificationKind;
   params: Record<string, string>;
   ts: number;
+  /* from the server only: its own time (ms), not held back by this browser's clock as ts is; the bell's red number
+     compares it with the moment its panel last showed (components/merchantBadges.ts bellSeen) */
+  at?: number;
   read: boolean;
 };
 
@@ -60,18 +71,29 @@ function localList(): AppNotification[] {
 
 /* ---------------- from the server ---------------- */
 
-const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed"]);
+const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "lowStock", "outOfStock", "campaignStopped", "storeBusy"]);
 let serverList: AppNotification[] = [];
 let loading: Promise<void> | null = null;
+/* a request asked for after the one on its way (refreshServerNotifications `again`) */
+let again: Promise<void> | null = null;
 
 /** True when the bell (and Support) talk to the server: a merchant is signed in and the tour is not running */
 export const serverMode = () => typeof window !== "undefined" && !demoActive() && !!signedInAs();
 
 const changed = () => window.dispatchEvent(new Event(EVENT));
 
-/** Fetches the server's part of the list (at most one request at a time). Does nothing in the tour or signed out. */
-export function refreshServerNotifications(): Promise<void> {
+/** Fetches the server's part of the list (at most one request at a time). Does nothing in the tour or signed out.
+    `again`: the server changed the list just now (a ticket's page marked its reply read), so a request already on its
+    way may hold the list from before: one more goes once it is answered. */
+export function refreshServerNotifications(o: { again?: boolean } = {}): Promise<void> {
   if (!serverMode()) return Promise.resolve();
+  if (o.again && loading) {
+    again ??= loading.then(() => {
+      again = null;
+      return refreshServerNotifications();
+    });
+    return again;
+  }
   loading ??= fetch("/api/notifications", { credentials: "same-origin", cache: "no-store" })
     .then(async (r) => {
       /* signed out while the page was open: if Dukkan suspended the store, the merchant is shown why */
@@ -85,7 +107,10 @@ export function refreshServerNotifications(): Promise<void> {
           kind: x.kind as ServerKind,
           /* shown as plain text only */
           params: Object.fromEntries(Object.entries(x.params ?? {}).map(([k, v]) => [k, typeof v === "boolean" ? (v ? "1" : "") : String(v ?? "")])),
-          ts: Number(x.ts) || 0,
+          /* the server dates an announcement from when it reached this store (never before the store joined); a
+             clock here behind the server's must not show it "in" the future either */
+          ts: Math.min(Number(x.ts) || 0, Date.now()),
+          at: Number(x.ts) || 0,
           read: !!x.read,
         }));
       changed();
@@ -99,7 +124,7 @@ export function refreshServerNotifications(): Promise<void> {
   return loading;
 }
 
-function markServer(body: { ids: string[] } | { all: true }) {
+function markServer(body: { ids: string[] }) {
   fetch("/api/notifications/read", {
     method: "POST",
     credentials: "same-origin",
@@ -112,11 +137,14 @@ function markServer(body: { ids: string[] } | { all: true }) {
 
 /* ---------------- the list ---------------- */
 
-/** Everything the bell shows, newest first */
+/** Everything the bell shows, newest first: the newest 80 notices, and every live announcement however many notices
+    came after it (the server sends them all) */
 export function getNotifications(): AppNotification[] {
   const local = localList();
   if (!serverList.length) return local;
-  return [...local, ...serverList].sort((a, b) => b.ts - a.ts).slice(0, 80);
+  const all = [...local, ...serverList].sort((a, b) => b.ts - a.ts);
+  const notices = all.filter((n) => n.kind !== "announcement").slice(0, 80);
+  return [...all.filter((n) => n.kind === "announcement"), ...notices].sort((a, b) => b.ts - a.ts);
 }
 
 /** The live announcements from the server that are not read yet (the dashboard shows those with a banner) */
@@ -149,9 +177,14 @@ export function markRead(id: string) {
 }
 
 export function markAllRead() {
-  if (serverList.some((n) => !n.read)) {
-    serverList = serverList.map((n) => ({ ...n, read: true }));
-    markServer({ all: true });
+  /* only what the bell has shown is marked: the ids it lists, never "everything on the server", so a notice or an
+     announcement that arrived after the last fetch stays unread until the merchant has seen it */
+  const shown = new Set(getNotifications().map((n) => n.id));
+  const ids = serverList.filter((n) => !n.read && shown.has(n.id)).map((n) => n.id);
+  if (ids.length) {
+    const marked = new Set(ids);
+    serverList = serverList.map((n) => (marked.has(n.id) ? { ...n, read: true } : n));
+    markServer({ ids: ids.map((id) => id.slice(2)) });
   }
   save(localList().map((n) => ({ ...n, read: true })));
 }
@@ -173,6 +206,18 @@ export function notificationLink(item: AppNotification): string | null {
   if ((item.kind === "ticketReplied" || item.kind === "ticketStatus") && /^\d+$/.test(item.params.number ?? "")) return `/support?ticket=${item.params.number}`;
   /* an order a customer placed on the public store: the Orders page opens it */
   if ((item.kind === "orderPlaced" || item.kind === "shipDelivered" || item.kind === "shipFailed") && /^\d+$/.test(item.params.number ?? "")) return `/orders?open=${item.params.number}`;
+  /* his Dukkan Ship pickup city was taken off the list: Delivery options, where he chooses another */
+  if (item.kind === "shipCityGone") return "/delivery";
+  /* the last way to pay his store had was switched off by Dukkan: the Ways to pay card, where he turns on another */
+  if (item.kind === "payOff") return "/delivery#ways-to-pay";
+  /* his 2-step sign-in was turned off: Settings, where he turns it on again */
+  if (item.kind === "twoStepOff") return "/settings#two-step";
+  /* a product running low or out: Products opens it, where he adds stock */
+  if ((item.kind === "lowStock" || item.kind === "outOfStock") && /^-?\d+$/.test(item.params.id ?? "")) return `/products?open=${item.params.id}`;
+  /* one of his campaigns was stopped: his campaigns, where it shows as stopped */
+  if (item.kind === "campaignStopped") return "/marketing/campaigns";
+  /* his store was turning customers away for an hour's worth of orders: Orders, where they all are */
+  if (item.kind === "storeBusy") return "/orders";
   /* "Support ticket #1008 was created": Support, with that ticket open when it was sent to Dukkan */
   if (item.kind === "ticketCreated") {
     const n = /^#(\d+)$/.exec(item.params.id ?? "")?.[1];
@@ -191,6 +236,9 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
   const fill = (t: string, extra: Record<string, string> = {}) =>
     Object.entries({ ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, iso(v)])), ...extra }).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), t);
   const note = p.note ? `${w.sep}${iso(p.note)}` : "";
+  /* an amount the server sent ("14.475", or "22.000" in older notices) written as on the merchant's other pages ("14.475",
+     "22.00") */
+  const amount = (v: string | undefined) => iso(v !== undefined && /^\d+(\.\d+)?$/.test(v) ? merchantMoney(Number(v)) : v ?? "");
   switch (item.kind) {
     case "announcement":
       return (lang === "ar" ? p.titleAr : p.titleEn) || p.titleEn || p.titleAr || "";
@@ -204,22 +252,34 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return fill(w.shopSuspended, { reason: p.reason ? `${w.sep}${iso(p.reason)}` : "" });
     case "shopReactivated":
       return w.shopReactivated;
-    case "paymentReceived": {
-      /* the amount as Diwan shows it (7.50, not 7.5) */
-      const a = Number(p.amount);
-      return fill(w.paymentReceived, { method: w.methods[p.method as keyof typeof w.methods] ?? p.method ?? "", ...(Number.isFinite(a) && p.amount ? { amount: iso(a.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(a) ? 0 : 2, maximumFractionDigits: 3 })) } : {}) });
-    }
+    case "paymentReceived":
+      return fill(w.paymentReceived, { amount: amount(p.amount), method: w.methods[p.method as keyof typeof w.methods] ?? p.method ?? "" });
     case "supportViewed":
       return w.supportViewed;
     case "orderPlaced": {
-      /* the total as the Orders page shows it (13.50, not 13.500) */
-      const t = Number(p.total);
-      return fill(w.orderPlaced, Number.isFinite(t) && p.total ? { total: iso(t.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 })) } : {});
+      /* how it is paid: cash on delivery (or on pickup), or waiting for a card or CliQ payment; nothing in older notices */
+      const how = p.pay === "cash" ? w.orderHow[p.fulfil === "pickup" ? "pickup" : "cash"] : p.pay === "card" || p.pay === "cliq" ? w.orderHow[p.pay] : "";
+      return fill(w.orderPlaced, { total: amount(p.total), how: how ? `${lang === "ar" ? "، " : ", "}${how}` : "" });
     }
     case "shipDelivered":
       return fill(w.shipDelivered);
     case "shipFailed":
       return fill(w.shipFailed, { note });
+    case "shipCityGone":
+      return fill(w.shipCityGone);
+    case "payOff":
+      return w.payOff;
+    case "twoStepOff":
+      return p.by === "self" ? w.twoStepOffSelf : w.twoStepOff;
+    case "lowStock":
+      return fill(w.lowStock);
+    case "outOfStock":
+      return fill(w.outOfStock);
+    case "campaignStopped":
+      return fill(w.campaignStopped);
+    case "storeBusy":
+      /* the limit as a number with its thousands comma ("1,000"); 1,000 in a notice that somehow has none */
+      return fill(w.storeBusy, { max: (Number(p.max) || 1000).toLocaleString("en-US") });
     default:
       return "";
   }
