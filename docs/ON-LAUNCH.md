@@ -66,3 +66,16 @@ Keep this list up to date: add an item whenever something is left "for launch".
 - [ ] Store pages in a second language, and readable product addresses (/store/product-name instead of ?p=).
 
 - [ ] Hide the "Continue without an account" button (kept for testing, owner decision 4 Dec) and make middleware ignore the `dukkan-guest` cookie (components/guest.ts), so signed-out visitors always go to sign-in.
+
+## Orders and customer data (owner, 10 Dec 2026)
+
+The privacy policy (components/legalContent.ts, "How long we keep it") now promises these. Build them before launch, and
+check the periods with a lawyer under Jordan's Personal Data Protection Law (2023) and the tax rules for keeping records.
+
+- [ ] **No order is deleted automatically.** The archive only hides delivered orders from the board.
+- [ ] **Merchants can delete only cancelled or test orders by hand**, with a warning that it can't be undone. Delivered or
+      paid orders can only be archived, so a store's sales records stay complete.
+- [ ] **Erase customers' personal details 3 years after the order** (name, phone, address), and sooner when a customer
+      asks. Keep the order's items, amounts and date so reports still add up.
+- [ ] **Closing a store:** the merchant can download all their orders in one file first. We keep the data 90 days in case
+      they come back, then delete it, except what the law requires us to keep. Tell them this before they close.
