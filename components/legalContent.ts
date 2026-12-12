@@ -22,7 +22,7 @@ import type { Bi } from "./siteContent";
      PAYMENTS, components/storefront/Cart.tsx)
 
    - commission (owner, 12 Dec 2026): customers pay the merchant directly, the merchant pays Dukkan its commission within
-     72 h of delivery (owner still choosing 48 or 72), then a 7-day grace period (SAMPLE, owner to decide), then the store
+     72 h after the store's return period ends, or of delivery when the store has no return period (owner, 12 Dec), then a 7-day grace period (SAMPLE, owner to decide), then the store
      may be paused and the debt claimed in court. Written ahead of the feature: the app does not charge or track it yet
      (see the PR's notes), and the rate itself is not decided (docs/open-questions.md).
    - payment methods and the Dukkan Card: cash on delivery from the start, CliQ at 20 delivered orders; card and Apple Pay
@@ -403,8 +403,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
               "يتقاضى دكان عمولة عن كل طلب يسلّمه متجرك، بالنسبة الظاهرة في لوحة تحكمك وقت تقديم الطلب. ولا عمولة على طلب أُلغي قبل تسليمه.",
             ),
             bi(
-              "Because customers pay you directly, you pay Dukkan its commission yourself, within 72 hours of the order being delivered, in the ways shown in your dashboard. The dashboard shows what you owe and the time left to pay.",
-              "لأن العملاء يدفعون لك مباشرة، تدفع أنت عمولة دكان خلال 72 ساعة من تسليم الطلب، بالطرق الظاهرة في لوحة تحكمك. وتعرض لوحة التحكم ما عليك والوقت المتبقي للدفع.",
+              "Because customers pay you directly, you pay Dukkan its commission yourself, within 72 hours, in the ways shown in your dashboard. The 72 hours start when your store's return period for the order ends; if your store has no return period, they start when the order is delivered. If the customer returns the order within the return period, no commission is due on it. The dashboard shows what you owe and the time left to pay.",
+              "لأن العملاء يدفعون لك مباشرة، تدفع أنت عمولة دكان خلال 72 ساعة، بالطرق الظاهرة في لوحة تحكمك. وتبدأ الـ72 ساعة عند انتهاء فترة الإرجاع في متجرك لهذا الطلب، فإن لم تكن لمتجرك فترة إرجاع تبدأ عند تسليم الطلب. وإذا أعاد العميل الطلب خلال فترة الإرجاع فلا عمولة عليه. وتعرض لوحة التحكم ما عليك والوقت المتبقي للدفع.",
             ),
             bi(
               "Commission is subject to sales tax as Jordanian law requires, and Dukkan gives you a tax invoice for every payment. If the law requires you to withhold income tax from a commission, send us the withholding certificate; without it, the full amount stays due.",
