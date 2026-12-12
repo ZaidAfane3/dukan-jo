@@ -3,7 +3,7 @@
 /* The sizes of clothing and shoes with a stock for each: the product form (Products.tsx) and the setup's first product
    (Onboarding.tsx) use this one editor */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { latin } from "./digits";
 import { readPhoto } from "./designer/image";
@@ -37,8 +37,16 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
   const twice = sizeTwice(sizes);
   const total = sizes.reduce((n, z) => n + Math.max(0, Math.floor(Number(z.quantity) || 0)), 0);
   const edit = (i: number, patch: Partial<{ name: string; quantity: string }>) => onChange(sizes.map((z, j) => (j === i ? { ...z, ...patch } : z)));
+  /* "Another size" puts the keyboard in the new row's name (without jumping: RevealAdded scrolls it gently into view) */
+  const box = useRef<HTMLDivElement>(null);
+  const focusNew = useRef(false);
+  useEffect(() => {
+    if (!focusNew.current) return;
+    focusNew.current = false;
+    box.current?.querySelector<HTMLInputElement>("[data-size-row]:last-of-type input")?.focus({ preventScroll: true });
+  }, [sizes.length]);
   return (
-    <div id={id} tabIndex={-1} className="space-y-3 outline-none">
+    <div ref={box} id={id} tabIndex={-1} className="space-y-3 outline-none">
       <div>
         <p className="text-sm font-semibold">{w.sizes}<RequiredMark /></p>
         <p className="mt-0.5 text-xs leading-relaxed text-muted">{w.sizesHint}</p>
@@ -61,7 +69,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
             <span />
           </div>
           {sizes.map((z, i) => (
-            <div key={i} className="grid grid-cols-[1fr_1fr_2.25rem] items-center gap-2">
+            <div key={i} data-size-row className="grid grid-cols-[1fr_1fr_2.25rem] items-center gap-2">
               <input value={z.name} onChange={(e) => edit(i, { name: e.target.value })} maxLength={SIZE_MAX.name} aria-label={w.sizeName} dir="auto" className={`${inputClass} h-10`} />
               <input value={z.quantity} onChange={(e) => edit(i, { quantity: latin(e.target.value).replace(/[^0-9]/g, "").slice(0, 6) })} inputMode="numeric" dir="ltr" aria-label={`${w.sizeQty} ${z.name}`} className={`${inputClass} h-10 text-start`} />
               <button type="button" onClick={() => onChange(sizes.filter((_, j) => j !== i))} aria-label={`${w.removeSize} ${z.name}`} title={w.removeSize} className="grid h-9 w-9 place-items-center rounded-lg text-muted transition hover:bg-rose-500/10 hover:text-rose-600">
@@ -72,7 +80,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
         </div>
       )}
       {sizes.length < SIZE_MAX.count && (
-        <button type="button" onClick={() => onChange([...sizes, { name: "", quantity: "0" }])} className="text-sm font-semibold text-primary hover:underline">{w.addSize}</button>
+        <button type="button" onClick={() => { focusNew.current = true; onChange([...sizes, { name: "", quantity: "0" }]); }} className="text-sm font-semibold text-primary hover:underline">{w.addSize}</button>
       )}
       {sizes.length > 0 && <p className="text-xs font-semibold">{w.total}: {productsCopy[lang].pieces(total)}</p>}
       {(error || twice) && <p role="alert" className="text-xs font-semibold text-rose-600">{error || w.errSizesTwice(twice)}</p>}

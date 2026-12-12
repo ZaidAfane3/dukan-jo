@@ -516,6 +516,31 @@ label:has(> .sr-only) { position: relative; }
 .diwan-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
 .diwan-scroll:hover::-webkit-scrollbar-thumb, .diwan-scroll:focus-within::-webkit-scrollbar-thumb { background: rgb(var(--fg) / 0.18); }
 
+/* ---------------- The merchant dashboard's scrollbars (components/DashScrollbars.tsx) ---------------- */
+/* Owner, 12 Dec: the page and every box that scrolls up and down lose their native bar and get one thin 4px bar whose
+   colour runs from espresso at the top of its travel to #B08462 at the bottom; the thumb shows the slice of the gradient
+   it sits on, so it gets lighter further down. Only while a dashboard page is open (html.dsb-on); boxes that scroll
+   sideways keep their native bar. Dark mode: espresso on the espresso page can't be seen, so the bar runs from a mid
+   brown (#8A6248, about 3:1 on the page and the cards) to a light sand (#E8C4A0), still lighter further down. */
+:root { --scroll-thumb-start: #1B120C; --scroll-thumb-end: #B08462; }
+[data-theme="dark"] { --scroll-thumb-start: #8A6248; --scroll-thumb-end: #E8C4A0; }
+html.dsb-on { scrollbar-width: none; }
+html.dsb-on::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.dsb-box { scrollbar-width: none !important; }
+.dsb-box::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+/* the bars live in one layer over the page, placed from each box's place on screen */
+.dsb-layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
+.dsb { position: absolute; left: 0; top: 0; width: 12px; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dsb[hidden] { display: none; }
+.dsb > i {
+  position: absolute; top: 0; bottom: 0; left: 4px; width: 4px; border-radius: 2px;
+  background-image: linear-gradient(to bottom, var(--scroll-thumb-start), var(--scroll-thumb-end));
+  background-repeat: no-repeat; background-size: 100% var(--dsb-travel, 100%); background-position: 0 var(--dsb-off, 0px);
+  transition: width 0.15s, left 0.15s, border-radius 0.15s;
+}
+.dsb:hover > i, .dsb.drag > i { width: 6px; left: 3px; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { .dsb > i { transition: none; } }
+
 /* ---- Light and dark switch (toggleTheme in components/Prefs.tsx) ---- */
 /* While the theme switches, nothing animates its colours by itself: every part of the page takes its new colours at the
    same moment, so the page is never half light and half dark */
