@@ -13,7 +13,8 @@ import { db } from "./db";
    - published: the store has a saved design (a seen-storefront row); published_at is the first time it was seen so
    - paused: seen-maintenance says {on: true}
    - product_count: products in seen-products that are not in the bin (no deletedAt)
-   - order_count: every order in seen-orders with a real id, whatever its status
+   - order_count: every order in seen-orders with a real id, whatever its status, and every order customers placed on
+     its public store (store_orders)
    - total_sales: the totals of those orders, leaving out the cancelled and refunded ones
    - first_order_at: the date of the oldest order (or now, when no order has a date) */
 
@@ -83,6 +84,18 @@ export async function syncShop(accountId: string | number, q?: Q): Promise<void>
     setup = null;
   }
   const k = countShop(data);
+  /* the orders customers placed on its public store (store_orders) count too: only their number, total and first date */
+  const store = await c.query(
+    `SELECT count(*)::int AS n, COALESCE(sum(total) FILTER (WHERE status NOT IN ('cancelled', 'refunded')), 0)::numeric(14, 3) AS sales, min(created_at) AS first
+       FROM store_orders WHERE account_id = $1`,
+    [accountId],
+  );
+  const so = store.rows[0] as { n: number; sales: string; first: Date | null } | undefined;
+  if (so && so.n > 0) {
+    k.order_count += so.n;
+    k.total_sales = (Number(k.total_sales) + Number(so.sales)).toFixed(3);
+    if (so.first && (!k.first_at || so.first < k.first_at)) k.first_at = so.first;
+  }
   const ship = setup?.shipping;
   const values = [
     accountId,

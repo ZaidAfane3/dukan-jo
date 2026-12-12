@@ -14,7 +14,7 @@ export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "ticketC
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
 export type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced";
+  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed";
 export type NotificationKind = LocalKind | ServerKind;
 
 /** Which filter tab a notification belongs to (matches the tab order in content.ts). */
@@ -23,14 +23,16 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   couponCreated: 5,
   ticketCreated: 5,
   reminderSent: 3, /* Abandoned carts */
-  orderCreated: 1, /* Important */
+  orderCreated: 2, /* Orders */
   ticketReplied: 1,
   ticketStatus: 5,
   documentStatus: 1,
   shopSuspended: 1,
   shopReactivated: 1,
   paymentReceived: 4, /* Payments */
-  orderPlaced: 1, /* a customer's order on the public store */
+  orderPlaced: 2, /* a customer's order on the public store */
+  shipDelivered: 2, /* Dukkan Ship delivered one of his orders */
+  shipFailed: 2, /* Dukkan Ship could not deliver it */
   supportViewed: 1,
   announcement: 1,
 };
@@ -58,7 +60,7 @@ function localList(): AppNotification[] {
 
 /* ---------------- from the server ---------------- */
 
-const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced"]);
+const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed"]);
 let serverList: AppNotification[] = [];
 let loading: Promise<void> | null = null;
 
@@ -170,7 +172,12 @@ export function onNotificationsChange(callback: () => void): () => void {
 export function notificationLink(item: AppNotification): string | null {
   if ((item.kind === "ticketReplied" || item.kind === "ticketStatus") && /^\d+$/.test(item.params.number ?? "")) return `/support?ticket=${item.params.number}`;
   /* an order a customer placed on the public store: the Orders page opens it */
-  if (item.kind === "orderPlaced" && /^\d+$/.test(item.params.number ?? "")) return `/orders?open=${item.params.number}`;
+  if ((item.kind === "orderPlaced" || item.kind === "shipDelivered" || item.kind === "shipFailed") && /^\d+$/.test(item.params.number ?? "")) return `/orders?open=${item.params.number}`;
+  /* "Support ticket #1008 was created": Support, with that ticket open when it was sent to Dukkan */
+  if (item.kind === "ticketCreated") {
+    const n = /^#(\d+)$/.exec(item.params.id ?? "")?.[1];
+    return n && serverMode() ? `/support?ticket=${n}` : "/support";
+  }
   return null;
 }
 
@@ -178,9 +185,12 @@ export function notificationLink(item: AppNotification): string | null {
 export function serverNotificationText(item: AppNotification, lang: Lang): string {
   const w = content[lang].notifications.server;
   const p = item.params;
+  /* what the merchant or staff wrote (a file's name, a subject, a note) keeps its own direction, so English inside an
+     Arabic sentence (or the other way) does not scramble the words and marks around it */
+  const iso = (v: string) => (v ? `\u2068${v}\u2069` : "");
   const fill = (t: string, extra: Record<string, string> = {}) =>
-    Object.entries({ ...p, ...extra }).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), t);
-  const note = p.note ? `${w.sep}${p.note}` : "";
+    Object.entries({ ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, iso(v)])), ...extra }).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), t);
+  const note = p.note ? `${w.sep}${iso(p.note)}` : "";
   switch (item.kind) {
     case "announcement":
       return (lang === "ar" ? p.titleAr : p.titleEn) || p.titleEn || p.titleAr || "";
@@ -191,15 +201,25 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
     case "documentStatus":
       return fill(p.status === "approved" ? w.documentApproved : p.status === "rejected" ? w.documentRejected : w.documentOther, { note, status: w.statusWords[p.status] ?? p.status ?? "" });
     case "shopSuspended":
-      return fill(w.shopSuspended, { reason: p.reason ? `${w.sep}${p.reason}` : "" });
+      return fill(w.shopSuspended, { reason: p.reason ? `${w.sep}${iso(p.reason)}` : "" });
     case "shopReactivated":
       return w.shopReactivated;
-    case "paymentReceived":
-      return fill(w.paymentReceived, { method: w.methods[p.method as keyof typeof w.methods] ?? p.method ?? "" });
+    case "paymentReceived": {
+      /* the amount as Diwan shows it (7.50, not 7.5) */
+      const a = Number(p.amount);
+      return fill(w.paymentReceived, { method: w.methods[p.method as keyof typeof w.methods] ?? p.method ?? "", ...(Number.isFinite(a) && p.amount ? { amount: iso(a.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(a) ? 0 : 2, maximumFractionDigits: 3 })) } : {}) });
+    }
     case "supportViewed":
       return w.supportViewed;
-    case "orderPlaced":
-      return fill(w.orderPlaced);
+    case "orderPlaced": {
+      /* the total as the Orders page shows it (13.50, not 13.500) */
+      const t = Number(p.total);
+      return fill(w.orderPlaced, Number.isFinite(t) && p.total ? { total: iso(t.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 })) } : {});
+    }
+    case "shipDelivered":
+      return fill(w.shipDelivered);
+    case "shipFailed":
+      return fill(w.shipFailed, { note });
     default:
       return "";
   }

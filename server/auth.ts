@@ -32,6 +32,15 @@ export async function checkPassword(password: string, saved: string): Promise<bo
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
+/* A made-up saved password, checked when no account matches, so "no such account" takes as long as a wrong
+   password and the time can't tell anyone which emails and mobiles have accounts */
+let dummy: Promise<string> | null = null;
+export async function checkNoAccount(password: string): Promise<false> {
+  dummy ??= hashPassword(randomBytes(16).toString("hex"));
+  await checkPassword(password, await dummy);
+  return false;
+}
+
 /* ---------------- sessions ---------------- */
 
 /* The browser holds a random token in an http-only cookie; the database keeps only its SHA-256, so a leaked
@@ -179,31 +188,124 @@ export function sameOrigin(req: NextRequest): boolean {
   }
 }
 
-/* A simple limit per visitor: at most `max` tries in `minutes`. Kept in memory, which is enough for one server. */
-const tries = new Map<string, { n: number; until: number }>();
-export function tooMany(req: NextRequest, what: string, max: number, minutes: number): boolean {
-  const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
-  return tooManyFor(`${what}:${ip}`, max, minutes);
+/* ---------------- limits on tries ---------------- */
+
+/** The visitor's address, as the limits and the activity log count it. Cloudflare's own header first (the tunnel sets
+    it; an x-forwarded-for a client sends itself comes second). An IPv6 address counts by its /64: one machine is
+    usually given a whole /64, so counting each address apart would give it endless tries. */
+export function clientIp(req: NextRequest): string {
+  const raw = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "").trim().slice(0, 64);
+  if (!raw) return "local";
+  return raw.includes(":") ? ipv6Block(raw) : raw;
 }
 
-/** The same limit for anything else than a visitor, such as one store for all its visitors together: at most `max`
-    tries for this key in `minutes` */
+/** The first 4 groups (the /64) of an IPv6 address, written out in full */
+function ipv6Block(ip: string): string {
+  const a = ip.replace(/^\[|\]$/g, "").split("%")[0].toLowerCase();
+  /* an IPv4 address written as IPv6 (::ffff:1.2.3.4) is that IPv4 address */
+  const v4 = a.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (v4) return v4[1];
+  const [head, tail] = a.includes("::") ? a.split("::", 2) : [a, null];
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === null ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":") + "::/64";
+}
+
+/* Counts tries per key in memory (enough for one server; they start again after a deploy). The window slides: the
+   last window's count still weighs in as it ages, so nobody gets twice the limit by trying at the edge of a window.
+   The map is kept in order of last use and never holds more than MAX_KEYS (the oldest go first), and expired keys are
+   swept at most once a minute, so random keys can't make it grow or slow every request down. */
+type Window = { start: number; n: number; prev: number; ms: number };
+const tries = new Map<string, Window>();
+const MAX_KEYS = 50_000;
+let swept = 0;
+
+function windowOf(key: string, minutes: number, now: number): Window {
+  const ms = minutes * 60_000;
+  let w = tries.get(key);
+  if (w) tries.delete(key);
+  if (!w || w.ms !== ms) w = { start: now, n: 0, prev: 0, ms };
+  else if (now - w.start >= ms) {
+    const passed = Math.floor((now - w.start) / ms);
+    w.prev = passed === 1 ? w.n : 0;
+    w.start += passed * ms;
+    w.n = 0;
+  }
+  tries.set(key, w);
+  if (now - swept > 60_000) {
+    swept = now;
+    tries.forEach((v, k) => now - v.start >= 2 * v.ms && tries.delete(k));
+  }
+  if (tries.size > MAX_KEYS) {
+    /* the least recently used first (the map keeps them in that order) */
+    const drop = tries.size - Math.floor(MAX_KEYS * 0.9);
+    Array.from(tries.keys()).slice(0, drop).forEach((k) => tries.delete(k));
+  }
+  return w;
+}
+
+const used = (w: Window, now: number) => w.prev * (1 - (now - w.start) / w.ms) + w.n;
+
+/** A limit per visitor: this try counts, and true when it is over `max` tries in `minutes` */
+export function tooMany(req: NextRequest, what: string, max: number, minutes: number): boolean {
+  return tooManyFor(`${what}:${clientIp(req)}`, max, minutes);
+}
+
+/** The same limit for anything else than a visitor, such as one account from any address, or one store for all its
+    visitors together: this try counts, and true when it is over `max` tries for this key in `minutes` */
 export function tooManyFor(key: string, max: number, minutes: number): boolean {
   const now = Date.now();
-  if (tries.size > 10_000) tries.forEach((v, k) => v.until < now && tries.delete(k));
-  const t = tries.get(key);
-  if (!t || t.until < now) {
-    tries.set(key, { n: 1, until: now + minutes * 60_000 });
-    return false;
+  const w = windowOf(key, minutes, now);
+  w.n++;
+  return used(w, now) > max;
+}
+
+/** Whether `max` tries for this key in `minutes` are already used, without counting one: for limits that count only
+    what went through (countTry), such as orders a store really got, so failed tries by a stranger can't use them up */
+export function limitReached(key: string, max: number, minutes: number): boolean {
+  const now = Date.now();
+  return used(windowOf(key, minutes, now), now) >= max;
+}
+
+/** Counts one try for this key, for limitReached */
+export function countTry(key: string, minutes: number): void {
+  windowOf(key, minutes, Date.now()).n++;
+}
+
+/** Reads the body, stopping as soon as it is longer than `max` bytes. A missing or false Content-Length (a chunked
+    body) can't get past it: nothing larger is ever held in memory. */
+export async function readBytes(req: NextRequest, max: number): Promise<Uint8Array | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > max) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    parts.push(value);
   }
-  t.n++;
-  return t.n > max;
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return out;
 }
 
 /** Reads a JSON object body of at most `max` characters, or null */
 export async function readJson(req: NextRequest, max: number): Promise<Record<string, unknown> | null> {
-  if (Number(req.headers.get("content-length") ?? 0) > max) return null;
-  const text = await req.text();
+  /* a character is at most 3 bytes in UTF-8 (4 for the ones that count as 2 characters) */
+  const bytes = await readBytes(req, max * 3);
+  if (!bytes) return null;
+  const text = new TextDecoder().decode(bytes);
   if (text.length > max) return null;
   try {
     const v = JSON.parse(text);

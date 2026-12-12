@@ -42,9 +42,12 @@ export default function DocumentsPage() {
   const s = useApi<Data>(`/api/diwan/documents?${new URLSearchParams({ status, ...(kind ? { kind } : {}), ...(shop ? { shop } : {}) })}`);
   /* once the list is in, the document the link named comes into view */
   const [jumped, setJumped] = useState(false);
+  /* and stays outlined (a link inside Diwan changes the address without the browser marking the card as its target) */
+  const [picked, setPicked] = useState("");
   useEffect(() => {
     if (jumped || !s.data || typeof window === "undefined" || !window.location.hash.startsWith("#doc-")) return;
     setJumped(true);
+    setPicked(window.location.hash.slice(5));
     document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "center" });
   }, [s.data, jumped]);
 
@@ -52,8 +55,6 @@ export default function DocumentsPage() {
     ({ waiting: t("Waiting", "بانتظار المراجعة"), approved: t("Approved", "مقبول"), rejected: t("Rejected", "مرفوض"), all: t("All", "الكل") })[x];
   const kindName = (k: Kind) =>
     ({ courier_proof: t("Proof of delivery", "إثبات التوصيل"), commercial_registration: t("Commercial registration", "السجل التجاري"), other: t("Other document", "مستند آخر") })[k];
-  const count = (x: (typeof FILTERS)[number], c: Data["counts"] | undefined) =>
-    !c ? null : x === "all" ? Object.values(c).reduce((a, b) => a + (b ?? 0), 0) : c[x] ?? 0;
 
   return (
     <div>
@@ -73,7 +74,6 @@ export default function DocumentsPage() {
             className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${status === x ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
           >
             {statusName(x)}
-            {count(x, s.data?.counts) !== null && <span className="ms-1.5 tabular-nums opacity-75">{count(x, s.data?.counts)}</span>}
           </button>
         ))}
       </div>
@@ -96,7 +96,7 @@ export default function DocumentsPage() {
           ) : (
             <div className="grid gap-3">
               {d.documents.map((row) => (
-                <DocCard key={row.id} row={row} statusName={statusName} kindName={kindName} onDone={s.reload} />
+                <DocCard key={row.id} row={row} picked={row.id === picked} statusName={statusName} kindName={kindName} onDone={s.reload} />
               ))}
             </div>
           )
@@ -106,13 +106,18 @@ export default function DocumentsPage() {
   );
 }
 
-function DocCard({ row, statusName, kindName, onDone }: { row: Row; statusName: (x: Status) => string; kindName: (k: Kind) => string; onDone: () => void }) {
+function DocCard({ row, picked, statusName, kindName, onDone }: { row: Row; picked: boolean; statusName: (x: Status) => string; kindName: (k: Kind) => string; onDone: () => void }) {
   const t = useT();
   const f = useFmt();
   const [next, setNext] = useState<"approved" | "rejected" | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  /* the answer just saved, shown at once until the list comes back with it (the reload can take a moment) */
+  const [saved, setSaved] = useState<{ status: Status; note: string } | null>(null);
+  useEffect(() => setSaved(null), [row]);
+  const status = saved?.status ?? row.status;
+  const shownNote = saved ? saved.note : row.note;
   const partnerKindName = (k: 0 | 1) => (k === 0 ? t("shipping company", "شركة شحن") : t("a person", "شخص"));
 
   const save = async (e: React.FormEvent) => {
@@ -123,15 +128,16 @@ function DocCard({ row, statusName, kindName, onDone }: { row: Row; statusName: 
     const r = await send(`/api/diwan/documents/${row.id}`, "POST", { status: next, note });
     setBusy(false);
     if (r.ok) {
+      setSaved({ status: next, note: note.trim() });
       setNext(null);
       onDone();
     } else setErr(t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
   };
 
   return (
-    <div id={`doc-${row.id}`} className={`${card} scroll-mt-24 target:ring-2 target:ring-primary`}>
+    <div id={`doc-${row.id}`} className={`${card} scroll-mt-24 target:ring-2 target:ring-primary ${picked ? "ring-2 ring-primary" : ""}`}>
       <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-64">
           {/* what the document is for and its number among this store's documents of that kind, then the file's name */}
           <p className="font-bold">
             {kindName(row.kind)} <span dir="ltr" className="text-muted">#{String(row.seq).padStart(3, "0")}</span>
@@ -158,7 +164,7 @@ function DocCard({ row, statusName, kindName, onDone }: { row: Row; statusName: 
           <p className="mt-1 text-xs text-muted">
             {t("Sent", "أُرسل")} {f.dateTime(row.createdAt)}
             {row.reviewer && <> · {t(`Reviewed by ${row.reviewer}`, `راجعه ${row.reviewer}`)}</>}
-            {row.hasFile && row.mime && <> · <span dir="ltr">{row.mime === "application/pdf" ? "PDF" : t("Picture", "صورة")}{row.bytes ? `, ${sizeOf(row.bytes)}` : ""}</span></>}
+            {row.hasFile && row.mime && <> · {row.mime === "application/pdf" ? "PDF" : t("Picture", "صورة")}{row.bytes ? <>{t(", ", "، ")}<span dir="ltr">{sizeOf(row.bytes)}</span></> : ""}</>}
             {!row.hasFile && <> · {t("No file", "لا يوجد ملف")}</>}
           </p>
           {row.hasFile && (
@@ -173,19 +179,19 @@ function DocCard({ row, statusName, kindName, onDone }: { row: Row; statusName: 
           )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge tone={tone[row.status]}>{statusName(row.status)}</Badge>
+          <Badge tone={tone[status]}>{statusName(status)}</Badge>
           {/* the merchant's email and mobile stay in the Contact pop-up, not printed on the card */}
           <ContactButton info={{ owner: row.ownerName, email: row.shopEmail, phone: row.ownerPhone, storePhone: row.storePhone }} />
         </div>
       </div>
-      {row.note && <p className="mt-3 whitespace-pre-line rounded-xl bg-soft px-3 py-2 text-sm">{row.note}</p>}
+      {shownNote && <p dir="auto" className="mt-3 whitespace-pre-line rounded-xl bg-soft px-3 py-2 text-start text-sm">{shownNote}</p>}
 
       {next ? (
         <form onSubmit={save} className="mt-4 space-y-3 border-t border-fg/10 pt-4">
-          <label htmlFor={`doc-${row.id}`} className="block text-sm font-medium">
+          <label htmlFor={`doc-note-${row.id}`} className="block text-sm font-medium">
             {next === "rejected" ? t("Why it is rejected (the merchant sees this)", "سبب الرفض (يراه التاجر)") : t("Note for the merchant (optional)", "ملاحظة للتاجر (اختيارية)")}
           </label>
-          <textarea id={`doc-${row.id}`} className={area} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+          <textarea id={`doc-note-${row.id}`} className={area} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
           <div className="flex flex-wrap gap-2">
             <Btn type="submit" kind={next === "rejected" ? "danger" : "primary"} disabled={busy}>

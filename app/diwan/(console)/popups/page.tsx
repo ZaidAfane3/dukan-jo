@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
 import { HomeSketch, MockDashboard, PageSketch, PreviewPanel, type Look } from "@/components/diwan/MerchantPreview";
 import { THEME_CATALOG } from "@/components/diwan/themeCatalog";
-import { area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { RunTabs, StartAgain, type RunView } from "@/components/diwan/pastRuns";
+import { area, Badge, Btn, card, field, Loaded, LoadMore, PageHead, send, useApi, useFmt, useMore, useT, type Tone } from "@/components/diwan/ui";
 import { content } from "@/components/content";
 import { menuEntries } from "@/components/DashboardBar";
 import { POPUP_IMAGE_MAX, POPUP_NEXT, type PopupStatus } from "@/components/popupRules";
@@ -14,6 +15,7 @@ import {
 } from "@/components/popupTemplateRules";
 import { PopupTemplate } from "@/components/popupTemplates";
 import { checkImage, uploadProblemFor } from "@/components/safe";
+import { DitherPicture } from "@/components/DitherUpload";
 import type { ListingRow } from "@/components/themeListing";
 import { findTheme } from "@/components/themes";
 import { useCatalog } from "@/components/catalog";
@@ -21,7 +23,8 @@ import { useCatalog } from "@/components/catalog";
 /* Pop-ups to merchants, in Diwan's marketing pages: one of the coded templates (components/popupTemplateRules.ts) with
    its slots filled in, shown in the middle of the merchant's dashboard: on the home page or on any merchant page. Made
    as a draft with a live preview of the dashboard, then released: each store it is for sees it once, between its start
-   and end. "Seen" and "pressed" count the stores. Every change is in the activity log. */
+   and end. "Seen" and "pressed" count the stores. Ended ones, and ones whose end passed, are kept under "Past" with their
+   numbers, and can be started again. Every change is in the activity log. */
 
 type Shown = "draft" | "scheduled" | "showing" | "expired" | "ended";
 type Row = {
@@ -29,8 +32,11 @@ type Row = {
   status: PopupStatus; shown: Shown; audience: Audience; priority: number;
   startsAt: string; endsAt: string | null; createdAt: string; updatedAt: string; by: string | null;
   reach: number; seen: number; clicked: number;
+  /* when it stopped showing, and who pressed "End now" (when known) */
+  stoppedAt: string | null; endedBy: string | null;
 };
 type Data = { popups: Row[]; shops: ShopNames };
+type PastData = { rows: Row[]; shops: ShopNames; page: number; pages: number };
 type Form = {
   id: string | null; template: TemplateId; slots: SlotValues; placement: PopupPlacement;
   audience: AudienceForm; startsAt: string; endsAt: string; priority: string;
@@ -55,14 +61,26 @@ export default function PopupsPage() {
   useCatalog();
   const t = useT();
   const s = useApi<Data>("/api/diwan/popups");
+  const [view, setView] = useState<RunView>("now");
+  /* the past grows over time, so it comes 20 at a time, and only once its tab is opened */
+  const past = useMore<PastData>(view === "past" ? "/api/diwan/popups?view=past" : null, (d, n) => (n < d.pages ? `page=${n + 1}` : null));
   const [form, setForm] = useState<Form | null>(null);
 
-  const edit = (r: Row, d: Data) => {
+  const edit = (r: Row, shops: ShopNames) => {
     setForm({
       id: r.id, template: r.template in POPUP_TEMPLATE_RULES ? r.template : "card", slots: r.slots ?? {}, placement: r.placement,
-      audience: audienceForm(r.audience, d.shops), startsAt: toLocal(r.startsAt), endsAt: toLocal(r.endsAt), priority: String(r.priority),
+      audience: audienceForm(r.audience, shops), startsAt: toLocal(r.startsAt), endsAt: toLocal(r.endsAt), priority: String(r.priority),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  /* a past one as a new draft: the same template, words and audience, starting now, no end */
+  const copy = (r: Row, shops: ShopNames) => {
+    edit(r, shops);
+    setForm((f) => f && { ...f, id: null, startsAt: toLocal(new Date().toISOString()), endsAt: "" });
+  };
+  const reloadBoth = () => {
+    s.reload();
+    past.reload();
   };
 
   return (
@@ -72,27 +90,44 @@ export default function PopupsPage() {
         sub={t("A box in the middle of the merchants' dashboard: an offer, a new feature, a gift. Each store sees it once.", "نافذة في وسط لوحة تحكم التجار: عرض، ميزة جديدة، هدية. يراها كل متجر مرة واحدة.")}
         actions={!form && <Btn onClick={() => setForm(blank())}>{t("New pop-up", "نافذة جديدة")}</Btn>}
       />
-      <Loaded s={s}>
-        {(d) => (
-          <>
-            {form && <Editor form={form} setForm={setForm} onSaved={() => { setForm(null); s.reload(); }} />}
+      {form && <Editor form={form} setForm={setForm} onSaved={() => { setForm(null); setView("now"); reloadBoth(); }} />}
+
+      <RunTabs view={view} setView={setView} label={t("Which pop-ups", "أي النوافذ")} />
+
+      {view === "now" ? (
+        <Loaded s={s}>
+          {(d) => (
             <div className="space-y-3">
               {d.popups.length === 0 && !form && (
                 <div className={`${card} text-center`}>
-                  <p className="font-semibold">{t("No pop-ups yet.", "لا توجد نوافذ بعد.")}</p>
-                  <p className="mt-1 text-sm text-muted">{t("Make one to tell merchants about an offer or something new.", "أنشئ واحدة لتخبر التجار بعرض أو بشيء جديد.")}</p>
+                  <p className="font-semibold">{t("No drafts, nothing showing or scheduled.", "لا مسودات، ولا نوافذ ظاهرة أو مجدولة.")}</p>
+                  <p className="mt-1 text-sm text-muted">{t("Make one to tell merchants about an offer or something new. Ended ones are under Past.", "أنشئ واحدة لتخبر التجار بعرض أو بشيء جديد. المنتهية في «السابقة».")}</p>
                 </div>
               )}
-              {d.popups.map((r) => <PopupRow key={r.id} r={r} d={d} onEdit={() => edit(r, d)} reload={s.reload} />)}
+              {d.popups.map((r) => <PopupRow key={r.id} r={r} shops={d.shops} onEdit={() => edit(r, d.shops)} reload={reloadBoth} />)}
             </div>
-          </>
-        )}
-      </Loaded>
+          )}
+        </Loaded>
+      ) : (
+        <Loaded s={past}>
+          {(d) => (
+            <>
+              <div className="space-y-3">
+                {d.rows.length === 0 && <p className={`${card} text-center text-sm text-muted`}>{t("No past pop-ups yet.", "لا توجد نوافذ سابقة بعد.")}</p>}
+                {d.rows.map((r) => <PopupRow key={r.id} r={r} shops={d.shops} past onCopy={() => copy(r, d.shops)} reload={reloadBoth} />)}
+              </div>
+              <LoadMore s={past} />
+            </>
+          )}
+        </Loaded>
+      )}
     </div>
   );
 }
 
-function PopupRow({ r, d, onEdit, reload }: { r: Row; d: Data; onEdit: () => void; reload: () => void }) {
+/** One pop-up in a list. In the past list (`past`) it is kept as it ran: no editing, only starting it again or copying
+    it into a new draft. */
+function PopupRow({ r, shops, past, onEdit, onCopy, reload }: { r: Row; shops: ShopNames; past?: boolean; onEdit?: () => void; onCopy?: () => void; reload: () => void }) {
   const t = useT();
   const f = useFmt();
   const audienceText = useAudienceText();
@@ -108,7 +143,7 @@ function PopupRow({ r, d, onEdit, reload }: { r: Row; d: Data; onEdit: () => voi
   const where = r.placement === "any" ? t("on the first merchant page they open", "في أول صفحة يفتحونها في لوحة التحكم") : t("on their home page", "في صفحتهم الرئيسية");
   const askWord = (a: PopupStatus | "delete") =>
     a === "live" ? t(`Stores it is for will see it ${where}${later ? " from its start" : " right away"}. Stores that saw it already won't see it again.`, `ستراها المتاجر المعنية ${where}${later ? " من وقت بدايتها" : " فورًا"}. المتاجر التي رأتها لن تراها مجددًا.`)
-    : a === "ended" ? t("No store sees it from now. Its numbers stay.", "لن يراها أي متجر من الآن. تبقى أرقامها.")
+    : a === "ended" ? t("No store sees it from now. It moves to Past with its numbers, where you can start it again.", "لن يراها أي متجر من الآن. تنتقل إلى «السابقة» بأرقامها، ويمكنك تشغيلها مجددًا من هناك.")
     : t("Delete this draft for good?", "حذف هذه المسودة نهائيًا؟");
 
   const act = async (a: PopupStatus | "delete") => {
@@ -144,14 +179,16 @@ function PopupRow({ r, d, onEdit, reload }: { r: Row; d: Data; onEdit: () => voi
             {rule && <Badge tone="primary">{t(rule.name.en, rule.name.ar)}</Badge>}
             {r.priority > 0 && <Badge tone="amber">{t(`Priority ${r.priority}`, `الأولوية ${r.priority}`)}</Badge>}
             <span className="text-xs text-muted">
-              {audienceText(r.audience, d.shops)} · {r.placement === "any" ? t("any merchant page", "أي صفحة للتاجر") : t("dashboard home", "الصفحة الرئيسية")}
+              {audienceText(r.audience, shops)} · {r.placement === "any" ? t("any merchant page", "أي صفحة للتاجر") : t("dashboard home", "الصفحة الرئيسية")}
             </span>
           </div>
           <h2 className="mt-2 break-words font-bold">{t(r.titleEn, r.titleAr)}</h2>
           {t(text.en, text.ar) && <p className="mt-1 line-clamp-2 whitespace-pre-line break-words text-sm text-muted">{t(text.en, text.ar)}</p>}
           <p className="mt-2 text-xs text-muted">
-            {f.dateTime(r.startsAt)} → {r.endsAt ? f.dateTime(r.endsAt) : t("no end", "بلا نهاية")}
+            {past ? `${t("Ran", "ظهرت")} ` : ""}
+            {f.dateTime(r.startsAt)}{t(" → ", " ← ")}{past && r.stoppedAt ? f.dateTime(r.stoppedAt) : r.endsAt ? f.dateTime(r.endsAt) : t("no end", "بلا نهاية")}
             {r.by ? ` · ${t("by", "بواسطة")} ${r.by}` : ""}
+            {past && r.endedBy ? ` · ${t("ended by", "أنهاها")} ${r.endedBy}` : ""}
           </p>
         </div>
         <div className="grid shrink-0 grid-cols-4 gap-2 text-center sm:w-72">
@@ -169,7 +206,20 @@ function PopupRow({ r, d, onEdit, reload }: { r: Row; d: Data; onEdit: () => voi
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-fg/10 bg-soft/40 px-4 py-3">
-        {asking ? (
+        {past ? (
+          <>
+            <StartAgain
+              note={t(`It shows again from now ${where}. Stores that saw it already won't see it again.`, `ستظهر مجددًا من الآن ${where}. المتاجر التي رأتها لن تراها مجددًا.`)}
+              start={async (endsAt) => {
+                const res = await send(`/api/diwan/popups/${r.id}`, "PATCH", { restart: true, endsAt });
+                if (!res.ok) return t("It did not start. Try again.", "لم تبدأ. حاول مرة أخرى.");
+                reload();
+                return "";
+              }}
+            />
+            <Btn kind="ghost" onClick={onCopy}>{t("Copy into a new draft", "نسخها إلى مسودة جديدة")}</Btn>
+          </>
+        ) : asking ? (
           <>
             <p className="me-2 text-sm font-semibold">{askWord(asking)}</p>
             <Btn kind={asking === "delete" || asking === "ended" ? "danger" : "primary"} disabled={busy} onClick={() => act(asking)}>{t("Yes", "نعم")}</Btn>
@@ -284,26 +334,43 @@ function SlotField({ def, value, onChange, onLang }: { def: SlotDef; value: Slot
     );
   }
   /* a picture: a file (sent as picture data) or an address */
-  const pick = async (file: File | undefined) => {
+  /* reads the chosen file while the dither scan shows it arriving; what it gives back puts it in the popup */
+  const pick = async (file: File) => {
     setPicErr("");
-    if (!file) return;
     const rule = { kinds: ["png", "jpeg", "webp"] as ("png" | "jpeg" | "webp")[], max: POPUP_IMAGE_MAX };
     const c = await checkImage(file, rule);
-    if ("problem" in c) return setPicErr(uploadProblemFor(c.problem, rule, t("en", "ar") as "en" | "ar"));
-    const reader = new FileReader();
-    reader.onload = () => typeof reader.result === "string" && onChange(reader.result);
-    reader.readAsDataURL(file);
+    if ("problem" in c) {
+      setPicErr(uploadProblemFor(c.problem, rule, t("en", "ar") as "en" | "ar"));
+      return;
+    }
+    const data = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+      reader.onerror = () => resolve("");
+      reader.readAsDataURL(file);
+    });
+    if (!data) return;
+    return () => onChange(data);
   };
+  /* only a picture from this computer or from Dukkan itself can be drawn in the zone (another site's can't be read) */
+  const drawn = one.startsWith("data:image/") || /^\/(media\/[A-Za-z0-9_-]+|[^/].*\.(png|jpe?g|webp))$/i.test(one) ? one : "";
   return (
     <div>
       <span className={label}>{t(def.label.en, def.label.ar)}{star || t(" (optional)", " (اختيارية)")}</span>
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="inline-flex h-10 cursor-pointer items-center rounded-xl border border-fg/15 bg-card px-4 text-sm font-semibold hover:bg-soft">
-          {one ? t("Change picture", "تغيير الصورة") : t("Choose a picture", "اختر صورة")}
-          <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
-        </label>
+      <DitherPicture
+        lang={t("en", "ar") as "en" | "ar"}
+        bare
+        compact
+        accept="image/png,image/jpeg,image/webp"
+        value={drawn}
+        name={t("Popup picture", "صورة النافذة")}
+        label={t("Choose a picture", "اختر صورة")}
+        onFile={pick}
+        onRemove={() => onChange("")}
+      />
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <input dir="ltr" aria-label={t("Picture address", "عنوان الصورة")} className={`${field} min-w-0 flex-1`} placeholder={t("or an address: /… or https://…", "أو عنوان: /… أو https://…")} value={one.startsWith("data:") ? "" : one} onChange={(e) => onChange(e.target.value.trim())} />
-        {one && <Btn type="button" kind="ghost" onClick={() => onChange("")}>{t("Remove", "إزالة")}</Btn>}
+        {one && !drawn && <Btn type="button" kind="ghost" onClick={() => onChange("")}>{t("Remove", "إزالة")}</Btn>}
       </div>
       <p className="mt-1 text-xs text-muted">
         {one.startsWith("data:") ? t("A picture from this computer. ", "صورة من هذا الجهاز. ") : ""}
@@ -441,7 +508,8 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
 
           <AudiencePicker name="pwho" value={form.audience} onChange={(v) => set("audience", v)} />
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          {/* two across: three were too narrow for a date and time, which got cut */}
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className={label} htmlFor="psa">{t("Starts", "تبدأ")}</label>
               <input id="psa" type="datetime-local" className={field} value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)} />

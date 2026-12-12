@@ -12,6 +12,7 @@ import { onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { storeAddress, storeUrl } from "./siteAddress";
 import { useStoreVisits } from "./storeVisits";
+import { fetchStoreOrders } from "./serverSync";
 import { sourceNames, type VisitCounts, type VisitStats } from "./visitStats";
 import { STATUS_KEYS, ordersCopy } from "./ordersContent";
 import {
@@ -149,7 +150,7 @@ export function Money({ value, currency }: { value: number; currency: string }) 
   return (
     <span dir="ltr" className="inline-flex items-baseline gap-1.5">
       <AnimatedNumber value={value} decimals={2} />
-      <small className="text-[0.45em] font-bold opacity-70">{currency}</small>
+      <small className="text-[length:max(0.45em,10px)] font-bold opacity-70">{currency}</small>
     </span>
   );
 }
@@ -168,7 +169,8 @@ function Delta({ value }: { value: number | null }) {
   const tone = value > 0 ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : value < 0 ? "bg-rose-500/15 text-rose-600 dark:text-rose-400" : "bg-fg/10 text-muted";
   return (
     <span dir="ltr" className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tone}`}>
-      <span aria-hidden className={value < 0 ? "rotate-180" : ""}>▲</span>
+      {/* no change: no arrow up or down */}
+      {value !== 0 && <span aria-hidden className={value < 0 ? "rotate-180" : ""}>▲</span>}
       {Math.abs(value)}%
     </span>
   );
@@ -981,11 +983,21 @@ export function Reports() {
   /* A real store's own orders and products, read again by each refresh button and when the range changes */
   const [data, setData] = useState<StoreData>({ orders: [], products: [] });
   const readData = useCallback(() => {
-    try {
-      setData({ orders: parseList(localStorage.getItem("seen-orders"), cleanOrder), products: parseList(localStorage.getItem("seen-products"), cleanProduct) });
-    } catch {
-      /* storage blocked: nothing to count */
-    }
+    const local = () => {
+      try {
+        return { orders: parseList(localStorage.getItem("seen-orders"), cleanOrder), products: parseList(localStorage.getItem("seen-products"), cleanProduct) };
+      } catch {
+        /* storage blocked: nothing to count */
+        return null;
+      }
+    };
+    const now = local();
+    if (now) setData(now);
+    /* and the orders customers placed on his public store, kept on the server */
+    void fetchStoreOrders().then((store) => {
+      const l = store.length ? local() : null;
+      if (l) setData({ ...l, orders: [...l.orders, ...store] });
+    });
   }, []);
 
   useEffect(() => {

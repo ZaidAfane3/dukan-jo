@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityText, type ActivityRow } from "@/components/diwan/ActivityLine";
 import { ContactDialog } from "@/components/diwan/Contact";
 import { ticketHref } from "@/components/diwan/TicketChat";
@@ -102,7 +102,7 @@ export default function ShopPage({ params }: { params: { id: string } }) {
         return (
           <>
             <Link href="/diwan/shops" className="mb-3 inline-block text-sm font-semibold text-primary hover:underline">
-              ← {t("Stores", "المتاجر")}
+              <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t("Stores", "المتاجر")}
             </Link>
             <PageHead
               title={sh.name || t("(no store name yet)", "(لا اسم للمتجر بعد)")}
@@ -137,7 +137,7 @@ export default function ShopPage({ params }: { params: { id: string } }) {
             })()}
 
             {/* what staff can do for this store: roomy cards, each saying what it does */}
-            <section aria-label={t("Actions", "الإجراءات")} className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
+            <section aria-label={t("Actions", "الإجراءات")} className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-3">
               <ActionCard
                 icon="mail"
                 title={t("Contact the merchant", "التواصل مع التاجر")}
@@ -193,13 +193,14 @@ export default function ShopPage({ params }: { params: { id: string } }) {
               />
             )}
 
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               <Info title={t("Owner", "المالك")}>
                 <Line k={t("Name", "الاسم")} v={sh.owner} />
                 <Line k={t("Signed up", "التسجيل")} v={f.dateTime(sh.signed_up)} />
                 <Line k={t("Last sign-in", "آخر تسجيل دخول")} v={f.dateTime(sh.last_login_at)} />
                 <Line k={t("Sign-ins", "مرات الدخول")} v={f.num(sh.login_count)} />
-                <Line k={t("Last seen", "آخر ظهور")} v={f.ago(sh.last_seen_at)} />
+                {/* "seen" is noted at most every 5 minutes (touchShop), so a sign-in can be newer: never older than it */}
+                <Line k={t("Last seen", "آخر ظهور")} v={f.ago(sh.last_login_at && (!sh.last_seen_at || sh.last_login_at > sh.last_seen_at) ? sh.last_login_at : sh.last_seen_at)} />
                 <Line k={t("2-step code", "رمز التحقق بخطوتين")} v={sh.totp_on ? t("On", "مفعّل") : t("Off", "غير مفعّل")} />
                 <p className="pt-2 text-xs text-muted">{t("Email and mobile: Contact the merchant, above.", "البريد والجوال: «التواصل مع التاجر» في الأعلى.")}</p>
               </Info>
@@ -262,7 +263,7 @@ export default function ShopPage({ params }: { params: { id: string } }) {
 
             {/* the store's history with Dukkan, newest first in each part */}
             <h2 className="mb-4 mt-10 text-xl font-extrabold tracking-tight">{t("History with Dukkan", "السجل مع دكّان")}</h2>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {d.payments && (
                 <Part
                   title={t("Payments", "المدفوعات")}
@@ -272,7 +273,13 @@ export default function ShopPage({ params }: { params: { id: string } }) {
                   empty={t("No payments marked yet.", "لم تُسجَّل أي دفعة بعد.")}
                 >
                   {d.payments.rows.map((r) => (
-                    <Item key={r.id} lead={<b className="tabular-nums">{f.jod(r.amount)}</b>} sub={[f.date(r.paid_on), r.marked_by ? t(`marked by ${r.marked_by}`, `سجّلها ${r.marked_by}`) : "", r.reference].filter(Boolean).join(" · ")}>
+                    <Item key={r.id} lead={<b className="tabular-nums">{f.jod(r.amount)}</b>} sub={
+                      <>
+                        {[f.date(r.paid_on), r.marked_by ? t(`marked by ${r.marked_by}`, `سجّلها ${r.marked_by}`) : ""].filter(Boolean).join(" · ")}
+                        {/* the reference (DK-2026-0001) kept whole and in its own direction, also in Arabic */}
+                        {r.reference && <> · <bdi dir="ltr" className="whitespace-nowrap">{r.reference}</bdi></>}
+                      </>
+                    }>
                       <MethodBadge method={r.method} />
                     </Item>
                   ))}
@@ -500,7 +507,7 @@ function Part({ title, count, note, all, empty, wide, children }: { title: strin
   );
 }
 
-function Item({ lead, sub, children }: { lead: React.ReactNode; sub?: string; children?: React.ReactNode }) {
+function Item({ lead, sub, children }: { lead: React.ReactNode; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <li className="flex items-start gap-3 px-5 py-3 text-sm">
       <div className="min-w-0 flex-1">
@@ -531,10 +538,15 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     "not-allowed": t("Your role can't do this.", "صلاحياتك لا تسمح بذلك."),
   };
 
+  /* a second press while the first is on its way does nothing (two quick presses used to mark the same payment twice) */
+  const sending = useRef(false);
   const go = async (url: string, body: unknown) => {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError("");
     const r = await send(url, "POST", body);
+    sending.current = false;
     setBusy(false);
     if (!r.ok) return setError(errors[r.data?.result] ?? t("That did not work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
     done();
@@ -600,7 +612,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     submit = () => go(`${base}/totp`, { reason });
   } else if (panel === "paid") {
     title = t("Mark a payment as received", "تسجيل دفعة مستلمة");
-    ok = /^\d{1,7}(\.\d{1,3})?$/.test(pay.amount) && !!pay.paidOn;
+    ok = /^\d{1,7}(\.\d{1,3})?$/.test(pay.amount) && Number(pay.amount) > 0 && !!pay.paidOn && pay.paidOn <= todayJo();
     const P = (k: keyof typeof pay) => (v: string) => setPay((x) => ({ ...x, [k]: v }));
     body = (
       <>

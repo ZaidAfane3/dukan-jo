@@ -80,8 +80,9 @@ export function useFmt() {
     date: (v: string | number | null | undefined) => (v ? new Date(v).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" }) : "—"),
     dateTime: (v: string | number | null | undefined) =>
       v ? new Date(v).toLocaleString(loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—",
+    /* an amount with fils shows at least two decimals (15.60, as the merchant sees it, never 15.6); a whole one stays short */
     jod: (v: number | string | null | undefined) =>
-      `${Number(v ?? 0).toLocaleString(loc, { minimumFractionDigits: 0, maximumFractionDigits: 3 })} ${lang === "ar" ? "د.أ" : "JOD"}`,
+      `${Number(v ?? 0).toLocaleString(loc, { minimumFractionDigits: Number.isInteger(Number(v ?? 0)) ? 0 : 2, maximumFractionDigits: 3 })} ${lang === "ar" ? "د.أ" : "JOD"}`,
     num: (v: number | string | null | undefined) => Number(v ?? 0).toLocaleString(loc),
     ago: (v: string | number | null | undefined) => {
       if (!v) return "—";
@@ -123,7 +124,7 @@ export function PageHead({ title, sub, actions, eyebrow }: { title: string; sub?
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {over && <p className="mb-1 text-[13px] font-medium text-muted [font-variant-caps:all-small-caps] tracking-[0.05em]">{over}</p>}
-        <h1 className="text-[28px] font-extrabold leading-tight tracking-tight sm:text-[32px]">{title}</h1>
+        <h1 className="break-words text-[28px] font-extrabold leading-tight tracking-tight sm:text-[32px]">{title}</h1>
         {sub && <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted">{sub}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -216,7 +217,7 @@ export function DataTable({ head, children, empty }: { head: React.ReactNode[]; 
         <thead>
           <tr className="border-b border-fg/10 text-start text-[13px] text-muted [font-variant-caps:all-small-caps] tracking-[0.04em]">
             {head.map((h, i) => (
-              <th key={i} className="px-5 py-3.5 text-start font-medium">
+              <th key={i} className="whitespace-nowrap px-5 py-3.5 text-start font-medium">
                 {h}
               </th>
             ))}

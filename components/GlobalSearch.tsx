@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { cleanOrder, cleanProduct, parseList, productCategories } from "./records";
+import { fetchStoreOrders } from "./serverSync";
 
 type Result = { id: string; group: 0 | 1 | 2; label: string; sub?: string; href: string };
 
@@ -69,8 +70,14 @@ export function GlobalSearch() {
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  /* Fresh data every time the field is focused, since orders and products change on other pages. */
-  const refresh = () => setData({ orders: read("seen-orders"), products: read("seen-products") });
+  /* Fresh data every time the field is focused, since orders and products change on other pages; the newest orders
+     customers placed on his public store come from the server too */
+  const refresh = () => {
+    setData({ orders: read("seen-orders"), products: read("seen-products") });
+    void fetchStoreOrders(1).then((store) => {
+      if (store.length) setData({ orders: [...read("seen-orders"), ...(store as unknown as Record<string, unknown>[])], products: read("seen-products") });
+    });
+  };
 
   const results = useMemo<Result[]>(() => {
     const t = norm(q);

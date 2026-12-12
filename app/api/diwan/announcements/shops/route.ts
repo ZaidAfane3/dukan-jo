@@ -1,13 +1,13 @@
 import { answer } from "@/server/auth";
 import { lookupKeys } from "@/server/crypto";
 import { db } from "@/server/db";
-import { staffRoute } from "@/server/staff";
+import { can, staffRoute } from "@/server/staff";
 import { likeOf } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
 
 /** Shops to pick for an announcement: ?q= matches the store name or link, or the owner's full email or mobile (at most 20) */
-export const GET = staffRoute("announce", async (req) => {
+export const GET = staffRoute("announce", async (req, me) => {
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 100);
   if (q.length < 2) return answer({ result: "ok", shops: [] });
   const { rows } = await (await db()).query(
@@ -17,5 +17,6 @@ export const GET = staffRoute("announce", async (req) => {
       ORDER BY a.created_at DESC LIMIT 20`,
     [likeOf(q), ...lookupKeys(q)],
   );
-  return answer({ result: "ok", shops: rows.map((r) => ({ id: String(r.id), name: r.name, email: r.email })) });
+  /* a merchant's email is contact detail: only for staff who may open stores (not the Marketing role) */
+  return answer({ result: "ok", shops: rows.map((r) => ({ id: String(r.id), name: r.name, email: can(me, "shops.read") ? r.email : "" })) });
 });

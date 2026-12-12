@@ -151,8 +151,8 @@ export default function PaymentsPage() {
                   {t("How stores paid", "كيف دفعت المتاجر")}
                 </h2>
                 <p className="text-sm text-muted">
-                  {t("All methods", "كل الطرق")}: <b className="text-fg">{f.jod(d.all.total)}</b> · {t(`${f.num(d.all.count)} payments`, `${f.num(d.all.count)} دفعة`)} ·{" "}
-                  {t(`${f.num(d.all.stores)} stores`, `${f.num(d.all.stores)} متجر`)}
+                  {t("All methods", "كل الطرق")}: <b className="text-fg">{f.jod(d.all.total)}</b> · {t(d.all.count === 1 ? "1 payment" : `${f.num(d.all.count)} payments`, `${f.num(d.all.count)} دفعة`)} ·{" "}
+                  {t(d.all.stores === 1 ? "1 store" : `${f.num(d.all.stores)} stores`, `${f.num(d.all.stores)} متجر`)}
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -173,7 +173,7 @@ export default function PaymentsPage() {
                       </span>
                       <p className="mt-3 text-2xl font-extrabold tabular-nums tracking-tight">{f.jod(m.total)}</p>
                       <p className="mt-1 text-xs text-muted">
-                        {t(`${f.num(m.count)} payments`, `${f.num(m.count)} دفعة`)} · {t(`${f.num(m.stores)} stores`, `${f.num(m.stores)} متجر`)}
+                        {t(m.count === 1 ? "1 payment" : `${f.num(m.count)} payments`, `${f.num(m.count)} دفعة`)} · {t(m.stores === 1 ? "1 store" : `${f.num(m.stores)} stores`, `${f.num(m.stores)} متجر`)}
                       </p>
                     </button>
                   );
@@ -186,7 +186,6 @@ export default function PaymentsPage() {
               <div role="tablist" aria-label={t("Kind of payment", "نوع الدفعة")} className="flex flex-wrap gap-2 border-b border-fg/10">
                 {TABS.map((x) => {
                   const on = tab === x;
-                  const n = x === "" ? d.kinds.payment + d.kinds.theme : x === "store" ? d.kinds.payment : d.kinds.theme;
                   return (
                     <button
                       key={x || "all"}
@@ -199,7 +198,6 @@ export default function PaymentsPage() {
                       }`}
                     >
                       {x === "" ? t("All", "الكل") : x === "store" ? t("Store payments", "دفعات المتاجر") : t("Theme purchases", "شراء الثيمات")}
-                      <span className="ms-1.5 text-xs tabular-nums opacity-70">{f.num(n)}</span>
                     </button>
                   );
                 })}
@@ -212,7 +210,7 @@ export default function PaymentsPage() {
                   options={[{ value: "", label: t("Every method", "كل الطرق") }, ...METHODS.map((m) => ({ value: m, label: methodText(t, m) }))]}
                 />
                 <p className="text-sm text-muted">
-                  {t(`${f.num(d.count)} payments`, `${f.num(d.count)} دفعة`)} · {t("total", "المجموع")} <b className="text-fg">{f.jod(d.total)}</b>
+                  {t(d.count === 1 ? "1 payment" : `${f.num(d.count)} payments`, `${f.num(d.count)} دفعة`)} · {t("total", "المجموع")} <b className="text-fg">{f.jod(d.total)}</b>
                 </p>
               </div>
               {tab === "themes" ? (
@@ -263,8 +261,8 @@ export default function PaymentsPage() {
                       <td className={td}>
                         <MethodBadge method={r.method} />
                       </td>
-                      <td className={td} dir="ltr">
-                        {r.reference || "—"}
+                      <td className={td}>
+                        <bdi dir="ltr" className="whitespace-nowrap">{r.reference || "—"}</bdi>
                       </td>
                       <td className={td}>{r.marked_by ?? (r.kind === "theme" ? t("Theme store", "متجر الثيمات") : "—")}</td>
                       <td className={td}>{r.note || "—"}</td>

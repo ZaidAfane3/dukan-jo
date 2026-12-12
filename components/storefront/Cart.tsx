@@ -72,6 +72,7 @@ const words = {
     errAddress: "Write where to deliver.",
     required: "Fields with * must be filled",
     changed: "Some products in your cart changed (stock or price). Check your cart, then place the order.",
+    changedEmpty: "The products in your cart just sold out or are no longer available, so no order was placed.",
     doneTitle: "Thank you, your order is in",
     doneText: "Order #{id}. Your receipt is sent to {phone}, and the store will contact you to confirm it.",
     done: "Back to the store",
@@ -83,11 +84,12 @@ const words = {
     couponOn: "{code} applied",
     discount: "Discount",
     refused: {
-      unknown: "This code doesn't exist. Check it and try again.",
-      off: "This code is paused by the store.",
-      soon: "This code isn't active yet.",
-      ended: "This code has ended.",
-      usedUp: "This code has been used up.",
+      /* one message for every reason: the store's answers must not tell a guessed code apart from a real one */
+      unknown: "Coupon is used or no longer available.",
+      off: "Coupon is used or no longer available.",
+      soon: "Coupon is used or no longer available.",
+      ended: "Coupon is used or no longer available.",
+      usedUp: "Coupon is used or no longer available.",
       min: "Your order is under this code's minimum amount.",
     },
   },
@@ -145,6 +147,7 @@ const words = {
     errAddress: "اكتب عنوان التوصيل.",
     required: "الحقول التي عليها * مطلوبة",
     changed: "تغيّرت بعض المنتجات في سلتك (الكمية المتوفرة أو السعر). راجع سلتك ثم أكّد الطلب.",
+    changedEmpty: "نفدت المنتجات التي في سلتك أو لم تعد متوفرة، لذلك لم يُرسَل أي طلب.",
     doneTitle: "شكرًا لك، وصلنا طلبك",
     doneText: "طلب رقم {id}. أُرسل الإيصال إلى {phone}، وسيتواصل معك المتجر لتأكيده.",
     done: "العودة إلى المتجر",
@@ -156,11 +159,11 @@ const words = {
     couponOn: "تم تطبيق {code}",
     discount: "الخصم",
     refused: {
-      unknown: "هذا الكود غير موجود. تأكد منه وحاول مرة أخرى.",
-      off: "أوقف المتجر هذا الكود مؤقتًا.",
-      soon: "هذا الكود لم يبدأ بعد.",
-      ended: "انتهت صلاحية هذا الكود.",
-      usedUp: "نفدت مرات استخدام هذا الكود.",
+      unknown: "الكوبون مستخدم أو لم يعد متاحًا.",
+      off: "الكوبون مستخدم أو لم يعد متاحًا.",
+      soon: "الكوبون مستخدم أو لم يعد متاحًا.",
+      ended: "الكوبون مستخدم أو لم يعد متاحًا.",
+      usedUp: "الكوبون مستخدم أو لم يعد متاحًا.",
       min: "طلبك أقل من الحد الأدنى لهذا الكود.",
     },
   },
@@ -247,10 +250,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const priceAt = (p: StoreProduct) => priceFix[p.id] ?? priceOf(p);
   /* the public store: the coupon's terms as the server gave them, the order being sent, why it was not, and what was placed */
   const [remoteCoupon, setRemoteCoupon] = useState<Coupon | null>(null);
+  /* a code being checked by the server (its Apply button waits), and which ask is the newest */
+  const [couponBusy, setCouponBusy] = useState(false);
+  const couponAsk = useRef(0);
   const [couponFail, setCouponFail] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendErr, setSendErr] = useState("");
-  const [placed, setPlaced] = useState<{ number: number; items: PricedLine[]; total: number; contact: string } | null>(null);
+  const [placed, setPlaced] = useState<{ number: number; items: PricedLine[]; total: number; contact: string; discount?: number; delivery?: number; coupon?: string } | null>(null);
   /* the public store: the delivery fee and free delivery offer as the server answered them, when they changed since the
      page opened (the cart then works its total out from these, as the server does) */
   const [termsFix, setTermsFix] = useState<{ fee: number; fd: FreeDelivery } | null>(null);
@@ -324,9 +330,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      show the discount as the basket changes (placing the order checks it again) */
   const applyRemoteCoupon = async (typed: string) => {
     setCouponFail(false);
+    /* only the answer to the code asked last counts: a slower answer to an earlier code can't show next to it */
+    const n = ++couponAsk.current;
+    setCouponBusy(true);
     try {
       const r = await fetch(`/api/public/store/${encodeURIComponent(orderTo ?? "")}/coupon`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: typed }) });
       const j = (await r.json().catch(() => ({}))) as { result?: string; why?: CouponRefusal; coupon?: unknown };
+      if (n !== couponAsk.current) return;
       const c = j.result === "ok" && j.coupon && typeof j.coupon === "object" ? cleanCoupon(j.coupon as Record<string, unknown>) : null;
       if (c) {
         /* its minimum is checked here, against this basket */
@@ -340,7 +350,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       } else if (j.result === "refused" && j.why) setCouponErr(j.why);
       else setCouponFail(true);
     } catch {
-      setCouponFail(true);
+      if (n === couponAsk.current) setCouponFail(true);
+    } finally {
+      if (n === couponAsk.current) setCouponBusy(false);
     }
   };
 
@@ -351,7 +363,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     placing.current = true;
     setSending(true);
     setSendErr("");
-    let j: { result?: string; order?: { number: number; items: PricedLine[]; total: number }; items?: PricedLine[]; why?: CouponRefusal; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown } } = {};
+    let j: { result?: string; order?: { number: number; items: PricedLine[]; total: number; discount?: number; delivery?: number; coupon?: string | null; fulfil?: string }; items?: PricedLine[]; why?: CouponRefusal; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown } } = {};
     let status = 0;
     attemptKey.current ??= checkoutKey();
     try {
@@ -376,7 +388,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setSending(false);
     if (j.result === "ok" && j.order) {
       const contact = jordanMobile(form.phone) ? `0${jordanMobile(form.phone)}` : form.phone.trim().toLowerCase();
-      setPlaced({ number: j.order.number, items: j.order.items ?? [], total: j.order.total, contact });
+      /* the discount and the delivery as the server charged them, so the lines of the receipt add up to its total */
+      const o = j.order;
+      setPlaced({ number: o.number, items: o.items ?? [], total: o.total, contact, ...(typeof o.discount === "number" && o.discount > 0 ? { discount: o.discount, coupon: typeof o.coupon === "string" ? o.coupon : "" } : {}), ...(typeof o.delivery === "number" && o.fulfil !== "pickup" ? { delivery: o.delivery } : {}) });
       /* the next checkout is a new one */
       attemptKey.current = null;
       setTermsFix(null);
@@ -599,13 +613,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       {cp?.ok ? (
         <div className={`flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold ${s.couponOn}`}>
           <span className="flex items-center gap-1.5">{svg("m5 12 4 4 10-10", 2.4)}{w.couponOn.replace("{code}", cp.coupon.code)}</span>
-          <button type="button" onClick={() => setCoupon("")} className="underline underline-offset-2 opacity-70 hover:opacity-100">{w.remove}</button>
+          <button type="button" onClick={() => { setCoupon(""); setCouponErr(null); }} className="underline underline-offset-2 opacity-70 hover:opacity-100">{w.remove}</button>
         </div>
       ) : (
         <form onSubmit={(e) => { e.preventDefault(); applyCoupon(); }} className="flex gap-2">
           <input
             value={couponText}
-            onChange={(e) => { setCouponText(e.target.value.toUpperCase().slice(0, 24)); setCouponErr(null); setCouponFail(false); if (coupon) setCoupon(""); }}
+            onChange={(e) => { setCouponText(e.target.value.toUpperCase().slice(0, 24)); setCouponErr(null); setCouponFail(false); if (coupon) setCoupon(""); couponAsk.current++; setCouponBusy(false); }}
             aria-label={w.coupon}
             aria-invalid={!!couponMsg}
             placeholder={w.coupon}
@@ -613,7 +627,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             autoComplete="off"
             className={`${field(couponMsg || undefined)} !h-10 min-w-0 flex-1 text-start uppercase placeholder:normal-case`}
           />
-          <button type="submit" disabled={!couponText.trim()} className={`h-10 shrink-0 px-4 text-xs font-bold transition disabled:opacity-40 ${s.couponBtn}`}>{w.apply}</button>
+          <button type="submit" disabled={!couponText.trim() || couponBusy} aria-busy={couponBusy} className={`h-10 shrink-0 px-4 text-xs font-bold transition disabled:opacity-40 ${s.couponBtn}`}>{w.apply}</button>
         </form>
       )}
       {couponMsg && <p role="alert" className="mt-1.5 text-xs text-rose-600">{couponMsg}</p>}
@@ -727,6 +741,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
               </li>
             ))}
           </ul>
+          {placed.discount !== undefined && <p className="mt-1.5 flex justify-between gap-3 text-sm text-emerald-700 dark:text-emerald-500"><span>{w.discount} <span dir="ltr" className="font-bold">{placed.coupon}</span></span><span dir="auto">−{amount(placed.discount)}</span></p>}
+          {placed.delivery !== undefined && <p className="mt-1.5 flex justify-between gap-3 text-sm"><span className="opacity-70">{w.delivery}</span><span dir="auto">{placed.delivery === 0 ? w.free : amount(placed.delivery)}</span></p>}
           <p className="mt-3 flex justify-between gap-3 border-t border-sf-text/10 pt-3 text-sm font-bold"><span>{w.total}</span><span dir="auto">{amount(placed.total)}</span></p>
         </div>
         <button type="button" onClick={onClose} className={`${s.cta} mx-auto mt-5 !w-auto px-7`} style={s.ctaStyle}>{w.done}</button>
@@ -803,7 +819,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           {step === "done" ? (
             doneView
           ) : lines.length === 0 && step === "cart" ? (
-            emptyView
+            <>
+              {/* the order was refused because everything in the cart sold out meanwhile: he is told, not left with an empty cart */}
+              {changed && <p role="alert" className="rounded-[var(--sf-ri,10px)] bg-amber-500/15 px-3 py-2.5 text-xs font-semibold">{w.changedEmpty}</p>}
+              {emptyView}
+            </>
           ) : luxe ? (
             <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-[minmax(0,1fr)_330px] md:gap-10">
               <div>{step === "details" ? detailsView : cartView}</div>
@@ -882,7 +902,7 @@ const skins: Record<CartStyle, Skin> = {
     hidden: "ltr:translate-x-full rtl:-translate-x-full",
     head: "flex items-center justify-between gap-3 px-4 pb-2.5 pt-4",
     title: "flex items-center gap-2 text-lg font-extrabold",
-    count: "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold",
+    count: "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold leading-none",
     countStyle: onPrimary,
     close: "grid h-9 w-9 place-items-center rounded-full bg-sf-text/[0.06] transition hover:bg-sf-text/10",
     back: "inline-flex items-center gap-1.5 text-sm font-bold text-[var(--sf-accent)] hover:underline",

@@ -9,6 +9,7 @@ import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required"
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { publicSettings, refreshPublicSettings } from "./platformPublic";
+import { Skeleton } from "./Skeleton";
 
 type Bi = { en: string; ar: string };
 export type InfoPage = {
@@ -357,7 +358,12 @@ export function InfoPages() {
                 {c.sorts.map((s, i) => <option key={s} value={i}>{s}</option>)}
               </select>
             </div>
-            {shown.length === 0 ? (
+            {!ready ? (
+              /* still reading the pages (a new store first asks Dukkan for its starter pages): not "No pages yet" */
+              <div className="space-y-3 p-4" aria-busy="true">
+                {[0, 1, 2].map((i) => <Skeleton key={i} className="h-14" />)}
+              </div>
+            ) : shown.length === 0 ? (
               <div className="px-5 py-12 text-center">
                 <p className="font-bold">{pages.length === 0 ? c.emptyTitle : c.noMatch}</p>
                 {pages.length === 0 && <p className="mx-auto mt-1 max-w-xs text-sm text-muted">{c.emptyHint}</p>}

@@ -27,6 +27,9 @@ const live = {
     takenEmail: "Another account already uses this email.",
     takenPhone: "Another account already uses this number.",
     wrongCurrent: "This isn't your current password.",
+    contactPw: "Your password",
+    contactPwHint: "A new email or mobile number needs your password.",
+    contactPwWrong: "Type your current password to change your email or mobile number.",
     slow: "Too many tries. Wait a few minutes and try again.",
     failed: "Couldn't save. Check your connection and try again.",
     saving: "Saving…",
@@ -38,6 +41,9 @@ const live = {
     takenEmail: "هذا البريد مستخدم في حساب آخر.",
     takenPhone: "هذا الرقم مستخدم في حساب آخر.",
     wrongCurrent: "هذه ليست كلمة المرور الحالية.",
+    contactPw: "كلمة مرورك",
+    contactPwHint: "تغيير البريد أو رقم الهاتف يحتاج كلمة مرورك.",
+    contactPwWrong: "اكتب كلمة مرورك الحالية لتغيير البريد أو رقم الهاتف.",
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.",
     failed: "تعذّر الحفظ. تحقق من اتصالك وحاول مجددًا.",
     saving: "جارٍ الحفظ…",
@@ -111,6 +117,8 @@ export function Settings() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
+  /* the password, asked only when the email or mobile changes (the server refuses those without it) */
+  const [contactPw, setContactPw] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [toast, setToast] = useState("");
   /* signed in (not the tour): the profile is Dukkan's, saved on the server */
@@ -123,6 +131,8 @@ export function Settings() {
   const forFields = (x: Profile): Profile => ({ ...x, phone: shownMobile(x.phone), city: inLang(x.city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang) });
   const today = new Date().toISOString().slice(0, 10);
   const dirty = JSON.stringify(p) !== kept || current !== "" || next !== "" || confirm !== "";
+  const was = JSON.parse(kept) as Profile;
+  const contactChanged = server && (emailOf(p.email) !== emailOf(was.email) || savedMobile(p.phone) !== savedMobile(was.phone));
 
   useEffect(() => {
     document.title = `${brandName(lang)} | ${s.tab}`;
@@ -193,13 +203,14 @@ export function Settings() {
     /* the first field with a mistake comes into view with the cursor in it */
     const showErrors = (found: Record<string, string>) => {
       setErrors(found);
-      const first = (["name", "phone", "email", "dob", "current", "next", "confirm"] as const).find((k) => found[k]);
+      const first = (["name", "phone", "email", "contactPw", "dob", "current", "next", "confirm"] as const).find((k) => found[k]);
       if (!first) return false;
       const el = document.getElementById(`set-${first}`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
       el?.focus({ preventScroll: true });
       return true;
     };
+    if (contactChanged && !contactPw) e.contactPw = l.contactPwWrong;
     if (showErrors(e)) return;
     const flash = (text: string, ms = 3000) => {
       setToast(text);
@@ -226,7 +237,9 @@ export function Settings() {
           setConfirm("");
         }
         const before = signedInAs();
-        const r = await merchantCall("/api/account", "PUT", clean);
+        /* a new email or mobile carries the password (the one being changed above, if any, is the new one now) */
+        const r = await merchantCall("/api/account", "PUT", contactChanged ? { ...clean, password: changing ? next : contactPw } : clean);
+        if (r?.data.result === "password") return void showErrors({ contactPw: l.contactPwWrong });
         if (r?.data.result === "taken") return void showErrors({ email: l.takenEmail });
         if (r?.data.result === "taken-phone") return void showErrors({ phone: l.takenPhone });
         if (r?.data.result === "invalid") return void showErrors({ name: s.errors.name });
@@ -245,6 +258,7 @@ export function Settings() {
     setCurrent("");
     setNext("");
     setConfirm("");
+    setContactPw("");
     flash(server ? (changing ? l.savedPassword : l.saved) : s.saved, server && changing ? 5000 : 3000);
   };
 
@@ -294,6 +308,11 @@ export function Settings() {
             <Field label={s.account.email} error={errors.email} id="set-email" required>
               <input id="set-email" aria-invalid={!!errors.email} type="email" dir="ltr" maxLength={254} value={p.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" className={`${field} text-start ${errors.email ? bad : ""}`} />
             </Field>
+            {contactChanged && (
+              <Field label={l.contactPw} error={errors.contactPw} id="set-contactPw" required>
+                <input id="set-contactPw" aria-invalid={!!errors.contactPw} type="password" value={contactPw} onChange={(e) => setContactPw(e.target.value)} placeholder={l.contactPwHint} autoComplete="current-password" maxLength={128} className={`${field} ${errors.contactPw ? bad : ""}`} />
+              </Field>
+            )}
             <Field label={s.account.dob} error={errors.dob} id="set-dob">
               <input id="set-dob" aria-invalid={!!errors.dob} type="date" value={p.dob} min={DOB_MIN} max={today} onChange={(e) => set("dob", e.target.value)} className={`${field} ${errors.dob ? bad : ""}`} />
             </Field>

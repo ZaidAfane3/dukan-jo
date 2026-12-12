@@ -55,6 +55,28 @@ const FIELD: Record<string, [string, string]> = {
   title: ["title", "العنوان"],
   body: ["text", "النص"],
   slug: ["address", "العنوان في الرابط"],
+  /* a page's fields (Diwan > Pages) */
+  titleEn: ["title (English)", "العنوان (إنجليزي)"],
+  titleAr: ["title (Arabic)", "العنوان (عربي)"],
+  summaryEn: ["summary (English)", "الملخص (إنجليزي)"],
+  summaryAr: ["summary (Arabic)", "الملخص (عربي)"],
+  bodyEn: ["text (English)", "النص (إنجليزي)"],
+  bodyAr: ["text (Arabic)", "النص (عربي)"],
+  inMenu: ["in the menu", "في القائمة"],
+  audience: ["who sees it", "من يراها"],
+  /* the parts of the platform settings (Dukkan Ship, ways to pay, the store legal pages) */
+  cities: ["cities", "المدن"],
+  policy: ["short line", "السطر القصير"],
+  returns: ["return policy", "سياسة الاسترجاع"],
+  terms: ["terms", "الأحكام والشروط"],
+  privacy: ["privacy policy", "سياسة الخصوصية"],
+};
+
+/* the platform settings by name, as their pages call them */
+const SETTING: Record<string, [string, string]> = {
+  dukkan_ship: ["Dukkan Ship", "دكّان شب"],
+  payment_methods: ["Ways to pay", "طرق الدفع"],
+  store_legal_templates: ["Store legal pages", "الصفحات القانونية للمتاجر"],
 };
 
 /* statuses of the other things Diwan changes (store reports, documents, pop-ups, pages, themes, developers' work) */
@@ -95,7 +117,7 @@ function valueWords(t: T, action: string, field: string, v: string | null): stri
   return v;
 }
 
-const fieldWords = (t: T, f: string) => (FIELD[f] ? t(FIELD[f][0], FIELD[f][1]) : f);
+const fieldWords = (t: T, f: string) => (FIELD[f] ? t(FIELD[f][0], FIELD[f][1]) : methodText(t, f));
 /* an arrow that points the way the text reads */
 const arrow = (t: T) => t(" → ", " ← ");
 
@@ -180,7 +202,7 @@ export function ActivityText({ row }: { row: ActivityRow }) {
   if (d.member) bits.push(d.member);
   if (d.title) bits.push(`“${d.title}”`);
   if (row.action === "shop.payment" && d.amount) bits.push(`${f.jod(d.amount)}${d.method ? `, ${methodText(t, d.method)}` : ""}`);
-  if (row.action === "settings.change" && row.targetId) bits.push(row.targetId);
+  if (row.action === "settings.change" && row.targetId) bits.push(SETTING[row.targetId] ? t(SETTING[row.targetId][0], SETTING[row.targetId][1]) : row.targetId);
   const said = [
     ...changes.map((c) => changeWords(t, row.action, c, !(row.action === "document.review" || (row.action === "staff.role" && c.field === "role")))),
     ...(more ? [more] : []),

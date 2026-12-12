@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { answer, guarded, sameOrigin } from "./auth";
+import { answer, clientIp, guarded, sameOrigin, tooManyFor } from "./auth";
 import { db } from "./db";
 
 /* Diwan's staff: their sign-in, roles, 2-step codes and the activity log. Staff accounts are separate from merchant
@@ -15,7 +15,7 @@ export const STAFF_COOKIE = "dukkan-diwan";
 const HOURS = 12;
 const IDLE_MIN = 60;
 const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
-export const ipOf = (req: NextRequest) => req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
+export const ipOf = (req: NextRequest) => clientIp(req);
 const isHttps = (req: NextRequest) => (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")) === "https";
 
 /* ---------------- sessions ---------------- */
@@ -73,7 +73,8 @@ export async function staffFromToken(token: string | undefined): Promise<(Staff 
 
 /* ---------------- local development: no sign-in ---------------- */
 
-/* On the local dev server only (`next dev`, NODE_ENV=development), Diwan opens without signing in, as an owner called
+/* On the local dev server only (`next dev`, NODE_ENV=development, which `npm run dev` serves on 127.0.0.1 only, so
+   nobody else on the network can reach it), Diwan opens without signing in, as an owner called
    "Local dev". The live server runs the production build (NODE_ENV=production), where this is always off. To try the
    real sign-in locally anyway, start the dev server with DIWAN_DEV_LOGIN=off. Someone who did sign in stays themselves. */
 const LOCAL_DEV = process.env.NODE_ENV === "development" && process.env.DIWAN_DEV_LOGIN !== "off";
@@ -112,6 +113,8 @@ export function staffRoute(perm: Perm | null, fn: (req: NextRequest, staff: Staf
       const s = await currentStaff(r);
       if (!s || !s.verified) return answer({ result: "signed-out" }, 401);
       if (perm && !can(s, perm)) return answer({ result: "not-allowed" }, 403);
+      /* a ceiling per staff member for every console route, far above what the pages ask for */
+      if (tooManyFor(`diwan:${s.id}`, 900, 10)) return answer({ result: "slow-down" }, 429);
       return fn(r, s, ctx);
     })(req);
 }
@@ -170,12 +173,23 @@ function totpAt(secret: string, step: number): string {
   return String(n % 1_000_000).padStart(6, "0");
 }
 
-/** True when the code matches now, or one step either side (clock drift) */
+/* The last 30-second step a code was taken for, per secret (by its SHA-256): a code that worked once can't be used
+   again, nor an older one, during the ~90 s it would otherwise still match. Kept in memory, which is enough for one
+   server. */
+const usedStep = new Map<string, number>();
+
+/** True when the code matches now, or one step either side (clock drift), and that code was not used before */
 export function totpOk(secret: string, code: string): boolean {
   const c = code.replace(/\s/g, "");
   if (!/^\d{6}$/.test(c)) return false;
   const step = Math.floor(Date.now() / 30_000);
-  return [-1, 0, 1].some((d) => timingSafeEqual(Buffer.from(totpAt(secret, step + d)), Buffer.from(c)));
+  const hit = [-1, 0, 1].map((d) => step + d).find((s) => timingSafeEqual(Buffer.from(totpAt(secret, s)), Buffer.from(c)));
+  if (hit === undefined) return false;
+  const key = createHash("sha256").update(secret).digest("base64");
+  if ((usedStep.get(key) ?? -Infinity) >= hit) return false;
+  if (usedStep.size > 10_000) usedStep.forEach((v, k) => v < step - 2 && usedStep.delete(k));
+  usedStep.set(key, hit);
+  return true;
 }
 
 /** The link authenticator apps read (also shown as text to type in). issuer: the name the app shows ("Dukkan" for merchants). */

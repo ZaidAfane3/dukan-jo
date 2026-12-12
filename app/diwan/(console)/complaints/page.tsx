@@ -53,8 +53,6 @@ export default function ComplaintsPage() {
 
   const statusName = (x: (typeof FILTERS)[number]) =>
     ({ open: t("To do", "للمتابعة"), new: t("New", "جديد"), checking: t("Checking", "قيد التحقق"), closed: t("Closed", "مغلق"), all: t("All", "الكل") })[x];
-  const count = (x: (typeof FILTERS)[number], c: Data["counts"] | undefined) =>
-    !c ? null : x === "open" ? (c.new ?? 0) + (c.checking ?? 0) : x === "all" ? Object.values(c).reduce((a, b) => a + (b ?? 0), 0) : c[x] ?? 0;
 
   return (
     <div>
@@ -75,7 +73,6 @@ export default function ComplaintsPage() {
             className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${status === x ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
           >
             {statusName(x)}
-            {count(x, s.data?.counts) !== null && <span className="ms-1.5 tabular-nums opacity-75">{count(x, s.data?.counts)}</span>}
           </button>
         ))}
       </div>
@@ -134,10 +131,11 @@ function ReportCard({ row, statusName, onDone }: { row: Row; statusName: (x: Sta
   return (
     <form onSubmit={save} className={card}>
       <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
+        {/* at least 14rem wide, so on a phone the marks move under it instead of squeezing the store's name */}
+        <div className="min-w-0 flex-1 basis-56">
           <div className="font-bold">
             <ShopAndOwner id={row.shopId} shop={row.shopName} owner={row.ownerName} />
-            {row.shopSlug && <span dir="ltr" className="block text-xs font-normal text-muted">{storeAddress(row.shopSlug)}</span>}
+            {row.shopSlug && <span dir="ltr" className="block text-xs font-normal text-muted [overflow-wrap:anywhere] rtl:text-end">{storeAddress(row.shopSlug)}</span>}
           </div>
           <p className="mt-1 text-xs text-muted">
             {f.dateTime(row.createdAt)} · {row.from === "staff" ? t("Found by staff", "وجده الفريق") : t("From a customer", "من عميل")}
@@ -151,7 +149,7 @@ function ReportCard({ row, statusName, onDone }: { row: Row; statusName: (x: Sta
           {row.shopStatus === "suspended" && <Badge tone="red">{t("Store suspended", "المتجر موقوف")}</Badge>}
         </div>
       </div>
-      <p className="mt-3 whitespace-pre-line break-words rounded-xl bg-soft px-3 py-2 text-sm">{row.body}</p>
+      <p dir="auto" className="mt-3 whitespace-pre-line break-words rounded-xl bg-soft px-3 py-2 text-start text-sm">{row.body}</p>
 
       <div className="mt-4 grid gap-3 border-t border-fg/10 pt-4 sm:grid-cols-[12rem_1fr]">
         <div>

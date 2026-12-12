@@ -1,4 +1,4 @@
-import { answer, readJson, tooMany } from "@/server/auth";
+import { answer, readJson, tooManyFor } from "@/server/auth";
 import { seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { addMessage, checkPictures, inTransaction, merchantRoute, merchantStatus } from "@/server/tickets";
@@ -48,7 +48,7 @@ export const GET = merchantRoute(async (_req, me) => {
 
 /** Sends a new ticket: { subject, category, message, pictures[], kind support|bug|idea, where } */
 export const POST = merchantRoute(async (req, me) => {
-  if (tooMany(req, `ticket:${me.id}`, 10, 60)) return answer({ result: "too-many" }, 429);
+  if (tooManyFor(`ticket:${me.id}`, 10, 60)) return answer({ result: "too-many" }, 429);
   const body = await readJson(req, 11_000_000);
   if (!body) return answer({ result: "bad" }, 400);
   const subject = cleanLine(body.subject, ACCOUNT_LIMITS.subject);

@@ -11,7 +11,8 @@
    sent again key by key, and a key the server still refuses (too big, not valid) is announced with SAVE_REFUSED so the
    page says it was not saved (SaveNotice.tsx). */
 
-import { accountValue, replaceAccountValue, signedInAs } from "./demoSandbox";
+import { accountValue, demoActive, replaceAccountValue, signedInAs } from "./demoSandbox";
+import { cleanOrder, type Order } from "./records";
 import { bounceIfSuspended } from "./suspended";
 
 /* ---------------- store orders and the saved stock ----------------
@@ -78,6 +79,31 @@ export async function pullOnlineKeys(): Promise<void> {
   }
 }
 
+/** The orders customers placed on the public store (GET /api/orders, newest first, at most `pages` pages of 100), as the
+    home page and Reports count them next to the orders kept in this browser (channel 1: the online store). Empty when
+    not signed in, in the tour, or offline. */
+export async function fetchStoreOrders(pages = 20): Promise<Order[]> {
+  if (typeof window === "undefined" || demoActive() || !signedInAs()) return [];
+  const out: Order[] = [];
+  let url = "/api/orders";
+  try {
+    for (let i = 0; i < pages; i++) {
+      const r = await fetch(url, { credentials: "same-origin", cache: "no-store" });
+      if (!r.ok) break;
+      const j = (await r.json()) as { orders?: unknown; next?: unknown };
+      for (const x of Array.isArray(j.orders) ? j.orders : []) {
+        const o = x && typeof x === "object" ? cleanOrder(x as Record<string, unknown>) : null;
+        if (o) out.push({ ...o, channel: 1 });
+      }
+      if (typeof j.next !== "string") break;
+      url = `/api/orders?before=${encodeURIComponent(j.next)}`;
+    }
+  } catch {
+    /* offline: the orders read so far */
+  }
+  return out;
+}
+
 /* The pages that show the products or coupons (Products, Coupons, the store preview) read them again: the same event a
    change made in another tab sends. Called once this browser holds the server's kept copy, so a page left open never
    saves its older list over it. */
@@ -111,17 +137,85 @@ let holds = 0;
 let taken = 0;
 const latest = new Map<string, number>();
 
+/* ---------------- changes the server has not confirmed ----------------
+   Each change of the account's data is noted in this browser with the time it was made (a dukkan- key, per account:
+   never sent as store data), until the server has it. So a change made without a connection, or just as the tab
+   closed, is not lost: when a tab next takes the store from the server (keepUnsent, accounts.ts), the key keeps this
+   browser's value and is sent again, unless the server's copy changed after it (on another device). */
+const unsentKey = (who: string) => `dukkan-unsent:${who}`;
+
+function unsentChanges(who: string | null): Record<string, number> {
+  if (!who) return {};
+  try {
+    const v = JSON.parse(localStorage.getItem(unsentKey(who)) ?? "{}") as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(v).filter(([, t]) => typeof t === "number" && Number.isFinite(t))) as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+function noteUnsent(who: string | null, add: string[], drop: string[]) {
+  if (!who || (!add.length && !drop.length)) return;
+  try {
+    const u = unsentChanges(who);
+    const now = Date.now();
+    add.forEach((k) => (u[k] = now));
+    drop.forEach((k) => delete u[k]);
+    if (Object.keys(u).length) localStorage.setItem(unsentKey(who), JSON.stringify(u));
+    else localStorage.removeItem(unsentKey(who));
+  } catch {
+    /* storage full or blocked: the change still goes as usual while the tab is open */
+  }
+}
+
+/** The store as the server sent it, with the changes of this browser it has not confirmed kept in it and sent again.
+    `times`: when the server last changed each key; a key it changed after this browser's change keeps the server's copy. */
+export function keepUnsent(server: Record<string, string>, times: unknown): Record<string, string> {
+  const who = signedInAs();
+  const u = unsentChanges(who);
+  const keys = Object.keys(u);
+  if (!keys.length) return server;
+  const at = times && typeof times === "object" ? (times as Record<string, unknown>) : {};
+  const out = { ...server };
+  const older: string[] = [];
+  for (const k of keys) {
+    const t = at[k];
+    if (k in server && (typeof t !== "number" || t > u[k])) {
+      older.push(k);
+      continue;
+    }
+    const v = accountValue(k);
+    if (v === null) delete out[k];
+    else out[k] = v;
+    pending.set(k, v);
+  }
+  noteUnsent(who, [], older);
+  if (pending.size) {
+    listen();
+    schedule(1_000);
+  }
+  return out;
+}
+
 /** A change to the signed-in account's data (the key without its acct: prefix) */
 export function queueSave(key: string, value: string | null) {
   pending.set(key, value);
+  noteUnsent(signedInAs(), [key], []);
   relayOtherTabs();
-  if (!listening && typeof window !== "undefined") {
-    listening = true;
-    /* closing the tab or switching away: send what is left straight away */
-    window.addEventListener("pagehide", () => void flushSaves({ quick: true }));
-    document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && void flushSaves({ quick: true }));
-  }
+  listen();
   schedule(800);
+  /* no connection: said now (a save already on its way when the connection dropped can take long to fail) */
+  if (typeof navigator !== "undefined" && navigator.onLine === false) waiting(true);
+}
+
+function listen() {
+  if (listening || typeof window === "undefined") return;
+  listening = true;
+  /* closing the tab or switching away: send what is left straight away */
+  window.addEventListener("pagehide", () => void flushSaves({ quick: true }));
+  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && void flushSaves({ quick: true }));
+  /* the connection is back: what waits goes now, not after the longer wait between tries */
+  window.addEventListener("online", () => pending.size && schedule(300));
 }
 
 function schedule(ms: number) {
@@ -149,6 +243,16 @@ export const pictureSavesHeld = () => holds > 0;
     "invalid", or "media-full" when the store's space for pictures is full) */
 export const SAVE_REFUSED = "dukkan-save-refused";
 const refused = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
+
+/** Fired on window when changes could not reach the server and wait to be sent again (detail true: no connection, or
+    the server is busy), and when they have gone since (detail false). SaveNotice.tsx says so. */
+export const SAVE_WAITING = "dukkan-save-waiting";
+let waitingNow = false;
+const waiting = (on: boolean) => {
+  if (on === waitingNow || typeof window === "undefined") return;
+  waitingNow = on;
+  window.dispatchEvent(new CustomEvent(SAVE_WAITING, { detail: on }));
+};
 
 /** True while some changes have not reached the server yet */
 export const savesPending = () => pending.size > 0;
@@ -198,7 +302,7 @@ async function put(set: Record<string, string>, remove: string[]): Promise<Reply
 }
 
 /* What happened to a request: sent, worth trying again later, or refused for good */
-type Outcome = "ok" | "retry" | "stop";
+type Outcome = "ok" | "retry" | "stop" | "out";
 
 function outcome(r: Reply, sent: Record<string, string>): Outcome {
   if (!r) return "retry";
@@ -216,7 +320,8 @@ function outcome(r: Reply, sent: Record<string, string>): Outcome {
   /* signed out: maybe because Dukkan suspended the store while this tab was open, which the merchant should be told */
   if (r.status === 401) {
     void bounceIfSuspended();
-    return "stop";
+    /* not kept: still noted as not sent, so it goes again once the account signs in here */
+    return "out";
   }
   /* refused by Dukkan (a request not from its own pages, a taken store link, a suspended store) or for its size or form: sending it again
      would not help, so the page says it was not kept (SaveNotice.tsx) */
@@ -286,13 +391,15 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
   batch.forEach((v, k) => (v === null ? remove.push(k) : (set[k] = v)));
   const size = Object.entries(set).reduce((t, [k, v]) => t + k.length + v.length, 0);
 
-  /* the keys to send again later */
+  /* the keys to send again later, and those the server answered for good */
   const again = new Set<string>();
+  const settled = new Set<string>();
   const oneByOne = async () => {
     const asks: [string[], Record<string, string>, string[]][] = Object.keys(set).map((k) => [[k], { [k]: set[k] }, []]);
     if (remove.length) asks.push([remove, {}, remove]);
     const run = async ([keys, s, r]: (typeof asks)[number]) => {
-      if (outcome(await put(s, r), s) === "retry") keys.forEach((k) => again.add(k));
+      const o = outcome(await put(s, r), s);
+      keys.forEach((k) => (o === "retry" ? again : o === "out" ? null : settled)?.add(k));
     };
     /* closing: all at once, there may be no time to wait; otherwise in order */
     if (quick) await Promise.all(asks.map(run));
@@ -304,16 +411,23 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
     const r = await put(set, remove);
     /* refused for its size or form with several keys in it: each key on its own, so only the one at fault is refused */
     if (r && (r.status === 400 || r.status === 413) && batch.size > 1) await oneByOne();
-    else if (outcome(r, set) === "retry") batch.forEach((_, k) => again.add(k));
+    else {
+      const o = outcome(r, set);
+      batch.forEach((_, k) => (o === "retry" ? again : o === "out" ? null : settled)?.add(k));
+    }
   }
+  /* the server has them (or refused them for good): no longer noted, unless the page changed them again since */
+  noteUnsent(owner, [], Array.from(settled).filter((k) => !newer(k)));
 
   if (!again.size) {
     /* a key waiting for its pictures keeps the growing wait between tries */
     if (!wait) failures = 0;
+    if (!quick) waiting(false);
     return;
   }
   /* put them back (anything changed since is newer and wins) and try again a little later */
   again.forEach((k) => !newer(k) && pending.set(k, batch.get(k) ?? null));
+  waiting(true);
   failures++;
   schedule(Math.min(60_000, 2_000 * 2 ** failures));
 }

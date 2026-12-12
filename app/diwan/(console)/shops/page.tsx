@@ -169,7 +169,6 @@ export default function ShopsPage() {
             <DataTable
               head={[
                 t("Store", "المتجر"),
-                t("Store link", "رابط المتجر"),
                 t("Owner", "المالك"),
                 t("Status", "الحالة"),
                 t("Setup", "الإعداد"),
@@ -188,33 +187,31 @@ export default function ShopsPage() {
             >
               {d.rows.map((r) => (
                 <tr key={r.id} className="hover:bg-soft/50">
-                  <td className={td}>
+                  {/* the store's name, and under it its link (one column, so the whole table fits without scrolling sideways) */}
+                  <td className={`${td} min-w-[8rem]`}>
                     <Link href={`/diwan/shops/${r.id}`} className="font-semibold text-primary hover:underline">
                       {r.name || t("(no name yet)", "(بلا اسم بعد)")}
                     </Link>
-                  </td>
-                  <td className={td}>
-                    {r.slug ? (
+                    {r.slug && (
                       /* every store lives at Dukkan's address followed by its link name: it opens in a new tab */
                       <a
                         href={storeLinkHref(r.slug)}
                         target="_blank"
                         rel="noopener noreferrer"
                         dir="ltr"
-                        className="whitespace-nowrap text-xs text-muted hover:text-primary hover:underline"
+                        className="mt-0.5 block text-xs text-muted [overflow-wrap:anywhere] hover:text-primary hover:underline rtl:text-end"
                       >
                         {storeLink(r.slug)}
                       </a>
-                    ) : (
-                      <span className="text-muted">—</span>
                     )}
                   </td>
                   <td className={td}>
                     <p>{r.owner}</p>
-                    <p dir="ltr" className="text-xs text-muted">
+                    {/* written left to right but lined up with the name above it in Arabic too */}
+                    <p dir="ltr" className="text-xs text-muted rtl:text-end">
                       {r.email}
                     </p>
-                    <p dir="ltr" className="text-xs text-muted">
+                    <p dir="ltr" className="text-xs text-muted rtl:text-end">
                       {r.phone}
                     </p>
                   </td>

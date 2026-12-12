@@ -14,6 +14,8 @@ export type ConfirmOptions = { title: string; body?: string; confirm?: string; c
 export type TextOptions = {
   title: string; body?: string; label: string; initial?: string | null; placeholder?: string;
   optional?: boolean; multiline?: boolean; maxLength?: number; confirm?: string; cancel?: string;
+  /** a password: typed hidden, and offered by password managers */
+  secret?: boolean;
 };
 export type TellOptions = { title: string; body?: string; ok?: string };
 
@@ -273,7 +275,7 @@ function TextDialog({ a }: { a: Extract<Ask, { kind: "text" }> }) {
           onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && (e.preventDefault(), submit())}
         />
       ) : (
-        <input {...props} type="text" className={field} onChange={(e) => (setV(e.target.value), setErr(""))} />
+        <input {...props} type={o.secret ? "password" : "text"} autoComplete={o.secret ? "current-password" : undefined} className={field} onChange={(e) => (setV(e.target.value), setErr(""))} />
       )}
       <div className="mt-1 flex justify-between gap-3 text-xs">
         <span id={errId} role={err ? "alert" : undefined} className="text-red-600">{err}</span>

@@ -1,4 +1,4 @@
-import { answer, readJson, tooMany } from "@/server/auth";
+import { answer, readJson, tooManyFor } from "@/server/auth";
 import { seal, sealBytes } from "@/server/crypto";
 import { db } from "@/server/db";
 import { ACCOUNT_BYTES, BODY_MAX, checkUpload, documentName, documentsRoute, MERCHANT_KINDS, merchantDocument, partnerKind, partnerName, PER_ACCOUNT, PER_PARTNER, type MerchantKind } from "@/server/documents";
@@ -25,7 +25,7 @@ export const GET = documentsRoute(async (_req, me) => {
 /** Sends one file: { kind: "courier_proof", data (base64), type (the browser's type, may be ""), name (the file's name),
     partner (who delivers), partnerKind (0 company, 1 person) } */
 export const POST = documentsRoute(async (req, me) => {
-  if (tooMany(req, `document:${me.id}`, 30, 10)) return answer({ result: "too-many-tries" }, 429);
+  if (tooManyFor(`document:${me.id}`, 30, 10)) return answer({ result: "too-many-tries" }, 429);
   const body = await readJson(req, BODY_MAX);
   if (!body) return answer({ result: "too-big" }, 413);
   const kind = MERCHANT_KINDS.includes(body.kind as MerchantKind) ? (body.kind as MerchantKind) : null;

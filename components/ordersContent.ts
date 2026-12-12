@@ -58,6 +58,10 @@ type OrdersCopy = {
   /* an order a customer placed on the public store: no payment is taken yet */
   testOrder: string;
   testOrderHint: string;
+  /* an order Dukkan Ship delivers: where its delivery is (Dukkan's staff mark it) */
+  shipTitle: string;
+  shipStates: { waiting: string; delivered: string; failed: string };
+  shipWhy: string;
   /* a status change of such an order did not reach the server */
   statusFailed: string;
   /* the orders from his public store come a page at a time */
@@ -140,6 +144,9 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     paymentHint: "You can send the customer a payment link to complete the order.",
     testOrder: "Test order, not paid",
     testOrderHint: "Placed on your store's page while payment is not open yet. Nothing was charged.",
+    shipTitle: "Dukkan Ship delivery",
+    shipStates: { waiting: "Waiting for Dukkan Ship to deliver it", delivered: "Delivered by Dukkan Ship", failed: "Dukkan Ship couldn't deliver it" },
+    shipWhy: "Why",
     statusFailed: "The status couldn't be saved. Check your connection and try again.",
     storeShown: "Showing {n} of {total} orders from your store page",
     loadMore: "Load more",
@@ -218,6 +225,9 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     paymentHint: "يمكنك إرسال رابط الدفع للعميل لإكمال الطلب.",
     testOrder: "طلب تجريبي، غير مدفوع",
     testOrderHint: "وصل من صفحة متجرك قبل تفعيل الدفع. لم يُخصم أي مبلغ.",
+    shipTitle: "توصيل دكّان شب",
+    shipStates: { waiting: "بانتظار أن يوصله دكّان شب", delivered: "سلّمه دكّان شب", failed: "تعذّر على دكّان شب تسليمه" },
+    shipWhy: "السبب",
     statusFailed: "تعذّر حفظ الحالة. تأكد من اتصالك وحاول مرة أخرى.",
     storeShown: "يظهر {n} من {total} طلبًا من صفحة متجرك",
     loadMore: "عرض المزيد",

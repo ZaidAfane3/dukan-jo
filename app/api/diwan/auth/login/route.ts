@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { emailOf } from "@/components/safe";
-import { answer, checkPassword, guarded, hashPassword, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { answer, checkPassword, guarded, hashPassword, readJson, sameOrigin, tooMany, tooManyFor } from "@/server/auth";
 import { emailKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { STAFF_2FA_REQUIRED } from "@/components/diwan/staffRules";
@@ -24,6 +24,8 @@ export const POST = guarded(async (req: NextRequest) => {
   const email = emailOf(body?.email);
   const password = body?.password;
   if (!email || typeof password !== "string" || !password || password.length > 128) return answer({ result: "invalid" }, 400);
+  /* per staff email too, from any address: rotating addresses can't keep guessing one password */
+  if (tooManyFor(`diwan-login:${emailKey(email)}`, 10, 15)) return answer({ result: "slow-down" }, 429);
 
   const pool = await db();
   const { rows } = await pool.query(

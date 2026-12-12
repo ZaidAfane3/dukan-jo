@@ -5,6 +5,7 @@ import { staffPasswordProblem } from "@/components/diwan/staffRules";
 import { answer, hashPassword, readJson } from "@/server/auth";
 import { db } from "@/server/db";
 import { audit, staffRoute } from "@/server/staff";
+import { confirmPassword, forgetConfirmation } from "@/server/staffConfirm";
 
 export const dynamic = "force-dynamic";
 
@@ -14,13 +15,22 @@ export const dynamic = "force-dynamic";
      reset2step                                 forget their 2-step code: they set up a new one at the next sign-in
      password  { password }                     a new temporary password; they choose their own at the next sign-in
    Diwan always keeps one active owner, and an owner can't take away their own role or access here.
-   Answers: "ok", "invalid", "self", "last-owner", "missing", "weak", "role-later". */
+   Every change needs the owner's own password again, sent as myPassword (server/staffConfirm.ts).
+   Answers: "ok", "invalid", "self", "last-owner", "missing", "weak", "role-later", 403 "wrong" / "no-password" /
+   "no-session", 429 "slow-down". */
 export const PATCH = staffRoute("staff", async (req: NextRequest, me, { params }) => {
   const id = /^\d{1,18}$/.test(params.id ?? "") ? params.id : null;
   const body = await readJson(req, 2_000);
   const action = body?.action;
   const reason = cleanLine(body?.reason ?? "", 300) || null;
   if (!id || typeof action !== "string") return answer({ result: "invalid" }, 400);
+  /* the owner's own password, typed again for this change: a session someone else got hold of can't change the staff */
+  const confirmed = await confirmPassword(req, me, body?.myPassword);
+  await forgetConfirmation(req);
+  if (confirmed !== "ok") {
+    if (confirmed !== "slow-down") await audit(req, me.id, "staff.confirm_failed", { type: "staff", id: me.id }, null, { why: confirmed });
+    return answer({ result: confirmed }, confirmed === "slow-down" ? 429 : 403);
+  }
   if ((action === "role" || action === "active") && id === me.id) return answer({ result: "self" }, 400);
   /* TODO(roles): allow support/developer again. For now a role can only be changed to owner (the staff page shows the
      others greyed out as coming later); staff who already have another role keep it until they are made owners. */

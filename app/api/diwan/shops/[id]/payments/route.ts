@@ -19,7 +19,9 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
   const amount = jodOf(b?.amount);
   const method = typeof b?.method === "string" && METHODS.includes(b.method) ? b.method : null;
   const paidOn = dayOf(b?.paidOn);
-  if (!amount || !method || !paidOn) return answer({ result: "invalid" }, 400);
+  /* no payment of nothing, and none received on a day still to come (in Jordan) */
+  const todayJo = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Amman" }).format(new Date());
+  if (!amount || !(Number(amount) > 0) || !method || !paidOn || paidOn > todayJo) return answer({ result: "invalid" }, 400);
   const reference = textOf(b?.reference, 100);
   const note = textOf(b?.note, 300);
 

@@ -1,7 +1,7 @@
 import { MAINTENANCE_MAX } from "@/components/maintenance";
 import { PUBLIC_PRODUCT_FIELDS, type PublicSetup, type PublicStore } from "@/components/publicStore";
-import { money } from "@/components/records";
-import { cleanLines, SLUG_RULE } from "@/components/safe";
+import { money, PRODUCT_MAX } from "@/components/records";
+import { cleanLine, cleanLines, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { sanitizeDesign, sanitizePages } from "@/components/safeDesign";
 import { db } from "./db";
@@ -44,6 +44,12 @@ function publicProduct(p: Record<string, unknown>): Record<string, unknown> {
       if (Array.isArray(v)) out[k] = v.filter(isObj).slice(0, 40).map((z) => ({ name: z.name, quantity: z.quantity }));
     } else if (k === "focus") {
       if (isObj(v)) out[k] = { x: v.x, y: v.y, ...(v.zoom !== undefined ? { zoom: v.zoom } : {}) };
+    } else if (k === "name" || k === "notes" || k === "badge" || k === "brand") {
+      /* the words he typed, cleaned as his dashboard cleans them (cleanProduct): a save sent straight to the server
+         could hold a huge name or hidden direction marks, which the store, WhatsApp and orders would show as they are */
+      if (typeof v === "string") out[k] = cleanLine(v, PRODUCT_MAX[k]);
+    } else if (k === "description") {
+      if (typeof v === "string") out[k] = cleanLines(v, PRODUCT_MAX.description);
     } else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = v;
   }
   return out;

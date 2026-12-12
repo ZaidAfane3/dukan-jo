@@ -170,8 +170,8 @@ function SideMenu({ lang, active, className }: { lang: Lang; active: Section; cl
     and what lies over it (a pop-up) */
 export function MockDashboard({ lang, phone, active, tab, bell, drawer = false, overlay, children }: Look & {
   active: Section; tab: string;
-  /** the bell: how many unread, and its open panel's items (null: closed) */
-  bell?: { unread: number; items: BellItem[] | null };
+  /** the bell: how many unread, and its open panel's items (null: closed); more: its "From Dukkan" link at the bottom */
+  bell?: { unread: number; items: BellItem[] | null; more?: boolean };
   /** a phone with its side menu open */
   drawer?: boolean;
   overlay?: React.ReactNode;
@@ -195,13 +195,13 @@ export function MockDashboard({ lang, phone, active, tab, bell, drawer = false, 
               {!phone && <span className="grid h-9 w-9 place-items-center rounded-lg border border-fg/15">{barIcons.ticket}</span>}
               <span className={`relative grid h-9 w-9 place-items-center rounded-lg border ${bell?.items ? "border-primary bg-soft" : "border-fg/15"}`}>
                 {barIcons.bell}
-                {unread > 0 && <span className="absolute -end-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white">{unread > 9 ? "9+" : unread}</span>}
+                {unread > 0 && <span className="absolute -end-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white"><bdi dir="ltr">{unread > 9 ? "9+" : unread}</bdi></span>}
               </span>
               <span className="grid h-9 w-9 place-items-center rounded-full bg-primary/15 text-sm font-bold text-primary">{lang === "ar" ? "م" : "S"}</span>
             </div>
             {bell?.items && (
               <BellPanel
-                lang={lang} items={bell.items} tab={0} setTab={() => {}} unread={unread} onMarkAll={() => {}} onPick={() => {}}
+                lang={lang} items={bell.items} tab={0} setTab={() => {}} unread={unread} onMarkAll={() => {}} onPick={() => {}} moreHref={bell.more ? "/from-dukkan" : undefined}
                 className={`absolute top-full z-50 mt-2 ${phone ? "inset-x-3" : "end-5 w-[26rem]"}`}
               />
             )}

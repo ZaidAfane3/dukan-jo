@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
    The way to pay must be one the theme checkout offers and Diwan has on (payment_methods). One record per shop and theme:
    buying it again changes nothing.
    Prototype: the checkout takes no money yet, so this is the record of what was "bought" and at what price.
-   Answers "ok", "invalid" (not a theme in the store), "method-off" (that way to pay is not open). */
+   Answers "ok", "invalid" (not a theme in the store), "method-off" (that way to pay is not open), "price-changed" (the
+   price sent, the one the checkout showed, is no longer the store's). */
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "theme-purchase", 60, 60)) return answer({ result: "slow-down" }, 429);
@@ -24,6 +25,8 @@ export const POST = guarded(async (req: NextRequest) => {
   const themeId = body?.themeId;
   const listed = await livePrice(themeId);
   if (listed === null) return answer({ result: "invalid" }, 400);
+  /* the price the checkout showed: when staff changed it in Diwan since, nothing is bought and the page shows the new one */
+  if (!(FREE_THEME_IDS as readonly unknown[]).includes(themeId) && typeof body?.price === "number" && Math.abs(body.price - listed) > 0.0005) return answer({ result: "price-changed", price: listed }, 409);
   const s = await readSettings(["payment_methods"] as const);
   const method = THEME_PAYS.find((m) => m === body?.method) as ThemePay | undefined;
   if (!method || !s.payment_methods[method].on) return answer({ result: "method-off" }, 400);

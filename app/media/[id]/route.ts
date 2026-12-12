@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { tooMany } from "@/server/auth";
 import { db } from "@/server/db";
 import { mediaInfo, readMedia, SERVED_MIME, type ByteRange } from "@/server/media";
 
@@ -43,6 +44,8 @@ function rangeOf(header: string | null, size: number): ByteRange | null | "bad" 
 
 async function serve(req: NextRequest, id: string, head: boolean): Promise<NextResponse> {
   try {
+    /* per visitor: browsers and Cloudflare keep each file for a year, so only a script asks this often */
+    if (tooMany(req, "media", 2000, 10)) return new NextResponse(null, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
     const pool = await db();
     const file = await mediaInfo(pool, id);
     if (!file || !SERVED_MIME.has(file.mime)) return missing();

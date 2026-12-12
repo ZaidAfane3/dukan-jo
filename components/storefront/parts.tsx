@@ -92,8 +92,10 @@ export const copy = {
 } satisfies Record<Lang, unknown>;
 
 export const currency = (lang: Lang) => (lang === "ar" ? "د.أ" : "JOD");
-/** `cents`: always two decimals, so a sale price and its old price read alike (19.99 next to 34.00, not 34) */
-export const money = (n: number, cents = false) => n.toLocaleString("en-US", { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 });
+/** `cents`: always two decimals, so a sale price and its old price read alike (19.99 next to 34.00, not 34). An amount
+    with cents always shows two of them (5.50, never 5.5); a whole amount stays short (3) */
+export const money = (n: number, cents = false) =>
+  n.toLocaleString("en-US", { minimumFractionDigits: cents || Math.round(n * 100) % 100 !== 0 ? 2 : 0, maximumFractionDigits: 2 });
 /** The language the prices are shown in: the page's language, or the one the merchant chose for his prices */
 export const priceLang = (mode: "auto" | "ar" | "en" | undefined, lang: Lang): Lang => (mode === "ar" ? "ar" : mode === "en" ? "en" : lang);
 /** An amount in the chosen language: Arabic-Indic digits and the Arabic decimal mark, or Latin digits */

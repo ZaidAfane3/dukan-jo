@@ -234,7 +234,8 @@ export function ShopAndOwner({ id, shop, owner, className = "" }: { id: string |
   const name = (shop ?? "").trim();
   const who = (owner ?? "").trim();
   return (
-    <span className={`block ${className}`}>
+    /* a very long store or owner name wraps inside its card instead of running out of it */
+    <span className={`block break-words ${className}`}>
       {name ? (
         <ShopLink id={id}>{name}</ShopLink>
       ) : (

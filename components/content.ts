@@ -63,7 +63,7 @@ export type Content = {
     errTaken: string;
     errPhoneTaken: string;
     errServer: string;
-    errNoAccount: string;
+    errSlow: string;
     errWrongPassword: string;
     terms: { before: string; terms: string; and: string; privacy: string };
     side: { kicker: string; heading: string; panelTitle: string; steps: string[]; caption: string };
@@ -233,6 +233,7 @@ export type Content = {
     setupDone: string;
     setupProgress: string;
     setupCta: string;
+    setupReview: string;
     summaryTitle: string;
     daily: string;
     monthly: string;
@@ -342,6 +343,7 @@ export type Content = {
       errDup: string;
       errPast: string;
       errOverMin: string;
+      errMin: string;
       example: string;
     };
     turnOn: string;
@@ -373,6 +375,9 @@ export type Content = {
       supportViewed: string;
       /* a customer placed an order on the public store (a test order: nothing was paid) */
       orderPlaced: string;
+      /* Dukkan Ship delivered one of his orders, or could not ({note}: why, with its separator) */
+      shipDelivered: string;
+      shipFailed: string;
       statusWords: Record<string, string>;
       sep: string;
       announcement: string;
@@ -522,8 +527,8 @@ export const content: Record<Lang, Content> = {
       errTaken: "This email already has an account. Log in instead.",
       errPhoneTaken: "This mobile number already has an account. Log in instead.",
       errServer: "We couldn't reach Dukkan right now. Check your connection and try again.",
-      errNoAccount: "No account with this email or number. Create one first.",
-      errWrongPassword: "The password is not right. Try again.",
+      errSlow: "Too many tries. Wait 15 minutes and try again.",
+      errWrongPassword: "Email/phone number or password is wrong.",
       terms: {
         before: "By creating an account, you agree to Dukkan's ",
         terms: "Terms of Service",
@@ -798,6 +803,7 @@ export const content: Record<Lang, Content> = {
       setupDone: "Your store is ready to launch",
       setupProgress: "{done} of {total} tasks done",
       setupCta: "Continue setup",
+      setupReview: "Review setup",
       summaryTitle: "{month} summary",
       daily: "Daily",
       monthly: "Monthly",
@@ -916,6 +922,7 @@ export const content: Record<Lang, Content> = {
         errDup: "You already have a coupon with this code.",
         errPast: "The end date has already passed. Pick today or a later date.",
         errOverMin: "The discount can't be more than the minimum order amount.",
+        errMin: "The minimum order can be at most 1,000,000 JOD.",
         example: "e.g.",
       },
       turnOn: "Turn on coupon {code}",
@@ -947,7 +954,7 @@ export const content: Record<Lang, Content> = {
         ticketReplied: "Dukkan replied to your ticket #{number}: {subject}",
         ticketSolved: "Your ticket #{number} was marked as solved: {subject}",
         ticketClosed: "Your ticket #{number} was closed: {subject}",
-        documentApproved: "Your document “{name}” was approved",
+        documentApproved: "Your document “{name}” was approved{note}",
         documentRejected: "Your document “{name}” was not accepted{note}",
         documentOther: "Your document “{name}”: {status}{note}",
         shopSuspended: "Your store was suspended{reason}",
@@ -956,6 +963,8 @@ export const content: Record<Lang, Content> = {
         methods: { bank: "bank transfer", cliq: "CliQ", cash: "cash", card: "card" },
         supportViewed: "Dukkan support opened your store to help you",
         orderPlaced: "New test order #{number} from {name}: {total} JOD, not paid",
+        shipDelivered: "Dukkan Ship delivered order #{number}",
+        shipFailed: "Dukkan Ship couldn't deliver order #{number}{note}",
         statusWords: { approved: "approved", rejected: "not accepted", waiting: "waiting" },
         sep: ": ",
         announcement: "From Dukkan",
@@ -1102,8 +1111,8 @@ export const content: Record<Lang, Content> = {
       errTaken: "يوجد حساب بهذا البريد. سجّل الدخول بدلًا من ذلك.",
       errPhoneTaken: "يوجد حساب بهذا الرقم. سجّل الدخول بدلًا من ذلك.",
       errServer: "تعذّر الاتصال بدكان الآن. تحقّق من اتصالك وحاول مرة أخرى.",
-      errNoAccount: "لا يوجد حساب بهذا البريد أو الرقم. أنشئ حسابًا أولًا.",
-      errWrongPassword: "كلمة المرور غير صحيحة. حاول مرة أخرى.",
+      errSlow: "محاولات كثيرة. انتظر ١٥ دقيقة وحاول مرة أخرى.",
+      errWrongPassword: "البريد/رقم الهاتف أو كلمة المرور غير صحيحة.",
       terms: {
         before: "بإنشائك حسابًا، فإنك توافق على ",
         terms: "شروط الاستخدام",
@@ -1376,6 +1385,7 @@ export const content: Record<Lang, Content> = {
       setupDone: "متجرك جاهز للإطلاق",
       setupProgress: "{done} من {total} مهام مكتملة",
       setupCta: "متابعة الإعداد",
+      setupReview: "مراجعة الإعداد",
       summaryTitle: "ملخص {month}",
       daily: "يومي",
       monthly: "شهري",
@@ -1494,6 +1504,7 @@ export const content: Record<Lang, Content> = {
         errDup: "لديك كوبون آخر بنفس الرمز.",
         errPast: "تاريخ الانتهاء مضى. اختر اليوم أو تاريخًا لاحقًا.",
         errOverMin: "لا يمكن أن يكون الخصم أكبر من الحد الأدنى للطلب.",
+        errMin: "يمكن أن يصل الحد الأدنى للطلب إلى 1,000,000 دينار كحد أقصى.",
         example: "مثال:",
       },
       turnOn: "تفعيل الكوبون {code}",
@@ -1525,7 +1536,7 @@ export const content: Record<Lang, Content> = {
         ticketReplied: "ردّ دكّان على تذكرتك رقم {number}: {subject}",
         ticketSolved: "تم حل تذكرتك رقم {number}: {subject}",
         ticketClosed: "أُغلقت تذكرتك رقم {number}: {subject}",
-        documentApproved: "تمت الموافقة على مستندك «{name}»",
+        documentApproved: "تمت الموافقة على مستندك «{name}»{note}",
         documentRejected: "لم يُقبل مستندك «{name}»{note}",
         documentOther: "مستندك «{name}»: {status}{note}",
         shopSuspended: "تم إيقاف متجرك{reason}",
@@ -1534,6 +1545,8 @@ export const content: Record<Lang, Content> = {
         methods: { bank: "تحويل بنكي", cliq: "كليك", cash: "نقدًا", card: "بطاقة" },
         supportViewed: "فتح فريق دعم دكّان متجرك لمساعدتك",
         orderPlaced: "طلب تجريبي جديد رقم {number} من {name}: {total} د.أ، غير مدفوع",
+        shipDelivered: "سلّم دكّان شب الطلب رقم {number}",
+        shipFailed: "تعذّر على دكّان شب تسليم الطلب رقم {number}{note}",
         statusWords: { approved: "مقبول", rejected: "غير مقبول", waiting: "بالانتظار" },
         sep: ": ",
         announcement: "من دكّان",

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { answer, currentAccount, guarded, readJson, sameOrigin } from "@/server/auth";
+import { answer, currentAccount, guarded, readJson, sameOrigin, tooManyFor } from "@/server/auth";
 import { reservedForNew } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { seal } from "@/server/crypto";
@@ -42,7 +42,9 @@ const MAX_TOTAL = 20_000_000;
 const okKey = (k: string) => k.length > 0 && k.length <= MAX_KEY && !k.startsWith("dukkan-") && !k.startsWith("saad-") && !k.startsWith("acct:");
 
 /** All of the account's saved data, as { key: value }, or only the keys asked for (?keys=a,b). "rev": the newest store
-    order the saved products and coupons include, read in the same query so it always matches them. */
+    order the saved products and coupons include, read in the same query so it always matches them. "times": when each
+    key was last changed here, so a browser's change the server never confirmed is kept only when it is newer
+    (components/serverSync.ts keepUnsent). */
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return answer({ result: "none" }, 401);
@@ -50,14 +52,18 @@ export const GET = guarded(async (req: NextRequest) => {
   const only = (req.nextUrl.searchParams.get("keys") ?? "").split(",").filter((k) => k && okKey(k)).slice(0, 20);
   const pool = await db();
   const { rows } = await pool.query(
-    `SELECT key, value, (SELECT COALESCE(MAX(id), 0) FROM store_orders WHERE account_id = $1) AS rev
+    `SELECT key, value, (EXTRACT(EPOCH FROM updated_at) * 1000)::float8 AS t, (SELECT COALESCE(MAX(id), 0) FROM store_orders WHERE account_id = $1) AS rev
        FROM store_data WHERE account_id = $1${only.length ? " AND key = ANY($2::text[])" : ""}`,
     only.length ? [a.id, only] : [a.id],
   );
   const data: Record<string, string> = {};
-  for (const r of rows) data[r.key] = r.value;
+  const times: Record<string, number> = {};
+  for (const r of rows) {
+    data[r.key] = r.value;
+    times[r.key] = Math.round(Number(r.t));
+  }
   const rev = rows.length ? Number(rows[0].rev) : await onlineRev(pool, a.id);
-  return answer({ result: "ok", data, rev });
+  return answer({ result: "ok", data, rev, times });
 });
 
 /** Saves changes: { set: { key: value }, remove: [key] }. Answers { result: "ok", rewritten?: { key: value } } */
@@ -66,6 +72,8 @@ export const PUT = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return answer({ result: "none" }, 401);
   if (a.suspended) return answer({ result: "suspended" }, 423);
+  /* the heaviest write (up to 8 MB): the pages save at most every few seconds */
+  if (tooManyFor(`store-save:${a.id}`, 120, 10)) return answer({ result: "slow-down" }, 429);
   const body = await readJson(req, MAX_BODY);
   if (!body) return answer({ result: "too-big" }, 413);
   const set = body.set && typeof body.set === "object" && !Array.isArray(body.set) ? Object.entries(body.set as Record<string, unknown>) : [];

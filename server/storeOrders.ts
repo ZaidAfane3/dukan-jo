@@ -11,6 +11,7 @@ import { seal } from "./crypto";
 import { db } from "./db";
 import { notify } from "./notify";
 import { readSettings } from "./settings";
+import { syncShop } from "./shops";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
    store_orders so they reach the merchant (GET /api/orders) wherever he signs in.
@@ -148,8 +149,10 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
   const couponCode = typeof body.coupon === "string" ? body.coupon.slice(0, 40) : "";
   const attempt = typeof body.attempt === "string" && ATTEMPT.test(body.attempt) ? body.attempt : null;
   const settings = await readSettings(["payment_methods", "dukkan_ship"] as const);
+  /* the shop the order went to: its numbers for Diwan are worked out again once the order is saved */
+  let placedFor: string | null = null;
 
-  return inTransaction(client, async (c) => {
+  const out = await inTransaction(client, async (c): Promise<PlaceResult> => {
     const found = await findShop(c, slug);
     if (!found) return { status: 404, body: { result: "none" } };
     /* one order at a time per shop: the stock read below is the stock this order takes from */
@@ -206,7 +209,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     if (couponCode.trim()) {
       const coupons = parseList(data.get("seen-coupons") ?? null, cleanCoupon);
       const cp = checkCoupon(couponCode, coupons, priced.subtotal);
-      if (!cp.ok) return { status: 409, body: { result: "coupon", why: cp.why } };
+      if (!cp.ok) return { status: 409, body: { result: "coupon", why: publicRefusal(cp.why) } };
       discount = cp.discount;
       freeByCoupon = cp.freeDelivery;
       couponUsed = cp.coupon.code;
@@ -228,15 +231,18 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const number = Math.max(ownMax, Number(last.rows[0].n)) + 1;
 
     const items = priced.items.map((it) => ({ ...it, ...(images.has(it.id) ? { image: images.get(it.id) } : {}) }));
+    /* who takes it to the customer, kept as it is now (the merchant may change his delivery later): the same rule as the
+       fee above, so an order charged Dukkan Ship's price is one Dukkan Ship delivers (Diwan > Dukkan Ship > Orders) */
+    const shipBy = v.fulfil === "pickup" ? "pickup" : setup?.shipping?.mode === "own" ? "own" : "dukkan";
     await c.query(
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
-                                 customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17)`,
+                                 customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18)`,
       [
         id, number, JSON.stringify(items), priced.subtotal, discount, delivery, total, couponUsed, v.fulfil,
         /* the customer's details are private: sealed, and opened again only for the shop's own owner (GET /api/orders) */
         seal(v.customer), v.phone ? seal(v.phone) : null, v.email ? seal(v.email) : null,
-        v.city ? seal(v.city) : null, v.address ? seal(v.address) : null, v.note ? seal(v.note) : null, v.pay, attempt,
+        v.city ? seal(v.city) : null, v.address ? seal(v.address) : null, v.note ? seal(v.note) : null, v.pay, attempt, shipBy,
       ],
     );
 
@@ -251,13 +257,24 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* the merchant's bell: kept only if the order is */
     await notify(id, "orderPlaced", { number, total: total.toFixed(3), name: v.customer }, c);
 
+    placedFor = id;
     return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, fulfil: v.fulfil, pay: v.pay } } };
   });
+  /* saved already: a problem here only leaves Diwan's numbers behind until the next save */
+  if (placedFor && !client) await syncShop(placedFor).catch((e) => console.error("[shops] sync", placedFor, e));
+  return out;
 }
 
 /* saves one key of the shop's data the way PUT /api/store does: sealed, with its plain length for the size limit */
 async function writeKey(c: PoolClient, accountId: string, key: string, value: string) {
   await c.query(`UPDATE store_data SET value = $3, plain_len = $4, updated_at = now() WHERE account_id = $1 AND key = $2`, [accountId, key, seal(value), value.length]);
+}
+
+/** Why a code is refused, as a customer may be told: a code that does not exist, is paused, not started, ended or
+    used up all answer "unknown", so trying codes can't find which ones are real. Only "min" stays apart: the cart
+    needs it, and it comes only after a code that works. */
+function publicRefusal(why: CouponRefusal): CouponRefusal {
+  return why === "min" ? "min" : "unknown";
 }
 
 /** A coupon code a customer types on the store's page, checked against the shop's coupons (switched on, inside its
@@ -271,7 +288,7 @@ export async function checkStoreCoupon(slug: unknown, code: unknown): Promise<{ 
   const { rows } = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons'`, [shop.account_id]);
   const coupons = parseList((rows[0]?.value as string | undefined) ?? null, cleanCoupon);
   const cp = checkCoupon(code, coupons, Number.MAX_SAFE_INTEGER);
-  if (!cp.ok) return { status: 200, body: { result: "refused", why: cp.why } };
+  if (!cp.ok) return { status: 200, body: { result: "refused", why: publicRefusal(cp.why) } };
   /* only the terms the cart works the discount out from */
   return { status: 200, body: { result: "ok", coupon: couponTerms(cp.coupon) } };
 }
@@ -296,7 +313,12 @@ export type MerchantStoreOrder = {
   delivery: number;
   created: number;
   payment: "test" | "unpaid";
+  /* only on an order Dukkan Ship delivers: where its delivery is (staff mark it in Diwan), why not delivered, and when */
+  ship?: { state: ShipState; note?: string; at?: number };
 };
+
+export type ShipState = "waiting" | "delivered" | "failed";
+const SHIP_STATES: ShipState[] = ["waiting", "delivered", "failed"];
 
 /* one store order as the merchant's Orders page reads it */
 function merchantRow(r: Record<string, any>): MerchantStoreOrder {
@@ -318,11 +340,14 @@ function merchantRow(r: Record<string, any>): MerchantStoreOrder {
     delivery: Number(r.delivery_fee),
     created: new Date(r.created_at).getTime(),
     payment: r.payment_status === "unpaid" ? "unpaid" : "test",
+    ...(r.ship_by === "dukkan"
+      ? { ship: { state: (SHIP_STATES.includes(r.ship_state) ? r.ship_state : "waiting") as ShipState, ...(r.ship_state === "failed" && r.ship_note ? { note: String(r.ship_note) } : {}), ...(r.ship_at ? { at: new Date(r.ship_at).getTime() } : {}) } }
+      : {}),
   };
 }
 
 const ROW = `id, number, created_at, status, items, subtotal, discount, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
-             customer_email, city, address, notes, payment_method, payment_status`;
+             customer_email, city, address, notes, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at`;
 
 /** How many store orders the Orders page asks for at a time */
 export const ORDERS_PAGE = 100;
@@ -356,6 +381,8 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   if (!/^\d{1,18}$/.test(serverId)) return "none";
   if (typeof status !== "string" || !STATUS_KEYS.includes(status as StatusKey)) return "invalid";
   const r = await (await db()).query(`UPDATE store_orders SET status = $3, updated_at = now() WHERE id = $1 AND account_id = $2`, [serverId, accountId, status]);
+  /* a cancelled or refunded order leaves the shop's total sales in Diwan */
+  if (r.rowCount) await syncShop(accountId).catch((e) => console.error("[shops] sync", accountId, e));
   return r.rowCount ? "ok" : "none";
 }
 

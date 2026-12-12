@@ -29,7 +29,8 @@ const ASK_FIRST: StatusKey[] = ["cancelled", "refunded"];
 /* An order on the list: one kept in this browser (added by hand, or from his own store preview), or one a customer
    placed on his public store, kept on the server (serverId: its id there; payment "test": no payment is taken yet).
    Both look the same; the server's carry a "Test order, not paid" mark and their status changes go to the server. */
-type Row = Order & { serverId?: string; payment?: "test" | "unpaid" };
+type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number };
+type Row = Order & { serverId?: string; payment?: "test" | "unpaid"; ship?: Ship };
 const keyOf = (x: Row) => (x.serverId ? `s:${x.serverId}` : `l:${x.id}`);
 
 /* The server's answer, checked like the orders read from storage (cleanOrder) */
@@ -40,9 +41,17 @@ function serverRows(list: unknown): Row[] {
     if (!x || typeof x !== "object") continue;
     const r = x as Record<string, unknown>;
     const o = cleanOrder(r);
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : "test" });
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : "test", ...shipOf(r.ship) });
   }
   return out;
+}
+
+/* Dukkan Ship's delivery of the order, when Dukkan Ship delivers it (staff mark it in Diwan) */
+function shipOf(v: unknown): { ship?: Ship } {
+  if (!v || typeof v !== "object") return {};
+  const s = v as Record<string, unknown>;
+  if (s.state !== "waiting" && s.state !== "delivered" && s.state !== "failed") return {};
+  return { ship: { state: s.state, ...(typeof s.note === "string" && s.note ? { note: s.note.slice(0, 300) } : {}), ...(typeof s.at === "number" ? { at: s.at } : {}) } };
 }
 
 /* The server's rows added to those already loaded: a row loaded again replaces its older copy, and none is ever dropped
@@ -400,7 +409,10 @@ export function Orders() {
 
           {/* Orders */}
           <section className={`${card} overflow-hidden`}>
-            {shown.length === 0 ? (
+            {shown.length === 0 && all.length === 0 && !serverReady ? (
+              /* the store's orders are still on their way: never "No orders yet" before the server answered */
+              <p role="status" className="px-5 py-14 text-center text-sm text-muted">{o.loadingMore}</p>
+            ) : shown.length === 0 ? (
               <div className="px-5 py-14 text-center">
                 <p className="font-bold">{all.length === 0 ? o.listEmpty : o.noMatch}</p>
                 {all.length === 0 && <p className="mx-auto mt-1 max-w-xs text-sm text-muted">{o.listEmptyHint}</p>}
@@ -421,7 +433,7 @@ export function Orders() {
                       className={`w-full px-5 py-4 text-start transition-colors ${selected === keyOf(x) ? "bg-black/[0.07] dark:bg-white/[0.1]" : "hover:bg-fg/[0.05]"}`}
                     >
                       <span className="flex items-center justify-between gap-3">
-                        <span className="truncate font-semibold">{x.customer}</span>
+                        <span dir="auto" className="truncate font-semibold">{x.customer}</span>
                         <span dir="ltr" className="shrink-0 text-xs text-muted">#{x.id}</span>
                       </span>
                       <span className="mt-1.5 flex items-center justify-between gap-3 text-xs text-muted">
@@ -488,6 +500,18 @@ export function Orders() {
                   ))}
                 </dl>
 
+                {/* an order Dukkan Ship delivers: where its delivery is */}
+                {current.ship && (
+                  <div className={`mt-6 rounded-xl px-4 py-3 ${current.ship.state === "delivered" ? "bg-emerald-500/10" : current.ship.state === "failed" ? "bg-rose-500/10" : "bg-soft/70"}`}>
+                    <p className="text-xs text-muted">{o.shipTitle}</p>
+                    <p className={`mt-1 text-sm font-semibold ${current.ship.state === "delivered" ? "text-emerald-700 dark:text-emerald-300" : current.ship.state === "failed" ? "text-rose-700 dark:text-rose-300" : ""}`}>
+                      {o.shipStates[current.ship.state]}
+                      {current.ship.at ? <span className="ms-2 text-xs font-normal text-muted">{dateOf(current.ship.at, true)}</span> : null}
+                    </p>
+                    {current.ship.note && <p dir="auto" className="mt-1 text-sm">{o.shipWhy}: {current.ship.note}</p>}
+                  </div>
+                )}
+
                 {/* what the customer wrote for the store at checkout */}
                 {current.note && (
                   <div className="mt-6 rounded-xl bg-soft/70 px-4 py-3">
@@ -525,6 +549,17 @@ export function Orders() {
                           <span dir="ltr" className="shrink-0 font-bold">−{fmt(current.coupon.discount)} <small className="text-xs opacity-70">{o.currency}</small></span>
                         </li>
                       )}
+                      {/* the delivery fee the customer paid (already in the total), so the lines add up to it */}
+                      {current.delivery !== undefined && current.fulfil !== "pickup" && (
+                        <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold">
+                          <span>{lang === "ar" ? "التوصيل" : "Delivery"}</span>
+                          {current.delivery > 0 ? (
+                            <span dir="ltr" className="shrink-0 font-bold">{fmt(current.delivery)} <small className="text-xs opacity-70">{o.currency}</small></span>
+                          ) : (
+                            <span className="shrink-0 font-bold">{lang === "ar" ? "مجاني" : "Free"}</span>
+                          )}
+                        </li>
+                      )}
                     </ul>
                   </div>
                 )}
@@ -537,7 +572,7 @@ export function Orders() {
                     {current.payment === "test" ? <p className="mt-0.5 text-xs text-muted">{o.testOrderHint}</p> : current.status === "pending" && <p className="mt-0.5 text-xs text-muted">{o.paymentHint}</p>}
                     {current.payment === "test" && current.pay && <p className="mt-0.5 text-xs text-muted">{o.payWith}: {o.payNames[current.pay]}</p>}
                   </div>
-                  <p dir="ltr" className="text-xl font-extrabold">
+                  <p dir="ltr" className="shrink-0 whitespace-nowrap text-xl font-extrabold">
                     {fmt(current.total)} <small className="text-xs font-bold opacity-70">{o.currency}</small>
                   </p>
                 </div>

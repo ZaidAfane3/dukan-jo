@@ -1,5 +1,5 @@
 import { accountData, demoActive, replaceAccountData, signedInAs, signInAs } from "./demoSandbox";
-import { dropSaves, flushSaves, resendOldPictures, savesPending, setOnlineRev } from "./serverSync";
+import { dropSaves, flushSaves, keepUnsent, resendOldPictures, savesPending, setOnlineRev } from "./serverSync";
 import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } from "./suspended";
 
 /* The merchants' accounts. They live on the server (app/api/auth, the passwords hashed with scrypt, in a session cookie
@@ -10,7 +10,17 @@ import { asSuspension, forgetSuspension, rememberSuspension, SUSPENDED_PATH } fr
    The pages only call createAccount, logIn and logOut, and syncOnOpen runs on every page. */
 
 export type PublicAccount = { email: string; name: string; phone: string };
-type Reply = { result?: string; account?: PublicAccount; data?: Record<string, string>; rev?: number; reason?: string; since?: string | null };
+type Reply = { result?: string; account?: PublicAccount; data?: Record<string, string>; rev?: number; times?: unknown; reason?: string; since?: string | null };
+
+/* Signing out: the next person in this tab sees nothing of the account (settings and setup read these) */
+function forgetProfile() {
+  try {
+    sessionStorage.removeItem("seen-account-profile");
+    sessionStorage.removeItem("seen-account-phone");
+  } catch {
+    /* storage blocked */
+  }
+}
 
 /* Kept for this tab, as the sign-up form does, so setup and settings can show the account's name, email and number */
 function rememberProfile(a: PublicAccount) {
@@ -51,7 +61,8 @@ const markSynced = () => {
 async function loadStore(): Promise<boolean> {
   const r = await call("/api/store", "GET");
   if (r?.status !== 200 || !r.reply.data) return false;
-  replaceAccountData(r.reply.data);
+  /* a change this browser made that never reached the server (no connection) is kept, and sent again */
+  replaceAccountData(keepUnsent(r.reply.data, r.reply.times));
   /* the products and coupons just taken include the store's orders up to this one (serverSync.ts) */
   setOnlineRev(r.reply.rev);
   markSynced();
@@ -79,13 +90,14 @@ export async function createAccount(a: { email: string; name: string; phone: str
     "wrong": the password does not match; "suspended": Dukkan suspended the store (its reason and date are kept for
     the /suspended page); "code": the account has 2-step codes on, so logInCode must follow; "error": the server could
     not be reached. */
-export async function logIn(id: string, password: string): Promise<"ok" | "none" | "wrong" | "suspended" | "code" | "error"> {
+export async function logIn(id: string, password: string): Promise<"ok" | "wrong" | "suspended" | "code" | "slow-down" | "error"> {
   forgetSuspension();
   const r = await call("/api/auth/login", "POST", { id, password });
   const result = r?.reply.result;
   const suspension = asSuspension(r?.reply);
   if (suspension) rememberSuspension(suspension);
-  if (result === "none" || result === "wrong" || result === "suspended" || result === "code") return result;
+  if (result === "wrong" || result === "suspended" || result === "code" || result === "slow-down") return result;
+  if (result === "none") return "wrong";
   if (result !== "ok" || !r?.reply.account) return "error";
   await signedIn(r.reply.account);
   askTwoStep();
@@ -132,6 +144,7 @@ export async function logOut(): Promise<void> {
   const sending = wasSignedIn ? flushSaves() : Promise.resolve();
   dropSaves();
   signInAs(null);
+  forgetProfile();
   await sending;
   try {
     sessionStorage.removeItem(SYNCED);
@@ -160,6 +173,7 @@ export async function syncOnOpen() {
     /* the session ran out or belongs to someone else: sign out here too */
     dropSaves();
     signInAs(null);
+    forgetProfile();
     try {
       sessionStorage.removeItem("seen-signed-in");
       sessionStorage.removeItem(SYNCED);
@@ -182,12 +196,23 @@ export async function syncOnOpen() {
   } catch {
     /* storage blocked */
   }
-  let done = false;
+  let mark: string | null = null;
   try {
-    done = sessionStorage.getItem(SYNCED) === "1";
+    mark = sessionStorage.getItem(SYNCED);
   } catch {
     /* storage blocked */
   }
+  /* The merchant reloaded the page: the store may have changed on another device since this tab took it, so it is taken
+     again. Not after the reload made below (it already has the server's copy, and a store this browser can't hold
+     whole would reload forever). */
+  let reloaded = false;
+  try {
+    reloaded = (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
+  } catch {
+    /* an older browser: as before, a new tab takes it again */
+  }
+  if (mark === "fresh") markSynced();
+  const done = mark === "fresh" || (mark === "1" && !reloaded);
   /* This tab has the store as the server has it: pictures still kept inside it (saved before they went to the server as
      files, or a page background kept only in this browser) are sent now, once. */
   const pictures = () => void resendOldPictures(accountData());
@@ -198,11 +223,17 @@ export async function syncOnOpen() {
   /* a change made in the meantime is newer than the server's copy: keep it */
   if (savesPending()) return pictures();
   const local = accountData();
-  const server = r.reply.data;
+  /* a change this browser made that never reached the server (no connection, or the tab closed first) is kept, and sent again */
+  const server = keepUnsent(r.reply.data, r.reply.times);
   const same = Object.keys(local).length === Object.keys(server).length && Object.entries(server).every(([k, v]) => local[k] === v);
   /* either way this browser now holds the server's copy, and so the store orders it includes (serverSync.ts) */
   setOnlineRev(r.reply.rev);
   if (same) return pictures();
   replaceAccountData(server);
+  try {
+    sessionStorage.setItem(SYNCED, "fresh");
+  } catch {
+    /* storage blocked */
+  }
   window.location.reload();
 }

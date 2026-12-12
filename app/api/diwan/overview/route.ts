@@ -20,7 +20,8 @@ export const GET = staffRoute("shops.read", async () => {
              count(*) FILTER (WHERE s.published)::int AS published
         FROM shops s`),
     pool.query(`
-      SELECT (SELECT count(*) FROM tickets WHERE status NOT IN ('resolved', 'closed'))::int AS tickets,
+      SELECT (SELECT count(*) FROM tickets WHERE kind = 'support' AND status NOT IN ('resolved', 'closed'))::int AS tickets,
+             (SELECT count(*) FROM tickets WHERE kind IN ('bug', 'idea') AND status NOT IN ('resolved', 'closed'))::int AS feedback,
              (SELECT count(*) FROM store_reports WHERE status = 'new')::int AS reports,
              (SELECT count(*) FROM documents WHERE status = 'waiting')::int AS documents`),
     pool.query(`

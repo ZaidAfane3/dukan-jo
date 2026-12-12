@@ -240,7 +240,11 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
   /* his text and title colors, unless they vanish on his background (the same color, or too close): then automatic ones that read */
   const pageText = legibleOn(config.theme.text, config.theme.background);
   const pageTitle = legibleOn(config.theme.titleColor || pageText, config.theme.background, pageText);
+  /* a dark page with light words: the store's white boxes (cards, header buttons, the search) would show light words on white,
+     so their words follow the box instead (globals.css, [data-onwhite]); on a light page nothing changes */
+  const onWhite = readsOn(pageText, "#ffffff") ? null : legibleOn(pageText, "#ffffff");
   const vars = {
+    ...(onWhite ? { "--sf-onwhite": onWhite } : {}),
     "--sf-primary": primary,
     "--sf-on": onColor(primary),
     "--sf-bg": config.theme.background,
@@ -299,9 +303,9 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
         <span className={`flex min-w-0 flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
           {/* his own size wins (a little smaller on a phone); without one, the theme's */}
           {!nameShown ? null : namePlace ?? (config.identity.nameFont ? (
-            <span className="max-w-full truncate font-bold leading-tight" style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40) }}><bdi>{data.name}</bdi></span>
+            <span dir="auto" className="max-w-full truncate font-bold leading-tight" style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40) }}>{data.name}</span>
           ) : (
-            <span className={`max-w-full truncate font-extrabold tracking-tight ${compact ? "text-lg" : "text-xl"}`} style={{ color: nameColor, fontSize: nameSizeOwn }}><bdi>{data.name}</bdi></span>
+            <span dir="auto" className={`max-w-full truncate font-extrabold tracking-tight ${compact ? "text-lg" : "text-xl"}`} style={{ color: nameColor, fontSize: nameSizeOwn }}>{data.name}</span>
           ))}
           {/* the small line under the name ("FINE JEWELRY"), in an elegant italic; Arabic is never slanted or spaced out (it breaks the joined letters) */}
           {taglineHole && <SpotHole spot="identity:tagline" text={holeWords[lang].tagline} className="mt-1" />}
@@ -496,7 +500,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
   const pillBrand = (
     <a href="#" data-spot="identity" onClick={(e) => { e.preventDefault(); if (design) { e.stopPropagation(); design.select("identity"); } }} className="inline-flex min-w-0 max-w-full items-center gap-2.5 px-5 py-2 text-xl font-extrabold" style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
       {config.identity.showLogo && <LogoMark logo={logo} name={data.name} />}
-      {namePlace ?? <span className="min-w-0 truncate" style={{ fontSize: nameSizeOwn }}>{data.name}</span>}
+      {namePlace ?? <span dir="auto" className="min-w-0 truncate" style={{ fontSize: nameSizeOwn }}>{data.name}</span>}
     </a>
   );
   /* With the search open, the pill of links turns into the search field in the same place, and the links are hidden until it closes */
@@ -558,7 +562,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
     </>
   );
   const pillCart = h.showCart && (
-    <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]" style={{ background: config.nav.cartColor || "#b9f3d0" }}>
+    <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]" style={{ background: config.nav.cartColor || "#b9f3d0", ...(readsOn(pageText, config.nav.cartColor || "#b9f3d0") ? {} : { ["--sf-text" as string]: legibleOn(pageText, config.nav.cartColor || "#b9f3d0"), color: "var(--sf-text)" }) }}>
       {icons.bag}
       {cart.count > 0 && <span className="absolute -start-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[var(--sf-text)] px-1 text-[10px] font-extrabold text-[var(--sf-text)]" style={config.theme.saleColor ? { background: "var(--sf-sale)", color: "var(--sf-onsale)" } : { background: "#ff8fb1" }}>{cart.count}</span>}
     </button>
@@ -607,7 +611,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
   );
 
   return (
-    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-hidden text-[var(--sf-text)]" style={vars}>
+    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} data-onwhite={onWhite ? "" : undefined} className="store-preview relative isolate overflow-hidden text-[var(--sf-text)]" style={vars}>
       {/* The page background: behind the banners, products and everything else */}
       {bgUrl && (
         <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">

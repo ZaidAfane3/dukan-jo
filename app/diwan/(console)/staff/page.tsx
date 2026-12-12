@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { askConfirm, Dialog, type ConfirmOptions } from "@/components/diwan/dialogs";
+import { askConfirm, askText, Dialog, type ConfirmOptions } from "@/components/diwan/dialogs";
 import { roleName, ROLES, type Role } from "@/components/diwan/perms";
 import { PasswordField, ShowPasswordOnce, usePasswordProblem } from "@/components/diwan/StaffPassword";
 import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules";
@@ -43,6 +43,21 @@ function RoleOptions() {
   );
 }
 
+/** Every change to the staff asks for the owner's own password first (the server checks it), so a session someone
+    else got hold of can't add an owner or take the other owners' access. null: they cancelled. */
+function useMyPassword() {
+  const t = useT();
+  return () =>
+    askText({
+      title: t("Type your password", "اكتب كلمة مرورك"),
+      body: t("Changes to the staff need your own password, every time.", "تغييرات الفريق تحتاج كلمة مرورك في كل مرة."),
+      label: t("Your password", "كلمة مرورك"),
+      secret: true,
+      maxLength: 128,
+      confirm: t("Continue", "متابعة"),
+    });
+}
+
 export default function StaffPage() {
   const t = useT();
   const f = useFmt();
@@ -54,8 +69,12 @@ export default function StaffPage() {
   const [pwFor, setPwFor] = useState<Member | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
 
+  const myPassword = useMyPassword();
   const why = (r: { data: any }) => {
     const res = r.data?.result;
+    if (res === "wrong") return t("Your password is not right. Nothing was changed.", "كلمة مرورك غير صحيحة. لم يتغير شيء.");
+    if (res === "slow-down") return t("Too many tries. Wait 15 minutes and try again.", "محاولات كثيرة. انتظر ١٥ دقيقة وحاول مرة أخرى.");
+    if (res === "no-password") return t("This account has no password, so it can't change the staff.", "هذا الحساب بلا كلمة مرور، فلا يمكنه تغيير الفريق.");
     if (res === "last-owner") return t("Diwan needs at least one active owner. Make someone else an owner first.", "يحتاج الديوان إلى مالك نشط واحد على الأقل. اجعل شخصًا آخر مالكًا أولًا.");
     if (res === "self") return t("You can't change your own role or access. Ask another owner.", "لا يمكنك تغيير دورك أو صلاحيتك بنفسك. اطلب من مالك آخر.");
     if (res === "role-later") return t("For now every staff member is an owner; the other roles come later.", "حاليًا كل أعضاء الفريق مُلّاك؛ الأدوار الأخرى قريبًا.");
@@ -68,9 +87,11 @@ export default function StaffPage() {
 
   const act = async (m: Member, body: Record<string, unknown>, ask?: ConfirmOptions) => {
     if (ask && !(await askConfirm(ask))) return;
+    const mine = await myPassword();
+    if (mine === null) return;
     setBusy(m.id);
     setMsg(null);
-    const r = await send(`/api/diwan/staff/${m.id}`, "PATCH", body);
+    const r = await send(`/api/diwan/staff/${m.id}`, "PATCH", { ...body, myPassword: mine });
     setBusy(null);
     if (r.ok) {
       setMsg({ ok: true, text: t("Saved.", "تم الحفظ.") });
@@ -125,7 +146,7 @@ export default function StaffPage() {
         {(d) => (
           <>
             <DataTable
-              head={[t("Name", "الاسم"), t("Role", "الدور"), t("Access", "الدخول"), t("2-step code", "التحقق بخطوتين"), t("Last sign-in", "آخر دخول"), ""]}
+              head={[t("Name", "الاسم"), t("Role", "الدور"), t("Access", "الدخول"), t("2-step code", "التحقق بخطوتين"), t("Last sign‑in", "آخر دخول"), ""]}
               empty={d.staff.length ? false : t("No staff yet.", "لا يوجد فريق بعد.")}
             >
               {d.staff.map((m) => {
@@ -140,7 +161,7 @@ export default function StaffPage() {
                       {/* someone who already has a role that is not open yet keeps it (shown, greyed); they can be made an owner */}
                       <select
                         aria-label={t("Role", "الدور")}
-                        className={`${field} h-9 w-auto`}
+                        className={`${field} h-9 w-auto min-w-[14rem]`}
                         value={m.role}
                         disabled={self || busy === m.id}
                         onChange={(e) =>
@@ -207,7 +228,8 @@ export default function StaffPage() {
               })}
             </DataTable>
             <p className="mt-3 text-xs text-muted">
-              {t("Owners can do everything. Support can see stores and tickets, and handle papers and store reports; not payments, settings or staff.", "المالك يستطيع كل شيء. الدعم يرى المتاجر والتذاكر، ويتابع المستندات والبلاغات؛ دون المدفوعات والإعدادات والفريق.")}
+              {t("Owners can do everything. Support can see stores and tickets, and handle papers and store reports; not payments, settings or staff.", "المالك يستطيع كل شيء. الدعم يرى المتاجر والتذاكر، ويتابع المستندات والبلاغات؛ دون المدفوعات والإعدادات والفريق.")}{" "}
+              {t("Marketing handles announcements, pop-ups, pages, the theme store and feature flags; not stores, tickets, payments or staff.", "التسويق يتابع الإعلانات والنوافذ المنبثقة والصفحات ومتجر الثيمات وتفعيل الميزات؛ دون المتاجر والتذاكر والمدفوعات والفريق.")}{" "}
               {t("For now every staff member is an owner; the other roles come later.", "حاليًا كل أعضاء الفريق مُلّاك؛ الأدوار الأخرى قريبًا.")}
             </p>
           </>
@@ -220,6 +242,7 @@ export default function StaffPage() {
 /** A new temporary password for someone who forgot theirs. Saving it signs them out everywhere (the server does). */
 function NewPasswordDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { data: any }) => string; onClose: () => void; onSaved: (password: string) => void }) {
   const t = useT();
+  const myPassword = useMyPassword();
   const problemOf = usePasswordProblem();
   const [password, setPassword] = useState("");
   const [checked, setChecked] = useState(false);
@@ -229,8 +252,10 @@ function NewPasswordDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: {
     setChecked(true);
     setErr("");
     if (problemOf(password)) return;
+    const mine = await myPassword();
+    if (mine === null) return;
     setBusy(true);
-    const r = await send(`/api/diwan/staff/${m.id}`, "PATCH", { action: "password", password });
+    const r = await send(`/api/diwan/staff/${m.id}`, "PATCH", { action: "password", password, myPassword: mine });
     setBusy(false);
     if (r.ok) onSaved(password);
     else setErr(why(r));
@@ -263,6 +288,7 @@ function NewPasswordDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: {
 
 function AddForm({ onDone, why }: { onDone: (text: string, added: Shown) => void; why: (r: { data: any }) => string }) {
   const t = useT();
+  const myPassword = useMyPassword();
   const problemOf = usePasswordProblem();
   const [v, setV] = useState({ name: "", email: "", role: "owner" as Role, password: "" });
   const [checked, setChecked] = useState(false);
@@ -273,8 +299,10 @@ function AddForm({ onDone, why }: { onDone: (text: string, added: Shown) => void
     setChecked(true);
     setErr("");
     if (problemOf(v.password)) return;
+    const mine = await myPassword();
+    if (mine === null) return;
     setBusy(true);
-    const r = await send("/api/diwan/staff", "POST", v);
+    const r = await send("/api/diwan/staff", "POST", { ...v, myPassword: mine });
     setBusy(false);
     if (r.ok)
       onDone(

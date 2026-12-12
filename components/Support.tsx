@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { brandName, content, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { pushNotification, serverMode } from "./notifications";
+import { pushNotification, refreshServerNotifications, serverMode } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { cleanLine, cleanLines, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
@@ -422,8 +422,9 @@ function ThreadView({ number, onClose, onChanged }: { number: number; onClose: (
     if (r.ok) {
       setT(r.data.ticket);
       setFailed("");
-      /* opening it marks Dukkan's replies as seen: the list and the bell catch up */
+      /* opening it marks Dukkan's replies and notices as seen: the list and the bell catch up */
       onChanged();
+      void refreshServerNotifications();
     } else setFailed(r.why === "none" ? "none" : "error");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [number]);
@@ -526,7 +527,8 @@ function ThreadView({ number, onClose, onChanged }: { number: number; onClose: (
                 </span>
                 <div className={`max-w-[80%] rounded-2xl px-4 py-3 ${mine ? "rounded-ee-md bg-primary/10" : "rounded-es-md bg-card ring-1 ring-fg/10"}`}>
                   <p className={`text-xs font-bold ${mine ? "text-deep dark:text-primary" : "text-fg"}`}>{mine ? sv.you : sv.dukkan}</p>
-                  {m.body && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{m.body}</p>}
+                  {/* each message in its own direction (an Arabic message reads right in the English page too), as in Diwan */}
+                  {m.body && <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-start text-sm">{m.body}</p>}
                   {!!m.pictures.length && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {m.pictures.map((p) => (

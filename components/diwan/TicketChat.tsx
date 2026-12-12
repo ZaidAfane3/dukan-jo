@@ -136,14 +136,16 @@ function TicketView({ d, reload }: { d: Data; reload: () => void }) {
         sep,
         <p key={m.id} className="mx-auto w-fit max-w-[90%] rounded-full bg-fg/[0.05] px-3 py-1 text-center text-xs text-muted">
           {systemLine(m.body, t)}
-          {m.staff ? ` · ${m.staff.name}` : ""} · {time(m.at)}
+          {/* the name and the time each in their own direction, so "Local dev" and "04:54 م" don't swap places in Arabic */}
+          {m.staff && <> · <bdi>{m.staff.name}</bdi></>} · <bdi className="whitespace-nowrap">{time(m.at)}</bdi>
           {m.internal && <span className="ms-1">({t("staff only", "للفريق فقط")})</span>}
         </p>,
       ];
     const staffSide = m.author === "staff";
     const who = staffSide ? m.staff?.name ?? t("Dukkan team", "فريق دكّان") : merchantName;
+    /* an internal note is a sticky note on the thread (app/globals.css), never a chat bubble */
     const bubble = m.internal
-      ? "border-2 border-dashed border-amber-500/70 bg-amber-50 text-amber-950 dark:bg-amber-500/10 dark:text-amber-50"
+      ? "sticky-note !rounded-[3px] mt-2 -rotate-[0.6deg] rtl:rotate-[0.6deg]"
       : staffSide
         ? "rounded-se-md bg-primary/[0.12] ring-1 ring-primary/25"
         : "rounded-ss-md bg-card ring-1 ring-fg/10";
@@ -185,7 +187,7 @@ function TicketView({ d, reload }: { d: Data; reload: () => void }) {
 
   return (
     <div>
-      <Link href={back.href} className="text-sm font-medium text-primary hover:underline">← {back.label}</Link>
+      <Link href={back.href} className="text-sm font-medium text-primary hover:underline"><span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {back.label}</Link>
       <div className="mb-5 mt-2 flex flex-wrap items-start gap-3">
         {/* what it is and its number: "Ticket #1001", "Bug report #1003", "Idea #1004" */}
         <span className="mt-0.5 whitespace-nowrap rounded-xl bg-primary/10 px-3 py-1.5 text-lg font-extrabold text-primary ring-1 ring-primary/25">
@@ -202,9 +204,9 @@ function TicketView({ d, reload }: { d: Data; reload: () => void }) {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0 space-y-4">
-          <section className={`${card} flex h-[calc(100dvh-14rem)] min-h-[32rem] flex-col overflow-hidden p-0`} aria-label={t("Conversation", "المحادثة")}>
+          <section className={`${card} flex h-[calc(100dvh-14rem)] min-h-[32rem] flex-col overflow-hidden !p-0`} aria-label={t("Conversation", "المحادثة")}>
             <div ref={scroller} className="diwan-scroll flex-1 space-y-3 overflow-y-auto bg-fg/[0.015] px-4 py-5 sm:px-6">
               {tk.where && (
                 <p className="rounded-xl bg-soft px-3 py-2 text-xs">
@@ -381,15 +383,30 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
             </button>
           </div>
         )}
-        <textarea
-          className={`${area} ${note ? "border-amber-400 bg-white/70 focus:border-amber-500 focus:ring-amber-500/25 dark:border-amber-500/40 dark:bg-black/20" : ""}`}
-          rows={3}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={5000}
-          aria-label={note ? t("Internal note", "ملاحظة داخلية") : t("Reply to merchant", "الرد على التاجر")}
-          placeholder={note ? t("Write a note for the team…", "اكتب ملاحظة للفريق…") : t(`Write to ${merchant}… they will see this`, `اكتب إلى ${merchant}… سيرى ما تكتبه`)}
-        />
+        {note ? (
+          /* the note is written on a sticky note (app/globals.css .sticky-note): it drops in each time the tab is picked */
+          <div key="note" className="sticky-note sticky-note-in mt-4 px-4 pb-4 pt-3 focus-within:ring-2 focus-within:ring-amber-500/60">
+            <textarea
+              className="sticky-note-lines block w-full resize-y border-0 bg-transparent text-sm text-inherit outline-none placeholder:text-[rgb(var(--note-ink)/0.5)]"
+              rows={4}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              maxLength={5000}
+              aria-label={t("Internal note", "ملاحظة داخلية")}
+              placeholder={t("Write a note for the team…", "اكتب ملاحظة للفريق…")}
+            />
+          </div>
+        ) : (
+          <textarea
+            className={area}
+            rows={3}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={5000}
+            aria-label={t("Reply to merchant", "الرد على التاجر")}
+            placeholder={t(`Write to ${merchant}… they will see this`, `اكتب إلى ${merchant}… سيرى ما تكتبه`)}
+          />
+        )}
         {!!pics.length && (
           <div className="flex flex-wrap gap-2">
             {pics.map((p, i) => (

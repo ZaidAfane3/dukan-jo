@@ -24,7 +24,8 @@ type Form = {
 
 const blank = (): Form => ({ id: null, slug: "", slugTouched: false, titleEn: "", titleAr: "", summaryEn: "", summaryAr: "", bodyEn: "", bodyAr: "", inMenu: false, sort: "100", audience: blankAudience() });
 const STATUS_TONE: Record<PageStatus, Tone> = { draft: "grey", live: "green", hidden: "red" };
-const slugOf = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 61);
+/* cut before the dashes at the ends are taken off, so a long title never leaves the address ending in "-" */
+const slugOf = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, 61).replace(/^-+|-+$/g, "");
 
 function useWords() {
   const t = useT();
@@ -196,7 +197,8 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
   );
   const toLang = (l: "en" | "ar") => () => setLook({ ...look, lang: l });
 
-  /* the preview: "From Dukkan" in the side menu, the page in its list (pinned ones first), and the page opened */
+  /* the preview: the "From Dukkan" link at the bottom of the bell's panel (it is also in the profile menu, no longer in
+     the side menu), the page in its list (pinned ones first), and the page opened */
   const L = look.lang;
   const w = fromDukkanWords[L];
   const page = {
@@ -223,8 +225,8 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
       <PageArticle page={page} lang={L} />
     </>
   );
-  const dash = (key: string, drawer: boolean, children: React.ReactNode) => (
-    <MockDashboard key={key} {...look} active="dukkan" tab={w.title} drawer={drawer} bell={{ unread: 0, items: null }}>{children}</MockDashboard>
+  const dash = (key: string, bellOpen: boolean, children: React.ReactNode) => (
+    <MockDashboard key={key} {...look} active="dukkan" tab={w.title} bell={{ unread: 0, items: bellOpen ? [] : null, more: bellOpen }}>{children}</MockDashboard>
   );
 
   return (
@@ -252,7 +254,8 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
           </div>
           <p className="-mt-2 text-xs text-muted">{hint}</p>
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          {/* the address gets the most room: "/from-dukkan/" takes half of an equal third */}
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,0.7fr)_minmax(0,1fr)]">
             <div>
               <label className={label} htmlFor="pslug">{t("Address", "العنوان في الرابط")}</label>
               <div className="flex items-center gap-1" dir="ltr">
@@ -285,11 +288,11 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
             setLook={setLook}
             tools={<PreviewTabs value={view} onChange={setView} label={t("View", "العرض")} items={[["list", t("In the list", "في القائمة")], ["page", t("Opened", "مفتوحة")]]} />}
             caption={view === "list"
-              ? t("Under “From Dukkan” in their side menu, in the list of Dukkan's pages.", "تحت «من دكّان» في القائمة الجانبية، ضمن قائمة صفحات دكّان.")
+              ? t("In the list of Dukkan's pages, opened from “From Dukkan” at the bottom of their notifications or in their profile menu.", "في قائمة صفحات دكّان، تُفتح من «من دكّان» أسفل الإشعارات أو من قائمة الحساب.")
               : t("The page, when they open it from the list.", "الصفحة عندما يفتحونها من القائمة.")}
           >
             <Screens phone={look.phone}>
-              {view === "list" && look.phone ? dash("menu", true, list) : null}
+              {view === "list" && look.phone ? dash("bell", true, list) : null}
               {view === "list" ? dash("list", false, list) : dash("page", false, opened)}
             </Screens>
           </PreviewPanel>

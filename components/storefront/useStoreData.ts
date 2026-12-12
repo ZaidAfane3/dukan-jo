@@ -8,8 +8,8 @@ import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import type { SectionConfig } from "./config";
 import { isUnlimited, money, productId, productSizes, salePrice, sellableStock, type SizeStock } from "../safeOrder";
-import { safeStoredImage } from "../safe";
-import { productCategories } from "../records";
+import { cleanLine, cleanLines, safeStoredImage } from "../safe";
+import { PRODUCT_MAX, productCategories } from "../records";
 import { shownMobile } from "../phone";
 
 /* What the storefront shows comes from what the merchant has saved in this browser,
@@ -120,7 +120,9 @@ export function toStoreProduct(p: Record<string, unknown>): StoreProduct {
   const price = money(p.price);
   return {
     id: productId(p.id) ?? NaN,
-    name: String(p.name ?? ""),
+    /* the words are cleaned like the dashboard cleans them (cleanProduct): a save sent straight to the server could
+       hold a huge name or hidden direction marks */
+    name: cleanLine(p.name, PRODUCT_MAX.name),
     ...(() => {
       const all = productCategories(p);
       return { category: all[0] ?? "", ...(all.length > 1 ? { categories: all } : {}) };
@@ -139,10 +141,10 @@ export function toStoreProduct(p: Record<string, unknown>): StoreProduct {
       const all = Array.isArray(p.images) ? p.images.map((x) => safeStoredImage(x)).filter(Boolean).slice(0, 8) : [];
       return all.length > 1 ? { images: all } : {};
     })(),
-    notes: typeof p.notes === "string" && p.notes ? p.notes : undefined,
-    badge: typeof p.badge === "string" && p.badge ? p.badge : undefined,
-    ...(typeof p.description === "string" && p.description.trim() ? { description: p.description.trim().slice(0, 2000) } : {}),
-    ...(typeof p.brand === "string" && p.brand.trim() ? { brand: p.brand.trim().slice(0, 40) } : {}),
+    notes: cleanLine(p.notes, PRODUCT_MAX.notes) || undefined,
+    badge: cleanLine(p.badge, PRODUCT_MAX.badge) || undefined,
+    ...(cleanLines(p.description, PRODUCT_MAX.description) ? { description: cleanLines(p.description, PRODUCT_MAX.description) } : {}),
+    ...(cleanLine(p.brand, PRODUCT_MAX.brand) ? { brand: cleanLine(p.brand, PRODUCT_MAX.brand) } : {}),
     focus: (() => {
       const f = p.focus as { x?: unknown; y?: unknown; zoom?: unknown } | undefined;
       /* the zoom (crop closer) comes along with the point that stays visible */

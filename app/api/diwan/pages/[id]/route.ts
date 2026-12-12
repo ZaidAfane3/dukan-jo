@@ -56,8 +56,10 @@ export const PATCH = staffRoute("announce", async (req: NextRequest, me, { param
     if ((e as { code?: string }).code === "23505") return answer({ result: "taken", field: "slug" }, 409);
     throw e;
   }
-  if (keys.length) await audit(req, me.id, "page.edit", { type: "page", id: params.id }, null, { slug: p.slug ?? cur.slug, changed: keys });
-  if (status) await audit(req, me.id, "page.status", { type: "page", id: params.id }, null, { slug: p.slug ?? cur.slug, from: cur.status, to: status });
+  /* the page's title names it in the activity log (its address only when it has none) */
+  const title = p.titleEn ?? cur.title_en;
+  if (keys.length) await audit(req, me.id, "page.edit", { type: "page", id: params.id }, null, { slug: p.slug ?? cur.slug, title, changed: keys });
+  if (status) await audit(req, me.id, "page.status", { type: "page", id: params.id }, null, { slug: p.slug ?? cur.slug, title, from: cur.status, to: status });
   return answer({ result: "ok" });
 });
 

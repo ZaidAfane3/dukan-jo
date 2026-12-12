@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { isJordanMobile, savedMobile } from "@/components/phone";
 import { cleanDate, cleanLine, emailOf, visibleLength } from "@/components/safe";
 import { ACCOUNT_LIMITS, DOB_MIN } from "@/components/safeAccount";
-import { answer, currentAccount, guarded, readJson, sameOrigin, tooMany } from "@/server/auth";
+import { answer, checkPassword, currentAccount, guarded, readJson, sameOrigin, tooMany, tooManyFor } from "@/server/auth";
 import { emailKey, phoneKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 
@@ -10,7 +10,9 @@ export const dynamic = "force-dynamic";
 
 /* The merchant's own profile from the settings page: name, email and mobile (the same rules as signing up), and the
    optional date of birth, gender and city. An email or mobile another account has is refused: "taken" (email) or
-   "taken-phone". Answers "ok" with the profile, "invalid", "none" (signed out). */
+   "taken-phone". A new email or mobile also needs the account's password ({ password }), so a session someone else got
+   hold of can't take the account over: "password" (it was not sent, or is wrong). Answers "ok" with the profile,
+   "invalid", "none" (signed out), "slow-down". */
 
 /* all stored encrypted (server/crypto.ts) and opened by db(); dob is kept as "YYYY-MM-DD" text */
 const PROFILE = `name, email, phone, city, gender, COALESCE(dob, '') AS dob`;
@@ -38,6 +40,12 @@ export const PUT = guarded(async (req: NextRequest) => {
   const gender = body?.gender === "male" || body?.gender === "female" ? body.gender : body?.gender === "" || body?.gender == null ? "" : null;
   const city = cleanLine(body?.city ?? "", ACCOUNT_LIMITS.city);
   if (!email || visibleLength(name) < 2 || !phone || (dobIn !== "" && !dob) || gender === null) return answer({ result: "invalid" }, 400);
+  if (email !== a.email || phone !== a.phone) {
+    if (tooManyFor(`account-password:${a.id}`, 10, 15)) return answer({ result: "slow-down" }, 429);
+    const { rows } = await (await db()).query(`SELECT password_hash FROM accounts WHERE id = $1`, [a.id]);
+    const password = typeof body?.password === "string" && body.password.length <= 128 ? body.password : "";
+    if (!password || !(await checkPassword(password, rows[0]?.password_hash ?? ""))) return answer({ result: "password" }, 403);
+  }
 
   try {
     const { rows } = await (await db()).query(

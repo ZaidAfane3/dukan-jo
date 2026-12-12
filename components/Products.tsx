@@ -12,6 +12,7 @@ import { nextProductId } from "./productIds";
 import { FocusPicker } from "./FocusPicker";
 import { cutKeptAs, ImageCropper } from "./ImageCropper";
 import { keepPicture, uploadImage } from "./media";
+import { DitherPicture } from "./DitherUpload";
 import { onServer } from "./merchantApi";
 import { PRODUCT_MAX, cleanCategory, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type SendBy } from "./records";
 import { cleanLine, cleanLines } from "./safe";
@@ -22,6 +23,7 @@ import { Blocked } from "./designer/controls";
 import { CardPeek, type PeekField } from "./CardPeek";
 import { PRODUCT_KINDS, SIZE_MAX, kindHasSizes, kindShips, sizeName, type ProductKind } from "./safeOrder";
 import type { Lang } from "./content";
+import { pullOnlineKeys } from "./serverSync";
 
 /* What kind of product it is, and the sizes of clothing and shoes */
 const kindWords: Record<Lang, { kind: string; kindHint: string; names: Record<ProductKind, string>; about: Record<ProductKind, string>; chart: string; optional: string; chartHint: string; chartUpload: string; chartBusy: string; chartChange: string; chartRemove: string; chartBad: string; sizes: string; sizesHint: string; quick: string; addSize: string; sizeName: string; sizeQty: string; removeSize: string; total: string; pieces: string; errSizes: string; sizesOff: (k: string) => string; stockBySize: string; shipOff: (k: string) => string }> = {
@@ -210,18 +212,16 @@ function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (v: bool
 function SizesEditor({ lang, kind, sizes, onChange, chart, onChart, error, inputClass }: { lang: Lang; kind: ProductKind; sizes: { name: string; quantity: string }[]; onChange: (v: { name: string; quantity: string }[]) => void; chart: string; onChart: (v: string) => void; error?: string; inputClass: string }) {
   const w = kindWords[lang];
   /* the size chart: a picture he uploads (a file that is not a picture says so) */
-  const chartInput = useRef<HTMLInputElement>(null);
   const [chartBad, setChartBad] = useState(false);
-  const [chartBusy, setChartBusy] = useState(false);
-  const pickChart = async (f?: File) => {
-    if (!f) return;
-    setChartBusy(true);
+  /* reads and keeps the chosen chart while the dither scan shows it arriving; what it gives back puts it on the product */
+  const pickChart = async (f: File) => {
+    setChartBad(false);
     const read = f.size <= 8_000_000 ? await readPhoto(f, 1400) : null;
     /* a signed-in store keeps it on the server (components/media.ts); otherwise, or if it can't be sent now, it stays here */
     const url = read && (await keepPicture(read, "product"));
-    setChartBusy(false);
     setChartBad(!url);
-    if (url) onChart(url);
+    if (!url) return;
+    return () => onChart(url);
   };
   const has = (n: string) => sizes.some((z) => z.name.trim().toLowerCase() === n.toLowerCase());
   const presets = (sizePresets[kind] ?? sizePresets.clothing ?? []).filter((n) => !has(n));
@@ -270,23 +270,10 @@ function SizesEditor({ lang, kind, sizes, onChange, chart, onChart, error, input
       <div className="rounded-xl bg-soft/70 p-3">
         <p className="text-sm font-semibold">{w.chart} <span className="text-xs font-normal text-muted">{w.optional}</span></p>
         <p className="mt-0.5 text-xs leading-relaxed text-muted">{w.chartHint}</p>
-        <div className="mt-2.5 flex flex-wrap items-center gap-3">
-          {chart ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={chart} alt={w.chart} className="h-20 w-28 rounded-lg bg-white object-contain ring-1 ring-fg/10" />
-              <button type="button" onClick={() => chartInput.current?.click()} className="text-sm font-semibold text-primary hover:underline">{w.chartChange}</button>
-              <button type="button" onClick={() => onChart("")} className="text-sm font-semibold text-rose-600 hover:underline">{w.chartRemove}</button>
-            </>
-          ) : (
-            <button type="button" onClick={() => chartInput.current?.click()} disabled={chartBusy} className="inline-flex h-10 items-center gap-2 rounded-xl border-2 border-dashed border-fg/20 px-4 text-sm font-semibold text-muted transition hover:border-primary hover:text-primary disabled:opacity-60">
-              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M12 15V4M8 8l4-4 4 4" /></svg>
-              {chartBusy ? w.chartBusy : w.chartUpload}
-            </button>
-          )}
+        <div className="mt-2.5">
+          <DitherPicture lang={lang} bare compact fit="contain" accept="image/png,image/jpeg,image/webp" value={chart} name={w.chart} label={w.chartUpload} onFile={pickChart} onRemove={() => onChart("")} />
         </div>
         {chartBad && <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">{w.chartBad}</p>}
-        <input ref={chartInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { void pickChart(e.target.files?.[0]); e.target.value = ""; }} />
       </div>
     </div>
   );
@@ -446,6 +433,8 @@ export function Products() {
   useEffect(() => {
     setItems(load());
     setReady(true);
+    /* orders on the public store took stock on the server since this browser last looked: bring its count in */
+    void pullOnlineKeys();
     /* Another tab changed the products (or the store sold some): take its list, so this tab never writes back an old one */
     const onStorage = (e: StorageEvent) => e.key === KEY && setItems(load());
     window.addEventListener("storage", onStorage);
@@ -791,8 +780,8 @@ export function Products() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
-                          <span className="truncate text-sm font-semibold">{x.name}</span>
-                          {x.hidden && <span className="shrink-0 rounded bg-fg/10 px-1.5 py-0.5 text-[10px] font-bold text-muted">{p.filters.hidden.split(" ").pop()}</span>}
+                          <span dir="auto" className="truncate text-sm font-semibold">{x.name}</span>
+                          {x.hidden && <span className="shrink-0 rounded bg-fg/10 px-1.5 py-0.5 text-[10px] font-bold text-muted">{p.hiddenTag}</span>}
                         </span>
                         <span className="mt-0.5 block truncate text-xs text-muted">
                           {x.categories.join(lang === "ar" ? "، " : ", ") || p.otherCategory} · {x.unlimited ? p.unlimitedShort : <><span dir="ltr">{x.quantity}</span> {p.piece}</>}
@@ -1062,7 +1051,7 @@ export function Products() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-emerald-700 dark:text-emerald-400">{p.saved}</span>
-              {flash.name && <span className="block truncate text-xs text-muted">{flash.name}</span>}
+              {flash.name && <span dir="auto" className="block truncate text-xs text-muted">{flash.name}</span>}
             </span>
             <button type="button" onClick={() => setFlash(null)} aria-label={p.cancel} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-soft hover:text-fg">
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>

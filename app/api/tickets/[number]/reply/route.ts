@@ -1,4 +1,4 @@
-import { answer, readJson, tooMany } from "@/server/auth";
+import { answer, readJson, tooManyFor } from "@/server/auth";
 import { addMessage, checkPictures, inTransaction, merchantRoute, merchantStatus, ticketNumber } from "@/server/tickets";
 import { cleanLines, visibleLength } from "@/components/safe";
 import { ACCOUNT_LIMITS } from "@/components/safeAccount";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const POST = merchantRoute(async (req, me, ctx) => {
   const number = ticketNumber(ctx.params.number);
   if (!number) return answer({ result: "none" }, 404);
-  if (tooMany(req, `ticket-reply:${me.id}`, 30, 60)) return answer({ result: "too-many" }, 429);
+  if (tooManyFor(`ticket-reply:${me.id}`, 30, 60)) return answer({ result: "too-many" }, 429);
   const body = await readJson(req, 11_000_000);
   if (!body) return answer({ result: "bad" }, 400);
   const message = cleanLines(body.message, ACCOUNT_LIMITS.message);

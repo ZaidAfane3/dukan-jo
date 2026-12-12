@@ -40,13 +40,11 @@ export default function TicketsPage() {
   }, [filters, shop]);
   const s = useMore<Data>(url, (d, n) => (n * d.pageSize < d.total ? `page=${n + 1}` : null));
   const set = (k: keyof Filters, v: string) => setFilters((x) => ({ ...x, [k]: v }));
-  const counts = s.data?.counts ?? {};
-  const active = STATUS_ORDER.filter((x) => x !== "resolved" && x !== "closed").reduce((n, x) => n + (counts[x] ?? 0), 0);
-  const all = Object.values(counts).reduce((n, x) => n + x, 0);
-  const tabs: { key: string; label: string; n: number }[] = [
-    { key: "active", label: t("Needs work", "قيد العمل"), n: active },
-    ...STATUS_ORDER.map((x) => ({ key: x, label: t(STATUS[x].en, STATUS[x].ar), n: counts[x] ?? 0 })),
-    { key: "", label: t("All", "الكل"), n: all },
+  /* the tabs show no numbers (the owner's call, 2026-11-19) */
+  const tabs: { key: string; label: string }[] = [
+    { key: "active", label: t("Needs work", "قيد العمل") },
+    ...STATUS_ORDER.map((x) => ({ key: x, label: t(STATUS[x].en, STATUS[x].ar) })),
+    { key: "", label: t("All", "الكل") },
   ];
   const label = "mb-1 block text-xs font-medium text-muted";
 
@@ -65,7 +63,7 @@ export default function TicketsPage() {
             onClick={() => set("status", x.key)}
             className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${filters.status === x.key ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
           >
-            {x.label} <span dir="ltr" className="ms-1 tabular-nums opacity-75">{f.num(x.n)}</span>
+            {x.label}
           </button>
         ))}
       </div>
@@ -81,7 +79,7 @@ export default function TicketsPage() {
             }}
             className="flex gap-2"
           >
-            <input id="tq" className={field} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("Store, email, number or subject", "المتجر أو البريد أو الرقم أو الموضوع")} placeholder={t("Store, email, number or subject…", "المتجر أو البريد أو الرقم أو الموضوع…")} />
+            <input id="tq" className={field} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("Store, full email, mobile or ticket number", "المتجر أو البريد كاملًا أو الجوال أو رقم التذكرة")} placeholder={t("Store, full email, mobile or ticket number…", "المتجر أو البريد كاملًا أو الجوال أو رقم التذكرة…")} />
             <Btn kind="ghost" type="submit">{t("Find", "بحث")}</Btn>
           </form>
         }
@@ -137,8 +135,9 @@ export default function TicketsPage() {
                     </Link>
                   </td>
                   <td className={td}>
-                    <p className="font-semibold">{r.subject}</p>
-                    <p className="mt-0.5 line-clamp-1 max-w-md text-xs text-muted">{r.preview}</p>
+                    {/* the merchant's own words, in their own direction (an English subject reads right in Arabic too) */}
+                    <p dir="auto" className="text-start font-semibold [overflow-wrap:anywhere]">{r.subject}</p>
+                    <p dir="auto" className="mt-0.5 line-clamp-1 max-w-md text-start text-xs text-muted [overflow-wrap:anywhere]">{r.preview}</p>
                   </td>
                   <td className={td}>
                     <ShopAndOwner id={r.accountId} shop={r.shop} owner={r.owner} />

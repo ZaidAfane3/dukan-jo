@@ -3,7 +3,7 @@ import { answer, readJson } from "@/server/auth";
 import { AUDIENCE_HAS, PAGE_SINCE } from "@/server/announce";
 import { db } from "@/server/db";
 import { cleanPage } from "@/server/dukkanPages";
-import { audit, staffRoute } from "@/server/staff";
+import { audit, can, staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ const MAX = 120_000;
 
 /** Every page with its numbers: how many shops it is for (reach) and how many opened it (views). Also the names of the shops
     chosen in each. */
-export const GET = staffRoute("announce", async () => {
+export const GET = staffRoute("announce", async (_req, me) => {
   const pool = await db();
   const list = await pool.query(
       `SELECT a.*, st.name AS by,
@@ -29,7 +29,8 @@ export const GET = staffRoute("announce", async () => {
     : [];
   return answer({
     result: "ok",
-    shops: Object.fromEntries(shops.map((s) => [String(s.id), { name: s.name, email: s.email }])),
+    /* a merchant's email is contact detail: only for staff who may open stores (not the Marketing role) */
+    shops: Object.fromEntries(shops.map((s) => [String(s.id), { name: s.name, email: can(me, "shops.read") ? s.email : "" }])),
     pages: list.rows.map((r) => ({
       id: String(r.id), slug: r.slug,
       titleEn: r.title_en, titleAr: r.title_ar, summaryEn: r.summary_en, summaryAr: r.summary_ar, bodyEn: r.body_en, bodyAr: r.body_ar,

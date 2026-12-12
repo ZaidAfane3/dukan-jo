@@ -73,7 +73,7 @@ export default function FeedbackPage() {
         {(d) => (
           <>
             {d.rows.length === 0 && <p className={`${card} text-center text-sm text-muted`}>{t("Nothing here.", "لا يوجد شيء هنا.")}</p>}
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {d.rows.map((r) => (
                 <article key={r.number} className={`${card} flex flex-col gap-3`}>
                   <div className="flex flex-wrap items-center gap-2">
@@ -82,9 +82,9 @@ export default function FeedbackPage() {
                     <span className="ms-auto text-xs text-muted">{f.ago(r.created)}</span>
                   </div>
                   <Link href={`/diwan/feedback/${r.number}`} className="font-semibold text-primary hover:underline">
-                    <span dir="ltr">#{r.number}</span> {r.subject}
+                    <span dir="ltr">#{r.number}</span> <bdi>{r.subject}</bdi>
                   </Link>
-                  <p className="line-clamp-4 whitespace-pre-wrap break-words text-sm">{r.preview}</p>
+                  <p dir="auto" className="line-clamp-4 whitespace-pre-wrap break-words text-start text-sm">{r.preview}</p>
                   {r.where && <p className="rounded-lg bg-soft px-2.5 py-1.5 text-xs text-muted"><span className="font-semibold">{t("Where: ", "المكان: ")}</span>{r.where}</p>}
                   {!!r.pictures.length && (
                     <div className="flex flex-wrap gap-2">

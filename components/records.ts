@@ -336,7 +336,7 @@ export const cleanCouponDescription = (v: unknown) => {
 export const couponName = (c: { name: string; code: string }) => cleanCouponName(c.name) || c.code;
 
 /* The name is optional, so it is not checked: an empty one shows the code (couponName) */
-export type CouponProblem = "code" | "dup" | "value" | "percent" | "overMin" | "past" | "dates" | "days";
+export type CouponProblem = "code" | "dup" | "value" | "percent" | "overMin" | "min" | "past" | "dates" | "days";
 
 /** What is wrong with a coupon before it is saved. `taken` are the codes of his other coupons; `keepEnd` is the end
     date it already had (an expired coupon can be edited without moving its date). */
@@ -350,6 +350,8 @@ export function couponProblems(c: Omit<Coupon, "id" | "used" | "active">, taken:
     /* A fixed discount bigger than the smallest allowed order would make the order free */
     else if (c.kind === "fixed" && c.minOrder > 0 && c.value > c.minOrder) out.push("overMin");
   }
+  /* a minimum above what a store can charge would be read back as no minimum at all (money() gives null) */
+  if (c.minOrder > 0 && money(c.minOrder) === null) out.push("min");
   if ((c.start && !cleanDate(c.start)) || (c.end && !cleanDate(c.end))) out.push("dates");
   else if (c.end && c.end < today && c.end !== keepEnd) out.push("past");
   /* both dates count, so a coupon may start and end on the same day */

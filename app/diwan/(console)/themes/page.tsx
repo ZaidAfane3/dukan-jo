@@ -68,7 +68,6 @@ export default function ThemesPage() {
       <Loaded s={s}>
         {(d) => {
           const all = d.themes.map(entryOf).filter((x): x is Entry => !!x);
-          const count = (f: Filter) => all.filter((e) => inFilter(e.row.status, f)).length;
           const shown = all.filter((e) => inFilter(e.row.status, filter));
           const open = openId ? all.find((e) => e.row.id === openId) : null;
           const openFree = openId ? FREE.find((x) => x.id === openId) : null;
@@ -78,14 +77,14 @@ export default function ThemesPage() {
                 <div className="mb-3 flex flex-wrap gap-2" role="tablist">
                   {(["live", "hidden"] as Filter[]).map((f) => (
                     <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)} className={`h-9 rounded-full px-4 text-sm font-semibold transition ${filter === f ? "bg-ink text-onink" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}>
-                      {{ live: t("Live", "منشورة"), hidden: t("Hidden", "مخفية") }[f]} <span className="tabular-nums opacity-70">{count(f)}</span>
+                      {{ live: t("Live", "منشورة"), hidden: t("Hidden", "مخفية") }[f]}
                     </button>
                   ))}
                 </div>
                 {shown.length === 0 ? (
                   <p className={`${card} text-sm text-muted`}>{filter === "hidden" ? t("No hidden theme. A new theme starts here.", "لا يوجد ثيم مخفي. الثيم الجديد يبدأ هنا.") : t("No theme is in the store.", "لا يوجد ثيم في المتجر.")}</p>
                 ) : (
-                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {shown.map((e) => <ThemeCard key={e.row.id} theme={e.theme} row={e.row} nums={d.nums[e.row.id] ?? noNums} onOpen={() => setOpenId(e.row.id)} />)}
                   </div>
                 )}
@@ -93,7 +92,7 @@ export default function ThemesPage() {
               <section>
                 <h2 className="mb-1 text-lg font-bold">{t("Free designs every store has", "التصاميم المجانية لكل متجر")}</h2>
                 <p className="mb-3 text-sm text-muted">{t("Not sold: every store has them. Their look is in Dukkan's code.", "لا تُباع: كل متجر يملكها. شكلها في كود دكّان.")}</p>
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {FREE.map((th) => <ThemeCard key={th.id} theme={th} nums={d.nums[th.id] ?? noNums} onOpen={() => setOpenId(th.id)} />)}
                 </div>
               </section>
@@ -149,7 +148,8 @@ function ThemeCard({ theme: th, row, nums: n, onOpen }: { theme: ThemeInfo; row?
   const f = useFmt();
   const w = useWords();
   return (
-    <button type="button" onClick={onOpen} className={`${card} !p-3 text-start transition hover:ring-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}>
+    /* not a <button>: the preview inside draws the store's own buttons, and a button can't hold buttons */
+    <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }} className={`${card} cursor-pointer !p-3 text-start transition hover:ring-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}>
       <div className="pointer-events-none">
         <ThemePreview theme={th} height={200} sample />
       </div>
@@ -165,12 +165,12 @@ function ThemeCard({ theme: th, row, nums: n, onOpen }: { theme: ThemeInfo; row?
         </div>
         <p className="mt-2 line-clamp-2 text-sm text-muted">{t(th.tagline.en, th.tagline.ar) || "—"}</p>
         <p className="mt-2 text-xs text-muted">
-          {t(`${f.num(n.stores)} stores use it`, `يستخدمه ${f.num(n.stores)} متجر`)}
+          {t(n.stores === 1 ? "1 store uses it" : `${f.num(n.stores)} stores use it`, `يستخدمه ${f.num(n.stores)} متجر`)}
           {row && ` · ${t(`${f.num(n.bought)} bought`, `اشتراه ${f.num(n.bought)}`)}`}
           {row && ` · ${t("place", "الترتيب")} ${f.num(row.sort)}`}
         </p>
       </div>
-    </button>
+    </div>
   );
 }
 

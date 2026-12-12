@@ -12,6 +12,7 @@ import { cleanOrder, cleanProduct, money, parseList, typedMoney, type Order, typ
 import { latestOrders, rangeSpan, salesFigures, salesSeries } from "./storeNumbers";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { useStoreVisits } from "./storeVisits";
+import { fetchStoreOrders } from "./serverSync";
 
 const TOTAL_TASKS = 6;
 
@@ -115,12 +116,22 @@ export function Dashboard() {
   const [data, setData] = useState<{ orders: Order[]; products: Product[] }>({ orders: [], products: [] });
 
   const readData = useCallback(() => {
-    try {
-      setData({ orders: parseList(localStorage.getItem("seen-orders"), cleanOrder), products: parseList(localStorage.getItem("seen-products"), cleanProduct) });
-    } catch {
-      /* storage blocked: nothing to count */
-    }
+    const local = () => {
+      try {
+        return { orders: parseList(localStorage.getItem("seen-orders"), cleanOrder), products: parseList(localStorage.getItem("seen-products"), cleanProduct) };
+      } catch {
+        /* storage blocked: nothing to count */
+        return null;
+      }
+    };
+    const now = local();
+    if (now) setData(now);
     setNow(new Date());
+    /* and the orders customers placed on his public store, kept on the server */
+    void fetchStoreOrders().then((store) => {
+      const l = store.length ? local() : null;
+      if (l) setData({ ...l, orders: [...l.orders, ...store] });
+    });
   }, []);
 
   useEffect(() => {
@@ -248,7 +259,7 @@ export function Dashboard() {
               </div>
             </div>
             <a href="/onboarding" className="rounded-xl bg-ink px-5 py-2.5 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">
-              {h.setupCta}
+              {doneCount >= TOTAL_TASKS ? h.setupReview : h.setupCta}
             </a>
           </section>
         )}

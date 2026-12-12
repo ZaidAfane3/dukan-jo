@@ -65,6 +65,20 @@ const tx = (st?: TextStyle): React.CSSProperties =>
 /* A link a visitor may follow: "shop.com" becomes "https://shop.com" */
 const linkHref = (l: string) => (/^https?:\/\//i.test(l.trim()) ? l.trim() : `https://${l.trim()}`);
 
+/* Where a link the merchant wrote leads outside this page, like resolveLink of the store's menu and footer:
+   mailto:, tel:, sms: and whatsapp: stay as written (in the same tab), a bare email becomes mailto: and a phone number
+   ("+962 79 …", "079…") tel:, and a web address gets https:// when it has none (in a new tab). "never" for any other
+   kind of link (javascript:, data:, …), which leads nowhere; null when it is the name of a part of this page. */
+function outsideLink(raw: string): { href: string; blank: boolean } | "never" | null {
+  const l = (raw ?? "").trim();
+  if (/^(?:mailto|tel|sms|whatsapp):[^\s<>"'`]+$/i.test(l)) return { href: l, blank: false };
+  if (/^[^\s@:/]+@[^\s@:/]+\.[^\s@:/]+$/.test(l)) return { href: `mailto:${l}`, blank: false };
+  if (/^\+?[\d\s\-().]+$/.test(l) && l.replace(/\D/g, "").length >= 7) return { href: `tel:${l.startsWith("+") ? "+" : ""}${l.replace(/\D/g, "")}`, blank: false };
+  if (/^[a-z][a-z0-9+.-]*:/i.test(l) && !/^https?:/i.test(l) && !/^[a-z0-9.-]+:\d+(\/|$)/i.test(l)) return "never";
+  if (/^https?:\/\//i.test(l) || l.includes(".")) return /\s/.test(l) ? "never" : { href: linkHref(l), blank: true };
+  return null;
+}
+
 /* The ways a merchant writes the dinar: in Latin letters (JOD, JD, dinars, Jordanian dinar) and in Arabic (د.أ, دينار, دنانير, دينار أردني, دينارًا).
    Both check their neighbours by hand (\b knows no Arabic letters, and "23JOD" has no word edge); the letter before is kept, with a space after a digit. */
 const latinDinar = /(^|[^A-Za-z])(?:Jordanian\s+)?(?:JOD|JD|dinars?)(?![A-Za-z])/gi;
@@ -102,9 +116,11 @@ const pageOf = (l: string) => {
 export function linkProps(l: string, ctx: Ctx) {
   const id = pageOf(l);
   if (id !== null) return { href: "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); ctx.openPage?.(id); } };
-  /* The name of a part of this page: it scrolls there. Anything else is a web address. */
-  if (!/^https?:\/\//i.test(l.trim()) && !l.includes(".")) return { href: `#${l.trim()}`, onClick: (e: React.MouseEvent) => { e.preventDefault(); ctx.showSection?.(l.trim()); } };
-  return { href: linkHref(l), target: "_blank", rel: "noreferrer" };
+  /* An email, a phone number or a web address opens it; the name of a part of this page scrolls there */
+  const out = outsideLink(l);
+  if (out === "never") return { href: "#", onClick: (e: React.MouseEvent) => e.preventDefault() };
+  if (out) return out.blank ? { href: out.href, target: "_blank", rel: "noreferrer" } : { href: out.href };
+  return { href: `#${l.trim()}`, onClick: (e: React.MouseEvent) => { e.preventDefault(); ctx.showSection?.(l.trim()); } };
 }
 
 /* In the designer a button that leads to a page of the store opens that page with Ctrl+click (a plain click selects it) */
@@ -351,10 +367,12 @@ function ProductCard({ p, ctx }: { p: StoreProduct; ctx: Ctx }) {
        <div className={`${row ? "flex items-start justify-between gap-3" : ""} ${plus ? (inBasket > 0 && !out ? "pe-[6.75rem]" : "pe-11") : ""}`}>
         <div className="min-w-0">
         {p.category && k.showCategory && <p className="text-xs text-sf-text/75">{p.category}</p>}
+        {/* the name in its own direction (dir="auto", not <Say>) so a long name cut to one line keeps its first words, and
+            still on the store's side */}
         {k.showName && (centered ? (
-          <h3 className="line-clamp-1 font-semibold" style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? 18 : 22 }}><Say>{p.name}</Say></h3>
+          <h3 dir="auto" className="line-clamp-1 font-semibold" style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? 18 : 22 }}>{p.name}</h3>
         ) : (
-          <h3 className={`mt-0.5 text-sm font-bold ${plus && inBasket > 0 ? "line-clamp-2" : "line-clamp-1"}`}><Say>{p.name}</Say></h3>
+          <h3 dir="auto" className={`mt-0.5 text-sm font-bold ${plus && inBasket > 0 ? "line-clamp-2" : "line-clamp-1"}`} style={{ textAlign: ctx.lang === "ar" ? "right" : "left" }}>{p.name}</h3>
         ))}
         {/* the short line ("cotton · soft · light") is not on the card: it shows on the product page, under "Features" */}
         {low && <p className="mt-0.5 text-xs font-semibold text-amber-600">{ctx.lang === "ar" ? `بقي ${p.quantity} فقط` : `Only ${p.quantity} left`}</p>}
@@ -885,7 +903,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
 
   const aboutText = about && (
     <div>
-      <p className={`whitespace-pre-line text-[15px] text-sf-text/80 [overflow-wrap:anywhere] ${luxe ? "leading-8" : "leading-relaxed"} ${long && !more ? "line-clamp-6" : ""}`}>{about}</p>
+      <p className={`whitespace-pre-line text-[15px] text-sf-text/80 [overflow-wrap:anywhere] [unicode-bidi:plaintext] ${luxe ? "leading-8" : "leading-relaxed"} ${long && !more ? "line-clamp-6" : ""}`} style={luxe ? undefined : { textAlign: ctx.lang === "ar" ? "right" : "left" }}>{about}</p>
       {long && (
         <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="mt-2 text-sm font-bold underline underline-offset-4 hover:opacity-70">
           {more ? w.less2 : w.more2}
@@ -931,11 +949,11 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           {p.category && (
             <>
               <span aria-hidden className="text-sf-text/35">/</span>
-              <span className="max-w-[40%] shrink-0 truncate text-sf-text/70"><Say>{p.category}</Say></span>
+              <span dir="auto" className="max-w-[40%] shrink-0 truncate text-sf-text/70">{p.category}</span>
             </>
           )}
           <span aria-hidden className="text-sf-text/35">/</span>
-          <span aria-current="page" className="min-w-0 truncate text-sf-text/70"><Say>{p.name}</Say></span>
+          <span dir="auto" aria-current="page" className="min-w-0 truncate text-sf-text/70">{p.name}</span>
         </nav>
 
         <div className={`mt-5 grid items-start ${ctx.compact ? "gap-7" : s.grid}`}>
@@ -2472,6 +2490,9 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
     );
   }
   const tilt = s.tilt === false ? [0] : [-2, 1.5, -1, 2, -1.5, 1];
+  /* the words and outline of a chip read on its own color (a light page text on a pastel chip would vanish) */
+  const pageInk = legibleOn(ctx.config.theme.text, ctx.config.theme.background);
+  const inkOf = (color: string) => (color ? legibleOn(pageInk, color) : undefined);
   const align = { start: "justify-start", center: "justify-center", end: "justify-end" }[s.align ?? "center"];
   const size = {
     sm: ctx.compact ? "px-4 py-1.5 text-xs" : "px-5 py-2 text-sm",
@@ -2490,8 +2511,10 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
     if (!link.trim()) { e.preventDefault(); return; }
     const pg = pageOf(link);
     if (pg !== null) { e.preventDefault(); ctx.openPage?.(pg); return; }
-    if (/^https?:\/\//i.test(link.trim()) || link.includes(".")) return;
+    const out = outsideLink(link);
+    if (out && out !== "never") return;
     e.preventDefault();
+    if (out === "never") return;
     (e.currentTarget as HTMLElement).closest(".store-preview")?.querySelector(`[data-sf="${link.trim()}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   return (
@@ -2500,8 +2523,14 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
         {items.map((x, i) => (
           <a
             key={i}
-            href={x.link.trim() ? (/^https?:\/\//i.test(x.link.trim()) || x.link.includes(".") ? linkHref(x.link) : `#${x.link.trim()}`) : "#"}
-            target={x.link.includes(".") && !ctx.design ? "_blank" : undefined}
+            href={(() => {
+              const out = x.link.trim() ? outsideLink(x.link) : "never";
+              return out === "never" ? "#" : out ? out.href : `#${x.link.trim()}`;
+            })()}
+            target={(() => {
+              const out = x.link.trim() ? outsideLink(x.link) : null;
+              return out && out !== "never" && out.blank && !ctx.design ? "_blank" : undefined;
+            })()}
             rel="noreferrer"
             onClick={(e) => go(e, x.link)}
             ref={(el) => { refs.current[i] = el; }}
@@ -2549,7 +2578,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
               setOff({ x: 0, y: 0 });
             }}
             className={`border-2 border-[var(--sf-text)] font-bold text-[var(--sf-text)] ${dragI === i ? "" : "transition hover:-translate-y-0.5"} ${size} ${canDrag ? "touch-none select-none cursor-grab active:cursor-grabbing" : ""}`}
-            style={{ borderRadius: "var(--sf-pill)", background: x.color, transform: dragI === i ? `translate(${off.x}px, ${off.y}px) rotate(${tilt[i % tilt.length]}deg) scale(1.06)` : `rotate(${tilt[i % tilt.length]}deg)`, zIndex: dragI === i ? 30 : undefined, boxShadow: dragI === i ? "0 10px 24px rgba(0,0,0,0.25)" : undefined, position: dragI === i ? "relative" : undefined }}
+            style={{ borderRadius: "var(--sf-pill)", background: x.color, ...(inkOf(x.color) ? { color: inkOf(x.color), borderColor: inkOf(x.color) } : {}), transform: dragI === i ? `translate(${off.x}px, ${off.y}px) rotate(${tilt[i % tilt.length]}deg) scale(1.06)` : `rotate(${tilt[i % tilt.length]}deg)`, zIndex: dragI === i ? 30 : undefined, boxShadow: dragI === i ? "0 10px 24px rgba(0,0,0,0.25)" : undefined, position: dragI === i ? "relative" : undefined }}
           >
             <Say>{x.label[ctx.lang] || x.label[other]}</Say>
           </a>
@@ -2663,7 +2692,9 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
               if (s.after === "link" && s.link?.trim()) {
                 const lp = linkProps(s.link, ctx);
                 if (lp.onClick) lp.onClick({ preventDefault() {} } as React.MouseEvent<HTMLAnchorElement>);
-                else if (lp.href) window.open(lp.href, "_blank", "noreferrer");
+                else if ("target" in lp) window.open(lp.href, "_blank", "noreferrer");
+                /* an email or a phone number opens the visitor's mail or phone app, in this tab */
+                else if (lp.href) window.location.href = lp.href;
               }
             }}
           >

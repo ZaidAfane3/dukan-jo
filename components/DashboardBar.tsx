@@ -143,7 +143,9 @@ export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolea
     of an announcement (components/diwan/MerchantPreview.tsx), so both show the same thing. */
 export function BellPanel({
   lang, items, tab, setTab, unread, onMarkAll, onPick, moreHref,
-  className = "absolute end-0 top-full z-50 mt-3 w-[26rem] max-w-[92vw] animate-[fadeIn_0.2s_ease]",
+  /* on a phone the panel spans the screen under the top bar (anchored to the bell it would run off the side); from sm it
+     hangs under the bell */
+  className = "fixed inset-x-3 top-[3.75rem] z-50 animate-[fadeIn_0.2s_ease] sm:absolute sm:inset-x-auto sm:end-0 sm:top-full sm:mt-3 sm:w-[26rem] sm:max-w-[92vw]",
 }: {
   lang: "en" | "ar"; items: BellItem[]; tab: number; setTab: (i: number) => void; unread: number;
   onMarkAll: () => void; onPick: (id: string) => void; className?: string; moreHref?: string;
@@ -257,7 +259,7 @@ function NotificationBell() {
     setOpen(false);
     /* Support is already open: it opens the ticket without loading the page again */
     if (href.startsWith("/support?") && window.location.pathname === "/support") {
-      window.dispatchEvent(new CustomEvent("dukkan-open-ticket", { detail: Number(item.params.number) }));
+      window.dispatchEvent(new CustomEvent("dukkan-open-ticket", { detail: Number(new URLSearchParams(href.slice(href.indexOf("?"))).get("ticket")) }));
       window.history.replaceState(null, "", href);
     } else router.push(href);
   };
@@ -295,8 +297,8 @@ function NotificationBell() {
         {icons.bell}
         <TopTip hide={open}>{n.title}</TopTip>
         {unread > 0 && (
-          <span className="absolute -end-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white">
-            {unread > 9 ? "9+" : unread}
+          <span className="absolute -end-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-rose-600 px-1 text-[11px] font-bold leading-none text-white">
+            <bdi dir="ltr">{unread > 9 ? "9+" : unread}</bdi>
           </span>
         )}
       </button>

@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import type { Pool } from "pg";
 import { SLUG_RULE } from "@/components/safe";
 import { VISIT_KINDS, VISIT_SOURCES, type VisitCounts, type VisitKind, type VisitSource, type VisitStats } from "@/components/visitStats";
+import { clientIp } from "./auth";
 import { blind } from "./crypto";
 import { db } from "./db";
 
@@ -58,7 +59,7 @@ export function isPrefetch(req: NextRequest): boolean {
   return /prefetch|prerender|preview/i.test(p) || req.headers.has("next-router-prefetch");
 }
 
-const clientIp = (req: NextRequest) => req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
+
 
 /** Today's date in Jordan (YYYY-MM-DD) */
 const joDate = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);

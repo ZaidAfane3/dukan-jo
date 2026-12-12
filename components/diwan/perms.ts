@@ -8,7 +8,10 @@ export const isRole = (v: unknown): v is Role => typeof v === "string" && (ROLES
 export type Perm =
   | "shops.read" | "shops.status" | "shops.export"
   | "billing" | "tickets" | "documents" | "complaints"
-  | "announce" | "settings" | "flags" | "marketplace" | "staff" | "audit.read" | "delete";
+  | "announce" | "settings" | "flags" | "marketplace" | "staff" | "audit.read" | "delete"
+  /* the orders Dukkan Ship delivers: the customer's name, phone and address, and marking them delivered or not.
+     Owners only for now (no role below has it). */
+  | "ship.orders";
 
 /* Owner: everything. Support: see shops and tickets; no payments, deleting or settings.
    Developer (shown as "Marketing"; the stored name stays developer): the marketing pages only (what merchants see in their dashboard: themes, pages, pop-ups, announcements,

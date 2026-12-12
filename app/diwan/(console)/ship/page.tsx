@@ -4,10 +4,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { LIMITS, type Bi, type DukkanShip } from "@/components/diwan/platformSettings";
 import { Dialog } from "@/components/diwan/dialogs";
+import { useUrlParam } from "@/components/diwan/shopBits";
+import { ShipOrders } from "@/components/diwan/ShipOrders";
 import { area, Badge, Btn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
 
-/* Dukkan Ship, Dukkan's own delivery (owners). Its one price for every order and every city comes first: the checkout
-   charges it on every new order of a store that delivers with Dukkan Ship (the server prices each order again from this
+/* Dukkan Ship, Dukkan's own delivery. Two tabs, kept in the address (?tab=settings) so a reload or a shared link opens
+   the same one: Orders (the first), the customer orders of stores that deliver with it, for staff to pick up, deliver
+   and mark (components/diwan/ShipOrders.tsx); and Settings (owners). In Settings its one price for every order and
+   every city comes first: the checkout charges it on every new order of a store that delivers with Dukkan Ship (the server prices each order again from this
    setting, server/storeOrders.ts; an order already placed keeps the delivery fee it was placed with). Then the cities it
    picks up from and delivers to, what merchants read about it, and the stores that use it. Everything is the one
    platform setting "dukkan_ship", saved with PUT /api/diwan/settings (checked by the server, written to the activity log
@@ -19,22 +23,43 @@ type Data = { value: DukkanShip; saved: boolean; updatedAt: string | null; by: s
 export default function ShipPage() {
   const t = useT();
   const f = useFmt();
-  const s = useApi<Data>("/api/diwan/ship");
+  const [tabParam, setTab] = useUrlParam("tab");
+  const tab = tabParam === "settings" ? "settings" : "orders";
+  /* the settings load only when their tab is open */
+  const s = useApi<Data>(tab === "settings" ? "/api/diwan/ship" : null);
+  const tabs = [
+    { key: "orders", label: t("Orders", "الطلبات") },
+    { key: "settings", label: t("Settings", "الإعدادات") },
+  ] as const;
   return (
     <div>
       <PageHead
         title={t("Dukkan Ship", "دكّان شب")}
         sub={
-          s.data
+          tab === "settings" && s.data
             ? t(`Dukkan's own delivery. ${f.num(s.data.stores)} ${s.data.stores === 1 ? "store delivers" : "stores deliver"} with it.`, `خدمة التوصيل الخاصة بدكّان. ${f.num(s.data.stores)} متجر يوصّل بها.`)
             : t("Dukkan's own delivery.", "خدمة التوصيل الخاصة بدكّان.")
         }
       />
-      <Loaded s={s}>
+      <div role="tablist" aria-label={t("Dukkan Ship", "دكّان شب")} className="mb-6 flex flex-wrap gap-2">
+        {tabs.map((x) => (
+          <button
+            key={x.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === x.key}
+            onClick={() => setTab(x.key === "orders" ? "" : x.key)}
+            className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${tab === x.key ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+      {tab === "orders" ? <ShipOrders /> : <Loaded s={s}>
         {(d) => (
           <div className="space-y-6">
             <PriceCard d={d} onSaved={s.reload} />
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
               <Cities d={d} onSaved={s.reload} />
               <Words d={d} onSaved={s.reload} />
             </div>
@@ -45,7 +70,7 @@ export default function ShipPage() {
             )}
           </div>
         )}
-      </Loaded>
+      </Loaded>}
     </div>
   );
 }
@@ -306,7 +331,7 @@ function Words({ d, onSaved }: { d: Data; onSaved: () => void }) {
 
 /* ---------------- the stores using it ---------------- */
 
-type StoreRow = { id: string; name: string; slug: string | null; owner: string | null; city: string; status: "open" | "paused" | "suspended"; published: boolean; order_count: number };
+type StoreRow = { id: string; name: string; slug: string | null; owner: string | null; city: string; status: "open" | "paused" | "suspended"; published: boolean; order_count: number; ship_orders: number };
 type StoresData = { rows: StoreRow[]; total: number; page: number; pages: number };
 
 function Stores({ total }: { total: number }) {
@@ -338,7 +363,7 @@ function Stores({ total }: { total: number }) {
         <p role="alert" className={`${card} text-sm text-red-600 dark:text-red-400`}>{t("The stores couldn't be loaded.", "تعذّر تحميل المتاجر.")} <button type="button" className="font-semibold underline" onClick={s.reload}>{t("Try again", "حاول مجددًا")}</button></p>
       ) : (
         <DataTable
-          head={[t("Store", "المتجر"), t("Link", "الرابط"), t("Pickup city", "مدينة الاستلام"), t("Status", "الحالة"), t("Orders", "الطلبات")]}
+          head={[t("Store", "المتجر"), t("Link", "الرابط"), t("Pickup city", "مدينة الاستلام"), t("Status", "الحالة"), t("Orders", "الطلبات"), t("Dukkan Ship orders", "طلبات دكّان شب")]}
           empty={s.data && !s.data.rows.length ? (q ? t("No store matches this search.", "لا يوجد متجر يطابق هذا البحث.") : t("No store delivers with Dukkan Ship yet.", "لا يوجد متجر يوصّل بدكّان شب بعد.")) : false}
         >
           {(s.data?.rows ?? []).map((r) => {
@@ -353,6 +378,8 @@ function Stores({ total }: { total: number }) {
                 <td className={td}>{r.city || <span className="text-muted">—</span>}</td>
                 <td className={td}>{statusWord(r)}</td>
                 <td className={`${td} tabular-nums`}>{f.num(r.order_count)}</td>
+                {/* the ones Dukkan Ship delivers (or was asked to); 0 until the server sends it */}
+                <td className={`${td} tabular-nums`}>{f.num(r.ship_orders ?? 0)}</td>
               </tr>
             );
           })}

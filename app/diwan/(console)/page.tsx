@@ -17,7 +17,7 @@ type Overview = {
   inactive: number;
   suspended: number;
   published: number;
-  waiting: { tickets: number; reports: number; documents: number };
+  waiting: { tickets: number; feedback: number; reports: number; documents: number };
   newest: { id: string; name: string; slug: string | null; owner: string; created_at: string; setup_done: number; status: string }[];
 };
 
@@ -44,6 +44,8 @@ function ShopsOverview() {
         {(d) => {
           const waiting = [
             { href: "/diwan/tickets", n: d.waiting.tickets, one: t("open ticket", "تذكرة مفتوحة"), many: t("open tickets", "تذاكر مفتوحة") },
+            /* bug reports and ideas have their own board, so the Tickets line counts support tickets only (as that page does) */
+            { href: "/diwan/feedback", n: d.waiting.feedback, one: t("bug report or idea to look at", "خطأ أو فكرة بانتظار المراجعة"), many: t("bug reports and ideas to look at", "أخطاء وأفكار بانتظار المراجعة") },
             { href: "/diwan/complaints", n: d.waiting.reports, one: t("new store report", "بلاغ متجر جديد"), many: t("new store reports", "بلاغات متاجر جديدة") },
             { href: "/diwan/documents", n: d.waiting.documents, one: t("document to check", "مستند بانتظار المراجعة"), many: t("documents to check", "مستندات بانتظار المراجعة") },
           ].filter((w) => w.n > 0);
@@ -70,7 +72,7 @@ function ShopsOverview() {
                 />
               </section>
 
-              <div className="grid gap-10 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+              <div className="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
                 <section>
                   <h2 className="mb-3 text-lg font-extrabold tracking-tight">{t("Waiting for the team", "بانتظار الفريق")}</h2>
                   {waiting.length ? (
@@ -115,7 +117,7 @@ function ShopsOverview() {
                             </p>
                           )}
                         </td>
-                        <td className={`${td} text-muted`}>{r.owner}</td>
+                        <td className={`${td} min-w-[11rem] text-muted`}>{r.owner}</td>
                         <td className={td}>
                           <StatusBadge status={r.status} />
                         </td>

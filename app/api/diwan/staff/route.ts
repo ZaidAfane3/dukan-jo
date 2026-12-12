@@ -5,6 +5,7 @@ import { answer, hashPassword, readJson } from "@/server/auth";
 import { emailKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { audit, staffRoute } from "@/server/staff";
+import { confirmPassword, forgetConfirmation } from "@/server/staffConfirm";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +26,17 @@ export const GET = staffRoute("staff", async (_req, me) => {
 });
 
 /** Adds a staff member with a temporary password the owner gives them; they choose their own at the first sign-in,
-    and set up their 2-step code then too. Answers: "ok", "taken", "invalid", "weak", "role-later". */
+    and set up their 2-step code then too. The adding owner sends their own password as myPassword. Answers: "ok",
+    "taken", "invalid", "weak", "role-later", 403 "wrong" / "no-password" / "no-session", 429 "slow-down". */
 export const POST = staffRoute("staff", async (req: NextRequest, me) => {
   const body = await readJson(req, 2_000);
+  /* the owner's own password, typed again for this change: a session someone else got hold of can't change the staff */
+  const confirmed = await confirmPassword(req, me, body?.myPassword);
+  await forgetConfirmation(req);
+  if (confirmed !== "ok") {
+    if (confirmed !== "slow-down") await audit(req, me.id, "staff.confirm_failed", { type: "staff", id: me.id }, null, { why: confirmed });
+    return answer({ result: confirmed }, confirmed === "slow-down" ? 429 : 403);
+  }
   const who = cleanStaff({ name: body?.name, email: body?.email });
   const role = isRole(body?.role) ? body.role : null;
   if (!who || !role) return answer({ result: "invalid" }, 400);
