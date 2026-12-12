@@ -108,10 +108,10 @@ export type Content = {
     nav: string[];
     summary: string;
     title: string;
-    tasks: { title: string; action: string }[];
-    edit: string;
-    back: string;
-    comingSoon: string;
+    tasks: { title: string }[];
+    /* a task row's check, said to screen readers and on hover */
+    taskDone: string;
+    taskNotDone: string;
     step: string;
     previewHint: string;
     defaultName: string;
@@ -224,7 +224,6 @@ export type Content = {
       /* Dukkan Ship's price, its line under the price, pickup cities and points are platform settings (Diwan, dukkan_ship):
          components/platformPublic.ts shipWords gives them in the page's language */
       perOrder: string;
-      change: string;
       cityLabel: string;
       cityPh: string;
       /* every governorate a city may have been saved as before */
@@ -666,16 +665,15 @@ export const content: Record<Lang, Content> = {
       summary: "Store summary",
       title: "Continue your first steps to launch your store",
       tasks: [
-        { title: "Store identity", action: "Add" },
-        { title: "Customer service number", action: "Add" },
-        { title: "Store link", action: "Customize" },
-        { title: "Add your first product", action: "Add" },
-        { title: "Shipping method", action: "Set" },
-        { title: "Store design", action: "Design" },
+        { title: "Store identity" },
+        { title: "Customer service number" },
+        { title: "Store link" },
+        { title: "Add your first product" },
+        { title: "Shipping method" },
+        { title: "Store design" },
       ],
-      edit: "Edit",
-      back: "Back to tasks",
-      comingSoon: "This step is coming soon in this prototype.",
+      taskDone: "Done",
+      taskNotDone: "Not done yet",
       step: "Store identity",
       previewHint: "Your store identity appears in the header and footer of your store",
       defaultName: "Your store",
@@ -785,7 +783,6 @@ export const content: Record<Lang, Content> = {
         /* Dukkan Ship's price, the line under it, its pickup cities and its points are platform settings Dukkan's staff
            change in Diwan (dukkan_ship): components/platformPublic.ts shipWords */
         perOrder: "per order",
-        change: "Change delivery option",
         cityLabel: "Pickup city",
         cityPh: "Choose a city",
         allCities: ["Amman", "Irbid", "Zarqa", "Balqa", "Madaba", "Karak", "Tafilah", "Ma'an", "Aqaba", "Jerash", "Ajloun", "Mafraq", "Salt"],
@@ -1308,16 +1305,15 @@ export const content: Record<Lang, Content> = {
       summary: "ملخص المتجر",
       title: "أكمل خطواتك الأولى لإطلاق متجرك",
       tasks: [
-        { title: "هوية المتجر", action: "إضافة" },
-        { title: "رقم خدمة العملاء", action: "إضافة" },
-        { title: "رابط المتجر", action: "تخصيص" },
-        { title: "إضافة أول منتج", action: "إضافة" },
-        { title: "طريقة الشحن", action: "تحديد" },
-        { title: "تصميم المتجر", action: "تصميم" },
+        { title: "هوية المتجر" },
+        { title: "رقم خدمة العملاء" },
+        { title: "رابط المتجر" },
+        { title: "إضافة أول منتج" },
+        { title: "طريقة الشحن" },
+        { title: "تصميم المتجر" },
       ],
-      edit: "تعديل",
-      back: "العودة إلى المهام",
-      comingSoon: "هذه الخطوة قادمة قريبًا في هذا النموذج الأولي.",
+      taskDone: "مكتملة",
+      taskNotDone: "لم تكتمل بعد",
       step: "هوية المتجر",
       previewHint: "ستظهر هوية متجرك في رأس المتجر وتذييله",
       defaultName: "متجرك",
@@ -1425,7 +1421,6 @@ export const content: Record<Lang, Content> = {
         ],
         seenName: "شحن دكان",
         perOrder: "لكل طلب",
-        change: "تغيير خيار التوصيل",
         cityLabel: "مدينة الاستلام",
         cityPh: "اختر المدينة",
         allCities: ["عمّان", "إربد", "الزرقاء", "البلقاء", "مأدبا", "الكرك", "الطفيلة", "معان", "العقبة", "جرش", "عجلون", "المفرق", "السلط"],
