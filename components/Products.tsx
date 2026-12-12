@@ -200,6 +200,14 @@ function CategoryPicker({ value, onChange, onTyped, products, words }: { value: 
   const [list, setList] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
   useEffect(() => setList(loadCategories(products)), [products]);
+  /* added with the "+ Add" button (which then turns off): the keyboard lands on the new category's chip */
+  const chips = useRef<HTMLDivElement>(null);
+  const [focusCat, setFocusCat] = useState<string | null>(null);
+  useEffect(() => {
+    if (focusCat === null) return;
+    chips.current?.querySelector<HTMLButtonElement>(`[data-cat="${CSS.escape(focusCat)}"] button`)?.focus({ preventScroll: true });
+    setFocusCat(null);
+  }, [focusCat, list]);
   const keep = (next: string[]) => {
     setList(next);
     try {
@@ -208,9 +216,10 @@ function CategoryPicker({ value, onChange, onTyped, products, words }: { value: 
       /* storage unavailable */
     }
   };
-  const add = () => {
+  const add = (fromButton = false) => {
     const v = cleanCategory(typed);
     if (!v) return;
+    if (fromButton) setFocusCat(v);
     if (!list.includes(v)) keep([...list, v]);
     /* a new category is picked for this product, with the ones already picked */
     if (!value.includes(v) && value.length < PRODUCT_MAX.categories) onChange([...value, v]);
@@ -251,13 +260,13 @@ function CategoryPicker({ value, onChange, onTyped, products, words }: { value: 
       {list.length === 0 ? (
         <p className="text-xs text-muted">{words.catNone}</p>
       ) : (
-        <div role="group" className="flex flex-wrap gap-2">
+        <div ref={chips} role="group" className="flex flex-wrap gap-2">
           {/* the category is optional: "No category" (it clears the others) puts the product under "Other" in the store */}
           <span className={`inline-flex items-center rounded-full border border-dashed text-sm font-semibold transition ${value.length === 0 ? "border-ink bg-ink text-onink" : "border-fg/25 text-muted hover:bg-soft"}`}>
             <button type="button" aria-pressed={value.length === 0} onClick={() => onChange([])} className="px-4 py-1.5">{words.catEmpty}</button>
           </span>
           {list.map((c) => (
-            <span key={c} className={`inline-flex items-center rounded-full border text-sm font-semibold transition ${value.includes(c) ? "border-ink bg-ink text-onink" : "border-fg/15 hover:bg-soft"}`}>
+            <span key={c} data-cat={c} className={`inline-flex items-center rounded-full border text-sm font-semibold transition ${value.includes(c) ? "border-ink bg-ink text-onink" : "border-fg/15 hover:bg-soft"}`}>
               <button type="button" aria-pressed={value.includes(c)} onClick={() => toggle(c)} className="inline-flex items-center gap-1.5 px-4 py-1.5">
                 {value.includes(c) && <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>}
                 {c}
@@ -286,7 +295,7 @@ function CategoryPicker({ value, onChange, onTyped, products, words }: { value: 
           maxLength={40}
           className={`${field} h-11 flex-1`}
         />
-        <button type="button" onClick={add} disabled={!typed.trim()} className="h-11 shrink-0 rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-primary/5 disabled:opacity-40">+ {words.catAdd}</button>
+        <button type="button" onClick={() => add(true)} disabled={!typed.trim()} className="h-11 shrink-0 rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-primary/5 disabled:opacity-40">+ {words.catAdd}</button>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DashScrollbars } from "./DashScrollbars";
 import { DemoStrip } from "./DemoBoot";
 import { demoActive, useDemo } from "./demoSandbox";
 import { usePathname, useRouter } from "next/navigation";
@@ -28,6 +29,7 @@ import { ordersCopy } from "./ordersContent";
 import { ProfileMenu } from "./ProfileMenu";
 import { useProofs } from "./proofStatus";
 import { PROOF_LINK } from "./ReadyToSell";
+import { RevealAdded } from "./RevealAdded";
 import { loadSetup } from "./setup";
 import { TwoStepPrompt } from "./TwoStepPrompt";
 import { UndoToast } from "./UndoToast";
@@ -590,6 +592,7 @@ export function DashboardBar({
       {/* Sidebar */}
       <aside
         aria-label={sb.main}
+        data-dash-side
         className={`fixed inset-y-0 start-0 z-40 flex w-[var(--side-w)] flex-col border-e border-fg/10 bg-page transition-[width,transform] duration-300 max-lg:w-72 ${
           mobileOpen ? "" : "max-lg:-translate-x-full max-lg:rtl:translate-x-full"
         }`}
@@ -715,11 +718,13 @@ export function DashboardBar({
         </div>
       </aside>
 
-      {/* Dark backdrop behind the drawer on small screens */}
-      {mobileOpen && <button type="button" aria-label={sb.close} onClick={() => setMobileOpen(false)} className="fixed inset-0 z-30 bg-black/50 lg:hidden" />}
+      {/* Dark backdrop behind the drawer on small screens: over the header (z-35), under the drawer (z-40) */}
+      {mobileOpen && <button type="button" aria-label={sb.close} onClick={() => setMobileOpen(false)} className="fixed inset-0 z-[38] bg-black/50 lg:hidden" />}
 
-      {/* Header strip: tabs on one side, tools on the other */}
-      <header className="sticky top-0 z-30 border-b border-fg/10 bg-page/90 backdrop-blur">
+      {/* Header strip: tabs on one side, tools on the other. z-35: above anything in the page (tooltips and menus there go up
+          to z-30), so the search's list and the header's menus are never covered; under the sidebar (z-40), which opens over
+          it on a phone, and under dialogs (z-50). */}
+      <header data-dash-header className="sticky top-0 z-[35] border-b border-fg/10 bg-page/90 backdrop-blur">
         <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 md:flex-nowrap md:gap-4 md:px-10">
           <div className="flex min-w-0 items-center gap-3">
             {/* the menu is hidden behind this button on a small screen: it carries the red number of everything new in it */}
@@ -773,6 +778,9 @@ export function DashboardBar({
       {/* a document Dukkan's team rejected: told once, with the reason (DocumentRejected.tsx) */}
       <DocumentRejected />
       <UndoToast />
+      {/* the dashboard's thin gradient scrollbars, and new items scrolled into view after an "add" press */}
+      <DashScrollbars />
+      <RevealAdded />
     </>
   );
 }

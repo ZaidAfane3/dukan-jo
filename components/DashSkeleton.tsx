@@ -24,7 +24,7 @@ function Frame({ tabs = 1, children }: { tabs?: number; children: React.ReactNod
       </aside>
 
       {/* Header strip */}
-      <div className="sticky top-0 z-30 border-b border-fg/10 bg-card/90">
+      <div className="sticky top-0 z-[35] border-b border-fg/10 bg-card/90">
         <div className="flex min-h-16 items-center justify-between gap-4 px-5 md:px-10">
           <div className="flex gap-6">
             {Array.from({ length: tabs }, (_, i) => (
