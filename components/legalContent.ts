@@ -25,8 +25,8 @@ import type { Bi } from "./siteContent";
      72 h of delivery (owner still choosing 48 or 72), then a 7-day grace period (SAMPLE, owner to decide), then the store
      may be paused and the debt claimed in court. Written ahead of the feature: the app does not charge or track it yet
      (see the PR's notes), and the rate itself is not decided (docs/open-questions.md).
-   - payment methods open with the Dukkan Card: 0 delivered orders cash on delivery, 20 CliQ, 75 card, 100 Apple Pay
-     (owner, 12 Dec 2026; the Wallet mock-up, not in the app yet)
+   - payment methods and the Dukkan Card: cash on delivery from the start, CliQ at 20 delivered orders; card and Apple Pay
+     are "coming soon", not tied to the levels (owner, 12 Dec 2026; the Wallet mock-up, not in the app yet)
 
    Text may hold {email} (Dukkan support's email as staff set it in Diwan, shown as a link), {number} (the commercial
    registration number in siteContent.ts legal), {privacy} and {terms} (links to the other page). */
@@ -389,8 +389,8 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
             "يدفع العملاء للتاجر مباشرة بالطرق التي يوفّرها المتجر: الدفع عند الاستلام، أو التحويل عبر كليك (CliQ) إلى حساب التاجر نفسه، ولاحقًا البطاقة أو Apple Pay عبر حساب الدفع الخاص بالتاجر. لا يستلم دكان أموال العملاء ولا يحتفظ بها. يؤكّد التاجر وصول الدفعة، والاسترداد يتم بين التاجر والعميل. لا يطلب دكان بيانات بطاقات العملاء ولا يحتفظ بها.",
           ),
           bi(
-            "The ways to pay open with your store's Dukkan Card: cash on delivery from the start, then CliQ, card (Visa and Mastercard) and Apple Pay as your store delivers more orders. Your dashboard shows your card and how many delivered orders open the next one. Card and Apple Pay also need approval from your own payment provider; Dukkan opens them in your store but does not decide that approval. The Dukkan Card is your store's level on Dukkan, not a payment card. We may change these numbers; we tell you first, and a way to pay you already have stays open.",
-            "تُفتح طرق الدفع مع «بطاقة دكان» الخاصة بمتجرك: الدفع عند الاستلام من البداية، ثم كليك، ثم البطاقة (Visa وMastercard)، ثم Apple Pay كلما سلّم متجرك طلبات أكثر. تعرض لوحة تحكمك بطاقتك وعدد الطلبات المُسلَّمة التي تفتح البطاقة التالية. وتحتاج البطاقة وApple Pay أيضًا إلى موافقة مزوّد الدفع الخاص بك، فدكان يفتحها في متجرك ولا يقرّر هذه الموافقة. و«بطاقة دكان» هي مستوى متجرك على دكان، وليست بطاقة دفع. قد نغيّر هذه الأعداد، ونُبلغك قبل ذلك، وتبقى طريقة الدفع التي فُتحت لك مفتوحة.",
+            "Your store starts with cash on delivery, and CliQ opens with your store's Dukkan Card once your store has delivered enough orders; your dashboard shows your card and how many delivered orders are left. Card (Visa and Mastercard) and Apple Pay are coming later, and will also need approval from your own payment provider. The Dukkan Card is your store's level on Dukkan, not a payment card. We may change these numbers; we tell you first, and a way to pay you already have stays open.",
+            "يبدأ متجرك بالدفع عند الاستلام، ويُفتح كليك مع «بطاقة دكان» الخاصة بمتجرك عندما يسلّم متجرك عددًا كافيًا من الطلبات، وتعرض لوحة تحكمك بطاقتك وعدد الطلبات المُسلَّمة المتبقية. أما البطاقة (Visa وMastercard) وApple Pay فستتوفّر لاحقًا، وستحتاج أيضًا إلى موافقة مزوّد الدفع الخاص بك. و«بطاقة دكان» هي مستوى متجرك على دكان، وليست بطاقة دفع. قد نغيّر هذه الأعداد، ونُبلغك قبل ذلك، وتبقى طريقة الدفع التي فُتحت لك مفتوحة.",
           ),
         ],
       },
