@@ -1209,4 +1209,89 @@ export const DIWAN_SCHEMA = `
     message_en TEXT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
+
+  /* ---------- Dukkan's commission and the Dukkan Card (components/commission.ts, server/commission.ts) ----------
+     Added 2026-12-12. Only new tables and columns: no existing row is changed. */
+  /* delivered_at: when the order was last marked delivered (server/storeOrders.ts setStoreOrderStatus, Dukkan Ship's mark
+     in server/shipOrders.ts); NULL while it is not delivered. Orders delivered before this column have none: the
+     commission reads their delivery time from ship_at or updated_at instead (server/commission.ts DELIVERED_AT).
+     commission_bp / commission_hours: the commission rate (hundredths of a percent) and the hours to pay as they were for
+     the store when the order was placed (the terms: "at the rate shown in your dashboard when the order is placed"), so a
+     later change applies to new orders only. NULL on orders placed before: they take the store's values as they are now. */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_bp INTEGER;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_hours INTEGER;
+  /* a store's delivered orders, counted for its card and its commission */
+  CREATE INDEX IF NOT EXISTS store_orders_delivered ON store_orders (account_id) WHERE status = 'delivered';
+
+  /* One store's own commission values, set on its Diwan page; a NULL column takes Diwan's default (platform_settings
+     'commission'). No row: every value is the default. */
+  CREATE TABLE IF NOT EXISTS shop_commission (
+    account_id   BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    rate_bp      INTEGER CHECK (rate_bp BETWEEN 0 AND 5000),
+    pay_hours    INTEGER CHECK (pay_hours BETWEEN 1 AND 720),
+    grace_days   INTEGER CHECK (grace_days BETWEEN 0 AND 90),
+    level_silver INTEGER CHECK (level_silver BETWEEN 1 AND 100000),
+    level_gold   INTEGER CHECK (level_gold BETWEEN 1 AND 100000),
+    level_black  INTEGER CHECK (level_black BETWEEN 1 AND 100000),
+    updated_by   BIGINT REFERENCES staff (id),
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  /* A merchant's "I've paid" for the commission, from his Wallet: the proof of the transfer (an image or a PDF, kept like
+     a document's file: sealed bytes, server/documents.ts checkUpload) and his optional note (sealed), with the amount he
+     owed when he sent it. Diwan confirms it (a payment is marked received, linked both ways: payment_id here,
+     payments.notice_id there) or rejects it with a reason the merchant reads (sealed). One waiting notice per store. */
+  CREATE TABLE IF NOT EXISTS commission_notices (
+    id          BIGSERIAL PRIMARY KEY,
+    public_id   TEXT NOT NULL DEFAULT replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+    account_id  BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    amount      NUMERIC(12, 3) NOT NULL CHECK (amount >= 0),
+    note        TEXT NOT NULL DEFAULT '',
+    file_name   TEXT NOT NULL,
+    data        BYTEA,
+    mime        TEXT NOT NULL,
+    bytes       INTEGER NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'confirmed', 'rejected')),
+    reason      TEXT,
+    payment_id  BIGINT REFERENCES payments (id) ON DELETE SET NULL,
+    reviewed_by BIGINT REFERENCES staff (id),
+    reviewed_at TIMESTAMPTZ,
+    request_key TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_notices_public ON commission_notices (public_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_notices_waiting ON commission_notices (account_id) WHERE status = 'waiting';
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_notices_request ON commission_notices (account_id, request_key) WHERE request_key IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS commission_notices_account ON commission_notices (account_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS commission_notices_queue ON commission_notices (created_at) WHERE status = 'waiting';
+  /* what a payment Diwan marked received was for: 'commission' counts toward the commission a store owes (the Wallet's
+     amount due is all the commission owed minus these). NULL: a payment for anything else, as every payment marked
+     before this column. notice_id: the merchant's notice it confirmed, if any. */
+  ALTER TABLE payments ADD COLUMN IF NOT EXISTS purpose TEXT;
+  ALTER TABLE payments ADD COLUMN IF NOT EXISTS notice_id BIGINT REFERENCES commission_notices (id) ON DELETE SET NULL;
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payments_purpose_check') THEN
+      ALTER TABLE payments ADD CONSTRAINT payments_purpose_check CHECK (purpose IS NULL OR purpose IN ('commission'));
+    END IF;
+  END $$;
+  CREATE INDEX IF NOT EXISTS payments_commission ON payments (account_id, paid_on) WHERE purpose = 'commission';
+
+  /* CliQ opens with the Silver card. A store that already had CliQ on when the cards came keeps it whatever its card
+     (owner, 12 Dec 2026: grandfathered): those stores are written here once, the first time this runs (start_seeds
+     'cliq-kept'), and never again. "Had CliQ on": it chose CliQ among its ways to pay (shops.store_pays), or it is
+     published and never chose (store_pays NULL: every way Dukkan has on, CliQ among them). */
+  CREATE TABLE IF NOT EXISTS cliq_kept (
+    account_id BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    at         TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'cliq-kept') THEN
+      INSERT INTO cliq_kept (account_id)
+        SELECT account_id FROM shops
+         WHERE 'cliq' = ANY(string_to_array(COALESCE(store_pays, ''), ',')) OR (store_pays IS NULL AND published)
+      ON CONFLICT DO NOTHING;
+      INSERT INTO start_seeds (key) VALUES ('cliq-kept');
+    END IF;
+  END $$;
 `;

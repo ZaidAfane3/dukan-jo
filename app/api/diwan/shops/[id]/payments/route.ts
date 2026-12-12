@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 const METHODS = ["bank", "cliq", "cash", "card"];
 
-/* Marks a payment as received: { amount (JOD), method, reference?, paidOn: "yyyy-mm-dd", note? }. Dukkan has no plans
+/* Marks a payment as received: { amount (JOD), method, reference?, paidOn: "yyyy-mm-dd", note?, purpose? }. Dukkan has no plans
    and no free trial, so a payment stands on its own: it extends nothing. The merchant gets a message in their bell.
    Needs the staff member's own password with it ({ myPassword }, server/staffConfirm.ts passwordAgain). */
 export const POST = staffRoute("billing", async (req, staff, ctx) => {
@@ -27,6 +27,9 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
   const key = typeof b?.key === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(b.key) ? b.key : null;
   const reference = textOf(b?.reference, 100);
   const note = textOf(b?.note, 300);
+  /* what it pays: Dukkan's commission ("commission": it lowers what the store owes on its Wallet, server/commission.ts)
+     or anything else (none) */
+  const purpose = b?.purpose === "commission" ? "commission" : null;
   const refused = await passwordAgain(req, staff, b?.myPassword, "shop.payment");
   if (refused) return refused;
 
@@ -36,9 +39,9 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
   try {
     await c.query("BEGIN");
     const { rows } = await c.query(
-      `INSERT INTO payments (account_id, amount, method, reference, paid_on, marked_by, note, request_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO payments (account_id, amount, method, reference, paid_on, marked_by, note, request_key, purpose) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT (account_id, request_key) WHERE request_key IS NOT NULL DO NOTHING RETURNING id`,
-      [id, amount, method, plainText(reference), paidOn, staff.id, seal(note), key],
+      [id, amount, method, plainText(reference), paidOn, staff.id, seal(note), key, purpose],
     );
     if (!rows.length) {
       await c.query("ROLLBACK");
@@ -52,7 +55,7 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
       const first = was[0] as { same: boolean; reference: string | null } | undefined;
       return first && (!first.same || (first.reference ?? "") !== reference) ? answer({ result: "key-used" }, 409) : answer({ result: "ok" });
     }
-    await audit(req, staff.id, "shop.payment", { type: "shop", id }, note || null, { payment: String(rows[0].id), amount, method, store: await shopNameOf(id) }, c);
+    await audit(req, staff.id, "shop.payment", { type: "shop", id }, note || null, { payment: String(rows[0].id), amount, method, ...(purpose ? { purpose } : {}), store: await shopNameOf(id) }, c);
     await notify(id, "paymentReceived", { amount, method }, c);
     await c.query("COMMIT");
   } catch (e) {

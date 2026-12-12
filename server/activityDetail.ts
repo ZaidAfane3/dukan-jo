@@ -98,6 +98,7 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
       return { changes, ...(before && after && !same(before[noteKey], after[noteKey]) ? { changedFields: [noteKey] } : {}), ...(status ? { status } : {}) };
     }
     case "shop.payment":
+    case "shop.commission_confirm":
       return { amount: str(m.amount) ?? undefined, method: str(m.method) ?? undefined };
     case "shop.payment_edit": {
       /* each value that changed, from what to what; the note only named (its words stay on the payment) */

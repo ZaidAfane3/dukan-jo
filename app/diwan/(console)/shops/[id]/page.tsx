@@ -18,6 +18,7 @@ import { REASON_WORDS, type ReportReason } from "@/components/storeReports";
 import type { Bi } from "@/components/storefront/config";
 import { findTheme } from "@/components/themes";
 import { latin } from "@/components/digits";
+import { ShopCommission } from "@/components/diwan/ShopCommission";
 
 type Shop = {
   id: string;
@@ -360,6 +361,10 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               </Info>
             </div>
 
+            {/* Dukkan's commission and the Dukkan Card for this store: its card, what it owes, its own values and the
+                payment notices its merchant sent from his Wallet (components/diwan/ShopCommission.tsx) */}
+            {d.can.billing && <ShopCommission id={id} onChange={s.reload} />}
+
             {/* the store's history with Dukkan, newest first in each part */}
             <h2 className="mb-4 mt-10 text-xl font-extrabold tracking-tight">{t("History with Dukkan", "السجل مع دكان")}</h2>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -699,6 +704,8 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [pay, setPay] = useState({ amount: "", method: "cliq", reference: "", paidOn: todayJo() });
+  /* the payment is toward Dukkan's commission: it lowers what the store owes on its Wallet (server/commission.ts) */
+  const [forCommission, setForCommission] = useState(false);
   const [busy, setBusy] = useState(false);
   /* every action here needs the staff member's own password with it (server/staffConfirm.ts passwordAgain) */
   const [myPassword, setMyPassword] = useState("");
@@ -820,10 +827,14 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
           </label>
         </div>
         <input maxLength={300} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={forCommission} onChange={(e) => setForCommission(e.target.checked)} className="size-4 accent-primary" />
+          {t("This pays Dukkan's commission (it lowers what the store owes on its Wallet)", "هذه دفعة لعمولة دكان (تُنقص ما على المتجر في محفظته)")}
+        </label>
       </>
     );
     /* a payment on its own: Dukkan has no plans or free trial, so nothing is extended with it */
-    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey });
+    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey, ...(forCommission ? { purpose: "commission" } : {}) });
   }
 
   return (

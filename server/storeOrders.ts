@@ -15,6 +15,7 @@ import { db } from "./db";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { cartsRecovered } from "./storeCarts";
 import { readSettings } from "./settings";
+import { cardOf, cliqOpenFor, gatePays, storeCommission } from "./commission";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
@@ -105,10 +106,12 @@ export function storePaysFrom(methods: Record<string, { on: boolean }>): Payment
 
 /** What Diwan has on now that decides whether a store can sell (safeOrder readyToSell): the ways to pay and the cities
     Dukkan Ship serves. Read by the store save (app/api/store PUT, "not-ready") and Diwan's store page. */
-export async function sellPlatform(): Promise<{ pays: Payment[]; shipCities: { en: string[]; ar: string[] } }> {
+export async function sellPlatform(accountId?: string | number): Promise<{ pays: Payment[]; shipCities: { en: string[]; ar: string[] } }> {
   const s = await readSettings(["payment_methods", "dukkan_ship"] as const);
+  /* for one store: CliQ only once it is open to it (server/commission.ts), as its checkout offers */
+  const open = accountId === undefined ? true : await cliqOpenFor(accountId);
   return {
-    pays: storePaysFrom(s.payment_methods as unknown as Record<string, { on: boolean }>),
+    pays: gatePays(storePaysFrom(s.payment_methods as unknown as Record<string, { on: boolean }>), open),
     shipCities: { en: s.dukkan_ship.cities.map((x) => x.en), ar: s.dukkan_ship.cities.map((x) => x.ar) },
   };
 }
@@ -260,7 +263,10 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const ownBlocked = checkoutShipMode(setup) === "own" && !(await courierApproved(c, id, setup?.shipping?.phone));
     const offer = ownBlocked ? null : storeDelivery(checkoutShipMode(setup), { price: ship.price, cities: { en: ship.cities.map((x) => x.en), ar: ship.cities.map((x) => x.ar) } }, setup?.shipping ?? {});
     const pickup = setup?.pickup === true;
-    const pays = orderPays(storePaysFrom(settings.payment_methods as unknown as Record<string, { on: boolean }>), setup?.pays);
+    /* CliQ only once the store holds the Silver Dukkan Card, or kept from before the cards (server/commission.ts): the
+       same rule as its public page, so a customer can't pay by CliQ by sending it from an old page or by hand */
+    const card = await storeCommission(id, c);
+    const pays = gatePays(orderPays(storePaysFrom(settings.payment_methods as unknown as Record<string, { on: boolean }>), setup?.pays), (await cardOf(id, c, card)).cliqOpen);
     /* the store's choices as they are now, sent with a refusal: he may have changed his cities, delivery, pickup or ways
        to pay while the customer had the page open, so the cart offers these instead and the next try can go through
        (cities null: no home delivery) */
@@ -338,14 +344,18 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const shipBy = !ships ? "none" : v.fulfil === "pickup" ? "pickup" : checkoutShipMode(setup) === "own" ? "own" : "dukkan";
     await c.query(
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
-                                 customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20)`,
+                                 customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
+                                 commission_bp, commission_hours)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22)`,
       [
         /* the lines (product names, sizes) and the coupon code are the shop's own words, kept unsealed: made safe first */
         id, number, JSON.stringify(plainDeep(items)), priced.subtotal, discount, delivery, total, plainText(couponUsed), v.fulfil,
         /* the customer's details are private: sealed, and opened again only for the shop's own owner (GET /api/orders) */
         seal(v.customer), v.phone ? seal(v.phone) : null, v.email ? seal(v.email) : null,
         v.city ? seal(v.city) : null, v.address ? seal(v.address) : null, v.note ? seal(v.note) : null, v.pay, attempt, shipBy, big ? "review" : "pending", feeOpen,
+        /* Dukkan's commission rate and hours to pay as they are for this store now: a later change applies to orders
+           placed after it (the terms), never to this one */
+        card.rateBp, card.payHours,
       ],
     );
 
@@ -561,6 +571,11 @@ export async function storeOrderByNumber(accountId: string, number: string, q?: 
 export const paidSet = (p: string) => `payment_status = CASE WHEN payment_method = 'cash' AND ${p}::text = 'delivered' THEN 'paid'
                                         WHEN payment_method = 'cash' AND payment_status = 'paid' THEN 'test' ELSE payment_status END`;
 const PAID_SET = paidSet("$3");
+/** delivered_at, set in the same UPDATE as the status (`p`: the new status's parameter; in SET, status is still the one
+    the order had): the moment it becomes delivered, kept while it stays delivered, cleared when it moves away (Dukkan's
+    commission is owed from delivery: server/commission.ts) */
+export const deliveredSet = (p: string) =>
+  `delivered_at = CASE WHEN ${p}::text <> 'delivered' THEN NULL WHEN status = 'delivered' THEN delivered_at ELSE now() END`;
 
 /* an order is on (not cancelled or refunded): its coupon's use counts */
 const holdsStock = (status: string) => status !== "cancelled" && status !== "refunded";
@@ -665,7 +680,7 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     /* moved on from waiting for him (a big order) or brought back from cancelled or refunded: it is Dukkan Ship's to
        deliver from now (Diwan's red number, server/badges.ts). In SET, status is still the one it had. */
     await c.query(
-      `UPDATE store_orders SET status = $3, ${PAID_SET}, stock_taken = $4${items !== null ? ", items = $5" : ""}, updated_at = now(),
+      `UPDATE store_orders SET status = $3, ${PAID_SET}, ${deliveredSet("$3")}, stock_taken = $4${items !== null ? ", items = $5" : ""}, updated_at = now(),
               ship_ready_at = CASE WHEN status IN ('review', 'cancelled', 'refunded') AND $3 NOT IN ('review', 'cancelled', 'refunded') THEN now() ELSE ship_ready_at END
         WHERE id = $1 AND account_id = $2`,
       items !== null ? [serverId, accountId, status, holds, items] : [serverId, accountId, status, holds],

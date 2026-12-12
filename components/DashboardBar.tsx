@@ -35,7 +35,7 @@ import { Badge, newWords } from "./Badge";
 import { bellSeen as markBellSeen, countFor, tabOf, useMerchantBadges } from "./merchantBadges";
 import { useTicketStream } from "./ticketStream";
 
-export type Section = "home" | "pages" | "store" | "orders" | "products" | "marketing" | "reports" | "support" | "settings" | "dukkan";
+export type Section = "home" | "pages" | "store" | "orders" | "products" | "marketing" | "reports" | "support" | "settings" | "dukkan" | "wallet";
 
 const ico = {
   viewBox: "0 0 24 24",
@@ -56,6 +56,8 @@ export const barIcons = {
   marketing: <svg {...ico}><path d="M4 10v4l12 5V5L4 10ZM8 15l1 5h3l-1-4M19 9v6" /></svg>,
   channels: <svg {...ico}><path d="M4 9 5.5 4h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6" /></svg>,
   reports: <svg {...ico}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
+  /* the Wallet (app/wallet): a wallet with its clasp, drawn like the bar's other icons (one line, the text colour) */
+  wallet: <svg {...ico}><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17a1 1 0 0 1 1 1v2M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5ZM16 13.5h.01" /></svg>,
   apps: <svg {...ico}><rect x="4" y="4" width="6" height="6" rx="1.5" /><rect x="14" y="4" width="6" height="6" rx="1.5" /><rect x="4" y="14" width="6" height="6" rx="1.5" /><path d="M17 14v6M14 17h6" /></svg>,
   settings: <svg {...ico}><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2.1-1.2L14 3h-4l-.5 2.7a7 7 0 0 0-2.1 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2.1 1.2L10 21h4l.5-2.7a7 7 0 0 0 2.1-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z" /></svg>,
   /* support tickets: a ticket (the account menu's «الدعم الفني» keeps the headset) */
@@ -126,6 +128,8 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
       section: "reports",
       sub: [{ label: rp[0], href: "/reports" }],
     },
+    /* the store's money: sales by way to pay, Dukkan's commission and the Dukkan Card (components/Wallet.tsx) */
+    { key: "wallet", label: lang === "ar" ? "المحفظة" : "Wallet", icon: icons.wallet, href: "/wallet", section: "wallet" },
   ];
 }
 

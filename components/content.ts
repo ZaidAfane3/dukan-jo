@@ -452,6 +452,9 @@ export type Content = {
       campaignStopped: string;
       /* his store took {max} orders in an hour (server/storeBusy.ts), so new customers are asked to try again shortly */
       storeBusy: string;
+      /* his Wallet's commission payment: confirmed ({amount}) or not ({reason}: why, with its separator) */
+      commissionConfirmed: string;
+      commissionRejected: string;
       /* he turned it off himself in Settings */
       twoStepOffSelf: string;
       statusWords: Record<string, string>;
@@ -1100,6 +1103,8 @@ export const content: Record<Lang, Content> = {
         outOfStock: "“{name}” has run out. Customers can't order it until you add more.",
         campaignStopped: "Dukkan stopped your campaign “{subject}” while it was sending. Customers it hadn't reached yet won't get it. Contact support to know why.",
         storeBusy: "Your store reached {max} orders in an hour, so new customers are being asked to try again shortly.",
+        commissionConfirmed: "Dukkan confirmed your commission payment of {amount} JOD",
+        commissionRejected: "Dukkan couldn't confirm your commission payment{reason}",
         twoStepOffSelf: "2-step sign-in was turned off on your account in Settings. You can turn it on again there. If this wasn't you, change your password now.",
         statusWords: { approved: "approved", rejected: "not accepted", waiting: "waiting" },
         sep: ": ",
@@ -1740,6 +1745,8 @@ export const content: Record<Lang, Content> = {
         outOfStock: "نفدت كمية «{name}». لن يستطيع العملاء طلبه حتى تضيف كمية جديدة.",
         campaignStopped: "أوقف دكان حملتك «{subject}» أثناء إرسالها. لن تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
         storeBusy: "وصل متجرك إلى {max} طلب خلال ساعة، لذلك يُطلب من العملاء الجدد المحاولة مرة أخرى بعد قليل.",
+        commissionConfirmed: "أكّد دكان دفعة العمولة بقيمة {amount} د.أ",
+        commissionRejected: "لم يتمكّن دكان من تأكيد دفعة العمولة{reason}",
         twoStepOffSelf: "أُوقف التحقق بخطوتين في حسابك من الإعدادات. يمكنك تشغيله من جديد من هناك. إذا لم تكن أنت، فغيّر كلمة المرور الآن.",
         statusWords: { approved: "مقبول", rejected: "غير مقبول", waiting: "بالانتظار" },
         sep: ": ",

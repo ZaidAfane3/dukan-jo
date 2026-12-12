@@ -230,7 +230,7 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   const touchesLive = [...set.map(([k]) => k), ...(remove as string[])].some((k) => LIVE_KEYS.includes(k));
   /* what Dukkan has on; whether Diwan approved his own courier's proof is asked under the save lock below, for each
      setup checked (an approval is for one courier: server/courierProof.ts) */
-  const platform = touchesLive ? await sellPlatform() : null;
+  const platform = touchesLive ? await sellPlatform(a.id) : null;
 
   /* a store link belongs to one shop only */
   const setup = set.find(([k]) => k === "seen-setup");
