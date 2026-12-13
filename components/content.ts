@@ -1207,11 +1207,11 @@ export const content: Record<Lang, Content> = {
     },
     settings: {
       tab: "Account settings",
-      group: "General",
+      group: "Settings",
       entries: ["Account settings", "Customize notifications"],
       back: "Back to home",
       save: "Save",
-      saved: "Settings saved on this device. Prototype: nothing was sent.",
+      saved: "Settings saved.",
       account: {
         title: "Account details",
         name: "Name",
@@ -1232,7 +1232,7 @@ export const content: Record<Lang, Content> = {
         next: "Enter your new password",
         confirm: "Confirm your new password",
         ph: "Enter your password",
-        note: "Prototype: passwords are only checked here and are never stored.",
+        note: "Changing your password signs you out on your other devices.",
       },
       errors: {
         name: "Enter your name.",
@@ -1862,11 +1862,11 @@ export const content: Record<Lang, Content> = {
     },
     settings: {
       tab: "إعدادات الحساب",
-      group: "عام",
+      group: "الإعدادات",
       entries: ["إعدادات الحساب", "تخصيص الإشعارات"],
       back: "العودة إلى الرئيسية",
       save: "حفظ",
-      saved: "تم حفظ الإعدادات على هذا الجهاز. هذا نموذج أولي، ولم يُرسل شيء.",
+      saved: "تم حفظ الإعدادات.",
       account: {
         title: "بيانات الحساب",
         name: "الاسم",
@@ -1887,7 +1887,7 @@ export const content: Record<Lang, Content> = {
         next: "أدخل كلمة المرور الجديدة",
         confirm: "تأكيد كلمة المرور الجديدة",
         ph: "أدخل كلمة مرورك",
-        note: "هذا نموذج أولي: تُفحص كلمات المرور هنا فقط ولا تُخزَّن أبدًا.",
+        note: "تغيير كلمة المرور يسجّل خروجك من أجهزتك الأخرى.",
       },
       errors: {
         name: "أدخل اسمك.",

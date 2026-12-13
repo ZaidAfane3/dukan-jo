@@ -39,6 +39,7 @@ import { useTicketStream } from "./ticketStream";
 import { DkIcon, type DkIconName } from "./dash/Icon";
 import { Toaster } from "./dash/Toast";
 import { PillGroup } from "./dash/PillGroup";
+import { DESIGNER_PATH, openDesigner } from "./openDesigner";
 
 export type Section = "home" | "pages" | "store" | "orders" | "products" | "marketing" | "reports" | "support" | "settings" | "dukkan" | "wallet";
 
@@ -86,8 +87,9 @@ export type MenuEntry = {
   href?: string;
   section?: Section;
   /* `also`: other addresses that open the same page (the old ones of a page that was merged or renamed), so the menu
-     still shows it chosen there */
-  sub?: { label: string; href: string | null; also?: string[] }[];
+     still shows it chosen there; `newTab`: opens in a new tab (the store designer: openDesigner.ts), with a ↗ beside it;
+     `page`: the dashboard page that belongs to it, where it shows as the open one */
+  sub?: { label: string; href: string | null; also?: string[]; newTab?: boolean; page?: string }[];
 };
 
 /* a menu icon: the mock-up's two-tone Keyline drawing (html:1119-1129), 20px */
@@ -133,7 +135,9 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
       icon: tt("store"),
       section: "store",
       sub: [
-        { label: ar ? "تصميم المتجر" : "Store design", href: "/design" },
+        /* the designer opens in a new tab and the dashboard stays (mock-up themes-account.js:257, 271-274); its own
+           dashboard page is /store-design (components/StoreDesign.tsx) */
+        { label: ar ? "تصميم المتجر" : "Store design", href: DESIGNER_PATH, newTab: true, page: "/store-design" },
         { label: ar ? "رابط المتجر" : "Store link", href: "/store-link" },
         { label: ar ? "ثيماتي" : "My themes", href: "/themes/mine" },
         { label: ar ? "متجر الثيمات" : "Theme store", href: "/themes" },
@@ -619,6 +623,7 @@ export function DashboardBar({
 }) {
   const { lang } = usePrefs();
   const pathname = usePathname();
+  const router = useRouter();
   /* The platform tour does not show the delivery options page */
   const [tour, setTour] = useState(false);
   useEffect(() => setTour(demoActive()), []);
@@ -632,8 +637,9 @@ export function DashboardBar({
      loaded: the search part of the address is not known while the server draws the page) */
   const [view, setView] = useState<string | null>(null);
   useEffect(() => setView(new URLSearchParams(window.location.search).get("view")), [pathname]);
-  const subOn = (s: { href: string | null; also?: string[] }) => {
+  const subOn = (s: { href: string | null; also?: string[]; page?: string }) => {
     if (!s.href) return false;
+    if (s.page && pathname === s.page) return true;
     const { path, view: v } = splitHref(s.href);
     if (path === pathname) return v === null || (view ?? "pages") === v;
     return !!s.also?.includes(pathname);
@@ -763,8 +769,17 @@ export function DashboardBar({
                           <li key={s.label}>
                             <Link
                               href={s.href}
-                              onClick={() => {
+                              target={s.newTab ? "_blank" : undefined}
+                              onClick={(ev) => {
                                 setMobileOpen(false);
+                                /* a new tab that takes this tab's place (openDesigner.ts); a blocked one opens here instead */
+                                if (s.newTab && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) {
+                                  ev.preventDefault();
+                                  /* PARITY: use <Toast> — «فُتح مصمّم المتجر في تبويب جديد» / "The store designer opened in a new
+                                     tab", with the designer's address and ↗ (mock-up themes-account.js:28) */
+                                  if (!openDesigner()) router.push(s.href!);
+                                  return;
+                                }
                                 setView(splitHref(s.href!).view);
                                 /* opening the page you are already on clears its number too */
                                 const t = tabOf(s.href);
@@ -774,6 +789,7 @@ export function DashboardBar({
                               className={here ? "on" : ""}
                             >
                               <span className="min-w-0 flex-1">{s.label}</span>
+                              {s.newTab && <span aria-hidden="true" className="flex-none opacity-70 [&_svg]:h-[15px] [&_svg]:w-[15px]">{icons.exportIcon}</span>}
                               <Badge n={subNew} label={subNew ? sep + newWords(subNew, lang) : null} />
                             </Link>
                           </li>

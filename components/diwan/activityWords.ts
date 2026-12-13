@@ -139,6 +139,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   support_reply_hours: ["Support reply time", "مدة الرد على الدعم"],
   home_options: ["Merchant home page", "الصفحة الرئيسية للتاجر"],
   cart_reminders: ["Abandoned cart reminders", "تذكيرات السلات المتروكة"],
+  store_qr: ["Store QR code", "رمز QR للمتجر"],
   invoice_printing: ["Invoice printing", "طباعة الفاتورة"],
   new_order_popup: ["New order pop-up", "نافذة الطلب الجديد"],
   product_alerts: ["Product alerts", "إشعارات المنتجات"],

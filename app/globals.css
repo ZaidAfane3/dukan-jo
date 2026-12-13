@@ -1080,6 +1080,30 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 .dk-out { flex: 1; display: flex; align-items: center; justify-content: flex-start; gap: 10px; padding: 9px 10px; margin-inline-start: -10px; border: 0; border-radius: 12px; background: none; color: rgb(var(--dk-bad)); font: 600 13.5px/1 var(--font-sans), system-ui, sans-serif; transition: background-color .2s; }
 .dk-out:hover { background: rgb(var(--dk-bad-tint)); }
 /* ---- end of the merchant dashboard's shared look ---- */
+
+/* ---- the Store link page's QR code card: the download pill (mock-up html:1681-1731), drawn by components/StoreQrCard.tsx.
+   While the file is made the stripes drift and the arrow drops into the tray; then the tick pops in and draws itself. */
+@keyframes dlp-drift { to { transform: translateX(-16px); } }
+@keyframes dlp-drop { 0% { transform: translateY(-12px); opacity: 0; } 60% { transform: none; opacity: 1; } 100% { transform: translateY(3px); opacity: 0; } }
+@keyframes dlp-pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dlp-draw { to { stroke-dashoffset: 0; } }
+.dlp-on .dlp-stripes { animation: dlp-drift .7s linear infinite; }
+.dlp-on .dlp-drop { animation: dlp-drop .9s cubic-bezier(.55, 0, 1, .45) infinite; }
+.dlp-chk { animation: dlp-pop .5s cubic-bezier(.34, 1.56, .64, 1) .18s both; }
+.dlp-chk path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: dlp-draw .32s cubic-bezier(.22, 1, .36, 1) .22s forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .dlp-on .dlp-stripes, .dlp-on .dlp-drop, .dlp-chk { animation: none; }
+  .dlp-chk path { animation: none; stroke-dashoffset: 0; }
+}
+/* ---- the Store design page (components/StoreDesign.tsx): the dark card's faint pattern of squares and rings, fading
+   out towards its edges, and the orange cursor moving over the drawn designer ---- */
+.dark-pattern { isolation: isolate; }
+.dark-pattern::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .09;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72' fill='none' stroke='%23fff' stroke-width='1'%3E%3Cg transform='translate(36 36)'%3E%3Crect x='-14' y='-14' width='28' height='28'/%3E%3Crect x='-14' y='-14' width='28' height='28' transform='rotate(45)'/%3E%3Ccircle r='5'/%3E%3C/g%3E%3Cpath d='M0 36h16M56 36h16M36 0v16M36 56v16M0 0l8 8M72 0l-8 8M0 72l8-8M72 72l-8-8'/%3E%3C/svg%3E") center / 72px repeat;
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); }
+@keyframes sd-cursor { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-40px, -60px); } }
+.sd-cursor { animation: sd-cursor 3.2s cubic-bezier(.22, 1, .36, 1) infinite; }
+@media (prefers-reduced-motion: reduce) { .sd-cursor { animation: none; } }
 /* ---- printing an order's A4 invoice (components/InvoiceSheet.tsx OrderInvoice): while html has .invoice-printing, only
    the invoice goes to paper, one A4 sheet edge to edge, without the window around it ---- */
 @page invoice { size: A4; margin: 0; }

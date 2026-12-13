@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { brandName, content } from "./content";
 import { inLang } from "./safeOrder";
 import { DashboardBar } from "./DashboardBar";
 import { FlagJO } from "./Flag";
 import { usePrefs } from "./Prefs";
 import { shipWords, usePublicSettings } from "./platformPublic";
-import { isJordanMobile, jordanMobile, phoneError, savedMobile, shownMobile, typedPhone } from "./phone";
+import { isJordanMobile, phoneError, savedMobile, shownMobile, typedPhone } from "./phone";
 import { cleanDate, cleanLine, emailOf, isBlank, passwordProblem, visibleLength } from "./safe";
 import { ACCOUNT_LIMITS, cleanProfile, DOB_MIN, dobError, passwordError, type Profile } from "./safeAccount";
-import { LengthCounter, lineLength, nameTooLong } from "./LengthCounter";
+import { lineLength, nameTooLong } from "./LengthCounter";
 import { accountData, replaceAccountData, signedInAs, signInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { flushSaves, pauseSaves, renameAccount } from "./serverSync";
@@ -19,25 +20,26 @@ import { TwoStepSettings } from "./TwoStepSettings";
 import { CloseAccount } from "./CloseAccount";
 import { EmailCodeStep } from "./EmailCodeStep";
 import type { CodeAnswer } from "./accounts";
-import { dropUndos, offerUndo, sameJson } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 
 const PROFILE_KEY = "seen-account-profile";
-/* the undo note at the bottom (UndoToast.tsx) */
-const undoSaved: Record<Lang, string> = { en: "Account details saved", ar: "حُفظت بيانات الحساب" };
 
 /* A signed-in account saves to Dukkan's server (/api/account and /api/account/password); signed out or in the tour,
    the page keeps the profile in this tab only, as before. */
 const live = {
   en: {
     savedPassword: "Settings saved. Your password was changed and your other devices were signed out.",
-    note: "Changing your password signs you out on your other devices.",
-    takenEmail: "This email is already in use.",
-    takenPhone: "This mobile number is already in use.",
+    takenEmail: "Another account already uses this email.",
+    takenPhone: "Another account already uses this number.",
     wrongCurrent: "This isn't your current password.",
-    needCurrent: "Enter your current password to change your email or mobile number.",
-    noteIdentity: "Changing your email or mobile number needs your current password.",
+    /* the password box that opens under Phone and Email when either changes (mock-up themes-account.js:594-595) */
+    contactPw: "Your password",
+    contactPwHint: "A new email or mobile number needs your password.",
+    contactPwWrong: "Type your current password to change your email or mobile number.",
+    show: "Show password",
+    hide: "Hide password",
+    phonePh: "7X XXX XXXX",
     slow: "Too many tries. Wait a few minutes and try again.",
     failed: "Couldn't save. Check your connection and try again.",
     emailWaiting: "Saved. Your new email takes effect once you type the code we sent to it.",
@@ -60,12 +62,15 @@ const live = {
   },
   ar: {
     savedPassword: "تم حفظ الإعدادات. تغيّرت كلمة المرور وتم تسجيل خروجك من أجهزتك الأخرى.",
-    note: "تغيير كلمة المرور يسجّل خروجك من أجهزتك الأخرى.",
-    takenEmail: "هذا البريد مستخدم بالفعل.",
-    takenPhone: "رقم الجوال هذا مستخدم بالفعل.",
+    takenEmail: "هذا البريد مستخدم في حساب آخر.",
+    takenPhone: "هذا الرقم مستخدم في حساب آخر.",
     wrongCurrent: "هذه ليست كلمة المرور الحالية.",
-    needCurrent: "أدخل كلمة المرور الحالية لتغيير بريدك أو رقم جوالك.",
-    noteIdentity: "تغيير البريد أو رقم الجوال يحتاج إلى كلمة المرور الحالية.",
+    contactPw: "كلمة مرورك",
+    contactPwHint: "تغيير البريد أو رقم الهاتف يحتاج كلمة مرورك.",
+    contactPwWrong: "اكتب كلمة مرورك الحالية لتغيير البريد أو رقم الهاتف.",
+    show: "إظهار كلمة المرور",
+    hide: "إخفاء كلمة المرور",
+    phonePh: "7X XXX XXXX",
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.",
     failed: "تعذّر الحفظ. تحقق من اتصالك وحاول مجددًا.",
     emailWaiting: "تم الحفظ. يُعتمد بريدك الجديد بعد كتابة الرمز الذي أرسلناه إليه.",
@@ -88,7 +93,94 @@ const live = {
   },
 };
 
-/* a code answer from /api/account/email, as the code page reads it */
+/* The head both settings pages share (mock-up themes-account.js:658, 755): the chip «الإعدادات», a title whose last
+   words are in the orange script, and the two tabs. */
+const heads: Record<Lang, { account: [string, string]; notif: [string, string] }> = {
+  en: { account: ["Your account, ", "your way"], notif: ["What reaches you, ", "and how"] },
+  ar: { account: ["حسابك ", "بين يديك"], notif: ["ما يصلك، ", "وكيف"] },
+};
+
+/* ---------------- two-tone icons ----------------
+   The owner's icon rule: an espresso outline over one pale-orange shape, with no tile behind. The paths are the
+   mock-up's Keyline icons (themes-account.js:35-72, html:1115-1127); `t` is the shape that takes the tint, `dot` a small
+   part filled in espresso. PARITY: use <Icon> (components/dash/Icon.tsx, build-shared-2026-12-13) once it is merged. */
+type TwoToneIcon = { d: string; t?: string; circle?: [number, number, number]; dot?: string };
+export const SET_ICONS = {
+  bell: { d: "M12 3C14.7614 3 17 5.23858 17 8C17 13 19 14 19 15C19 15.5523 18.5523 16 18 16H6C5.44772 16 5 15.5523 5 15C5 14 7 13 7 8C7 5.23858 9.23858 3 12 3ZM10.2679 20C10.6252 20.6188 11.2855 21 12 21C12.7145 21 13.3748 20.6188 13.7321 20M21 8C21 6.22 20.4722 4.48 19.4833 3M3 8C3 6.22 3.5278 4.48 4.5167 3", t: "M12 3C14.7614 3 17 5.23858 17 8C17 13 19 14 19 15C19 15.5523 18.5523 16 18 16H6C5.44772 16 5 15.5523 5 15C5 14 7 13 7 8C7 5.23858 9.23858 3 12 3Z" },
+  user: { d: "M11 13H13C16.3137 13 19 15.6863 19 19V20C19 20.5523 18.5523 21 18 21H6C5.44772 21 5 20.5523 5 20V19C5 15.6863 7.68629 13 11 13ZM12 3C13.6569 3 15 4.34315 15 6C15 7.65685 13.6569 9 12 9C10.3431 9 9 7.65685 9 6C9 4.34315 10.3431 3 12 3Z", t: "M11 13H13C16.3137 13 19 15.6863 19 19V20C19 20.5523 18.5523 21 18 21H6C5.44772 21 5 20.5523 5 20V19C5 15.6863 7.68629 13 11 13Z" },
+  shield: { d: "M8 12L10.667 15L16 9M5.183 5.168C7.83 4.854 9.83 3.532 11.024 2.373C11.537 1.876 12.463 1.876 12.976 2.373C14.17 3.532 16.17 4.854 18.817 5.168C19.467 5.246 20 5.751 20 6.383V12.571C20 14.345 19.711 16.151 18.612 17.573C17.41 19.128 15.503 20.87 12.83 21.852C12.294 22.049 11.706 22.049 11.17 21.852C8.497 20.87 6.59 19.128 5.388 17.573C4.289 16.151 4 14.345 4 12.571V6.383C4 5.751 4.533 5.246 5.183 5.168Z", t: "M5.183 5.168C7.83 4.854 9.83 3.532 11.024 2.373C11.537 1.876 12.463 1.876 12.976 2.373C14.17 3.532 16.17 4.854 18.817 5.168C19.467 5.246 20 5.751 20 6.383V12.571C20 14.345 19.711 16.151 18.612 17.573C17.41 19.128 15.503 20.87 12.83 21.852C12.294 22.049 11.706 22.049 11.17 21.852C8.497 20.87 6.59 19.128 5.388 17.573C4.289 16.151 4 14.345 4 12.571V6.383C4 5.751 4.533 5.246 5.183 5.168Z" },
+  info: { d: "M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2ZM12 12V16", circle: [12, 12, 10], dot: "M13 8C13 8.5523 12.5523 9 12 9C11.4477 9 11 8.5523 11 8C11 7.4477 11.4477 7 12 7C12.5523 7 13 7.4477 13 8Z" },
+  tick: { d: "M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2ZM8 12L10.6667 15L16 9", circle: [12, 12, 10] },
+  orders: { d: "M4.0572 7H19.9428M15 11C15 12.6569 13.6569 14 12 14C10.3431 14 9 12.6569 9 11M6.1 4.2C6.66656 3.44458 7.55573 3 8.5 3H15.5C16.4443 3 17.3334 3.44458 17.9 4.2L19.8 6.73333C19.9298 6.90643 20 7.11696 20 7.33333V18C20 19.6569 18.6569 21 17 21H7C5.34315 21 4 19.6569 4 18V7.33333C4 7.11696 4.07018 6.90643 4.2 6.73333L6.1 4.2Z", t: "M6.1 4.2C6.66656 3.44458 7.55573 3 8.5 3H15.5C16.4443 3 17.3334 3.44458 17.9 4.2L19.8 6.73333C19.9298 6.90643 20 7.11696 20 7.33333V18C20 19.6569 18.6569 21 17 21H7C5.34315 21 4 19.6569 4 18V7.33333C4 7.11696 4.07018 6.90643 4.2 6.73333L6.1 4.2Z" },
+  store: { d: "M2 7.5L2 6.362C2 6.1281 2.082 5.9016 2.2318 5.7219L4.2002 3.3598C4.3901 3.1318 4.6716 3 4.9684 3L19.0316 3C19.3284 3 19.6099 3.1318 19.7998 3.3598L21.7682 5.7219C21.918 5.9016 22 6.1281 22 6.362L22 7.5C22 8.8807 20.8807 10 19.5 10C18.8281 10 18.1845 9.7296 17.7143 9.2496C17.5262 9.0577 17.2688 8.9495 17 8.9495C16.7312 8.9495 16.4738 9.0577 16.2857 9.2496C15.8155 9.7296 15.1719 10 14.5 10C13.8281 10 13.1845 9.7296 12.7143 9.2496C12.5262 9.0577 12.2688 8.9495 12 8.9495C11.7312 8.9495 11.4738 9.0577 11.2857 9.2496C10.8155 9.7296 10.1719 10 9.5 10C8.8281 10 8.1845 9.7296 7.7143 9.2496C7.5262 9.0577 7.2688 8.9495 7 8.9495C6.7312 8.9495 6.4738 9.0577 6.2857 9.2496C5.8155 9.7296 5.1719 10 4.5 10C3.1193 10 2 8.8807 2 7.5ZM4 10L4 19C4 20.1046 4.8954 21 6 21L18 21C19.1046 21 20 20.1046 20 19L20 10M9 21L9 15C9 14.4477 9.4477 14 10 14L14 14C14.5523 14 15 14.4477 15 15L15 21M7 8.9495L7 6.362M12 8.9495L12 6.362M17 8.9495L17 6.362", t: "M2 7.5L2 6.362C2 6.1281 2.082 5.9016 2.2318 5.7219L4.2002 3.3598C4.3901 3.1318 4.6716 3 4.9684 3L19.0316 3C19.3284 3 19.6099 3.1318 19.7998 3.3598L21.7682 5.7219C21.918 5.9016 22 6.1281 22 6.362L22 7.5C22 8.8807 20.8807 10 19.5 10C18.8281 10 18.1845 9.7296 17.7143 9.2496C17.5262 9.0577 17.2688 8.9495 17 8.9495C16.7312 8.9495 16.4738 9.0577 16.2857 9.2496C15.8155 9.7296 15.1719 10 14.5 10C13.8281 10 13.1845 9.7296 12.7143 9.2496C12.5262 9.0577 12.2688 8.9495 12 8.9495C11.7312 8.9495 11.4738 9.0577 11.2857 9.2496C10.8155 9.7296 10.1719 10 9.5 10C8.8281 10 8.1845 9.7296 7.7143 9.2496C7.5262 9.0577 7.2688 8.9495 7 8.9495C6.7312 8.9495 6.4738 9.0577 6.2857 9.2496C5.8155 9.7296 5.1719 10 4.5 10C3.1193 10 2 8.8807 2 7.5Z" },
+  star: { d: "M11.5349 2.3165C11.6102 2.1255 11.7947 2 12 2C12.2053 2 12.3898 2.1255 12.4651 2.3165L14.8592 8.3875C14.9289 8.5643 15.0929 8.6863 15.2822 8.7023L21.5421 9.2315C21.801 9.2534 22 9.4699 22 9.7298C22 9.8712 21.9401 10.006 21.8352 10.1008L17.0274 14.4444C16.9225 14.5392 16.8626 14.674 16.8626 14.8154C16.8626 14.8525 16.8667 14.8895 16.8749 14.9257L18.3368 21.3897C18.345 21.4259 18.3491 21.4629 18.3491 21.5C18.3491 21.7761 18.1253 22 17.8491 22C17.7531 22 17.6591 21.9723 17.5784 21.9203L12.2708 18.5012C12.19 18.4492 12.096 18.4215 12 18.4215C11.904 18.4215 11.81 18.4492 11.7292 18.5012L6.4216 21.9203C6.3409 21.9723 6.2469 22 6.1509 22C5.8747 22 5.6509 21.7761 5.6509 21.5C5.6509 21.4629 5.655 21.4259 5.6632 21.3897L7.1251 14.9257C7.1333 14.8895 7.1374 14.8525 7.1374 14.8154C7.1374 14.674 7.0775 14.5392 6.9726 14.4444L2.1648 10.1008C2.0599 10.006 2 9.8712 2 9.7298C2 9.4699 2.199 9.2534 2.4579 9.2315L8.7178 8.7023C8.9071 8.6863 9.0711 8.5643 9.1408 8.3875L11.5349 2.3165Z" },
+  truck: { d: "M14 18L14 7C14 5.34315 12.6569 4 11 4L2 4M2 8L8 8M2 12L5 12M2 16L2 17C2 17.5523 2.44772 18 3 18L4 18M10 18L14 18M20 18L21 18C21.5523 18 22 17.5523 22 17L22 13C22 12.4696 21.7893 11.9609 21.4142 11.5858L18.4142 8.58579C18.0391 8.21071 17.5304 8 17 8L14 8M9 18C9 19.1046 8.1046 20 7 20C5.8954 20 5 19.1046 5 18C5 16.8954 5.8954 16 7 16C8.1046 16 9 16.8954 9 18ZM19 18C19 19.1046 18.1046 20 17 20C15.8954 20 15 19.1046 15 18C15 16.8954 15.8954 16 17 16C18.1046 16 19 16.8954 19 18Z", t: "M14 8h3a2 2 0 0 1 1.4.6l3 3A2 2 0 0 1 22 13v4a1 1 0 0 1-1 1h-7Z" },
+  help: { d: "M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2ZM9.6 9.4C9.6 8.0745 10.6745 7 12 7C13.3255 7 14.4 8.0745 14.4 9.4C14.4 10.3689 13.8174 11.2427 12.9231 11.6154C12.3641 11.8483 12 12.3944 12 13", circle: [12, 12, 10], dot: "M13 17C13 17.5523 12.5523 18 12 18C11.4477 18 11 17.5523 11 17C11 16.4477 11.4477 16 12 16C12.5523 16 13 16.4477 13 17Z" },
+  alert: { d: "M20.3692 8.5334C21.4021 9.3883 22 10.6592 22 12C22 13.3408 21.4021 14.6117 20.3692 15.4666C20.3825 15.6071 20.3891 15.748 20.3891 15.8891C20.3891 18.3744 18.3744 20.3891 15.8891 20.3891C15.748 20.3891 15.6071 20.3825 15.4666 20.3692C14.6117 21.4021 13.3408 22 12 22C10.6592 22 9.3883 21.4021 8.5334 20.3692C8.3929 20.3825 8.252 20.3891 8.1109 20.3891C5.6256 20.3891 3.6109 18.3744 3.6109 15.8891C3.6109 15.748 3.6175 15.6071 3.6308 15.4666C2.5979 14.6117 2 13.3408 2 12C2 10.6592 2.5979 9.3883 3.6308 8.5334C3.6175 8.3929 3.6109 8.252 3.6109 8.1109C3.6109 5.6256 5.6256 3.6109 8.1109 3.6109C8.252 3.6109 8.3929 3.6175 8.5334 3.6308C9.3883 2.5979 10.6592 2 12 2C13.3408 2 14.6117 2.5979 15.4666 3.6308C15.6071 3.6175 15.748 3.6109 15.8891 3.6109C18.3744 3.6109 20.3891 5.6256 20.3891 8.1109C20.3891 8.252 20.3825 8.3929 20.3692 8.5334ZM12 17V11", dot: "M13 7C13 6.4477 12.5523 6 12 6C11.4477 6 11 6.4477 11 7C11 7.5523 11.4477 8 12 8C12.5523 8 13 7.5523 13 7Z" },
+  empty: { d: "M12 13.2413L8.6286 15.8557C8.3247 16.0914 7.9126 16.1319 7.5686 15.9599L2.5529 13.4521C1.8942 13.1228 1.8054 12.2187 2.3873 11.7674L5 9.7413L12 6.2413L15.0408 2.3813C15.3343 2.0086 15.8493 1.8935 16.2735 2.1056L21.447 4.6924C22.0136 4.9757 22.1774 5.7079 21.7853 6.2056L19 9.7413L19 18C19 18.3788 18.786 18.725 18.4472 18.8944L12.4472 21.8944C12.1657 22.0352 11.8343 22.0352 11.5528 21.8944L5.5528 18.8944C5.214 18.725 5 18.3788 5 18L5 14.6756M5 9.7413L12 13.2413L19 9.7413M12 13.2413L12 22M12 6.2413L19 9.7413", t: "M5 9.7413L12 13.2413L19 9.7413V18L12 22L5 18Z" },
+} satisfies Record<string, TwoToneIcon>;
+/* the alert and star icons tint their own outline (the mock-up's TT takes the biggest closed shape) */
+const SELF_TINT = new Set(["star", "alert"]);
+
+export function TwoTone({ name, size = 22 }: { name: keyof typeof SET_ICONS; size?: number }) {
+  const i: TwoToneIcon = SET_ICONS[name];
+  const tint = i.t ?? (SELF_TINT.has(name) ? i.d.split("ZM")[0] + (i.d.includes("ZM") ? "Z" : "") : undefined);
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="#1B120C" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      {i.circle && <circle cx={i.circle[0]} cy={i.circle[1]} r={i.circle[2]} fill="#FBD9BF" stroke="none" />}
+      {tint && <path d={tint} fill="#FBD9BF" stroke="none" />}
+      <path d={i.d} />
+      {i.dot && <path d={i.dot} fill="#1B120C" stroke="none" />}
+    </svg>
+  );
+}
+
+/* The head of both settings pages: the chip, the title with its script words, and the tab bar (mock-up
+   themes-account.js:644, 658, 755). The tab of the open page is the dark pill. */
+export function SettingsTop({ page }: { page: "account" | "notif" }) {
+  const { lang } = usePrefs();
+  const s = content[lang].settings;
+  const [plain, accent] = heads[lang][page];
+  /* the tour keeps its own copy of the notification switches (NotificationPrefs.tsx), so both tabs open there too */
+  const tabs: [string, string, boolean][] = [
+    [s.entries[0], "/settings", page === "account"],
+    [s.entries[1], "/settings/notifications", page === "notif"],
+  ];
+  return (
+    <>
+      {/* PARITY: use <PageHead> (components/dash/PageHead.tsx, build-shared-2026-12-13): eyebrow chip + title + line */}
+      <span className="inline-flex animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both] items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
+        {/* the page's own icon: the person on Account settings, the bell on Customize notifications */}
+        <TwoTone name={page === "account" ? "user" : "bell"} size={15} />
+        {s.group}
+      </span>
+      <div className="mb-[22px] mt-2.5 animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both]">
+        <h1 className="text-[32px] !font-bold leading-[1.3]">
+          {plain}
+          <span className={lang === "ar" ? "text-[1.12em]" : "italic"} style={{ fontFamily: lang === "ar" ? "var(--font-ruqaa), var(--font-elegant-ar), serif" : "var(--font-lp-calli), var(--font-elegant-ar), Georgia, serif", color: "rgb(var(--brand))", fontWeight: 700 }}>
+            {accent}
+          </span>
+        </h1>
+      </div>
+      {/* PARITY: use <Tabs> from the shared pieces once merged (the mock-up's .ta-tabs: white pills, the open one espresso) */}
+      <nav role="tablist" aria-label={s.group} className="mb-[18px] flex animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both] flex-wrap gap-2">
+        {tabs.map(([label, href, on]) => (
+          <Link
+            key={href}
+            href={href}
+            role="tab"
+            aria-selected={on}
+            className={`inline-flex h-9 items-center rounded-full border px-4 text-[13px] font-semibold transition-colors duration-300 ${on ? "border-[#1b120c] bg-[#1b120c] text-white" : "border-fg/10 bg-card text-[#34251a] hover:bg-soft"}`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+}
+
+/* a new email waiting for its code (the account keeps its email until it is typed: app/api/account/email) */
 const asCode = (r: { status: number; data: Record<string, unknown> } | null): CodeAnswer => {
   const x = r?.data.result;
   if (r?.status === 200 && x === "ok") return "ok";
@@ -114,11 +206,26 @@ function moveStoreTo(from: string, email: string) {
   replaceAccountData(data);
   renameAccount(from, email);
 }
-const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10 sm:p-7";
+/* The mock-up's card (themes-account.js:575): white, a thin line, 28px corners, 24px inside; it rises in as the page opens */
+const card = "rounded-[28px] border border-fg/10 bg-card p-6 animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both]";
+/* the mock-up's field (46px, 12px corners); focus draws a dark line and a faint dark ring, as its phone box does */
 const field =
-  "h-12 w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "h-[46px] w-full rounded-xl border border-fg/10 bg-card px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-fg focus:ring-[3px] focus:ring-fg/10";
+/* the mock-up's dropdowns: a soft pill with its own chevron (html select rules). PARITY: use <Dropdown> (the shared gooey
+   dropdown, build-shared-2026-12-13) once merged. */
+const selectBox = "h-[46px] w-full appearance-none rounded-full border border-transparent bg-soft pe-10 ps-[18px] text-sm outline-none transition focus:border-fg focus:ring-[3px] focus:ring-fg/10";
+function SelectWrap({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative">
+      {children}
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="pointer-events-none absolute end-4 top-1/2 -translate-y-1/2 text-muted">
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </div>
+  );
+}
 /* a field with a mistake in it */
-const bad = "!border-rose-500 focus:!ring-rose-500/25";
+const bad = "!border-rose-600 focus:!ring-rose-600/20";
 
 /* a new email waiting for its code (see emailWait in Settings) */
 type EmailWait = { step: "old" | "new"; email: string; to: string; sent: boolean };
@@ -134,26 +241,53 @@ function loadProfile(): Profile {
   }
 }
 
-function Field({ label, children, error, id, required = false, below }: { label: string; children: React.ReactNode; error?: string; id?: string; required?: boolean; below?: React.ReactNode }) {
+/* A field's mistake: it shakes in each time it appears or changes (mock-up taShake, themes-account.js:171, 228) */
+function FieldError({ id, children }: { id: string; children: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!ref.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    ref.current.animate([{ transform: "none" }, { transform: "translateX(-3px)" }, { transform: "translateX(3px)" }, { transform: "none" }], { duration: 350 });
+  }, [children]);
   return (
-    <div>
-      <label htmlFor={id} className="mb-2 block text-sm font-semibold">
+    <p ref={ref} id={id} role="alert" className="text-xs text-rose-600">
+      {children}
+    </p>
+  );
+}
+
+function Field({ label, children, error, id, required = false }: { label: string; children: ReactNode; error?: string; id?: string; required?: boolean }) {
+  return (
+    <div className="grid min-w-0 gap-[7px]">
+      <label htmlFor={id} className="text-[13px] font-semibold">
         {label}
-        {required && <span className="ms-1 text-rose-600" aria-hidden>*</span>}
+        {required && <span className="ms-[3px] text-rose-600" aria-hidden>*</span>}
       </label>
       {children}
-      {error && <p className="mt-1.5 text-xs text-rose-600">{error}</p>}
-      {below}
+      {error && <FieldError id={`${id}-err`}>{error}</FieldError>}
     </div>
   );
 }
 
-function Radio({ name, value, current, label, onChange }: { name: string; value: string; current: string; label: string; onChange: (v: string) => void }) {
+/* A password box with the eye that shows or hides what was typed; the eye turns orange while it shows (mock-up
+   themes-account.js:592-593, 653) */
+function PasswordInput({ id, value, onChange, placeholder, autoComplete, invalid, lang }: { id: string; value: string; onChange: (v: string) => void; placeholder: string; autoComplete: string; invalid: boolean; lang: Lang }) {
+  const [show, setShow] = useState(false);
+  const w = live[lang];
   return (
-    <label className="flex cursor-pointer items-center gap-2.5 text-sm">
-      <input type="radio" name={name} value={value} checked={current === value} onChange={() => onChange(value)} className="h-5 w-5 accent-[rgb(var(--primary))]" />
-      {label}
-    </label>
+    <div className="relative">
+      <input id={id} aria-invalid={invalid} type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoComplete={autoComplete} className={`${field} pe-[46px] ${invalid ? bad : ""}`} />
+      <button
+        type="button"
+        onClick={() => setShow((x) => !x)}
+        aria-label={show ? w.hide : w.show}
+        title={show ? w.hide : w.show}
+        className={`absolute end-1.5 top-1/2 grid h-[34px] w-[34px] -translate-y-1/2 place-items-center rounded-[10px] transition-colors hover:bg-soft ${show ? "text-brand-deep" : "text-muted hover:text-fg"}`}
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M2 12C3.0523 7.3229 7.206 4 12 4C16.794 4 20.9477 7.3229 22 12C20.9477 16.6771 16.794 20 12 20C7.206 20 3.0523 16.6771 2 12ZM15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 9 12 9C13.6569 9 15 10.3431 15 12Z" />
+        </svg>
+      </button>
+    </div>
   );
 }
 
@@ -167,8 +301,12 @@ export function Settings() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
+  /* the password typed in the box that opens under Phone and Email when either changes */
+  const [contactPw, setContactPw] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [toast, setToast] = useState("");
+  /* the note says something went through (a green tick) or that something did not (a red mark) */
+  const [toastOk, setToastOk] = useState(true);
   /* signed in (not the tour): the profile is Dukkan's, saved on the server */
   const [server, setServer] = useState(false);
   /* Save shows the settings reaching the server (StatefulButton.tsx) */
@@ -178,9 +316,10 @@ export function Settings() {
   const [emailWait, setEmailWait] = useState<EmailWait | null>(null);
   /* the note at the bottom: a new note ends the one before it, timer and all (an older timer never cuts a newer note short) */
   const toastTimer = useRef(0);
-  const flash = (text: string, ms = 3000) => {
+  const flash = (text: string, ms = 3000, ok = false) => {
     window.clearTimeout(toastTimer.current);
     setToast(text);
+    setToastOk(ok);
     toastTimer.current = window.setTimeout(() => setToast(""), ms);
   };
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
@@ -190,7 +329,11 @@ export function Settings() {
   /* The profile as the fields show it: the 9 digits after the fixed +962, and the city in the language of the page */
   const forFields = (x: Profile): Profile => ({ ...x, phone: shownMobile(x.phone), city: inLang(x.city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang) });
   const today = new Date().toISOString().slice(0, 10);
-  const dirty = JSON.stringify(p) !== kept || current !== "" || next !== "" || confirm !== "";
+  const dirty = JSON.stringify(p) !== kept || current !== "" || next !== "" || confirm !== "" || contactPw !== "";
+  /* a new email or mobile (what the account signs in with): the server keeps it only with his password, so the box for it
+     slides open under the two fields (mock-up themes-account.js:721). Signed out or in the tour nothing is checked. */
+  const wasP = JSON.parse(kept) as Profile;
+  const contactChanged = server && (emailOf(p.email) !== emailOf(wasP.email) || savedMobile(p.phone) !== savedMobile(wasP.phone));
 
   usePageTitle(`${brandName(lang)} | ${s.tab}`);
 
@@ -244,9 +387,13 @@ export function Settings() {
     return () => window.removeEventListener("beforeunload", onLeave);
   }, [dirty]);
 
-  const set = <K extends keyof Profile>(key: K, value: Profile[K]) => setP((old) => ({ ...old, [key]: value }));
-  /* only this page can put its fields back: its undo goes when it closes */
-  useEffect(() => () => dropUndos("settings"), []);
+  /* typing in a field clears its own mistake at once (mock-up themes-account.js:720); Phone and Email also clear the
+     password box's */
+  const clearError = (...keys: string[]) => setErrors((x) => (keys.some((k) => x[k]) ? { ...x, ...Object.fromEntries(keys.map((k) => [k, ""])) } : x));
+  const set = <K extends keyof Profile>(key: K, value: Profile[K]) => {
+    setP((old) => ({ ...old, [key]: value }));
+    clearError(key, ...(key === "phone" || key === "email" ? ["contactPw"] : []));
+  };
 
   const save = async () => {
     if (saving.state === "loading") return;
@@ -261,11 +408,15 @@ export function Settings() {
 
     /* Signed out or in the tour, passwords are only checked, never stored. Signed in, the server changes it. */
     /* a new email or mobile (what the account signs in with) is kept by the server only with the current password */
-    const was = JSON.parse(kept) as Profile;
-    const identity = server && (emailOf(p.email) !== emailOf(was.email) || savedMobile(p.phone) !== savedMobile(was.phone));
-    if (identity && isBlank(current)) e.current = l.needCurrent;
-    /* the current password alone, typed for a new email or mobile, is not a change of password */
-    const changing = next !== "" || confirm !== "" || (current !== "" && !identity);
+    const identity = contactChanged;
+    /* anything typed in the Password card is a change of password (mock-up themes-account.js:697) */
+    const changing = current !== "" || next !== "" || confirm !== "";
+    /* a new email or mobile needs his password: the box under them, or the current password of a password change made
+       in the same save */
+    if (identity && !changing && isBlank(contactPw)) e.contactPw = l.contactPwWrong;
+    /* the password that proves it is him, and the field a wrong one is said under */
+    const idPw = !changing || !isBlank(contactPw) ? contactPw : current;
+    const idField = !changing || !isBlank(contactPw) ? "contactPw" : "current";
     if (changing) {
       if (isBlank(current)) e.current = s.errors.current;
       const pw = passwordProblem(next);
@@ -275,7 +426,7 @@ export function Settings() {
     /* the first field with a mistake comes into view with the cursor in it */
     const showErrors = (found: Record<string, string>) => {
       setErrors(found);
-      const first = (["name", "phone", "email", "dob", "current", "next", "confirm"] as const).find((k) => found[k]);
+      const first = (["name", "phone", "email", "contactPw", "dob", "current", "next", "confirm"] as const).find((k) => found[k]);
       if (!first) return false;
       const el = document.getElementById(`set-${first}`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -283,8 +434,6 @@ export function Settings() {
       return true;
     };
     if (showErrors(e)) return;
-    /* the profile as kept before this save, for its Undo */
-    const wasKept = loadProfile();
     let waiting: EmailWait | null = null;
     /* a new email whose code could not be asked for now (too many codes, or too many wrong ones): nothing waits */
     let refused: "slow-down" | "locked" | null = null;
@@ -310,9 +459,9 @@ export function Settings() {
         /* a new password with a new email or mobile: those are checked first (the password, and that no other account has
            them), so a refused email never leaves the password changed behind it */
         if (changing && identity) {
-          const c = await merchantCall("/api/account", "PUT", { ...clean, password: current, check: true, lang });
-          if (c?.data.result === "password-needed") return void showErrors({ current: l.needCurrent });
-          if (c?.data.result === "wrong-password") return void showErrors({ current: l.wrongCurrent });
+          const c = await merchantCall("/api/account", "PUT", { ...clean, password: idPw, check: true, lang });
+          if (c?.data.result === "password-needed") return void showErrors({ [idField]: l.contactPwWrong });
+          if (c?.data.result === "wrong-password") return void showErrors({ [idField]: l.wrongCurrent });
           if (c?.data.result === "taken") return void showErrors({ email: l.takenEmail });
           if (c?.data.result === "taken-phone") return void showErrors({ phone: l.takenPhone });
           if (c?.data.result === "invalid") return void showErrors({ name: s.errors.name });
@@ -339,9 +488,9 @@ export function Settings() {
         const resume = renaming ? pauseSaves() : () => {};
         try {
           /* the password as it is now: the new one when it was just changed above */
-          const r = await merchantCall("/api/account", "PUT", { ...(identity ? { ...clean, password: changing ? next : current } : clean), lang });
-          if (r?.data.result === "password-needed") return void stop({ current: l.needCurrent });
-          if (r?.data.result === "wrong-password") return void stop({ current: l.wrongCurrent });
+          const r = await merchantCall("/api/account", "PUT", { ...(identity ? { ...clean, password: changing ? next : idPw } : clean), lang });
+          if (r?.data.result === "password-needed") return void stop({ [idField]: l.contactPwWrong });
+          if (r?.data.result === "wrong-password") return void stop({ [idField]: l.wrongCurrent });
           if (r?.data.result === "taken") return void stop({ email: l.takenEmail });
           if (r?.data.result === "taken-phone") return void stop({ phone: l.takenPhone });
           if (r?.data.result === "invalid") return void stop({ name: s.errors.name });
@@ -374,45 +523,21 @@ export function Settings() {
     setCurrent("");
     setNext("");
     setConfirm("");
+    setContactPw("");
     /* a new password in the same save is said too */
     const withPw = (text: string) => (changing ? `${text} ${l.pwAlso}` : text);
     if (waiting) {
       const w = waiting;
       setEmailWait(w);
-      flash(withPw(w.step === "old" ? (w.sent ? l.oldWaiting : l.oldNotSent) : w.sent ? l.emailWaiting : l.emailNotSent), changing ? 9000 : 6000);
+      flash(withPw(w.step === "old" ? (w.sent ? l.oldWaiting : l.oldNotSent) : w.sent ? l.emailWaiting : l.emailNotSent), changing ? 9000 : 6000, w.sent);
       setTimeout(() => document.getElementById("email-change")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
       return;
     }
     if (refused) return flash(withPw(refused === "locked" ? l.emailLocked : l.emailSlow), 9000);
-    /* a plain save is said by the button ("Saved"); a new password, or a save kept on this device only, is told here */
-    if (!server || changing) flash(server ? l.savedPassword : s.saved, server && changing ? 5000 : 3000);
-    /* An Undo puts the details kept before back, the same way (the server first, for a signed-in account), unless they
-       changed since. Not after a new password, email or mobile: those need the password again and sign other devices
-       out, so they are changed back by hand. */
-    const after = clean;
-    if (changing || identity || !wasKept.email || sameJson(wasKept) === sameJson(after)) return;
-    offerUndo({
-      scope: "settings",
-      label: (x) => undoSaved[x],
-      undo: async () => {
-        if (sameJson(loadProfile()) !== sameJson(after)) return false;
-        let back = wasKept;
-        if (server) {
-          /* the server's copy too: another device may have changed it since */
-          const now = await merchantCall("/api/account", "GET");
-          if (now?.status !== 200 || !now.data.profile || sameJson(cleanProfile(now.data.profile)) !== sameJson(after)) return false;
-          const r = await merchantCall("/api/account", "PUT", wasKept);
-          if (r?.status !== 200 || !r.data.profile) return false;
-          back = cleanProfile(r.data.profile);
-        }
-        keepProfile(back);
-        /* the fields follow, unless he has started typing again */
-        const shownAfter = JSON.stringify(forFields(after));
-        setP((cur) => (JSON.stringify(cur) === shownAfter ? forFields(back) : cur));
-        setKept(JSON.stringify(forFields(back)));
-        return true;
-      },
-    });
+    /* every save ends with the note «تم حفظ الإعدادات.», or the longer one when the password changed too (mock-up
+       themes-account.js:711). PARITY: use <Toast> (the shared toasts, build-shared-2026-12-13) once merged: the note at
+       the bottom of the page stands in for it. */
+    flash(changing && server ? l.savedPassword : s.saved, changing && server ? 5000 : 3000, true);
   };
 
   /* the box closes by itself when what it waits for is gone: the email was taken by another account meanwhile (the field
@@ -442,7 +567,7 @@ export function Settings() {
     const email = r.data.email;
     if (r.data.waiting === true) {
       setEmailWait({ step: "new", email, to: email, sent: r.data.sent === "sent" });
-      flash(r.data.sent === "sent" ? l.approved : l.emailNotSent, 6000);
+      flash(r.data.sent === "sent" ? l.approved : l.emailNotSent, 6000, r.data.sent === "sent");
     } else {
       setEmailWait(null);
       flash(r.data.sent === "locked" ? l.emailLocked : l.emailSlow, 9000);
@@ -467,143 +592,204 @@ export function Settings() {
       setP((cur) => ({ ...cur, email }));
       setKept((k) => JSON.stringify({ ...(JSON.parse(k) as Profile), email }));
       setEmailWait(null);
-      flash(l.emailChanged(email), 5000);
+      flash(l.emailChanged(email), 5000, true);
       return "ok";
     } finally {
       resume();
     }
   };
 
+  /* the email-change box and the cards after the form */
+  const keptEmail = wasP.email;
+  const err = (k: string) => errors[k] || undefined;
   return (
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="settings" subtabs={[s.tab]} activeSub={0} />
 
-      <main data-lang-fade className="mx-auto max-w-[1100px] space-y-6 px-5 py-8 md:px-10">
-        {/* Title with a back arrow, and the Save button */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <a href="/dashboard" aria-label={s.back} title={s.back} className="grid h-11 w-11 place-items-center rounded-full border border-fg/15 transition hover:bg-soft">
-              <svg viewBox="0 0 24 24" className="h-5 w-5 rtl:rotate-180" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M19 12H5M11 6l-6 6 6 6" />
-              </svg>
-            </a>
-            <h1 className="text-2xl font-extrabold">{s.tab}</h1>
-          </div>
-          <StatefulButton type="button" onClick={() => void save()} state={saving.state} className="h-12 rounded-full bg-ink px-10 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep disabled:opacity-60">
-            {s.save}
-          </StatefulButton>
-        </div>
+      <main data-lang-fade className="mx-auto max-w-[1100px] px-5 py-8 md:px-10">
+        <SettingsTop page="account" />
 
-        {/* Account details */}
-        <section id="account" className={`${card} scroll-mt-24`}>
-          <h2 className="text-xl font-bold">{s.account.title}</h2>
-          <div className="mt-6 grid gap-5 md:grid-cols-2">
-            <Field label={s.account.name} error={errors.name} id="set-name" required below={<LengthCounter value={p.name} max={ACCOUNT_LIMITS.name} lang={lang} hideMessage={!!errors.name} />}>
-              {/* room past the limit, so a longer name is shown as too long instead of being stopped or cut */}
-              <input id="set-name" aria-invalid={!!errors.name} maxLength={ACCOUNT_LIMITS.name * 2} value={p.name} onChange={(e) => { set("name", e.target.value); if (errors.name) setErrors((x) => ({ ...x, name: "" })); }} autoComplete="name" className={`${field} ${errors.name ? bad : ""}`} />
-            </Field>
-            <Field label={s.account.phone} error={errors.phone} id="set-phone" required>
-              <span dir="ltr" className={`flex h-12 items-center overflow-hidden rounded-xl border border-fg/15 bg-card text-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 ${errors.phone ? "!border-rose-500 focus-within:!ring-rose-500/25" : ""}`}>
-                <span className="flex h-full items-center gap-2 border-e border-fg/15 bg-soft/60 px-3 font-semibold">
-                  <FlagJO />+962
-                </span>
-                <input
-                  id="set-phone"
-                  aria-invalid={!!errors.phone}
-                  type="tel"
-                  inputMode="tel"
-                  value={p.phone}
-                  onChange={(e) => set("phone", typedPhone(e.target.value))}
-                  className="h-full flex-1 bg-transparent px-3 outline-none"
-                />
-              </span>
-            </Field>
-            <Field label={s.account.email} error={errors.email} id="set-email" required>
-              <input id="set-email" aria-invalid={!!errors.email} type="email" dir="ltr" maxLength={254} value={p.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" className={`${field} text-start ${errors.email ? bad : ""}`} />
-            </Field>
-            <Field label={s.account.dob} error={errors.dob} id="set-dob">
-              <input id="set-dob" aria-invalid={!!errors.dob} type="date" value={p.dob} min={DOB_MIN} max={today} onChange={(e) => set("dob", e.target.value)} className={`${field} ${errors.dob ? bad : ""}`} />
-            </Field>
-          </div>
-
-          <div className="mt-6 space-y-6">
-            <Field label={s.account.gender}>
-              <div className="flex gap-6">
-                <Radio name="gender" value="male" current={p.gender} label={s.account.male} onChange={(v) => set("gender", v as Profile["gender"])} />
-                <Radio name="gender" value="female" current={p.gender} label={s.account.female} onChange={(v) => set("gender", v as Profile["gender"])} />
+        {/* a form, so Enter in any field saves (mock-up themes-account.js:724-727) */}
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          {/* Account details beside Password, 1.3 parts to 1; one column below 1000px (mock-up themes-account.js:573) */}
+          <div className="grid items-start gap-[18px] min-[1000px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+            <section id="account" className={`${card} scroll-mt-24`}>
+              <h2 className="mb-5 flex items-center gap-3 text-[17px] !font-bold">
+                <TwoTone name="user" />
+                {s.account.title}
+              </h2>
+              <div className="grid gap-4">
+                <Field label={s.account.name} error={err("name")} id="set-name" required>
+                  {/* room past the limit, so a longer name is shown as too long instead of being stopped or cut */}
+                  <input id="set-name" aria-invalid={!!errors.name} maxLength={ACCOUNT_LIMITS.name * 2} value={p.name} onChange={(e) => set("name", e.target.value)} autoComplete="name" className={`${field} ${errors.name ? bad : ""}`} />
+                </Field>
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <Field label={s.account.phone} error={err("phone")} id="set-phone" required>
+                    <span dir="ltr" className={`flex h-[46px] items-center overflow-hidden rounded-xl border bg-card text-sm transition focus-within:border-fg focus-within:ring-[3px] focus-within:ring-fg/10 ${errors.phone ? "!border-rose-600 focus-within:!ring-rose-600/20" : "border-fg/10"}`}>
+                      <span className="flex h-full items-center gap-2 border-e border-fg/10 bg-soft px-3 text-sm font-semibold">
+                        <FlagJO />+962
+                      </span>
+                      <input
+                        id="set-phone"
+                        aria-invalid={!!errors.phone}
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel-national"
+                        placeholder={l.phonePh}
+                        value={p.phone}
+                        onChange={(e) => set("phone", typedPhone(e.target.value))}
+                        className="h-full min-w-0 flex-1 bg-transparent px-3.5 tracking-[.02em] outline-none placeholder:text-muted/70"
+                      />
+                    </span>
+                  </Field>
+                  <Field label={s.account.email} error={err("email")} id="set-email" required>
+                    <input id="set-email" aria-invalid={!!errors.email} type="email" dir="ltr" maxLength={254} value={p.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" className={`${field} text-start ${errors.email ? bad : ""}`} />
+                  </Field>
+                </div>
+                {/* his password for a new email or mobile: slides open on an orange tint only while either has changed */}
+                <div className={`grid transition-[grid-template-rows,opacity] duration-[450ms] ease-[cubic-bezier(.22,1,.36,1)] ${contactChanged ? "grid-rows-[1fr] opacity-100" : "-mt-4 grid-rows-[0fr] opacity-0"}`} aria-hidden={!contactChanged} inert={!contactChanged}>
+                  <div className="overflow-hidden">
+                    <div className="mt-0.5 grid gap-[7px] rounded-[18px] bg-[#fdebdc] p-3.5">
+                      <Field label={l.contactPw} error={err("contactPw")} id="set-contactPw">
+                        <PasswordInput id="set-contactPw" value={contactPw} onChange={(v) => { setContactPw(v); clearError("contactPw"); }} placeholder={s.password.ph} autoComplete="current-password" invalid={!!errors.contactPw} lang={lang} />
+                      </Field>
+                      <p className="text-xs leading-normal text-muted">{l.contactPwHint}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <Field label={s.account.dob} error={err("dob")} id="set-dob">
+                    {/* PARITY: use <DatePicker> (the shared easyui date picker) once merged */}
+                    <input id="set-dob" aria-invalid={!!errors.dob} type="date" value={p.dob} min={DOB_MIN} max={today} onChange={(e) => set("dob", e.target.value)} className={`${field} ${errors.dob ? bad : ""}`} />
+                  </Field>
+                  <div className="grid min-w-0 gap-[7px]">
+                    <span id="set-gender" className="text-[13px] font-semibold">{s.account.gender}</span>
+                    {/* two buttons on a soft track, the chosen one a raised white chip (mock-up themes-account.js:588-590).
+                        PARITY: use <GlidingPill> (build-shared-2026-12-13) once merged. */}
+                    <div role="radiogroup" aria-labelledby="set-gender" className="grid grid-cols-2 gap-1 rounded-[14px] bg-soft p-1">
+                      {(["male", "female"] as const).map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          role="radio"
+                          aria-checked={p.gender === g}
+                          onClick={() => set("gender", g)}
+                          className={`h-[38px] rounded-[10px] text-[13px] font-semibold transition-[background-color,color,box-shadow] duration-300 ${p.gender === g ? "bg-card text-fg shadow-[0_1px_3px_rgba(27,18,12,.12)]" : "text-muted"}`}
+                        >
+                          {s.account[g]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  {/* Jordan is the only country Dukkan works in: shown as the mock-up shows it, nothing to save */}
+                  <Field label={s.account.country} id="set-country">
+                    <SelectWrap>
+                      <select id="set-country" className={selectBox} defaultValue={s.account.countries[0]}>
+                        {s.account.countries.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </SelectWrap>
+                  </Field>
+                  <Field label={s.account.city} id="set-city">
+                    {/* the cities Dukkan Ship works in, from Diwan (the mock-up lists the 12 governorates: the owner decides) */}
+                    <SelectWrap>
+                      <select id="set-city" value={p.city} onChange={(e) => set("city", e.target.value)} className={`${selectBox} ${p.city ? "" : "text-muted"}`}>
+                        <option value="">{s.account.cityPh}</option>
+                        {cities.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                        {/* a city saved before the list was cut stays shown, so the profile is not changed by itself */}
+                        {p.city && !cities.includes(p.city) && <option value={p.city}>{p.city}</option>}
+                      </select>
+                    </SelectWrap>
+                  </Field>
+                </div>
               </div>
-            </Field>
+            </section>
 
-            <div className="grid gap-5 md:grid-cols-2">
-              <Field label={s.account.city} id="set-city">
-                <select id="set-city" value={p.city} onChange={(e) => set("city", e.target.value)} className={field}>
-                  <option value="">{s.account.cityPh}</option>
-                  {cities.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                  {/* a city saved before the list was cut stays shown, so the profile is not changed by itself */}
-                  {p.city && !cities.includes(p.city) && <option value={p.city}>{p.city}</option>}
-                </select>
-              </Field>
-            </div>
+            {/* Password: three fields one under the other, each with its eye, then the note in a soft box */}
+            <section className={`${card} [animation-delay:60ms]`}>
+              <h2 className="mb-5 flex items-center gap-3 text-[17px] !font-bold">
+                <TwoTone name="shield" />
+                {s.password.title}
+              </h2>
+              <div className="grid gap-4">
+                <Field label={s.password.current} error={err("current")} id="set-current">
+                  <PasswordInput id="set-current" value={current} onChange={(v) => { setCurrent(v); clearError("current"); }} placeholder={s.password.ph} autoComplete="current-password" invalid={!!errors.current} lang={lang} />
+                </Field>
+                <Field label={s.password.next} error={err("next")} id="set-next">
+                  <PasswordInput id="set-next" value={next} onChange={(v) => { setNext(v); clearError("next"); }} placeholder={s.password.ph} autoComplete="new-password" invalid={!!errors.next} lang={lang} />
+                </Field>
+                <Field label={s.password.confirm} error={err("confirm")} id="set-confirm">
+                  <PasswordInput id="set-confirm" value={confirm} onChange={(v) => { setConfirm(v); clearError("confirm"); }} placeholder={s.password.ph} autoComplete="new-password" invalid={!!errors.confirm} lang={lang} />
+                </Field>
+                <p className="flex items-start gap-2.5 rounded-[14px] bg-soft px-3.5 py-3 text-[12.5px] leading-relaxed text-muted">
+                  <span className="mt-0.5">
+                    <TwoTone name="info" size={20} />
+                  </span>
+                  {s.password.note}
+                </p>
+              </div>
+            </section>
           </div>
-        </section>
 
-        {/* a new email waiting for its code: first the current email's approval when 2-step sign-in is on */}
-        {emailWait && (
-          <section id="email-change" className={`${card} scroll-mt-24`}>
-            <EmailCodeStep
-              /* each step is a box of its own: its code, notes and wait start afresh */
-              key={`${emailWait.step}:${emailWait.email}`}
-              compact
-              title={emailWait.step === "old" ? l.approveOld : l.confirmNew}
-              to={emailWait.to}
-              sent={emailWait.sent}
-              recovery={emailWait.step === "old"}
-              backLabel={l.keepOld}
-              onSubmit={emailWait.step === "old" ? approveOldEmail : confirmNewEmail}
-              onResend={async () => {
-                const a = asCode(await merchantCall("/api/account/email", "POST", { resend: true, lang }));
-                return endWait(a) ? "ok" : a;
-              }}
-              onBack={() => {
-                void merchantCall("/api/account/email", "POST", { cancel: true });
-                setEmailWait(null);
-              }}
-            />
-            {emailWait.step === "old" && <p className="mt-4 text-xs text-muted">{l.approveWhy(emailWait.email)}</p>}
-            {(() => {
-              const now = (JSON.parse(kept) as Profile).email;
-              return now ? <p className={`${emailWait.step === "old" ? "mt-1" : "mt-4"} text-xs text-muted`}>{l.stillOld(now)}</p> : null;
-            })()}
-          </section>
-        )}
-
-        {/* Password */}
-        <section className={card}>
-          <h2 className="text-xl font-bold">{s.password.title}</h2>
-          <div className="mt-6 space-y-5">
-            <Field label={s.password.current} error={errors.current} id="set-current">
-              <input id="set-current" aria-invalid={!!errors.current} type="password" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder={s.password.ph} autoComplete="current-password" className={`${field} ${errors.current ? bad : ""}`} />
-            </Field>
-            <div className="grid gap-5 md:grid-cols-2">
-              <Field label={s.password.next} error={errors.next} id="set-next">
-                <input id="set-next" aria-invalid={!!errors.next} type="password" value={next} onChange={(e) => setNext(e.target.value)} placeholder={s.password.ph} autoComplete="new-password" className={`${field} ${errors.next ? bad : ""}`} />
-              </Field>
-              <Field label={s.password.confirm} error={errors.confirm} id="set-confirm">
-                <input id="set-confirm" aria-invalid={!!errors.confirm} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={s.password.ph} autoComplete="new-password" className={`${field} ${errors.confirm ? bad : ""}`} />
-              </Field>
-            </div>
-            <p className="text-xs text-muted">{server ? `${l.note} ${l.noteIdentity}` : s.password.note}</p>
+          {/* Save under both cards, at the end of the row (mock-up themes-account.js:672).
+              PARITY: use <Button variant="ink"> (the espresso pill) once merged; it stays a StatefulButton. */}
+          <div className="mt-[18px] flex animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both] justify-end">
+            <StatefulButton type="submit" state={saving.state} className="min-w-[132px] justify-center rounded-full bg-[#1b120c] px-[26px] py-3 text-sm font-semibold text-white transition hover:-translate-y-px disabled:opacity-60">
+              {s.save}
+            </StatefulButton>
           </div>
-        </section>
-        <TwoStepSettings email={(JSON.parse(kept) as Profile).email || undefined} />
-        {/* last on the page: asking Dukkan to close the account (the privacy policy and terms say he can) */}
-        <CloseAccount />
+        </form>
+
+        <div className="mt-6 space-y-6">
+          {/* a new email waiting for its code: first the current email's approval when 2-step sign-in is on */}
+          {emailWait && (
+            <section id="email-change" className={`${card} scroll-mt-24`}>
+              <EmailCodeStep
+                /* each step is a box of its own: its code, notes and wait start afresh */
+                key={`${emailWait.step}:${emailWait.email}`}
+                compact
+                title={emailWait.step === "old" ? l.approveOld : l.confirmNew}
+                to={emailWait.to}
+                sent={emailWait.sent}
+                recovery={emailWait.step === "old"}
+                backLabel={l.keepOld}
+                onSubmit={emailWait.step === "old" ? approveOldEmail : confirmNewEmail}
+                onResend={async () => {
+                  const a = asCode(await merchantCall("/api/account/email", "POST", { resend: true, lang }));
+                  return endWait(a) ? "ok" : a;
+                }}
+                onBack={() => {
+                  void merchantCall("/api/account/email", "POST", { cancel: true });
+                  setEmailWait(null);
+                }}
+              />
+              {emailWait.step === "old" && <p className="mt-4 text-xs text-muted">{l.approveWhy(emailWait.email)}</p>}
+              {keptEmail && <p className={`${emailWait.step === "old" ? "mt-1" : "mt-4"} text-xs text-muted`}>{l.stillOld(keptEmail)}</p>}
+            </section>
+          )}
+          {/* real account protection the mock-up does not draw: kept below the mock-up's two cards */}
+          <TwoStepSettings email={keptEmail || undefined} />
+          {/* last on the page: asking Dukkan to close the account (the privacy policy and terms say he can) */}
+          <CloseAccount />
+        </div>
       </main>
 
+      {/* PARITY: use <Toast> (the shared bottom-corner toasts, build-shared-2026-12-13) once merged. Until then this note
+          is drawn like the mock-up's toast: a white card with a green tick square, at the bottom corner. */}
       {toast && (
-        <div role="status" className="fixed bottom-6 start-1/2 z-50 -translate-x-1/2 rounded-xl bg-ink px-5 py-3 text-sm font-semibold text-onink shadow-2xl rtl:translate-x-1/2">
+        <div role="status" className="fixed bottom-[22px] end-[22px] z-50 flex min-w-[260px] max-w-[min(440px,calc(100vw-44px))] animate-[pop_0.6s_cubic-bezier(.34,1.56,.64,1)_both] items-center gap-3 rounded-[18px] border border-fg/10 bg-card px-4 py-3 text-sm font-semibold shadow-[0_2px_4px_rgba(27,18,12,.06),0_40px_80px_-24px_rgba(27,18,12,.28)]">
+          <span aria-hidden className={`grid h-9 w-9 shrink-0 place-items-center rounded-[10px] font-bold ${toastOk ? "bg-[#e3f2ea] text-[#1f7a4d]" : "bg-[#fbe6e4] text-[#c0362c]"}`}>{toastOk ? "✓" : "!"}</span>
           {toast}
         </div>
       )}

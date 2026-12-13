@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { animate, useMotionValue, motion, useReducedMotion } from "framer-motion";
 import { DkIcon, type DkIconName } from "./dash/Icon";
 import { content } from "./content";
-import { useDemo } from "./demoSandbox";
 import { latin } from "./digits";
 import { usePrefs } from "./Prefs";
 import { cleanOrder, cleanProduct, couponName, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
@@ -33,7 +32,7 @@ const pages: { href: string; en: string; ar: string; kw: string; icon: DkIconNam
   { href: "/marketing/campaigns", en: "Campaigns", ar: "حملات تسويقية", kw: "campaign email newsletter send customers sms whatsapp marketing حملة حملات بريد رسائل إرسال عملاء واتساب تسويق", icon: "campaigns" },
   { href: "/marketing/repurchase", en: "Repurchase reminders", ar: "تذكيرات إعادة الشراء", kw: "repurchase buy again reminder marketing تسويق", icon: "repurchase" },
   { href: "/marketing/emails", en: "Customer notifications", ar: "إشعارات العملاء", kw: "customer emails newsletter subscribers email back in stock remind sold out marketing إيميلات العملاء نشرة بريدية مشتركين إيميل تذكير توفر نفدت تسويق", icon: "emails" },
-  { href: "/design", en: "Store design", ar: "تصميم المتجر", kw: "design theme storefront colors header footer sections editor تصميم ثيم ألوان واجهة المتجر", icon: "design" },
+  { href: "/store-design", en: "Store design", ar: "تصميم المتجر", kw: "design theme storefront colors header footer sections editor تصميم ثيم ألوان واجهة المتجر", icon: "design" },
   { href: "/store-link", en: "Store link", ar: "رابط المتجر", kw: "link address url domain رابط عنوان المتجر", icon: "storeLink" },
   { href: "/themes/mine", en: "My themes", ar: "ثيماتي", kw: "my themes bought owned ثيماتي ثيمات مشتريات", icon: "mythemes" },
   { href: "/themes", en: "Theme store", ar: "متجر الثيمات", kw: "themes templates buy store design ثيمات قوالب شراء تصميم", icon: "themestore" },
@@ -120,7 +119,6 @@ function Spinner() {
 
 export function GlobalSearch() {
   const { lang } = usePrefs();
-  const tour = useDemo();
   const c = copy[lang];
   const couponTypes = content[lang].coupons.types;
   const router = useRouter();
@@ -220,14 +218,14 @@ export function GlobalSearch() {
     });
 
     pages.forEach((p) => {
-      if (tour && p.href === "/settings/notifications") return;
+      /* Customize notifications opens in the tour too: it keeps its own copy of the switches (NotificationPrefs.tsx) */
       const label = lang === "ar" ? p.ar : p.en;
       if (norm(p.en).includes(t) || norm(p.ar).includes(t) || norm(p.kw).includes(t)) out.push({ id: p.href, group: 4, label, href: p.href, icon: p.icon });
     });
 
     const seen: Record<Group, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
     return out.filter((r) => ++seen[r.group] <= PER_GROUP[r.group]);
-  }, [t, index, lang, tour, c, couponTypes]);
+  }, [t, index, lang, c, couponTypes]);
 
   /* The highlighted result is kept by what it is, so results arriving later (store orders) don't move it */
   const activeAt = Math.max(0, results.findIndex((r) => r.id === activeId));

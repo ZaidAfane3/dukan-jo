@@ -74,6 +74,9 @@ export type PlatformSettings = {
      keeps each product's saved alert values as they were (server/productAlerts.ts). */
   product_alerts: { on: boolean };
   cart_reminders: CartReminders;
+  /* the QR code card on the merchant's Store link page (its logo switch, black or orange, PNG / SVG download). Off: the
+     card is gone from the page, and the store's QR choices ("seen-store-qr") are refused by app/api/store */
+  store_qr: { on: boolean };
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -82,14 +85,14 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, and whether they can send
    cart reminders.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
    signed in. The home page's switches (home_options) are only on/off for what a merchant's own home page shows. */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -166,6 +169,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   product_alerts: { on: true },
   /* SAMPLE starting values: both on, as the carts page had its reminder button before this switch existed */
   cart_reminders: { on: true, remindAll: true },
+  /* SAMPLE default: on, as the mock-up shows it (13 Dec 2026) */
+  store_qr: { on: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -368,6 +373,7 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
     case "invoice_printing":
     case "new_order_popup":
     case "product_alerts":
+    case "store_qr":
       return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
     case "home_options": {
       /* two on/off switches; anything that is not true or false is refused */

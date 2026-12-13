@@ -27,6 +27,7 @@ const PAGES = [
   "/wallet",
   "/settings",
   "/design",
+  "/store-design",
   "/themes",
   "/pages",
   "/marketing",
