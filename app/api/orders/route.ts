@@ -1,6 +1,6 @@
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
-import { allStoreOrders, findStoreOrders, listStoreOrders, onlineRev, storeOrderByNumber, storeOrderCounts } from "@/server/storeOrders";
+import { allStoreOrders, findStoreOrders, listStoreOrders, onlineRev, storeArchive, storeOrderByNumber, storeOrderCounts, type OrderView } from "@/server/storeOrders";
 import { merchantRoute } from "@/server/tickets";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,11 @@ export const dynamic = "force-dynamic";
                                     only those that match; with &before=<id> (its "next") the page of them older than that
                                     one, so "Load more" keeps the status and the search
    `total`: how many store orders the shop has; `counts`: how many in each status (newest page only); `rev`: the newest store order, so his browser can fetch the stock those
-   orders took (components/serverSync.ts). */
+   orders took (components/serverSync.ts).
+   &view=board or &view=archive (with any of the lists above but ?all=1 and ?number=): only the orders on the board, or
+   only those in the archive (components/orderArchive.ts); `total` and `counts` count only those. The newest page also
+   carries `archive`: the store's archive setting (Diwan's switch, the time he chose or Diwan's default). Every order
+   carries `archived` (when it went to the archive) when it is there. */
 /* the most orders ?all=1 gives (100 pages of ORDERS_PAGE) */
 const ALL_MAX = 10_000;
 
@@ -28,15 +32,22 @@ export const GET = merchantRoute(async (req, me) => {
     const one = await storeOrderByNumber(me.id, number);
     return answer({ result: "ok", orders: one ? [one] : [] });
   }
+  const v = sp.get("view");
+  const view: OrderView = v === "board" || v === "archive" ? v : "all";
   const q = sp.get("q");
   const status = sp.get("status");
-  if (q !== null || status !== null) return answer({ result: "ok", ...(await findStoreOrders(me.id, q ?? "", status, sp.get("before"))) });
+  if (q !== null || status !== null) return answer({ result: "ok", ...(await findStoreOrders(me.id, q ?? "", status, sp.get("before"), undefined, view)) });
   if (sp.get("all") === "1") {
     /* every store order at once (the home page and Reports count them all, components/useStoreOrders.ts), in one query.
        Past ALL_MAX the oldest are left out, as the browser did. */
     return answer({ result: "ok", orders: await allStoreOrders(me.id, ALL_MAX), next: null });
   }
   const before = sp.get("before");
-  const page = await listStoreOrders(me.id, before);
-  return answer({ result: "ok", ...page, ...(before ? {} : { counts: await storeOrderCounts(me.id) }), rev: await onlineRev(await db(), me.id) });
+  const page = await listStoreOrders(me.id, before, undefined, view);
+  return answer({
+    result: "ok",
+    ...page,
+    ...(before ? {} : { counts: await storeOrderCounts(me.id, undefined, view), archive: await storeArchive(me.id) }),
+    rev: await onlineRev(await db(), me.id),
+  });
 });

@@ -14,9 +14,10 @@ import { plainDeep, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { cartsRecovered } from "./storeCarts";
-import { readSettings } from "./settings";
+import { readSetting, readSettings } from "./settings";
 import { cardOf, cliqOpenFor, gatePays, storeCommission } from "./commission";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
+import { ARCHIVE_HOURS, type ArchiveSetting } from "@/components/orderArchive";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
    store_orders so they reach the merchant (GET /api/orders) wherever he signs in.
@@ -453,12 +454,20 @@ export type MerchantStoreOrder = {
   payment: "test" | "unpaid" | "paid";
   /* only on an order Dukkan Ship delivers: where its delivery is (staff mark it in Diwan), why not delivered, and when */
   ship?: { state: ShipState; note?: string; at?: number };
+  /* who takes it to the customer, as kept when it was placed (the order panel's «الطريقة»); left out on older orders */
+  shipBy?: "dukkan" | "own" | "pickup" | "none";
+  /* the archive (components/orderArchive.ts): when it went there (by hand, or by the store's time: worked out here with
+     the store's setting), when he put it back on the board, and when it was delivered (only while it is delivered) */
+  archived?: number;
+  boardAt?: number;
+  doneAt?: number;
 };
 
 export type ShipState = "waiting" | "delivered" | "failed";
 const SHIP_STATES: ShipState[] = ["waiting", "delivered", "failed"];
 
 /* one store order as the merchant's Orders page reads it */
+const ms = (v: unknown): number | undefined => (v ? new Date(v as string).getTime() : undefined);
 function merchantRow(r: Record<string, any>): MerchantStoreOrder {
   return {
     serverId: String(r.id),
@@ -484,11 +493,80 @@ function merchantRow(r: Record<string, any>): MerchantStoreOrder {
     ...(r.ship_by === "dukkan"
       ? { ship: { state: (SHIP_STATES.includes(r.ship_state) ? r.ship_state : "waiting") as ShipState, ...(r.ship_state === "failed" && r.ship_note ? { note: String(r.ship_note) } : {}), ...(r.ship_at ? { at: new Date(r.ship_at).getTime() } : {}) } }
       : {}),
+    ...(r.ship_by === "dukkan" || r.ship_by === "own" || r.ship_by === "pickup" || r.ship_by === "none" ? { shipBy: r.ship_by } : {}),
+    ...(r.archived_now ? { archived: ms(r.archived_now) } : {}),
+    ...(r.board_at ? { boardAt: ms(r.board_at) } : {}),
+    ...(r.status === "delivered" && r.done_at ? { doneAt: ms(r.done_at) } : {}),
   };
 }
 
+/* ---------------- the archive (components/orderArchive.ts) ---------------- */
+
+/** The store's archive as it is now: Diwan's switch and default (platform setting 'order_archive') and the time the
+    merchant chose himself (shops.archive_hours; NULL: Diwan's default). `chosen`: his own, or null. */
+export async function storeArchive(accountId: string | number, q?: { query: PoolClient["query"] }): Promise<ArchiveSetting & { chosen: number | null; fallback: number }> {
+  const s = await readSetting("order_archive");
+  const { rows } = await (q ?? (await db())).query(`SELECT archive_hours FROM shops WHERE account_id = $1`, [accountId]);
+  const raw = rows[0]?.archive_hours;
+  const chosen = typeof raw === "number" && (ARCHIVE_HOURS as readonly number[]).includes(raw) ? raw : null;
+  return { on: s.on, hours: chosen ?? s.hours, chosen, fallback: s.hours };
+}
+
+/** When the order went to the archive, or NULL when it is on the board: the same rule as components/orderArchive.ts
+    inArchive, in SQL (`a`: the store's setting; its values are checked numbers, written into the query as they are) */
+export function archivedAtSql(a: ArchiveSetting, t = ""): string {
+  const p = t ? `${t}.` : "";
+  if (!a.on) return "NULL::timestamptz";
+  const hours = Math.max(0, Math.floor(Number(a.hours) || 0));
+  const auto = hours > 0 ? `WHEN COALESCE(${p}board_at, ${p}delivered_at, ${p}ship_at, ${p}updated_at) <= now() - interval '${hours} hours' THEN COALESCE(${p}board_at, ${p}delivered_at, ${p}ship_at, ${p}updated_at) + interval '${hours} hours'` : "";
+  return `(CASE WHEN ${p}status <> 'delivered' THEN NULL WHEN ${p}archived_at IS NOT NULL THEN ${p}archived_at ${auto} ELSE NULL END)`;
+}
+
+/** Which orders a list keeps: every one (the home page, Reports, the search), only those on the board, or only those in
+    the archive */
+export type OrderView = "all" | "board" | "archive";
+const viewWhere = (view: OrderView, a: ArchiveSetting) => (view === "board" ? ` AND ${archivedAtSql(a)} IS NULL` : view === "archive" ? ` AND ${archivedAtSql(a)} IS NOT NULL` : "");
+
+/** The columns an order is read with, the archive time worked out with the store's setting */
+const rowCols = (a: ArchiveSetting) => `${ROW}, ${archivedAtSql(a)} AS archived_now`;
+
+/** Archiving changes nothing else (a status change clears it, below): the SET part that clears both marks when the
+    status changes to `p` (the query's parameter holding it; in SET, status is still the one the order had). Diwan's
+    Dukkan Ship marks (server/shipOrders.ts) use it too. */
+export const archiveSet = (p: string) =>
+  `archived_at = CASE WHEN ${p}::text = status THEN archived_at ELSE NULL END, board_at = CASE WHEN ${p}::text = status THEN board_at ELSE NULL END`;
+
+export type ArchiveResult = { result: "ok"; moved: number } | { result: "off" | "invalid" | "not-delivered" };
+
+/** Moves some of the shop's store orders to the archive (`archive` true) or back onto the board. Only delivered orders
+    (refused whole, "not-delivered", when one of them is not: nothing changes); the archive switched off in Diwan
+    refuses ("off"). Putting one back starts the store's time again from now (board_at), so it does not leave again at
+    once. Nothing else in the order changes: it stays a delivered order everywhere. */
+export async function archiveStoreOrders(accountId: string, ids: unknown, archive: unknown): Promise<ArchiveResult> {
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || typeof archive !== "boolean") return { result: "invalid" };
+  const list = [...new Set(ids.map((x) => String(x)))];
+  if (!list.every((x) => /^\d{1,18}$/.test(x))) return { result: "invalid" };
+  const a = await storeArchive(accountId);
+  if (!a.on) return { result: "off" };
+  return inTransaction(undefined, async (c): Promise<ArchiveResult> => {
+    const { rows } = await c.query(`SELECT id, status FROM store_orders WHERE account_id = $1 AND id = ANY($2::bigint[]) FOR UPDATE`, [accountId, list]);
+    if (rows.length !== list.length) return { result: "invalid" };
+    if (rows.some((r: { status: string }) => r.status !== "delivered")) return { result: "not-delivered" };
+    const up = archive
+      ? await c.query(`UPDATE store_orders SET archived_at = now(), board_at = NULL WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, list])
+      : await c.query(`UPDATE store_orders SET archived_at = NULL, board_at = now() WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, list]);
+    return { result: "ok", moved: up.rowCount ?? 0 };
+  });
+}
+
+/** The merchant's own archive time (one of components/orderArchive.ts ARCHIVE_HOURS), or null to take Diwan's default */
+export async function setStoreArchiveHours(accountId: string, hours: number | null): Promise<void> {
+  await (await db()).query(`UPDATE shops SET archive_hours = $2 WHERE account_id = $1`, [accountId, hours]);
+}
+
 const ROW = `id, number, created_at, status, items, subtotal, discount, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
-             customer_email, city, address, notes, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open`;
+             customer_email, city, address, notes, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open,
+             board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at`;
 
 /** How many store orders the Orders page asks for at a time */
 export const ORDERS_PAGE = 100;
@@ -497,29 +575,36 @@ export const ORDERS_PAGE = 100;
     the order `before` (its server id). `next`: what to ask for the page after, or null when there is none; `total`:
     how many store orders the shop has, so the page can say how many it has not loaded yet. The customer's details come
     opened (db() opens them). `q`: a client inside a transaction (tests), else the pool. */
-export async function listStoreOrders(accountId: string, before: string | null = null, q?: { query: PoolClient["query"] }): Promise<{ orders: MerchantStoreOrder[]; next: string | null; total?: number }> {
+/* `view`: every order (the default), or only the board's or the archive's (the Orders page and the Archive page) */
+export async function listStoreOrders(accountId: string, before: string | null = null, q?: { query: PoolClient["query"] }, view: OrderView = "all"): Promise<{ orders: MerchantStoreOrder[]; next: string | null; total?: number }> {
   const pool = q ?? (await db());
+  const a = await storeArchive(accountId, pool);
+  const vw = viewWhere(view, a);
   const older = before && /^\d{1,18}$/.test(before) ? before : null;
   const { rows } = await pool.query(
-    `SELECT ${ROW} FROM store_orders WHERE account_id = $1${older ? " AND id < $3" : ""} ORDER BY id DESC LIMIT $2`,
+    `SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1${vw}${older ? " AND id < $3" : ""} ORDER BY id DESC LIMIT $2`,
     older ? [accountId, ORDERS_PAGE + 1, older] : [accountId, ORDERS_PAGE + 1],
   );
   const more = rows.length > ORDERS_PAGE;
   const page = rows.slice(0, ORDERS_PAGE);
   /* the total only with the first page (later pages leave it out, and the page keeps the one it has) */
-  const total = older ? undefined : Number((await pool.query(`SELECT count(*)::int AS n FROM store_orders WHERE account_id = $1`, [accountId])).rows[0].n);
+  const total = older ? undefined : Number((await pool.query(`SELECT count(*)::int AS n FROM store_orders WHERE account_id = $1${vw}`, [accountId])).rows[0].n);
   return { orders: page.map(merchantRow), next: more ? String(page[page.length - 1].id) : null, total };
 }
 
 /** Every store order of the shop at once, newest first, at most `max`: one query (the home page and Reports count them all) */
 export async function allStoreOrders(accountId: string, max = 10_000): Promise<MerchantStoreOrder[]> {
-  const { rows } = await (await db()).query(`SELECT ${ROW} FROM store_orders WHERE account_id = $1 ORDER BY id DESC LIMIT $2`, [accountId, max]);
+  const a = await storeArchive(accountId);
+  const { rows } = await (await db()).query(`SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1 ORDER BY id DESC LIMIT $2`, [accountId, max]);
   return rows.map(merchantRow);
 }
 
-/** How many store orders the shop has in each status (the Orders page counts every order, not only the pages loaded) */
-export async function storeOrderCounts(accountId: string, q?: { query: PoolClient["query"] }): Promise<Record<string, number>> {
-  const { rows } = await (q ?? (await db())).query(`SELECT status, count(*)::int AS n FROM store_orders WHERE account_id = $1 GROUP BY status`, [accountId]);
+/** How many store orders the shop has in each status (the Orders page counts every order, not only the pages loaded).
+    `view` "board": only the orders on the board (an archived one is not counted in its column) */
+export async function storeOrderCounts(accountId: string, q?: { query: PoolClient["query"] }, view: OrderView = "all"): Promise<Record<string, number>> {
+  const pool = q ?? (await db());
+  const vw = view === "all" ? "" : viewWhere(view, await storeArchive(accountId, pool));
+  const { rows } = await pool.query(`SELECT status, count(*)::int AS n FROM store_orders WHERE account_id = $1${vw} GROUP BY status`, [accountId]);
   return Object.fromEntries(rows.map((r: { status: string; n: number }) => [r.status, Number(r.n)]));
 }
 
@@ -531,23 +616,24 @@ export async function storeOrderCounts(accountId: string, q?: { query: PoolClien
     shows against them and not against every order; with the first page only (later pages leave it out, as in
     listStoreOrders). The customer's details are sealed, so a search matches them here after they are opened, over the
     shop's newest 5,000. */
-export async function findStoreOrders(accountId: string, query: string, status: string | null, before: string | null = null, q?: { query: PoolClient["query"] }): Promise<{ orders: MerchantStoreOrder[]; next: string | null; total?: number }> {
+export async function findStoreOrders(accountId: string, query: string, status: string | null, before: string | null = null, q?: { query: PoolClient["query"] }, view: OrderView = "all"): Promise<{ orders: MerchantStoreOrder[]; next: string | null; total?: number }> {
   const pool = q ?? (await db());
+  const a = await storeArchive(accountId, pool);
   const st = status && STATUS_KEYS.includes(status as StatusKey) ? status : null;
   const text = query.trim().slice(0, 60);
   const older = before && /^\d{1,18}$/.test(before) ? BigInt(before) : null;
-  const inStatus = st ? " AND status = $2" : "";
+  const inStatus = (st ? " AND status = $2" : "") + viewWhere(view, a);
   const args = st ? [accountId, st] : [accountId];
   if (text) {
     /* the matches among the newest 5,000, opened; the page is cut from them */
-    const { rows } = await pool.query(`SELECT ${ROW} FROM store_orders WHERE account_id = $1${inStatus} ORDER BY id DESC LIMIT 5000`, args);
+    const { rows } = await pool.query(`SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1${inStatus} ORDER BY id DESC LIMIT 5000`, args);
     const hits = rows.map((r: Record<string, any>) => ({ id: BigInt(r.id), row: merchantRow(r) })).filter((x: { row: MerchantStoreOrder }) => orderMatches(x.row, text));
     const left = older === null ? hits : hits.filter((x: { id: bigint }) => x.id < older);
     const page = left.slice(0, ORDERS_PAGE);
     return { orders: page.map((x: { row: MerchantStoreOrder }) => x.row), next: left.length > ORDERS_PAGE ? String(page[page.length - 1].id) : null, ...(older === null ? { total: hits.length } : {}) };
   }
   const { rows } = await pool.query(
-    `SELECT ${ROW} FROM store_orders WHERE account_id = $1${inStatus}${older === null ? "" : ` AND id < $${args.length + 1}`} ORDER BY id DESC LIMIT ${ORDERS_PAGE + 1}`,
+    `SELECT ${rowCols(a)} FROM store_orders WHERE account_id = $1${inStatus}${older === null ? "" : ` AND id < $${args.length + 1}`} ORDER BY id DESC LIMIT ${ORDERS_PAGE + 1}`,
     older === null ? args : [...args, String(older)],
   );
   const more = rows.length > ORDERS_PAGE;
@@ -559,7 +645,8 @@ export async function findStoreOrders(accountId: string, query: string, status: 
 /** One of the shop's store orders by its number (a link to an order that is not on the first page), or null */
 export async function storeOrderByNumber(accountId: string, number: string, q?: { query: PoolClient["query"] }): Promise<MerchantStoreOrder | null> {
   if (!/^\d{1,9}$/.test(number)) return null;
-  const { rows } = await (q ?? (await db())).query(`SELECT ${ROW} FROM store_orders WHERE account_id = $1 AND number = $2`, [accountId, number]);
+  const pool = q ?? (await db());
+  const { rows } = await pool.query(`SELECT ${rowCols(await storeArchive(accountId, pool))} FROM store_orders WHERE account_id = $1 AND number = $2`, [accountId, number]);
   return rows[0] ? merchantRow(rows[0]) : null;
 }
 
@@ -680,7 +767,7 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     /* moved on from waiting for him (a big order) or brought back from cancelled or refunded: it is Dukkan Ship's to
        deliver from now (Diwan's red number, server/badges.ts). In SET, status is still the one it had. */
     await c.query(
-      `UPDATE store_orders SET status = $3, ${PAID_SET}, ${deliveredSet("$3")}, stock_taken = $4${items !== null ? ", items = $5" : ""}, updated_at = now(),
+      `UPDATE store_orders SET status = $3, ${PAID_SET}, ${deliveredSet("$3")}, ${archiveSet("$3")}, stock_taken = $4${items !== null ? ", items = $5" : ""}, updated_at = now(),
               ship_ready_at = CASE WHEN status IN ('review', 'cancelled', 'refunded') AND $3 NOT IN ('review', 'cancelled', 'refunded') THEN now() ELSE ship_ready_at END
         WHERE id = $1 AND account_id = $2`,
       items !== null ? [serverId, accountId, status, holds, items] : [serverId, accountId, status, holds],
