@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { ContactCell } from "./Contact";
-import { StatusBadge, storeLink, themeNameOf } from "./shopBits";
+import { StatusBadge, storeLink, StoreNo, themeNameOf } from "./shopBits";
 import { useFmt, useT } from "./ui";
 
 /* Pieces of Diwan's Overview (app/diwan/(console)/page.tsx) that other pages show too: the stores table (Stores list)
    and the funnel's bars (the Onboarding funnel page). */
 
-export type NewStore = { id: string; name: string; slug: string | null; owner?: string | null; theme_id: string | null; theme_name: { en?: string; ar?: string } | null; created_at: string; setup_done: number; status: string };
+/* store_number: the store number (shopBits StoreNo), where the list has it (the Stores list) */
+export type NewStore = { id: string; name: string; slug: string | null; store_number?: number | null; owner?: string | null; theme_id: string | null; theme_name: { en?: string; ar?: string } | null; created_at: string; setup_done: number; status: string };
 export type Funnel = { signed_up: number; setup: number; product: number; published: number; ordered: number };
 
 /** More columns after the mock-up's five, for a page that keeps the app's own figures (the Stores list: products,
@@ -52,6 +53,7 @@ export function StoresTable<R extends NewStore>({ rows, onOpen, more, empty }: {
                     /{r.slug}
                   </div>
                 )}
+                <StoreNo n={r.store_number} className="block text-[11.5px] text-dk-muted" />
               </td>
               <td className={td}>
                 {/* only the hidden mobile, as the mock-up (html:1312); the owner's name is on the store's page and in the

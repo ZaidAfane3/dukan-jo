@@ -192,6 +192,19 @@ export function ShopLink({ id, children, className = "font-semibold text-primary
   );
 }
 
+/** The store number (server/storeNumber.ts, owner 14 Dec 2026): the store's own 5 digits, on the merchant's Dukkan Card
+    and in his bank or CliQ transfer note, so staff match a payment to its store by it (and can search for it). Labelled,
+    left to right; nothing for a store that has none. It is not the store's id (its page's address). */
+export function StoreNo({ n, className = "text-xs text-muted" }: { n: number | string | null | undefined; className?: string }) {
+  const t = useT();
+  if (n == null || n === "") return null;
+  return (
+    <span className={className}>
+      {t("Store no.", "رقم المتجر")} <bdi dir="ltr" className="tabular-nums">{n}</bdi>
+    </span>
+  );
+}
+
 /** One value of the page's address (?tab=, ?shop=...), and a way to change it that keeps the others and the scroll
     position, so a filtered list can be linked and sent to a colleague */
 export function useUrlParam(key: string): [string, (v: string) => void] {
@@ -213,13 +226,15 @@ export function useUrlParam(key: string): [string, (v: string) => void] {
 }
 
 /** The note above a list narrowed to one store (from a store page's "See all"), with the way back to every store */
-export function ShopOnly({ id, name, onClear }: { id: string; name?: string | null; onClear: () => void }) {
+export function ShopOnly({ id, name, number, onClear }: { id: string; name?: string | null; number?: number | string | null; onClear: () => void }) {
   const t = useT();
   if (!id) return null;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-primary/[0.07] px-4 py-2.5 text-sm ring-1 ring-primary/20">
       <span className="text-muted">{t("Only this store:", "هذا المتجر فقط:")}</span>
-      <ShopLink id={id}>{name || t(`Store #${id}`, `متجر #${id}`)}</ShopLink>
+      {/* a store with no name yet is named by its store number (StoreNo), never its id */}
+      <ShopLink id={id}>{name || (number ? t(`Store ${number}`, `المتجر ${number}`) : t("(no store name yet)", "(لا اسم للمتجر بعد)"))}</ShopLink>
+      {name && <StoreNo n={number} />}
       <button type="button" onClick={onClear} className="ms-auto rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10">
         {t("Show every store", "عرض كل المتاجر")}
       </button>
@@ -232,8 +247,9 @@ export function ShopOnly({ id, name, onClear }: { id: string; name?: string | nu
     something more than the store's name.
     truncate (for a narrow spot such as a card's footer): each line stays on one line and a long name ends with "…", with
     the whole name on hover. Each name is its own isolated box (dir="auto"), so an English name in the Arabic console is
-    cut at its own end, next to the label ("المالك  Qa Tickets Ow…"; the label has no colon in Arabic: beside an English name it showed on the wrong side), never at its start. */
-export function ShopAndOwner({ id, shop, owner, className = "", truncate = false }: { id: string | number | null | undefined; shop: string | null | undefined; owner?: string | null; className?: string; truncate?: boolean }) {
+    cut at its own end, next to the label ("المالك  Qa Tickets Ow…"; the label has no colon in Arabic: beside an English name it showed on the wrong side), never at its start.
+    number: the store number (StoreNo), shown under the name where staff match payments to stores. */
+export function ShopAndOwner({ id, shop, owner, number, className = "", truncate = false }: { id: string | number | null | undefined; shop: string | null | undefined; owner?: string | null; number?: number | string | null; className?: string; truncate?: boolean }) {
   const t = useT();
   const name = (shop ?? "").trim();
   const who = (owner ?? "").trim();
@@ -252,6 +268,7 @@ export function ShopAndOwner({ id, shop, owner, className = "", truncate = false
             )}
           </bdi>
         </span>
+        <StoreNo n={number} className="block text-xs text-muted" />
         {showOwner && (
           <span className="flex min-w-0 gap-1 text-xs text-muted">
             <span className="shrink-0">{t("Owner:", "المالك")}</span>
@@ -272,6 +289,7 @@ export function ShopAndOwner({ id, shop, owner, className = "", truncate = false
           {t("(no store name yet)", "(لا اسم للمتجر بعد)")}
         </ShopLink>
       )}
+      <StoreNo n={number} className="block text-xs text-muted" />
       {showOwner && (
         <span className="flex gap-1 text-xs text-muted">
           <span className="shrink-0">{t("Owner:", "المالك")}</span>

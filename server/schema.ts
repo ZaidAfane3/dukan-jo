@@ -1446,4 +1446,40 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS customer_email_hash TEXT;
   CREATE INDEX IF NOT EXISTS store_orders_customer_phone ON store_orders (account_id, customer_phone_hash) WHERE customer_phone_hash IS NOT NULL;
   CREATE INDEX IF NOT EXISTS store_orders_customer_email ON store_orders (account_id, customer_email_hash) WHERE customer_email_hash IS NOT NULL;
+
+  /* ---------- the store number (owner, 14 Dec 2026) ----------
+     Added 2026-12-14. Each store has its own random 5-digit number (10000-99999), never shared with another store: the
+     number on his Dukkan Card, and the one he writes in his bank or CliQ transfer note so Dukkan knows who paid (Diwan
+     finds the store by it). It is not the store's id: links and everything inside still use account_id.
+     give_store_number(account): gives the store a free number if it has none yet, and returns its number (NULL when
+     there is no such store). A number picked by another store at the same moment is caught and another one is tried;
+     run inside a transaction it only undoes its own try, never the caller's work. server/storeNumber.ts calls it each
+     time a shop row is made; the line after it gives one to every store made before, the first time this runs. */
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS store_number INTEGER;
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'shops_store_number_check') THEN
+      ALTER TABLE shops ADD CONSTRAINT shops_store_number_check CHECK (store_number IS NULL OR store_number BETWEEN 10000 AND 99999);
+    END IF;
+  END $$;
+  CREATE UNIQUE INDEX IF NOT EXISTS shops_store_number ON shops (store_number) WHERE store_number IS NOT NULL;
+  CREATE OR REPLACE FUNCTION give_store_number(acct BIGINT) RETURNS INTEGER AS $f$
+  DECLARE
+    n INTEGER;
+  BEGIN
+    SELECT store_number INTO n FROM shops WHERE account_id = acct;
+    IF NOT FOUND OR n IS NOT NULL THEN RETURN n; END IF;
+    FOR i IN 1..100 LOOP
+      n := 10000 + floor(random() * 90000)::int;
+      CONTINUE WHEN EXISTS (SELECT 1 FROM shops WHERE store_number = n);
+      BEGIN
+        UPDATE shops SET store_number = n WHERE account_id = acct AND store_number IS NULL;
+        SELECT store_number INTO n FROM shops WHERE account_id = acct;
+        RETURN n;
+      EXCEPTION WHEN unique_violation THEN
+        NULL; /* another store took this number at the same moment: try another */
+      END;
+    END LOOP;
+    RAISE EXCEPTION 'no free store number found for account %', acct;
+  END $f$ LANGUAGE plpgsql;
+  SELECT give_store_number(account_id) FROM shops WHERE store_number IS NULL;
 `;

@@ -6,6 +6,7 @@ import { orderPays, type Payment } from "@/components/safeOrder";
 import { roundFils } from "@/components/moneyText";
 import { db } from "./db";
 import { readSettings } from "./settings";
+import { giveStoreNumber, storeNumberText } from "./storeNumber";
 
 /* Dukkan's commission and the Dukkan Card, worked out from a store's own orders (the rules: components/commission.ts).
 
@@ -260,7 +261,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   const s = await storeCommission(accountId, c);
   const [{ commission_payee: payee, payment_methods, commission_objection: objectionSet }, shop, setupRow, orders, paid, paidInPeriod, card, notice, held, latest] = await Promise.all([
     readSettings(["commission_payee", "payment_methods", "commission_objection"] as const),
-    c.query(`SELECT COALESCE(NULLIF(name, ''), slug, '') AS name FROM shops WHERE account_id = $1`, [accountId]),
+    c.query(`SELECT COALESCE(NULLIF(name, ''), slug, '') AS name, store_number FROM shops WHERE account_id = $1`, [accountId]),
     c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]),
     ordersOf(accountId, c),
     paidOf(accountId, c),
@@ -320,9 +321,12 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   const dukkanOn = (["cliq", "cash", "card"] as const).filter((p) => (payment_methods as unknown as Record<string, { on: boolean }>)[p === "cash" ? "cod" : p]?.on);
   const pays = gatePays(orderPays(dukkanOn as Payment[], setup?.pays), card.cliqOpen) as WalletPay[];
 
+  /* his store number (server/storeNumber.ts), on his Dukkan Card and in his transfer note; never his account id. A shop
+     row without one yet (made a moment ago) gets it now. */
+  const storeNumber = shop.rows[0] ? (shop.rows[0].store_number ?? (await giveStoreNumber(c, accountId))) : null;
   const n = notice.rows[0];
   return {
-    store: { name: String(shop.rows[0]?.name ?? ""), number: String(accountId) },
+    store: { name: String(shop.rows[0]?.name ?? ""), number: storeNumberText(storeNumber) },
     settings: { rateBp: s.rateBp, payHours: s.payHours, graceDays: s.graceDays, silver: s.silver, gold: s.gold, black: s.black },
     payee,
     level: { delivered: card.delivered, index: card.index, cliqOpen: card.cliqOpen, kept: card.kept },

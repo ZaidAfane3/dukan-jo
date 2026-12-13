@@ -15,6 +15,8 @@ type Row = {
   id: string;
   name: string;
   slug: string | null;
+  /* the store number (server/storeNumber.ts): what the merchant writes in his transfer note */
+  store_number: number | null;
   owner: string;
   /* only in the export's rows (behind the password), never in the list's */
   email?: string;
@@ -94,9 +96,10 @@ export default function ShopsPage() {
       return;
     }
     downloadCsv(`dukkan-stores-${new Date().toISOString().slice(0, 10)}.csv`, [
-      ["id", "store", "link", "owner", "email", "phone", "status", "setup", "published", "dukkan ship", "products", "store page orders", "store page sales JOD", "orders added by merchant", "sales added by merchant JOD", "last seen", "signed up"],
+      ["id", "store number", "store", "link", "owner", "email", "phone", "status", "setup", "published", "dukkan ship", "products", "store page orders", "store page sales JOD", "orders added by merchant", "sales added by merchant JOD", "last seen", "signed up"],
       ...(j.rows as Row[]).map((r) => [
         r.id,
+        r.store_number ?? "",
         r.name,
         storeLink(r.slug),
         r.owner,
@@ -163,7 +166,7 @@ export default function ShopsPage() {
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             maxLength={100}
-            placeholder={t("Store name or link, owner's name, or the full email or mobile", "اسم المتجر أو رابطه، اسم المالك، أو البريد أو الجوال كاملًا")}
+            placeholder={t("Store name, link or number, owner's name, or the full email or mobile", "اسم المتجر أو رابطه أو رقمه، اسم المالك، أو البريد أو الجوال كاملًا")}
             aria-label={t("Search stores", "البحث في المتاجر")}
             className={field}
           />
