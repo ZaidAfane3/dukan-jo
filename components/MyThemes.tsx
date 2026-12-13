@@ -14,7 +14,8 @@ import { Skeleton } from "./Skeleton";
 import { priceText } from "./ThemeStore";
 import { themeWords } from "./themesContent";
 import { applyTheme, copyName, designGoesToDraft, copyTheme, customizeTheme, renameTheme, DEFAULT_THEME_ID, defaultTheme, deleteSavedTheme, findTheme, freeThemes, isFreeTheme, loadThemeState, NAME_MAX, refreshThemeAccess, resetCopy, saveDesignAsTheme, savedThemeInfo, unboughtBase, unboughtIn, type ThemeInfo, type ThemeState } from "./themes";
-import { THEME_NOT_BOUGHT } from "./serverSync";
+import { sendNow, THEME_NOT_BOUGHT } from "./serverSync";
+import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { input } from "./designer/controls";
 import { dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
 import type { Lang } from "./content";
@@ -69,6 +70,11 @@ export function MyThemes() {
   const [show, setShow] = useState<"all" | "default" | "bought" | "mine">("all");
   const [note, setNote] = useState<Note>("");
   const [naming, setNaming] = useState<string | null>(null);
+  /* "Save" of the current design as a theme shows it reaching the server (StatefulButton.tsx); the box closes once it
+     says "Saved" */
+  const namingSave = useSaveState();
+  /* the design is already kept as a theme from this box: Save again (after "Try again") only sends it again */
+  const namingKept = useRef(false);
   /* the theme shown in the preview window (the eye, or a click on its picture) */
   const [previewing, setPreviewing] = useState<ThemeInfo | null>(null);
   /* the theme whose name he is changing, and the name typed so far */
@@ -118,9 +124,9 @@ export function MyThemes() {
     return true;
   };
 
+  /* the rename box closes itself once its Save says "Saved" (RenameForm) */
   const saveName = (id: string, name: string) => {
     setState(undoable(() => renameTheme(id, name), "renamed", () => name.trim() || name));
-    setRenaming(null);
   };
   const done = (n: Note) => {
     refresh();
@@ -148,9 +154,24 @@ export function MyThemes() {
 
   const saveCurrent = () => {
     const title = (naming ?? "").trim() || w.defaultName;
-    const r = undoable(() => saveDesignAsTheme(title), "saved", () => title);
-    setNaming(null);
-    done(r === "ok" ? "saved" : r);
+    /* already saved and about to close */
+    if (namingSave.state === "success") return;
+    if (!namingKept.current) {
+      const r = undoable(() => saveDesignAsTheme(title), "saved", () => title);
+      if (r !== "ok") {
+        setNaming(null);
+        return done(r);
+      }
+      namingKept.current = true;
+      refresh();
+    }
+    void namingSave.run(async () => (await sendNow()) === "ok").then((ok) => {
+      if (!ok) return;
+      setTimeout(() => {
+        setNaming(null);
+        done("saved");
+      }, SAVED_CLOSE_MS);
+    });
   };
 
   /* "Make a copy": a new theme of his own with the same design, not in use, next to the others; the original stays as it is */
@@ -185,7 +206,7 @@ export function MyThemes() {
             <p className="mt-1 text-sm text-muted">{w.sub}</p>
           </div>
           {naming === null && (
-            <button type="button" onClick={() => { setNote(""); setNaming(w.defaultName); }} className="h-11 rounded-xl border border-fg/20 px-5 text-sm font-semibold transition hover:bg-soft">{w.saveCurrent}</button>
+            <button type="button" onClick={() => { setNote(""); namingKept.current = false; setNaming(w.defaultName); }} className="h-11 rounded-xl border border-fg/20 px-5 text-sm font-semibold transition hover:bg-soft">{w.saveCurrent}</button>
           )}
         </div>
 
@@ -197,7 +218,7 @@ export function MyThemes() {
               <input autoFocus value={naming} onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => e.key === "Enter" && saveCurrent()} maxLength={40} className={`${input} h-11`} />
             </label>
             <div className="mt-4 flex gap-2">
-              <button type="button" onClick={saveCurrent} className="h-10 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{w.save}</button>
+              <StatefulButton type="button" onClick={saveCurrent} state={namingSave.state} className="h-10 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{w.save}</StatefulButton>
               <button type="button" onClick={() => setNaming(null)} className="h-10 rounded-xl border border-fg/20 px-5 text-sm font-semibold transition hover:bg-soft">{w.cancel}</button>
             </div>
           </section>
@@ -375,16 +396,23 @@ function RenameForm({ name, taken, onSave, onCancel }: { name: string; taken: st
   const [value, setValue] = useState(name);
   const [err, setErr] = useState<"" | "empty" | "taken">("");
   const ref = useRef<HTMLInputElement>(null);
+  /* Save shows the new name reaching the server (StatefulButton.tsx); the box closes once it says "Saved" */
+  const saving = useSaveState();
+  const alive = useRef(true);
+  useEffect(() => () => void (alive.current = false), []);
   useEffect(() => {
     ref.current?.focus();
     ref.current?.select();
   }, []);
   const submit = () => {
+    if (saving.state === "success") return;
     const v = value.trim();
     if (!v) return setErr("empty");
-    if (v === name.trim()) return onCancel();
+    /* the same name: nothing to save, unless the last save of it did not reach the server ("Try again") */
+    if (v === name.trim() && saving.state !== "error") return onCancel();
     if (taken.some((x) => x.trim().toLowerCase() === v.toLowerCase())) return setErr("taken");
     onSave(v);
+    void saving.run(async () => (await sendNow()) === "ok").then((ok) => ok && setTimeout(() => alive.current && onCancel(), SAVED_CLOSE_MS));
   };
   const id = useRef(`rename-${Math.random().toString(36).slice(2, 8)}`).current;
   return (
@@ -433,7 +461,7 @@ function RenameForm({ name, taken, onSave, onCancel }: { name: string; taken: st
         {err === "empty" ? w.nameEmpty : err === "taken" ? w.nameTaken : <span className="hidden sm:inline">{w.renameKeys}</span>}
       </p>
       <div className="mt-auto flex flex-wrap gap-3 pt-4">
-        <button type="submit" className="h-11 flex-1 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep sm:flex-none">{w.save}</button>
+        <StatefulButton type="submit" state={saving.state} className="h-11 flex-1 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep sm:flex-none">{w.save}</StatefulButton>
         <button type="button" onClick={onCancel} className="h-11 flex-1 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft sm:flex-none">{w.cancel}</button>
       </div>
     </form>

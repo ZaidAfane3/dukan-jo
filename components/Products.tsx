@@ -27,7 +27,8 @@ import type { Lang } from "./content";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
-import { leaveUnasked, pullOnlineKeys } from "./serverSync";
+import { leaveUnasked, pullOnlineKeys, sendNow } from "./serverSync";
+import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
 
 
@@ -362,6 +363,8 @@ export function Products() {
   const [chartBusy, setChartBusy] = useState(false);
   /* nothing picked is still on its way: Save is only pressed once every photo and the size chart arrived, so none is lost */
   const sending = uploading > 0 || chartBusy;
+  /* Save shows the product reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
+  const saving = useSaveState();
   /* which opening of the editor photos were picked in: a photo that finishes after another product (or a new one) was
      opened is dropped, not added to whichever product is open then */
   const photoRound = useRef(0);
@@ -593,8 +596,9 @@ export function Products() {
   const peek = (f: PeekField) => <CardPeek lang={lang} field={f} values={{ name: draft.name, notes: draft.notes, badge: draft.badge, category: draft.categories[0] ?? typedCat.current, price: draft.price, sale: draft.sale, photo: photos[0], id: typeof editing === "number" ? editing : undefined }} />;
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    /* a photo or the size chart still uploading would be left out: the button says "Uploading…" until they are in */
-    if (sending) return;
+    /* a photo or the size chart still uploading would be left out: the button says "Uploading…" until they are in;
+       already saved and about to close: nothing more to do */
+    if (sending || saving.state === "success") return;
     const next: typeof errors = {};
     const price = num(draft.price);
     const sale = num(draft.sale);
@@ -663,8 +667,12 @@ export function Products() {
 
     const list = itemsNow.current;
     const name = base.name || p.untitled;
+    /* the product saved: the editor goes on with it (a new one is now this product, so Save again after "Try again"
+       never makes a second one) */
+    let savedId = editing as number;
     if (editing === "new") {
       const id = nextProductId(list);
+      savedId = id;
       change([{ id, created: Date.now(), ...base }, ...list], (l) => productsCopy[l].undoAdded(name));
     } else {
       /* the stock he typed, as a change from what the editor opened with: what sold meanwhile is not put back */
@@ -676,12 +684,23 @@ export function Products() {
         (l) => productsCopy[l].undoEdited(name),
       );
     }
-    /* saved: the editor closes and the first screen ("pick a product") comes back, with the note and its Undo below */
-    setCropAt(null);
-    setPhotoLive(null);
-    setEditing(null);
-    editorBox.current?.scrollTo({ top: 0, behavior: "smooth" });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setEditing(savedId);
+    opened.current = itemsNow.current.find((x) => x.id === savedId) ?? null;
+    setClean(snapshot(draft, photos, focus));
+    /* saved: once the server has it (the button says "Saved"), the editor closes and the first screen ("pick a product")
+       comes back, with the note and its Undo below; unless he closed it or opened another product meanwhile */
+    const round = photoRound.current;
+    void saving.run(async () => (await sendNow()) === "ok").then((ok) => {
+      if (!ok) return;
+      setTimeout(() => {
+        if (photoRound.current !== round) return;
+        setCropAt(null);
+        setPhotoLive(null);
+        setEditing(null);
+        editorBox.current?.scrollTo({ top: 0, behavior: "smooth" });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }, SAVED_CLOSE_MS);
+    });
   };
 
   /* Deleting moves to "Deleted products" at once (nothing is lost, it can be restored from there), with an Undo */
@@ -1047,7 +1066,8 @@ export function Products() {
                 {/* the notifications (low stock, back in stock) were taken out until they work; the saved values keep their defaults */}
 
                 <div className="flex flex-wrap items-center gap-3 border-t border-fg/10 pt-6">
-                  <button type="submit" disabled={sending} aria-busy={sending} className="h-11 rounded-xl bg-ink px-8 text-sm font-semibold text-onink transition enabled:hover:bg-deep disabled:cursor-wait disabled:opacity-60">{sending ? p.saveUploading : p.save}</button>
+                  {/* "Uploading…" while a photo or the size chart is still on its way (Save waits for them) */}
+                  <StatefulButton type="submit" state={saving.state} disabled={sending} aria-busy={sending || saving.state === "loading"} className="h-11 rounded-xl bg-ink px-8 text-sm font-semibold text-onink transition enabled:hover:bg-deep disabled:cursor-wait disabled:opacity-60">{sending ? p.saveUploading : p.save}</StatefulButton>
                   <button type="button" onClick={close} className="h-11 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{p.cancel}</button>
 
                   {typeof editing === "number" &&

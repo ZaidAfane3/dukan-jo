@@ -15,6 +15,7 @@ import { usePageTitle } from "./pageTitle";
 import { usePrefs } from "./Prefs";
 import { cleanLines } from "./safe";
 import { accountHeader, leaveUnasked } from "./serverSync";
+import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { timeoutSignal } from "./timeoutSignal";
 
 /* Marketing > Campaigns: the merchant writes one message and Dukkan sends it to his own store's customers
@@ -76,8 +77,6 @@ const copy = {
       en: "In English",
       hint: `Plain text, up to ${UNSUB_MESSAGE_MAX} characters. Shown in the language the reader uses.`,
       save: "Save",
-      saving: "Saving…",
-      saved: "Saved.",
       long: `Up to ${UNSUB_MESSAGE_MAX} characters.`,
     },
     noSender: "Email sending isn't set up on this server yet. You can write and save campaigns, but they can't be sent.",
@@ -233,8 +232,6 @@ const copy = {
       en: "بالإنجليزية",
       hint: `نص عادي، حتى ${UNSUB_MESSAGE_MAX} حرفًا. يظهر باللغة التي يستخدمها القارئ.`,
       save: "حفظ",
-      saving: "جارٍ الحفظ…",
-      saved: "تم الحفظ.",
       long: `حتى ${UNSUB_MESSAGE_MAX} حرفًا.`,
     },
     noSender: "إرسال البريد غير مفعّل على هذا الخادم بعد. يمكنك كتابة الحملات وحفظها، لكن لا يمكن إرسالها.",
@@ -739,7 +736,8 @@ function LeftCard({ stats, c, lang }: { stats: Stats; c: Copy; lang: Lang }) {
 function UnsubPageBox({ c, lang, saved, tour }: { c: Copy; lang: Lang; saved: UnsubMessage; tour: boolean }) {
   const p = c.page;
   const [text, setText] = useState<UnsubMessage>(saved);
-  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  /* Save shows the words reaching the server (StatefulButton.tsx) */
+  const saving = useSaveState();
   const [problem, setProblem] = useState("");
   const [long, setLong] = useState<("ar" | "en")[]>([]);
   const save = async () => {
@@ -748,13 +746,14 @@ function UnsubPageBox({ c, lang, saved, tour }: { c: Copy; lang: Lang; saved: Un
     setLong(over);
     setProblem("");
     if (over.length) return;
-    setState("saving");
+    saving.start();
     const r = await call("/api/campaigns/unsubscribe-page", "PUT", m);
     if (r?.status === 200 && r.data.message) {
       setText({ ar: String(r.data.message.ar ?? ""), en: String(r.data.message.en ?? "") });
-      return setState("saved");
+      return saving.finish(true);
     }
-    setState("idle");
+    /* not kept: the button says "Try again", and the boxes or the line beside it say why */
+    saving.finish(false);
     if (r?.status === 400 && Array.isArray(r.data.langs)) return setLong(r.data.langs.filter((l: unknown) => l === "ar" || l === "en"));
     setProblem(whyOf(c, r));
   };
@@ -779,7 +778,7 @@ function UnsubPageBox({ c, lang, saved, tour }: { c: Copy; lang: Lang; saved: Un
               onChange={(e) => {
                 const v = e.target.value;
                 setText((t) => ({ ...t, [l]: v }));
-                setState("idle");
+                saving.reset();
                 setLong((x) => x.filter((y) => y !== l));
               }}
               aria-invalid={long.includes(l)}
@@ -791,10 +790,9 @@ function UnsubPageBox({ c, lang, saved, tour }: { c: Copy; lang: Lang; saved: Un
       </div>
       <p className="mt-2 text-xs text-muted">{p.hint}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => void save()} disabled={tour || state === "saving"} title={off} className={`${btn} bg-primary text-white hover:bg-deep ${demoOff}`}>
-          {state === "saving" ? p.saving : p.save}
-        </button>
-        {state === "saved" && <p role="status" className="text-sm font-medium text-emerald-700">{p.saved}</p>}
+        <StatefulButton type="button" onClick={() => void save()} state={saving.state} disabled={tour} title={off} className={`${btn} bg-primary text-white hover:bg-deep ${demoOff}`}>
+          {p.save}
+        </StatefulButton>
         {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
       </div>
     </section>
@@ -947,6 +945,10 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
   const [filtersOpen, setFiltersOpen] = useState(!!draft && JSON.stringify(cleanAudience(draft.audience, draft.channel)) !== JSON.stringify(cleanAudience(EVERYONE, draft.channel)));
   const [errors, setErrors] = useState<Partial<Record<CampaignField | "empty", string>>>({});
   const [busy, setBusy] = useState<null | "save" | "send" | "test" | "start">(null);
+  /* "Save as draft" shows the draft reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
+  const draftSave = useSaveState();
+  const alive = useRef(true);
+  useEffect(() => () => void (alive.current = false), []);
   const [message, setMessage] = useState<{ tone: "bad" | "good"; text: string } | null>(null);
   const [step, setStep] = useState<{ confirm: number } | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -1046,14 +1048,16 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
   };
 
   const onSave = async () => {
-    if (tour || busy) return;
+    if (tour || busy || draftSave.state === "success") return;
     /* an empty draft is not kept */
     if (!content.subject && !content.body) return setErrors({ empty: c.problems.empty });
     if (show(campaignProblems(content, info.slug, false))) return;
     setBusy("save");
+    draftSave.start();
     const ok = await save();
     setBusy(null);
-    if (ok) onDone(ok);
+    draftSave.finish(!!ok);
+    if (ok) setTimeout(() => alive.current && onDone(ok), SAVED_CLOSE_MS);
   };
 
   const onSend = async () => {
@@ -1122,9 +1126,9 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
       <button type="button" onClick={() => void onSend()} disabled={tour || !!busy || s.channel !== "email" || !info.emailOn} title={off} className={`${btn} bg-primary text-white hover:bg-deep ${demoOff}`}>
         {busy === "send" ? f.saving : f.send}
       </button>
-      <button type="button" onClick={() => void onSave()} disabled={tour || !!busy} title={off} className={`${btn} border border-fg/20 hover:bg-soft ${demoOff}`}>
-        {busy === "save" ? f.saving : f.save}
-      </button>
+      <StatefulButton type="button" onClick={() => void onSave()} state={draftSave.state} disabled={tour || (!!busy && busy !== "save")} title={off} className={`${btn} border border-fg/20 hover:bg-soft ${demoOff}`}>
+        {f.save}
+      </StatefulButton>
       <button type="button" onClick={tryClose} disabled={!!busy} className={`${btn} border border-fg/20 hover:bg-soft`}>{f.cancel}</button>
       {s.channel === "email" && (
         <button type="button" onClick={() => void onTest()} disabled={tour || !!busy || !info.emailOn} title={off} className={`${btn} ms-auto px-2 text-primary hover:underline ${demoOff} max-sm:ms-0`}>

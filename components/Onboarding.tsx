@@ -2,7 +2,7 @@
 
 import { QTY_DIGITS, StockChoice, stockNeedsAnswer, stockOverMax } from "./StockChoice";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { inLang, KNOWN_CITIES, orderPays, ownCities, savedCities, SHIP_STEP, type Payment } from "./safeOrder";
 import { useProofs } from "./proofStatus";
@@ -18,7 +18,8 @@ import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
 import { loadSetup, saveSetup, SETUP_KEY, setupProductNow, syncSetupProduct } from "./setup";
-import { SAVE_REFUSED } from "./serverSync";
+import { SAVE_REFUSED, sendNow } from "./serverSync";
+import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { Tilt } from "./ui";
 import { latin } from "./digits";
 import { isJordanMobile, jordanMobile, savedMobile, shownMobile, typedPhone } from "./phone";
@@ -214,16 +215,26 @@ function ChoiceMark({ on }: { on: boolean }) {
   );
 }
 
+/* The open task's Save: it shows the save reaching the server (StatefulButton.tsx). The page holds its state (a task's
+   form closes once it says "Saved"); a task that does slow work before it saves (the logo upload, the link check) starts
+   it itself, and puts it back when it stops before saving. */
+const StepSave = createContext<ReturnType<typeof useSaveState> | null>(null);
+
 function SaveButton({ disabled = false, onClick, children }: { disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+  const saving = useContext(StepSave);
+  const state = saving?.state ?? "idle";
   return (
-    <button
+    <StatefulButton
       type="button"
+      state={state}
       disabled={disabled}
-      onClick={onClick}
-      className="h-12 w-full rounded-xl bg-ink text-sm font-semibold text-onink transition enabled:hover:-translate-y-0.5 enabled:hover:bg-deep disabled:cursor-not-allowed disabled:bg-primary/20 disabled:text-muted"
+      /* already on its way, or saved and about to close */
+      onClick={() => state !== "loading" && state !== "success" && onClick()}
+      /* the pale look only when it can't be pressed yet; while saving it keeps its colour */
+      className={`h-12 w-full rounded-xl text-sm font-semibold transition ${disabled ? "cursor-not-allowed bg-primary/20 text-muted" : "bg-ink text-onink enabled:hover:-translate-y-0.5 enabled:hover:bg-deep disabled:cursor-wait"}`}
     >
       {children}
-    </button>
+    </StatefulButton>
   );
 }
 
@@ -344,6 +355,7 @@ const card3d = "rounded-2xl bg-card shadow-[0_28px_55px_-25px_rgba(0,73,86,0.5)]
 function IdentityStep({ store, onSave }: StepProps) {
   const { lang } = usePrefs();
   const c = content[lang].onboarding;
+  const saving = useContext(StepSave);
 
   const [name, setName] = useState(store.name);
   const [description, setDescription] = useState(store.description);
@@ -532,8 +544,16 @@ function IdentityStep({ store, onSave }: StepProps) {
             const kept = logoPending ? (() => { const url = logoLive ?? logoPending.url; return { url, name: logoPending.name, size: formatSize(Math.round((url.length * 3) / 4)) }; })() : logo;
             if (logoPending) { setLogo(kept); setLogoPending(null); setLogoLive(null); }
             savedUrl.current = kept?.url ?? null;
-            /* a signed-in store keeps the logo on Dukkan's server and saves its address (components/media.ts) */
-            const logoData = kept ? await keepPicture(await toSavedLogo(kept.url), "logo") : "";
+            /* a signed-in store keeps the logo on Dukkan's server and saves its address (components/media.ts): the
+               button turns while it goes */
+            saving?.start();
+            let logoData = "";
+            try {
+              logoData = kept ? await keepPicture(await toSavedLogo(kept.url), "logo") : "";
+            } catch {
+              saving?.finish(false);
+              return;
+            }
             onSave({ name: cleanLine(name, ACCOUNT_LIMITS.storeName), description: cleanLines(description, ACCOUNT_LIMITS.description), logo: kept, logoData, color });
           }}
         >
@@ -781,6 +801,7 @@ function ServiceStep({ store, onSave }: StepProps) {
 function LinkStep({ store, onSave }: StepProps) {
   const { lang } = usePrefs();
   const c = content[lang].onboarding;
+  const saving = useContext(StepSave);
   const [slug, setSlug] = useState(store.slug);
   const [touched, setTouched] = useState(false);
   const [tried, setTried] = useState(false);
@@ -859,8 +880,11 @@ function LinkStep({ store, onSave }: StepProps) {
             }
             /* a store link belongs to one store: a signed-in account asks Dukkan first (the save is refused anyway if taken) */
             if (onServer() && slug !== store.slug) {
+              saving?.start();
               const r = await merchantCall(`/api/shop/slug?slug=${encodeURIComponent(slug)}`, "GET");
               if (r?.data.result === "taken" || r?.data.result === "reserved") {
+                /* not saved: the field says why */
+                saving?.reset();
                 if (r.data.result === "taken") setTaken(slug);
                 else {
                   setReserved(slug);
@@ -1764,6 +1788,10 @@ export function Onboarding() {
   const [done, setDone] = useState<boolean[]>(() => Array(TOTAL_TASKS).fill(false));
   /* He lands on the first task, Store identity, already open. */
   const [view, setView] = useState<number | null>(0);
+  /* the open task's Save button (StepSave above); `sendAfter`: the task just saved, sent to the server once the setup
+     below has it */
+  const stepSave = useSaveState();
+  const sendAfter = useRef<number | null>(null);
 
   usePageTitle(`${brandName(lang)} | ${view === null ? c.title : c.tasks[view].title}`);
 
@@ -1834,6 +1862,19 @@ export function Onboarding() {
       ...(store.pays ? { pays: store.pays } : {}),
       shipping: store.shipping ? { mode: store.shipping.mode, kind: store.shipping.kind, name: store.shipping.name, phone: store.shipping.phone, city: store.shipping.city, address: store.shipping.address, ...(store.shipping.fee !== undefined ? { fee: store.shipping.fee } : {}), ...(store.shipping.cities ? { cities: store.shipping.cities } : {}) } : null,
     });
+    /* a task was saved: kept here now, so it goes to the server, and its form closes once its button says "Saved" */
+    const i = sendAfter.current;
+    if (i === null) return;
+    sendAfter.current = null;
+    void stepSave.run(async () => (await sendNow()) === "ok").then((ok) => {
+      if (!ok) return;
+      setTimeout(() => {
+        if (viewNow.current !== i) return;
+        reveal.current = i;
+        setView(null);
+      }, SAVED_CLOSE_MS);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restored, store, done]);
 
   /* His own courier saved with no proof sent for it (a store from before the proof was asked, or one whose proof was
@@ -1868,6 +1909,8 @@ export function Onboarding() {
       return;
     }
     reveal.current = i;
+    /* a task opened or closed: its Save starts fresh */
+    stepSave.reset();
     setView((v) => (v === i ? null : i));
   };
 
@@ -1875,8 +1918,9 @@ export function Onboarding() {
     pushNotification("taskDone", { task: String(index) });
     setStore((s) => ({ ...s, ...patch }));
     setDone((d) => d.map((v, i) => (i === index ? true : v)));
-    reveal.current = index;
-    setView(null);
+    /* its form stays open until the server has it (the setup's save above sends it) */
+    stepSave.start();
+    sendAfter.current = index;
   };
 
   const doneCount = shown.filter(Boolean).length;
@@ -1945,7 +1989,7 @@ export function Onboarding() {
                     aria-labelledby={`ob-row-${i}`}
                     className="animate-[fadeIn_0.35s_ease] rounded-b-2xl border border-t-0 border-brand bg-card px-4 pb-6 sm:px-7 [&>*:first-child]:mt-5"
                   >
-                    {stepBody(i)}
+                    <StepSave.Provider value={stepSave}>{stepBody(i)}</StepSave.Provider>
                   </div>
                 )}
               </li>

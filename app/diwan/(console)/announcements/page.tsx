@@ -7,7 +7,8 @@ import { HomeSketch, MockDashboard, PreviewPanel, Screens, type Look } from "@/c
 import { AnnouncementCard } from "@/components/AnnouncementBanner";
 import { content } from "@/components/content";
 import { RunTabs, StartAgain, type RunView } from "@/components/diwan/pastRuns";
-import { area, Badge, Btn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { useSaveState } from "@/components/StatefulButton";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
 
 /* Announcements to merchants: written in English and Arabic, for everyone, or chosen shops, shown in the
@@ -236,6 +237,8 @@ function Summary({ r, shops, past }: { r: Row; shops: ShopNames; past?: boolean 
 function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | null) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
+  /* Save shows the save reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
+  const saving = useSaveState();
   const once = useCreateOnce();
   const [err, setErr] = useState("");
   /* a message about the form goes as soon as the form is changed: it may be fixed now, and Publish checks again */
@@ -256,7 +259,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     /* a second click while it is being saved does nothing; a new one is made once (useCreateOnce) */
-    if (!once.begin()) return;
+    if (saving.state === "success" || !once.begin()) return;
     setErr("");
     const body: Body = {
       titleEn: form.titleEn, titleAr: form.titleAr, bodyEn: form.bodyEn, bodyAr: form.bodyAr, audience: audienceBody(form.audience), banner: form.banner,
@@ -264,13 +267,16 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
       endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
     };
     setBusy(true);
+    saving.start();
     const r = form.id ? await send(`/api/diwan/announcements/${form.id}`, "PUT", body) : await send("/api/diwan/announcements", "POST", { ...body, requestKey: once.key(body) });
     setBusy(false);
     once.end();
     if (r.ok && !form.id) once.made();
+    saving.finish(r.ok);
     if (!r.ok) return setErr(fields[r.data?.field] ?? t("It was not saved. Try again.", "لم يُحفظ. حاول مرة أخرى."));
     /* an edit keeps its id; a new one has the id the server answered with */
-    onSaved(form.id ?? (r.data?.id ? String(r.data.id) : null), body, (r.data?.row as Row | undefined) ?? null);
+    const id = form.id ?? (r.data?.id ? String(r.data.id) : null);
+    saving.afterSaved(() => onSaved(id, body, (r.data?.row as Row | undefined) ?? null));
   };
 
   const label = "mb-1 block text-sm font-semibold";
@@ -321,7 +327,7 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
 
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
           <div className="flex flex-wrap gap-2">
-            <Btn type="submit" disabled={busy}>{busy ? t("Saving…", "جارٍ الحفظ…") : form.id ? t("Save changes", "حفظ التعديلات") : t("Publish", "نشر")}</Btn>
+            <SaveBtn type="submit" state={saving.state}>{form.id ? t("Save changes", "حفظ التعديلات") : t("Publish", "نشر")}</SaveBtn>
             <Btn kind="ghost" type="button" onClick={() => setForm(null)}>{t("Cancel", "إلغاء")}</Btn>
           </div>
         </div>

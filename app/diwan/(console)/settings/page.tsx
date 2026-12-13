@@ -7,7 +7,8 @@ import { latin } from "@/components/digits";
 import { rateText } from "@/components/commission";
 import { askConfirm, Dialog } from "@/components/diwan/dialogs";
 import { PayLogo } from "@/components/diwan/shopBits";
-import { Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { Badge, Btn, SaveBtn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { useSaveState, type SaveState } from "@/components/StatefulButton";
 import { SettingsSkeleton } from "@/components/diwan/skeletons";
 import MediaTakedown from "@/components/diwan/MediaTakedown";
 
@@ -68,13 +69,17 @@ function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
   const [value, setValue] = useState<PlatformSettings[K]>(e.value);
   const [info, setInfo] = useState({ updatedAt: e.updatedAt, by: e.by });
   const [state, setState] = useState<"idle" | "busy" | "saved" | "bad" | "all-off">("idle");
+  /* the card's Save shows the save reaching the server (StatefulButton.tsx); `state` keeps why it was not kept */
+  const button = useSaveState();
   useEffect(() => setValue(e.value), [e.value]);
   const save = async (v: PlatformSettings[K] = value, confirm = false) => {
     setState("busy");
+    button.start();
     const r = await send("/api/diwan/settings", "PUT", { key, value: v, ...(confirm ? { confirm: true } : {}) });
     /* the ways to pay: a change that leaves published stores with no way to pay is asked about first, with how many */
     if (r.status === 409 && r.data?.result === "confirm" && typeof r.data.stores === "number") {
       setState("idle");
+      button.reset();
       const n = r.data.stores as number;
       const yes = await askConfirm({
         title: t("Leave stores with no way to pay?", "ترك متاجر بلا طريقة دفع؟"),
@@ -92,14 +97,18 @@ function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
       setValue(r.data.value);
       setInfo({ updatedAt: new Date().toISOString(), by: null });
       setState("saved");
+      button.finish(true);
       setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 2500);
-    } else setState(r.status === 400 && r.data?.result === "all-off" ? "all-off" : "bad");
+    } else {
+      setState(r.status === 400 && r.data?.result === "all-off" ? "all-off" : "bad");
+      button.finish(false);
+    }
   };
-  return { value, setValue, save, state, info };
+  return { value, setValue, save, state, button: button.state, info };
 }
 
-function Section({ title, sub, info, state, onSave, children }: {
-  title: string; sub?: string; info: { updatedAt: string | null; by: string | null }; state: string; onSave: () => void; children: React.ReactNode;
+function Section({ title, sub, info, state, button, onSave, children }: {
+  title: string; sub?: string; info: { updatedAt: string | null; by: string | null }; state: string; button: SaveState; onSave: () => void; children: React.ReactNode;
 }) {
   const t = useT();
   const f = useFmt();
@@ -109,8 +118,7 @@ function Section({ title, sub, info, state, onSave, children }: {
       {sub && <p className="mt-0.5 text-sm text-muted">{sub}</p>}
       <div className="mt-4 space-y-3">{children}</div>
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Btn onClick={onSave} disabled={state === "busy"}>{state === "busy" ? t("Saving…", "جارٍ الحفظ…") : t("Save", "حفظ")}</Btn>
-        {state === "saved" && <span className="text-sm text-emerald-600">{t("Saved", "تم الحفظ")}</span>}
+        <SaveBtn onClick={onSave} state={button}>{t("Save", "حفظ")}</SaveBtn>
         {state === "bad" && <span className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
         {state === "all-off" && <span role="alert" className="text-sm text-red-600">{t("Not saved: keep at least one way to pay on.", "لم يُحفظ: أبقِ طريقة دفع واحدة على الأقل مفعّلة.")}</span>}
         <span className="ms-auto text-xs text-muted">
@@ -168,7 +176,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
   const storeOff = PAY_METHODS.every((m) => !PAY_LOOK[m].store || !s.value[m].on);
   const themesOff = PAY_METHODS.every((m) => !PAY_LOOK[m].themes || !s.value[m].on);
   return (
-    <Section title={t("Payment methods", "طرق الدفع")} sub={t("Switch a way to pay on or off; the checkouts offer only the ones on, with the note you write under each.", "شغّل طريقة دفع أو أوقفها؛ صفحات الدفع تعرض المفعّلة فقط، مع الملاحظة التي تكتبها لكل منها.")} info={s.info} state={s.state} onSave={() => s.save()}>
+    <Section title={t("Payment methods", "طرق الدفع")} sub={t("Switch a way to pay on or off; the checkouts offer only the ones on, with the note you write under each.", "شغّل طريقة دفع أو أوقفها؛ صفحات الدفع تعرض المفعّلة فقط، مع الملاحظة التي تكتبها لكل منها.")} info={s.info} state={s.state} button={s.button} onSave={() => s.save()}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold">{t("Use and money processed", "الاستخدام والمبالغ المدفوعة")}</p>
         <select aria-label={t("Period", "الفترة")} className={`${field} !h-9 w-auto`} value={days} onChange={(x) => setDays(x.target.value as typeof days)}>
@@ -300,6 +308,7 @@ function Support({ e }: { e: Entry<"support_contact"> }) {
       sub={t("How merchants reach Dukkan's team: on the suspended-store page and in the website's contact lines. Leave one empty to hide it.", "كيف يصل التجار إلى فريق دكان: في صفحة المتجر الموقوف وفي بيانات التواصل على الموقع. اترك أيًّا منها فارغًا لإخفائه.")}
       info={s.info}
       state={s.state}
+      button={s.button}
       onSave={() => s.save()}
     >
       {fields.map(([k, label, example, problem]) => (
@@ -356,6 +365,7 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
       sub={t("How soon Dukkan's team usually answers a ticket. Merchants see it at the top of their Support page.", "المدة التي يرد خلالها فريق دكان عادةً على التذكرة. يراها التاجر أعلى صفحة الدعم.")}
       info={s.info}
       state={s.state}
+      button={s.button}
       /* a value that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
       onSave={() => void s.save(ok ? n : NaN)}
     >
@@ -426,6 +436,8 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<LockProblem | null>(null);
   const [state, setState] = useState<"idle" | "busy" | "saved" | "bad">("idle");
+  /* "Save and lock" shows the save reaching the server (StatefulButton.tsx); the pages lock once it says so */
+  const button = useSaveState();
   const [info, setInfo] = useState({ updatedAt: e.updatedAt, by: e.by });
   /* the saved pages, to go back to when locking without saving */
   const [kept, setKept] = useState(e.value);
@@ -454,18 +466,22 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
   }, [unlocked]);
 
   const save = async () => {
+    if (button.state === "success") return;
     setState("busy");
+    button.start();
     setProblem(null);
     const r = await send("/api/diwan/settings", "PUT", { key: "store_legal_templates", value: s.value });
     if (r.ok) {
       setKept(r.data.value);
       s.setValue(r.data.value);
       setInfo({ updatedAt: new Date().toISOString(), by: null });
-      setUnlocked(false);
       setState("saved");
+      button.finish(true);
+      button.afterSaved(() => setUnlocked(false));
       setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 3000);
       return;
     }
+    button.finish(false);
     setState(r.status === 403 ? "idle" : "bad");
     if (r.status === 403) {
       /* the unlock ran out, or this staff member may not change them: locked again, the changes are not kept */
@@ -574,11 +590,10 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
       <div className="mt-5 flex flex-wrap items-center gap-3">
         {unlocked && (
           <>
-            <Btn onClick={save} disabled={state === "busy"}>{state === "busy" ? t("Saving…", "جارٍ الحفظ…") : t("Save and lock", "حفظ وقفل")}</Btn>
-            <Btn kind="ghost" onClick={() => setUnlocked(false)} disabled={state === "busy"}>{t("Lock without saving", "قفل دون حفظ")}</Btn>
+            <SaveBtn onClick={save} state={button.state} successText={t("Saved and locked", "حُفظت وقُفلت")}>{t("Save and lock", "حفظ وقفل")}</SaveBtn>
+            <Btn kind="ghost" onClick={() => setUnlocked(false)} disabled={state === "busy" || button.state === "success"}>{t("Lock without saving", "قفل دون حفظ")}</Btn>
           </>
         )}
-        {state === "saved" && <span role="status" className="text-sm text-emerald-700">{t("Saved and locked", "حُفظت وقُفلت")}</span>}
         {state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
         <span className="ms-auto text-xs text-muted">
           {info.updatedAt ? t(`Changed ${f.dateTime(info.updatedAt)}${info.by ? ` by ${info.by}` : ""}`, `عُدّل ${f.dateTime(info.updatedAt)}${info.by ? ` بواسطة ${info.by}` : ""}`) : t("Never changed: the starting value", "لم يُعدّل: القيمة الأولى")}
@@ -753,6 +768,7 @@ function Commission({ e }: { e: Entry<"commission"> }) {
       )}
       info={s.info}
       state={s.state}
+      button={s.button}
       onSave={() =>
         void s.save(
           rateBp !== null && payHours !== null && graceDays !== null && levelsOk
@@ -800,6 +816,7 @@ function Payee({ e }: { e: Entry<"commission_payee"> }) {
       sub={t("Shown on the merchant's pay slip in his Wallet. Every line is needed.", "تظهر على إيصال الدفع في محفظة التاجر. كل سطر مطلوب.")}
       info={s.info}
       state={s.state}
+      button={s.button}
       onSave={() => void s.save()}
     >
       <div className="grid gap-3 sm:grid-cols-2">

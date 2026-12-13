@@ -11,7 +11,8 @@ import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { publicSettings, refreshPublicSettings } from "./platformPublic";
 import { legalTemplateOf, starterLegalPages } from "./diwan/platformSettings";
-import { takeServerCopy } from "./serverSync";
+import { sendNow, takeServerCopy } from "./serverSync";
+import { StatefulButton, useSaveState } from "./StatefulButton";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
@@ -245,7 +246,8 @@ export function InfoPages() {
   const [published, setPublished] = useState(true);
   const [errors, setErrors] = useState<{ title?: string; content?: string }>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [flash, setFlash] = useState(false);
+  /* the Save button shows the save reaching the server (StatefulButton.tsx) */
+  const saving = useSaveState();
   const titleRef = useRef<HTMLInputElement>(null);
   /* the store's link name, once the store is on Dukkan's server and live (its pages open at their own address then) */
   const [liveSlug, setLiveSlug] = useState("");
@@ -435,8 +437,7 @@ export function InfoPages() {
       /* saving without a change has nothing to undo */
       if (now && JSON.stringify(now) !== JSON.stringify(was)) change(next, (x) => copy[x].undoEdited(named(now.title, x)));
     }
-    setFlash(true);
-    setTimeout(() => setFlash(false), 1800);
+    void saving.run(async () => (await sendNow()) === "ok");
   };
 
   /* deleting a page is for good, so it still asks first; the Undo after it puts it back for a moment */
@@ -612,9 +613,8 @@ export function InfoPages() {
                 </label>
 
                 <div className="flex flex-wrap items-center gap-3 border-t border-fg/10 pt-6">
-                  <button type="submit" className="h-11 rounded-xl bg-ink px-8 text-sm font-semibold text-onink transition hover:bg-deep">{c.save}</button>
+                  <StatefulButton type="submit" state={saving.state} successText={c.saved} className="h-11 rounded-xl bg-ink px-8 text-sm font-semibold text-onink transition hover:bg-deep">{c.save}</StatefulButton>
                   <button type="button" onClick={() => setEditing(null)} className="h-11 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{c.cancel}</button>
-                  {flash && <p role="status" className="text-sm font-semibold text-primary">{c.saved}</p>}
 
                   {typeof editing === "number" &&
                     (confirmDelete ? (

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { askText } from "@/components/diwan/dialogs";
-import { Badge, Btn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { useSaveState } from "@/components/StatefulButton";
 import { MarketplaceSkeleton } from "@/components/diwan/skeletons";
 
 /* The theme and app marketplace: outside developers, what they sent in and where each item is on its way to the store
@@ -134,14 +135,19 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  /* Save shows the save reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
+  const saving = useSaveState();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.state === "success") return;
     setBusy(true);
+    saving.start();
     setErr("");
     const body = { ...v, price: Number(v.price), developerId: v.developerId || null };
     const r = item ? await send(`/api/diwan/marketplace/items/${item.id}`, "PATCH", body) : await send("/api/diwan/marketplace/items", "POST", body);
     setBusy(false);
-    if (r.ok) onDone();
+    saving.finish(r.ok);
+    if (r.ok) saving.afterSaved(onDone);
     else setErr(r.data?.result === "taken" ? t("An item with this key already exists.", "يوجد عنصر بهذا المفتاح.") : t("Check the key (small English letters, numbers and -), the name, the price and the version.", "تحقق من المفتاح (حروف إنجليزية صغيرة وأرقام و -) والاسم والسعر والإصدار."));
   };
   const label = "mb-1.5 block text-sm font-medium";
@@ -183,7 +189,7 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
       </div>
       {err && <p role="alert" className="text-sm text-red-600 sm:col-span-2 lg:col-span-3">{err}</p>}
       <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
-        <Btn type="submit" disabled={busy}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save", "حفظ")}</Btn>
+        <SaveBtn type="submit" state={saving.state}>{t("Save", "حفظ")}</SaveBtn>
         <Btn type="button" kind="ghost" onClick={onDone}>{t("Cancel", "إلغاء")}</Btn>
       </div>
     </form>
@@ -232,14 +238,19 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
   const [v, setV] = useState({ name: dev?.name ?? "", email: dev?.email ?? "", company: dev?.company ?? "", status: dev?.status ?? "waiting", sharePct: String(dev?.sharePct ?? 70) });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  /* Save shows the save reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
+  const saving = useSaveState();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.state === "success") return;
     setBusy(true);
+    saving.start();
     setErr("");
     const body = { ...v, sharePct: Number(v.sharePct) };
     const r = dev ? await send(`/api/diwan/marketplace/developers/${dev.id}`, "PATCH", body) : await send("/api/diwan/marketplace/developers", "POST", body);
     setBusy(false);
-    if (r.ok) onDone();
+    saving.finish(r.ok);
+    if (r.ok) saving.afterSaved(onDone);
     else setErr(r.data?.result === "taken" ? t("A developer with this email already exists.", "يوجد مطور بهذا البريد.") : t("Check the name, the email and the share (0 to 100).", "تحقق من الاسم والبريد والحصة (من 0 إلى 100)."));
   };
   const label = "mb-1.5 block text-sm font-medium";
@@ -269,7 +280,7 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
       </div>
       {err && <p role="alert" className="text-sm text-red-600 sm:col-span-2 lg:col-span-5">{err}</p>}
       <div className="flex gap-2 sm:col-span-2 lg:col-span-5">
-        <Btn type="submit" disabled={busy}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save", "حفظ")}</Btn>
+        <SaveBtn type="submit" state={saving.state}>{t("Save", "حفظ")}</SaveBtn>
         <Btn type="button" kind="ghost" onClick={onDone}>{t("Cancel", "إلغاء")}</Btn>
       </div>
     </form>

@@ -7,7 +7,8 @@ import { askOwnPassword, OwnPasswordField, passwordAgainWords } from "@/componen
 import { ChangeEmailDialog } from "@/components/diwan/StaffEmail";
 import { PasswordField, ShowPasswordOnce, usePasswordProblem } from "@/components/diwan/StaffPassword";
 import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules";
-import { Badge, Btn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { useSaveState } from "@/components/StatefulButton";
 import { StaffSkeleton } from "@/components/diwan/skeletons";
 
 /* Dukkan's staff: who they are, whether they can sign in and whether their email is confirmed (a sign-in on a browser not
@@ -317,14 +318,20 @@ function FixEmailDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { da
   const [myPassword, setMyPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  /* Save shows the save reaching the server (StatefulButton.tsx); the dialog closes once it says "Saved" */
+  const saving = useSaveState();
   const submit = async () => {
+    if (saving.state === "success") return;
     setErr("");
     if (!email.trim()) return setErr(t("Type the right email.", "اكتب البريد الصحيح."));
     if (!myPassword) return setErr(t("Type your own password to confirm.", "اكتب كلمة مرورك للتأكيد."));
     setBusy(true);
+    saving.start();
     const r = await send(`/api/diwan/staff/${m.id}`, "PATCH", { action: "email", email, myPassword });
     setBusy(false);
-    if (r.ok) onSaved(email.trim().toLowerCase());
+    saving.finish(r.ok);
+    const kept = email.trim().toLowerCase();
+    if (r.ok) saving.afterSaved(() => onSaved(kept));
     else setErr(r.data?.result === "invalid" ? t("Check the email address.", "تحقّق من البريد الإلكتروني.") : why(r));
   };
   return (
@@ -341,7 +348,7 @@ function FixEmailDialog({ m, why, onClose, onSaved }: { m: Member; why: (r: { da
       footer={
         <>
           <Btn type="button" kind="ghost" disabled={busy} onClick={onClose}>{t("Cancel", "إلغاء")}</Btn>
-          <Btn type="submit" disabled={busy}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save the email", "حفظ البريد")}</Btn>
+          <SaveBtn type="submit" state={saving.state}>{t("Save the email", "حفظ البريد")}</SaveBtn>
         </>
       }
     >
