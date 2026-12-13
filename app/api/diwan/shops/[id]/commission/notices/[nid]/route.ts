@@ -2,7 +2,7 @@ import { answer } from "@/server/auth";
 import { plainText, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { documentId } from "@/server/documents";
-import { notify } from "@/server/notify";
+import { emailNotice, notify } from "@/server/notify";
 import { body, dayOf, jodOf, notFound, reasonOf, shopId, shopNameOf, textOf } from "@/server/shopActions";
 import { audit, staffRoute } from "@/server/staff";
 import { passwordAgain } from "@/server/staffConfirm";
@@ -16,7 +16,9 @@ const METHODS = ["cliq", "bank"];
    received toward Dukkan's commission (payments.purpose 'commission', linked to the notice both ways), so what the store
    owes on its Wallet goes down by it; the amount is the notice's unless staff write what really arrived.
    { action: "reject", reason, myPassword }: not confirmed, with a reason the merchant reads on his Wallet and in his bell.
-   Only a notice still waiting; one answered already is 409 "answered". */
+   Only a notice still waiting; one answered already is 409 "answered".
+   Either way the merchant gets a bell notice and an email (always, no switch: owner decision 2026-12-14). The email goes
+   only after the COMMIT and is never waited for, so a failed email can't undo or stop the staff's answer. */
 export const POST = staffRoute("billing", async (req, staff, ctx) => {
   const id = await shopId(ctx);
   const nid = documentId(ctx.params.nid);
@@ -41,6 +43,8 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
   const refused = await passwordAgain(req, staff, b?.myPassword, action === "confirm" ? "shop.commission_confirm" : "shop.commission_reject");
   if (refused) return refused;
 
+  /* the merchant's email, sent once the answer is really kept */
+  let email: (() => void) | null = null;
   const c = await (await db()).connect();
   try {
     await c.query("BEGIN");
@@ -65,10 +69,12 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
       await c.query(`UPDATE commission_notices SET status = 'confirmed', payment_id = $2, reviewed_by = $3, reviewed_at = now() WHERE id = $1`, [n.id, pay.rows[0].id, staff.id]);
       await audit(req, staff.id, "shop.commission_confirm", { type: "shop", id }, null, { payment: String(pay.rows[0].id), amount, method: confirm.method, store }, c);
       await notify(id, "commissionConfirmed", { amount }, c);
+      email = () => emailNotice(id, "commissionConfirmed", { amount });
     } else {
       await c.query(`UPDATE commission_notices SET status = 'rejected', reason = $2, reviewed_by = $3, reviewed_at = now() WHERE id = $1`, [n.id, seal(reason as string), staff.id]);
       await audit(req, staff.id, "shop.commission_reject", { type: "shop", id }, reason, { amount: String(n.amount), store }, c);
       await notify(id, "commissionRejected", { reason: reason as string }, c);
+      email = () => emailNotice(id, "commissionRejected", { reason: reason as string });
     }
     await c.query("COMMIT");
   } catch (e) {
@@ -77,5 +83,6 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
   } finally {
     c.release();
   }
+  email?.();
   return answer({ result: "ok" });
 });

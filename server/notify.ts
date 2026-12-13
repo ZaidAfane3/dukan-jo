@@ -3,7 +3,7 @@ import { PRIVATE_PARAMS, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmailSoon } from "./email";
 import {
-  documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
+  commissionConfirmedEmail, commissionRejectedEmail, documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
   ticketRepliedEmail, twoStepOffEmail, wordsIn,
 } from "./emailWords";
 import { stockAlertEmail } from "./emailWords";
@@ -32,8 +32,10 @@ import type { StockAlert } from "./stockAlerts";
      outOfStock      { id, name }               an order took a product's last piece (server/stockAlerts.ts)
      campaignStopped { subject }                Dukkan's staff stopped one of his marketing campaigns while it was
                                                 sending (Diwan > Campaigns, server/campaigns.ts)
-     commissionConfirmed { amount }             Dukkan confirmed his commission payment (his Wallet's notice)
-     commissionRejected  { reason }             Dukkan could not confirm it, and why (bell only; the Wallet says it too)
+     commissionConfirmed { amount }             Dukkan confirmed his commission payment (his Wallet's notice); emailed
+                                                too, always (app/api/diwan/shops/[id]/commission/notices/[nid])
+     commissionRejected  { reason }             Dukkan could not confirm it, and why (the Wallet says it too); emailed
+                                                too, always
      objectionAnswered { case, result }         Dukkan answered his objection to the commission (#case): accepted,
                                                 partly accepted or turned down (bell only; his Wallet's stub shows each order)
      storeBusy       { max }                    the store took `max` orders in an hour, so new customers are asked to
@@ -72,7 +74,12 @@ export function emailNotice(accountId: string | number, kind: NotifyKind, params
    (PREF_OF below). The stock notices (lowStock, outOfStock) are emailed together by emailStockNotices, not from here.
    Each email is in the owner's saved language (accounts.lang, server/lang.ts), or in Arabic then English while none is saved.
    Sent with sendEmailSoon: never waited for and never thrown, so an email can't slow down or undo what caused it. */
-const EMAILED = new Set<NotifyKind>(["orderPlaced", "ticketReplied", "documentStatus", "shopSuspended", "shopReactivated", "shipFailed", "twoStepOff"]);
+const EMAILED = new Set<NotifyKind>([
+  "orderPlaced", "ticketReplied", "documentStatus", "shopSuspended", "shopReactivated", "shipFailed", "twoStepOff",
+  /* his commission payment confirmed or turned down: always emailed, with no switch on Customize notifications (owner
+     decision 2026-12-14), so they stay out of PREF_OF */
+  "commissionConfirmed", "commissionRejected",
+]);
 
 type Params = Record<string, string | number>;
 
@@ -95,6 +102,10 @@ function wordsFor(kind: NotifyKind, p: Params): Words | null {
       return (l) => shipFailedEmail(l, { number: p.number, note: String(p.note ?? "") });
     case "twoStepOff":
       return (l) => twoStepOffEmail(l, p.by === "self");
+    case "commissionConfirmed":
+      return (l) => commissionConfirmedEmail(l, { amount: String(p.amount ?? "0") });
+    case "commissionRejected":
+      return (l) => commissionRejectedEmail(l, { reason: String(p.reason ?? "") });
     default:
       return null;
   }
@@ -116,7 +127,8 @@ async function owner(accountId: string): Promise<{ to: string; lang: unknown; pr
 /* The notices a merchant can switch off by email on Settings, Customize notifications (components/notifyPrefs.ts
    LIVE_EMAIL), by the event they belong to. Read when the email goes, so a switch turned off a moment ago (while new
    orders were being grouped, say) already counts. The bell gets every notice whatever he chose: it is his record. The
-   others (a ticket answered, a paper checked, the store suspended...) are about his account and are always emailed. */
+   others (a ticket answered, a paper checked, the store suspended, his commission payment answered...) are about his
+   account and are always emailed. */
 const PREF_OF: Partial<Record<NotifyKind, NotifyEvent>> = { orderPlaced: "newOrder", lowStock: "lowStock", outOfStock: "outOfStock" };
 
 /* only when the email switch of `kind`'s event is on (a kind with no switch: always) */

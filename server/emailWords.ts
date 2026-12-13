@@ -270,6 +270,45 @@ export const twoStepOffEmail = (lang: EmailLang, self = false): EmailWords => {
       };
 };
 
+/** Dukkan's staff confirmed the commission payment the merchant sent from his Wallet (`amount`: what Dukkan marked as
+    received). The same meaning as the bell's line (components/content.ts commissionConfirmed). */
+export const commissionConfirmedEmail = (lang: EmailLang, p: { amount: string | number }): EmailWords => {
+  const button = { label: lang === "ar" ? "افتح المحفظة" : "Open your Wallet", url: link("/wallet") };
+  return lang === "ar"
+    ? {
+        subject: "أكّد دكان دفعة العمولة",
+        heading: "تم تأكيد دفعة العمولة",
+        text: `أكّد دكان دفعة العمولة بقيمة ${jod(p.amount, lang)}.\nيمكنك رؤيتها في المحفظة.`,
+        button,
+      }
+    : {
+        subject: "Dukkan confirmed your commission payment",
+        heading: "Commission payment confirmed",
+        text: `Dukkan confirmed your commission payment of ${jod(p.amount, lang)}.\nYou can see it in your Wallet.`,
+        button,
+      };
+};
+
+/** Dukkan's staff could not confirm the commission payment the merchant sent from his Wallet (`reason`: what they
+    wrote, when they did). The same meaning as the bell's line (components/content.ts commissionRejected). */
+export const commissionRejectedEmail = (lang: EmailLang, p: { reason?: string }): EmailWords => {
+  const reason = line(p.reason);
+  const button = { label: lang === "ar" ? "افتح المحفظة" : "Open your Wallet", url: link("/wallet") };
+  return lang === "ar"
+    ? {
+        subject: "لم يتمكّن دكان من تأكيد دفعة العمولة",
+        heading: "لم تُؤكَّد دفعة العمولة",
+        text: `لم يتمكّن دكان من تأكيد دفعة العمولة.${reason ? `\nالسبب: ${reason}` : ""}\nافتح المحفظة لمعرفة التفاصيل.`,
+        button,
+      }
+    : {
+        subject: "Dukkan couldn't confirm your commission payment",
+        heading: "Commission payment not confirmed",
+        text: `Dukkan couldn't confirm your commission payment.${reason ? `\nReason: ${reason}` : ""}\nOpen your Wallet to see the details.`,
+        button,
+      };
+};
+
 /* ---------------- Diwan: a change to the staff, to the other owners ---------------- */
 
 export type StaffChange = "added" | "deactivated" | "reactivated" | "passwordReset" | "twoStepReset" | "emailFixed";

@@ -55,6 +55,9 @@ database (see "Not verified").
     links it back. It writes audit `shop.commission_confirm` and sends the bell notice `commissionConfirmed`.
   - Reject needs a reason (≥5 characters, sealed). It writes audit `shop.commission_reject` and sends the bell
     notice `commissionRejected` with the reason.
+  - Both also email the merchant once the answer is committed (server/emailWords.ts commissionConfirmedEmail /
+    commissionRejectedEmail, in his saved language, button to `/wallet`). Always sent, no switch in his notification
+    settings (owner decision 2026-12-14); a failed email never undoes the answer.
 - `app/api/diwan/commission-notices/route.ts`: GET, the waiting notices across stores.
 - `app/api/diwan/commission-notices/[id]/file/route.ts`: GET, the proof file for staff (`fileResponse`).
 - `components/diwan/ShopCommission.tsx`:
