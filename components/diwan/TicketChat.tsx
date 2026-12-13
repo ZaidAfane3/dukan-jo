@@ -21,9 +21,10 @@ import { CATEGORY, KIND, PRIORITY, PRIORITY_ORDER, STATUS, STATUS_ORDER, systemL
 /* what a ticket's picture may be on the server (server/tickets.ts checkPictures): never a GIF, which stays a GIF */
 const TICKET_PICTURE_RULE = { ...imageRules.photo, kinds: ["png", "jpeg", "webp"] as FileKind[] };
 
-/* One ticket (support, bug or idea) as a conversation between Dukkan's team and the merchant: his messages on one side,
-   the team's replies on the other (orange), internal notes in dashed amber (never sent to him), status lines in the
-   middle. The newest message is at the bottom and the page opens there; the box to write in sits under the conversation
+/* One ticket (support, bug or idea) as a conversation between Dukkan's team and the merchant, drawn as the redesign
+   mock-up's thread (html:1324, css html:329-336): his messages in white bubbles on one side, the team's in black ones on
+   the other with «10:05 · <name>» under them, internal notes as yellow sticky notes (never sent to him), status lines in
+   the middle, all on the soft grey. The newest message is at the bottom and the page opens there; the box to write in sits under the conversation
    like a chat's, with two clearly different modes (a reply he reads, or a note only staff see). Beside it: the store
    (its contact details behind a Contact button) and status / priority / assignee. Opening this page is written to the
    activity log by the server. */
@@ -53,9 +54,11 @@ export const ticketHref = (kind: string, number: number | string) => (kind === "
 
 /** The ticket page, shared by /diwan/tickets/<n> (support) and /diwan/feedback/<n> (bugs and ideas). A ticket opened
     under the other one moves to its own address, so the sidebar, the back link and the title always match what it is. */
-export function TicketChat({ area }: { area: "tickets" | "feedback" }) {
+export function TicketChat({ area, number: given, embedded = false }: { area: "tickets" | "feedback"; number?: string; embedded?: boolean }) {
   const t = useT();
-  const number = String(useParams()?.number ?? "");
+  const param = String(useParams()?.number ?? "");
+  /* the Tickets page's split box (TicketDesk) says which ticket; the bug and idea page reads its own address */
+  const number = given ?? param;
   const router = useRouter();
   const readable = /^\d+$/.test(number);
   const s = useApi<Data>(readable ? `/api/diwan/tickets/${number}` : null);
@@ -72,8 +75,13 @@ export function TicketChat({ area }: { area: "tickets" | "feedback" }) {
       ? { title: t("This ticket doesn't exist or was deleted.", "هذه التذكرة غير موجودة أو حُذفت."), back: { href: "/diwan/tickets", label: t("Back to tickets", "العودة إلى التذاكر") } }
       : { title: t("This bug report or idea doesn't exist or was deleted.", "هذا البلاغ أو الاقتراح غير موجود أو حُذف."), back: { href: "/diwan/feedback", label: t("Back to bugs and ideas", "العودة إلى الأخطاء والأفكار") } };
   if (!readable) return <LoadProblem error="none" missing={missing} />;
-  /* a new view per ticket: the composer always opens in "Reply", never in the mode the last ticket was left in */
-  return <Loaded s={s} skeleton={<ChatSkeleton />} missing={missing}>{(d) => <TicketView key={d.ticket.number} first={d} />}</Loaded>;
+  /* a new view per ticket: the composer always opens in "Reply", never in the mode the last ticket was left in. Inside
+     the split box the loading shape is the conversation's own grey (the list beside it already says it is loading). */
+  return (
+    <Loaded s={s} skeleton={embedded ? <div aria-hidden className="min-h-[480px] flex-1 animate-pulse bg-dk-soft motion-reduce:animate-none" /> : <ChatSkeleton />} missing={missing}>
+      {(d) => <TicketView key={d.ticket.number} first={d} embedded={embedded} />}
+    </Loaded>
+  );
 }
 
 const initial = (name: string) => (name.trim()[0] ?? "?").toUpperCase();
@@ -84,7 +92,7 @@ const lockIcon = (
   </svg>
 );
 
-function TicketView({ first }: { first: Data }) {
+function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
   const t = useT();
   const f = useFmt();
   /* the ticket as last loaded: the first load, then each quiet refresh */
@@ -170,7 +178,7 @@ function TicketView({ first }: { first: Data }) {
   /* the runs of status lines opened to show each change (by the id of their first line) */
   const [openRuns, setOpenRuns] = useState<Set<string>>(() => new Set());
 
-  const change = async (k: keyof Fields, v: string) => {
+  const change = async (k: keyof Fields, v: string): Promise<boolean> => {
     setPending((p) => ({ ...p, [k]: v }));
     savingRef.current = k;
     setSaving(k);
@@ -197,6 +205,17 @@ function TicketView({ first }: { first: Data }) {
       setTimeout(() => setSaved((x) => (x === k ? null : x)), 2000);
     }
     void refresh();
+    return r.ok && r.data?.result === "ok";
+  };
+  /* «إغلاق التذكرة» in the conversation's header (html:1324, 1455): the same status change as the list, closed; the
+     note «أُغلقت التذكرة» shows for a moment (the merchant is told by the server, as with the list) */
+  const [details, setDetails] = useState(false);
+  const [closedNote, setClosedNote] = useState(false);
+  const closeTicket = async () => {
+    if (await change("status", "closed")) {
+      setClosedNote(true);
+      setTimeout(() => setClosedNote(false), 2400);
+    }
   };
 
   const label = "mb-1 flex items-center justify-between text-xs font-medium text-muted";
@@ -276,31 +295,25 @@ function TicketView({ first }: { first: Data }) {
     }
     const staffSide = m.author === "staff";
     const who = staffSide ? m.staff?.name ?? t("Dukkan team", "فريق دكان") : merchantName;
-    /* an internal note is a sticky note on the thread (app/globals.css), never a chat bubble */
+    /* The mock-up's bubbles (css html:330-332): the merchant's white with a thin line at the start, the team's black at
+       the end; they pop in. The time sits under the words, with the team member's name after it («10:05 · Zaid»); the
+       merchant's name is in the conversation's header, so his bubbles carry only the time. An internal note is the
+       yellow sticky note in the middle (html:336, app/globals.css), never a bubble. */
     const bubble = m.internal
-      ? "sticky-note !rounded-[3px] mt-2 -rotate-[0.6deg] rtl:rotate-[0.6deg]"
+      ? "sticky-note self-center !rounded-[4px_14px_14px_14px] max-w-[80%] -rotate-[0.6deg] rtl:rotate-[0.6deg]"
       : staffSide
-        ? "rounded-se-md bg-primary/[0.12] ring-1 ring-primary/25"
-        : "rounded-ss-md bg-card ring-1 ring-fg/10";
+        ? "diwan-pop self-end max-w-[72%] rounded-[18px] border border-dk-ink bg-dk-ink text-[#f8f5ef]"
+        : "diwan-pop self-start max-w-[72%] rounded-[18px] border border-dk-line bg-white";
     items.push(
-      <div key={m.id} data-msg={m.id} className={`flex items-end gap-2.5 ${staffSide ? "flex-row-reverse" : ""}`}>
-        <span
-          aria-hidden
-          className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold ${
-            m.internal ? "bg-amber-500/20 text-amber-800" : staffSide ? "bg-primary text-white" : "bg-fg/10 text-fg"
-          }`}
-        >
-          {initial(who)}
-        </span>
-        <div className={`min-w-0 max-w-[78%] rounded-2xl px-4 py-2.5 ${bubble}`}>
+      <div key={m.id} data-msg={m.id} className="flex flex-col">
+        <div className={`min-w-0 px-3.5 py-2.5 ${bubble}`}>
           {m.internal && (
-            <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">
+            <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold text-amber-800">
               {lockIcon}
-              {t("Internal note · only staff", "ملاحظة داخلية · للفريق فقط")}
+              {t(`Internal note · ${who}`, `ملاحظة داخلية · ${who}`)}
             </p>
           )}
-          <p className={`text-xs font-bold ${staffSide && !m.internal ? "text-deep" : ""}`}>{who}</p>
-          {m.body && <p dir="auto" className="mt-0.5 whitespace-pre-wrap break-words text-start text-sm">{m.body}</p>}
+          {m.body && <p dir="auto" className="whitespace-pre-wrap break-words text-start text-[14px]">{m.body}</p>}
           {!!m.pictures.length && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {m.pictures.map((p) => (
@@ -311,11 +324,145 @@ function TicketView({ first }: { first: Data }) {
               ))}
             </div>
           )}
-          <p className="mt-1 text-end text-[11px] text-muted">{time(m.at)}</p>
+          <small className="mt-1 block text-[11px] opacity-60">
+            <bdi className="whitespace-nowrap">{time(m.at)}</bdi>
+            {staffSide && !m.internal && <> · <bdi>{who}</bdi></>}
+          </small>
         </div>
       </div>,
     );
   }
+
+  /* the conversation itself, on the mock-up's soft grey (css html:329) */
+  const thread = (cls: string) => (
+    <div ref={scroller} onScroll={onScroll} className={`diwan-scroll relative flex flex-col gap-3 overflow-y-auto bg-dk-soft px-4 py-5 sm:px-5 ${cls}`}>
+      {tk.where && (
+        <p className="rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-dk-line">
+          <span className="font-semibold">{t("Where in the designer: ", "المكان في المصمم: ")}</span>
+          {tk.where}
+        </p>
+      )}
+      {items}
+    </div>
+  );
+  const composer = (
+    <Composer
+      number={tk.number}
+      merchant={merchantName}
+      canned={canned.data?.replies ?? []}
+      manage={manage}
+      onManage={() => setManage((v) => !v)}
+      onSent={() => {
+        /* his own message is shown at the bottom, wherever he had scrolled */
+        atBottom.current = true;
+        void refresh();
+      }}
+    />
+  );
+  const cannedBox = manage && canned.data && (
+    <section className={embedded ? "border-t border-dk-line p-4" : card}>
+      <h2 className="mb-3 font-bold">{t("Ready answers", "الردود الجاهزة")}</h2>
+      <CannedEditor initial={canned.data.replies} onSaved={canned.reload} />
+    </section>
+  );
+  /* status, priority and who it is assigned to (app extras the mock-up doesn't draw) */
+  // PARITY: use <Gooey> for these three lists once build-shared-2026-12-13 has it
+  const selects = (
+    <>
+      <div>
+        <label className={label} htmlFor="st">
+          {t("Status", "الحالة")} {savedMark("status")}
+        </label>
+        <select id="st" className={field} value={shown.status} disabled={!!saving} onChange={(e) => void change("status", e.target.value)}>
+          {STATUS_ORDER.map((x) => <option key={x} value={x}>{t(STATUS[x].en, STATUS[x].ar)}</option>)}
+        </select>
+        <p className="mt-1 text-xs text-muted">{t("Solved or closed tells the merchant.", "عند الحل أو الإغلاق يصل إشعار للتاجر.")}</p>
+      </div>
+      <div>
+        <label className={label} htmlFor="pr">
+          {t("Priority", "الأولوية")} {savedMark("priority")}
+        </label>
+        <select id="pr" className={field} value={shown.priority} disabled={!!saving} onChange={(e) => void change("priority", e.target.value)}>
+          {PRIORITY_ORDER.map((x) => <option key={x} value={x}>{t(PRIORITY[x].en, PRIORITY[x].ar)}</option>)}
+        </select>
+      </div>
+      <div>
+        <label className={label} htmlFor="as">
+          {t("Assigned to", "مسندة إلى")} {savedMark("assignee")}
+        </label>
+        <select id="as" className={field} value={shown.assignee} disabled={!!saving} onChange={(e) => void change("assignee", e.target.value)}>
+          <option value="">{t("No one", "لا أحد")}</option>
+          {d.staff.map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === d.me ? t(" (me)", " (أنا)") : ""}</option>)}
+        </select>
+        {shown.assignee !== d.me && (
+          <button type="button" disabled={!!saving} onClick={() => void change("assignee", d.me)} className="mt-1 text-xs font-semibold text-primary hover:underline">
+            {t("Assign to me", "أسندها إليّ")}
+          </button>
+        )}
+      </div>
+    </>
+  );
+  const bigPicture = big && (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/85 p-4" onClick={() => setBig(null)}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={big} alt="" className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" />
+    </div>
+  );
+
+  /* Inside the Tickets page's split box (the mock-up's .thread, html:1324): a header with the store's initial on the dark
+     tile, the store, «#n · subject» and «إغلاق التذكرة», then the conversation and the one-line reply. The app's extras
+     (the store's contact, status, priority, assignee) fold away under «التفاصيل», so the box reads like the mock-up. */
+  if (embedded)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" aria-label={t("Conversation", "المحادثة")}>
+        <header className="flex flex-wrap items-center gap-2.5 border-b border-dk-line px-[18px] py-3.5">
+          <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-dk-ink text-[13px] font-bold text-white">
+            {initial(merchantName)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <b dir="auto" className="block truncate">{merchantName}</b>
+            <div className="truncate text-[12px] text-dk-muted">
+              <span dir="ltr">#{tk.number}</span> · <bdi>{tk.subject}</bdi>
+            </div>
+          </div>
+          {closedNote && (
+            // PARITY: use the shared corner toast once build-shared-2026-12-13 has it
+            <span role="status" className="text-[12px] font-semibold text-dk-good">{t("Ticket closed", "أُغلقت التذكرة")}</span>
+          )}
+          <button
+            type="button"
+            aria-expanded={details}
+            onClick={() => setDetails((v) => !v)}
+            className={`dk-btn dk-btn--sm ${details ? "dk-btn--ink" : "dk-btn--ghost"}`}
+          >
+            {t("Details", "التفاصيل")}
+          </button>
+          {shown.status !== "closed" && (
+            <button type="button" disabled={!!saving} onClick={() => void closeTicket()} className="dk-btn dk-btn--ghost dk-btn--sm">
+              {t("Close ticket", "إغلاق التذكرة")}
+            </button>
+          )}
+        </header>
+        {err && <p role="alert" className="border-b border-dk-line px-[18px] py-2 text-xs text-red-600">{err}</p>}
+        {details && (
+          <div className="border-b border-dk-line px-[18px] py-3.5">
+            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
+              <ShopAndOwner id={tk.shop.accountId} shop={tk.shop.name} owner={tk.shop.owner} />
+              {tk.shop.status === "suspended" && <Badge tone="red">{t("Suspended", "موقوف")}</Badge>}
+              <Badge tone={PRIORITY[shown.priority].tone}>{t(PRIORITY[shown.priority].en, PRIORITY[shown.priority].ar)}</Badge>
+              <Badge>{t(CATEGORY[tk.category]?.en ?? "Other", CATEGORY[tk.category]?.ar ?? "أخرى")}</Badge>
+              <span className="text-xs text-dk-muted">{t("Opened", "فُتحت")} {f.dateTime(tk.created)}</span>
+              <ContactButton shopId={tk.shop.accountId} info={{ owner: tk.shop.owner, storePhone: tk.shop.storePhone }} className="ms-auto" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">{selects}</div>
+          </div>
+        )}
+        {thread("min-h-[300px] flex-1 max-[1099px]:max-h-[470px]")}
+        {composer}
+        {cannedBox}
+        {bigPicture}
+      </div>
+    );
 
   return (
     <div>
@@ -339,34 +486,10 @@ function TicketView({ first }: { first: Data }) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0 space-y-4">
           <section className={`${card} flex h-[calc(100dvh-14rem)] min-h-[32rem] flex-col overflow-hidden !p-0`} aria-label={t("Conversation", "المحادثة")}>
-            <div ref={scroller} onScroll={onScroll} className="diwan-scroll relative flex-1 space-y-3 overflow-y-auto bg-fg/[0.015] px-4 py-5 sm:px-6">
-              {tk.where && (
-                <p className="rounded-xl bg-soft px-3 py-2 text-xs">
-                  <span className="font-semibold">{t("Where in the designer: ", "المكان في المصمم: ")}</span>
-                  {tk.where}
-                </p>
-              )}
-              {items}
-            </div>
-            <Composer
-              number={tk.number}
-              merchant={merchantName}
-              canned={canned.data?.replies ?? []}
-              manage={manage}
-              onManage={() => setManage((v) => !v)}
-              onSent={() => {
-                /* his own message is shown at the bottom, wherever he had scrolled */
-                atBottom.current = true;
-                void refresh();
-              }}
-            />
+            {thread("flex-1")}
+            {composer}
           </section>
-          {manage && canned.data && (
-            <section className={card}>
-              <h2 className="mb-3 font-bold">{t("Ready answers", "الردود الجاهزة")}</h2>
-              <CannedEditor initial={canned.data.replies} onSaved={canned.reload} />
-            </section>
-          )}
+          {cannedBox}
         </div>
 
         <aside className="space-y-4">
@@ -379,57 +502,21 @@ function TicketView({ first }: { first: Data }) {
           </section>
 
           <section className={`${card} space-y-3`}>
-            <div>
-              <label className={label} htmlFor="st">
-                {t("Status", "الحالة")} {savedMark("status")}
-              </label>
-              <select id="st" className={field} value={shown.status} disabled={!!saving} onChange={(e) => void change("status", e.target.value)}>
-                {STATUS_ORDER.map((x) => <option key={x} value={x}>{t(STATUS[x].en, STATUS[x].ar)}</option>)}
-              </select>
-              <p className="mt-1 text-xs text-muted">{t("Solved or closed tells the merchant.", "عند الحل أو الإغلاق يصل إشعار للتاجر.")}</p>
-            </div>
-            <div>
-              <label className={label} htmlFor="pr">
-                {t("Priority", "الأولوية")} {savedMark("priority")}
-              </label>
-              <select id="pr" className={field} value={shown.priority} disabled={!!saving} onChange={(e) => void change("priority", e.target.value)}>
-                {PRIORITY_ORDER.map((x) => <option key={x} value={x}>{t(PRIORITY[x].en, PRIORITY[x].ar)}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className={label} htmlFor="as">
-                {t("Assigned to", "مسندة إلى")} {savedMark("assignee")}
-              </label>
-              <select id="as" className={field} value={shown.assignee} disabled={!!saving} onChange={(e) => void change("assignee", e.target.value)}>
-                <option value="">{t("No one", "لا أحد")}</option>
-                {d.staff.map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === d.me ? t(" (me)", " (أنا)") : ""}</option>)}
-              </select>
-              {shown.assignee !== d.me && (
-                <button type="button" disabled={!!saving} onClick={() => void change("assignee", d.me)} className="mt-1 text-xs font-semibold text-primary hover:underline">
-                  {t("Assign to me", "أسندها إليّ")}
-                </button>
-              )}
-            </div>
+            {selects}
             {err && <p role="alert" className="text-xs text-red-600">{err}</p>}
           </section>
         </aside>
       </div>
-
-      {big && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/85 p-4" onClick={() => setBig(null)}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={big} alt="" className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" />
-        </div>
-      )}
+      {bigPicture}
     </div>
   );
 }
 
 /* ---------------- the box to write in, with ready answers ---------------- */
 
-/* Two modes that can't be mistaken for each other: "Reply to merchant" in the page's own colours (he reads it and is
-   told), "Internal note" all in amber with a lock and a line that says he is not told. The mode stays after sending,
-   but each ticket opens in Reply (the view is new per ticket). */
+/* Two modes that can't be mistaken for each other: a reply to the merchant (he reads it and is told) in the page's own
+   colours, and an internal note all in sticky-note yellow with a lock and a line that says he is not told. The mode stays
+   after sending, but each ticket opens in Reply (the view is new per ticket). */
 function Composer({ number, merchant, canned, manage, onManage, onSent }: { number: number; merchant: string; canned: Canned[]; manage: boolean; onManage: () => void; onSent: () => void }) {
   const t = useT();
   const [mode, setMode] = useState<"reply" | "note">("reply");
@@ -502,120 +589,135 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
     onSent();
   };
 
-  const tab = (m: "reply" | "note", label: string, icon?: React.ReactNode) => {
-    const on = mode === m;
-    return (
-      <button
-        type="button"
-        role="tab"
-        aria-selected={on}
-        onClick={() => setMode(m)}
-        className={`inline-flex items-center gap-1.5 rounded-t-lg border-b-2 px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-          on
-            ? m === "note"
-              ? "border-amber-500 bg-amber-100 text-amber-900"
-              : "border-primary bg-card text-fg"
-            : "border-transparent text-muted hover:text-fg"
-        }`}
-      >
-        {icon}
-        {label}
-      </button>
-    );
-  };
+  /* the field grows with the text (up to about six lines) and shrinks back after sending; a single line stays a pill */
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [tall, setTall] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const h = Math.min(el.scrollHeight, 160);
+    el.style.height = `${h}px`;
+    setTall(h > 44);
+  }, [text, mode]);
 
+  const ibtn = (on = false) =>
+    `relative grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full border transition-colors focus-within:ring-2 focus-within:ring-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 ${
+      on ? "border-amber-500 bg-[#fff6c9] text-amber-900" : "border-dk-line bg-white text-dk-muted hover:border-brand hover:text-dk-ink"
+    }`;
+
+  /* The mock-up's composer (html:1324, css html:333-334): one pill «اكتب رداً واضغط إرسال…» and a black «إرسال»; Enter
+     sends, Shift+Enter starts a new line. The app's extras sit before it as small round buttons: the internal-note lock
+     (the field turns sticky-note yellow and the button «حفظ الملاحظة», so a note can't be mistaken for a reply), ready
+     answers and pictures. */
   return (
-    <form
-      onSubmit={submit}
-      className={`border-t-2 transition-colors ${note ? "border-amber-500/70 bg-amber-50" : "border-fg/10 bg-card"}`}
-    >
-      <div role="tablist" aria-label={t("Who reads it", "من يقرأ ما تكتبه")} className="flex gap-1 px-3 pt-2">
-        {tab("reply", t("Reply to merchant", "الرد على التاجر"))}
-        {tab("note", t("Internal note", "ملاحظة داخلية"), lockIcon)}
-      </div>
-      <div className="space-y-2 px-4 pb-3 pt-2">
-        {note ? (
-          <p className="flex items-center gap-1.5 rounded-lg bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-900">
-            {lockIcon}
-            {t("Only Dukkan staff see this note. The merchant is not told.", "لا يرى هذه الملاحظة إلا فريق دكان. لا يُبلَّغ التاجر.")}
-          </p>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <select className={`${field} h-9 max-w-xs py-1 text-sm`} value="" onChange={(e) => insert(e.target.value)} disabled={!canned.length} aria-label={t("Insert a ready answer", "إدراج رد جاهز")}>
+    <form onSubmit={submit} className={`border-t border-dk-line p-3 transition-colors ${note ? "bg-[#fffbe6]" : "bg-white"}`}>
+      {note && (
+        <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-amber-900">
+          {lockIcon}
+          {t("Internal note: only Dukkan staff see it. The merchant is not told.", "ملاحظة داخلية: لا يراها إلا فريق دكان. لا يُبلَّغ التاجر.")}
+        </p>
+      )}
+      {!!pics.length && (
+        <div className="mb-2 flex flex-wrap gap-2">
+          {pics.map((p, i) => (
+            <span key={i} className="relative h-14 w-14 overflow-hidden rounded-lg ring-1 ring-dk-line">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p} alt="" className="h-full w-full object-cover" />
+              <button type="button" onClick={() => setPics((l) => l.filter((_, j) => j !== i))} className="absolute end-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/60 text-xs text-white" aria-label={t("Remove", "إزالة")}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
+      {picNote && <p className="mb-2 text-xs text-amber-700">{picNote}</p>}
+      {err && <p role="alert" className="mb-2 text-xs text-red-600">{err}</p>}
+      <div className="flex items-end gap-2">
+        <button
+          type="button"
+          aria-pressed={note}
+          onClick={() => setMode(note ? "reply" : "note")}
+          title={note ? t("Back to a reply to the merchant", "العودة إلى الرد على التاجر") : t("Internal note (only staff)", "ملاحظة داخلية (للفريق فقط)")}
+          aria-label={t("Internal note (only staff)", "ملاحظة داخلية (للفريق فقط)")}
+          className={ibtn(note)}
+        >
+          {lockIcon}
+        </button>
+        {!note && (
+          /* ready answers: the round button opens the list (a native one laid over it, for the keyboard and screen
+             readers); its last row opens the editor of the ready answers */
+          // PARITY: use <Gooey> for the ready answers once build-shared-2026-12-13 has it
+          <span className={ibtn(manage)} title={t("Ready answers", "الردود الجاهزة")}>
+            <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 5h14v10H9l-4 4V5Z" />
+              <path d="M9 9h6M9 12h4" />
+            </svg>
+            <select
+              className="absolute inset-0 cursor-pointer opacity-0"
+              value=""
+              onChange={(e) => (e.target.value === "manage" ? onManage() : insert(e.target.value))}
+              aria-label={t("Insert a ready answer", "إدراج رد جاهز")}
+            >
               <option value="">{canned.length ? t("Insert a ready answer…", "إدراج رد جاهز…") : t("No ready answers yet", "لا توجد ردود جاهزة بعد")}</option>
               {canned.flatMap((c, i) => [
                 c.body_en ? <option key={`${i}en`} value={`${i}:en`}>{c.title} (English)</option> : null,
                 c.body_ar ? <option key={`${i}ar`} value={`${i}:ar`}>{c.title} (العربية)</option> : null,
               ])}
+              <option value="manage">{manage ? t("Hide ready answers", "إخفاء الردود الجاهزة") : t("Manage ready answers…", "إدارة الردود الجاهزة…")}</option>
             </select>
-            <button type="button" onClick={onManage} className="text-xs font-semibold text-primary hover:underline">
-              {manage ? t("Hide ready answers", "إخفاء الردود الجاهزة") : t("Manage ready answers", "إدارة الردود الجاهزة")}
-            </button>
-          </div>
+          </span>
         )}
+        <button
+          type="button"
+          className={ibtn()}
+          disabled={pics.length + reading >= 5}
+          onClick={() => fileRef.current?.click()}
+          title={t(`Add a picture (${pics.length}/5)`, `إضافة صورة (${pics.length}/5)`)}
+          aria-label={t(`Add a picture (${pics.length}/5)`, `إضافة صورة (${pics.length}/5)`)}
+        >
+          <svg aria-hidden viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+            <circle cx="9" cy="10" r="1.6" />
+            <path d="m4 17 5-4.5 4 3.5 2.5-2 4.5 3.5" />
+          </svg>
+        </button>
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
+        <textarea
+          ref={box}
+          rows={1}
+          dir="auto"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
+          maxLength={5000}
+          aria-label={note ? t("Internal note", "ملاحظة داخلية") : t("Reply to merchant", "الرد على التاجر")}
+          placeholder={note ? t("Write a note for the team…", "اكتب ملاحظة للفريق…") : t("Write a reply and press Send…", "اكتب رداً واضغط إرسال…")}
+          className={`min-h-[38px] min-w-0 flex-1 resize-none border px-3.5 py-[8px] text-[14px] leading-[1.45] outline-none transition-[border-color,box-shadow,border-radius] placeholder:text-dk-muted focus:border-brand focus:shadow-[0_0_0_3px_rgba(230,119,38,.2)] ${
+            tall ? "rounded-[18px]" : "rounded-full"
+          } ${note ? "border-amber-400 bg-[#fff6c9] text-[#5c4a00]" : "border-dk-line bg-white"}`}
+        />
         {note ? (
-          /* the note is written on a sticky note (app/globals.css .sticky-note): it drops in each time the tab is picked */
-          <div key="note" className="sticky-note sticky-note-in mt-4 px-4 pb-4 pt-3 focus-within:ring-2 focus-within:ring-amber-500/60">
-            <textarea
-              className="sticky-note-lines block w-full resize-y border-0 bg-transparent text-sm text-inherit outline-none placeholder:text-[rgb(var(--note-ink)/0.5)]"
-              rows={4}
-              dir="auto"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              maxLength={5000}
-              aria-label={t("Internal note", "ملاحظة داخلية")}
-              placeholder={t("Write a note for the team…", "اكتب ملاحظة للفريق…")}
-            />
-          </div>
+          <StatefulButton
+            type="submit"
+            state={noteSave.state}
+            /* not faded while it says "Saved" (the box is empty by then) */
+            disabled={busy || (!text.trim() && !pics.length && noteSave.state === "idle")}
+            className="inline-flex h-[38px] shrink-0 items-center gap-2 rounded-full bg-amber-500 px-4 text-[13px] font-semibold text-amber-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span className="inline-flex items-center gap-2">
+              {lockIcon}
+              {t("Save note", "حفظ الملاحظة")}
+            </span>
+          </StatefulButton>
         ) : (
-          <textarea
-            className={area}
-            rows={3}
-            dir="auto"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            maxLength={5000}
-            aria-label={t("Reply to merchant", "الرد على التاجر")}
-            placeholder={t(`Write to ${merchant}… they will see this`, `اكتب إلى ${merchant}… سيرى ما تكتبه`)}
-          />
+          <button type="submit" className="dk-btn dk-btn--ink h-[38px] shrink-0" disabled={busy || (!text.trim() && !pics.length)}>
+            {busy ? t("Sending…", "جارٍ الإرسال…") : t("Send", "إرسال")}
+          </button>
         )}
-        {!!pics.length && (
-          <div className="flex flex-wrap gap-2">
-            {pics.map((p, i) => (
-              <span key={i} className="relative h-14 w-14 overflow-hidden rounded-lg ring-1 ring-fg/15">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p} alt="" className="h-full w-full object-cover" />
-                <button type="button" onClick={() => setPics((l) => l.filter((_, j) => j !== i))} className="absolute end-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/60 text-xs text-white" aria-label={t("Remove", "إزالة")}>×</button>
-              </span>
-            ))}
-          </div>
-        )}
-        {picNote && <p className="text-sm text-amber-700">{picNote}</p>}
-        {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
-        <div className="flex flex-wrap items-center gap-2">
-          <Btn kind="ghost" type="button" className="h-9 px-3" disabled={pics.length + reading >= 5} onClick={() => fileRef.current?.click()}>
-            {t("Add a picture", "إضافة صورة")} <span dir="ltr" className="text-muted">{pics.length}/5</span>
-          </Btn>
-          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
-          {note ? (
-            <StatefulButton
-              type="submit"
-              state={noteSave.state}
-              /* not faded while it says "Saved" (the box is empty by then) */
-              disabled={busy || (!text.trim() && !pics.length && noteSave.state === "idle")}
-              className="ms-auto inline-flex h-10 items-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-semibold text-amber-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <span className="inline-flex items-center gap-2">
-                {lockIcon}
-                {t("Save note", "حفظ الملاحظة")}
-              </span>
-            </StatefulButton>
-          ) : (
-            <Btn type="submit" className="ms-auto" disabled={busy || (!text.trim() && !pics.length)}>
-              {busy ? t("Sending…", "جارٍ الإرسال…") : t("Send to merchant", "إرسال للتاجر")}
-            </Btn>
-          )}
-        </div>
       </div>
     </form>
   );

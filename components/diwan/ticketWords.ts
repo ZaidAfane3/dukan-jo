@@ -6,11 +6,13 @@ export type TStatus = "new" | "open" | "waiting_merchant" | "waiting_dukkan" | "
 export type TPriority = "low" | "normal" | "high" | "urgent";
 export type TKind = "support" | "bug" | "idea";
 
+/* The colours follow the redesign mock-up's pills (html:139-142, 1323): «جديدة» pale orange, every «بانتظار…» pale
+   yellow, done pale green, closed grey. «مفتوحة» (not in the mock-up) is pale blue so it never reads as new. */
 export const STATUS: Record<TStatus, { en: string; ar: string; tone: Tone }> = {
-  new: { en: "New", ar: "جديدة", tone: "blue" },
-  open: { en: "Open", ar: "مفتوحة", tone: "primary" },
+  new: { en: "New", ar: "جديدة", tone: "primary" },
+  open: { en: "Open", ar: "مفتوحة", tone: "blue" },
   waiting_dukkan: { en: "Waiting for us", ar: "بانتظارنا", tone: "amber" },
-  waiting_merchant: { en: "Waiting for merchant", ar: "بانتظار التاجر", tone: "grey" },
+  waiting_merchant: { en: "Waiting for merchant", ar: "بانتظار التاجر", tone: "amber" },
   resolved: { en: "Solved", ar: "تم الحل", tone: "green" },
   closed: { en: "Closed", ar: "مغلقة", tone: "grey" },
 };
@@ -24,10 +26,11 @@ export const PRIORITY: Record<TPriority, { en: string; ar: string; tone: Tone }>
 };
 export const PRIORITY_ORDER: TPriority[] = ["urgent", "high", "normal", "low"];
 
+/* the mock-up's labels (html:1328): «خطأ» in a pale-red pill, «فكرة» ("Idea") in a sky-blue one */
 export const KIND: Record<TKind, { en: string; ar: string; tone: Tone }> = {
   support: { en: "Support", ar: "دعم", tone: "primary" },
   bug: { en: "Bug", ar: "خطأ", tone: "red" },
-  idea: { en: "Idea", ar: "اقتراح", tone: "amber" },
+  idea: { en: "Idea", ar: "فكرة", tone: "blue" },
 };
 
 /* the merchant's support categories (content.ts, support.categories) */
