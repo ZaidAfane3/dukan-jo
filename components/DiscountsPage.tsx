@@ -48,7 +48,11 @@ const KEYS = [KEY, FD_KEY];
    tokens can replace them in one go. PARITY: use the shared espresso colour tokens once build-shared lands. */
 const tone = {
   line: "border-[#ebe4da]",
-  soft: "bg-[#f6f2ec]",
+  /* the mock-up's soft panel (#f6f2ec) is drawn on its white page; this page is the app's cream (#f8f5ef), so the panel
+     keeps the mock-up's step down from the page instead of its colour, or it would vanish */
+  soft: "bg-[#efe8dc]",
+  /* a line inside that panel, the same step down from it as the mock-up's */
+  panelLine: "border-[#e2d8c8]",
   muted: "text-[#6e5f52]",
   brandInk: "text-[#8f4512]",
   bad: "text-[#c0362c]",
@@ -432,8 +436,9 @@ export function Discounts() {
   /* only this page can put its discounts back: its undos go when it closes */
   useEffect(() => () => dropUndos("discounts"), []);
 
-  /* every row, the old free delivery offer last */
-  const rows = useMemo(() => [...list, ...(legacy ? [legacy] : [])], [list, legacy]);
+  /* every row, the old free delivery offer last (named here, in the language the page is in now: a reload of the rows
+     from another tab's change runs with the language of the page's first drawing) */
+  const rows = useMemo(() => [...list, ...(legacy ? [{ ...legacy, name: w.types.ship.t }] : [])], [list, legacy, w]);
 
   /* The dashboard search links here with ?open=ID: that discount's form opens (an unknown id: just the list). The address
      loses ?open so a reload doesn't open it again. */
@@ -1097,7 +1102,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
               <div className="max-w-[220px]">{d.buyBy === "qty" ? <Count k="buyQty" /> : <Money k="buyAmt" />}</div>
               <L>{w.anyFrom}</L>
               <Browse k="buyPicks" />
-              <hr className={`mb-3.5 mt-[18px] border-0 border-t ${tone.line}`} />
+              <hr className={`mb-3.5 mt-[18px] border-0 border-t ${tone.panelLine}`} />
               <h4 className="mb-1.5 text-sm font-semibold">{w.gets}</h4>
               <Hint>{w.getsHint}</Hint>
               <L>{w.qty}</L>
@@ -1112,7 +1117,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                 <div className="max-w-[220px]"><Money k="getVal" /></div>
               </Radio>
               <Radio k="getKind" v="free" label={w.free} />
-              <hr className={`mb-3.5 mt-[18px] border-0 border-t ${tone.line}`} />
+              <hr className={`mb-3.5 mt-[18px] border-0 border-t ${tone.panelLine}`} />
               <Check on={d.perOrder} onChange={(v) => set("perOrder", v)} label={w.perOrder}>
                 <Count k="perOrderN" />
               </Check>
