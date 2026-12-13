@@ -23,6 +23,15 @@ import { replyWithin, usePublicSettings } from "./platformPublic";
 import { leaveUnasked } from "./serverSync";
 import { DRAFTS_MAX, loadDrafts, newDraftId, putDraft, removeDraft, type TicketDraft } from "./ticketDrafts";
 import { useTicketStream } from "./ticketStream";
+import { PageHead } from "./dash/PageHead";
+import { Button, dkBtn } from "./dash/Button";
+import { Drawer } from "./dash/Drawer";
+import { EmptyState } from "./dash/EmptyState";
+import { PillGroup } from "./dash/PillGroup";
+import { Select } from "./dash/Select";
+import { DkIcon } from "./dash/Icon";
+import { toast } from "./dash/Toast";
+import { DUKKAN_MARK_PATH } from "./DukkanMark";
 
 /* Support tickets. Signed in (and not in the tour), tickets go to Dukkan (app/api/tickets): the list comes from the
    server, a ticket opens as a conversation with Dukkan's replies, and the merchant answers there. In the tour or signed
@@ -31,17 +40,43 @@ import { useTicketStream } from "./ticketStream";
 const KEY = "seen-tickets";
 /** The bell asks Support to open a ticket when the page is already open (detail: the ticket number) */
 export const OPEN_TICKET_EVENT = "dukkan-open-ticket";
-const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10";
 const field =
-  "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
-const kindBadge = (kind: "bug" | "idea") =>
-  `rounded-full px-2 py-0.5 text-[11px] font-bold ${kind === "bug" ? "bg-rose-500/10 text-rose-700" : "bg-amber-500/15 text-amber-800"}`;
-const statusTone: Record<MerchantStatus, string> = {
-  open: "bg-primary/15 text-deep",
-  reply: "bg-amber-500/15 text-amber-800",
-  solved: "bg-emerald-500/15 text-emerald-700",
-  closed: "bg-fg/10 text-muted",
+  "w-full rounded-xl border border-dk-line bg-white px-[14px] text-sm text-dk-ink outline-none transition placeholder:text-dk-muted focus:border-[rgb(var(--brand))] focus:ring-[3px] focus:ring-[rgb(var(--brand)/0.18)]";
+/* a field's name over it (mock-up .mpf .l: 13px, semibold, in the titles' face) */
+const label = "mb-[7px] flex items-center gap-2 font-display text-[13px] font-semibold leading-snug text-dk-ink";
+/* bug or idea, and «رد جديد»: small round badges beside the subject (mock-up mps.js .mp-kb) */
+const kindBadge = (kind: "bug" | "idea" | "new") =>
+  `rounded-full px-2 font-display text-[10.5px] font-bold leading-[1.7] ${kind === "bug" ? "bg-dk-bad-tint text-dk-bad" : kind === "idea" ? "bg-[#e4eefa] text-[#1d5fa8]" : "bg-[rgb(var(--brand))] text-white"}`;
+/* the status as a solid tag with 7px corners and no dot (owner's «Option D», 10 Dec; mock-up mps.js:462-463) */
+const statusTag: Record<MerchantStatus, string> = {
+  open: "dk-tag bg-[#F6B27A] text-[#4A2206]",
+  reply: "dk-tag bg-[#F0CE5E] text-[#3F3000]",
+  solved: "dk-tag bg-[#7FD99A] text-[#0B3B1B]",
+  closed: "dk-tag bg-[#E3DED7] text-[#3D342C]",
 };
+/* how long a changed row stays pale orange (the flash itself is 2.4s, .dk-flash) */
+const FLASH_MS = 2600;
+
+/** «اليوم · 5:53 م» / "Today · 5:53 PM" for today, «11 ديسمبر · 6:33 م» for other days (mock-up mps.js:1482-1487,
+    owner 10 Dec) */
+function ticketWhen(ts: number, lang: Lang) {
+  const d = new Date(ts);
+  const loc = dateLocale(lang);
+  const time = d.toLocaleTimeString(loc, { hour: "numeric", minute: "2-digit" });
+  const day = d.toDateString() === new Date().toDateString() ? content[lang].support.today : d.toLocaleDateString(loc, { day: "numeric", month: "short" });
+  return `${day} · ${time}`;
+}
+
+/* Dukkan's own replies carry the orange chamfered «D» (mock-up mps.js:1597) */
+function DukkanAvatar({ label }: { label: string }) {
+  return (
+    <span role="img" aria-label={label} className="grid h-8 w-8 shrink-0 place-items-center">
+      <svg viewBox="0 0 40 46" width={24} height={28} aria-hidden>
+        <path fill="rgb(var(--brand))" fillRule="evenodd" d={DUKKAN_MARK_PATH} />
+      </svg>
+    </span>
+  );
+}
 
 function loadTickets(): Ticket[] {
   try {
@@ -63,7 +98,6 @@ const clockIcon = <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="no
 const searchIcon = <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
 
 const xIcon = <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>;
-const picIcon = <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="m21 15-5-5L5 21" /></svg>;
 
 /* A new ticket is held for a moment before it goes to Dukkan, with an Undo (like an email's "undo send", heldSend.tsx):
    the form closes at once, a bar says it is being sent, and Undo opens the form again with everything still in it. */
@@ -186,7 +220,6 @@ export function Support() {
   const { lang } = usePrefs();
   const s = content[lang].support;
   const sv = s.server;
-  const locale = dateLocale(lang);
 
   /* null until the page knows whether a merchant is signed in (the first render matches the server's) */
   const [server, setServer] = useState<boolean | null>(null);
@@ -211,6 +244,20 @@ export function Support() {
   const [show, setShow] = useState<"all" | "bug" | "idea">("all");
   /* the ticket open as a conversation (signed in only) */
   const [openNo, setOpenNo] = useState<number | null>(null);
+  /* the conversation drawn while it slides out after closing (its drawer needs a moment to leave) */
+  const [threadNo, setThreadNo] = useState<number | null>(null);
+  useEffect(() => {
+    if (openNo !== null) return setThreadNo(openNo);
+    const t = window.setTimeout(() => setThreadNo(null), 500);
+    return () => window.clearTimeout(t);
+  }, [openNo]);
+  /* the row just created, closed or reopened turns pale orange and fades back (mock-up mps.js:1587, :1620): a server
+     ticket by its number, a browser one by its "#id" */
+  const [flash, setFlash] = useState<number | string | null>(null);
+  const flashRow = (key: number | string) => {
+    setFlash(key);
+    window.setTimeout(() => setFlash((f) => (f === key ? null : f)), FLASH_MS);
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
   /* a new ticket held before it is sent (heldSend.tsx: leaving the page sends it at once, closing the tab asks first),
@@ -311,18 +358,8 @@ export function Support() {
     }
   }, [tickets, ready, server]);
 
-  useEffect(() => {
-    if (!creating) return;
-    subjectRef.current?.focus();
-    /* Escape closes the question first, then the form (asking first when something is written, see closeForm) */
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (leaveAskRef.current) setLeaveAsk(null);
-      else closeFormRef.current();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [creating]);
+  /* the form's drawer puts the keyboard in the subject itself (components/dash/Drawer.tsx); Escape, the × and the page
+     behind it close the question first, then the form (asking first when something is written: closeDrawer, below) */
 
   /* Each picture is checked and shrunk (components/designer/image.ts) before it is kept; never more than 5 */
   const addPictures = async (files: FileList | null) => {
@@ -447,6 +484,7 @@ export function Support() {
   closeFormRef.current = closeForm;
   const leaveAskRef = useRef(leaveAsk);
   leaveAskRef.current = leaveAsk;
+  const closeDrawer = () => (leaveAskRef.current ? setLeaveAsk(null) : closeFormRef.current());
 
   /* Kept by itself a moment after typing stops, so a closed tab or a crash never loses his words. Back to the words the
      form opened with: nothing new to keep, the auto draft goes. */
@@ -607,7 +645,10 @@ export function Support() {
     /* sent: it is no longer a draft */
     removeDraft(fromDrafts.autoId);
     removeDraft(fromDrafts.savedId);
+    /* said in the corner on any dashboard page (the toasts live in the dashboard bar): «تذكرة جديدة» «#n» */
+    toast({ title: s.newTicket, sub: <span dir="ltr">{id}</span> });
     if (!alive.current) return;
+    flashRow(server ? Number(id.slice(1)) : id);
     setDrafts(loadDrafts());
     setSubject("");
     setMessage("");
@@ -624,14 +665,20 @@ export function Support() {
 
   deliverRef.current = deliver;
 
-  const toggle = (id: string) => setTickets((list) => list.map((t) => (t.id === id ? { ...t, status: t.status === 0 ? 1 : 0 } : t)));
+  const toggle = (id: string) => {
+    setTickets((list) => list.map((t) => (t.id === id ? { ...t, status: t.status === 0 ? 1 : 0 } : t)));
+    flashRow(id);
+  };
 
   /* a close or reopen that was not saved: a message under that row's buttons; the status shown stays the server's */
   const [rowError, setRowError] = useState<{ number: number; text: string } | null>(null);
   const toggleRemote = async (t: ServerTicket) => {
     setRowError(null);
     const r = await setTicketOpen(t.number, t.status === "closed");
-    if (r.ok) setRemote((list) => list?.map((x) => (x.number === t.number ? { ...x, status: r.data.status, updated: Date.now() } : x)) ?? list);
+    if (r.ok) {
+      setRemote((list) => list?.map((x) => (x.number === t.number ? { ...x, status: r.data.status, updated: Date.now() } : x)) ?? list);
+      flashRow(t.number);
+    }
     else setRowError({ number: t.number, text: r.why === "too-many" ? sv.tooMany : sv.saveFailed });
   };
 
@@ -641,10 +688,11 @@ export function Support() {
   const shown = show === "all" || !kinded ? tickets : tickets.filter((t) => ticketKind(t) === show);
   const shownRemote = show === "all" || !kinded ? remote ?? [] : (remote ?? []).filter((t) => kindOfRemote(t) === show);
   const shownCount = server ? shownRemote.length : shown.length;
-  const when = (ts: number) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(ts));
+  const when = (ts: number) => ticketWhen(ts, lang);
 
-  const th = "px-4 py-3 text-start text-xs font-bold text-muted";
-  const td = "px-4 py-4 text-sm";
+  /* the table as the mock-up's (.mp-t): soft heading row, 14px cells */
+  const th = "whitespace-nowrap border-b border-dk-line bg-dk-soft px-[14px] py-3 text-start font-display text-xs font-semibold text-dk-muted";
+  const td = "px-[14px] py-[14px] align-middle text-sm";
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -654,38 +702,52 @@ export function Support() {
         activeSub={0}
       />
 
-      <main data-lang-fade className="mx-auto max-w-[1720px] space-y-6 px-5 py-8 md:px-10">
-        <section className={card}>
-          <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-lg font-extrabold">{s.title}</h1><button type="button" disabled={holding || busy} onClick={openNew} className="shrink-0 rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-onink transition hover:bg-deep disabled:opacity-50"> + {s.newTicket} </button></div>
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-soft px-3 py-1 text-xs font-semibold text-fg">{clockIcon}{replyWithin(replyHours, lang)}</p>
-          {server !== null && <p className="mt-2 text-xs text-muted">{server ? sv.note : s.note}</p>}
+      <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
+        {/* the page header (mock-up mps.js:1515-1519): eyebrow «الدعم», «تذاكر الدعم» with the accent word, the note as the
+            line under it, «+ تذكرة جديدة» on the far side */}
+        <PageHead
+          icon="support"
+          eyebrow={s.eyebrow}
+          title={s.h1[0]}
+          accent={s.h1[1]}
+          note={server === null ? undefined : server ? sv.note : s.note}
+          action={
+            <Button disabled={holding || busy} onClick={openNew}>
+              + {s.newTicket}
+            </Button>
+          }
+        />
+
+        <section className="dk-card dk-reveal mt-6 p-[18px]">
+          {/* the reply time, help articles and drafts are the app's own (kept: the owner's choice) */}
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-dk-soft px-3 py-1 text-xs font-semibold text-dk-ink">{clockIcon}{replyWithin(replyHours, lang)}</p>
 
           <HelpArticles />
 
-          {draftNote && <p role="status" className="mt-4 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700">{draftNote}</p>}
+          {draftNote && <p role="status" className="mt-4 rounded-xl bg-dk-good-tint px-3 py-2 text-sm text-dk-good">{draftNote}</p>}
           {!!drafts.length && (
-            <section aria-labelledby="ticket-drafts" className="mt-5 border-t border-fg/10 pt-5">
-              <h2 id="ticket-drafts" className="flex items-center gap-2 text-base font-bold">
+            <section aria-labelledby="ticket-drafts" className="mt-5 border-t border-dk-line pt-5">
+              <h2 id="ticket-drafts" className="flex items-center gap-2 font-display text-base font-semibold">
                 {dw.title}
-                <span dir="ltr" className="rounded-full bg-soft px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted">{drafts.length}/{DRAFTS_MAX}</span>
+                <span dir="ltr" className="rounded-full bg-dk-soft px-2 py-0.5 text-[11px] font-semibold tabular-nums text-dk-muted">{drafts.length}/{DRAFTS_MAX}</span>
               </h2>
-              <p className="mt-1 text-xs text-muted">{dw.note}</p>
+              <p className="mt-1 text-xs text-dk-muted">{dw.note}</p>
               <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {drafts.map((d) => (
-                  <li key={d.id} className="flex min-w-0 flex-col rounded-xl bg-soft/50 px-4 py-3 ring-1 ring-fg/10">
+                  <li key={d.id} className="flex min-w-0 flex-col rounded-[14px] border border-dk-line bg-white px-4 py-3">
                     <p className="flex flex-wrap items-center gap-2">
-                      <span dir="auto" className={`min-w-0 break-words text-sm font-semibold ${d.subject.trim() ? "" : "text-muted"}`}>{d.subject.trim() || dw.noSubject}</span>
-                      {d.auto && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-800">{dw.unsaved}</span>}
+                      <span dir="auto" className={`min-w-0 break-words text-sm font-semibold ${d.subject.trim() ? "" : "text-dk-muted"}`}>{d.subject.trim() || dw.noSubject}</span>
+                      {d.auto && <span className="dk-tag bg-[#F0CE5E] text-[#3F3000]">{dw.unsaved}</span>}
                     </p>
-                    {d.message.trim() && <p dir="auto" className="mt-0.5 line-clamp-2 break-words text-xs text-muted">{d.message}</p>}
-                    <p className="mt-1 text-[11px] text-muted">
+                    {d.message.trim() && <p dir="auto" className="mt-0.5 line-clamp-2 break-words text-xs text-dk-muted">{d.message}</p>}
+                    <p className="mt-1 text-[11px] text-dk-muted">
                       {when(d.at)}
                       {!!d.pictures.length && ` · ${d.pictures.length} ${s.picturesCount}`}
                       {d.noPictures && ` · ${dw.noPictures}`}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <button type="button" disabled={holding || busy} onClick={() => continueDraft(d)} className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-deep disabled:opacity-50">{dw.continue}</button>
-                      <button type="button" onClick={() => setDeleteAsk(d)} className="rounded-lg border border-rose-500/50 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/10">{dw.delete}</button>
+                      <Button size="row" disabled={holding || busy} onClick={() => continueDraft(d)}>{dw.continue}</Button>
+                      <Button size="row" variant="bad" onClick={() => setDeleteAsk(d)}>{dw.delete}</Button>
                     </div>
                   </li>
                 ))}
@@ -693,193 +755,193 @@ export function Support() {
             </section>
           )}
 
-          {kinded && (
-            <div role="radiogroup" aria-label={s.filterLabel} className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-muted">{s.filterLabel}</span>
-              {(["all", "bug", "idea"] as const).map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={show === k} onClick={() => setShow(k)} className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${show === k ? "bg-ink text-onink" : "bg-soft text-fg hover:bg-fg/10"}`}>
-                  {/* the gap keeps the count apart from the word in both directions (a margin on the dir="ltr" count
-                      lands on its far side in Arabic: "الكل7") */}
-                  {s.filters[k]}
-                  <span dir="ltr" className="tabular-nums opacity-70">
-                    {k === "all" ? count : server ? (remote ?? []).filter((t) => kindOfRemote(t) === k).length : tickets.filter((t) => ticketKind(t) === k).length}
-                  </span>
-                </button>
-              ))}
-            </div>
+          {/* the kinds filter: chips on the shared gliding pill, the chosen one espresso, each with its count */}
+          {kinded && count > 0 && (
+            <PillGroup
+              variant="chips"
+              size="sm"
+              lead={s.filterLabel}
+              aria-label={s.filterLabel}
+              className="mt-5"
+              value={show}
+              onChange={(v) => setShow(v as typeof show)}
+              options={(["all", "bug", "idea"] as const).map((k) => ({
+                value: k,
+                label: s.filters[k],
+                count: k === "all" ? count : server ? (remote ?? []).filter((t) => kindOfRemote(t) === k).length : tickets.filter((t) => ticketKind(t) === k).length,
+              }))}
+            />
           )}
 
-          <div className="mt-5 overflow-x-auto rounded-xl border border-fg/10">
-            <table className="w-full min-w-[40rem] border-collapse">
-              <thead className="bg-soft/70">
-                <tr>{(server ? sv.cols : s.cols).map((c) => <th key={c} className={th}>{c}</th>)}</tr>
-              </thead>
-              <tbody className="divide-y divide-fg/10">
-                {server
-                  ? shownRemote.map((t) => {
-                      const kind = kindOfRemote(t);
-                      return (
-                        <tr key={t.number} onClick={() => setOpenNo(t.number)} className="cursor-pointer transition-colors hover:bg-soft/40">
-                          <td className={td}>
-                            <p className="flex flex-wrap items-center gap-2 font-semibold">
-                              {t.subject}
-                              {kind && <span className={kindBadge(kind)}>{s.kinds[kind]}</span>}
-                              {t.unread && <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-white">{sv.newReply}</span>}
-                            </p>
-                            <p className="mt-0.5 line-clamp-1 text-xs text-muted"><span dir="ltr">#{t.number}</span> · {t.preview}</p>
-                            {!!t.pictures.length && (
-                              <div className="mt-2 flex gap-1.5" aria-label={`${t.pictures.length} ${s.picturesCount}`}>
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                {t.pictures.map((p) => <img key={p} src={pictureUrl(t.number, p)} alt="" loading="lazy" className="h-9 w-9 rounded-md object-cover ring-1 ring-fg/10" />)}
-                              </div>
-                            )}
-                          </td>
-                          <td className={`${td} text-muted`}>{s.categories[t.category] ?? ""}</td>
-                          <td className={td}>
-                            <span className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${statusTone[t.status]}`}>
-                              <span className="h-2 w-2 rounded-full bg-current opacity-70" />
-                              {sv.statuses[t.status]}
-                            </span>
-                          </td>
-                          <td className={`${td} text-muted`}>{when(t.updated)}</td>
-                          <td className={td} onClick={(e) => e.stopPropagation()}>
-                            <div className="flex flex-wrap gap-2">
-                              <button type="button" onClick={() => setOpenNo(t.number)} className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-deep">{sv.view}</button>
-                              <button type="button" onClick={() => void toggleRemote(t)} className="rounded-lg border border-primary/50 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white">
-                                {t.status === "closed" ? s.reopen : s.close}
-                              </button>
-                            </div>
-                            {rowError?.number === t.number && <p role="alert" className="mt-1.5 text-xs text-rose-600">{rowError.text}</p>}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  : shown.map((t) => {
-                      const kind = ticketKind(t);
-                      return (
-                        <tr key={t.id} className="transition-colors hover:bg-soft/40">
-                          <td className={td}>
-                            <p className="flex flex-wrap items-center gap-2 font-semibold">
-                              {t.subject}
-                              {kind && <span className={kindBadge(kind)}>{s.kinds[kind]}</span>}
-                            </p>
-                            <p className="mt-0.5 line-clamp-1 text-xs text-muted"><span dir="ltr">{t.id}</span> · {t.message}</p>
-                            {!!t.pictures?.length && (
-                              <div className="mt-2 flex gap-1.5" aria-label={`${t.pictures.length} ${s.picturesCount}`}>
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                {t.pictures.map((p, i) => <img key={i} src={p} alt="" className="h-9 w-9 rounded-md object-cover ring-1 ring-fg/10" />)}
-                              </div>
-                            )}
-                          </td>
-                          <td className={`${td} text-muted`}>{s.categories[t.category]}</td>
-                          <td className={td}>
-                            <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${t.status === 0 ? "bg-primary/15 text-deep" : "bg-fg/10 text-muted"}`}>
-                              <span className="h-2 w-2 rounded-full bg-current opacity-70" />
-                              {s.statuses[t.status]}
-                            </span>
-                          </td>
-                          <td className={`${td} text-muted`}>{when(t.created)}</td>
-                          <td className={td}>
-                            <button type="button" onClick={() => toggle(t.id)} className="rounded-lg border border-primary/50 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white">
-                              {t.status === 0 ? s.close : s.reopen}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-              </tbody>
-            </table>
-            {server && remote === null && !loadError && (
-              <div className="space-y-3 px-4 py-5" aria-busy="true" aria-label={sv.loading}>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
-            )}
-            {server && loadError && (
-              <p role="alert" className="px-4 py-10 text-center text-sm text-rose-600">
-                {sv.loadFailed}{" "}
-                <button type="button" onClick={() => void reload()} className="font-semibold underline">{sv.retry}</button>
-              </p>
-            )}
-            {count > 0 && shownCount === 0 && <p className="px-4 py-10 text-center text-sm text-muted">{s.noneOfKind}</p>}
-            {ready && count === 0 && (!server || remote !== null) && (
-              <div className="px-4 py-14 text-center">
-                <p className="font-bold">{s.empty}</p>
-                <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{s.emptyHint}</p>
-                <button type="button" disabled={holding || busy} onClick={openNew} className="mt-5 rounded-xl border border-primary/60 px-5 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white disabled:opacity-50">
-                  {s.newTicket}
-                </button>
-              </div>
-            )}
-          </div>
+          {(count > 0 || (server && (remote === null || loadError))) && (
+            <div className="mt-4 overflow-x-auto rounded-[18px] border border-dk-line">
+              {shownCount > 0 && (
+                <table className="w-full min-w-[760px] border-collapse">
+                  <thead>
+                    <tr>{(server ? sv.cols : s.cols).map((c) => <th key={c} className={th}>{c}</th>)}</tr>
+                  </thead>
+                  <tbody className="divide-y divide-dk-line">
+                    {server
+                      ? shownRemote.map((t) => {
+                          const kind = kindOfRemote(t);
+                          return (
+                            <tr key={t.number} onClick={() => setOpenNo(t.number)} className={`cursor-pointer transition-colors hover:bg-dk-soft/60 ${flash === t.number ? "dk-flash" : ""}`}>
+                              <td className={td}>
+                                <p className="flex flex-wrap items-center gap-1.5">
+                                  <b className="font-display text-[13.5px] font-semibold">{t.subject}</b>
+                                  {kind && <span className={kindBadge(kind)}>{s.kinds[kind]}</span>}
+                                  {t.unread && <span className={kindBadge("new")}>{sv.newReply}</span>}
+                                </p>
+                                <p className="mt-[3px] max-w-[420px] truncate text-xs text-dk-muted"><span dir="ltr">#{t.number}</span> · {t.preview}</p>
+                                {!!t.pictures.length && (
+                                  <div className="mt-2 flex flex-wrap gap-1.5" aria-label={`${t.pictures.length} ${s.picturesCount}`}>
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    {t.pictures.map((p) => <img key={p} src={pictureUrl(t.number, p)} alt="" loading="lazy" className="h-9 w-9 rounded-[9px] object-cover shadow-[0_0_0_1px_rgb(var(--dk-line))]" />)}
+                                  </div>
+                                )}
+                              </td>
+                              <td className={`${td} text-dk-muted`}>{s.categories[t.category] ?? ""}</td>
+                              <td className={td}><span className={statusTag[t.status]}>{sv.statuses[t.status]}</span></td>
+                              <td className={`${td} whitespace-nowrap text-dk-muted`}>{when(t.updated)}</td>
+                              <td className={td} onClick={(e) => e.stopPropagation()}>
+                                <div className="flex items-center gap-1.5">
+                                  <Button size="row" onClick={() => setOpenNo(t.number)}>{sv.view}</Button>
+                                  <Button size="row" variant="line" onClick={() => void toggleRemote(t)}>{t.status === "closed" ? s.reopen : s.close}</Button>
+                                </div>
+                                {rowError?.number === t.number && <p role="alert" className="mt-1.5 text-xs text-dk-bad">{rowError.text}</p>}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      : shown.map((t) => {
+                          const kind = ticketKind(t);
+                          return (
+                            <tr key={t.id} className={`transition-colors hover:bg-dk-soft/60 ${flash === t.id ? "dk-flash" : ""}`}>
+                              <td className={td}>
+                                <p className="flex flex-wrap items-center gap-1.5">
+                                  <b className="font-display text-[13.5px] font-semibold">{t.subject}</b>
+                                  {kind && <span className={kindBadge(kind)}>{s.kinds[kind]}</span>}
+                                </p>
+                                <p className="mt-[3px] max-w-[420px] truncate text-xs text-dk-muted"><span dir="ltr">{t.id}</span> · {t.message}</p>
+                                {!!t.pictures?.length && (
+                                  <div className="mt-2 flex flex-wrap gap-1.5" aria-label={`${t.pictures.length} ${s.picturesCount}`}>
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    {t.pictures.map((p, i) => <img key={i} src={p} alt="" className="h-9 w-9 rounded-[9px] object-cover shadow-[0_0_0_1px_rgb(var(--dk-line))]" />)}
+                                  </div>
+                                )}
+                              </td>
+                              <td className={`${td} text-dk-muted`}>{s.categories[t.category]}</td>
+                              <td className={td}><span className={statusTag[t.status === 0 ? "open" : "closed"]}>{s.statuses[t.status]}</span></td>
+                              <td className={`${td} whitespace-nowrap text-dk-muted`}>{when(t.created)}</td>
+                              <td className={td}>
+                                <Button size="row" variant="line" onClick={() => toggle(t.id)}>{t.status === 0 ? s.close : s.reopen}</Button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                  </tbody>
+                </table>
+              )}
+              {server && remote === null && !loadError && (
+                <div className="space-y-3 px-4 py-5" aria-busy="true" aria-label={sv.loading}>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+              )}
+              {server && loadError && (
+                <p role="alert" className="px-4 py-10 text-center text-sm text-dk-bad">
+                  {sv.loadFailed}{" "}
+                  <button type="button" onClick={() => void reload()} className="font-semibold underline">{sv.retry}</button>
+                </p>
+              )}
+              {count > 0 && shownCount === 0 && <p className="px-4 py-[38px] text-center text-[13px] text-dk-muted">{s.noneOfKind}</p>}
+            </div>
+          )}
+          {/* no tickets yet: the two-tone ticket, the words and the espresso «+ تذكرة جديدة» (mock-up mps.js:1494) */}
+          {ready && count === 0 && (!server || remote !== null) && (
+            <EmptyState
+              icon="ticket"
+              title={s.empty}
+              hint={s.emptyHint}
+              action={
+                <Button disabled={holding || busy} onClick={openNew}>
+                  + {s.newTicket}
+                </Button>
+              }
+            />
+          )}
         </section>
       </main>
 
       {holding && <HeldSendBar text={heldWords[lang].ticket} undo={heldWords[lang].undo} onUndo={undoSend} />}
-      {creating && (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && closeForm()}>
-          <form onSubmit={submit} noValidate role="dialog" aria-modal="true" aria-label={s.newTicket} className="dash my-8 w-full max-w-lg rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
-            <h2 className="text-lg font-bold">{s.newTicket}</h2>
-            {hasErrors(errors) && <div className="mt-2"><RequiredNote text={requiredNote[lang]} show /></div>}
-            <div className="mt-5 space-y-5">
-              <div>
-                <label htmlFor="t-subject" className="mb-2 block text-sm font-semibold">{s.subject}<RequiredMark /></label>
-                <input id="t-subject" ref={subjectRef} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={s.subjectPh} dir="auto" maxLength={80} aria-required aria-invalid={!!errors.subject} className={`${field} h-11`} />
-                {errors.subject && <p className="mt-1.5 text-xs text-rose-600">{errors.subject}</p>}
-              </div>
-              <div>
-                <label htmlFor="t-category" className="mb-2 block text-sm font-semibold">{s.category}</label>
-                <select id="t-category" value={category} onChange={(e) => setCategory(Number(e.target.value))} className={`${field} h-11`}>
-                  {s.categories.map((c, i) => <option key={c} value={i}>{c}</option>)}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="t-message" className="mb-2 block text-sm font-semibold">{s.message}<RequiredMark /></label>
-                <textarea id="t-message" value={message} onChange={(e) => setMessage(e.target.value)} placeholder={s.messagePh} dir="auto" rows={5} maxLength={1000} aria-required aria-invalid={!!errors.message} className={`${field} resize-none py-3`} />
-                {errors.message && <p className="mt-1.5 text-xs text-rose-600">{errors.message}</p>}
-              </div>
-              <div>
-                <p className="mb-1 flex items-center gap-2 text-sm font-semibold">
-                  {s.pictures}
-                  <span className="rounded-full bg-soft px-2 py-0.5 text-[11px] font-semibold text-muted">{s.optional}</span>
-                  <span dir="ltr" className="ms-auto text-xs font-normal tabular-nums text-muted">{pictures.length}/{TICKET_PICTURES}</span>
-                </p>
-                <p className="mb-3 text-xs text-muted">{s.picturesHint}</p>
-                <div className="flex flex-wrap gap-2">
-                  {pictures.map((p, i) => (
-                    <span key={i} className="relative h-20 w-20 overflow-hidden rounded-xl ring-1 ring-fg/15">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={p} alt="" className="h-full w-full object-cover" />
-                      <button type="button" onClick={() => setPictures((list) => list.filter((_, j) => j !== i))} aria-label={s.removePicture} title={s.removePicture} className="absolute end-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white transition hover:bg-rose-600">
-                        {xIcon}
-                      </button>
-                    </span>
-                  ))}
-                  {pictures.length + reading < TICKET_PICTURES && (
-                    <button type="button" onClick={() => fileRef.current?.click()} className="grid h-20 w-20 place-items-center rounded-xl border-2 border-dashed border-fg/20 text-muted transition hover:border-primary hover:text-primary">
-                      <span className="grid justify-items-center gap-1 text-[11px] font-semibold">
-                        {picIcon}
-                        {s.addPicture}
-                      </span>
-                    </button>
-                  )}
-                </div>
-                <input ref={fileRef} type="file" accept={server ? "image/png,image/jpeg,image/webp" : "image/png,image/jpeg,image/webp,image/gif"} multiple hidden onChange={(e) => { void addPictures(e.target.files); e.target.value = ""; }} />
-                {pictureNote && <p className="mt-1.5 text-xs text-amber-700">{pictureNote}</p>}
-              </div>
+      {/* the new ticket in the side drawer (mock-up mps.js:1527-1540): the ticket icon, «تذكرة جديدة» and the note, the
+          fields, and the footer with «إنشاء التذكرة» (espresso) and «إلغاء» («حفظ كمسودة» is the app's own) */}
+      <Drawer
+        open={creating}
+        onClose={closeDrawer}
+        className="dash"
+        icon="ticket"
+        title={s.newTicket}
+        note={server ? sv.note : s.note}
+        footer={
+          <>
+            {/* 46px pills, «إنشاء التذكرة» filling the row (mock-up .mpf footer) */}
+            <button type="submit" form="t-form" disabled={busy} className={dkBtn("ink", "md", "h-[46px] flex-1 px-[22px]")}>{busy ? sv.sending : s.send}</button>
+            <button type="button" disabled={!hasWords} onClick={() => void saveAsDraft()} className={dkBtn("line", "md", "h-[46px] px-[22px]")}>{dw.save}</button>
+            <button type="button" onClick={closeForm} className={dkBtn("ghost", "md", "h-[46px] px-[22px]")}>{s.cancel}</button>
+          </>
+        }
+      >
+        <form id="t-form" onSubmit={submit} noValidate className="grid content-start gap-[18px]">
+          {hasErrors(errors) && <RequiredNote text={requiredNote[lang]} show />}
+          <div>
+            <label htmlFor="t-subject" className={label}>{s.subject}<RequiredMark /></label>
+            <input id="t-subject" ref={subjectRef} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={s.subjectPh} dir="auto" maxLength={80} autoComplete="off" aria-required aria-invalid={!!errors.subject} className={`${field} h-[46px] ${errors.subject ? "!border-dk-bad" : ""}`} />
+            {errors.subject && <p className="mt-1.5 text-xs text-dk-bad">{errors.subject}</p>}
+          </div>
+          <div>
+            <span id="t-category-l" className={label}>{s.category}</span>
+            {/* the gooey dropdown (components/dash/Select.tsx, mock-up gooey.js) */}
+            <Select aria-labelledby="t-category-l" id="t-category" value={String(category)} onChange={(v) => setCategory(Number(v))} options={s.categories.map((c, i) => ({ value: String(i), label: c }))} className="w-full" />
+          </div>
+          <div>
+            <label htmlFor="t-message" className={label}>{s.message}<RequiredMark /></label>
+            <textarea id="t-message" value={message} onChange={(e) => setMessage(e.target.value)} placeholder={s.messagePh} dir="auto" rows={5} maxLength={1000} aria-required aria-invalid={!!errors.message} className={`${field} min-h-[110px] resize-y py-3 leading-[1.7] ${errors.message ? "!border-dk-bad" : ""}`} />
+            {errors.message && <p className="mt-1.5 text-xs text-dk-bad">{errors.message}</p>}
+          </div>
+          <div>
+            <p className={label}>
+              {s.pictures}
+              <span className="rounded-full bg-dk-soft px-2 py-0.5 text-[11px] font-semibold text-dk-muted">{s.optional}</span>
+              <span dir="ltr" className="ms-auto text-xs font-normal tabular-nums text-dk-muted">{pictures.length}/{TICKET_PICTURES}</span>
+            </p>
+            <p className="mb-2.5 text-xs leading-normal text-dk-muted">{s.picturesHint}</p>
+            {/* the pictures and the dashed «أضف صورة» tile (mock-up .mp-pics) */}
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(78px,1fr))] gap-2">
+              {pictures.map((p, i) => (
+                <span key={i} className="relative aspect-square overflow-hidden rounded-xl shadow-[0_0_0_1px_rgb(var(--dk-line))]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p} alt="" className="h-full w-full object-cover" />
+                  <button type="button" onClick={() => setPictures((list) => list.filter((_, j) => j !== i))} aria-label={s.removePicture} title={s.removePicture} className="absolute end-[5px] top-[5px] grid h-6 w-6 place-items-center rounded-full bg-[rgba(27,18,12,.72)] text-white transition hover:bg-dk-bad">
+                    {xIcon}
+                  </button>
+                </span>
+              ))}
+              {pictures.length + reading < TICKET_PICTURES && (
+                <button type="button" onClick={() => fileRef.current?.click()} className="grid aspect-square content-center place-items-center gap-1 rounded-xl border-[1.5px] border-dashed border-[rgb(var(--dk-ink)/0.22)] p-1 text-center font-display text-[11px] font-semibold text-dk-muted transition hover:border-[rgb(var(--brand))] hover:bg-dk-tint hover:text-[rgb(var(--brand-deep))]">
+                  <DkIcon name="image" size={22} />
+                  {s.addPicture}
+                </button>
+              )}
             </div>
-            <p className="mt-4 text-xs text-muted">{server ? sv.note : s.note}</p>
-            {formError && <p role="alert" className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700">{formError}</p>}
-            {draftError && !leaveAsk && <p role="alert" className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700">{draftError}</p>}
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button type="submit" disabled={busy} className="h-12 flex-1 rounded-xl bg-ink px-4 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep disabled:opacity-60">{busy ? sv.sending : s.send}</button>
-              <button type="button" disabled={!hasWords} onClick={() => void saveAsDraft()} className="h-12 rounded-xl border border-primary/50 px-5 text-sm font-semibold text-primary transition hover:bg-primary/10 disabled:opacity-50">{dw.save}</button>
-              <button type="button" onClick={closeForm} className="h-12 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{s.cancel}</button>
-            </div>
-          </form>
-        </div>
-      )}
+            <input ref={fileRef} type="file" accept={server ? "image/png,image/jpeg,image/webp" : "image/png,image/jpeg,image/webp,image/gif"} multiple hidden onChange={(e) => { void addPictures(e.target.files); e.target.value = ""; }} />
+            {pictureNote && <p className="mt-1.5 text-xs text-dk-warn">{pictureNote}</p>}
+          </div>
+          {formError && <p role="alert" className="rounded-xl bg-dk-bad-tint px-3 py-2 text-sm text-dk-bad">{formError}</p>}
+          {draftError && !leaveAsk && <p role="alert" className="rounded-xl bg-dk-bad-tint px-3 py-2 text-sm text-dk-bad">{draftError}</p>}
+        </form>
+      </Drawer>
 
       {/* leaving the form with words not sent: asked in the page (the dashboard never uses the browser's own windows) */}
       {leaveAsk && (
-        <div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setLeaveAsk(null)}>
+        <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-[#1b120c66] p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && setLeaveAsk(null)}>
           <div role="alertdialog" aria-modal="true" aria-labelledby="leave-ask" aria-describedby="leave-body" className="dash my-8 w-full max-w-md rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
             <p id="leave-ask" className="text-base font-bold leading-relaxed">{dw.leaveAsk}</p>
             <p id="leave-body" className="mt-1 text-sm text-muted">{dw.leaveBody}</p>
@@ -915,7 +977,7 @@ export function Support() {
         </div>
       )}
       {deleteAsk && (
-        <div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setDeleteAsk(null)}>
+        <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-[#1b120c66] p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && setDeleteAsk(null)}>
           <div role="alertdialog" aria-modal="true" aria-labelledby="delete-draft-ask" aria-describedby="delete-draft-body" className="dash my-8 w-full max-w-md rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
             <p id="delete-draft-ask" className="text-base font-bold leading-relaxed">{dw.deleteAsk}</p>
             <p id="delete-draft-body" className="mt-1 text-sm text-muted">
@@ -929,9 +991,10 @@ export function Support() {
         </div>
       )}
 
-      {server && openNo !== null && (
+      {server && threadNo !== null && (
         <ThreadView
-          number={openNo}
+          number={threadNo}
+          open={openNo !== null}
           onClose={() => {
             setOpenNo(null);
             /* the address no longer names a ticket, so a reload shows the list */
@@ -1021,11 +1084,10 @@ const replyLeaveWords: Record<Lang, { ask: string; keep: string; leave: string }
   ar: { ask: "ردّك لم يُرسل بعد. هل تريد الإغلاق دون إرساله؟", keep: "متابعة الكتابة", leave: "الإغلاق دون إرسال" },
 };
 
-function ThreadView({ number, onClose, onChanged }: { number: number; onClose: () => void; onChanged: () => void }) {
+function ThreadView({ number, open, onClose, onChanged }: { number: number; open: boolean; onClose: () => void; onChanged: () => void }) {
   const { lang } = usePrefs();
   const s = content[lang].support;
   const sv = s.server;
-  const locale = dateLocale(lang);
   const [t, setT] = useState<Thread | null>(null);
   const [failed, setFailed] = useState<"none" | "error" | "">("");
   const [text, setText] = useState("");
@@ -1084,19 +1146,9 @@ function ThreadView({ number, onClose, onChanged }: { number: number; onClose: (
     if (atBottom.current) endRef.current?.scrollIntoView({ block: "end" });
   }, [t?.messages.length]);
 
-  /* Escape, a click outside and the close button: asks first when a reply is written but not sent (tryClose, below) */
+  /* Escape, a click outside and the close button: asks first when a reply is written but not sent (tryClose and
+     drawerClose, below) */
   const [leaving, setLeaving] = useState(false);
-  const tryCloseRef = useRef(onClose);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (big) setBig(null);
-      else if (leaving) setLeaving(false);
-      else tryCloseRef.current();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [big, leaving]);
 
   const add = async (files: FileList | null) => {
     if (!files) return;
@@ -1161,7 +1213,6 @@ function ThreadView({ number, onClose, onChanged }: { number: number; onClose: (
   /* words or pictures not sent yet (one held with its Undo goes out as the conversation closes, so nothing to ask) */
   const unsent = !held.holding && (visibleLength(text) > 0 || pics.length > 0);
   const tryClose = () => (unsent ? setLeaving(true) : onClose());
-  tryCloseRef.current = tryClose;
   const leaveKeepRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (leaving) leaveKeepRef.current?.focus();
@@ -1197,132 +1248,149 @@ function ThreadView({ number, onClose, onChanged }: { number: number; onClose: (
 
   const systemText = (body: string) =>
     body === "merchant:closed" ? sv.system.closedByYou : body === "merchant:reopened" ? sv.system.reopenedByYou : body === "status:resolved" ? sv.system.solved : body === "status:closed" ? sv.system.closed : "";
-  const when = (ts: number) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(ts));
+  const when = (ts: number) => ticketWhen(ts, lang);
 
+  /* Escape, the × and the page behind: the big picture closes first, then the question, then the conversation (asking
+     first when a reply is written but not sent) */
+  const drawerClose = () => {
+    if (big) setBig(null);
+    else if (leaving) setLeaving(false);
+    else tryClose();
+  };
+
+  /* the conversation in the side drawer (mock-up mps.js:1592-1618): the ticket's number, category, subject, status tag
+     and close/reopen at the top; the messages; the reply box at the bottom */
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && tryClose()}>
+    <>
       {leaving && (
-        <div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setLeaving(false)}>
+        <div className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-[#1b120c66] p-4 backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && setLeaving(false)}>
           <div role="alertdialog" aria-modal="true" aria-labelledby="reply-leave-ask" className="dash my-8 w-full max-w-md rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
             <p id="reply-leave-ask" className="text-base font-bold leading-relaxed">{replyLeaveWords[lang].ask}</p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <button ref={leaveKeepRef} type="button" onClick={() => setLeaving(false)} className="h-11 flex-1 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{replyLeaveWords[lang].keep}</button>
-              <button type="button" onClick={() => { setLeaving(false); onClose(); }} className="h-11 flex-1 rounded-xl border border-rose-500/50 px-6 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{replyLeaveWords[lang].leave}</button>
+              <button ref={leaveKeepRef} type="button" onClick={() => setLeaving(false)} className={dkBtn("ink", "md", "flex-1")}>{replyLeaveWords[lang].keep}</button>
+              <button type="button" onClick={() => { setLeaving(false); onClose(); }} className={dkBtn("bad", "md", "flex-1")}>{replyLeaveWords[lang].leave}</button>
             </div>
           </div>
         </div>
       )}
-      <section role="dialog" aria-modal="true" aria-label={t ? t.subject : `#${number}`} className="dash flex h-full w-full max-w-2xl flex-col overflow-hidden bg-card text-fg shadow-2xl ring-1 ring-fg/10 sm:h-[min(90vh,52rem)] sm:rounded-3xl">
-        <header className="flex items-start gap-3 border-b border-fg/10 px-5 py-4">
+      <Drawer
+        open={open}
+        onClose={drawerClose}
+        title={t ? t.subject : `#${number}`}
+        className="dash"
+        bodyRef={listRef}
+        onBodyScroll={onScroll}
+        bodyClassName="flex flex-col gap-[14px] bg-white"
+        footerClassName="!block !px-[22px] !pb-[18px] !pt-[14px]"
+        head={
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-muted"><span dir="ltr">#{number}</span>{t && <> · {s.categories[t.category] ?? ""}</>}</p>
-            <h2 className="mt-0.5 break-words text-lg font-extrabold">{t?.subject ?? ""}</h2>
+            <p className="text-xs text-dk-muted"><span dir="ltr">#{number}</span>{t && <> · {s.categories[t.category] ?? ""}</>}</p>
+            <h3 dir="auto" className="mb-2 mt-0.5 break-words font-display text-[17px] font-bold leading-[1.35]">{t?.subject ?? ""}</h3>
             {t && (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${statusTone[t.status]}`}>
-                  <span className="h-2 w-2 rounded-full bg-current opacity-70" />
-                  {sv.statuses[t.status]}
-                </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={statusTag[t.status]}>{sv.statuses[t.status]}</span>
                 {t.kind !== "support" && <span className={kindBadge(t.kind)}>{s.kinds[t.kind]}</span>}
-                <button type="button" onClick={() => void toggle()} className="rounded-lg border border-primary/50 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white">
+                <button type="button" onClick={() => void toggle()} className={dkBtn("line", "sm", "!h-[30px] !py-0 !text-xs")}>
                   {t.status === "closed" ? s.reopen : s.close}
                 </button>
               </div>
             )}
-            {toggleError && <p role="alert" className="mt-1.5 text-xs text-rose-600">{toggleError}</p>}
+            {toggleError && <p role="alert" className="mt-1.5 text-xs text-dk-bad">{toggleError}</p>}
           </div>
-          <button type="button" onClick={tryClose} aria-label={sv.back} title={sv.back} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-soft hover:text-fg">
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
-          </button>
-        </header>
-
-        <div ref={listRef} onScroll={onScroll} className="flex-1 space-y-4 overflow-y-auto bg-page/40 px-5 py-5">
-          {!t && !failed && (
-            <div className="space-y-4" aria-busy="true" aria-label={sv.loading}>
-              <Skeleton className="h-16 w-3/4" />
-              <Skeleton className="ms-auto h-16 w-2/3" />
-              <Skeleton className="h-12 w-1/2" />
-            </div>
-          )}
-          {failed && <p role="alert" className="py-10 text-center text-sm text-rose-600">{failed === "none" ? sv.notFound : sv.loadFailed}</p>}
-          {t?.where && <p className="rounded-xl bg-soft px-3 py-2 text-xs text-muted"><span className="font-semibold">{sv.where}:</span> {t.where}</p>}
-          {t?.messages.map((m) => {
-            if (m.from === "system") {
-              const line = systemText(m.body);
-              return line ? <p key={m.id} className="text-center text-xs text-muted">{line} · {when(m.at)}</p> : null;
-            }
-            const mine = m.from === "me";
-            return (
-              /* the same chat look as Diwan's side: the merchant's own messages on his side, Dukkan's replies on the other,
-                 each with a small round mark of who wrote it */
-              <div key={m.id} className={`flex items-end gap-2 ${mine ? "flex-row-reverse" : ""}`}>
-                <span aria-hidden className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-bold ${mine ? "bg-fg/10 text-fg" : "bg-primary text-white"}`}>
-                  {(mine ? sv.you : sv.dukkan).trim().charAt(0).toUpperCase()}
-                </span>
-                <div className={`max-w-[80%] rounded-2xl px-4 py-3 ${mine ? "rounded-ee-md bg-primary/10" : "rounded-es-md bg-card ring-1 ring-fg/10"}`}>
-                  <p className={`text-xs font-bold ${mine ? "text-deep" : "text-fg"}`}>{mine ? sv.you : sv.dukkan}</p>
-                  {/* each message in its own direction (an Arabic message reads right in the English page too), as in Diwan */}
-                  {m.body && <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-start text-sm">{m.body}</p>}
-                  {!!m.pictures.length && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {m.pictures.map((p) => (
-                        <button key={p} type="button" onClick={() => setBig(pictureUrl(number, p))} aria-label={sv.enlarge} title={sv.enlarge} className="overflow-hidden rounded-lg ring-1 ring-fg/15 transition hover:ring-primary">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={pictureUrl(number, p)} alt="" loading="lazy" className="h-16 w-16 object-cover" />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <p className="mt-1.5 text-[11px] text-muted">{when(m.at)}</p>
+        }
+        footer={
+          t ? (
+            <form onSubmit={send} className="grid gap-2.5">
+              {t.status === "closed" && <p className="text-xs text-dk-muted">{sv.closedNote}</p>}
+              <label htmlFor="t-reply" className="sr-only">{sv.replyLabel}</label>
+              <textarea id="t-reply" value={text} disabled={held.holding || busy} onChange={(e) => setText(e.target.value)} placeholder={sv.replyPh} dir="auto" maxLength={1000} className={`${field} h-[76px] min-h-[76px] resize-none py-3 leading-relaxed`} />
+              {!!pics.length && (
+                <div className="grid grid-cols-[repeat(auto-fill,56px)] gap-2">
+                  {pics.map((p, i) => (
+                    <span key={i} className="relative aspect-square overflow-hidden rounded-xl shadow-[0_0_0_1px_rgb(var(--dk-line))]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p} alt="" className="h-full w-full object-cover" />
+                      <button type="button" disabled={held.holding || busy} onClick={() => setPics((list) => list.filter((_, j) => j !== i))} aria-label={s.removePicture} title={s.removePicture} className="absolute end-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-[rgba(27,18,12,.72)] text-white transition hover:bg-dk-bad">
+                        {xIcon}
+                      </button>
+                    </span>
+                  ))}
                 </div>
+              )}
+              {note && <p className="text-xs text-dk-warn">{note}</p>}
+              {error && <p role="alert" className="text-xs text-dk-bad">{error}</p>}
+              <div className="flex items-center gap-2">
+                {/* «أضف صورة 0/5» as a round pill with the two-tone picture (mock-up .mp-addb) */}
+                <button type="button" onClick={() => fileRef.current?.click()} disabled={held.holding || busy || pics.length + reading >= TICKET_PICTURES} className="inline-flex h-10 items-center gap-2 rounded-full border border-dk-line bg-white px-3.5 font-display text-xs font-semibold text-dk-ink transition hover:bg-dk-soft disabled:pointer-events-none disabled:opacity-45">
+                  <DkIcon name="image" size={20} />
+                  {s.addPicture}
+                  <span dir="ltr" className="tabular-nums text-dk-muted">{pics.length}/{TICKET_PICTURES}</span>
+                </button>
+                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
+                {/* the paper plane before «إرسال الرد» (mock-up mps.js:1610) */}
+                <button type="submit" disabled={busy || held.holding || (visibleLength(text) < 1 && !pics.length)} className={dkBtn("ink", "md", "ms-auto h-10")}>
+                  <DkIcon name="send" size={15} plain />
+                  {busy ? sv.sending : sv.sendReply}
+                </button>
               </div>
-            );
-          })}
-          <div ref={endRef} />
-        </div>
-
-        {t && (
-          <form onSubmit={send} className="border-t border-fg/10 px-5 py-4">
-            {t.status === "closed" && <p className="mb-2 text-xs text-muted">{sv.closedNote}</p>}
-            <label htmlFor="t-reply" className="sr-only">{sv.replyLabel}</label>
-            <textarea id="t-reply" value={text} disabled={held.holding || busy} onChange={(e) => setText(e.target.value)} placeholder={sv.replyPh} dir="auto" rows={3} maxLength={1000} className={`${field} resize-none py-3`} />
-            {!!pics.length && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {pics.map((p, i) => (
-                  <span key={i} className="relative h-14 w-14 overflow-hidden rounded-lg ring-1 ring-fg/15">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p} alt="" className="h-full w-full object-cover" />
-                    <button type="button" disabled={held.holding || busy} onClick={() => setPics((list) => list.filter((_, j) => j !== i))} aria-label={s.removePicture} title={s.removePicture} className="absolute end-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/60 text-white transition hover:bg-rose-600">
-                      {xIcon}
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-            {note && <p className="mt-1.5 text-xs text-amber-700">{note}</p>}
-            {error && <p role="alert" className="mt-1.5 text-xs text-rose-600">{error}</p>}
-            <div className="mt-3 flex items-center gap-2">
-              <button type="button" onClick={() => fileRef.current?.click()} disabled={held.holding || busy || pics.length + reading >= TICKET_PICTURES} className="flex h-10 items-center gap-2 rounded-xl border border-fg/20 px-3 text-xs font-semibold transition hover:bg-soft disabled:opacity-40">
-                {picIcon}
-                {s.addPicture}
-                <span dir="ltr" className="tabular-nums text-muted">{pics.length}/{TICKET_PICTURES}</span>
-              </button>
-              <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
-              <button type="submit" disabled={busy || held.holding || (visibleLength(text) < 1 && !pics.length)} className="ms-auto h-10 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep disabled:opacity-50">
-                {busy ? sv.sending : sv.sendReply}
-              </button>
-            </div>
-          </form>
+            </form>
+          ) : undefined
+        }
+      >
+        {!t && !failed && (
+          <div className="space-y-4" aria-busy="true" aria-label={sv.loading}>
+            <Skeleton className="h-16 w-3/4" />
+            <Skeleton className="ms-auto h-16 w-2/3" />
+            <Skeleton className="h-12 w-1/2" />
+          </div>
         )}
-      </section>
+        {failed && <p role="alert" className="py-10 text-center text-sm text-dk-bad">{failed === "none" ? sv.notFound : sv.loadFailed}</p>}
+        {t?.where && <p className="rounded-xl bg-dk-soft px-3 py-[9px] text-xs text-dk-muted"><b className="font-semibold text-dk-ink-2">{sv.where}:</b> {t.where}</p>}
+        {t?.messages.map((m) => {
+          if (m.from === "system") {
+            const line = systemText(m.body);
+            return line ? <p key={m.id} className="self-center rounded-full bg-dk-soft px-3 py-1 text-center text-[11.5px] text-dk-muted">{line} · {when(m.at)}</p> : null;
+          }
+          const mine = m.from === "me";
+          return (
+            /* his own messages on his side with his letter on the pale tint; Dukkan's on the other with the orange «D» */
+            <div key={m.id} className={`flex max-w-[90%] gap-2.5 ${mine ? "flex-row-reverse self-end" : ""}`}>
+              {mine ? (
+                <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-dk-tint font-display text-xs font-bold text-dk-brand-ink">
+                  {sv.you.trim().charAt(0).toUpperCase()}
+                </span>
+              ) : (
+                <DukkanAvatar label={sv.dukkan} />
+              )}
+              <div className={`min-w-0 rounded-[18px] border px-3.5 py-2.5 ${mine ? "border-transparent bg-dk-tint" : "border-dk-line bg-white"}`}>
+                <p className={`font-display text-xs font-bold ${mine ? "text-dk-brand-ink" : "text-dk-ink"}`}>{mine ? sv.you : sv.dukkan}</p>
+                {/* each message in its own direction (an Arabic message reads right in the English page too), as in Diwan */}
+                {m.body && <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-start text-[13.5px] leading-[1.65]">{m.body}</p>}
+                {!!m.pictures.length && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {m.pictures.map((p) => (
+                      <button key={p} type="button" onClick={() => setBig(pictureUrl(number, p))} aria-label={sv.enlarge} title={sv.enlarge} className="cursor-zoom-in overflow-hidden rounded-[10px] shadow-[0_0_0_1px_rgb(var(--dk-line))] transition-shadow hover:shadow-[0_0_0_2px_rgb(var(--brand))]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={pictureUrl(number, p)} alt="" loading="lazy" className="block h-[76px] w-[76px] object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <time className="mt-1.5 block text-[11px] text-dk-muted">{when(m.at)}</time>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={endRef} />
+      </Drawer>
 
       {held.holding && <HeldSendBar text={heldWords[lang].reply} undo={heldWords[lang].undo} onUndo={() => held.undo()} />}
       {big && (
-        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/85 p-4" onMouseDown={() => setBig(null)}>
+        <div className="fixed inset-0 z-[95] grid place-items-center bg-black/85 p-4" onMouseDown={() => setBig(null)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={big} alt="" className="max-h-full max-w-full rounded-lg object-contain shadow-2xl" />
         </div>
       )}
-    </div>
+    </>
   );
 }
