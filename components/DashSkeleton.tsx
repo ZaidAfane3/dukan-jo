@@ -217,7 +217,8 @@ function Split() {
 
 function Invoice() {
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]">
+    /* the settings on 5 of 12 columns and the A4 preview on 7, as the page draws them (components/Invoices.tsx) */
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="space-y-5">
         {[4, 5, 3].map((n, i) => (
           <div key={i} className={card}>
