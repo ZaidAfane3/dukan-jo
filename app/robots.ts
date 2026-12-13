@@ -24,6 +24,7 @@ const PAGES = [
   "/orders",
   "/products",
   "/reports",
+  "/wallet",
   "/settings",
   "/design",
   "/themes",

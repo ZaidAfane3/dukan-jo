@@ -5,7 +5,7 @@ import { db } from "./db";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { audit, type Staff } from "./staff";
 import { holdsStockAfter } from "@/components/safeOrder";
-import { holdsStockNow, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
+import { deliveredSet, holdsStockNow, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
 import type { StockAlert } from "./stockAlerts";
 
 /* Diwan > Dukkan Ship > Orders: the store orders Dukkan Ship takes to the customer (store_orders.ship_by = 'dukkan',
@@ -190,7 +190,7 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
       }
     }
     await c.query(
-      `UPDATE store_orders SET ship_state = $2, ship_note = $3, ship_at = $4, ship_staff = $5, status = $6, ${paidSet("$6")}, stock_taken = $7${items !== null ? ", items = $8" : ""}, updated_at = now() WHERE id = $1`,
+      `UPDATE store_orders SET ship_state = $2, ship_note = $3, ship_at = $4, ship_staff = $5, status = $6, ${paidSet("$6")}, ${deliveredSet("$6")}, stock_taken = $7${items !== null ? ", items = $8" : ""}, updated_at = now() WHERE id = $1`,
       [id, state, state === "failed" ? seal(note) : null, state === "waiting" ? null : new Date(), state === "waiting" ? null : me.id, status, holds, ...(items !== null ? [items] : [])],
     );
     if (state === "delivered" && o.ship_state !== "delivered") await notify(o.account_id, "shipDelivered", { number: o.number }, c);

@@ -18,6 +18,7 @@ import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { sellCheck, sellWords, shipsByDefault, storeLiveNow } from "./ReadyToSell";
+import { useWalletCard } from "./walletCard";
 
 /* The delivery options a merchant chose in setup. Until now there was no place to change them. With his own delivery
    partner he can also add or remove the partner's proof here, the same files as in the setup's shipping step: they go
@@ -392,6 +393,7 @@ export const payWords = {
     sub: "Choose how customers can pay you at checkout.",
     names: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" } as Record<Payment, string>,
     unavailable: "Not available on Dukkan right now",
+    cliqLocked: "Opens with the Silver card",
     none: "Customers can't place orders until you turn on at least one way to pay.",
     save: "Save",
     saved: "Saved",
@@ -402,6 +404,8 @@ export const payWords = {
     sub: "اختر كيف يدفع لك العملاء عند إتمام الطلب.",
     names: { cliq: "كليك CliQ", cash: "الدفع عند الاستلام", card: "بطاقة" } as Record<Payment, string>,
     unavailable: "غير متاح على دكان حاليًا",
+    /* CliQ before the Silver Dukkan Card (components/Wallet.tsx) */
+    cliqLocked: "تُفتح مع البطاقة الفضية",
     none: "لا يستطيع العملاء إتمام الطلب حتى تفعّل طريقة دفع واحدة على الأقل.",
     save: "حفظ",
     saved: "تم الحفظ",
@@ -414,7 +418,11 @@ export const payWords = {
     same switches. `id` goes on the first switch, where a mistake brings the cursor. */
 export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; id: string; value: Payment[]; onChange: (v: Payment[]) => void; error?: string }) {
   const t = payWords[lang];
-  const on = storePays(usePublicSettings());
+  /* CliQ opens with the Silver Dukkan Card (or stays on for a store that had it before the cards): until then it is
+     greyed here, as the checkout and the server refuse it (server/commission.ts) */
+  const card = useWalletCard();
+  const on = storePays(usePublicSettings()).filter((p) => p !== "cliq" || card.open !== false);
+  const lockedCliq = card.open === false;
   return (
     <fieldset aria-describedby={`${id}-note`}>
       <legend className="mb-1 text-sm font-semibold">{t.title}<RequiredMark /></legend>
@@ -427,7 +435,17 @@ export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; i
             <label key={p} className={`flex items-center justify-between gap-4 px-4 py-3 ${avail ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}>
               <span>
                 <span className="block text-sm font-semibold">{t.names[p]}</span>
-                {!avail && <span className="mt-0.5 block text-xs text-muted">{t.unavailable}</span>}
+                {!avail && (
+                  <span className="mt-0.5 block text-xs text-muted">
+                    {p === "cliq" && lockedCliq ? (
+                      <a href="/wallet" className="underline underline-offset-2 hover:text-fg">
+                        {t.cliqLocked}
+                      </a>
+                    ) : (
+                      t.unavailable
+                    )}
+                  </span>
+                )}
               </span>
               <input id={i === 0 ? id : undefined} type="checkbox" role="switch" checked={checked} disabled={!avail} onChange={(e) => onChange(PAYMENTS.filter((x) => (x === p ? e.target.checked : value.includes(x))))} className="peer sr-only" />
               <span aria-hidden dir="ltr" className="relative h-6 w-11 shrink-0 rounded-full bg-fg/20 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-checked:[&>span]:left-[22px]">

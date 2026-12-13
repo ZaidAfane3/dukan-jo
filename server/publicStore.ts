@@ -8,6 +8,7 @@ import { safePicture, sanitizeDesign, sanitizePages } from "@/components/safeDes
 import { defaultConfig, type PageRef } from "@/components/storefront/config";
 import { stripPaidLooks, withLookOf } from "@/components/themeLooks";
 import { db } from "./db";
+import { cliqOpenFor } from "./commission";
 import { courierApproved } from "./courierProof";
 import { keepLegalPages } from "./legalPages";
 import { themeInUse, themeOwner } from "./themeOwnership";
@@ -107,6 +108,7 @@ export async function publicStore(slug: string): Promise<PublicStore | null> {
     () => themeOwner(pool, shop.account_id),
     /* asked only for an open store that delivers with its own courier: approved for that courier (its phone) */
     (phone) => courierApproved(pool, shop.account_id, phone),
+    () => cliqOpenFor(shop.account_id, pool as never),
   );
 }
 
@@ -118,6 +120,7 @@ export async function shapePublicStore(
   starter: () => Promise<unknown>,
   owner?: () => Promise<(themeId: string) => boolean>,
   courierOk?: (phone: string) => Promise<boolean>,
+  cliqOpen?: () => Promise<boolean>,
 ): Promise<PublicStore> {
   if (shop.status === "suspended") return { status: "unavailable" };
   const setup = cleanSetup(parse(data.get("seen-setup")));
@@ -160,6 +163,10 @@ export async function shapePublicStore(
       : { mode: checkoutShipMode(setup) },
     ...(setup?.pays ? { pays: setup.pays } : {}),
   };
+  /* CliQ is offered only once the store holds the Silver Dukkan Card, or kept from before the cards
+     (server/commission.ts): below it his ways to pay are sent without CliQ (none chosen: every way but CliQ), so the
+     checkout offers what the server accepts for his orders */
+  if (cliqOpen && !(await cliqOpen())) publicSetup.pays = (setup?.pays ?? (["cliq", "cash", "card"] as const)).filter((p) => p !== "cliq");
 
   const rawPages = data.has("seen-pages") ? sanitizePages(parse(data.get("seen-pages"))) : undefined;
   const rawDesign = parse(data.get("seen-storefront"));

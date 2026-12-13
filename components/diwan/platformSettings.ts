@@ -31,6 +31,17 @@ export type StoreLegalTemplates = Record<LegalPage, LegalTemplate>;
    An empty field is left out wherever it would be shown. */
 export type SupportContact = { phone: string; whatsapp: string; email: string };
 
+/* Dukkan's commission and the Dukkan Card (components/commission.ts, server/commission.ts). Not decided yet (owner,
+   12 Dec 2026): these are sample starting values staff change in Diwan, and a store can have its own on its Diwan page
+   (shop_commission). rateBp: the commission in hundredths of a percent (250 = 2.5%) of each delivered order's products
+   after the discount; payHours: the hours the merchant has to pay it, counted from the end of the store's return period
+   for the order (from delivery while there is none); graceDays: the grace after it is late; silver / gold / black: the
+   delivered orders each card needs (the Orange card is the start, 0). */
+export type CommissionSettings = { rateBp: number; payHours: number; graceDays: number; silver: number; gold: number; black: number };
+/* Where merchants pay Dukkan its commission, shown on the Wallet's pay slip: the CliQ alias and the name on it, the bank
+   (both languages), the account name and the IBAN */
+export type CommissionPayee = { cliqAlias: string; cliqName: string; bank: Bi; accountName: string; iban: string };
+
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
   dukkan_ship: DukkanShip;
@@ -39,6 +50,8 @@ export type PlatformSettings = {
   /* how soon Dukkan's support team usually answers a ticket, in whole hours (1 to 168, a week): the merchant Support
      page says "We usually reply within N hours." */
   support_reply_hours: number;
+  commission: CommissionSettings;
+  commission_payee: CommissionPayee;
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -47,10 +60,11 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway.
-   Today that is every setting; a setting only Diwan should see would be left out of this list. Dukkan's support contact is
-   public on purpose: a suspended merchant reads it without being signed in. */
+   The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
+   his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
+   signed in. */
 export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
@@ -107,6 +121,17 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   /* the email the website gave before; no phone or WhatsApp until staff write a real one (the old +962 6 000 0000 was a placeholder) */
   support_contact: { phone: "", whatsapp: "", email: "hello@dukkan.store" },
   support_reply_hours: 2,
+  /* SAMPLE values, not decided (owner, 12 Dec 2026): 2.5%, 72 hours to pay, 7 days' grace; Silver at 20 delivered
+     orders (it opens CliQ), Gold at 75, Black at 100 */
+  commission: { rateBp: 250, payHours: 72, graceDays: 7, silver: 20, gold: 75, black: 100 },
+  /* SAMPLE account details, not a real account: staff write the real ones in Diwan before launch */
+  commission_payee: {
+    cliqAlias: "DUKKAN",
+    cliqName: "DUKAN LLC",
+    bank: { en: "Arab Bank", ar: "البنك العربي" },
+    accountName: "DUKAN LLC",
+    iban: "JO00 0000 0000 0000 0000 0000 0000 00",
+  },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -141,7 +166,37 @@ export const LIMITS = {
   shipPrice: 100, shipCities: 30, shipPolicy: 200, shipFeatures: 8, shipFeature: 80, legalTitle: 80, legalBody: 6000,
   supportNumber: 20, supportEmail: 120,
   replyHoursMin: 1, replyHoursMax: 168,
+  /* the commission: at most 50% (5000 hundredths of a percent), 1 hour to 30 days to pay, up to 90 days' grace, and a
+     card at most 100,000 delivered orders away */
+  rateBpMax: 5000, payHoursMin: 1, payHoursMax: 720, graceDaysMax: 90, levelMax: 100_000,
+  payeeLine: 80, cliqAlias: 40, iban: 42,
 };
+
+/** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
+export function wholeIn(v: unknown, min: number, max: number): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d{1,9}\s*$/.test(latin(v)) ? Number(latin(v)) : NaN;
+  return Number.isInteger(n) && n >= min && n <= max ? n : null;
+}
+
+/** A commission rate typed as a percent ("2.5", "2,5", "٢٫٥": at most two decimals) in hundredths of a percent (250), or null */
+export function rateBpOf(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? wholeIn(Math.round(v * 100), 0, LIMITS.rateBpMax) : null;
+  if (typeof v !== "string") return null;
+  const t = latin(v).trim().replace(/[٫,]/g, ".");
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) return null;
+  return wholeIn(Math.round(Number(t) * 100), 0, LIMITS.rateBpMax);
+}
+
+/** The three card thresholds in order (Silver below Gold below Black), or null */
+export function okLevels(silver: number, gold: number, black: number): boolean {
+  return silver >= 1 && silver < gold && gold < black && black <= LIMITS.levelMax;
+}
+
+/** An IBAN as staff write it: letters, digits and spaces, 15 to 34 letters and digits; kept as written (upper case) */
+export function okIban(v: string): boolean {
+  const t = v.replace(/\s+/g, "");
+  return /^[A-Za-z]{2}\d{2}[A-Za-z0-9]{11,30}$/.test(t);
+}
 
 /** A support phone or WhatsApp number as staff write it: empty, or 8 to 15 digits with only spaces, dashes, brackets and
     a leading + around them. Kept as written, so it shows the way staff spaced it. */
@@ -245,6 +300,35 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       /* a whole number of hours, 1 to 168 (written in Arabic digits too); anything else is refused, never rounded */
       const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d{1,3}\s*$/.test(latin(v)) ? Number(latin(v)) : NaN;
       return Number.isInteger(n) && n >= LIMITS.replyHoursMin && n <= LIMITS.replyHoursMax ? n : null;
+    }
+
+    case "commission": {
+      /* each a whole number in its range (the rate in hundredths of a percent), the cards in order; anything else is
+         refused, never rounded or cut */
+      if (!isObj(v)) return null;
+      const rateBp = wholeIn(v.rateBp, 0, LIMITS.rateBpMax);
+      const payHours = wholeIn(v.payHours, LIMITS.payHoursMin, LIMITS.payHoursMax);
+      const graceDays = wholeIn(v.graceDays, 0, LIMITS.graceDaysMax);
+      const silver = wholeIn(v.silver, 1, LIMITS.levelMax);
+      const gold = wholeIn(v.gold, 1, LIMITS.levelMax);
+      const black = wholeIn(v.black, 1, LIMITS.levelMax);
+      if (rateBp === null || payHours === null || graceDays === null || silver === null || gold === null || black === null) return null;
+      if (!okLevels(silver, gold, black)) return null;
+      return { rateBp, payHours, graceDays, silver, gold, black };
+    }
+
+    case "commission_payee": {
+      /* every line written (the slip shows each one), the IBAN in its shape; too long is refused, never cut */
+      if (!isObj(v) || !isObj(v.bank)) return null;
+      const line = (x: unknown, max: number) => (typeof x === "string" && x.trim() && x.replace(/\s+/g, " ").trim().length <= max ? cleanLine(x, max) : null);
+      const cliqAlias = line(v.cliqAlias, LIMITS.cliqAlias);
+      const cliqName = line(v.cliqName, LIMITS.payeeLine);
+      const accountName = line(v.accountName, LIMITS.payeeLine);
+      const bankEn = line(v.bank.en, LIMITS.payeeLine);
+      const bankAr = line(v.bank.ar, LIMITS.payeeLine);
+      const iban = line(typeof v.iban === "string" ? latin(v.iban).toUpperCase() : v.iban, LIMITS.iban);
+      if (!cliqAlias || !cliqName || !accountName || !bankEn || !bankAr || !iban || !okIban(iban)) return null;
+      return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
     }
   }
   return null;

@@ -614,6 +614,8 @@ const PAGES_ADDED_LATER = [
   "store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe", "privacy", "terms", "your-store", "yourstore",
   /* the website's own pages (components/site/sitePages.ts SITE_SECTIONS), added 2026-12-07 */
   "solutions", "industries", "guides", "faq", "about", "contact",
+  /* the merchant's Wallet (app/wallet), added 2026-12-12 */
+  "wallet",
 ];
 
 /* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
@@ -623,7 +625,7 @@ const PAGES_ADDED_LATER = [
 export const APP_PAGES = new Set([
   "dashboard", "delivery", "demo", "design", "diwan", "en", "from-dukkan", "onboarding", "orders", "pages", "preview",
   "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
-  "unsubscribe", "your-store", "solutions", "industries", "guides", "faq", "about", "contact",
+  "unsubscribe", "your-store", "solutions", "industries", "guides", "faq", "about", "contact", "wallet",
 ]);
 
 /** Dukkan's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy,
@@ -641,7 +643,7 @@ export const isSitePage = (pathname: string): boolean =>
    stores at their links, Diwan, the suspended and unsubscribe pages. */
 const DASHBOARD_PAGES = new Set([
   "dashboard", "delivery", "design", "from-dukkan", "marketing", "onboarding", "orders", "pages", "preview", "products",
-  "reports", "settings", "store", "store-link", "support", "themes",
+  "reports", "settings", "store", "store-link", "support", "themes", "wallet",
 ]);
 
 /** Who may open a page: "merchant" (a dashboard page: signed-in merchants only), "staff" (the starter template and theme

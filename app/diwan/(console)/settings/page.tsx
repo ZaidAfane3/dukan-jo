@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LEGAL_PAGES, LIMITS, okSupportEmail, okSupportNumber, PAY_METHODS, THEME_CHECKOUT_CHARGES, type Bi, type PayMethod, type PlatformSettings, type SettingKey, type SupportContact } from "@/components/diwan/platformSettings";
+import { LEGAL_PAGES, LIMITS, okIban, okLevels, okSupportEmail, rateBpOf, wholeIn, okSupportNumber, PAY_METHODS, THEME_CHECKOUT_CHARGES, type Bi, type PayMethod, type PlatformSettings, type SettingKey, type SupportContact } from "@/components/diwan/platformSettings";
 import { replyWithin, supportLinks } from "@/components/platformPublic";
 import { latin } from "@/components/digits";
+import { rateText } from "@/components/commission";
 import { askConfirm, Dialog } from "@/components/diwan/dialogs";
 import { PayLogo } from "@/components/diwan/shopBits";
 import { Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
@@ -44,6 +45,10 @@ export default function SettingsPage() {
               <Support e={d.settings.support_contact} />
               <ReplyTime e={d.settings.support_reply_hours} />
             </div>
+            {/* Dukkan's commission and the Dukkan Card, and where merchants pay it (their Wallet's pay slip); a store can
+                have its own commission values on its page */}
+            <Commission e={d.settings.commission} />
+            <Payee e={d.settings.commission_payee} />
             <div className="xl:col-span-2">
               <LegalTemplates e={d.settings.store_legal_templates} legal={d.legal} />
             </div>
@@ -694,5 +699,121 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
         {info && <Btn kind="ghost" disabled={busy} onClick={reset}>{t("Back to the original design", "العودة إلى التصميم الأصلي")}</Btn>}
       </div>
     </section>
+  );
+}
+
+/* ---------------- Dukkan's commission ---------------- */
+
+/* The commission merchants pay Dukkan on each delivered order, the time they have to pay it, the grace after, and the
+   delivered orders each Dukkan Card needs (Silver opens CliQ for a store's customers). Sample values until decided; a
+   store can have its own on its page. A new rate or time applies to orders placed after the change. */
+function Commission({ e }: { e: Entry<"commission"> }) {
+  const t = useT();
+  const s = useSaver("commission", e);
+  const asText = (v: typeof e.value) => ({
+    rate: rateText(v.rateBp),
+    payHours: String(v.payHours),
+    graceDays: String(v.graceDays),
+    silver: String(v.silver),
+    gold: String(v.gold),
+    black: String(v.black),
+  });
+  const [text, setText] = useState(asText(e.value));
+  useEffect(() => setText(asText(s.value)), [s.value]);
+  const rateBp = rateBpOf(text.rate);
+  const payHours = wholeIn(text.payHours, LIMITS.payHoursMin, LIMITS.payHoursMax);
+  const graceDays = wholeIn(text.graceDays, 0, LIMITS.graceDaysMax);
+  const silver = wholeIn(text.silver, 1, LIMITS.levelMax);
+  const gold = wholeIn(text.gold, 1, LIMITS.levelMax);
+  const black = wholeIn(text.black, 1, LIMITS.levelMax);
+  const levelsOk = silver !== null && gold !== null && black !== null && okLevels(silver, gold, black);
+  const box = (k: keyof typeof text, label: string, bad: boolean, hint: string) => (
+    <div>
+      <label htmlFor={`commission-${k}`} className="mb-1 block text-xs font-semibold text-muted">{label}</label>
+      <input
+        id={`commission-${k}`}
+        dir="ltr"
+        type="text"
+        inputMode={k === "rate" ? "decimal" : "numeric"}
+        maxLength={k === "rate" ? 5 : 6}
+        className={`${field} w-32`}
+        value={text[k]}
+        aria-invalid={bad}
+        onChange={(x) => setText((o) => ({ ...o, [k]: latin(x.target.value) }))}
+      />
+      {bad && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{hint}</p>}
+    </div>
+  );
+  return (
+    <Section
+      title={t("Dukkan's commission and cards", "عمولة دكان والبطاقات")}
+      sub={t(
+        "The default for every store: the commission on each delivered order, the time to pay it and the grace after, and the delivered orders each Dukkan Card needs. A store's page can set its own. A new commission or time applies to orders placed after the change.",
+        "القيمة الافتراضية لكل المتاجر: العمولة على كل طلب مُسلَّم، ومدة دفعها ومهلة السماح بعدها، والطلبات المُسلَّمة التي تحتاجها كل بطاقة من بطاقات دكان. يمكن تحديد قيم خاصة في صفحة المتجر. تسري العمولة أو المدة الجديدة على الطلبات بعد التغيير.",
+      )}
+      info={s.info}
+      state={s.state}
+      onSave={() =>
+        void s.save(
+          rateBp !== null && payHours !== null && graceDays !== null && levelsOk
+            ? { rateBp, payHours, graceDays, silver: silver as number, gold: gold as number, black: black as number }
+            : ({ rateBp: NaN } as unknown as typeof e.value),
+        )
+      }
+    >
+      <div className="flex flex-wrap gap-4">
+        {box("rate", t("Commission (%)", "العمولة (%)"), rateBp === null, t("A percent from 0 to 50, up to two decimals.", "نسبة من 0 إلى 50، حتى منزلتين عشريتين."))}
+        {box("payHours", t("Hours to pay", "ساعات الدفع"), payHours === null, t("1 to 720 hours.", "من 1 إلى 720 ساعة."))}
+        {box("graceDays", t("Grace days", "أيام السماح"), graceDays === null, t("0 to 90 days.", "من 0 إلى 90 يومًا."))}
+      </div>
+      <div className="flex flex-wrap gap-4">
+        {box("silver", t("Silver card at (opens CliQ)", "البطاقة الفضية عند (تفتح كليك)"), silver === null || !levelsOk, t("Silver below Gold below Black.", "الفضية قبل الذهبية قبل السوداء."))}
+        {box("gold", t("Gold card at", "البطاقة الذهبية عند"), gold === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
+        {box("black", t("Black card at", "البطاقة السوداء عند"), black === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
+      </div>
+      <p className="text-xs text-muted">
+        {t(
+          "The Orange card is the start (cash on delivery). Stores that had CliQ on before the cards keep it.",
+          "البطاقة البرتقالية هي البداية (الدفع عند الاستلام). المتاجر التي كان كليك مفعّلًا لديها قبل البطاقات تحتفظ به.",
+        )}
+      </p>
+    </Section>
+  );
+}
+
+/* Where merchants pay the commission: shown on their Wallet's pay slip, each line copyable */
+function Payee({ e }: { e: Entry<"commission_payee"> }) {
+  const t = useT();
+  const s = useSaver("commission_payee", e);
+  const v = s.value;
+  const set = (patch: Partial<typeof v>) => s.setValue({ ...v, ...patch });
+  const line = (id: string, label: string, value: string, onChange: (x: string) => void, ltr = false, max = LIMITS.payeeLine) => (
+    <div>
+      <label htmlFor={`payee-${id}`} className="mb-1 block text-xs font-semibold text-muted">{label}</label>
+      <input id={`payee-${id}`} dir={ltr ? "ltr" : "auto"} maxLength={max} className={field} value={value} aria-invalid={!value.trim()} onChange={(x) => onChange(x.target.value)} />
+    </div>
+  );
+  const ibanBad = !okIban(v.iban);
+  return (
+    <Section
+      title={t("Where merchants pay the commission", "أين يدفع التجار العمولة")}
+      sub={t("Shown on the merchant's pay slip in his Wallet. Every line is needed.", "تظهر على إيصال الدفع في محفظة التاجر. كل سطر مطلوب.")}
+      info={s.info}
+      state={s.state}
+      onSave={() => void s.save()}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        {line("alias", t("CliQ alias", "الاسم المستعار في كليك"), v.cliqAlias, (x) => set({ cliqAlias: x }), true, LIMITS.cliqAlias)}
+        {line("cliq-name", t("Name on CliQ", "الاسم في كليك"), v.cliqName, (x) => set({ cliqName: x }), true)}
+        {line("bank-en", t("Bank (English)", "البنك (بالإنجليزية)"), v.bank.en, (x) => set({ bank: { ...v.bank, en: x } }), true)}
+        {line("bank-ar", t("Bank (Arabic)", "البنك (بالعربية)"), v.bank.ar, (x) => set({ bank: { ...v.bank, ar: x } }))}
+        {line("account", t("Account name", "اسم الحساب"), v.accountName, (x) => set({ accountName: x }), true)}
+        <div>
+          <label htmlFor="payee-iban" className="mb-1 block text-xs font-semibold text-muted">{t("IBAN", "رقم الآيبان (IBAN)")}</label>
+          <input id="payee-iban" dir="ltr" maxLength={LIMITS.iban} className={field} value={v.iban} aria-invalid={ibanBad} onChange={(x) => set({ iban: x.target.value.toUpperCase() })} />
+          {ibanBad && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{t("Two letters, two digits, then 11 to 30 letters or digits.", "حرفان ثم رقمان ثم 11 إلى 30 حرفًا أو رقمًا.")}</p>}
+        </div>
+      </div>
+    </Section>
   );
 }

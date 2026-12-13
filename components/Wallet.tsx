@@ -1,0 +1,1446 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DashboardBar } from "./DashboardBar";
+import { usePrefs } from "./Prefs";
+import { dateLocale } from "./content";
+import { usePageTitle } from "./pageTitle";
+import { merchantCall, onServer } from "./merchantApi";
+import { loadSetup } from "./setup";
+import { storeToday } from "./records";
+import { SETTING_DEFAULTS } from "./diwan/platformSettings";
+import { DUKKAN_MARK_PATH } from "./DukkanMark";
+import { CLIQ_LEVEL, commissionOf, daysText, deliveredText, hoursText, ordersText, rateText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./commission";
+import "./wallet.css";
+
+/* The merchant's Wallet («المحفظة»): his store's money, as the owner approved it on 12 Dec 2026 (the mock-up
+   redesign/wip/payments.js, its words word for word). Customers pay him directly; Dukkan never holds their money. He owes
+   Dukkan a commission on each delivered order, paid within the hours Diwan set, and his Dukkan Card rises with his
+   delivered orders (the Silver card opens CliQ for his customers). Every number comes from the server
+   (GET /api/wallet, server/commission.ts); in the tour, or for a guest, the page shows his store with nothing in it.
+
+   Motion: the pop-ups grow out of the button that opened them and shrink back into it, the slip prints once, the stamp
+   lands; transform and opacity only, plain fades with reduced motion. The card never moves: only its shine follows the
+   cursor. */
+
+type Lang = "ar" | "en";
+type Per = "month" | "day";
+type Range = { from: string; to: string } | null;
+type Tab = "all" | WalletPay | "due";
+
+/* the four ways to pay, in the mock-up's order; card and Apple Pay are coming soon, not tied to the cards */
+type MethodKey = "cash" | "cliq" | "card" | "applepay";
+const LOGOS: Record<Exclude<MethodKey, "cash">, string> = { cliq: "/logos/cliq.png", card: "/logos/visa.png", applepay: "/logos/applepay.png" };
+
+const LEVEL_KEYS = ["orange", "silver", "gold", "black"] as const;
+
+function words(lang: Lang) {
+  const t = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  return {
+    t,
+    method: (k: MethodKey) =>
+      ({
+        cash: { name: t("الدفع عند الاستلام", "Cash on delivery"), how: t("يدفع العميل نقدًا عند وصول الطلب.", "Customers pay cash when the order arrives.") },
+        cliq: { name: t("كليك", "CliQ"), how: t("يحوّل العميل المبلغ عبر كليك.", "The customer transfers the amount with CliQ.") },
+        card: { name: t("بطاقة", "Card"), how: t("Visa وMastercard على صفحة الدفع.", "Visa and Mastercard at checkout.") },
+        applepay: { name: "Apple Pay", how: t("يدفع العميل من جوال آيفون بلمسة.", "Customers pay from their iPhone with one touch.") },
+      })[k],
+    level: (i: number) =>
+      [
+        { sh: t("برتقالي", "Orange"), adj: t("البرتقالية", "Orange"), card: t("البطاقة البرتقالية", "the Orange card"), Card: t("البطاقة البرتقالية", "The Orange card") },
+        { sh: t("فضي", "Silver"), adj: t("الفضية", "Silver"), card: t("البطاقة الفضية", "the Silver card"), Card: t("البطاقة الفضية", "The Silver card") },
+        { sh: t("ذهبي", "Gold"), adj: t("الذهبية", "Gold"), card: t("البطاقة الذهبية", "the Gold card"), Card: t("البطاقة الذهبية", "The Gold card") },
+        { sh: t("أسود", "Black"), adj: t("السوداء", "Black"), card: t("البطاقة السوداء", "the Black card"), Card: t("البطاقة السوداء", "The Black card") },
+      ][i],
+    jod: t("د.أ", "JOD"),
+    stamp: t("بانتظار التأكيد", "Awaiting confirmation"),
+    when: (hours: number) =>
+      t(
+        `كل عمولة تُدفع خلال ${hoursText(hours, "ar")} من انتهاء فترة الإرجاع لطلبها، أو من التوصيل إن لم تكن لديك فترة إرجاع.`,
+        `Each commission is due ${hoursText(hours, "en")} after its order's return period ends, or after delivery if you have no return period.`,
+      ),
+  };
+}
+type W = ReturnType<typeof words>;
+
+/** An amount as the mock-up writes it: two decimals, thousands with commas, Latin digits ("2,459.92") */
+const money = (n: number) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/* ---------- two-tone icons (the icon rule: espresso line, one cream-orange shape; tokens in wallet.css) ---------- */
+/** `tint`: the one filled shape, drawn first; `d`: the lines */
+function TT({ tint, d, size = 24 }: { tint?: string; d: string[]; size?: number }) {
+  return (
+    <svg className="wl-tt" viewBox="0 0 24 24" width={size} height={size} aria-hidden focusable="false">
+      {tint && <path className="tn" d={tint} />}
+      <g className="ln" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+        {d.map((p) => (
+          <path key={p} d={p} />
+        ))}
+      </g>
+    </svg>
+  );
+}
+const CIRCLE = "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0Z";
+const IC = {
+  /* a card (Keyline credit-card) */
+  pay: { tint: "M2 9H22V17C22 18.6569 20.6569 20 19 20H5C3.3431 20 2 18.6569 2 17Z", d: ["M2 9H22M2 7C2 5.3431 3.3431 4 5 4H19C20.6569 4 22 5.3431 22 7V17C22 18.6569 20.6569 20 19 20H5C3.3431 20 2 18.6569 2 17V7Z"] },
+  /* Dukkan's chamfered «D» as a two-tone outline */
+  dk: { tint: "M3.6 2.34H13.68L20.4 9.06V14.94L13.68 21.66H10.32L3.6 14.94Z", d: ["M3.6 2.34H13.68L20.4 9.06V14.94L13.68 21.66H10.32L3.6 14.94Z", "M8.22 6.96V17.04H12L15.78 13.26V10.74L12 6.96Z"] },
+  cash: { tint: "M14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12Z", d: ["M22 17L22 7C22 5.8954 21.1046 5 20 5L4 5C2.8954 5 2 5.8954 2 7L2 17C2 18.1046 2.8954 19 4 19L20 19C21.1046 19 22 18.1046 22 17ZM14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12ZM17 9L18 9M7 15L6 15"] },
+  paid: { tint: CIRCLE, d: [CIRCLE, "M8 12.2l2.7 2.8L16 9.5"] },
+  wait: { tint: CIRCLE, d: [CIRCLE, "M12 7.5V12l3 2"] },
+  now: { tint: CIRCLE, d: [CIRCLE, "M12 7.5V12l3 2"] },
+  bell: { tint: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z", d: ["M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z", "M10 20.5a2 2 0 0 0 4 0"] },
+  pause: { tint: CIRCLE, d: [CIRCLE, "M10 9v6M14 9v6"] },
+  court: { tint: "M3.5 9.5L12 4l8.5 5.5Z", d: ["M3.5 9.5L12 4l8.5 5.5Z", "M6 12.5v5M10 12.5v5M14 12.5v5M18 12.5v5M3.5 20h17"] },
+  safe: { tint: "M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5c-4.3-1.5-7.5-5-7.5-9.5V6Z", d: ["M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5c-4.3-1.5-7.5-5-7.5-9.5V6Z", "M8.8 12.2l2.2 2.3L15.4 10"] },
+  check: { tint: "M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z", d: ["M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z", "M8 12L10.6667 15L16 9"] },
+  lock: { tint: "M5 11C5 9.8954 5.8954 9 7 9H17C18.1046 9 19 9.8954 19 11V19C19 20.1046 18.1046 21 17 21H7C5.8954 21 5 20.1046 5 19V11Z", d: ["M5 11C5 9.8954 5.8954 9 7 9H17C18.1046 9 19 9.8954 19 11V19C19 20.1046 18.1046 21 17 21H7C5.8954 21 5 20.1046 5 19V11Z", "M8 9V7C8 4.7909 9.7909 3 12 3C14.2091 3 16 4.7909 16 7V9"] },
+} as const;
+const Icon = ({ k, size = 24 }: { k: keyof typeof IC; size?: number }) => <TT tint={IC[k].tint} d={[...IC[k].d]} size={size} />;
+
+/** A one-line icon in the text colour (the small controls: close, copy, upload) */
+const Line = ({ d, size = 18, width = 1.9 }: { d: string; size?: number; width?: number }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+    <path d={d} />
+  </svg>
+);
+const X_PATH = "M7 7l10 10M17 7L7 17";
+const TICK = "M5 12.5l4.2 4L19 7";
+/* a small bank (pediment and columns), two-tone */
+const Bank = () => <TT tint="M3.5 9.5L12 4l8.5 5.5Z" d={["M3.5 9.5L12 4l8.5 5.5Z", "M6 12.5v5M10 12.5v5M14 12.5v5M18 12.5v5M3.5 20h17"]} />;
+
+/* ---------- motion: a dialog grows out of the control that opened it and shrinks back into it ---------- */
+const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+function fromTo(box: Element, btn: Element) {
+  const r = box.getBoundingClientRect();
+  const b = btn.getBoundingClientRect();
+  return `translate(${b.left + b.width / 2 - (r.left + r.width / 2)}px,${b.top + b.height / 2 - (r.top + r.height / 2)}px) scale(.06)`;
+}
+function growIn(bd: HTMLElement, box: HTMLElement, btn: HTMLElement | null) {
+  bd.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: "ease" });
+  if (reduced() || !btn?.isConnected) return void box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+  box.animate([{ transform: fromTo(box, btn), opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: "none", opacity: 1 }], { duration: 640, easing: "cubic-bezier(.3,1.18,.5,1)" });
+}
+async function shrinkOut(bd: HTMLElement, box: HTMLElement, btn: HTMLElement | null, ms = 300) {
+  bd.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: "ease", fill: "forwards" });
+  if (!reduced() && btn?.isConnected)
+    box.animate([{ transform: "none", opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: fromTo(box, btn), opacity: 0 }], { duration: ms, easing: "cubic-bezier(.55,0,.8,.3)", fill: "forwards" });
+  await wait(ms + 10);
+}
+
+/* ---------- the period ---------- */
+const monthStart = (today: string) => `${today.slice(0, 7)}-01`;
+function periodOf(per: Per, range: Range, today: string) {
+  if (range) return { from: range.from, to: range.to, kind: range.from === range.to ? (range.from === today ? ("day" as const) : ("date" as const)) : ("range" as const) };
+  return per === "day" ? { from: today, to: today, kind: "day" as const } : { from: monthStart(today), to: today, kind: "month" as const };
+}
+/* a Jordan day ("2026-12-12") written in the page's language; noon UTC keeps it on its own day */
+const dayDate = (iso: string) => new Date(`${iso}T12:00:00Z`);
+
+/* ---------- the store's card (the CSS-drawn brushed metal; never moves, only its shine follows the cursor) ---------- */
+const BRUSH = `url("data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='800' height='500' preserveAspectRatio='none'><filter id='b' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.006 1.3' numOctaves='2' seed='7' stitchTiles='stitch'/><feColorMatrix type='matrix' values='0 0 0 1.1 -0.05  0 0 0 1.1 -0.05  0 0 0 1.1 -0.05  0 0 0 0 1'/></filter><rect width='100%' height='100%' filter='url(#b)'/></svg>",
+)}")`;
+
+/** The card's shared shapes, once on the page: the «D» mark (DukkanMark.tsx), contactless, the EMV chip */
+function CardDefs() {
+  return (
+    <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden focusable="false">
+      <defs>
+        <symbol id="dc-mark" viewBox="0 0 40 46">
+          <path fillRule="evenodd" d={DUKKAN_MARK_PATH} />
+        </symbol>
+        <symbol id="dc-cl" viewBox="0 0 24 24">
+          <g fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+            <path d="M7.2 8.6a5 5 0 0 1 0 6.8" />
+            <path d="M10.6 6.2a9 9 0 0 1 0 11.6" />
+            <path d="M14 3.9a13 13 0 0 1 0 16.2" />
+            <path d="M17.4 1.6a17 17 0 0 1 0 20.8" />
+          </g>
+        </symbol>
+        <linearGradient id="dc-chip-gold" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#f6e3a6" />
+          <stop offset=".28" stopColor="#d9b65f" />
+          <stop offset=".5" stopColor="#f3dc98" />
+          <stop offset=".72" stopColor="#c89f48" />
+          <stop offset="1" stopColor="#e8cc80" />
+        </linearGradient>
+        <linearGradient id="dc-chip-sheen" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity=".45" />
+          <stop offset=".45" stopColor="#fff" stopOpacity="0" />
+          <stop offset="1" stopColor="#6b4a12" stopOpacity=".18" />
+        </linearGradient>
+        <linearGradient id="dc-chip-pad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#e9cd84" />
+          <stop offset="1" stopColor="#cfa954" />
+        </linearGradient>
+        <symbol id="dc-chip" viewBox="0 0 50 39">
+          <rect x=".5" y=".5" width="49" height="38" rx="6.5" fill="url(#dc-chip-gold)" />
+          <g fill="none" stroke="#7d5a1f" strokeOpacity=".75" strokeWidth=".9">
+            <path d="M.5 13.2H16.5M.5 25.8H16.5M33.5 13.2H49.5M33.5 25.8H49.5" />
+            <path d="M16.5 .5V38.5M33.5 .5V38.5" />
+            <path d="M16.5 19.5H11M33.5 19.5H39" />
+            <path d="M25 .5V10.5M25 28.5V38.5" />
+          </g>
+          <rect x="18.5" y="10.5" width="13" height="18" rx="3.2" fill="url(#dc-chip-pad)" stroke="#7d5a1f" strokeOpacity=".75" strokeWidth=".9" />
+          <g fill="none" stroke="#fff6d8" strokeOpacity=".45" strokeWidth=".6">
+            <path d="M1.2 14.1H16M1.2 26.7H16M34 14.1H48.8M34 26.7H48.8M17.4 1.2V38" />
+          </g>
+          <rect x=".5" y=".5" width="49" height="38" rx="6.5" fill="url(#dc-chip-sheen)" />
+          <rect x=".5" y=".5" width="49" height="38" rx="6.5" fill="none" stroke="#7a5719" strokeOpacity=".45" strokeWidth=".8" />
+        </symbol>
+      </defs>
+    </svg>
+  );
+}
+
+function DukkanCard({ level, w, store, mini = false, onOpen, expanded }: { level: number; w: W; store?: { name: string; number: string }; mini?: boolean; onOpen?: (btn: HTMLElement) => void; expanded?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  /* the shine follows the cursor while it moves over the card, and fades when it leaves (not with reduced motion) */
+  const move = (e: React.PointerEvent) => {
+    const c = ref.current;
+    if (!c || mini || reduced()) return;
+    const r = c.getBoundingClientRect();
+    c.classList.add("is-lit");
+    c.style.setProperty("--mx", `${(30 + ((e.clientX - r.left) / r.width) * 40).toFixed(1)}%`);
+  };
+  const leave = () => {
+    ref.current?.classList.remove("is-lit");
+    ref.current?.style.setProperty("--mx", "50%");
+  };
+  /* the store's number as the card's last four digits */
+  const digits = (store?.number ?? "").replace(/\D/g, "").slice(-4).padStart(4, "0");
+  return (
+    <div className="dc-wrap">
+      <div
+        ref={ref}
+        className={`dc-card dc-${LEVEL_KEYS[level]}`}
+        style={{ "--dc-brush": BRUSH } as React.CSSProperties}
+        onPointerMove={move}
+        onPointerLeave={leave}
+        {...(mini
+          ? { "aria-hidden": true }
+          : onOpen
+            ? {
+                /* the hero card opens the card's progress pop-up, as the ring button above does */
+                role: "button",
+                tabIndex: 0,
+                "aria-haspopup": "dialog" as const,
+                "aria-expanded": !!expanded,
+                "aria-label": `${w.t("بطاقة دكان ", "Dukkan Card, ")}${w.level(level).sh} · ${store?.name ?? ""}. ${w.t("اعرض تقدّم بطاقتك", "Show your card progress")}`,
+                onClick: (e: React.MouseEvent<HTMLDivElement>) => onOpen(e.currentTarget),
+                onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  e.preventDefault();
+                  onOpen(e.currentTarget);
+                },
+              }
+            : { role: "img", "aria-label": `${w.t("بطاقة دكان ", "Dukkan Card, ")}${w.level(level).sh} · ${store?.name ?? ""}` })}
+      >
+        <div className="dc-shine" />
+        <div className="dc-edge" />
+        <svg className="dc-wm" viewBox="0 0 40 46" aria-hidden focusable="false">
+          <use href="#dc-mark" />
+        </svg>
+        <div className="dc-in">
+          <div className="dc-row">
+            <span className="dc-logo">
+              <svg viewBox="0 0 40 46" aria-hidden>
+                <use href="#dc-mark" />
+              </svg>
+              <span className="dc-word dc-em">{w.t("دكان", "Dukkan")}</span>
+            </span>
+            <svg className="dc-cl" aria-hidden>
+              <use href="#dc-cl" />
+            </svg>
+          </div>
+          <div className="dc-chip">
+            <svg viewBox="0 0 50 39" aria-hidden>
+              <use href="#dc-chip" />
+            </svg>
+          </div>
+          {!mini && (
+            <div className="dc-bot">
+              <div className="dc-num dc-em">•••• {digits}</div>
+              <div className="dc-row">
+                <span className="dc-holder dc-em">{store?.name}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- the page ---------- */
+
+/** What the page shows with no server to ask (the tour, a guest): the store, and nothing in it yet */
+function emptyWallet(from: string, to: string, today: string): WalletData {
+  const c = SETTING_DEFAULTS.commission;
+  return {
+    store: { name: loadSetup()?.name ?? "", number: "" },
+    settings: c,
+    payee: SETTING_DEFAULTS.commission_payee,
+    level: { delivered: 0, index: 0, cliqOpen: false, kept: false },
+    period: { from, to, today, sales: 0, byPay: { cash: 0, cliq: 0, card: 0 }, commissionPaid: 0, cashToCollect: 0 },
+    due: { amount: 0, late: 0, payBy: null },
+    notice: null,
+    pays: ["cash"],
+    rows: [],
+    now: Date.now(),
+  };
+}
+
+type Modal = { kind: "card" | "flow" | "pay"; btn: HTMLElement | null } | null;
+
+export function Wallet() {
+  const { lang } = usePrefs();
+  const w = useMemo(() => words(lang), [lang]);
+  const t = w.t;
+  usePageTitle(t("المحفظة", "Wallet"));
+  const loc = dateLocale(lang);
+
+  const [today, setToday] = useState(() => storeToday());
+  const [per, setPer] = useState<Per>("month");
+  const [range, setRange] = useState<Range>(null);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const p = periodOf(per, range, today);
+  const [data, setData] = useState<WalletData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tab, setTab] = useState<Tab>("all");
+  const [modal, setModal] = useState<Modal>(null);
+  const tableRef = useRef<HTMLElement>(null);
+  const payBtnRef = useRef<HTMLButtonElement>(null);
+
+  const load = useCallback(async () => {
+    const day = storeToday();
+    setToday(day);
+    const q = periodOf(per, range, day);
+    if (!onServer()) return setData(emptyWallet(q.from, q.to, day));
+    const r = await merchantCall(`/api/wallet?from=${q.from}&to=${q.to}`, "GET");
+    if (r?.status === 200 && r.data.wallet) {
+      setFailed(false);
+      setData(r.data.wallet as WalletData);
+    } else setFailed(true);
+  }, [per, range]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  /* the period's name, in the title and in the figures' labels */
+  const longDay = (iso: string) => dayDate(iso).toLocaleDateString(loc, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const periodName =
+    p.kind === "month"
+      ? dayDate(p.from).toLocaleDateString(loc, { month: "long", year: "numeric", timeZone: "UTC" })
+      : p.kind === "day"
+        ? dayDate(p.from).toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+        : p.kind === "date"
+          ? longDay(p.from)
+          : `${longDay(p.from)} – ${longDay(p.to)}`;
+  const title =
+    lang === "ar"
+      ? `المبيعات ${p.kind === "month" ? "لشهر " : p.kind === "range" ? "للفترة " : "ليوم "}${periodName}`
+      : `Sales for ${periodName}`;
+  const when = p.kind === "day" ? t("اليوم", "today") : p.kind === "month" ? t("هذا الشهر", "this month") : p.kind === "date" ? `${t("في ", "on ")}${longDay(p.from)}` : t("في هذه الفترة", "in this period");
+
+  const d = data;
+  const level = d?.level.index ?? 0;
+  const settings = d?.settings ?? SETTING_DEFAULTS.commission;
+  const steps = thresholdsOf(settings);
+  const delivered = d?.level.delivered ?? 0;
+  const next = level < 3 ? steps[level + 1] : null;
+  const pct = next ? Math.min(100, (delivered / next) * 100) : 100;
+  const leftText = next === null ? t("وصلت إلى أعلى بطاقة", "You're on the highest card") : delivered >= next ? `${t("وصلت إلى ", "You reached ")}${w.level(level + 1).card}` : `${ordersText(next - delivered, lang)}${t(" حتى ", " to ")}${w.level(level + 1).card}`;
+
+  const open = (kind: "card" | "flow" | "pay", btn: HTMLElement | null) => setModal({ kind, btn });
+  const waiting = d?.notice?.status === "waiting";
+
+  return (
+    <div className="dash min-h-screen bg-page">
+      <DashboardBar active="wallet" subtabs={[t("المحفظة", "Wallet")]} activeSub={0} />
+      <CardDefs />
+      <main data-lang-fade className="wl mx-auto max-w-[1720px] space-y-7 px-5 py-8 md:px-10">
+        {/* the head: the page's name and the two round buttons (the card's progress, how the money reaches him) */}
+        <div className="wl-head">
+          <div>
+            <p className="wl-eyebrow">{t("المحفظة", "Wallet")}</p>
+            <h1 className="wl-title">
+              {t("أموال متجرك، ", "Your store's money, ")}
+              <em>{t("بوضوح", "clearly")}</em>
+            </h1>
+            <p className="wl-sub">{t("كل ما دفعه عملاؤك، وبأي طريقة دفعوا.", "Everything your customers paid, and how they paid.")}</p>
+          </div>
+          <div className="wl-hbtns">
+            <RingButton
+              pct={pct}
+              lang={lang}
+              tip={`${t("تقدّم بطاقتك: ", "Your card progress: ")}${leftText}`}
+              expanded={modal?.kind === "card"}
+              onClick={(e) => open("card", e.currentTarget)}
+            />
+            <button
+              type="button"
+              className="wl-hb"
+              aria-haspopup="dialog"
+              aria-expanded={modal?.kind === "flow"}
+              aria-label={t("كيف تصلك أموالك؟", "How does your money reach you?")}
+              data-tip={t("كيف تصلك أموالك؟", "How does your money reach you?")}
+              onClick={(e) => open("flow", e.currentTarget)}
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+                <circle cx="12" cy="12" r="9.5" />
+                <path d="M12 7.2v6" />
+                <circle cx="12" cy="16.6" r=".5" fill="currentColor" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {failed && !d && (
+          <p role="alert" className="rounded-xl bg-amber-500/15 px-4 py-3 text-sm font-medium text-amber-900 dark:text-amber-200">
+            {t("تعذّر تحميل المحفظة الآن. حاول مجددًا بعد قليل.", "Your Wallet couldn't load right now. Try again in a moment.")}{" "}
+            <button type="button" className="font-bold underline underline-offset-2" onClick={() => void load()}>
+              {t("حاول مجددًا", "Try again")}
+            </button>
+          </p>
+        )}
+
+        {!d ? (
+          !failed && <div className="wl-panel h-[420px] animate-pulse" aria-busy="true" />
+        ) : (
+          <>
+            {/* the store's card beside the period's money and the commission due */}
+            <section className="wl-panel wl-hero">
+              <div className="wl-hero-top">
+                <div className="wl-own">
+                  <DukkanCard level={level} w={w} store={d.store} expanded={modal?.kind === "card"} onOpen={(btn) => open("card", btn)} />
+                  <p className="wl-own-cap">
+                    <b>{w.level(level).Card}</b>
+                    <span> · {deliveredText(delivered, lang)}</span>
+                  </p>
+                </div>
+                <div className="wl-sum">
+                  <div className="wl-sum-head">
+                    <h2>{title}</h2>
+                    <PeriodControls
+                      w={w}
+                      per={per}
+                      range={range}
+                      today={today}
+                      open={rangeOpen}
+                      setOpen={setRangeOpen}
+                      pick={(x) => {
+                        setPer(x);
+                        setRange(null);
+                      }}
+                      pickRange={setRange}
+                    />
+                  </div>
+                  <Figures w={w} d={d} when={when} />
+                  <Strip
+                    w={w}
+                    d={d}
+                    lang={lang}
+                    waiting={waiting}
+                    payBtnRef={payBtnRef}
+                    onPay={(btn) => open("pay", btn)}
+                    onSeeOrders={() => {
+                      setTab("due");
+                      tableRef.current?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" });
+                    }}
+                  />
+                </div>
+              </div>
+            </section>
+
+            <Methods w={w} d={d} lang={lang} />
+
+            <Payments w={w} d={d} lang={lang} tab={tab} setTab={setTab} sectionRef={tableRef} from={p.from} to={p.to} />
+          </>
+        )}
+      </main>
+
+      {modal && d && (
+        <ModalHost
+          key={modal.kind}
+          modal={modal}
+          w={w}
+          d={d}
+          lang={lang}
+          close={() => setModal(null)}
+          payBtnRef={payBtnRef}
+          sent={(at) => setData((x) => (x ? { ...x, notice: { status: "waiting", at } } : x))}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ---------- the head's progress button: Home's small round button, its border a ring of the card's progress ---------- */
+function RingButton({ pct, lang, tip, expanded, onClick }: { pct: number; lang: Lang; tip: string; expanded: boolean; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
+  const r = 15;
+  const c = 2 * Math.PI * r;
+  return (
+    <button type="button" className="wl-hb is-ring" aria-haspopup="dialog" aria-expanded={expanded} aria-label={tip} data-tip={tip} onClick={onClick}>
+      <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden>
+        <circle cx="16" cy="16" r={r} fill="none" style={{ stroke: "rgb(var(--fg) / 0.1)" }} strokeWidth="2" />
+        <circle
+          cx="16"
+          cy="16"
+          r={r}
+          fill="none"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeDasharray={`${((c * pct) / 100).toFixed(1)} ${c.toFixed(1)}`}
+          transform="rotate(-90 16 16)"
+          style={{ stroke: "rgb(var(--brand))", ...(lang === "ar" ? { transform: "scaleX(-1) rotate(-90deg)", transformOrigin: "16px 16px" } : {}) }}
+        />
+        <path d="M11.3 11.7h9.4a1.3 1.3 0 0 1 1.3 1.3v6a1.3 1.3 0 0 1-1.3 1.3h-9.4A1.3 1.3 0 0 1 10 19v-6a1.3 1.3 0 0 1 1.3-1.3ZM10 15h12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+}
+
+/* ---------- «شهري / يومي» and the calendar button ---------- */
+/* TODO(date picker): the owner picked the easyui Date Picker for every date picker Dukkan builds; until it is built,
+   the calendar button opens two of the browser's own date fields (a day: the same date in both) */
+function PeriodControls({ w, per, range, today, open, setOpen, pick, pickRange }: {
+  w: W; per: Per; range: Range; today: string; open: boolean; setOpen: (v: boolean) => void; pick: (p: Per) => void; pickRange: (r: Range) => void;
+}) {
+  const t = w.t;
+  const tip = t("اختر يومًا أو فترة", "Pick a day or a range");
+  const [from, setFrom] = useState(range?.from ?? "");
+  const [to, setTo] = useState(range?.to ?? "");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open, setOpen]);
+  const apply = (a: string, b: string) => {
+    if (!a) return;
+    const end = b && b >= a ? b : a;
+    pickRange({ from: a, to: end > today ? today : end });
+  };
+  return (
+    <div className="wl-perw" ref={box}>
+      <div className="wl-tabs" role="tablist" aria-label={t("الفترة", "Period")}>
+        {(
+          [
+            ["month", t("شهري", "Monthly")],
+            ["day", t("يومي", "Daily")],
+          ] as const
+        ).map(([k, label]) => {
+          const on = !range && per === k;
+          return (
+            <button key={k} type="button" role="tab" aria-selected={on} className={on ? "on" : ""} onClick={() => pick(k)}>
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" className={`wl-hb${range ? " on" : ""}`} aria-label={tip} data-tip={open ? undefined : tip} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />
+          <path d="M3 10h18M8 3v4M16 3v4" />
+        </svg>
+      </button>
+      {open && (
+        <div className="wl-range" role="dialog" aria-label={tip}>
+          <p>{tip}</p>
+          <label>
+            {t("الفترة", "Period")}
+            <input
+              type="date"
+              min="2025-01-01"
+              max={today}
+              value={from}
+              onChange={(e) => {
+                setFrom(e.target.value);
+                apply(e.target.value, to);
+              }}
+            />
+          </label>
+          <label>
+            {t("نهاية الفترة", "End of the range")}
+            <input
+              type="date"
+              min={from || "2025-01-01"}
+              max={today}
+              value={to}
+              onChange={(e) => {
+                setTo(e.target.value);
+                apply(from, e.target.value);
+              }}
+            />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- the three figures ---------- */
+function Amount({ w, v, lang }: { w: W; v: number; lang: Lang }) {
+  const num = <b dir="ltr">{money(v)}</b>;
+  const cur = <small className="cur">{w.jod}</small>;
+  return <div className="wl-amt">{lang === "ar" ? <>{cur}{num}</> : <>{num}{cur}</>}</div>;
+}
+function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
+  const t = w.t;
+  const lang: Lang = t("ar", "en") as Lang;
+  return (
+    <div className="wl-figs">
+      <div className="wl-fig big">
+        <p className="wl-fl">
+          <span>{`${t("مبيعاتك ", "Your sales ")}${when}`}</span>
+        </p>
+        <Amount w={w} v={d.period.sales} lang={lang} />
+        <p className="wl-fn">{t("ما دفعه لك عملاؤك مباشرة", "What your customers paid you directly")}</p>
+      </div>
+      <div className="wl-fig">
+        <p className="wl-fl">
+          <span className="wl-fic">
+            <Icon k="paid" />
+          </span>
+          <span>{`${t("عمولات مدفوعة ", "Commission paid ")}${when}`}</span>
+        </p>
+        <Amount w={w} v={d.period.commissionPaid} lang={lang} />
+        <p className="wl-fn">
+          <span dir="ltr">{rateText(d.settings.rateBp)}%</span> {t("من كل طلب مُسلَّم", "of each delivered order")}
+        </p>
+      </div>
+      <div className="wl-fig">
+        <p className="wl-fl">
+          <span className="wl-fic">
+            <Icon k="cash" />
+          </span>
+          <span>{t("يُحصَّل عند التوصيل", "Collected on delivery")}</span>
+        </p>
+        <Amount w={w} v={d.period.cashToCollect} lang={lang} />
+        <p className="wl-fn">{t("طلبات نقدية لم تصل بعد", "Cash orders not delivered yet")}</p>
+      </div>
+    </div>
+  );
+}
+
+/** "Mon 14 Dec, 10:00 AM" / «الاثنين 14 ديسمبر، 10:00 ص», Jordan time */
+function payByText(ms: number, lang: Lang) {
+  const loc = dateLocale(lang);
+  const day = new Date(ms).toLocaleDateString(loc, { weekday: lang === "ar" ? "long" : "short", day: "numeric", month: lang === "ar" ? "long" : "short", timeZone: "Asia/Amman" });
+  const time = new Date(ms).toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Amman" });
+  return `${day}${lang === "ar" ? "، " : ", "}${time}`;
+}
+
+/* ---------- the commission due (all time; it never follows the period) ---------- */
+function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
+  w: W; d: WalletData; lang: Lang; waiting: boolean; payBtnRef: React.RefObject<HTMLButtonElement | null>; onPay: (btn: HTMLElement) => void; onSeeOrders: () => void;
+}) {
+  const t = w.t;
+  const due = d.due.amount > 0;
+  const cm = (v: number) => (
+    <>
+      {w.jod} <span dir="ltr">{money(v)}</span>
+    </>
+  );
+  return (
+    <div className="wl-strip">
+      <div className="wl-s1">
+        <div className="wl-sst">
+          <p className="wl-sl">
+            <span>{t("عمولة دكان المستحقة", "Dukkan commission due")}</span>
+            <span className="wl-badge">{t("غير مدفوعة · منذ البداية", "Unpaid · All time")}</span>
+          </p>
+          <Amount w={w} v={d.due.amount} lang={lang} />
+        </div>
+        <i className="wl-svl" aria-hidden />
+        <div className="wl-sdl">
+          {due ? (
+            <>
+              {d.due.payBy !== null && (
+                <p className="a">
+                  {t("ادفع قبل ", "Pay by ")}
+                  <bdi>{payByText(d.due.payBy, lang)}</bdi>
+                </p>
+              )}
+              {d.due.late > 0 && (
+                <p className="b">
+                  {t("منها ", "Of it, ")}
+                  <b>
+                    {cm(d.due.late)}
+                    {t(" متأخرة", " is late")}
+                  </b>
+                  {t("، في مهلة السماح", ", in the grace period")}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="b">{t("لا عمولة مستحقة عليك الآن.", "No commission due right now.")}</p>
+          )}
+          {/* the last notice he sent was not accepted: Dukkan's reason, until he sends a new one */}
+          {d.notice?.status === "rejected" && (
+            <p className="r" role="status">
+              {t("لم نتمكّن من تأكيد دفعتك الأخيرة", "We couldn't confirm your last payment")}
+              {d.notice.reason ? (
+                <>
+                  {t(": ", ": ")}
+                  <bdi>{d.notice.reason}</bdi>
+                </>
+              ) : null}
+            </p>
+          )}
+        </div>
+        {due &&
+          (waiting ? (
+            <span className="wl-sact">
+              <span className="wl-stamp sm">{w.stamp}</span>
+            </span>
+          ) : (
+            onServer() && (
+              <button ref={payBtnRef} type="button" className="wl-paybtn" aria-haspopup="dialog" onClick={(e) => onPay(e.currentTarget)}>
+                {t("ادفع العمولة", "Pay commission")}
+              </button>
+            )
+          ))}
+      </div>
+      {due && (
+        <div className="wl-s2">
+          <span className="wl-when">{w.when(d.settings.payHours)}</span>
+          <button type="button" className="wl-go" onClick={onSeeOrders}>
+            {t("اعرض الطلبات", "See the orders")}
+            <span className="ar" aria-hidden>
+              {lang === "ar" ? "←" : "→"}
+            </span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- the ways to pay ---------- */
+const CashIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="#1f7a4d" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={IC.cash.d[0]} />
+  </svg>
+);
+function Logo({ k, small = false }: { k: MethodKey; small?: boolean }) {
+  return <span className={`wl-logo${small ? " sm" : ""}${k === "cash" ? " cash" : ""}`} aria-hidden>{k === "cash" ? <CashIcon /> : <img src={LOGOS[k]} alt="" />}</span>;
+}
+function Methods({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
+  const t = w.t;
+  const total = d.period.byPay.cash + d.period.byPay.cliq + d.period.byPay.card;
+  const need = d.settings.silver;
+  const have = Math.min(need, d.level.delivered);
+  const left = Math.max(0, need - have);
+  const r = left % 100;
+  const veilText =
+    lang === "ar" ? (
+      left === 1 ? "باقٍ طلب واحد لفتحه" : left === 2 ? "باقٍ طلبان لفتحه" : <>باقٍ <b>{left}</b> {r >= 3 && r <= 10 ? "طلبات" : "طلبًا"} لفتحه</>
+    ) : left === 1 ? (
+      <><b>1</b> more order to open it</>
+    ) : (
+      <><b>{left}</b> more orders to open it</>
+    );
+  const veilPlain = lang === "ar" ? (left === 1 ? "باقٍ طلب واحد لفتحه" : left === 2 ? "باقٍ طلبان لفتحه" : `باقٍ ${left} ${r >= 3 && r <= 10 ? "طلبات" : "طلبًا"} لفتحه`) : `${left} more ${left === 1 ? "order" : "orders"} to open it`;
+  return (
+    <section className="wl-panel wl-sec" aria-labelledby="wl-methods">
+      <div className="wl-sec-head">
+        <div>
+          <h2 id="wl-methods">{t("طرق الدفع", "Payment methods")}</h2>
+          <p>{t("الطرق المفعّلة تظهر لعملائك عند الدفع.", "The methods that are on show to your customers at checkout.")}</p>
+        </div>
+      </div>
+      <div className="wl-methods">
+        {(["cash", "cliq", "card", "applepay"] as const).map((k) => {
+          const m = w.method(k);
+          /* card (Visa / Mastercard) and Apple Pay: coming soon, not tied to the cards */
+          if (k === "card" || k === "applepay")
+            return (
+              <div key={k} className="wl-m off soon" aria-disabled="true">
+                <span className="wl-soon">{t("قريبًا!", "Coming soon!")}</span>
+                <div className="wl-mt">
+                  <Logo k={k} />
+                  <span className="wl-sw" aria-hidden />
+                </div>
+                <b>{m.name}</b>
+                <p>{m.how}</p>
+              </div>
+            );
+          /* CliQ before the Silver card: a cream veil with its logo and the orders still to go; the tile keeps its size */
+          if (k === "cliq" && !d.level.cliqOpen)
+            return (
+              <div key={k} className="wl-m off locked" aria-disabled="true">
+                <span className="wl-veil" role="img" aria-label={`${m.name}: ${veilPlain}`}>
+                  <img className="wl-vlogo" src={LOGOS.cliq} alt="" />
+                  <span className="wl-vtx">{veilText}</span>
+                  <span className="wl-vbar">
+                    <i style={{ width: `${Math.round((have / need) * 100)}%` }} />
+                  </span>
+                </span>
+                <div className="wl-mt">
+                  <Logo k={k} />
+                  <span className="wl-sw" aria-hidden />
+                </div>
+                <b>{m.name}</b>
+                <p>{m.how}</p>
+              </div>
+            );
+          const on = d.pays.includes(k);
+          const amount = d.period.byPay[k];
+          const share = total ? Math.round((amount / total) * 100) : 0;
+          return (
+            <div key={k} className={`wl-m${on ? "" : " off"}`}>
+              <div className="wl-mt">
+                <Logo k={k} />
+                {/* his ways to pay are switched on Delivery options (Ways to pay), where the store's live checks run */}
+                <a href="/delivery#ways-to-pay" className={`wl-sw${on ? " on" : ""}`} role="switch" aria-checked={on} aria-label={m.name} />
+              </div>
+              <b>{m.name}</b>
+              <p>{m.how}</p>
+              <div className="wl-foot">
+                <div className="wl-mv">
+                  <span className="wl-num">
+                    {lang === "ar" ? `${w.jod} ` : ""}
+                    <span dir="ltr">{money(amount)}</span>
+                    {lang === "ar" ? "" : ` ${w.jod}`}
+                  </span>
+                  <span dir="ltr">{share}%</span>
+                </div>
+                <i className="wl-bar">
+                  <i style={{ width: `${share}%` }} />
+                </i>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/* ---------- the payments table ---------- */
+function stateWords(w: W, lang: Lang, r: WalletRow): string {
+  const t = w.t;
+  switch (r.state) {
+    case "return":
+      return t("في فترة الإرجاع", "In return period");
+    case "after":
+      return t("بعد التوصيل", "After delivery");
+    case "due":
+      return `${t("مستحقة · باقٍ ", "Due · ")}${hoursText(r.hoursLeft ?? 1, lang)}${t("", " left")}`;
+    case "paid":
+      return t("مدفوعة", "Paid");
+    case "late":
+      return t("متأخرة · مهلة السماح", "Late · grace period");
+    case "back":
+      return t("مسترجع", "Refunded");
+  }
+}
+function ago(ms: number, now: number, lang: Lang) {
+  const rtf = new Intl.RelativeTimeFormat(dateLocale(lang), { numeric: "auto", style: "short" });
+  const s = Math.max(0, (now - ms) / 1000);
+  if (s < 3600) return rtf.format(-Math.max(1, Math.round(s / 60)), "minute");
+  if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");
+  return rtf.format(-Math.round(s / 86400), "day");
+}
+function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
+  w: W; d: WalletData; lang: Lang; tab: Tab; setTab: (t: Tab) => void; sectionRef: React.RefObject<HTMLElement | null>; from: string; to: string;
+}) {
+  const t = w.t;
+  /* the tabs: everything, and each way to pay his card has opened (CliQ once it is open) */
+  const tabs: [Tab, string][] = [["all", t("الكل", "All")], ["cash", w.method("cash").name], ...(d.level.cliqOpen ? ([["cliq", w.method("cliq").name]] as [Tab, string][]) : [])];
+  const inPeriod = (r: WalletRow) => {
+    const day = storeToday(new Date(r.at));
+    return day >= from && day <= to;
+  };
+  const rows = d.rows.filter((r) => (tab === "due" ? r.state === "due" || r.state === "late" : inPeriod(r) && (tab === "all" || r.pay === tab)));
+  const cell = (v: number) => (
+    <span className="wl-num">
+      {lang === "ar" ? `${w.jod} ` : ""}
+      <span dir="ltr">{money(v)}</span>
+      {lang === "ar" ? "" : ` ${w.jod}`}
+    </span>
+  );
+  return (
+    <section ref={sectionRef} className="wl-panel wl-sec scroll-mt-24" aria-labelledby="wl-pays">
+      <div className="wl-sec-head">
+        <div>
+          <h2 id="wl-pays">{t("الدفعات", "Payments")}</h2>
+          <p>{t("كل دفعة مع طلبها وطريقتها، وعمولة دكان عليها.", "Every payment with its order, its method and Dukkan's commission on it.")}</p>
+        </div>
+        <div className="wl-tabs" role="tablist" aria-label={t("طريقة الدفع", "Payment method")}>
+          {tabs.map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="wl-tw">
+        <table className="wl-tbl">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>{t("العميل", "Customer")}</th>
+              <th>{t("الطريقة", "Method")}</th>
+              <th className="end">{t("المبلغ", "Amount")}</th>
+              <th className="end">{t("عمولة دكان", "Dukkan commission")}</th>
+              <th>{t("حالة العمولة", "Commission status")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length ? (
+              rows.map((r) => {
+                const back = r.state === "back";
+                const fee = r.fee ?? commissionOf(r.amount, d.settings.rateBp);
+                return (
+                  <tr key={r.n} className="clk" onClick={() => (window.location.href = `/orders?open=${r.n}`)}>
+                    <td className="muted">
+                      <a href={`/orders?open=${r.n}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>
+                        #{r.n}
+                      </a>
+                    </td>
+                    <td>
+                      <bdi>{r.customer}</bdi>
+                      <div className="small">{ago(r.at, d.now, lang)}</div>
+                    </td>
+                    <td className="muted">
+                      <span className="wl-paycell">
+                        <Logo k={r.pay} small />
+                        {w.method(r.pay).name}
+                      </span>
+                    </td>
+                    <td className={`end${back ? " back" : ""}`}>{cell(r.amount)}</td>
+                    <td className={`end${r.state === "paid" || back ? " muted" : ""}`}>{back ? "—" : cell(fee)}</td>
+                    <td>
+                      <span
+                        className={`wl-pill ${r.state}`}
+                        title={r.state === "late" ? `${t("باقٍ ", "")}${daysText(r.graceLeft ?? 0, lang)}${t(" من مهلة السماح", " of the grace period left")}` : undefined}
+                      >
+                        {stateWords(w, lang, r)}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })
+            ) : (
+              <tr>
+                <td colSpan={6} className="none">
+                  {tab === "due" ? t("لا عمولة مستحقة عليك الآن.", "No commission due right now.") : t("لا دفعات بهذه الطريقة بعد.", "No payments with this method yet.")}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- the pop-ups ---------- */
+function ModalHost({ modal, w, d, lang, close, payBtnRef, sent }: {
+  modal: NonNullable<Modal>; w: W; d: WalletData; lang: Lang; close: () => void; payBtnRef: React.RefObject<HTMLButtonElement | null>; sent: (at: number) => void;
+}) {
+  const bd = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
+  const busy = useRef(false);
+  useEffect(() => {
+    if (bd.current && box.current) growIn(bd.current, box.current, modal.btn);
+    box.current?.querySelector<HTMLElement>("[data-close]")?.focus({ preventScroll: true });
+  }, [modal.btn]);
+  const shut = useCallback(
+    async (ms?: number) => {
+      if (closing.current || !bd.current || !box.current) return;
+      closing.current = true;
+      const back = modal.kind === "pay" ? payBtnRef.current ?? modal.btn : modal.btn;
+      await shrinkOut(bd.current, box.current, back, ms);
+      close();
+      back?.focus({ preventScroll: true });
+    },
+    [close, modal, payBtnRef],
+  );
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy.current) {
+        e.preventDefault();
+        void shut();
+      }
+    };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [shut]);
+  const t = w.t;
+  const titleId = `wl-mt-${modal.kind}`;
+  return (
+    <div ref={bd} className="wl-modal" onMouseDown={(e) => e.target === bd.current && !busy.current && void shut()}>
+      {modal.kind === "pay" ? (
+        <div ref={box} className="wl-rcpt" role="dialog" aria-modal="true" aria-labelledby="wl-payf">
+          <PayDialog
+            w={w}
+            d={d}
+            lang={lang}
+            setBusy={(b) => (busy.current = b)}
+            cancel={() => void shut()}
+            done={async (at) => {
+              await shut(350);
+              sent(at);
+            }}
+          />
+        </div>
+      ) : (
+        <div ref={box} className="wl-mbox" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+          <div className="wl-mhead">
+            <div>
+              <p className="wl-lbl">{modal.kind === "card" ? t("بطاقة دكان", "Dukkan Card") : t("المحفظة", "Wallet")}</p>
+              <h3 id={titleId}>
+                {modal.kind === "card" ? (
+                  <>
+                    {t("بطاقتك الآن ", "You're on the ")}
+                    {w.level(d.level.index).adj}
+                    {t("", " card")}
+                  </>
+                ) : (
+                  t("كيف تصلك أموالك", "How your money reaches you")
+                )}
+              </h3>
+            </div>
+            <button type="button" className="wl-x" data-close aria-label={t("إغلاق", "Close")} onClick={() => void shut()}>
+              <Line d={X_PATH} size={14} />
+            </button>
+          </div>
+          {modal.kind === "card" ? <CardModal w={w} d={d} lang={lang} /> : <FlowModal w={w} d={d} lang={lang} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const RING_R = 58;
+const RING_C = 2 * Math.PI * RING_R;
+function CardModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
+  const t = w.t;
+  const lv = d.level.index;
+  const n = d.level.delivered;
+  const steps = thresholdsOf(d.settings);
+  const nx = lv < 3 ? lv + 1 : null;
+  const pct = nx !== null ? Math.min(100, (n / steps[nx]) * 100) : 100;
+  const [arc, setArc] = useState(0);
+  /* the ring sweeps up once when the pop-up opens */
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setArc(pct));
+    return () => cancelAnimationFrame(id);
+  }, [pct]);
+  const left =
+    nx === null ? t("وصلت إلى أعلى بطاقة", "You're on the highest card") : n >= steps[nx] ? `${t("وصلت إلى ", "You reached ")}${w.level(nx).card}` : `${ordersText(steps[nx] - n, lang)}${t(" حتى ", " to ")}${w.level(nx).card}`;
+  return (
+    <>
+      <div className="wl-lvtop">
+        <div className="wl-stage">
+          <DukkanCard level={lv} w={w} store={d.store} />
+        </div>
+        <div className="wl-gauge">
+          <div className="wl-ring" role="progressbar" aria-label={t("التقدّم إلى البطاقة التالية", "Progress to the next card")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+            <svg viewBox="0 0 140 140" width="140" height="140" aria-hidden>
+              <circle cx="70" cy="70" r={RING_R} fill="none" style={{ stroke: "rgb(var(--soft))" }} strokeWidth="10" />
+              <circle className="wl-arc" cx="70" cy="70" r={RING_R} fill="none" strokeWidth="10" strokeLinecap="round" style={{ stroke: "rgb(var(--brand))", strokeDasharray: `${((RING_C * (reduced() ? pct : arc)) / 100).toFixed(1)} ${RING_C.toFixed(1)}` }} />
+            </svg>
+            <span className="wl-ringn">
+              <b>{n}</b>
+              {nx !== null && <small>/ {steps[nx]}</small>}
+            </span>
+          </div>
+          <b className="wl-left">{left}</b>
+          <small className="wl-gn">{t("تُحسب الطلبات المُسلَّمة فقط.", "Only delivered orders count.")}</small>
+          <div className="wl-next">
+            {nx === null ? (
+              <>
+                <Icon k="check" size={20} />
+                <span>{t("وصلت إلى أعلى بطاقة في دكان.", "You've reached Dukkan's top card.")}</span>
+              </>
+            ) : nx === CLIQ_LEVEL ? (
+              <>
+                <Logo k="cliq" small />
+                <span>{t("البطاقة الفضية تفتح كليك لعملائك تلقائيًا.", "The Silver card turns on CliQ for your customers by itself.")}</span>
+              </>
+            ) : (
+              <span>
+                {w.level(nx).Card}
+                {t(": مزايا جديدة قريبًا.", ": new perks coming soon.")}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+      <ol className="wl-path" aria-label={t("بطاقات دكان الأربع", "The four Dukkan Cards")} style={{ "--f": lv / 3 } as React.CSSProperties}>
+        {[0, 1, 2, 3].map((k) => {
+          const st = k < lv ? "done" : k === lv ? "cur" : k === lv + 1 ? "nx" : "lock";
+          return (
+            <li key={k} className={`wl-stop ${st}`}>
+              <span className="wl-stop-c">
+                <DukkanCard level={k} w={w} mini />
+                {st !== "nx" && <span className="wl-stop-b">{st === "lock" ? <Icon k="lock" size={13} /> : <Line d={TICK} size={12} />}</span>}
+              </span>
+              <b>
+                {w.level(k).sh}
+                {st === "cur" && <span className="wl-you">{t("بطاقتك", "Your card")}</span>}
+              </b>
+              <small>{k ? ordersText(steps[k], lang) : t("البداية", "The start")}</small>
+              <small className="m">{k === CLIQ_LEVEL ? `${t("تفتح ", "Opens ")}${w.method("cliq").name}` : k === 0 ? `${t("تفتح ", "Opens ")}${w.method("cash").name}` : t("مزايا قريبًا", "Perks coming soon")}</small>
+              <span className="sr-only">{st === "done" || st === "cur" ? t("وصلت إليها", "Reached") : st === "nx" ? t("التالية", "Next") : t("مقفلة", "Locked")}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="wl-mfoot">
+        <p>
+          {t(
+            "تعلو بطاقتك كلما سلّمت طلبات أكثر: البطاقة الفضية تفتح كليك لعملائك بنفسها، والبطاقات الأعلى تحمل مزايا قريبًا.",
+            "Your card rises as you deliver more orders: the Silver card turns on CliQ for your customers by itself, and the higher cards bring perks soon.",
+          )}
+        </p>
+      </div>
+    </>
+  );
+}
+
+function FlowModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
+  const t = w.t;
+  const ex = 50;
+  const fee = commissionOf(ex, d.settings.rateBp);
+  const g = d.settings.graceDays;
+  const n = (v: number) => (
+    <span className="num">
+      {lang === "ar" ? `${w.jod} ` : ""}
+      <span dir="ltr">{money(v)}</span>
+      {lang === "ar" ? "" : ` ${w.jod}`}
+    </span>
+  );
+  const steps: [keyof typeof IC, string, React.ReactNode][] = [
+    ["pay", t("العميل يدفع لك", "The customer pays you"), <>{n(ex)} {t("مباشرة إلى حسابك بكليك أو البطاقة أو Apple Pay، أو نقدًا عند التوصيل", "straight to your account by CliQ, card or Apple Pay, or in cash on delivery")}</>],
+    ["wait", t("تنتهي فترة الإرجاع", "The return period ends"), t("أو يُسلَّم الطلب إن لم تكن لديك فترة إرجاع. الطلب المسترجع بلا عمولة.", "or the order is delivered, if you have no return period. A returned order owes no commission.")],
+    ["dk", t("تدفع لدكان عمولته", "You pay Dukkan its commission"), <>{n(fee)} {t("خلال ", "within ")}{hoursText(d.settings.payHours, lang)}{t(" من ذلك", " from then")}</>],
+  ];
+  const rungs: [keyof typeof IC, string][] = [
+    ["now", t("تصبح العمولة متأخرة فورًا، دون إنذار", "It's overdue right away, with no further notice")],
+    ["bell", t(`نذكّرك، ولديك مهلة ${daysText(g, "ar")}`, `We remind you, and you get ${g} more ${g === 1 ? "day" : "days"}`)],
+    ["pause", t("بعدها يتوقف متجرك مؤقتًا، بعد إشعارك", "Then your store is paused, after we tell you")],
+    ["court", t("ثم نطالب بالمبلغ أمام المحاكم مع المصاريف", "Then we claim it in court, with the costs")],
+  ];
+  return (
+    <>
+      <p className="wl-msub">
+        {t(
+          "يدفع لك عملاؤك مباشرة، وتدفع أنت لدكان عمولته عن كل طلب. مثلًا، طلب بقيمة 50 دينارًا:",
+          "Your customers pay you directly, and you pay Dukkan its commission on each order. For example, a 50 JOD order:",
+        )}
+      </p>
+      <ol className="wl-jflow">
+        {steps.map(([k, b, s], i) => (
+          <li key={k}>
+            <span className="wl-jic">
+              <Icon k={k} size={36} />
+            </span>
+            <span className="wl-jn">{i + 1}</span>
+            <b>{b}</b>
+            <small>{s}</small>
+          </li>
+        ))}
+      </ol>
+      <section className="wl-late" aria-labelledby="wl-late-t">
+        <h4 id="wl-late-t">{t("إن تأخّرت في الدفع", "If you pay late")}</h4>
+        <ol className="wl-rungs">
+          {rungs.map(([k, s], i) => (
+            <li key={k} className={`r${i + 1}`}>
+              <span className="wl-ric">
+                <Icon k={k} size={18} />
+              </span>
+              <span>{s}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="wl-safe">
+          <Icon k="safe" size={16} />
+          <span>{t("بياناتك تبقى محفوظة، ويعود متجرك فور الدفع", "Your data stays safe, and your store reopens as soon as you pay")}</span>
+        </p>
+      </section>
+    </>
+  );
+}
+
+/* ---------- «ادفع العمولة»: Dukkan's printer prints the commission slip; the proof goes with «دفعتُ — أرسل الإشعار» ---------- */
+const FILE_MAX = 5 * 1024 * 1024;
+const ZIG_POINTS = "0,0 5,10 10,0 15,10 20,0 25,10 30,0 35,10 40,0 45,10 50,0 55,10 60,0 65,10 70,0 75,10 80,0 85,10 90,0 95,10 100,0";
+
+function SlipRow({ w, label, value, ltr = false }: { w: W; label: string; value: string; ltr?: boolean }) {
+  const t = w.t;
+  const [done, setDone] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  return (
+    <button
+      type="button"
+      className={`wl-sr${done ? " done" : ""}`}
+      title={t("انقر للنسخ", "Click to copy")}
+      onClick={() => {
+        void navigator.clipboard?.writeText(value).catch(() => {});
+        setDone(true);
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => setDone(false), 1500);
+      }}
+    >
+      <span className="k">{label}</span>
+      <span className="v" {...(ltr ? { dir: "ltr" } : {})}>
+        <bdi>{value}</bdi>
+      </span>
+      <span className="wl-cph" aria-hidden>
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15V6a2 2 0 0 1 2-2h8" />
+        </svg>
+        {t("انسخ", "Copy")}
+      </span>
+      <span className="wl-cpd" aria-hidden>
+        <Line d={TICK} size={12} />
+        {t("نُسخ", "Copied")}
+      </span>
+      <span className="sr-only" aria-live="polite">
+        {done ? t("نُسخ", "Copied") : ""}
+      </span>
+    </button>
+  );
+}
+
+function PayDialog({ w, d, lang, setBusy, cancel, done }: { w: W; d: WalletData; lang: Lang; setBusy: (b: boolean) => void; cancel: () => void; done: (at: number) => Promise<void> }) {
+  const t = w.t;
+  const [file, setFile] = useState<File | null>(null);
+  const [url, setUrl] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [over, setOver] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [stamped, setStamped] = useState(false);
+  const slip = useRef<HTMLDivElement>(null);
+  const stamp = useRef<HTMLSpanElement>(null);
+  const key = useRef(Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join(""));
+  const bank = lang === "ar" ? d.payee.bank.ar : d.payee.bank.en;
+
+  /* the slip prints once, out of the printer's mouth */
+  useEffect(() => {
+    if (!reduced()) slip.current?.animate([{ transform: "translateY(-100%)" }, { transform: "none" }], { duration: 1500, delay: 380, easing: "cubic-bezier(.33,1,.68,1)", fill: "backwards" });
+  }, []);
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  /* the stamp lands on the slip: 1.25 → 1 with a slight settle */
+  useEffect(() => {
+    if (!stamped || !stamp.current) return;
+    stamp.current.animate(
+      reduced()
+        ? [{ opacity: 0 }, { opacity: 1 }]
+        : [
+            { transform: "rotate(-9deg) scale(1.25)", opacity: 0 },
+            { transform: "rotate(-9deg) scale(.98)", opacity: 1, offset: 0.72 },
+            { transform: "rotate(-9deg) scale(1)", opacity: 1 },
+          ],
+      { duration: reduced() ? 200 : 350, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" },
+    );
+  }, [stamped]);
+
+  const take = (f: File | null | undefined) => {
+    if (!f) return;
+    if (!/^image\//.test(f.type) && f.type !== "application/pdf") return setError(t("أرفق إثبات الدفع أولًا، صورة أو PDF.", "Attach the proof of payment first, an image or a PDF."));
+    if (f.size > FILE_MAX) return setError(t("الملف أكبر من 5 ميجابايت. أرفق ملفًا أصغر.", "The file is larger than 5 MB. Attach a smaller one."));
+    setError("");
+    setFile(f);
+    setUrl(/^image\//.test(f.type) ? URL.createObjectURL(f) : "");
+  };
+
+  const send = async () => {
+    if (sending) return;
+    if (!file) return setError(t("أرفق إثبات الدفع أولًا، صورة أو PDF.", "Attach the proof of payment first, an image or a PDF."));
+    setSending(true);
+    setBusy(true);
+    setError("");
+    const data = await new Promise<string>((res) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, ""));
+      r.onerror = () => res("");
+      r.readAsDataURL(file);
+    });
+    /* the dots for about half a second, and for as long as the server takes */
+    const [r] = await Promise.all([merchantCall("/api/wallet/notice", "POST", { data, type: file.type, name: file.name, note, key: key.current }), wait(reduced() ? 150 : 500)]);
+    if (!r || r.status !== 200) {
+      setSending(false);
+      setBusy(false);
+      const why = r?.data?.result;
+      return setError(
+        why === "invalid"
+          ? t("أرفق إثبات الدفع أولًا، صورة أو PDF.", "Attach the proof of payment first, an image or a PDF.")
+          : why === "waiting"
+            ? t("أرسلت إشعارًا من قبل، وهو بانتظار التأكيد.", "You already sent a receipt, and it is awaiting confirmation.")
+            : why === "nothing-due"
+              ? t("لا عمولة مستحقة عليك الآن.", "No commission due right now.")
+              : t("لم يُرسل الإشعار. تحقّق من الاتصال وحاول مجددًا.", "The receipt wasn't sent. Check your connection and try again."),
+      );
+    }
+    setStamped(true);
+    await wait((reduced() ? 200 : 350) + 1200);
+    setBusy(false);
+    await done(Number(r.data?.notice?.at) || Date.now());
+  };
+
+  return (
+    <>
+      <div className="wl-pst">
+        <div className="wl-prn">
+          <div className="wl-prn-top">
+            <span className="wl-prn-id">
+              <svg viewBox="0 0 40 46" aria-hidden>
+                <use href="#dc-mark" />
+              </svg>
+              {t("عمولة دكان", "Dukkan commission")}
+            </span>
+            <span className="wl-prn-led" aria-hidden />
+          </div>
+          <div className="wl-mouth" aria-hidden>
+            <i />
+          </div>
+        </div>
+        <div className="wl-slipw">
+          <div className="wl-slip" ref={slip}>
+            <div className="wl-sh">
+              <h3>{t("عمولة دكان المستحقة", "Dukkan commission due")}</h3>
+              <div className="val">
+                {lang === "ar" ? (
+                  <>
+                    <small>{w.jod}</small>
+                    <b dir="ltr">{money(d.due.amount)}</b>
+                  </>
+                ) : (
+                  <>
+                    <b dir="ltr">{money(d.due.amount)}</b>
+                    <small>{w.jod}</small>
+                  </>
+                )}
+              </div>
+              {d.due.payBy !== null && (
+                <small>
+                  {t("ادفع قبل ", "Pay by ")}
+                  <bdi>{payByText(d.due.payBy, lang)}</bdi>
+                </small>
+              )}
+              <span className="wl-when">{w.when(d.settings.payHours)}</span>
+            </div>
+            <div className="wl-scols">
+              <div className="wl-ssec">
+                <b>
+                  <img className="wl-sic" src={LOGOS.cliq} alt="CliQ" />
+                </b>
+                <SlipRow w={w} label={t("الاسم المستعار", "Alias")} value={d.payee.cliqAlias} ltr />
+                <SlipRow w={w} label={t("الاسم", "Name")} value={d.payee.cliqName} ltr />
+                <SlipRow w={w} label={t("البنك", "Bank")} value={bank} />
+              </div>
+              <div className="wl-ssec">
+                <b>
+                  <span className="wl-sic">
+                    <Bank />
+                  </span>
+                  {t("تحويل بنكي", "Bank transfer")}
+                </b>
+                <SlipRow w={w} label={t("اسم البنك", "Bank name")} value={bank} />
+                <SlipRow w={w} label={t("اسم الحساب", "Account name")} value={d.payee.accountName} ltr />
+                <SlipRow w={w} label={t("رقم الآيبان (IBAN)", "IBAN")} value={d.payee.iban} ltr />
+              </div>
+            </div>
+            <div className="wl-ssec wl-sone">
+              <SlipRow w={w} label={t("اكتب رقم متجرك في ملاحظة التحويل", "Put your store number in the transfer note")} value={`#${d.store.number}`} ltr />
+            </div>
+            <div className="wl-stampw" aria-hidden>
+              {stamped && (
+                <span ref={stamp} className="wl-stamp big">
+                  {w.stamp}
+                </span>
+              )}
+            </div>
+            <div className="wl-zig" aria-hidden>
+              <svg viewBox="0 0 100 10" preserveAspectRatio="none" fill="currentColor">
+                <polygon points={ZIG_POINTS} />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="wl-form">
+        <div className="wl-fhead">
+          <div>
+            <h3 id="wl-payf">{t("أرسل إثبات الدفع", "Send your proof of payment")}</h3>
+            <p>{t("بعد التحويل، أرفق صورة الإيصال لنتأكد منه.", "After you transfer, attach the receipt so we can confirm it.")}</p>
+          </div>
+          <button type="button" className="wl-x" data-close aria-label={t("إغلاق", "Close")} disabled={sending} onClick={cancel}>
+            <Line d={X_PATH} size={14} />
+          </button>
+        </div>
+        <div className="wl-proof">
+          {file ? (
+            <div className="wl-chip">
+              {url ? <img src={url} alt="" /> : <span className="wl-pdf">PDF</span>}
+              <span>
+                <bdi>{file.name}</bdi>
+                <small>{t("إثبات الدفع", "Proof of payment")}</small>
+              </span>
+              <button type="button" className="wl-hb" aria-label={t("إزالة الملف", "Remove the file")} disabled={sending} onClick={() => (setFile(null), setUrl(""))}>
+                <Line d={X_PATH} size={13} />
+              </button>
+            </div>
+          ) : (
+            <label
+              className={`wl-drop${over ? " over" : ""}${error && !file ? " bad" : ""}`}
+              onDragOver={(e) => (e.preventDefault(), setOver(true))}
+              onDragLeave={() => setOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(false);
+                take(e.dataTransfer.files?.[0]);
+              }}
+            >
+              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={(e) => take(e.target.files?.[0])} />
+              <Line d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" size={36} width={1.6} />
+              <span>
+                <b>{t("أرفق إثبات الدفع", "Attach proof of payment")}</b>
+                <small>{t("صورة أو PDF، أو اسحبه إلى هنا", "An image or a PDF, or drop it here")}</small>
+              </span>
+              <span className="wl-browse">{t("تصفّح", "Browse")}</span>
+            </label>
+          )}
+        </div>
+        <label className="wl-lbl2" htmlFor="wl-note">
+          {t("ملاحظات (اختياري)", "Notes (optional)")}
+        </label>
+        <textarea id="wl-note" className="wl-ta" rows={3} maxLength={500} dir="auto" value={note} disabled={sending} onChange={(e) => setNote(e.target.value)} />
+        {error && (
+          <p className="wl-err" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="button" className={`wl-send${sending ? " sending" : ""}`} aria-busy={sending} onClick={() => void send()}>
+          <span className="lbl">{t("دفعتُ — أرسل الإشعار", "I've paid — send the receipt")}</span>
+          <span className="dots" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </span>
+        </button>
+      </div>
+    </>
+  );
+}

@@ -32,6 +32,8 @@ import type { StockAlert } from "./stockAlerts";
      outOfStock      { id, name }               an order took a product's last piece (server/stockAlerts.ts)
      campaignStopped { subject }                Dukkan's staff stopped one of his marketing campaigns while it was
                                                 sending (Diwan > Campaigns, server/campaigns.ts)
+     commissionConfirmed { amount }             Dukkan confirmed his commission payment (his Wallet's notice)
+     commissionRejected  { reason }             Dukkan could not confirm it, and why (bell only; the Wallet says it too)
      storeBusy       { max }                    the store took `max` orders in an hour, so new customers are asked to
                                                 try again shortly; at most one an hour, bell only (server/storeBusy.ts)
    Dukkan has no plans or free trial, so the old planChanged kind is no longer sent, and "Log in as merchant" was removed
@@ -40,7 +42,7 @@ import type { StockAlert } from "./stockAlerts";
 export type NotifyKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
   | "paymentReceived" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff"
-  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy";
+  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected";
 
 /* the free-text details (a ticket's subject, a staff note, a suspension reason) are stored encrypted; numbers, kinds
    and statuses stay plain so the bell can find a ticket's notices. db() opens them again on the way out. */

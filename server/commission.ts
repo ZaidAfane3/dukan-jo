@@ -1,0 +1,277 @@
+import { CLIQ_LEVEL, commissionOf, levelOf, type CommissionState, type WalletData, type WalletPay, type WalletRow } from "@/components/commission";
+import { SETTING_DEFAULTS, type CommissionSettings } from "@/components/diwan/platformSettings";
+import { storeToday } from "@/components/records";
+import { cleanSetup } from "@/components/safeAccount";
+import { orderPays, type Payment } from "@/components/safeOrder";
+import { roundFils } from "@/components/moneyText";
+import { db } from "./db";
+import { readSettings } from "./settings";
+
+/* Dukkan's commission and the Dukkan Card, worked out from a store's own orders (the rules: components/commission.ts).
+
+   What counts: the orders customers placed on the store (store_orders). An order the merchant added by hand lives only
+   in his own saved data (store_data "seen-orders"), which his browser writes, so it is not counted here: not for his
+   card and not for the commission. A card or CliQ order whose payment he has not marked received is a test order
+   (components/storeNumbers.ts isTestOrder: nothing was charged) and counts for neither either.
+
+   The commission of an order: its products after its discount (the delivery fee left out), times the rate the store had
+   when the order was placed (store_orders.commission_bp; the store's rate now for an order placed before that was kept).
+   It is owed once the order is delivered, and due `payHours` after the end of the store's return period for it.
+   TODO(return period): Dukkan keeps no return period per store yet (the return policy is free text), so the hours start
+   at delivery for every order and the "in return period" state is never reached. When stores get a return period in
+   days, start the hours at delivered + that period and show "return" until then.
+
+   What was paid: the payments Diwan marked received toward the commission (payments.purpose 'commission'), of all time.
+   They pay the oldest due commission first, so an order is "paid" once the payments reach it. */
+
+type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> };
+const pool = async (q?: Q): Promise<Q> => q ?? ((await db()) as unknown as Q);
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** An order that counts: not a card or CliQ order nobody marked paid (a test order) */
+export const COUNTED = `NOT (o.payment_method IN ('card', 'cliq') AND o.payment_status <> 'paid')`;
+/** When an order was delivered. Orders delivered before delivered_at was kept (2026-12-12) have none: Dukkan Ship's mark
+    (ship_at) or the order's last change (updated_at) stands for it. */
+export const DELIVERED_AT = `COALESCE(o.delivered_at, o.ship_at, o.updated_at)`;
+
+/** The commission values for one store: its own (set on its Diwan page) where it has them, Diwan's default for the rest */
+export async function storeCommission(accountId: string | number, q?: Q): Promise<CommissionSettings & { own: Partial<CommissionSettings> }> {
+  const c = await pool(q);
+  const [{ commission }, own] = await Promise.all([
+    readSettings(["commission"] as const),
+    c.query(`SELECT rate_bp, pay_hours, grace_days, level_silver, level_gold, level_black FROM shop_commission WHERE account_id = $1`, [accountId]),
+  ]);
+  const r = own.rows[0] ?? {};
+  const mine: Partial<CommissionSettings> = {};
+  if (r.rate_bp != null) mine.rateBp = Number(r.rate_bp);
+  if (r.pay_hours != null) mine.payHours = Number(r.pay_hours);
+  if (r.grace_days != null) mine.graceDays = Number(r.grace_days);
+  if (r.level_silver != null) mine.silver = Number(r.level_silver);
+  if (r.level_gold != null) mine.gold = Number(r.level_gold);
+  if (r.level_black != null) mine.black = Number(r.level_black);
+  const all = { ...(commission ?? SETTING_DEFAULTS.commission), ...mine };
+  /* a store's own cards that no longer fit around a new default (its Silver above the default's Gold...): the default's
+     cards, so the four cards always go up */
+  const levels = all.silver < all.gold && all.gold < all.black ? all : { ...all, silver: commission.silver, gold: commission.gold, black: commission.black };
+  return { ...levels, own: mine };
+}
+
+/** How many delivered orders a store has (its card's count) */
+export async function deliveredCount(accountId: string | number, q?: Q): Promise<number> {
+  const { rows } = await (await pool(q)).query(`SELECT count(*)::int AS n FROM store_orders o WHERE o.account_id = $1 AND o.status = 'delivered' AND ${COUNTED}`, [accountId]);
+  return Number(rows[0]?.n ?? 0);
+}
+
+/** A store's card and whether CliQ is open to its customers: from the Silver card, or kept because the store had CliQ on
+    before the cards came (cliq_kept, written once by server/schema.ts) */
+export async function cardOf(accountId: string | number, q?: Q, settings?: CommissionSettings) {
+  const c = await pool(q);
+  const [s, delivered, kept] = await Promise.all([
+    settings ? Promise.resolve(settings) : storeCommission(accountId, c),
+    deliveredCount(accountId, c),
+    c.query(`SELECT 1 FROM cliq_kept WHERE account_id = $1`, [accountId]).then((r) => r.rows.length > 0),
+  ]);
+  const index = levelOf(delivered, s);
+  return { delivered, index, kept, cliqOpen: index >= CLIQ_LEVEL || kept };
+}
+
+/** Whether a store's customers may pay by CliQ now (the checkout, the store's public page, the store save) */
+export async function cliqOpenFor(accountId: string | number, q?: Q): Promise<boolean> {
+  return (await cardOf(accountId, q)).cliqOpen;
+}
+
+/** The ways to pay with CliQ taken out when the store has not opened it yet */
+export const gatePays = <P extends string>(pays: readonly P[], cliqOpen: boolean): P[] => (cliqOpen ? [...pays] : pays.filter((p) => p !== "cliq"));
+
+type OrderRow = {
+  id: string;
+  number: number;
+  status: string;
+  pay: WalletPay;
+  payment: string;
+  subtotal: number;
+  discount: number;
+  total: number;
+  bp: number | null;
+  hours: number | null;
+  placed: number;
+  delivered: number | null;
+};
+
+/** One delivered order's commission, when it is due, and how much of it the confirmed payments cover */
+type Owed = { id: string; fee: number; dueAt: number; covered: number };
+
+/** The commission a store owes, of all time: each delivered order's (oldest due first) and the confirmed payments
+    spread over them */
+export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, now: number) {
+  const owed: Owed[] = orders
+    .filter((o) => o.status === "delivered" && o.delivered !== null && !(o.pay !== "cash" && o.payment !== "paid"))
+    .map((o) => ({
+      id: o.id,
+      fee: commissionOf(o.subtotal - o.discount, o.bp ?? s.rateBp),
+      /* TODO(return period): + the store's return period, once there is one (see the top of this file) */
+      dueAt: (o.delivered as number) + (o.hours ?? s.payHours) * HOUR,
+      covered: 0,
+    }))
+    .sort((a, b) => a.dueAt - b.dueAt || Number(a.id) - Number(b.id));
+  let left = roundFils(paid);
+  for (const x of owed) {
+    x.covered = roundFils(Math.min(x.fee, left));
+    left = roundFils(left - x.covered);
+  }
+  const open = owed.filter((x) => x.covered < x.fee);
+  const amount = roundFils(open.reduce((n, x) => n + x.fee - x.covered, 0));
+  const late = roundFils(open.filter((x) => x.dueAt <= now).reduce((n, x) => n + x.fee - x.covered, 0));
+  /* pay by: the first time something is due, or (when something is already late) the end of its grace period */
+  const times = open.map((x) => (x.dueAt <= now ? x.dueAt + s.graceDays * DAY : x.dueAt));
+  const payBy = times.length ? Math.min(...times) : null;
+  const total = roundFils(owed.reduce((n, x) => n + x.fee, 0));
+  return { owed, amount, late, payBy, total };
+}
+
+function stateOf(o: OrderRow, x: Owed | undefined, s: CommissionSettings, now: number): Pick<WalletRow, "state" | "hoursLeft" | "graceLeft" | "fee"> {
+  if (o.status === "refunded") return { state: "back", fee: null };
+  const fee = x ? x.fee : commissionOf(o.subtotal - o.discount, o.bp ?? s.rateBp);
+  if (!x) return { state: "after", fee };
+  if (x.covered >= x.fee) return { state: "paid", fee };
+  if (now < x.dueAt) return { state: "due", fee, hoursLeft: Math.max(1, Math.ceil((x.dueAt - now) / HOUR)) };
+  return { state: "late", fee, graceLeft: Math.max(0, Math.ceil((x.dueAt + s.graceDays * DAY - now) / DAY)) };
+}
+
+const dayOfTime = (t: number) => storeToday(new Date(t));
+
+/** What the commission a store owes stands at now (Diwan's store page): owed in all, confirmed paid, due now and late */
+export async function commissionSummary(accountId: string | number, q?: Q) {
+  const c = await pool(q);
+  const s = await storeCommission(accountId, c);
+  const [orders, paid, card] = await Promise.all([ordersOf(accountId, c), paidOf(accountId, c), cardOf(accountId, c, s)]);
+  const l = ledger(orders, s, paid, Date.now());
+  return { settings: s, card, owed: l.total, paid, due: l.amount, late: l.late, payBy: l.payBy };
+}
+
+async function ordersOf(accountId: string | number, c: Q): Promise<OrderRow[]> {
+  const { rows } = await c.query(
+    `SELECT o.id, o.number, o.status, o.payment_method, o.payment_status, o.subtotal, o.discount, o.total, o.commission_bp, o.commission_hours,
+            o.created_at, CASE WHEN o.status = 'delivered' THEN ${DELIVERED_AT} END AS delivered
+       FROM store_orders o
+      WHERE o.account_id = $1 AND o.status <> 'cancelled' AND ${COUNTED}`,
+    [accountId],
+  );
+  return rows.map((r) => ({
+    id: String(r.id),
+    number: Number(r.number),
+    status: String(r.status),
+    pay: r.payment_method as WalletPay,
+    payment: String(r.payment_status),
+    subtotal: Number(r.subtotal),
+    discount: Number(r.discount),
+    total: Number(r.total),
+    bp: r.commission_bp == null ? null : Number(r.commission_bp),
+    hours: r.commission_hours == null ? null : Number(r.commission_hours),
+    placed: new Date(r.created_at).getTime(),
+    delivered: r.delivered ? new Date(r.delivered).getTime() : null,
+  }));
+}
+
+async function paidOf(accountId: string | number, c: Q, from?: string, to?: string): Promise<number> {
+  const { rows } = await c.query(
+    `SELECT COALESCE(sum(amount), 0) AS paid FROM payments WHERE account_id = $1 AND purpose = 'commission'${from && to ? ` AND paid_on BETWEEN $2 AND $3` : ""}`,
+    from && to ? [accountId, from, to] : [accountId],
+  );
+  return roundFils(Number(rows[0]?.paid ?? 0));
+}
+
+/** The most rows the Wallet's table gets */
+const ROWS_MAX = 300;
+
+/** Everything the merchant's Wallet shows (GET /api/wallet), for the Jordan days from `from` to `to` (inclusive) */
+export async function walletOf(accountId: string, from: string, to: string): Promise<WalletData> {
+  const c = await pool();
+  const now = Date.now();
+  const s = await storeCommission(accountId, c);
+  const [{ commission_payee: payee, payment_methods }, shop, setupRow, orders, paid, paidInPeriod, card, notice] = await Promise.all([
+    readSettings(["commission_payee", "payment_methods"] as const),
+    c.query(`SELECT COALESCE(NULLIF(name, ''), slug, '') AS name FROM shops WHERE account_id = $1`, [accountId]),
+    c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]),
+    ordersOf(accountId, c),
+    paidOf(accountId, c),
+    paidOf(accountId, c, from, to),
+    cardOf(accountId, c, s),
+    c.query(`SELECT status, reason, created_at FROM commission_notices WHERE account_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, [accountId]),
+  ]);
+  const l = ledger(orders, s, paid, now);
+  const byId = new Map(l.owed.map((x) => [x.id, x]));
+  const inPeriod = (t: number) => {
+    const d = dayOfTime(t);
+    return d >= from && d <= to;
+  };
+
+  /* what customers paid in the period: a delivered order on its delivery day, a card or CliQ order marked paid that is
+     not delivered yet on the day it was placed (a refunded one is not money kept) */
+  const byPay: Record<WalletPay, number> = { cash: 0, cliq: 0, card: 0 };
+  let cashToCollect = 0;
+  for (const o of orders) {
+    if (o.status === "refunded") continue;
+    const saleAt = o.status === "delivered" ? o.delivered : o.payment === "paid" && o.pay !== "cash" ? o.placed : null;
+    if (saleAt !== null && inPeriod(saleAt)) byPay[o.pay] = roundFils(byPay[o.pay] + o.total);
+    if (o.pay === "cash" && o.status !== "delivered" && inPeriod(o.placed)) cashToCollect = roundFils(cashToCollect + o.total);
+  }
+  const sales = roundFils(byPay.cash + byPay.cliq + byPay.card);
+
+  /* the table: the orders placed in the period, and every order whose commission is still open whenever it was placed
+     (the "due" view), newest first */
+  const shown = orders
+    .filter((o) => inPeriod(o.placed) || (byId.has(o.id) && (byId.get(o.id) as Owed).covered < (byId.get(o.id) as Owed).fee))
+    .sort((a, b) => b.placed - a.placed || b.number - a.number)
+    .slice(0, ROWS_MAX);
+  const names = shown.length
+    ? new Map(
+        (await c.query(`SELECT id, customer_name FROM store_orders WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, shown.map((o) => o.id)])).rows.map(
+          (r) => [String(r.id), String(r.customer_name ?? "")] as const,
+        ),
+      )
+    : new Map<string, string>();
+  const rows: WalletRow[] = shown.map((o) => ({
+    n: o.number,
+    customer: names.get(o.id) ?? "",
+    pay: o.pay,
+    amount: o.total,
+    at: o.placed,
+    ...stateOf(o, byId.get(o.id), s, now),
+  }));
+
+  /* his ways to pay now: what Dukkan has on and he chose, CliQ only once it is open to him */
+  const setup = cleanSetup(parseJson(setupRow.rows[0]?.value));
+  const dukkanOn = (["cliq", "cash", "card"] as const).filter((p) => (payment_methods as unknown as Record<string, { on: boolean }>)[p === "cash" ? "cod" : p]?.on);
+  const pays = gatePays(orderPays(dukkanOn as Payment[], setup?.pays), card.cliqOpen) as WalletPay[];
+
+  const n = notice.rows[0];
+  return {
+    store: { name: String(shop.rows[0]?.name ?? ""), number: String(accountId) },
+    settings: { rateBp: s.rateBp, payHours: s.payHours, graceDays: s.graceDays, silver: s.silver, gold: s.gold, black: s.black },
+    payee,
+    level: { delivered: card.delivered, index: card.index, cliqOpen: card.cliqOpen, kept: card.kept },
+    period: { from, to, today: storeToday(), sales, byPay, commissionPaid: paidInPeriod, cashToCollect },
+    due: { amount: l.amount, late: l.late, payBy: l.payBy },
+    notice:
+      n && (n.status === "waiting" || n.status === "rejected")
+        ? { status: n.status, at: new Date(n.created_at).getTime(), ...(n.status === "rejected" && n.reason ? { reason: String(n.reason) } : {}) }
+        : null,
+    pays,
+    rows,
+    now,
+  };
+}
+
+function parseJson(v: unknown): unknown {
+  if (typeof v !== "string") return null;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null;
+  }
+}
+
+export type { CommissionState };

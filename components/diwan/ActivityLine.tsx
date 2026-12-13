@@ -292,7 +292,7 @@ export function ActivityText({ row }: { row: ActivityRow }) {
   /* a page's title in the staff's language, else the other (server/activityDetail.ts withPageTitles) */
   if (d.titles) bits.push(`“${t(d.titles.en || d.titles.ar, d.titles.ar || d.titles.en)}”`);
   else if (d.title) bits.push(`“${d.title}”`);
-  if (row.action === "shop.payment" && d.amount) bits.push(`${f.jod(d.amount)}${d.method ? `${t(", ", "، ")}${methodText(t, d.method)}` : ""}`);
+  if ((row.action === "shop.payment" || row.action === "shop.commission_confirm") && d.amount) bits.push(`${f.jod(d.amount)}${d.method ? `${t(", ", "، ")}${methodText(t, d.method)}` : ""}`);
   if (row.action === "settings.change" && row.targetId) bits.push(settingWords(t, row.targetId));
   const said = [
     ...changes.map((c) => changeWords(t, row.action, c, !(row.action === "document.review" || (row.action === "staff.role" && c.field === "role")))),

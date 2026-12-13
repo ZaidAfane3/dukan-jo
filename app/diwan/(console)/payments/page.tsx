@@ -8,6 +8,7 @@ import { tell } from "@/components/diwan/dialogs";
 import { askOwnPassword, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { PaymentsSkeleton } from "@/components/diwan/skeletons";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
+import { WaitingCommissionNotices } from "@/components/diwan/ShopCommission";
 import { FilterBar } from "@/components/diwan/Filters";
 import type { Bi } from "@/components/storefront/config";
 import { findTheme } from "@/components/themes";
@@ -237,6 +238,8 @@ export default function PaymentsPage() {
           </label>
         </div>
       </FilterBar>
+
+      <WaitingCommissionNotices />
 
       <ShopOnly id={shop} name={s.data?.shopName} onClear={() => setShop("")} />
 
