@@ -83,6 +83,11 @@ export type ReportsFeatures = { activity: boolean; files: boolean };
 export const DISCOUNT_FEATURES = ["prod", "bxgy", "order", "ship", "auto", "who", "oneEach", "combine", "cities", "cap", "minQty"] as const;
 export type DiscountFeature = (typeof DISCOUNT_FEATURES)[number];
 export type DiscountFeatures = Record<DiscountFeature, boolean>;
+/* A merchant's objection to the commission (his Wallet's «اعترض على العمولة», server/objections.ts): on = merchants can
+   raise new ones (off: the Wallet shows no button and the server refuses new ones; open ones still show and staff still
+   answer them); reviewDays = the working days Dukkan's team usually takes to answer, told to the merchant on his case
+   stub. Both sample values (owner, 13 Dec 2026). */
+export type CommissionObjection = { on: boolean; reviewDays: number };
 
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
@@ -102,6 +107,7 @@ export type PlatformSettings = {
      leaves the board by itself until the merchant chooses his own (hours; 0: only when he moves it) */
   order_archive: ArchiveSetting;
   discount_features: DiscountFeatures;
+  commission_objection: CommissionObjection;
   /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
      OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
   invoice_printing: { on: boolean };
@@ -130,7 +136,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -218,6 +224,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   order_archive: ARCHIVE_DEFAULT,
   /* SAMPLE starting value (not decided): every kind and option of the Discounts page on */
   discount_features: { prod: true, bxgy: true, order: true, ship: true, auto: true, who: true, oneEach: true, combine: true, cities: true, cap: true, minQty: true },
+  /* SAMPLE values (owner, 13 Dec 2026): objections on, answered within 3 working days */
+  commission_objection: { on: true, reviewDays: 3 },
   /* SAMPLE starting value (owner, 13 Dec 2026): on */
   invoice_printing: { on: true },
   /* SAMPLE starting value (13 Dec 2026): on, as in the mock-up */
@@ -309,6 +317,8 @@ export const LIMITS = {
   payeeLine: 80, cliqAlias: 40, iban: 42,
   /* a store's order emails in a day: 1 to 100,000 */
   noticesPerDayMax: 100_000,
+  /* the working days an objection usually takes to answer: 1 to 30 */
+  reviewDaysMax: 30,
 };
 
 /** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
@@ -475,6 +485,12 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
     }
 
+    case "commission_objection": {
+      /* on or off, and a whole number of working days from 1 to 30; anything else is refused, never rounded */
+      if (!isObj(v) || typeof v.on !== "boolean") return null;
+      const reviewDays = wholeIn(v.reviewDays, 1, LIMITS.reviewDaysMax);
+      return reviewDays === null ? null : { on: v.on, reviewDays };
+    }
     case "discount_features": {
       /* each switch on or off; one missing (a value saved before it existed) keeps its starting value */
       if (!isObj(v)) return null;

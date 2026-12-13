@@ -25,6 +25,7 @@ const PAGES = [
   "/orders",
   "/products",
   "/reports",
+  /* also /wallet/objection (the commission objection): a prefix covers the pages under it */
   "/wallet",
   "/settings",
   "/design",

@@ -1240,7 +1240,7 @@ export const DIWAN_SCHEMA = `
   );
 
   /* ---------- Dukkan's commission and the Dukkan Card (components/commission.ts, server/commission.ts) ----------
-     Added 2026-12-12. Only new tables and columns: no existing row is changed. */
+     Added 2026-12-12 (objections 2026-12-13). Only new tables and columns: no existing row is changed. */
   /* delivered_at: when the order was last marked delivered (server/storeOrders.ts setStoreOrderStatus, Dukkan Ship's mark
      in server/shipOrders.ts); NULL while it is not delivered. Orders delivered before this column have none: the
      commission reads their delivery time from ship_at or updated_at instead (server/commission.ts DELIVERED_AT).
@@ -1305,6 +1305,54 @@ export const DIWAN_SCHEMA = `
     END IF;
   END $$;
   CREATE INDEX IF NOT EXISTS payments_commission ON payments (account_id, paid_on) WHERE purpose = 'commission';
+
+  /* A merchant's objection to the commission («اعترض على العمولة», his Wallet; added 2026-12-13): the delivered orders he
+     disputes (commission_objection_orders), his optional note (sealed) and proof (sealed bytes, server/documents.ts
+     checkUpload), and Dukkan's answer. Its id is the case number he sees ("#12"). One open objection per store. While it
+     is open, the disputed orders' commission is set aside (not due, never late); once answered, each order's decision
+     changes what the ledger counts for it (server/commission.ts ledger), never the order itself. result: accepted (no
+     order kept), partly, or rejected (every order kept). answer: the staff member's note to the merchant (sealed). */
+  CREATE TABLE IF NOT EXISTS commission_objections (
+    id          BIGSERIAL PRIMARY KEY,
+    public_id   TEXT NOT NULL DEFAULT replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+    account_id  BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    amount      NUMERIC(12, 3) NOT NULL CHECK (amount >= 0),
+    note        TEXT NOT NULL DEFAULT '',
+    file_name   TEXT,
+    data        BYTEA,
+    mime        TEXT,
+    bytes       INTEGER,
+    status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'answered')),
+    result      TEXT CHECK (result IS NULL OR result IN ('accepted', 'partly', 'rejected')),
+    answer      TEXT,
+    reviewed_by BIGINT REFERENCES staff (id),
+    reviewed_at TIMESTAMPTZ,
+    request_key TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_objections_public ON commission_objections (public_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_objections_open ON commission_objections (account_id) WHERE status = 'open';
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_objections_request ON commission_objections (account_id, request_key) WHERE request_key IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS commission_objections_account ON commission_objections (account_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS commission_objections_queue ON commission_objections (created_at) WHERE status = 'open';
+  /* One disputed order of an objection: Dukkan's count when it was raised (fee, and how much of it the confirmed payments
+     already covered: kept aside for it while the objection is open, so a later payment pays the undisputed orders
+     first), what the merchant says (reason, and his amount for 'wrong_amount') and the staff decision (waive: no
+     commission; correct: the corrected amount instead; keep: as it was, its time to pay running again from where it stopped).
+     An order is objected to once: the unique index (a staff "reopen" would have to lift it). */
+  CREATE TABLE IF NOT EXISTS commission_objection_orders (
+    objection_id BIGINT NOT NULL REFERENCES commission_objections (id) ON DELETE CASCADE,
+    order_id     BIGINT NOT NULL REFERENCES store_orders (id) ON DELETE CASCADE,
+    number       INTEGER NOT NULL,
+    fee          NUMERIC(12, 3) NOT NULL CHECK (fee >= 0),
+    covered      NUMERIC(12, 3) NOT NULL DEFAULT 0 CHECK (covered >= 0),
+    reason       TEXT NOT NULL CHECK (reason IN ('cancelled', 'returned', 'not_delivered', 'wrong_amount', 'other')),
+    claimed      NUMERIC(12, 3) CHECK (claimed IS NULL OR claimed >= 0),
+    decision     TEXT CHECK (decision IS NULL OR decision IN ('waive', 'correct', 'keep')),
+    corrected    NUMERIC(12, 3) CHECK (corrected IS NULL OR corrected >= 0),
+    PRIMARY KEY (objection_id, order_id)
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_objection_orders_once ON commission_objection_orders (order_id);
 
   /* CliQ opens with the Silver card. A store that already had CliQ on when the cards came keeps it whatever its card
      (owner, 12 Dec 2026: grandfathered): those stores are written here once, the first time this runs (start_seeds

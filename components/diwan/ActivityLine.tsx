@@ -294,6 +294,10 @@ export function ActivityText({ row }: { row: ActivityRow }) {
   else if (d.title) bits.push(`“${d.title}”`);
   if ((row.action === "shop.payment" || row.action === "shop.commission_confirm") && d.amount) bits.push(`${f.jod(d.amount)}${d.method ? `${t(", ", "، ")}${methodText(t, d.method)}` : ""}`);
   if (row.action === "settings.change" && row.targetId) bits.push(settingWords(t, row.targetId));
+  /* an objection to the commission: the orders and amount it disputed, or how it was answered */
+  if (row.action === "shop.objection_raise" && d.amount) bits.push(f.jod(d.amount));
+  if (row.action === "shop.objection_answer" && d.status)
+    bits.push(d.status === "accepted" ? t("accepted", "مقبول") : d.status === "partly" ? t("partly accepted", "مقبول جزئيًا") : t("turned down", "مرفوض"));
   const said = [
     ...changes.map((c) => changeWords(t, row.action, c, !(row.action === "document.review" || (row.action === "staff.role" && c.field === "role")))),
     ...(more ? [more] : []),

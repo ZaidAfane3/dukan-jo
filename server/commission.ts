@@ -1,4 +1,4 @@
-import { CLIQ_LEVEL, commissionOf, levelOf, type CommissionState, type WalletData, type WalletPay, type WalletRow } from "@/components/commission";
+import { CLIQ_LEVEL, commissionOf, levelOf, OBJECTION_SHOWN_DAYS, type CommissionState, type ObjectionBrief, type ObjectionDecision, type ObjectionResult, type WalletData, type WalletPay, type WalletRow } from "@/components/commission";
 import { SETTING_DEFAULTS, type CommissionSettings } from "@/components/diwan/platformSettings";
 import { storeToday } from "@/components/records";
 import { cleanSetup } from "@/components/safeAccount";
@@ -24,7 +24,7 @@ import { readSettings } from "./settings";
    What was paid: the payments Diwan marked received toward the commission (payments.purpose 'commission'), of all time.
    They pay the oldest due commission first, so an order is "paid" once the payments reach it. */
 
-type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> };
+export type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> };
 const pool = async (q?: Q): Promise<Q> => q ?? ((await db()) as unknown as Q);
 
 const HOUR = 3_600_000;
@@ -85,7 +85,7 @@ export async function cliqOpenFor(accountId: string | number, q?: Q): Promise<bo
 /** The ways to pay with CliQ taken out when the store has not opened it yet */
 export const gatePays = <P extends string>(pays: readonly P[], cliqOpen: boolean): P[] => (cliqOpen ? [...pays] : pays.filter((p) => p !== "cliq"));
 
-type OrderRow = {
+export type OrderRow = {
   id: string;
   number: number;
   status: string;
@@ -100,44 +100,96 @@ type OrderRow = {
   delivered: number | null;
 };
 
-/** One delivered order's commission, when it is due, and how much of it the confirmed payments cover */
-type Owed = { id: string; fee: number; dueAt: number; covered: number };
+/** One delivered order's commission, when it is due, how much of it the confirmed payments cover, and its objection:
+    `open` while disputed in an open one (set aside), `decision` once Dukkan answered */
+type Owed = { id: string; fee: number; dueAt: number; covered: number; open: boolean; decision: ObjectionDecision | null; was: number | null };
+
+/** A delivered order the merchant objected to (server/objections.ts): open (set aside, with what the payments covered of it
+    when he raised it), or answered (its decision, the commission counted for it now, and how long the objection was
+    open: its time to pay stood still meanwhile, so it comes back with the time it had left) */
+export type Held = { open: boolean; covered: number; decision: ObjectionDecision | null; fee: number | null; pausedMs: number };
 
 /** The commission a store owes, of all time: each delivered order's (oldest due first) and the confirmed payments
-    spread over them */
-export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, now: number) {
+    spread over them. Disputed orders (`held`): while their objection is open, the payments keep covering what they
+    covered when it was raised, and the rest of the payments go to the other orders first, so paying "due now" never
+    pays a disputed order; their uncovered part is set aside (`held`), neither due nor late. Once answered, a waived
+    order owes nothing (what was paid on it pays the next ones: a credit), a corrected one owes the corrected amount,
+    and a kept one owes what it did, due as late as the objection was open. */
+export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, now: number, held: Map<string, Held> = new Map()) {
   const owed: Owed[] = orders
     .filter((o) => o.status === "delivered" && o.delivered !== null && !(o.pay !== "cash" && o.payment !== "paid"))
-    .map((o) => ({
-      id: o.id,
-      fee: commissionOf(o.subtotal - o.discount, o.bp ?? s.rateBp),
-      /* TODO(return period): + the store's return period, once there is one (see the top of this file) */
-      dueAt: (o.delivered as number) + (o.hours ?? s.payHours) * HOUR,
-      covered: 0,
-    }))
+    .map((o) => {
+      const h = held.get(o.id);
+      const base = commissionOf(o.subtotal - o.discount, o.bp ?? s.rateBp);
+      const answered = h && !h.open ? h : null;
+      const fee = answered && answered.fee !== null ? answered.fee : base;
+      return {
+        id: o.id,
+        fee,
+        /* TODO(return period): + the store's return period, once there is one (see the top of this file) */
+        dueAt: (o.delivered as number) + (o.hours ?? s.payHours) * HOUR + (answered ? answered.pausedMs : 0),
+        covered: 0,
+        open: !!h?.open,
+        decision: answered ? answered.decision : null,
+        was: fee !== base ? base : null,
+      };
+    })
     .sort((a, b) => a.dueAt - b.dueAt || Number(a.id) - Number(b.id));
   let left = roundFils(paid);
+  /* first what the payments covered of each disputed order when its objection was raised (never more than was paid) */
+  for (const x of owed)
+    if (x.open) {
+      x.covered = roundFils(Math.min(x.fee, held.get(x.id)?.covered ?? 0, left));
+      left = roundFils(left - x.covered);
+    }
   for (const x of owed) {
+    if (x.open) continue;
     x.covered = roundFils(Math.min(x.fee, left));
     left = roundFils(left - x.covered);
   }
-  const open = owed.filter((x) => x.covered < x.fee);
+  const open = owed.filter((x) => !x.open && x.covered < x.fee);
   const amount = roundFils(open.reduce((n, x) => n + x.fee - x.covered, 0));
   const late = roundFils(open.filter((x) => x.dueAt <= now).reduce((n, x) => n + x.fee - x.covered, 0));
+  const setAside = roundFils(owed.filter((x) => x.open).reduce((n, x) => n + x.fee - x.covered, 0));
   /* pay by: the first time something is due, or (when something is already late) the end of its grace period */
   const times = open.map((x) => (x.dueAt <= now ? x.dueAt + s.graceDays * DAY : x.dueAt));
   const payBy = times.length ? Math.min(...times) : null;
   const total = roundFils(owed.reduce((n, x) => n + x.fee, 0));
-  return { owed, amount, late, payBy, total };
+  return { owed, amount, late, payBy, total, held: setAside };
 }
 
 function stateOf(o: OrderRow, x: Owed | undefined, s: CommissionSettings, now: number): Pick<WalletRow, "state" | "hoursLeft" | "graceLeft" | "fee"> {
   if (o.status === "refunded") return { state: "back", fee: null };
   const fee = x ? x.fee : commissionOf(o.subtotal - o.discount, o.bp ?? s.rateBp);
   if (!x) return { state: "after", fee };
+  if (x.open) return { state: "held", fee };
+  if (x.decision === "waive") return { state: "waived", fee };
   if (x.covered >= x.fee) return { state: "paid", fee };
   if (now < x.dueAt) return { state: "due", fee, hoursLeft: Math.max(1, Math.ceil((x.dueAt - now) / HOUR)) };
   return { state: "late", fee, graceLeft: Math.max(0, Math.ceil((x.dueAt + s.graceDays * DAY - now) / DAY)) };
+}
+
+/** The store's disputed orders, by order id (the ledger's `held`) */
+export async function heldOf(accountId: string | number, q?: Q): Promise<Map<string, Held>> {
+  const { rows } = await (await pool(q)).query(
+    `SELECT oo.order_id, oo.covered, oo.decision, oo.corrected, ob.status, ob.created_at, ob.reviewed_at
+       FROM commission_objection_orders oo JOIN commission_objections ob ON ob.id = oo.objection_id
+      WHERE ob.account_id = $1`,
+    [accountId],
+  );
+  const out = new Map<string, Held>();
+  for (const r of rows) {
+    const open = r.status === "open";
+    const decision = open ? null : ((r.decision ?? "keep") as ObjectionDecision);
+    out.set(String(r.order_id), {
+      open,
+      covered: Number(r.covered) || 0,
+      decision,
+      fee: decision === "waive" ? 0 : decision === "correct" && r.corrected != null ? roundFils(Number(r.corrected)) : null,
+      pausedMs: !open && r.reviewed_at ? Math.max(0, new Date(r.reviewed_at).getTime() - new Date(r.created_at).getTime()) : 0,
+    });
+  }
+  return out;
 }
 
 const dayOfTime = (t: number) => storeToday(new Date(t));
@@ -146,12 +198,12 @@ const dayOfTime = (t: number) => storeToday(new Date(t));
 export async function commissionSummary(accountId: string | number, q?: Q) {
   const c = await pool(q);
   const s = await storeCommission(accountId, c);
-  const [orders, paid, card] = await Promise.all([ordersOf(accountId, c), paidOf(accountId, c), cardOf(accountId, c, s)]);
-  const l = ledger(orders, s, paid, Date.now());
-  return { settings: s, card, owed: l.total, paid, due: l.amount, late: l.late, payBy: l.payBy };
+  const [orders, paid, card, held] = await Promise.all([ordersOf(accountId, c), paidOf(accountId, c), cardOf(accountId, c, s), heldOf(accountId, c)]);
+  const l = ledger(orders, s, paid, Date.now(), held);
+  return { settings: s, card, owed: l.total, paid, due: l.amount, late: l.late, payBy: l.payBy, held: l.held };
 }
 
-async function ordersOf(accountId: string | number, c: Q): Promise<OrderRow[]> {
+export async function ordersOf(accountId: string | number, c: Q): Promise<OrderRow[]> {
   const { rows } = await c.query(
     `SELECT o.id, o.number, o.status, o.payment_method, o.payment_status, o.subtotal, o.discount, o.total, o.commission_bp, o.commission_hours,
             o.created_at, CASE WHEN o.status = 'delivered' THEN ${DELIVERED_AT} END AS delivered
@@ -175,7 +227,7 @@ async function ordersOf(accountId: string | number, c: Q): Promise<OrderRow[]> {
   }));
 }
 
-async function paidOf(accountId: string | number, c: Q, from?: string, to?: string): Promise<number> {
+export async function paidOf(accountId: string | number, c: Q, from?: string, to?: string): Promise<number> {
   const { rows } = await c.query(
     `SELECT COALESCE(sum(amount), 0) AS paid FROM payments WHERE account_id = $1 AND purpose = 'commission'${from && to ? ` AND paid_on BETWEEN $2 AND $3` : ""}`,
     from && to ? [accountId, from, to] : [accountId],
@@ -191,8 +243,8 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   const c = await pool();
   const now = Date.now();
   const s = await storeCommission(accountId, c);
-  const [{ commission_payee: payee, payment_methods }, shop, setupRow, orders, paid, paidInPeriod, card, notice] = await Promise.all([
-    readSettings(["commission_payee", "payment_methods"] as const),
+  const [{ commission_payee: payee, payment_methods, commission_objection: objectionSet }, shop, setupRow, orders, paid, paidInPeriod, card, notice, held, latest] = await Promise.all([
+    readSettings(["commission_payee", "payment_methods", "commission_objection"] as const),
     c.query(`SELECT COALESCE(NULLIF(name, ''), slug, '') AS name FROM shops WHERE account_id = $1`, [accountId]),
     c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]),
     ordersOf(accountId, c),
@@ -200,8 +252,10 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     paidOf(accountId, c, from, to),
     cardOf(accountId, c, s),
     c.query(`SELECT status, reason, created_at FROM commission_notices WHERE account_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, [accountId]),
+    heldOf(accountId, c),
+    latestObjection(accountId, c),
   ]);
-  const l = ledger(orders, s, paid, now);
+  const l = ledger(orders, s, paid, now, held);
   const byId = new Map(l.owed.map((x) => [x.id, x]));
   const inPeriod = (t: number) => {
     const d = dayOfTime(t);
@@ -219,6 +273,10 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     if (o.pay === "cash" && o.status !== "delivered" && inPeriod(o.placed)) cashToCollect = roundFils(cashToCollect + o.total);
   }
   const sales = roundFils(byPay.cash + byPay.cliq + byPay.card);
+  /* the commission charged in the period: on the orders delivered in it (the objection button shows when there is some,
+     or something is due) */
+  const delivered = new Map(orders.map((o) => [o.id, o.delivered] as const));
+  const commission = roundFils(l.owed.filter((x) => inPeriod(delivered.get(x.id) as number)).reduce((n, x) => n + x.fee, 0));
 
   /* the table: the orders placed in the period, and every order whose commission is still open whenever it was placed
      (the "due" view), newest first */
@@ -253,8 +311,9 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     settings: { rateBp: s.rateBp, payHours: s.payHours, graceDays: s.graceDays, silver: s.silver, gold: s.gold, black: s.black },
     payee,
     level: { delivered: card.delivered, index: card.index, cliqOpen: card.cliqOpen, kept: card.kept },
-    period: { from, to, today: storeToday(), sales, byPay, commissionPaid: paidInPeriod, cashToCollect },
-    due: { amount: l.amount, late: l.late, payBy: l.payBy },
+    period: { from, to, today: storeToday(), sales, byPay, commissionPaid: paidInPeriod, cashToCollect, commission },
+    due: { amount: l.amount, late: l.late, payBy: l.payBy, held: l.held },
+    objection: { on: objectionSet.on, reviewDays: objectionSet.reviewDays, latest },
     notice:
       n && (n.status === "waiting" || n.status === "rejected")
         ? { status: n.status, at: new Date(n.created_at).getTime(), ...(n.status === "rejected" && n.reason ? { reason: String(n.reason) } : {}) }
@@ -262,6 +321,29 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
     pays,
     rows,
     now,
+  };
+}
+
+/** The store's latest objection, for the Wallet's strip: while it is open, and for OBJECTION_SHOWN_DAYS after Dukkan
+    answered it */
+export async function latestObjection(accountId: string | number, q?: Q): Promise<ObjectionBrief | null> {
+  const { rows } = await (await pool(q)).query(
+    `SELECT ob.id, ob.status, ob.result, ob.amount, ob.created_at, ob.reviewed_at,
+            (SELECT count(*)::int FROM commission_objection_orders oo WHERE oo.objection_id = ob.id) AS count
+       FROM commission_objections ob
+      WHERE ob.account_id = $1 AND (ob.status = 'open' OR ob.reviewed_at > now() - make_interval(days => $2))
+      ORDER BY ob.created_at DESC, ob.id DESC LIMIT 1`,
+    [accountId, OBJECTION_SHOWN_DAYS],
+  );
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    n: Number(r.id),
+    status: r.status === "open" ? "open" : "answered",
+    result: (r.result ?? null) as ObjectionResult | null,
+    at: new Date(r.created_at).getTime(),
+    amount: roundFils(Number(r.amount)),
+    count: Number(r.count),
   };
 }
 

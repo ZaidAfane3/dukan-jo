@@ -15,7 +15,7 @@ export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "ticketC
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
 export type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected";
+  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered";
 export type NotificationKind = LocalKind | ServerKind;
 
 /** Which filter tab a notification belongs to (matches the tab order in content.ts). */
@@ -43,6 +43,7 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   storeBusy: 1, /* his store took as many orders as it can in an hour: new customers are asked to try again */
   commissionConfirmed: 4, /* Dukkan confirmed the commission he paid (Payments) */
   commissionRejected: 4, /* Dukkan could not confirm it */
+  objectionAnswered: 4, /* Dukkan answered his objection to the commission */
   supportViewed: 1,
   announcement: 1,
 };
@@ -73,7 +74,7 @@ function localList(): AppNotification[] {
 
 /* ---------------- from the server ---------------- */
 
-const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "commissionConfirmed", "commissionRejected"]);
+const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "commissionConfirmed", "commissionRejected", "objectionAnswered"]);
 let serverList: AppNotification[] = [];
 let loading: Promise<void> | null = null;
 /* a request asked for after the one on its way (refreshServerNotifications `again`) */
@@ -222,6 +223,8 @@ export function notificationLink(item: AppNotification): string | null {
   if (item.kind === "storeBusy") return "/orders";
   /* his commission payment was confirmed or not: his Wallet, where what he owes and the reason show */
   if (item.kind === "commissionConfirmed" || item.kind === "commissionRejected") return "/wallet";
+  /* his objection to the commission was answered: his Wallet, with the case's stub open (each order's answer) */
+  if (item.kind === "objectionAnswered") return "/wallet/objection";
   /* "Support ticket #1008 was created": Support, with that ticket open when it was sent to Dukkan */
   if (item.kind === "ticketCreated") {
     const n = /^#(\d+)$/.exec(item.params.id ?? "")?.[1];
@@ -285,6 +288,8 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return fill(w.commissionConfirmed, { amount: amount(p.amount) });
     case "commissionRejected":
       return fill(w.commissionRejected, { reason: p.reason ? `${w.sep}${iso(p.reason)}` : "" });
+    case "objectionAnswered":
+      return fill(p.result === "accepted" ? w.objectionAccepted : p.result === "partly" ? w.objectionPartly : w.objectionRejected);
     case "storeBusy":
       /* the limit as a number with its thousands comma ("1,000"); 1,000 in a notice that somehow has none */
       return fill(w.storeBusy, { max: (Number(p.max) || 1000).toLocaleString("en-US") });

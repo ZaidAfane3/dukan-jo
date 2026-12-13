@@ -23,7 +23,8 @@ export type Detail = {
   status?: string; document?: DocumentFacts;
   /* a staff sign-in: with the emailed code, or the password alone on a remembered browser */
   via?: "email" | "remembered";
-  /* a Dukkan Ship mark: the store's order number (its delivery state is the "shipState" change) */
+  /* a Dukkan Ship mark: the store's order number (its delivery state is the "shipState" change); an objection to the
+     commission: its case number */
   order?: string;
 };
 export type ActivityRow = {
@@ -97,6 +98,11 @@ function detailOf(action: string, meta: Record<string, unknown> | null, staffNam
       const status = action === "document.review" ? str(after?.status) : null;
       return { changes, ...(before && after && !same(before[noteKey], after[noteKey]) ? { changedFields: [noteKey] } : {}), ...(status ? { status } : {}) };
     }
+    /* an objection to the commission: its case number, what it disputed (raised) or how it was answered */
+    case "shop.objection_raise":
+      return { order: str(m.case) ?? undefined, amount: str(m.amount) ?? undefined };
+    case "shop.objection_answer":
+      return { order: str(m.case) ?? undefined, status: str(m.result) ?? undefined };
     case "shop.payment":
     case "shop.commission_confirm":
       return { amount: str(m.amount) ?? undefined, method: str(m.method) ?? undefined };

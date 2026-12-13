@@ -42,6 +42,9 @@ const W: Record<string, [en: string, ar: string]> = {
   "shop.commission": ["Changed a store's commission", "غيّر عمولة متجر"],
   "shop.commission_confirm": ["Confirmed a commission payment", "أكّد دفعة عمولة"],
   "shop.commission_reject": ["Didn't accept a commission payment", "لم يقبل دفعة عمولة"],
+  /* a merchant's objection to the commission: raised by him from his Wallet (no staff member), answered on his store's page */
+  "shop.objection_raise": ["A merchant objected to the commission", "اعترض تاجر على العمولة"],
+  "shop.objection_answer": ["Answered an objection to the commission", "ردّ على اعتراض على العمولة"],
   /* no longer written (Dukkan has no plans or free trial since 2026-11-16); kept so older log lines still read in words */
   "shop.plan": ["Changed a store's plan", "غيّر باقة متجر"],
   "shop.totp.off": ["Turned off a merchant's 2-step sign-in", "أوقف التحقق بخطوتين لتاجر"],
@@ -147,6 +150,9 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   reports_features: ["Merchant reports", "تقارير التاجر"],
   order_archive: ["Order archive", "أرشيف الطلبات"],
   discount_features: ["Discounts", "الخصومات"],
+  commission: ["Dukkan's commission and cards", "عمولة دكان والبطاقات"],
+  commission_payee: ["Where merchants pay the commission", "أين يدفع التجار العمولة"],
+  commission_objection: ["Objections to the commission", "الاعتراض على العمولة"],
   invoice_printing: ["Invoice printing", "طباعة الفاتورة"],
   new_order_popup: ["New order pop-up", "نافذة الطلب الجديد"],
   product_alerts: ["Product alerts", "إشعارات المنتجات"],

@@ -41,8 +41,10 @@ export const rateText = (rateBp: number): string => String(Math.round(rateBp) / 
    due     owed, inside the hours to pay (hoursLeft)
    paid    covered by the commission payments Dukkan confirmed
    late    the hours to pay passed: late, inside the grace period (graceLeft days) or past it (graceLeft 0)
-   back    returned (refunded): no commission */
-export type CommissionState = "return" | "after" | "due" | "paid" | "late" | "back";
+   back    returned (refunded): no commission
+   held    disputed in his open objection: set aside, not due and never late until Dukkan answers
+   waived  Dukkan waived it when it answered his objection */
+export type CommissionState = "return" | "after" | "due" | "paid" | "late" | "back" | "held" | "waived";
 
 export type WalletPay = "cash" | "cliq" | "card";
 
@@ -73,15 +75,72 @@ export type WalletData = {
   level: { delivered: number; index: 0 | 1 | 2 | 3; cliqOpen: boolean; kept: boolean };
   /* the period asked for (Jordan days, inclusive) and its money: what customers paid (by way to pay too), the commission
      Dukkan confirmed received in it, and cash orders not delivered yet */
-  period: { from: string; to: string; today: string; sales: number; byPay: Record<WalletPay, number>; commissionPaid: number; cashToCollect: number };
-  /* what is owed now, of all time (never follows the period): the amount, the late part of it, and the time to pay by */
-  due: { amount: number; late: number; payBy: number | null };
+  period: { from: string; to: string; today: string; sales: number; byPay: Record<WalletPay, number>; commissionPaid: number; cashToCollect: number; commission: number };
+  /* what is owed now, of all time (never follows the period): the amount, the late part of it, the time to pay by, and
+     the commission set aside while his objection is open (not in the amount) */
+  due: { amount: number; late: number; payBy: number | null; held: number };
+  /* objecting to the commission: whether he may raise a new one (Diwan's switch), the working days an answer usually
+     takes, and his latest objection while it is open or for a while after it was answered (OBJECTION_SHOWN_DAYS) */
+  objection: { on: boolean; reviewDays: number; latest: ObjectionBrief | null };
   /* the newest payment notice the merchant sent: waiting for Dukkan, or rejected with the reason staff gave (until a new one) */
   notice: { status: "waiting" | "rejected"; at: number; reason?: string } | null;
   /* the ways to pay the store has on now (his choice of what Dukkan has on, CliQ only once it is open) */
   pays: WalletPay[];
   rows: WalletRow[];
   now: number;
+};
+
+/* ---------- objecting to the commission («اعترض على العمولة»: components/WalletObjection.tsx, server/objections.ts) ---------- */
+
+/** Why the merchant disputes one order's commission */
+export const OBJECTION_REASONS = ["cancelled", "returned", "not_delivered", "wrong_amount", "other"] as const;
+export type ObjectionReason = (typeof OBJECTION_REASONS)[number];
+/** What Dukkan decided for one disputed order */
+export type ObjectionDecision = "waive" | "correct" | "keep";
+export type ObjectionResult = "accepted" | "partly" | "rejected";
+/** The most a merchant writes in his objection's note */
+export const OBJECTION_NOTE_MAX = 500;
+/** How long after Dukkan answered the Wallet still shows the answered objection beside the commission (a display choice,
+    not a money rule) */
+export const OBJECTION_SHOWN_DAYS = 30;
+
+/** The Wallet strip's view of his latest objection: its case number, where it stands, when, how many orders and how much */
+export type ObjectionBrief = { n: number; status: "open" | "answered"; result: ObjectionResult | null; at: number; amount: number; count: number };
+
+/** One line of the objection page's statement: a delivered order behind the commission and its math (base × rate = fee) */
+export type TapeLine = {
+  /* the order's number, when it was delivered (ms), when its commission is due (ms: delivered + return period + pay time) */
+  n: number;
+  at: number;
+  dueAt: number;
+  /* its products after the discount, without delivery; its own saved rate (hundredths of a percent) */
+  base: number;
+  bp: number;
+  /* the commission counted for it now (after an answered objection), and Dukkan's count before that if it changed */
+  fee: number;
+  was?: number;
+  /* how much of it the confirmed payments cover */
+  covered: number;
+  state: "paid" | "due" | "late" | "held" | "waived";
+  /* already in an objection (an order is objected to once) */
+  objected: boolean;
+};
+/** "Your numbers" above the statement: all time */
+export type ObjectionStats = { delivered: number; sales: number; owed: number; paid: number; due: number; weeks: number[] };
+/** One disputed order of a case, with Dukkan's answer once there is one */
+export type ObjectionLine = { n: number; fee: number; reason: ObjectionReason; claimed: number | null; decision: ObjectionDecision | null; corrected: number | null };
+/** A case as the merchant sees it on his stub */
+export type ObjectionCase = ObjectionBrief & { answeredAt: number | null; answer: string; note: string; file: string; lines: ObjectionLine[] };
+/** GET /api/wallet/objection */
+export type ObjectionData = {
+  tape: TapeLine[];
+  stats: ObjectionStats;
+  latest: ObjectionCase | null;
+  on: boolean;
+  reviewDays: number;
+  /* the store's rate now, and where it comes from: its own (set by Dukkan's team on its Diwan page) or Dukkan's rate */
+  rateBp: number;
+  rateOwn: boolean;
 };
 
 /** The words for hours, days and orders, with Arabic's counting forms */

@@ -72,6 +72,7 @@ export default function SettingsPage() {
             <div className="xl:col-span-2">
               <DiscountSwitches e={d.settings.discount_features} />
             </div>
+            <Objections e={d.settings.commission_objection} />
             <div className="xl:col-span-2">
               <LegalTemplates e={d.settings.store_legal_templates} legal={d.legal} />
             </div>
@@ -1245,6 +1246,66 @@ function HomeOptions({ e }: { e: Entry<"home_options"> }) {
           </button>
         </div>
       ))}
+    </Section>
+  );
+}
+
+/* Objections to the commission (the merchant's Wallet: «اعترض على العمولة»): on or off, and how many working days an
+   answer usually takes (his case stub says it). Off: no new objections (the button is gone and the server refuses
+   them); the ones open still show on his Wallet and are still answered on the store's page. */
+function Objections({ e }: { e: Entry<"commission_objection"> }) {
+  const t = useT();
+  const s = useSaver("commission_objection", e);
+  const v = s.value;
+  const [days, setDays] = useState(String(e.value.reviewDays));
+  useEffect(() => setDays(String(s.value.reviewDays)), [s.value]);
+  const n = wholeIn(days, 1, LIMITS.reviewDaysMax);
+  return (
+    <Section
+      /* the mock-up's card «العمولة» (W.objSettings): the switch's row, then the answer time */
+      title={t("Commission", "العمولة")}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save({ on: v.on, reviewDays: n ?? NaN })}
+    >
+      <div className="flex items-center justify-between gap-4 border-b border-fg/10 py-3">
+        <span>
+          <span className="block text-sm font-semibold">{t("Objections to the commission", "الاعتراض على العمولة")}</span>
+          <span className="mt-0.5 block text-[12.5px] leading-relaxed text-muted">
+            {t("Shows “Question this commission” in every store's Wallet.", "يظهر زر «اعترض على العمولة» في محفظة كل متجر.")}
+          </span>
+          {/* off: no new objections (the server refuses them); the open ones still show and are still answered */}
+          {!v.on && <span className="mt-0.5 block text-[12.5px] text-muted">{t("Off: open objections are still answered on the store's page.", "عند الإيقاف: يبقى الرد على الاعتراضات المفتوحة في صفحة المتجر.")}</span>}
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={v.on}
+          aria-label={t("Objections to the commission", "الاعتراض على العمولة")}
+          onClick={() => s.setValue({ ...v, on: !v.on })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-primary" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
+      <div>
+        <label htmlFor="objection-days" className="mb-1 block text-xs font-semibold text-muted">
+          {t("Time for Dukkan's team to answer an objection (working days)", "مدة رد فريق دكان على الاعتراض (أيام عمل)")}
+        </label>
+        <input
+          id="objection-days"
+          dir="ltr"
+          type="text"
+          inputMode="numeric"
+          maxLength={2}
+          className={`${field} w-32`}
+          value={days}
+          aria-invalid={n === null}
+          onChange={(x) => setDays(latin(x.target.value))}
+        />
+        {n === null && <p className="mt-1 text-xs text-red-600">{t("A whole number of days from 1 to 30.", "عدد أيام صحيح من 1 إلى 30.")}</p>}
+      </div>
     </Section>
   );
 }

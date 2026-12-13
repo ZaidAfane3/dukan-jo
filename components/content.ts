@@ -396,6 +396,10 @@ export type Content = {
       /* his Wallet's commission payment: confirmed ({amount}) or not ({reason}: why, with its separator) */
       commissionConfirmed: string;
       commissionRejected: string;
+      /* Dukkan answered his objection to the commission (#{case}): every order accepted, some, or none */
+      objectionAccepted: string;
+      objectionPartly: string;
+      objectionRejected: string;
       /* he turned it off himself in Settings */
       twoStepOffSelf: string;
       statusWords: Record<string, string>;
@@ -984,6 +988,9 @@ export const content: Record<Lang, Content> = {
         storeBusy: "Your store reached {max} orders in an hour, so new customers are being asked to try again shortly.",
         commissionConfirmed: "Dukkan confirmed your commission payment of {amount} JOD",
         commissionRejected: "Dukkan couldn't confirm your commission payment{reason}",
+        objectionAccepted: "Dukkan accepted your objection #{case} to the commission",
+        objectionPartly: "Dukkan partly accepted your objection #{case} to the commission",
+        objectionRejected: "Dukkan turned down your objection #{case} to the commission",
         twoStepOffSelf: "2-step sign-in was turned off on your account in Settings. You can turn it on again there. If this wasn't you, change your password now.",
         statusWords: { approved: "approved", rejected: "not accepted", waiting: "waiting" },
         sep: ": ",
@@ -1562,6 +1569,9 @@ export const content: Record<Lang, Content> = {
         storeBusy: "وصل متجرك إلى {max} طلب خلال ساعة، لذلك يُطلب من العملاء الجدد المحاولة مرة أخرى بعد قليل.",
         commissionConfirmed: "أكّد دكان دفعة العمولة بقيمة {amount} د.أ",
         commissionRejected: "لم يتمكّن دكان من تأكيد دفعة العمولة{reason}",
+        objectionAccepted: "قبل دكان اعتراضك #{case} على العمولة",
+        objectionPartly: "قبل دكان اعتراضك #{case} على العمولة جزئيًا",
+        objectionRejected: "لم يقبل دكان اعتراضك #{case} على العمولة",
         twoStepOffSelf: "أُوقف التحقق بخطوتين في حسابك من الإعدادات. يمكنك تشغيله من جديد من هناك. إذا لم تكن أنت، فغيّر كلمة المرور الآن.",
         statusWords: { approved: "مقبول", rejected: "غير مقبول", waiting: "بالانتظار" },
         sep: ": ",
