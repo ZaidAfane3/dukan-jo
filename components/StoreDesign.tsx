@@ -79,7 +79,7 @@ export function StoreDesign() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="store" subtabs={[w.chip]} activeSub={0} />
 
-      <main data-lang-fade className="mx-auto max-w-[1100px] px-5 py-8 md:px-10">
+      <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
         {/* PARITY: use <PageHead> — the eyebrow chip with the page's icon, the title with its last words in the orange
             script, and the line under it (mock-up themes-account.js:282) */}
         <span className="inline-flex items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
@@ -97,7 +97,14 @@ export function StoreDesign() {
         {/* the dark card with the faint pattern: what the designer holds, and the button that opens it */}
         <section className="dark-pattern relative grid animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_both] items-center gap-7 overflow-hidden rounded-[28px] border border-[#1b120c] bg-[#1b120c] p-6 text-[#f8f5ef] min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,.9fr)] min-[900px]:p-[34px]">
           <div>
-            <span className="inline-flex items-center rounded-full bg-white/10 px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#ffb27a]">{w.card}</span>
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#ffb27a]">
+              {/* an eyebrow without a page icon starts with the brand's small eight-point star */}
+              <svg viewBox="-10 -10 20 20" width="11" height="11" fill="#e67726" aria-hidden="true">
+                <rect x="-6" y="-6" width="12" height="12" />
+                <rect x="-6" y="-6" width="12" height="12" transform="rotate(45)" />
+              </svg>
+              {w.card}
+            </span>
             <h2 className="mb-2.5 mt-3 text-[28px] font-bold leading-[1.25]">
               {w.h2Pre}
               <span className={accent}>{w.h2Accent}</span>
