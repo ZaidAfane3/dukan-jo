@@ -76,9 +76,13 @@ export async function shrinkOut(bd: HTMLElement, box: HTMLElement, btn: HTMLElem
 /** "Mon 14 Dec, 10:00 AM" / «الاثنين 14 ديسمبر، 10:00 ص», Jordan time */
 export function payByText(ms: number, lang: Lang) {
   const loc = dateLocale(lang);
-  const day = new Date(ms).toLocaleDateString(loc, { weekday: lang === "ar" ? "long" : "short", day: "numeric", month: lang === "ar" ? "long" : "short", timeZone: "Asia/Amman" });
-  const time = new Date(ms).toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Amman" });
-  return `${day}${lang === "ar" ? "، " : ", "}${time}`;
+  /* the mock-up's form: «الاثنين 14 ديسمبر، 10:00 ص» / "Mon 14 Dec, 10:00 AM" (no comma after the weekday, AM in capitals) */
+  const at = new Date(ms);
+  const one = (o: Intl.DateTimeFormatOptions) => at.toLocaleDateString(loc, { ...o, timeZone: "Asia/Amman" });
+  const ar = lang === "ar";
+  const day = `${one({ weekday: ar ? "long" : "short" })} ${one({ day: "numeric" })} ${one({ month: ar ? "long" : "short" })}`;
+  const time = at.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Amman" });
+  return `${day}${ar ? "، " : ", "}${ar ? time : time.toUpperCase()}`;
 }
 
 /* ---------- the printer's paper ---------- */

@@ -273,15 +273,28 @@ export function Wallet() {
   }, [load]);
 
   /* the period's name, in the title and in the figures' labels */
-  const longDay = (iso: string) => dayDate(iso).toLocaleDateString(loc, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  /* the mock-up's names: «السبت 12 ديسمبر 2026» (no comma after the day), a picked day "Dec 12, 2026", a range in one
+     month «1 – 5 ديسمبر 2026» / "Dec 1 – 5, 2026" */
+  const part = (iso: string, o: Intl.DateTimeFormatOptions) => dayDate(iso).toLocaleDateString(loc, { ...o, timeZone: "UTC" });
+  const dayN = (iso: string) => String(dayDate(iso).getUTCDate());
+  const monthName = (iso: string) => part(iso, { month: lang === "ar" ? "long" : "short" });
+  const yearN = (iso: string) => String(dayDate(iso).getUTCFullYear());
+  const longDay = (iso: string) => (lang === "ar" ? `${dayN(iso)} ${monthName(iso)} ${yearN(iso)}` : `${monthName(iso)} ${dayN(iso)}, ${yearN(iso)}`);
+  const sameMonth = p.from.slice(0, 7) === p.to.slice(0, 7);
   const periodName =
     p.kind === "month"
-      ? dayDate(p.from).toLocaleDateString(loc, { month: "long", year: "numeric", timeZone: "UTC" })
+      ? part(p.from, { month: "long", year: "numeric" })
       : p.kind === "day"
-        ? dayDate(p.from).toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+        ? lang === "ar"
+          ? `${part(p.from, { weekday: "long" })} ${longDay(p.from)}`
+          : `${part(p.from, { weekday: "long" })} ${dayN(p.from)} ${part(p.from, { month: "long" })} ${yearN(p.from)}`
         : p.kind === "date"
           ? longDay(p.from)
-          : `${longDay(p.from)} – ${longDay(p.to)}`;
+          : sameMonth
+            ? lang === "ar"
+              ? `${dayN(p.from)} – ${dayN(p.to)} ${monthName(p.to)} ${yearN(p.to)}`
+              : `${monthName(p.from)} ${dayN(p.from)} – ${dayN(p.to)}, ${yearN(p.to)}`
+            : `${longDay(p.from)} – ${longDay(p.to)}`;
   const title =
     lang === "ar"
       ? `المبيعات ${p.kind === "month" ? "لشهر " : p.kind === "range" ? "للفترة " : "ليوم "}${periodName}`
@@ -613,10 +626,16 @@ function PeriodControls({ w, per, range, today, open, setOpen, pick, pickRange }
 }
 
 /* ---------- the three figures ---------- */
-function Amount({ w, v, lang }: { w: W; v: number; lang: Lang }) {
+function Amount({ w, v }: { w: W; v: number; lang: Lang }) {
   const num = <b dir="ltr">{money(v)}</b>;
   const cur = <small className="cur">{w.jod}</small>;
-  return <div className="wl-amt">{lang === "ar" ? <>{cur}{num}</> : <>{num}{cur}</>}</div>;
+  /* the currency first in both languages, as the mock-up writes it («د.أ 2,459.92» / "JOD 2,459.92") */
+  return (
+    <div className="wl-amt">
+      {cur}
+      {num}
+    </div>
+  );
 }
 function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
   const t = w.t;
@@ -882,9 +901,9 @@ function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang;
               <div className="wl-foot">
                 <div className="wl-mv">
                   <span className="wl-num">
-                    {lang === "ar" ? `${w.jod} ` : ""}
+                    {`${w.jod} `}
                     <span dir="ltr">{money(amount)}</span>
-                    {lang === "ar" ? "" : ` ${w.jod}`}
+
                   </span>
                   <span dir="ltr">{share}%</span>
                 </div>
@@ -922,12 +941,22 @@ function stateWords(w: W, lang: Lang, r: WalletRow): string {
       return t("أُلغيت العمولة", "Commission waived");
   }
 }
+/* "how long ago", in the mock-up's short words: «قبل 3 د», «قبل ساعة», «قبل ساعتين», «أمس», «قبل يومين» /
+   "3 min ago", "1 h ago", "Yesterday", "2 days ago" */
 function ago(ms: number, now: number, lang: Lang) {
-  const rtf = new Intl.RelativeTimeFormat(dateLocale(lang), { numeric: "auto", style: "short" });
+  const ar = lang === "ar";
   const s = Math.max(0, (now - ms) / 1000);
-  if (s < 3600) return rtf.format(-Math.max(1, Math.round(s / 60)), "minute");
-  if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");
-  return rtf.format(-Math.round(s / 86400), "day");
+  if (s < 3600) {
+    const m = Math.max(1, Math.round(s / 60));
+    return ar ? `قبل ${m} د` : `${m} min ago`;
+  }
+  if (s < 86400) {
+    const h = Math.round(s / 3600);
+    return ar ? (h === 1 ? "قبل ساعة" : h === 2 ? "قبل ساعتين" : `قبل ${h} ${h <= 10 ? "ساعات" : "ساعة"}`) : `${h} h ago`;
+  }
+  const d = Math.round(s / 86400);
+  if (d === 1) return ar ? "أمس" : "Yesterday";
+  return ar ? (d === 2 ? "قبل يومين" : d <= 10 ? `قبل ${d} أيام` : `قبل ${d} يومًا`) : `${d} days ago`;
 }
 function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
   w: W; d: WalletData; lang: Lang; tab: Tab; setTab: (t: Tab) => void; sectionRef: React.RefObject<HTMLElement | null>; from: string; to: string;
@@ -942,9 +971,9 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
   const rows = d.rows.filter((r) => (tab === "due" ? r.state === "due" || r.state === "late" : inPeriod(r) && (tab === "all" || r.pay === tab)));
   const cell = (v: number) => (
     <span className="wl-num">
-      {lang === "ar" ? `${w.jod} ` : ""}
+      {`${w.jod} `}
       <span dir="ltr">{money(v)}</span>
-      {lang === "ar" ? "" : ` ${w.jod}`}
+
     </span>
   );
   return (
@@ -1144,7 +1173,11 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
   const [msg, setMsg] = useState(false);
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
+  /* set again on every mount: React's development mode mounts twice, and the first cleanup must not leave it false */
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
   const lv = show?.lv ?? d.level.index;
   const n = show?.n ?? d.level.delivered;
   const nx = lv < 3 ? lv + 1 : null;
@@ -1313,9 +1346,9 @@ function FlowModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
   const g = d.settings.graceDays;
   const n = (v: number) => (
     <span className="num">
-      {lang === "ar" ? `${w.jod} ` : ""}
+      {`${w.jod} `}
       <span dir="ltr">{money(v)}</span>
-      {lang === "ar" ? "" : ` ${w.jod}`}
+
     </span>
   );
   const steps: [keyof typeof IC, string, React.ReactNode][] = [
@@ -1410,6 +1443,8 @@ function PayDialog({ w, d, lang, setBusy, cancel, done }: { w: W; d: WalletData;
   const [stamped, setStamped] = useState(false);
   const slip = useRef<HTMLDivElement>(null);
   const stamp = useRef<HTMLSpanElement>(null);
+  /* where the stamp lands: brought into view inside the pop-up while the dots show */
+  const spot = useRef<HTMLDivElement>(null);
   const key = useRef(Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join(""));
   const bank = lang === "ar" ? d.payee.bank.ar : d.payee.bank.en;
 
@@ -1448,6 +1483,15 @@ function PayDialog({ w, d, lang, setBusy, cancel, done }: { w: W; d: WalletData;
     setSending(true);
     setBusy(true);
     setError("");
+    /* as the mock-up: while sending, scroll the slip (and, on a narrow screen, the pop-up) so the stamp's spot is in view */
+    const at = spot.current;
+    if (at)
+      for (const box of [at.closest(".wl-slipw"), at.closest(".wl-rcpt")]) {
+        if (!(box instanceof HTMLElement) || box.scrollHeight <= box.clientHeight + 1) continue;
+        const r = at.getBoundingClientRect(), e = box.getBoundingClientRect();
+        const mid = r.top + r.height / 2 - e.top;
+        if (mid < 60 || mid > e.height - 60) box.scrollTo({ top: box.scrollTop + mid - e.height / 2, behavior: reduced() ? "auto" : "smooth" });
+      }
     const data = await new Promise<string>((res) => {
       const r = new FileReader();
       r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, ""));
@@ -1542,7 +1586,7 @@ function PayDialog({ w, d, lang, setBusy, cancel, done }: { w: W; d: WalletData;
             <div className="wl-ssec wl-sone">
               <SlipRow w={w} label={t("اكتب رقم متجرك في ملاحظة التحويل", "Put your store number in the transfer note")} value={`#${d.store.number}`} ltr />
             </div>
-            <div className="wl-stampw" aria-hidden>
+            <div ref={spot} className="wl-stampw" aria-hidden>
               {stamped && (
                 <span ref={stamp} className="wl-stamp big">
                   {w.stamp}
@@ -1604,7 +1648,7 @@ function PayDialog({ w, d, lang, setBusy, cancel, done }: { w: W; d: WalletData;
         <label className="wl-lbl2" htmlFor="wl-note">
           {t("ملاحظات (اختياري)", "Notes (optional)")}
         </label>
-        <textarea id="wl-note" className="wl-ta" rows={3} maxLength={500} dir="auto" value={note} disabled={sending} onChange={(e) => setNote(e.target.value)} />
+        <textarea id="wl-note" className="wl-ta" rows={3} maxLength={300} dir="auto" value={note} disabled={sending} onChange={(e) => setNote(e.target.value)} />
         {error && (
           <p className="wl-err" role="alert">
             {error}
