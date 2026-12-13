@@ -6,6 +6,7 @@ import { DUKKAN_MARK_PATH } from "../DukkanMark";
 import { usePrefs } from "../Prefs";
 import { getNotifications, markRead, notificationLink, onNotificationsChange } from "../notifications";
 import { merchantMoney } from "../moneyText";
+import { usePublicSettings } from "../platformPublic";
 
 /* The dashboard's bottom-corner toasts (mock-up html:225-237, toast() html:1134-1137): a white card, a 36px rounded icon
    square in a green tint, a bold title and a muted line, popping in on a spring and fading after 3.2s. Used for
@@ -152,6 +153,10 @@ function useNewOrderPopup() {
   const known = useRef<Set<string> | null>(null);
   const langRef = useRef(lang);
   langRef.current = lang;
+  /* Diwan's switch (platform setting new_order_popup, saved and served by the server): off, a new order only reaches the
+     bell and the Orders page. Read through a ref so flipping it never re-runs the watcher below. */
+  const onRef = useRef(true);
+  onRef.current = usePublicSettings().new_order_popup.on;
   useEffect(() => {
     const check = () => {
       const list = getNotifications().filter((n) => n.kind === "orderPlaced");
@@ -162,7 +167,8 @@ function useNewOrderPopup() {
       for (const n of list) {
         if (known.current.has(n.id)) continue;
         known.current.add(n.id);
-        if (n.read || POPPED.has(n.id)) continue;
+        /* still counted as seen while off, so switching it back on never pops up a pile of old orders */
+        if (n.read || POPPED.has(n.id) || !onRef.current) continue;
         POPPED.add(n.id);
         const ar = langRef.current === "ar";
         const p = n.params;
