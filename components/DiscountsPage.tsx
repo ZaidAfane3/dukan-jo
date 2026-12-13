@@ -24,6 +24,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { SEARCH_OPEN } from "./searchSources";
 import { brandName, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
+import { DatePicker } from "./dash/DatePicker";
 import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
@@ -1184,12 +1185,12 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
             </Panel>
           )}
 
-          {/* PARITY: use DatePicker (the easyui date picker takes over the date fields) */}
+          {/* the dates use the shared easyui-style date picker (components/dash/DatePicker.tsx) */}
           <Panel title={w.schedule}>
             <div className="grid grid-cols-1 items-start gap-2.5 sm:grid-cols-2">
               <div>
                 <L htmlFor="dz-start" top={false}>{w.start}</L>
-                <input id="dz-start" type="date" min={d.base ? undefined : storeToday()} value={d.start} onChange={(e) => e.target.value && set("start", e.target.value)} className={field} />
+                <DatePicker id="dz-start" min={d.base ? undefined : storeToday()} value={d.start} clearable={false} onChange={(v) => v && set("start", v)} className={field} />
               </div>
               <div>
                 <L htmlFor="dz-startT" top={false}>{w.time}</L>
@@ -1201,7 +1202,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
                 <div className="mt-3 grid grid-cols-1 items-start gap-2.5 sm:grid-cols-2">
                   <div>
                     <L htmlFor="dz-end" top={false}>{w.end}</L>
-                    <input id="dz-end" type="date" min={d.start} value={d.end} onChange={(e) => set("end", e.target.value)} {...inv("end")} className={field} />
+                    <DatePicker id="dz-end" min={d.start} value={d.end} onChange={(v) => set("end", v)} {...inv("end")} className={field} />
                     <Err k="end" />
                   </div>
                   <div>

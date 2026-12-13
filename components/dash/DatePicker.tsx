@@ -116,6 +116,8 @@ type CalendarProps = {
   phase: Phase;
   min: Date | null;
   max: Date | null;
+  /** single: whether «مسح» / Clear is offered (false for a date that must stay set) */
+  clearable?: boolean;
   /** the field (or the pair) the popover hangs from */
   anchor: () => HTMLElement | null;
   /** single: the day picked (null = cleared) */
@@ -127,7 +129,7 @@ type CalendarProps = {
 
 type Layer = "days" | "years" | "months";
 
-function Calendar({ lang, range, birth, from, to, phase, min, max, anchor, onSingle, onRange, onClose }: CalendarProps) {
+function Calendar({ lang, range, birth, from, to, phase, min, max, clearable = true, anchor, onSingle, onRange, onClose }: CalendarProps) {
   const w = WORDS[lang];
   const rtl = lang === "ar";
   const reduce = !!useReducedMotion();
@@ -643,9 +645,11 @@ function Calendar({ lang, range, birth, from, to, phase, min, max, anchor, onSin
             <span className="dk-dp-sum" aria-live="polite">
               <b className={from ? "" : "dk-dp-empty"}>{from ? fmt(from, lang) : w.noDate}</b>
             </span>
-            <button type="button" className="dk-dp-fb" disabled={!from} onClick={clear}>
-              {w.clear}
-            </button>
+            {clearable && (
+              <button type="button" className="dk-dp-fb" disabled={!from} onClick={clear}>
+                {w.clear}
+              </button>
+            )}
             {!off(t) && (
               <button type="button" className="dk-dp-fb" onClick={goToday}>
                 {w.today}
@@ -685,15 +689,18 @@ export type DatePickerProps = {
   lang?: Lang;
   /** "birth": opens on the years (about 25 years back) while nothing is picked */
   mode?: "date" | "birth";
+  /** false: the date cannot be emptied (no «مسح» / Clear, Delete does nothing), for a date that must stay set */
+  clearable?: boolean;
   /** classes for the field (a page's usual input look applies over the default one) */
   className?: string;
+  /** without it the field is named by its <label htmlFor={id}>, and the date shown is read out as its description */
   "aria-label"?: string;
   "aria-describedby"?: string;
   "aria-invalid"?: boolean;
 };
 
 export function DatePicker({
-  value, onChange, min, max, name, id, disabled, required, placeholder, lang: langProp, mode = "date", className = "",
+  value, onChange, min, max, name, id, disabled, required, placeholder, lang: langProp, mode = "date", clearable = true, className = "",
   "aria-label": ariaLabel, "aria-describedby": describedBy, "aria-invalid": invalid,
 }: DatePickerProps) {
   const prefs = usePrefs();
@@ -703,6 +710,9 @@ export function DatePicker({
   const field = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const d = parse(value);
+  /* named by a <label> (no aria-label): the label gives the name, and the date shown is read as the description */
+  const shown = useId();
+  const described = (ariaLabel ? [describedBy] : [shown, describedBy]).filter(Boolean).join(" ") || undefined;
 
   const close = useCallback((focusBack: boolean) => {
     setOpen(false);
@@ -720,7 +730,7 @@ export function DatePicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={ariaLabel ? `${ariaLabel}${d ? `: ${fmtFull(d, lang)}` : ""}` : undefined}
-        aria-describedby={describedBy}
+        aria-describedby={described}
         aria-invalid={invalid || undefined}
         aria-required={required || undefined}
         className={`dk-dp-field${open ? " dk-dp-act" : ""}${d ? "" : " dk-dp-ph"} ${className}`}
@@ -729,14 +739,14 @@ export function DatePicker({
           if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
             e.preventDefault();
             setOpen(true);
-          } else if (e.key === "Delete" || e.key === "Backspace") {
+          } else if (clearable && (e.key === "Delete" || e.key === "Backspace")) {
             e.preventDefault();
             onChange("");
           }
         }}
       >
         <CalIcon />
-        <span>{d ? fmt(d, lang) : placeholder || w.pick}</span>
+        <span id={shown}>{d ? fmt(d, lang) : placeholder || w.pick}</span>
       </button>
       {name && <input type="hidden" name={name} value={value} />}
       {mounted &&
@@ -753,6 +763,7 @@ export function DatePicker({
                 phase="start"
                 min={parse(min)}
                 max={parse(max) ?? (mode === "birth" ? todayD() : null)}
+                clearable={clearable}
                 anchor={anchor}
                 onSingle={(x) => onChange(iso(x))}
                 onClose={close}
