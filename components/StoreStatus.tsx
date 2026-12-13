@@ -179,8 +179,10 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
             <span aria-live="polite" className="block text-xs text-muted">{saving ? w.saving : waiting ? w.notLiveHint : open ? w.openHint : w.pausedHint}</span>
           </span>
         </span>
-        <span aria-hidden dir="ltr" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${open ? "bg-emerald-500" : "bg-amber-500"} ${saving ? "opacity-60" : ""}`}>
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${open ? "left-[22px]" : "left-0.5"}`} />
+        {/* drawn as the dashboard's switch (mock-up glass-switch.js: a 46×22 track, orange when on, the warm line colour
+            when off, a white pill knob); the dot beside the words keeps saying live or paused in green or amber */}
+        <span aria-hidden dir="ltr" className={`relative h-[22px] w-[46px] shrink-0 rounded-full transition-colors duration-300 ${open ? "bg-[rgb(var(--brand))]" : "bg-[#e3dbd0]"} ${saving ? "opacity-60" : ""}`}>
+          <span className={`absolute top-[2px] h-[18px] w-[26px] rounded-full bg-white shadow-[0_1px_3px_rgba(27,18,12,.25)] transition-all duration-300 ${open ? "left-[18px]" : "left-[2px]"}`} />
         </span>
       </button>
       {asking && open && !saving && (

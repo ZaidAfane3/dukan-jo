@@ -1006,4 +1006,30 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .dk-side, .dk-nav, .dk-subs, .dk-logo-cut, .dk-logo-body, .dk-logo-name, .dk-nav-label, .dk-bell svg, .dk-bell-badge, .dk-ibtn { animation: none !important; transition: none !important; }
 }
+/* ---- the top bar's search pill (mock-up html:1646-1673, easyui IOSSearchBar, MIT, Suraj Maurya: licenses/easyui-LICENSE.txt) ---- */
+.dk-isb-pill { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-radius: 999px; background: #fff; border: 1px solid rgb(var(--dk-line)); transition: border-color .2s, box-shadow .2s; cursor: text; }
+.dk-isb-pill:hover { border-color: #d9cdbd; }
+.dk-isb.on .dk-isb-pill { border-color: rgb(var(--brand)); box-shadow: 0 0 0 3px rgba(230, 119, 38, .18), var(--dk-shadow); }
+.dk-isb-ic { flex: none; display: grid; place-items: center; color: rgb(var(--dk-muted)); }
+.dk-isb-pill input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none; font: inherit; font-size: 14px; line-height: normal !important; color: rgb(var(--dk-ink)); padding: 0; }
+.dk-isb-pill input::placeholder { color: rgb(var(--dk-muted)); opacity: 1; }
+.dk-isb-pill input::-webkit-search-cancel-button, .dk-isb-pill input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.dk-isb-x { flex: none; width: 22px; height: 22px; margin-inline-start: -4px; border-radius: 50%; background: rgb(var(--dk-soft)); color: rgb(var(--dk-muted)); display: grid; place-items: center; opacity: 0; transform: scale(.8); pointer-events: none; transition: opacity .15s, transform .15s, color .15s, background-color .15s; }
+.dk-isb-x svg { width: 12px; height: 12px; }
+.dk-isb-x:hover { color: rgb(var(--dk-ink)); background: rgb(var(--dk-line)); }
+.dk-isb.has .dk-isb-x { opacity: 1; transform: none; pointer-events: auto; }
+.dk-isb-k { flex: none; font: 500 11px/1 var(--font-plex), system-ui, sans-serif; border: 1px solid rgb(var(--dk-line)); border-radius: 6px; padding: 4px 6px; color: rgb(var(--dk-muted)); white-space: nowrap; }
+.dk-isb.on .dk-isb-k, .dk-isb.has .dk-isb-k { display: none; }
+.dk-isb-res { position: absolute; top: calc(100% + 8px); inset-inline: 0; z-index: 60; background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; box-shadow: var(--dk-shadow-lg); padding: 6px; max-height: min(380px, 60vh); overflow: auto; opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: 50% 0; pointer-events: none; transition: opacity .18s, transform .25s var(--dk-ease); }
+.dk-isb.on .dk-isb-res { opacity: 1; transform: none; pointer-events: auto; }
+@media (max-width: 760px) { .dk-isb-k { display: none; } }
+@media (prefers-reduced-motion: reduce) { .dk-isb-res, .dk-isb-x { transition: none; } }
+/* ---- the bell's panel (mock-up hpr.js section 1): it drops in 8px and grows from .98; its tabs on a 16px track ---- */
+@keyframes dk-pop-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+.dk-bellpop { box-shadow: var(--dk-shadow-lg); animation: dk-pop-in .35s var(--dk-ease) both; }
+.dk-bell-tabs.dk-pill--tabs { display: flex; border-radius: 16px; padding: 4px; gap: 3px; }
+.dk-bell-tabs.dk-pill--tabs .dk-pill-it { padding: 7px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1; }
+.dk-bell-tabs .dk-pill-ind { border-radius: 12px; box-shadow: 0 1px 3px rgba(27, 18, 12, .12); }
+.dk-bell-tabs .dk-pill-it.is-on { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .dk-bellpop { animation: none; } }
 /* ---- end of the merchant dashboard's shared look ---- */

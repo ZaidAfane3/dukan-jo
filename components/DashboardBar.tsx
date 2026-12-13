@@ -38,6 +38,7 @@ import { bellSeen as markBellSeen, countFor, tabOf, useMerchantBadges } from "./
 import { useTicketStream } from "./ticketStream";
 import { DkIcon, type DkIconName } from "./dash/Icon";
 import { Toaster } from "./dash/Toast";
+import { PillGroup } from "./dash/PillGroup";
 
 export type Section = "home" | "pages" | "store" | "orders" | "products" | "marketing" | "reports" | "support" | "settings" | "dukkan" | "wallet";
 
@@ -252,55 +253,82 @@ function ProofMark() {
 /** One line of the bell's list, as the panel draws it */
 export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolean; text: string; body?: string; when: string };
 
-/** The bell's open panel: its title, "mark all as read", the tabs and the list. Drawn by the bell, and by Diwan's preview
-    of an announcement (components/diwan/MerchantPreview.tsx), so both show the same thing. */
+/* each notification shows what it is about with its own two-tone icon (mock-up hpr.js:683-694, owner 9 Dec): an order
+   bag, a cross for something refused, a wallet for money, a cart, a reply bubble, a truck, a tick, a coupon; Dukkan's
+   news has the megaphone */
+const KIND_ICON: Record<AppNotification["kind"], DkIconName> = {
+  orderPlaced: "order", orderCreated: "order", lowStock: "products", outOfStock: "products", storeBusy: "alert",
+  documentStatus: "alert", shopSuspended: "alert", payOff: "alert", campaignStopped: "alert", twoStepOff: "alert", commissionRejected: "alert",
+  paymentReceived: "pay", commissionConfirmed: "pay",
+  reminderSent: "cart",
+  ticketReplied: "reply", ticketStatus: "reply", ticketCreated: "reply", supportViewed: "reply",
+  shipDelivered: "shipped", shipFailed: "shipped", shipCityGone: "shipped",
+  taskDone: "done", shopReactivated: "done",
+  couponCreated: "tag",
+  announcement: "mega",
+};
+
+/** The bell's open panel (mock-up hpr.js section 1): its title, "mark all as read", the tabs on the gliding pill and the
+    list, rows rising in one after another. Drawn by the bell, and by Diwan's preview of an announcement
+    (components/diwan/MerchantPreview.tsx), so both show the same thing. */
 export function BellPanel({
   lang, items, tab, setTab, unread, onMarkAll, onPick, moreHref,
-  className = "absolute inset-x-3 top-full z-50 mt-3 animate-[fadeIn_0.2s_ease] sm:inset-x-auto sm:end-0 sm:w-[26rem] sm:max-w-[92vw]",
+  className = "absolute inset-x-3 top-full z-50 mt-3 sm:inset-x-auto sm:end-0 sm:w-[420px] sm:max-w-[92vw]",
 }: {
   lang: "en" | "ar"; items: BellItem[]; tab: number; setTab: (i: number) => void; unread: number;
   onMarkAll: () => void; onPick: (id: string) => void; className?: string; moreHref?: string;
 }) {
   const n = content[lang].notifications;
   return (
-    <div role="dialog" aria-label={n.title} className={`${className} overflow-hidden rounded-2xl border border-fg/10 bg-card text-fg shadow-2xl`}>
-      <div className="flex items-center justify-between gap-3 px-5 pt-5">
-        <h2 className="text-lg font-bold">{n.title}</h2>
-        <button type="button" onClick={onMarkAll} disabled={unread === 0} className="text-xs font-semibold text-primary transition hover:underline disabled:cursor-default disabled:text-muted disabled:no-underline">
+    <div role="dialog" aria-label={n.title} className={`${className} dk-bellpop overflow-hidden rounded-[18px] border border-dk-line bg-white text-dk-ink`}>
+      <div className="flex items-center justify-between gap-3 px-5 pt-[18px]">
+        <h2 className="font-display text-lg font-bold leading-tight">{n.title}</h2>
+        <button type="button" onClick={onMarkAll} disabled={unread === 0} className="py-1.5 font-display text-[12.5px] font-semibold text-[rgb(var(--brand-deep))] underline-offset-[3px] enabled:hover:underline disabled:cursor-default disabled:text-dk-muted">
           {n.markAll}
         </button>
       </div>
 
-      <div role="tablist" className="mx-4 mt-4 flex flex-wrap gap-1 rounded-xl bg-soft p-1 text-sm font-medium">
-        {n.tabs.map((label, i) => (
-          <button key={label} role="tab" aria-selected={tab === i} type="button" onClick={() => setTab(i)} className={`rounded-lg px-3.5 py-2 transition ${tab === i ? "bg-card font-semibold shadow-sm" : "text-muted hover:text-fg"}`}>
-            {label}
-          </button>
-        ))}
+      <div className="mx-4 mb-1.5 mt-3.5">
+        <PillGroup
+          variant="tabs"
+          size="sm"
+          aria-label={n.title}
+          className="dk-bell-tabs"
+          value={String(tab)}
+          onChange={(v) => setTab(Number(v))}
+          options={n.tabs.map((label, i) => ({ value: String(i), label }))}
+        />
       </div>
 
-      <ul className="mt-3 max-h-72 divide-y divide-fg/10 overflow-y-auto">
-        {items.map((item) => (
-          <li key={item.id}>
-            <button type="button" onClick={() => onPick(item.id)} className={`flex w-full items-center gap-3 px-5 py-4 text-start transition-colors hover:bg-soft/60 ${item.read ? "" : "bg-primary/5"}`}>
-              <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-soft text-primary">
-                {icons.bell}
-                {!item.read && <span className="absolute -start-1 bottom-0 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-card" />}
-              </span>
-              <span className="min-w-0 flex-1">
-                {item.kind === "announcement" && <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wide text-primary">{n.server.announcement}</span>}
-                <span className={`block break-words text-sm ${item.read ? "font-medium" : "font-bold"}`}>{item.text}</span>
-                {item.body && <span className="mt-1 block whitespace-pre-line break-words text-xs text-muted">{item.body}</span>}
-                <span className="mt-1 block text-xs text-muted">{item.when}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {items.length === 0 && <p className="px-5 py-12 text-center text-sm text-muted">{n.empty}</p>}
+      {items.length > 0 ? (
+        <ul className="max-h-[min(400px,55vh)] overflow-y-auto py-1">
+          {items.map((item, k) => (
+            <li key={item.id} className="dk-reveal" style={{ animationDelay: `${k * 0.03}s`, animationDuration: ".45s" }}>
+              <button type="button" onClick={() => onPick(item.id)} className={`flex w-full items-start gap-3 px-5 py-3 text-start transition-colors ${item.read ? "hover:bg-dk-soft" : "bg-[rgb(var(--brand)/0.06)] hover:bg-[rgb(var(--brand)/0.11)]"}`}>
+                <span className="relative mt-px grid shrink-0 place-items-center">
+                  <DkIcon name={KIND_ICON[item.kind] ?? "bell"} size={22} />
+                  {!item.read && <i aria-hidden className="absolute -bottom-[3px] -start-1 h-2.5 w-2.5 rounded-full bg-[rgb(var(--brand))] shadow-[0_0_0_2px_#fff]" />}
+                </span>
+                <span className="grid min-w-0 flex-1 gap-[3px]">
+                  {item.kind === "announcement" && <em className="font-display text-[11px] font-bold not-italic leading-none tracking-[.02em] text-[rgb(var(--brand-deep))]">{n.server.announcement}</em>}
+                  <b className={`break-words text-[13.5px] leading-normal ${item.read ? "font-medium" : "font-bold"}`}>{item.text}</b>
+                  {item.body && <small className="whitespace-pre-line break-words text-[12.5px] leading-normal text-dk-muted">{item.body}</small>}
+                  <span className="text-[11.5px] text-dk-muted">{item.when}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        /* the empty state: a 48px two-tone bell above the words (hpr.js:714) */
+        <p className="m-0 grid justify-items-center gap-2.5 px-5 py-11 text-[13px] text-dk-muted">
+          <DkIcon name="bell" size={48} />
+          <span>{n.empty}</span>
+        </p>
+      )}
       {/* Dukkan's guides, news and rules (Diwan's marketing pages), under the notifications they are announced in */}
       {moreHref && (
-        <Link href={moreHref} className="flex items-center justify-between gap-3 border-t border-fg/10 px-5 py-3.5 text-sm font-semibold text-primary transition-colors hover:bg-soft/60">
+        <Link href={moreHref} className="flex w-full items-center justify-between border-t border-dk-line px-5 py-3.5 font-display text-[13px] font-semibold text-[rgb(var(--brand-deep))] transition-colors hover:bg-dk-soft">
           {lang === "ar" ? "من دكان: كل الأدلة والأخبار" : "From Dukkan: all guides and news"}
           <span aria-hidden className="rtl:-scale-x-100">→</span>
         </Link>
