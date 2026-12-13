@@ -1,5 +1,6 @@
 "use client";
 
+import { CopyGlyph, CopyStatus, useCopyFeedback } from "@/components/CopyButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
@@ -1184,39 +1185,24 @@ const ZIG_POINTS = "0,0 5,10 10,0 15,10 20,0 25,10 30,0 35,10 40,0 45,10 50,0 55
 
 function SlipRow({ w, label, value, ltr = false }: { w: W; label: string; value: string; ltr?: boolean }) {
   const t = w.t;
-  const [done, setDone] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  /* the whole row copies its value; the small copy icon (components/CopyButton.tsx, the owner's pick for tight places)
+     turns into a tick, and a failed copy says so instead of pretending */
+  const { state, pulse, copy } = useCopyFeedback();
   return (
     <button
       type="button"
-      className={`wl-sr${done ? " done" : ""}`}
+      className={`wl-sr${state === "copied" ? " done" : ""}`}
       title={t("انقر للنسخ", "Click to copy")}
-      onClick={() => {
-        void navigator.clipboard?.writeText(value).catch(() => {});
-        setDone(true);
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => setDone(false), 1500);
-      }}
+      onClick={() => void copy(value)}
     >
       <span className="k">{label}</span>
       <span className="v" {...(ltr ? { dir: "ltr" } : {})}>
         <bdi>{value}</bdi>
       </span>
-      <span className="wl-cph" aria-hidden>
-        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="9" y="9" width="11" height="11" rx="2" />
-          <path d="M5 15V6a2 2 0 0 1 2-2h8" />
-        </svg>
-        {t("انسخ", "Copy")}
+      <span className="wl-cpi" aria-hidden>
+        <CopyGlyph state={state} pulse={pulse} size={16} />
       </span>
-      <span className="wl-cpd" aria-hidden>
-        <Line d={TICK} size={12} />
-        {t("نُسخ", "Copied")}
-      </span>
-      <span className="sr-only" aria-live="polite">
-        {done ? t("نُسخ", "Copied") : ""}
-      </span>
+      <CopyStatus state={state} copied={t("تم النسخ", "Copied")} failed={t("تعذّر النسخ", "Couldn't copy")} />
     </button>
   );
 }
