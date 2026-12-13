@@ -1,6 +1,6 @@
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
-import { commissionSummary, DELIVERED_AT } from "@/server/commission";
+import { commissionSummary, DELIVERED_AT, keepOrderTerms } from "@/server/commission";
 import { readSetting } from "@/server/settings";
 import { body, notFound, shopId, shopNameOf } from "@/server/shopActions";
 import { audit, staffRoute } from "@/server/staff";
@@ -148,6 +148,8 @@ export const PUT = staffRoute("billing", async (req, staff, ctx) => {
     const was = await c.query(`SELECT rate_bp, pay_hours, grace_days, level_silver, level_gold, level_black FROM shop_commission WHERE account_id = $1 FOR UPDATE`, [id]);
     const before = Object.fromEntries(FIELDS.map((f) => [f, was.rows[0]?.[COLUMN[f]] ?? null]));
     const after = Object.fromEntries(FIELDS.map((f) => [f, next[f] ?? null]));
+    /* his orders placed before keep the rate and hours they had (the store's own then, else the default) */
+    if (before.rateBp !== after.rateBp || before.payHours !== after.payHours) await keepOrderTerms(c, d, id);
     await c.query(
       `INSERT INTO shop_commission (account_id, rate_bp, pay_hours, grace_days, level_silver, level_gold, level_black, updated_by, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())

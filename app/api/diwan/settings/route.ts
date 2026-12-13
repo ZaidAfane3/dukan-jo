@@ -9,10 +9,11 @@ import { audit, staffRoute } from "@/server/staff";
 import { forgetConfirmation, hasRealPassword, staffConfirmed } from "@/server/staffConfirm";
 import { inTransaction } from "@/server/tickets";
 import { notify } from "@/server/notify";
-import type { DukkanShip, PaymentMethods } from "@/components/diwan/platformSettings";
+import type { CommissionSettings, DukkanShip, PaymentMethods } from "@/components/diwan/platformSettings";
 import { orderPays, savedPays } from "@/components/safeOrder";
 import { storePaysFrom } from "@/server/storeOrders";
 import { plainParams } from "@/server/crypto";
+import { keepOrderTerms } from "@/server/commission";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +93,12 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
         refusal = { result: "confirm", stores: payOff.length };
         throw REFUSED;
       }
+    }
+    /* a new default commission rate or hours to pay: orders placed before keep the ones they had */
+    if (key === "commission") {
+      const was = now as CommissionSettings;
+      const to = value as CommissionSettings;
+      if (was.rateBp !== to.rateBp || was.payHours !== to.payHours) await keepOrderTerms(c, was);
     }
     await c.query(`UPDATE platform_settings SET value = $2, updated_by = $3, updated_at = now() WHERE key = $1`, plainParams([key, JSON.stringify(value), me.id]));
     /* the log keeps the value that was in effect before the save (the starting one on a first save, flagged "first"), so

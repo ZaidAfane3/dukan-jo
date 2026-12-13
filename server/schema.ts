@@ -1246,7 +1246,8 @@ export const DIWAN_SCHEMA = `
      commission reads their delivery time from ship_at or updated_at instead (server/commission.ts DELIVERED_AT).
      commission_bp / commission_hours: the commission rate (hundredths of a percent) and the hours to pay as they were for
      the store when the order was placed (the terms: "at the rate shown in your dashboard when the order is placed"), so a
-     later change applies to new orders only. NULL on orders placed before: they take the store's values as they are now. */
+     later change applies to new orders only. NULL on orders placed before: they take the store's values as they are now, and
+     are given those values before Diwan changes them (server/commission.ts keepOrderTerms), so they never change either. */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_bp INTEGER;
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_hours INTEGER;

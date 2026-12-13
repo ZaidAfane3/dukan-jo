@@ -258,7 +258,9 @@ export function ObjectionPage() {
     ),
     t("أؤكد أن ما أرسلته صحيح، وأن الاعتراض غير الصحيح قد يؤثّر على بطاقتي", "I confirm what I sent is true, and that a false objection may affect my card"),
   ];
-  const rate = rateText(data?.rateBp ?? 0);
+  /* the rate kept on the orders listed: one rate for all, or each its own (an order keeps the rate it was placed at) */
+  const rates = [...new Set(lines.map((x) => x.bp))];
+  const rate = rateText(rates.length === 1 ? rates[0] : data?.rateBp ?? 0);
   const s = data?.stats;
   const canObject = !!data?.on && lines.some(flaggable);
   const allAcked = acks.every(Boolean);
@@ -439,14 +441,18 @@ export function ObjectionPage() {
                       <h3>{t("من أين تأتي النسبة", "Where the rate comes from")}</h3>
                       <p>
                         {t(
-                          `العمولة = نسبة ‎${rate}٪ من قيمة المنتجات بعد الخصم في كل طلب مُسلَّم، بدون رسوم التوصيل. لا تُحسب الطلبات الملغاة أو المستردة.`,
-                          `Commission = ${rate}% of each delivered order's products after discount, without the delivery fee. Cancelled and refunded orders aren't counted.`,
+                          rates.length > 1
+                            ? "العمولة = نسبة كل طلب (في الجدول) من قيمة منتجاته بعد الخصم، في كل طلب مُسلَّم، بدون رسوم التوصيل. لا تُحسب الطلبات الملغاة أو المستردة."
+                            : `العمولة = نسبة ‎${rate}٪ من قيمة المنتجات بعد الخصم في كل طلب مُسلَّم، بدون رسوم التوصيل. لا تُحسب الطلبات الملغاة أو المستردة.`,
+                          rates.length > 1
+                            ? "Commission = each order's own rate (in the table) of its products after discount, for each delivered order, without the delivery fee. Cancelled and refunded orders aren't counted."
+                            : `Commission = ${rate}% of each delivered order's products after discount, without the delivery fee. Cancelled and refunded orders aren't counted.`,
                         )}
                       </p>
                       <p>
                         {t(
-                          "النسبة من إعدادات دكان لمتجرك، وتُحفظ في كل طلب يوم تسليمه، فلا يغيّرها تعديل لاحق.",
-                          "The rate comes from Dukkan's settings for your store and is saved on each order the day it's delivered, so a later change doesn't touch it.",
+                          "النسبة من إعدادات دكان لمتجرك وقت وصول الطلب، وتُحفظ فيه، فلا يغيّرها تعديل لاحق.",
+                          "The rate comes from Dukkan's settings for your store when the order comes in, and is saved on it, so a later change doesn't touch it.",
                         )}
                       </p>
                     </div>

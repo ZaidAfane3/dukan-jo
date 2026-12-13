@@ -37,6 +37,21 @@ export const COUNTED = `NOT (o.payment_method IN ('card', 'cliq') AND o.payment_
 export const DELIVERED_AT = `COALESCE(o.delivered_at, o.ship_at, o.updated_at)`;
 
 /** The commission values for one store: its own (set on its Diwan page) where it has them, Diwan's default for the rest */
+/** Before Diwan changes a commission rate or hours to pay (Dukkan's default, or one store's own), every order still
+    without its own (placed before orders kept theirs: store_orders.commission_bp / commission_hours NULL) is given the
+    values it has now, so the change only ever reaches orders placed after it (owner, 14 Dec 2026: an order keeps the
+    rate it was placed at). `accountId`: one store's change; left out: the default's, for every store without its own
+    value. Run inside the change's own transaction. */
+export async function keepOrderTerms(c: Q, def: CommissionSettings, accountId?: string | number): Promise<void> {
+  const own = (col: "rate_bp" | "pay_hours") => `(SELECT s.${col} FROM shop_commission s WHERE s.account_id = o.account_id)`;
+  await c.query(
+    `UPDATE store_orders o SET commission_bp = COALESCE(o.commission_bp, ${own("rate_bp")}, $1),
+                               commission_hours = COALESCE(o.commission_hours, ${own("pay_hours")}, $2)
+      WHERE (o.commission_bp IS NULL OR o.commission_hours IS NULL)${accountId === undefined ? "" : " AND o.account_id = $3"}`,
+    accountId === undefined ? [def.rateBp, def.payHours] : [def.rateBp, def.payHours, accountId],
+  );
+}
+
 export async function storeCommission(accountId: string | number, q?: Q): Promise<CommissionSettings & { own: Partial<CommissionSettings> }> {
   const c = await pool(q);
   const [{ commission }, own] = await Promise.all([
