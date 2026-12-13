@@ -42,13 +42,14 @@ export type CommissionSettings = { rateBp: number; payHours: number; graceDays: 
    (both languages), the account name and the IBAN */
 export type CommissionPayee = { cliqAlias: string; cliqName: string; bank: Bi; accountName: string; iban: string };
 /* The info pages' full-page editor (components/InfoPages.tsx), each part with its own switch in Diwan (rule: every new
-   option has one, enforced by the server):
-   - rich: the formatting bar (headings, bold, links, lists...). Off: merchants write plain text, a store shows every
-     page as plain text and the server keeps no formatting from a save.
+   option has one, enforced by the server; a save can't add a part that is off, and a page that already had it keeps
+   it stored, unused, for when it is on again: server/infoPages.ts):
+   - rich: the formatting bar (headings, bold, links, lists...). Off: merchants write plain text and a store shows every
+     page as plain text.
    - auto: «استخدم السياسة التلقائية» on the return, terms and privacy policies (their text follows Diwan's templates
-     above). Off: the switch is not shown, every policy shows the text it has saved, and a save keeps no switch on.
+     above). Off: the switch is not shown and every policy shows the text it has saved.
    - ownPolicies: «+ سياسة جديدة», policies of his own listed with Dukkan's three. Off: the button is not shown and
-     such a policy is listed (and saved) as an ordinary page. */
+     such a policy is listed as an ordinary page. */
 export type InfoPagesSwitches = { rich: boolean; auto: boolean; ownPolicies: boolean };
 
 export type PlatformSettings = {

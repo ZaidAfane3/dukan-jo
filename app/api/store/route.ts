@@ -262,11 +262,11 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       rewritten[entry[0]] = next;
     }
   }
-  /* his info pages: formatted text cleaned again here, and the editor's parts Diwan switched off not kept
+  /* his info pages: formatted text cleaned again here, and a part of the editor Diwan switched off can't be added
      (server/infoPages.ts); the browser gets back what was kept */
   const pagesEntry = set.find(([k]) => k === "seen-pages");
   if (pagesEntry) {
-    const kept = enforcePagesSave(pagesEntry[1] as string, await readSetting("info_pages"));
+    const kept = await enforcePagesSave(pagesEntry[1] as string, await readSetting("info_pages"), a.id);
     if (kept !== null) {
       pagesEntry[1] = kept;
       rewritten["seen-pages"] = kept;
