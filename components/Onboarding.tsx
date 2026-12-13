@@ -13,6 +13,7 @@ import { usePrefs } from "./Prefs";
 import { shipCityShown, shipServes, shipWords, storePays, usePublicSettings, useSettingsChecked, type StorePay } from "./platformPublic";
 import { storeAddress, storeUrl } from "./siteAddress";
 import { ShareMenu } from "./ShareMenu";
+import { CopyButton } from "./CopyButton";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
@@ -1712,20 +1713,10 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
   const t = liveWords[lang];
   const pays = orderPays(storePays(usePublicSettings()), chosen);
   const sell = useSellReady({ proof: true });
-  const [copied, setCopied] = useState(false);
   /* signed in, the store is at its own address; otherwise it opens as customers would see it (as the profile menu does) */
   const [href, setHref] = useState("/store");
   useEffect(() => setHref(onServer() && storeIsLive() ? storeUrl(slug) : "/store"), [slug]);
   const url = storeUrl(slug);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      return; /* clipboard blocked: do not claim it was copied */
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
-  };
   const ghost = "inline-flex h-11 items-center rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white";
   /* not ready to sell (safeOrder readyToSell): no "your store is live" yet, but what is missing, each a link to fix it.
      A store already live stays live: the list then says customers can't complete an order, unless it delivers with
@@ -1750,7 +1741,8 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
       <p dir="ltr" className="mt-1 break-all text-lg font-bold">{storeAddress(slug)}</p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{t.open}</a>
-        <button type="button" onClick={() => void copy()} className={ghost}><span aria-live="polite">{copied ? t.copied : t.copy}</span></button>
+        {/* the big copy button (components/CopyButton.tsx), in the same outline as Share beside it */}
+        <CopyButton value={url} label={t.copy} copiedLabel={t.copied} frame={ghost} />
         <ShareMenu url={url} title={name} lang={lang} fileName={`${slug}-qr`} align="start" className={ghost} />
         <a href="/dashboard" className="inline-flex h-11 items-center rounded-xl px-5 text-sm font-semibold text-primary transition hover:bg-card">{t.dashboard}</a>
       </div>

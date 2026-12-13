@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SEARCH_OPEN } from "./searchSources";
 import { brandName, content, dateLocale, type Lang } from "./content";
+import { CopyGlyph, useCopyFeedback } from "./CopyButton";
 import { DashboardBar } from "./DashboardBar";
 import { pushNotification } from "./notifications";
 import { demoOff, demoOffText, useDemo } from "./demoSandbox";
@@ -494,14 +495,12 @@ export function Coupons() {
     setDeleting(null);
   };
 
-  const copyCode = async (code: string) => {
+  /* the code itself is the copy button (small: a table row has no room for another), its glyph the small copy icon
+     that turns into a tick (components/CopyButton.tsx); the note at the bottom says it was copied */
+  const copied = useCopyFeedback();
+  const copyCode = async (c: Coupon) => {
     if (tour) return;
-    try {
-      await navigator.clipboard.writeText(code);
-      flash(m.copied);
-    } catch {
-      /* clipboard blocked: nothing to do */
-    }
+    if (await copied.copy(c.code, c.id)) flash(m.copied);
   };
 
   const exportCsv = () => {
@@ -612,9 +611,9 @@ export function Coupons() {
                         <div className="flex items-center gap-3">
                           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-soft text-primary">{typeIcons[c.type]}</span>
                           <div>
-                            <button type="button" onClick={() => copyCode(c.code)} disabled={tour} title={tour ? demoOffText(lang) : m.copy} className={`flex items-center gap-2 font-bold tracking-wide hover:text-primary ${demoOff}`} dir="ltr">
+                            <button type="button" onClick={() => void copyCode(c)} disabled={tour} title={tour ? demoOffText(lang) : m.copy} aria-label={`${m.copy}: ${c.code}`} className={`flex items-center gap-2 font-bold tracking-wide hover:text-primary ${demoOff}`} dir="ltr">
                               {c.code}
-                              <svg {...icon} className="h-3.5 w-3.5 text-muted"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>
+                              <CopyGlyph state={copied.activeKey === c.id ? copied.state : "idle"} pulse={copied.pulse} size={18} />
                             </button>
                             {/* the name only when it says more than the code (an empty name means the code is the name) */}
                             {(couponName(c) !== c.code || c.used > 0) && <p className="text-xs text-muted">{[couponName(c) !== c.code ? couponName(c) : "", c.used > 0 ? m.used.replace("{n}", String(c.used)) : ""].filter(Boolean).join(" · ")}</p>}

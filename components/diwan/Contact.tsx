@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CopyGlyph, CopyStatus, CopyWords, copyWords, useCopyFeedback } from "../CopyButton";
 import { Dialog, tell } from "./dialogs";
 import { askOwnPassword, passwordAgainWords } from "./passwordAgain";
 import { Btn, send, useT } from "./ui";
@@ -75,31 +76,26 @@ export function ContactButton({ info, shopId, className = "", label }: { info: C
 /** The pop-up itself, for pages that open it from their own button */
 export function ContactDialog({ info, onClose }: { info: ContactInfo; onClose: () => void }) {
   const t = useT();
-  const [copied, setCopied] = useState("");
-  const copy = async (key: string, v: string) => {
-    try {
-      await navigator.clipboard.writeText(v);
-      setCopied(key);
-      setTimeout(() => setCopied((c) => (c === key ? "" : c)), 1500);
-    } catch {
-      /* the browser refused (no permission): the text can still be selected by hand */
-    }
-  };
+  /* when the browser refuses, the row says so and the text can still be selected by hand */
+  const copied = useCopyFeedback();
+  const stateOf = (key: string) => (copied.activeKey === key ? copied.state : "idle");
   const email = (info.email ?? "").trim();
   const phone = (info.phone ?? "").trim();
   const storePhone = (info.storePhone ?? "").trim();
-  /* one detail: the whole row is the button that copies it */
+  /* one detail: the whole row is the button that copies it, with the big copy look in its corner (a glyph and its
+     word, components/CopyButton.tsx) */
   const row = (key: string, label: string, value: string) => (
     <button
       type="button"
-      onClick={() => void copy(key, value)}
+      onClick={() => void copied.copy(value, key)}
       title={t("Click to copy", "انقر للنسخ")}
       className="block w-full rounded-xl bg-fg/[0.03] p-3 text-start ring-1 ring-fg/[0.06] transition hover:bg-fg/[0.06] hover:ring-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <span className="flex items-center justify-between gap-3 text-xs font-medium text-muted">
         {label}
-        <span aria-live="polite" className={copied === key ? "font-semibold text-emerald-700 dark:text-emerald-300" : ""}>
-          {copied === key ? t("Copied", "نُسخ") : t("Click to copy", "انقر للنسخ")}
+        <span className={`inline-flex items-center gap-1.5 ${stateOf(key) === "idle" ? "" : "font-semibold text-fg"}`}>
+          <CopyWords state={stateOf(key)} idle={t("Click to copy", "انقر للنسخ")} copied={t("Copied", "نُسخ")} failed={t(copyWords.en.failed, copyWords.ar.failed)} className="justify-items-end" />
+          <CopyGlyph state={stateOf(key)} pulse={copied.pulse} size={18} />
         </span>
       </span>
       <span dir="ltr" className="mt-0.5 block break-all text-start font-semibold [unicode-bidi:plaintext]">
@@ -123,6 +119,7 @@ export function ContactDialog({ info, onClose }: { info: ContactInfo; onClose: (
         {phone && row("phone", t("Mobile", "الجوال"), phone)}
         {storePhone && digits(storePhone) !== digits(phone) && row("store", t("Store phone", "هاتف المتجر"), storePhone)}
       </div>
+      <CopyStatus state={copied.state} copied={t("Copied", "نُسخ")} failed={t(copyWords.en.couldNot, copyWords.ar.couldNot)} />
     </Dialog>
   );
 }
