@@ -578,6 +578,7 @@ export function SpeedPicker({ lang, platform, value, onChange }: { lang: Lang; p
         <p className="mb-0.5 text-sm font-semibold">{t.title}</p>
         <p className="text-xs text-muted">{t.hint}</p>
       </div>
+      {/* PARITY: use the shared entrance animation (the mock-up brings the cards in one after another) */}
       <div role="group" aria-label={t.title} className="grid gap-2.5">
         {SHIP_LEVELS.map((k) => {
           const fast = k === "standard" ? null : (k as FastLevel);
@@ -608,7 +609,7 @@ export function SpeedPicker({ lang, platform, value, onChange }: { lang: Lang; p
                     if (e.target.checked) setJust({ k: fast, n: Date.now() });
                   }}
                 />
-                {/* the box: orange with its tick while offered */}
+                {/* the box: orange with its tick while offered. PARITY: use GlassCheck (the mock-up's Liquid Glass checkbox) */}
                 <span aria-hidden className={`grid h-[22px] w-[22px] place-items-center rounded-[7px] border-[1.6px] transition-colors duration-200 ${on ? "border-brand bg-brand text-white" : "border-fg/30 text-transparent"}`}>
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
                 </span>
