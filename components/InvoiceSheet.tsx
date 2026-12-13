@@ -171,7 +171,7 @@ export function InvoiceSheet({ s, data, watermark = "", stamp = "", className = 
     const setup = loadSetup();
     setStore({ name: setup?.name ?? "", logo: resolveLogo(loadConfig().identity.logo, setup?.logo ?? ""), color: setup?.color || "#e67726", url: setup?.slug ? storeUrl(setup.slug) : "" });
   }, []);
-  const shop = s.storeName.trim() || store?.name || w.title;
+  const shop = s.storeName.trim() || store?.name || "—";
   const jc: Record<Pos, string> = { right: rtl ? "justify-start" : "justify-end", center: "justify-center", left: rtl ? "justify-end" : "justify-start" };
   const logo = Math.round((22 + s.logoSize * 0.5) * 1.3);
   const main = { color: s.primaryColor, fontWeight: s.primaryBold ? 700 : 400 };

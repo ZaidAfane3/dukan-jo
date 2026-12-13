@@ -382,8 +382,8 @@ export function Invoices() {
               </div>
               {/* Save closes the page, under the last box */}
               <div className="flex items-center gap-3 pt-1.5">
-                {/* not greyed out while it says "Saved" or "Try again" */}
-                <StatefulButton type="button" onClick={save} state={saving.state} successText={c.saved} disabled={!dirty && saving.state === "idle"} className="h-[46px] rounded-full bg-fg px-[26px] text-[13px] font-semibold text-white transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40">
+                {/* always dark, as in the mock-up: with nothing changed it does nothing */}
+                <StatefulButton type="button" onClick={save} state={saving.state} successText={c.saved} className="h-[46px] rounded-full bg-fg px-[26px] text-[13px] font-semibold text-white transition hover:-translate-y-0.5">
                   {c.save}
                 </StatefulButton>
               </div>
