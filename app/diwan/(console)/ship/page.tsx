@@ -455,6 +455,7 @@ const okTime = (v: string) => lineLength(v) > 0 && lineLength(v) <= LIMITS.shipT
 const CUTOFFS = [10, 11, 12, 13, 14, 15, 16];
 
 /** A switch, read by screen readers as one (the ways to pay on the settings page use the same) */
+// PARITY: use GlassSwitch (the mock-up's Liquid Glass switch, from build-shared)
 function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (v: boolean) => void }) {
   return (
     <button
@@ -500,9 +501,13 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
     const speed = (k: FastLevel): ShipSpeed => ({ on: draft[k].on, price: Number(draft[k].price), time: draft[k].time, cities: draft[k].cities });
     const levels: ShipLevels = { on: draft.on, standard: { time: draft.standard.time }, express: speed("express"), sameDay: { ...speed("sameDay"), cutoff: draft.sameDay.cutoff } };
     const sent = draft;
-    void s.save({ price: Number(draft.standard.price), levels }, (v) => {
+    /* standard's price goes only when it was changed here: otherwise a price just saved by the card above (with its
+       reason) would be put back to the one this card read before */
+    const price = Number(draft.standard.price);
+    void s.save({ ...(price !== d.value.price ? { price } : {}), levels }, (v) => {
       setDraft((cur) => keepNewer(cur, sent, draftOf(v.levels, v.price)));
       setLogged(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
+      /* PARITY: use toast (the mock-up's corner toast «تم الحفظ» · «سرعات التوصيل» / "Saved" · "Delivery speeds") */
     });
   };
   const label = "grid gap-1.5 text-[11.5px] font-semibold text-muted";
