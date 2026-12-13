@@ -627,7 +627,7 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
                 <span aria-hidden className="inline-block transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1">→</span>
               </button>
               {/* PARITY: use GlassSwitch (the shared switch being built on build-shared-2026-12-13); the dashboard's
-                  current switch for now, in the mock-up's green and size with its springy knob */}
+                  current switch for now, in the orange, size and pill knob the mock-up shows (its glass switch: 46×22) */}
               <label className={`relative inline-flex ${live ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`} title={live ? undefined : demoOffText(lang)}>
                 <input
                   type="checkbox"
@@ -638,8 +638,8 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
                   className="peer sr-only"
                   aria-label={c.on(c.names[n.step])}
                 />
-                <span aria-hidden className="relative h-[22px] w-[38px] rounded-full bg-[#ebe4da] transition-colors duration-300 peer-checked:bg-[#1f7a4d] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#e67726] peer-checked:[&>span]:translate-x-4 rtl:peer-checked:[&>span]:-translate-x-4">
-                  <span className="absolute start-[3px] top-[3px] h-4 w-4 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-transform duration-[350ms] ease-[cubic-bezier(.34,1.56,.64,1)]" />
+                <span aria-hidden className="relative h-[22px] w-[46px] rounded-full bg-[#ebe4da] transition-colors duration-300 peer-checked:bg-[#e67726] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#e67726] peer-checked:[&>span]:translate-x-4 rtl:peer-checked:[&>span]:-translate-x-4">
+                  <span className="absolute start-[2px] top-[2px] h-[18px] w-[26px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-transform duration-[350ms] ease-[cubic-bezier(.34,1.56,.64,1)]" />
                 </span>
               </label>
             </div>
