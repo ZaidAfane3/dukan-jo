@@ -6,7 +6,8 @@ import { latin } from "@/components/digits";
 import type { CommissionSettings } from "@/components/diwan/platformSettings";
 import { OwnPasswordField, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { Select, todayJo } from "@/components/diwan/shopBits";
-import { area, Badge, Btn, card, field, Loaded, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { useSaveState } from "@/components/StatefulButton";
+import { area, Badge, Btn, card, field, Loaded, SaveBtn, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 
 /* One store's part of Dukkan's commission on its Diwan page (app/diwan/(console)/shops/[id]): its Dukkan Card, what it
    owes Dukkan (all time), its own commission values (empty: Diwan's default, Settings) and the payment notices its
@@ -227,9 +228,10 @@ function ValuesForm({ id, d, close, saved }: { id: string; d: Data; close: () =>
     black: own.black !== undefined ? String(own.black) : "",
   });
   const [myPassword, setMyPassword] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sending = useRef(false);
+  /* Save shows the save reaching the server (StatefulButton.tsx), and the form closes a moment after "Saved" */
+  const button = useSaveState();
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const x = latin(e.target.value).replace(k === "rate" ? /[^\d.,٫]/g : /[^\d]/g, "");
     setV((o) => ({ ...o, [k]: x }));
@@ -246,13 +248,13 @@ function ValuesForm({ id, d, close, saved }: { id: string; d: Data; close: () =>
   const save = async () => {
     if (sending.current) return;
     sending.current = true;
-    setBusy(true);
     setError("");
+    button.start();
     const r = await send(`/api/diwan/shops/${id}/commission`, "PUT", { ...v, myPassword });
     sending.current = false;
-    setBusy(false);
+    button.finish(r.ok);
     if (!r.ok) return setError(failWords(t, r));
-    saved();
+    button.afterSaved(saved);
   };
   return (
     <div className="space-y-3">
@@ -279,9 +281,9 @@ function ValuesForm({ id, d, close, saved }: { id: string; d: Data; close: () =>
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Btn disabled={busy || !myPassword} onClick={save}>
-          {busy ? t("Saving…", "جارٍ الحفظ…") : t("Save", "حفظ")}
-        </Btn>
+        <SaveBtn disabled={!myPassword} state={button.state} onClick={() => void save()}>
+          {t("Save", "حفظ")}
+        </SaveBtn>
         <Btn kind="ghost" onClick={close}>
           {t("Cancel", "إلغاء")}
         </Btn>
