@@ -61,6 +61,8 @@ export default function SettingsPage() {
                 clicks: each its own switch, for every store (merchants see only what is on here) */}
             <OrderNotices e={d.settings.order_notices} />
             <CampaignTracking e={d.settings.campaign_tracking} />
+            {/* the merchant Reports page's newer parts, each on or off for every store */}
+            <ReportsSwitches e={d.settings.reports_features} />
             <div className="xl:col-span-2">
               <LegalTemplates e={d.settings.store_legal_templates} legal={d.legal} />
             </div>
@@ -1237,6 +1239,60 @@ function CampaignTracking({ e }: { e: Entry<"campaign_tracking"> }) {
         title={t("Count opens and clicks", "عدّ الفتح والنقر")}
         sub={t("Each campaign email carries an invisible picture and sends its button through Dukkan.", "تحمل كل رسالة حملة صورة غير مرئية، ويمرّ زرّها عبر دكان.")}
       />
+    </Section>
+  );
+}
+
+/* The merchant Reports page's newer parts (components/Reports.tsx), each on or off for every store. Off: the merchant
+   doesn't see it, and the server refuses it (GET /api/visits leaves out the visits by hour; PUT /api/store keeps no
+   saved report list) */
+function ReportsSwitches({ e }: { e: Entry<"reports_features"> }) {
+  const t = useT();
+  const s = useSaver("reports_features", e);
+  const rows: { k: keyof PlatformSettings["reports_features"]; name: string; sub: string }[] = [
+    {
+      k: "activity",
+      name: t("Your store's activity", "نشاط متجرك"),
+      sub: t("The calendar and busiest times of orders, sales and visits.", "تقويم الطلبات والمبيعات والزيارات وأوقات الذروة."),
+    },
+    {
+      k: "files",
+      name: t("Create and manage reports", "إنشاء التقارير وإدارتها"),
+      sub: t("Reports the merchant downloads as Excel (CSV) or PDF, kept to download again.", "تقارير ينزّلها التاجر بصيغة Excel (CSV) أو PDF، وتُحفظ لتنزيلها مرة أخرى."),
+    },
+  ];
+  return (
+    <Section
+      title={t("Merchant reports", "تقارير التاجر")}
+      sub={t("Switch a part of the merchants' Reports page on or off for every store.", "شغّل جزءًا من صفحة تقارير التاجر أو أوقفه لكل المتاجر.")}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save()}
+    >
+      {rows.map(({ k, name, sub }) => {
+        const on = s.value[k];
+        return (
+          <div key={k} className={`flex items-center gap-3 rounded-2xl p-4 ring-1 transition ${on ? "bg-card ring-primary/40" : "bg-soft/60 ring-fg/10"}`}>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{name}</p>
+              <p className="text-xs text-muted">{sub}</p>
+              <p className={`mt-1 text-xs font-semibold ${on ? "text-emerald-700" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
+            </div>
+            {/* PARITY: use GlassSwitch */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={on}
+              aria-label={name}
+              onClick={() => s.setValue({ ...s.value, [k]: !on })}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+            >
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+            </button>
+          </div>
+        );
+      })}
     </Section>
   );
 }

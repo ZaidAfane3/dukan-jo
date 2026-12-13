@@ -67,6 +67,11 @@ export type OrderNotices = { confirmed: boolean; shipping: boolean; delivered: b
 /* Whether a store's campaign emails count who opened them and who pressed their button (server/campaigns.ts). Off: new
    campaigns carry no counting, the merchant sees no Opened / Clicked numbers, and the counting links record nothing. */
 export type CampaignTracking = { on: boolean };
+/* The merchant Reports page's newer parts, each switched on or off by staff: activity, the «نشاط متجرك» card (orders,
+   sales and visits by day and by hour; off: the card is gone and GET /api/visits leaves out the visits by hour); files,
+   making and keeping reports to download as CSV or PDF («إنشاء تقرير» / «إدارة التقارير»; off: the buttons are gone and
+   the server keeps no saved report list) */
+export type ReportsFeatures = { activity: boolean; files: boolean };
 
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
@@ -81,6 +86,7 @@ export type PlatformSettings = {
   info_pages: InfoPagesSwitches;
   order_notices: OrderNotices;
   campaign_tracking: CampaignTracking;
+  reports_features: ReportsFeatures;
   /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
      OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
   invoice_printing: { on: boolean };
@@ -105,14 +111,14 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
-   cart reminders, and which parts of the info pages editor are on.
+   cart reminders, which parts of the info pages editor are on, and which parts of the reports page are switched on.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
    signed in. The home page's switches (home_options) are only on/off for what a merchant's own home page shows. */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -184,6 +190,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   /* every step on (each store still chooses its own; the refund email starts off there); SAMPLE limit of 200 a day */
   order_notices: { confirmed: true, shipping: true, delivered: true, refund: true, perDay: 200 },
   campaign_tracking: { on: true },
+  /* SAMPLE: both on, as the mock-up draws the page (owner decides whether they stay) */
+  reports_features: { activity: true, files: true },
   /* SAMPLE starting value (owner, 13 Dec 2026): on */
   invoice_printing: { on: true },
   /* SAMPLE starting value (13 Dec 2026): on, as in the mock-up */
@@ -439,6 +447,10 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
     }
 
+    case "reports_features": {
+      if (!isObj(v) || typeof v.activity !== "boolean" || typeof v.files !== "boolean") return null;
+      return { activity: v.activity, files: v.files };
+    }
     case "order_notices": {
       /* four switches and a whole number; anything else is refused, never guessed */
       if (!isObj(v)) return null;

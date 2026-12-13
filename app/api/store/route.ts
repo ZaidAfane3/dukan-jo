@@ -6,6 +6,7 @@ import { seal } from "@/server/crypto";
 import { approvedFor, courierApprovals, handOverProofs, ownCourierPhone, pinLegacyApprovals, pinNextApprovals, proofChecks } from "@/server/courierProof";
 import { proofSent, sellWhy, type SellWhy } from "@/components/sellWhy";
 import { db } from "@/server/db";
+import { readSetting } from "@/server/settings";
 import { keepMediaInUse, movePicturesOut, sweepSoon } from "@/server/media";
 import { SHOP_KEYS, slugTaken, syncShop, touchShop } from "@/server/shops";
 import { mergeOnlineSales, ONLINE_KEYS, onlineRev, renumberHandOrders, sellPlatform, shopLock, sizesNamedTwice, type OnlineKey } from "@/server/storeOrders";
@@ -15,7 +16,6 @@ import { stripPaidLooks } from "@/components/themeLooks";
 import { valueVersion } from "@/server/storeVersion";
 import { keepLegalPages } from "@/server/legalPages";
 import { enforcePagesSave } from "@/server/infoPages";
-import { readSetting } from "@/server/settings";
 import { slugHeld } from "@/server/slugHolds";
 import { STORE_QR_KEY } from "@/components/storeQr";
 import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
@@ -158,6 +158,9 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   if (set.length + remove.length > 500) return answer({ result: "invalid" }, 400);
   for (const [k, v] of set) if (!okKey(k) || typeof v !== "string") return answer({ result: "invalid" }, 400);
   for (const k of remove) if (typeof k !== "string" || !okKey(k)) return answer({ result: "invalid" }, 400);
+  /* the reports he made to download again (components/Reports.tsx) are kept only while Diwan has report files on */
+  const reportsAt = set.findIndex(([k]) => k === "seen-reports");
+  if (reportsAt >= 0 && !(await readSetting("reports_features")).files) set.splice(reportsAt, 1);
   /* the version each list's copy came from ("" when the browser had none on the server): a list changed since is not
      saved, and the answer gives it as it is now ("stale"), for the browser to merge with its own and send again. The
      setup, pause and themes (VERSION_KEYS) name one only when the browser sends a change it kept waiting from before

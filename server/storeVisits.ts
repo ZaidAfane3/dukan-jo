@@ -36,6 +36,10 @@ const TZ = "Asia/Amman";
 const TODAY = `(date_trunc('day', now() AT TIME ZONE '${TZ}') AT TIME ZONE '${TZ}')`;
 const YESTERDAY = `((date_trunc('day', now() AT TIME ZONE '${TZ}') - interval '1 day') AT TIME ZONE '${TZ}')`;
 const DAY_OF = (col: string) => `(${col} AT TIME ZONE '${TZ}')::date`;
+/* the hour of the day in Jordan, 0 to 23 */
+const HOUR_OF = (col: string) => `extract(hour FROM ${col} AT TIME ZONE '${TZ}')::int`;
+/* how far back the Reports page's visits by day reach: a year and the year before it, to compare the two */
+const HISTORY_DAYS = 731;
 
 /* A new visit after this long without a page opened (the same as most shop analytics) */
 const VISIT_GAP_MINUTES = 30;
@@ -207,7 +211,7 @@ export async function rollUpVisits(pool: Pool): Promise<number> {
     }
     /* now() is the same for the whole transaction, so both statements use the same edge */
     await c.query(
-      `INSERT INTO store_visit_days (account_id, day, visitors, visits, views, sources, products)
+      `INSERT INTO store_visit_days (account_id, day, visitors, visits, views, sources, products, hours)
        SELECT d.account_id, d.day, d.visitors, d.visits, d.views,
               COALESCE((SELECT jsonb_object_agg(s.source, s.n)
                           FROM (SELECT source, count(*) AS n FROM store_visits v
@@ -216,14 +220,18 @@ export async function rollUpVisits(pool: Pool): Promise<number> {
               COALESCE((SELECT jsonb_object_agg(p.product_id::text, p.n)
                           FROM (SELECT product_id, count(*) AS n FROM store_visits v
                                  WHERE v.account_id = d.account_id AND ${DAY_OF("v.at")} = d.day AND v.product_id IS NOT NULL
-                                 GROUP BY product_id ORDER BY count(*) DESC, product_id LIMIT ${TOP_PRODUCTS_PER_DAY}) p), '{}'::jsonb)
+                                 GROUP BY product_id ORDER BY count(*) DESC, product_id LIMIT ${TOP_PRODUCTS_PER_DAY}) p), '{}'::jsonb),
+              COALESCE((SELECT jsonb_object_agg(h.hr::text, h.n)
+                          FROM (SELECT ${HOUR_OF("v.at")} AS hr, count(*) AS n FROM store_visits v
+                                 WHERE v.account_id = d.account_id AND ${DAY_OF("v.at")} = d.day AND v.new_visit
+                                 GROUP BY 1) h), '{}'::jsonb)
          FROM (SELECT account_id, ${DAY_OF("at")} AS day, count(DISTINCT visitor)::int AS visitors,
                       (count(*) FILTER (WHERE new_visit))::int AS visits, count(*)::int AS views
                  FROM store_visits WHERE at < ${YESTERDAY}
                 GROUP BY 1, 2) d
        ON CONFLICT (account_id, day) DO UPDATE
          SET visitors = EXCLUDED.visitors, visits = EXCLUDED.visits, views = EXCLUDED.views,
-             sources = EXCLUDED.sources, products = EXCLUDED.products`,
+             sources = EXCLUDED.sources, products = EXCLUDED.products, hours = EXCLUDED.hours`,
     );
     const gone = await c.query(`DELETE FROM store_visits WHERE at < ${YESTERDAY}`);
     await c.query("COMMIT");
@@ -318,6 +326,18 @@ async function readVisitStats(accountId: string): Promise<VisitStats> {
             AND day >= LEAST(${DAY_OF("now()")} - 29, date_trunc('month', now() AT TIME ZONE '${TZ}')::date)`,
         [accountId],
       ),
+      /* Reports: the visits of each day further back (two years, to compare a year with the one before), with the hours
+         they started, and the same hours for the days still raw */
+      () => q(
+        `SELECT day::text AS day, visits, hours FROM store_visit_days
+          WHERE account_id = $1 AND day > ${DAY_OF("now()")} - ${HISTORY_DAYS} AND visits > 0`,
+        [accountId],
+      ),
+      () => q(
+        `SELECT ${DAY_OF("at")}::text AS day, ${HOUR_OF("at")} AS h, count(*)::int AS n FROM store_visits
+          WHERE account_id = $1 AND new_visit GROUP BY 1, 2`,
+        [accountId],
+      ),
     ]) answers.push(await run());
     await c.query("COMMIT");
   } catch (e) {
@@ -326,7 +346,7 @@ async function readVisitStats(accountId: string): Promise<VisitStats> {
   } finally {
     c.release();
   }
-  const [edges, lastHour, minutes, hours, rawDays, rawSources, rawProducts, saved] = answers;
+  const [edges, lastHour, minutes, hours, rawDays, rawSources, rawProducts, saved, older, rawHours] = answers;
   const today: string = edges.rows[0].today;
   const monthStart: string = edges.rows[0].month;
   const hourNow = Number(edges.rows[0].hour);
@@ -361,6 +381,22 @@ async function readVisitStats(accountId: string): Promise<VisitStats> {
   for (const r of rawSources.rows) if (inRange(r.day)) sources.set(r.source, (sources.get(r.source) ?? 0) + r.n);
   for (const r of rawProducts.rows) if (inRange(r.day)) products.set(Number(r.product_id), (products.get(Number(r.product_id)) ?? 0) + r.n);
 
+  /* Reports: each day's visits over two years (a day still raw from its raw rows, as above), and the last 30 days'
+     visits by weekday and hour */
+  const history = new Map<string, number>();
+  for (const r of older.rows) history.set(r.day, Number(r.visits));
+  for (const r of rawDays.rows) history.set(r.day, Number(r.visits));
+  const weekHours = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
+  const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
+  for (const r of older.rows) {
+    if (rawDayNames.has(r.day) || !inRange(r.day)) continue;
+    for (const [h, n] of Object.entries((r.hours ?? {}) as Record<string, unknown>)) {
+      const hour = Number(h);
+      if (Number.isInteger(hour) && hour >= 0 && hour < 24) weekHours[weekday(r.day)][hour] += Number(n) || 0;
+    }
+  }
+  for (const r of rawHours.rows) if (inRange(r.day) && r.h >= 0 && r.h < 24) weekHours[weekday(r.day)][r.h] += r.n;
+
   const fiveMin = Array.from({ length: 12 }, () => 0);
   for (const r of minutes.rows) fiveMin[11 - r.b] = r.n;
   const hourRows = new Map<number, { visitors: number; views: number }>(hours.rows.map((r: { at: string; visitors: number; views: number }) => [Number(r.at), { visitors: r.visitors, views: r.views }]));
@@ -382,6 +418,8 @@ async function readVisitStats(accountId: string): Promise<VisitStats> {
     days,
     sources: Array.from(sources, ([source, visits]) => ({ source, visits })).filter((s) => s.visits > 0).sort((a, b) => b.visits - a.visits),
     products: Array.from(products, ([id, views]) => ({ id, views })).filter((p) => Number.isSafeInteger(p.id) && p.views > 0).sort((a, b) => b.views - a.views).slice(0, 10),
+    history: Array.from(history, ([day, visits]) => ({ day, visits })).filter((d) => d.visits > 0).sort((a, b) => (a.day < b.day ? -1 : 1)),
+    weekHours,
   };
 }
 

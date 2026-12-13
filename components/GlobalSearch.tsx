@@ -39,7 +39,7 @@ const pages: { href: string; en: string; ar: string; kw: string; icon: DkIconNam
   { href: "/delivery", en: "Delivery options", ar: "خيارات التوصيل", kw: "delivery shipping courier cities pickup توصيل شحن مندوب مدن استلام", icon: "delivery" },
   { href: "/pages", en: "Policies", ar: "السياسات", kw: "info pages policy privacy terms return الصفحات التعريفية سياسة الخصوصية الأحكام والشروط الاسترجاع", icon: "policies" },
   { href: "/pages/mine", en: "Pages", ar: "الصفحات", kw: "info pages about contact صفحات الصفحات التعريفية من نحن", icon: "mypages" },
-  { href: "/reports", en: "Reports", ar: "التقارير", kw: "reports analytics store performance visits payments sales customers تقارير أداء المتجر مدفوعات زيارات", icon: "reports" },
+  { href: "/reports", en: "Reports", ar: "التقارير", kw: "reports analytics visits payments sales customers store performance best sellers activity csv pdf تقارير مدفوعات زيارات أداء المتجر الأكثر مبيعا نشاط", icon: "reports" },
   { href: "/marketing/reminders", en: "Automatic reminders", ar: "التذكيرات التلقائية", kw: "reminder cart email sms تذكير", icon: "repurchase", menu: false },
   { href: "/from-dukkan", en: "From Dukkan", ar: "من دكان", kw: "dukkan news guides rules help updates أخبار أدلة قواعد مساعدة تحديثات دكان", icon: "mega", menu: false },
   { href: "/support", en: "Support tickets", ar: "تذاكر الدعم", kw: "support help ticket contact دعم مساعدة تذكرة", icon: "support", menu: false },

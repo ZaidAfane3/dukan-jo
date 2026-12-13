@@ -143,6 +143,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   info_pages: ["Info pages editor", "محرر الصفحات التعريفية"],
   order_notices: ["Customer notifications", "إشعارات العملاء"],
   campaign_tracking: ["Campaign opens and clicks", "فتح الحملات والنقر عليها"],
+  reports_features: ["Merchant reports", "تقارير التاجر"],
   invoice_printing: ["Invoice printing", "طباعة الفاتورة"],
   new_order_popup: ["New order pop-up", "نافذة الطلب الجديد"],
   product_alerts: ["Product alerts", "إشعارات المنتجات"],

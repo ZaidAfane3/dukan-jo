@@ -33,6 +33,12 @@ export type VisitStats = {
   sources: { source: VisitSource; visits: number }[];
   /* product pages opened most in the last 30 days (by product id) */
   products: { id: number; views: number }[];
+  /* Reports: the visits of each day of the last two years that had any (Jordan time, oldest first), for the period
+     figures and the activity calendar */
+  history?: { day: string; visits: number }[];
+  /* Reports: the last 30 days' visits by weekday (0 = Sunday) and the hour they started (0 to 23), Jordan time, for the
+     busiest times. Left out when Diwan has the activity card off (app/api/visits) */
+  weekHours?: number[][];
 };
 
 export const sourceNames: Record<"en" | "ar", Record<VisitSource, string>> = {
