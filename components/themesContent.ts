@@ -4,6 +4,8 @@ export const themeWords = {
   en: {
     store: {
       title: "Theme store",
+      /* the page head's big title; its last words are in the orange script style */
+      head: ["Ready designs ", "that become yours"],
       sub: "Ready-made designs for your store. Buy one, use it, then make it yours in the store designer.",
       featured: "Featured",
       inside: "What is inside",
@@ -39,6 +41,8 @@ export const themeWords = {
     },
     mine: {
       title: "My themes",
+      /* the page head's big title; its last words are in the orange script style */
+      head: ["Your ", "saved themes"],
       sub: "The themes you bought. Use one to make it your store design.",
       emptyTitle: "Want more designs?",
       emptyBody: "Besides the free designs above, the theme store has more designs for your store.",
@@ -103,6 +107,7 @@ export const themeWords = {
   ar: {
     store: {
       title: "متجر الثيمات",
+      head: ["تصاميم جاهزة ", "تصبح لك"],
       sub: "تصاميم جاهزة لمتجرك. اشترِ واحدًا، واستخدمه، ثم اجعله لك في مصمّم المتجر.",
       featured: "مميّز",
       inside: "ماذا يحتوي",
@@ -136,6 +141,7 @@ export const themeWords = {
     },
     mine: {
       title: "ثيماتي",
+      head: ["ثيماتك ", "المحفوظة"],
       sub: "الثيمات التي اشتريتها. استخدم أحدها ليصبح تصميم متجرك.",
       emptyTitle: "تريد تصاميم أكثر؟",
       emptyBody: "إلى جانب التصاميم المجانية أعلاه، في متجر الثيمات تصاميم أخرى لمتجرك.",
