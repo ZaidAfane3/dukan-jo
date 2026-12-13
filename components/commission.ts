@@ -66,7 +66,8 @@ export type WalletRow = {
 
 /** What the Wallet page shows (GET /api/wallet) */
 export type WalletData = {
-  /* the store's name on the card, and its number: the last digits on the card and what goes in the transfer note */
+  /* the store's name on the card, and its store number (server/storeNumber.ts: its own random 5 digits, not its account
+     id; "" when there is none, the tour): the digits on the card and what goes in the transfer note */
   store: { name: string; number: string };
   settings: CommissionSettings;
   payee: CommissionPayee;

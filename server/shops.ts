@@ -6,6 +6,7 @@ import { lookupKeys, NAME_KEYS_VERSION, nameKeys, nameSearchKeys, plainText, sea
 import { db } from "./db";
 import { logMerchant, type MerchantAction, type MerchantMeta } from "./merchantLog";
 import { holdOldSlug } from "./slugHolds";
+import { giveStoreNumber, readStoreNumber } from "./storeNumber";
 import { SETUP_STEPS } from "@/components/safeOrder";
 
 /* The shops table: one row per merchant account, worked out on the server from what the merchant's pages sync to
@@ -170,21 +171,25 @@ export async function syncShop(
          nulls); a row that already counted some with no date stays without one */
       first_product_at = LEAST(shops.first_product_at, $17::timestamptz, CASE WHEN shops.product_count = 0 AND EXCLUDED.product_count > 0 THEN now() END),
       first_order_at = LEAST(shops.first_order_at, $15::timestamptz, CASE WHEN shops.order_count = 0 AND EXCLUDED.order_count > 0 THEN now() END),
-      updated_at = now()`;
+      updated_at = now()
+    RETURNING store_number`;
   let slugKept = values[2] as string | null;
   let dropped: string | null = null;
+  let saved: { rows: { store_number: number | null }[] };
   try {
-    await c.query(sql, values);
+    saved = await c.query(sql, values);
   } catch (e) {
     /* the link belongs to another shop (saved before links were checked, or two saves at once): kept without it */
     if ((e as { code?: string }).code !== "23505") throw e;
-    await c.query(sql, [...values.slice(0, 2), null, ...values.slice(3)]);
+    saved = await c.query(sql, [...values.slice(0, 2), null, ...values.slice(3)]);
     slugKept = null;
     dropped = await dropSetupSlug(c, accountId, values[2] as string).catch((e) => {
       console.error("[shops] dropping a taken link", accountId, e);
       return null;
     });
   }
+  /* a shop row made just now (or one that somehow has none): its store number (server/storeNumber.ts) */
+  if (saved.rows[0] && saved.rows[0].store_number == null) await giveStoreNumber(c, accountId);
   /* a live store's old link is held for it for a while (server/slugHolds.ts): a problem there never fails the save */
   if (was?.published && (was.slug ?? "").toLowerCase() !== (slugKept ?? "").toLowerCase())
     await holdOldSlug(c, accountId, was.slug ?? "", slugKept).catch((e) => console.error("[shops] holding old link", accountId, e));
@@ -281,6 +286,7 @@ async function prepareBatch(): Promise<boolean> {
   const { rows } = await pool.query(`SELECT a.id, a.created_at FROM accounts a WHERE NOT EXISTS (SELECT 1 FROM shops s WHERE s.account_id = a.id) LIMIT 500`);
   for (const r of rows) {
     await pool.query(`INSERT INTO shops (account_id, created_at) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [r.id, r.created_at]);
+    await giveStoreNumber(pool, r.id);
     await syncShop(r.id, pool);
   }
   /* accounts from before owners could be found by name: the fingerprints of their name's words, 500 at a time (the
@@ -368,7 +374,10 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
        its full words (every word typed must be one of the name's words, in any order) */
     const words = nameSearchKeys(q).slice(0, 6);
     const byName = words.length ? ` OR a.name_keys @> ${add(words)}::text[]` : "";
-    where.push(`(s.name ILIKE ${like} OR s.slug ILIKE ${like} OR a.email_hash = ${add(e)} OR a.phone_hash = ${add(m)}${byName})`);
+    /* the store number (server/storeNumber.ts) when what was typed is one: 5 digits, «#48213» too */
+    const no = readStoreNumber(q);
+    const byNumber = no === null ? "" : ` OR s.store_number = ${add(no)}`;
+    where.push(`(s.name ILIKE ${like} OR s.slug ILIKE ${like} OR a.email_hash = ${add(e)} OR a.phone_hash = ${add(m)}${byName}${byNumber})`);
   }
   const status = p.get("status");
   if (status && (SHOP_STATUSES as readonly string[]).includes(status)) where.push(`(${STATUS_SQL}) = ${add(status)}`);
@@ -390,7 +399,7 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
     merchant's contacts with no password and no trace. They come one store at a time behind the staff member's password
     (app/api/diwan/shops/[id]/contacts), or all together in the export (SHOP_EXPORT_COLUMNS), which needs it too. The
     search still finds an owner by the full email or mobile typed (their fingerprints, shopListSql). */
-export const SHOP_LIST_COLUMNS = `s.account_id AS id, s.name, s.slug, a.name AS owner,
+export const SHOP_LIST_COLUMNS = `s.account_id AS id, s.name, s.slug, s.store_number, a.name AS owner,
   (${STATUS_SQL}) AS status, s.setup_done, s.published, s.paused, s.ship_mode, s.product_count, ${STORE_PAGE_SQL},
   s.last_seen_at, s.created_at,
   /* the theme the store uses, for the list's «الثيم» column (the redesign mock-up, html:1312): its id, and the theme

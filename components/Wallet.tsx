@@ -149,8 +149,8 @@ function DukkanCard({ level, w, store, mini = false, onOpen, expanded }: { level
     ref.current?.classList.remove("is-lit");
     ref.current?.style.setProperty("--mx", "50%");
   };
-  /* the store's number as the card's last four digits */
-  const digits = (store?.number ?? "").replace(/\D/g, "").slice(-4).padStart(4, "0");
+  /* the store number, all 5 digits, on the card (owner, 14 Dec 2026); the tour and a guest have none: five zeros */
+  const digits = (store?.number ?? "").replace(/\D/g, "").padStart(5, "0");
   return (
     <div className="dc-wrap">
       <div

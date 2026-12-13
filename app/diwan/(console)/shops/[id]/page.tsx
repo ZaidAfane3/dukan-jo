@@ -9,7 +9,7 @@ import { askShopContacts, ContactCell, ContactDialog, type ContactInfo } from "@
 import { ShopNotes } from "@/components/diwan/ShopNotes";
 import { DkIcon } from "@/components/dash/Icon";
 import { ticketHref } from "@/components/diwan/TicketChat";
-import { MARK_METHODS, MethodBadge, methodText, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, todayJo, type ShopStatus } from "@/components/diwan/shopBits";
+import { MARK_METHODS, MethodBadge, methodText, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, StoreNo, todayJo, type ShopStatus } from "@/components/diwan/shopBits";
 import { PRIORITY, STATUS as TICKET_STATUS, KIND, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
 import { area, Badge, Btn, card, field, Loaded, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
@@ -27,6 +27,8 @@ type Shop = {
   id: string;
   name: string;
   slug: string | null;
+  /* the store number (server/storeNumber.ts): on the merchant's Dukkan Card and in his transfer note; not its id */
+  store_number: number | null;
   color: string;
   store_phone: string;
   setup_done: number;
@@ -165,6 +167,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 <div dir="ltr" className="truncate text-[12px] text-dk-muted rtl:text-end">
                   {sh.slug ? storeLink(sh.slug) : t("No store link chosen yet", "لم يُختر رابط المتجر بعد")}
                 </div>
+                <StoreNo n={sh.store_number} className="block text-[12px] text-dk-muted" />
               </div>
               <StatusBadge status={sh.status} />
             </header>
@@ -912,6 +915,15 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     const P = (k: keyof typeof pay) => (v: string) => setPay((x) => ({ ...x, [k]: v }));
     body = (
       <>
+        {/* the number the merchant writes in his transfer note, to check the money is from this store */}
+        {sh.store_number != null && (
+          <p className="text-sm text-muted">
+            {t("This store's number, to match the transfer note:", "رقم هذا المتجر، لمطابقته مع ملاحظة التحويل:")}{" "}
+            <bdi dir="ltr" className="font-semibold tabular-nums text-fg">
+              {sh.store_number}
+            </bdi>
+          </p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{t("Amount (JOD) *", "المبلغ (د.أ) *")}</span>

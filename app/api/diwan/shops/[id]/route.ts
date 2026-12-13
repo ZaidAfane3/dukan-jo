@@ -7,6 +7,7 @@ import { ORDERS_SQL, prepareShops, SALES_SQL, SHOP_KEYS, STATUS_SQL, STORE_ORDER
 import { SHOWN_SQL } from "@/components/diwan/activityWords";
 import { can, staffRoute } from "@/server/staff";
 import { shopVisitors30 } from "@/server/storeVisits";
+import { giveStoreNumber } from "@/server/storeNumber";
 import { FREE_THEME_IDS } from "@/components/platformDefaults";
 import { CODE_THEME_IDS, type Bi } from "@/components/themeListing";
 import { themePrice } from "@/components/themePrices";
@@ -65,6 +66,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     const { rows } = await pool.query(`SELECT id, created_at FROM accounts WHERE id = $1`, [ctx.params.id]);
     if (rows[0]) {
       await pool.query(`INSERT INTO shops (account_id, created_at) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [rows[0].id, rows[0].created_at]);
+      await giveStoreNumber(pool, rows[0].id);
       await syncShop(rows[0].id, pool);
       id = String(rows[0].id);
     }
@@ -81,7 +83,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   };
   const billing = can(staff, "billing");
   const [shop, payments, themes, tickets, documents, reports, deletions, activityRaw] = await Promise.all([
-    q(`SELECT s.account_id AS id, s.name, s.slug, s.color, s.phone AS store_phone, s.setup_done, s.published, s.paused, s.ship_mode, s.ship_name, s.pickup, s.store_pays,
+    q(`SELECT s.account_id AS id, s.name, s.slug, s.store_number, s.color, s.phone AS store_phone, s.setup_done, s.published, s.paused, s.ship_mode, s.ship_name, s.pickup, s.store_pays,
               s.pickup_city, s.pickup_address, s.status AS shop_status, s.suspend_reason, s.suspended_at, s.product_count,
               /* its orders and sales as the merchant's Home shows them: its own and its store page's, without the card
                  and CliQ test orders (server/shops.ts STORE_ORDERS_SQL), and the two apart (STORE_PAGE_SQL) */

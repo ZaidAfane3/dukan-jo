@@ -5,7 +5,7 @@ import { LEVELS, rateText, type ObjectionDecision, type ObjectionReason } from "
 import { latin } from "@/components/digits";
 import type { CommissionSettings } from "@/components/diwan/platformSettings";
 import { OwnPasswordField, passwordAgainWords } from "@/components/diwan/passwordAgain";
-import { Select, todayJo } from "@/components/diwan/shopBits";
+import { Select, StoreNo, todayJo } from "@/components/diwan/shopBits";
 import { useSaveState } from "@/components/StatefulButton";
 import { area, Badge, Btn, card, field, Loaded, SaveBtn, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 
@@ -421,7 +421,7 @@ function AnswerForm({ id, notice, action, close, saved }: { id: string; notice: 
 export function WaitingCommissionNotices() {
   const t = useT();
   const f = useFmt();
-  const s = useApi<{ notices: { id: string; shopId: string; shop: string; amount: string; at: string }[] }>("/api/diwan/commission-notices");
+  const s = useApi<{ notices: { id: string; shopId: string; shop: string; number: number | null; amount: string; at: string }[] }>("/api/diwan/commission-notices");
   const list = s.data?.notices ?? [];
   if (!list.length) return null;
   return (
@@ -433,7 +433,8 @@ export function WaitingCommissionNotices() {
         {list.map((n) => (
           <li key={n.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span>
-              <b>{n.shop || t(`Store #${n.shopId}`, `متجر رقم ${n.shopId}`)}</b> · <span className="tabular-nums">{f.jod(n.amount)}</span> · <span className="text-muted">{f.ago(n.at)}</span>
+              {/* the store number beside the name: the one the merchant wrote in his transfer note (shopBits StoreNo) */}
+              <b>{n.shop || t("(no store name yet)", "(لا اسم للمتجر بعد)")}</b> <StoreNo n={n.number} /> · <span className="tabular-nums">{f.jod(n.amount)}</span> · <span className="text-muted">{f.ago(n.at)}</span>
             </span>
             <a href={`/diwan/shops/${n.shopId}#shop-commission`} className="font-semibold text-primary underline-offset-2 hover:underline">
               {t("Open the store", "فتح المتجر")}
@@ -712,7 +713,7 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
 export function OpenCommissionObjections() {
   const t = useT();
   const f = useFmt();
-  const s = useApi<{ objections: { n: number; shopId: string; shop: string; orders: number; numbers?: number[]; amount: string; at: string }[] }>("/api/diwan/commission-objections");
+  const s = useApi<{ objections: { n: number; shopId: string; shop: string; number: number | null; orders: number; numbers?: number[]; amount: string; at: string }[] }>("/api/diwan/commission-objections");
   const list = s.data?.objections ?? [];
   if (!list.length) return null;
   const openCase = (shopId: string) => (window.location.href = `/diwan/shops/${shopId}#shop-objections`);
@@ -744,7 +745,7 @@ export function OpenCommissionObjections() {
                 className="cursor-pointer border-b border-[#ebe4da] last:border-b-0 hover:bg-[#f6f2ec] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#e67726]"
               >
                 <td className="px-2.5 py-3">
-                  <b>{o.shop || t(`Store #${o.shopId}`, `متجر رقم ${o.shopId}`)}</b>
+                  <b>{o.shop || (o.number ? t(`Store ${o.number}`, `المتجر ${o.number}`) : t("(no store name yet)", "(لا اسم للمتجر بعد)"))}</b>
                 </td>
                 <td className="px-2.5 py-3 font-mono text-[13px]" dir="ltr">
                   #{o.n}
