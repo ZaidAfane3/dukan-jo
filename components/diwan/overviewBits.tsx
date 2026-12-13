@@ -8,19 +8,24 @@ import { useFmt, useT } from "./ui";
 /* Pieces of Diwan's Overview (app/diwan/(console)/page.tsx) that other pages show too: the stores table (Stores list)
    and the funnel's bars (the Onboarding funnel page). */
 
-export type NewStore = { id: string; name: string; slug: string | null; theme_id: string | null; theme_name: { en?: string; ar?: string } | null; created_at: string; setup_done: number; status: string };
+export type NewStore = { id: string; name: string; slug: string | null; owner?: string | null; theme_id: string | null; theme_name: { en?: string; ar?: string } | null; created_at: string; setup_done: number; status: string };
 export type Funnel = { signed_up: number; setup: number; product: number; published: number; ordered: number };
 
+/** More columns after the mock-up's five, for a page that keeps the app's own figures (the Stores list: products,
+    orders, sales, dates). Each cell gets the row. */
+export type StoreColumns<R> = { head: string[]; cells: (r: R) => React.ReactNode[] };
+
 /** The stores table of the mock-up (html:1312): the store with its link, the contact (hidden, click to copy after the
-    password), the theme, the status and the setup steps n/6. A click on a row opens the store. */
-export function StoresTable({ rows, onOpen }: { rows: NewStore[]; onOpen: (id: string) => void }) {
+    password), the theme, the status and the setup steps n/6. A click anywhere on a row opens the store. `more`: extra
+    columns after those five; `empty`: the words when there is no row. */
+export function StoresTable<R extends NewStore>({ rows, onOpen, more, empty }: { rows: R[]; onOpen: (id: string) => void; more?: StoreColumns<R>; empty?: string }) {
   const t = useT();
-  if (!rows.length) return <p className="py-6 text-center text-[13px] text-dk-muted">{t("No new stores in this period.", "لا متاجر جديدة في هذه الفترة.")}</p>;
-  const th = "border-b border-dk-line px-1.5 py-2 text-start text-[12px] font-medium text-dk-muted";
+  if (!rows.length) return <p className="py-6 text-center text-[13px] text-dk-muted">{empty ?? t("No new stores in this period.", "لا متاجر جديدة في هذه الفترة.")}</p>;
+  const th = "whitespace-nowrap border-b border-dk-line px-1.5 py-2 text-start text-[12px] font-medium text-dk-muted";
   const td = "border-b border-dk-line px-1.5 py-[11px] align-middle";
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[520px] text-[13px]">
+      <table className={`w-full text-[13px] ${more ? "min-w-[860px]" : "min-w-[520px]"}`}>
         <thead>
           <tr>
             <th className={th}>{t("Store", "المتجر")}</th>
@@ -28,13 +33,18 @@ export function StoresTable({ rows, onOpen }: { rows: NewStore[]; onOpen: (id: s
             <th className={th}>{t("Theme", "الثيم")}</th>
             <th className={th}>{t("Status", "الحالة")}</th>
             <th className={th}>{t("Steps", "الخطوات")}</th>
+            {more?.head.map((h) => (
+              <th key={h} className={th}>
+                {h}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody className="[&>tr:last-child>td]:border-0">
           {rows.map((r) => (
             <tr key={r.id} onClick={() => onOpen(r.id)} className="cursor-pointer transition-colors hover:bg-dk-soft">
               <td className={`${td} max-w-[14rem]`}>
-                <Link href={`/diwan/shops/${r.id}`} onClick={(e) => e.stopPropagation()} dir="auto" className="block truncate font-bold">
+                <Link href={`/diwan/shops/${r.id}`} onClick={(e) => e.stopPropagation()} title={r.name || undefined} dir="auto" className="block truncate font-bold">
                   {r.name || t("(no name yet)", "(بلا اسم بعد)")}
                 </Link>
                 {r.slug && (
@@ -44,13 +54,26 @@ export function StoresTable({ rows, onOpen }: { rows: NewStore[]; onOpen: (id: s
                 )}
               </td>
               <td className={td}>
-                <ContactCell shopId={r.id} />
+                {/* the owner's name is the app's own (not in the mock-up): a quiet line above the hidden contact */}
+                {r.owner && (
+                  <div dir="auto" title={r.owner} className="max-w-[9rem] truncate text-[11.5px] text-dk-muted">
+                    {r.owner}
+                  </div>
+                )}
+                <ContactCell shopId={r.id} owner={r.owner} />
               </td>
               <td className={`${td} text-dk-muted`}>{themeNameOf(t, r.theme_id, r.theme_name)}</td>
               <td className={td}>
                 <StatusBadge status={r.status} />
               </td>
-              <td className={`${td} tabular-nums text-dk-muted`}>{r.setup_done}/6</td>
+              <td className={`${td} tabular-nums text-dk-muted`}>
+                <span dir="ltr">{r.setup_done}/6</span>
+              </td>
+              {more?.cells(r).map((c, i) => (
+                <td key={i} className={`${td} whitespace-nowrap tabular-nums`}>
+                  {c}
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>
@@ -89,4 +112,3 @@ export function FunnelBars({ d }: { d: Funnel }) {
     </div>
   );
 }
-

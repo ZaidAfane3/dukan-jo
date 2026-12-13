@@ -5,11 +5,13 @@ import { useRef, useState, use } from "react";
 import { ActivityText, type ActivityRow } from "@/components/diwan/ActivityLine";
 import { MerchantLineText, type MerchantLine } from "@/components/diwan/merchantLogWords";
 import { usePrefs } from "@/components/Prefs";
-import { askShopContacts, ContactDialog, type ContactInfo } from "@/components/diwan/Contact";
+import { askShopContacts, ContactCell, ContactDialog, type ContactInfo } from "@/components/diwan/Contact";
+import { ShopNotes } from "@/components/diwan/ShopNotes";
+import { DkIcon } from "@/components/dash/Icon";
 import { ticketHref } from "@/components/diwan/TicketChat";
 import { MARK_METHODS, MethodBadge, methodText, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, todayJo, type ShopStatus } from "@/components/diwan/shopBits";
 import { PRIORITY, STATUS as TICKET_STATUS, KIND, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
-import { area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, card, field, Loaded, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { ShopSkeleton } from "@/components/diwan/skeletons";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
@@ -18,6 +20,7 @@ import { REASON_WORDS, type ReportReason } from "@/components/storeReports";
 import type { Bi } from "@/components/storefront/config";
 import { findTheme } from "@/components/themes";
 import { latin } from "@/components/digits";
+import { dateLocale } from "@/components/content";
 import { ShopCommission } from "@/components/diwan/ShopCommission";
 
 type Shop = {
@@ -143,15 +146,62 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
         const reportStatus = (x: ReportRow["status"]) => ({ new: t("New", "جديد"), checking: t("Checking", "قيد التحقق"), closed: t("Closed", "مغلق") })[x];
         return (
           <>
-            <Link href="/diwan/shops" className="mb-3 inline-block text-sm font-semibold text-primary hover:underline">
+            {/* the page's pill (every Diwan page has one) is the way back to the list it belongs to */}
+            <Link href="/diwan/shops" className="dk-eyebrow transition-[filter] hover:brightness-95">
+              <DkIcon name="store" size={15} />
               <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t("Stores", "المتاجر")}
             </Link>
-            {/* no "Stores" line above the title: the link back just above already says where this page belongs */}
-            <PageHead
-              eyebrow=""
-              title={sh.name || t("(no store name yet)", "(لا اسم للمتجر بعد)")}
-              sub={sh.slug ? storeLink(sh.slug) : t("No store link chosen yet", "لم يُختر رابط المتجر بعد")}
-            />
+            {/* the head of the mock-up's store panel (html:1422): the store's initial on a dark tile, its name, its address
+                and its state on the far side. The app keeps a whole page for a store (its history, payments, documents
+                and actions don't fit a side panel), so the head opens the page. */}
+            <header className="mb-[18px] mt-2.5 flex items-center gap-3 border-b border-dk-line pb-4">
+              <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-dk-ink font-display text-[18px] font-bold text-white">
+                {(sh.name || "?").trim().charAt(0).toUpperCase()}
+              </span>
+              <div className="min-w-0 flex-1">
+                <h1 dir="auto" className="truncate font-display text-[24px] font-bold leading-tight">
+                  {sh.name || t("(no store name yet)", "(لا اسم للمتجر بعد)")}
+                </h1>
+                <div dir="ltr" className="truncate text-[12px] text-dk-muted rtl:text-end">
+                  {sh.slug ? storeLink(sh.slug) : t("No store link chosen yet", "لم يُختر رابط المتجر بعد")}
+                </div>
+              </div>
+              <StatusBadge status={sh.status} />
+            </header>
+
+            {/* three soft tiles (html:1422): orders (through the store page, the figure Dukkan counts itself), products and
+                setup steps */}
+            <div className="mb-5 grid grid-cols-3 gap-2.5">
+              {[
+                { label: t("Orders", "طلبات"), value: f.num(sh.store_orders ?? 0) },
+                { label: t("Products", "منتجات"), value: f.num(sh.product_count) },
+                { label: t("Steps", "الخطوات"), value: <span dir="ltr">{sh.setup_done}/6</span> },
+              ].map((x) => (
+                <div key={x.label} className="rounded-[18px] bg-dk-soft p-3.5">
+                  <div className="text-[12px] text-dk-muted">{x.label}</div>
+                  <b className="font-display text-[22px] tabular-nums">{x.value}</b>
+                </div>
+              ))}
+            </div>
+
+            {/* the contact (html:1423): the mobile hidden, a click shows and copies it after the staff member's own
+                password (security F08 stays: the owner decides about the mock-up's open number) */}
+            <section aria-labelledby="shop-contact" className="mb-5">
+              <h3 id="shop-contact" className="mb-2 text-[14px] font-semibold">
+                {t("Contact", "التواصل")}
+              </h3>
+              <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
+                <ContactCell shopId={id} owner={sh.owner} />
+                <span className="text-dk-muted">· {t("Full number after your password", "يظهر الرقم كاملاً بعد كلمة المرور")}</span>
+              </div>
+            </section>
+
+            {/* the team's internal notes about the store: yellow sticky notes (html:1423) */}
+            <ShopNotes shopId={id} />
+
+            {/* «السجل» (html:1423): one short timeline of what happened, the merchant's own steps and the team's, newest
+                first. The full logs stay further down. */}
+            <History merchant={d.merchantLog?.rows ?? []} staff={d.activity?.rows ?? []} />
 
             {/* where the store stands, said in one line with its mark: open since when, under maintenance, or suspended
                 and why (the merchant reads that reason word for word) */}
@@ -549,6 +599,58 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
   );
 }
 
+/** The store's short history (the mock-up's «السجل», html:1423, and its .logline, html:412-413): a line each, its time,
+    a small orange diamond, then what happened. What the merchant did and what the team did are put together, newest
+    first, the team's lines starting with who did it. The time is the hour today, «أمس» yesterday, else the date. */
+function History({ merchant, staff }: { merchant: MerchantLine[]; staff: ActivityRow[] }) {
+  const t = useT();
+  const f = useFmt();
+  const { lang } = usePrefs();
+  const lines = [
+    ...merchant.map((r) => ({ key: `m${r.id}`, at: r.at, what: <MerchantLineText row={r} t={t} lang={lang} /> })),
+    ...staff.map((r) => ({
+      key: `s${r.id}`,
+      at: r.at,
+      what: (
+        <>
+          {r.staffName && <b>{r.staffName} · </b>}
+          <ActivityText row={r} />
+        </>
+      ),
+    })),
+  ]
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+    .slice(0, 8);
+  const when = (v: string) => {
+    const d = new Date(v);
+    const day = (x: Date) => x.toDateString();
+    const now = new Date();
+    if (day(d) === day(now)) return d.toLocaleTimeString(dateLocale(lang), { hour: "2-digit", minute: "2-digit", hour12: false });
+    if (day(d) === day(new Date(now.getTime() - 86_400_000))) return t("Yesterday", "أمس");
+    return f.date(v);
+  };
+  return (
+    <section aria-labelledby="shop-history" className="mb-6">
+      <h3 id="shop-history" className="mb-2 text-[14px] font-semibold">
+        {t("History", "السجل")}
+      </h3>
+      {lines.length ? (
+        <div className={`${card} max-w-[820px] py-1`}>
+          {lines.map((l) => (
+            <div key={l.key} className="grid grid-cols-[70px_18px_1fr] gap-2.5 border-b border-dk-line py-2.5 text-[13px] last:border-0">
+              <span className="whitespace-nowrap text-dk-muted">{when(l.at)}</span>
+              <i aria-hidden className="mt-[5px] h-2.5 w-2.5 rotate-45 bg-brand" />
+              <div className="min-w-0">{l.what}</div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-[13px] text-dk-muted">{t("Nothing logged yet.", "لا يوجد شيء مسجّل بعد.")}</p>
+      )}
+    </section>
+  );
+}
+
 const actionIcons: Record<string, React.ReactNode> = {
   mail: (
     <>
@@ -588,18 +690,20 @@ function ActionCard({ icon, title, line, onClick, danger = false }: { icon: stri
     <button
       type="button"
       onClick={onClick}
-      className={`group flex min-h-[5.5rem] items-start gap-3.5 rounded-xl bg-card p-4 text-start ring-1 transition hover:-translate-y-px hover:shadow-md focus-visible:outline-none focus-visible:ring-2 motion-reduce:hover:translate-y-0 ${
-        danger ? "ring-red-500/25 hover:ring-red-500/50 focus-visible:ring-red-500" : "ring-fg/[0.08] hover:ring-primary/40 focus-visible:ring-primary"
+      /* the mock-up's card (html:118-119): white, a thin warm line, 18px corners, lifting 3px under the pointer; the
+         suspend card in the soft red of the mock-up's «إيقاف المتجر» button (.btn--bad) */
+      className={`group flex min-h-[5.5rem] items-start gap-3.5 rounded-[18px] border bg-white p-4 text-start transition-[transform,box-shadow,border-color] duration-[350ms] [transition-timing-function:var(--dk-ease)] hover:-translate-y-[3px] hover:shadow-[var(--dk-shadow)] focus-visible:outline-none focus-visible:ring-2 motion-reduce:hover:translate-y-0 ${
+        danger ? "border-dk-bad/30 hover:border-dk-bad/60 focus-visible:ring-dk-bad" : "border-dk-line hover:border-brand/50 focus-visible:ring-primary"
       }`}
     >
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${danger ? "bg-red-500/10 text-red-600" : "bg-primary/10 text-primary"}`}>
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-[12px] ${danger ? "bg-dk-bad-tint text-dk-bad" : "bg-dk-tint text-dk-brand-ink"}`}>
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           {actionIcons[icon]}
         </svg>
       </span>
       <span className="min-w-0">
-        <span className={`block text-[15px] font-bold ${danger ? "text-red-700" : ""}`}>{title}</span>
-        <span className="mt-0.5 block text-sm leading-snug text-muted">{line}</span>
+        <span className={`block text-[15px] font-bold ${danger ? "text-dk-bad" : ""}`}>{title}</span>
+        <span className="mt-0.5 block text-sm leading-snug text-dk-muted">{line}</span>
       </span>
     </button>
   );
