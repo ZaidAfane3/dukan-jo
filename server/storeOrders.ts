@@ -1,16 +1,17 @@
 import type { PoolClient } from "pg";
 import { STATUS_KEYS, type StatusKey } from "@/components/ordersContent";
-import { checkCoupon, cleanCoupon, countCouponUse, mergeUsedOnline, money as recordMoney, orderMatches, parseList, PRODUCT_MAX, type Coupon, type CouponRefusal } from "@/components/records";
+import { checkCoupon, cleanCoupon, countCouponUse, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
+import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
 import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import {
-  checkCheckout, checkoutShipMode, freeDeliveryFor, holdsStockAfter, mergeSoldOnline, newSizeTwice, orderPays, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
+  checkCheckout, checkoutShipMode, holdsStockAfter, mergeSoldOnline, newSizeTwice, orderPays, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
   type CheckoutField, type Payment, type PricedLine, type Sellable,
 } from "@/components/safeOrder";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
 import { reserveTry } from "./auth";
 import { courierApproved } from "./courierProof";
-import { plainDeep, plainText, seal } from "./crypto";
+import { blind, plainDeep, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { cartsRecovered } from "./storeCarts";
@@ -77,11 +78,13 @@ export const isOpen = (s: Pick<Shop, "status" | "published" | "paused">) => s.st
 /** The products customers can buy (not in the bin, not hidden), as the cart prices them. `noShip`: the ones that are not
     delivered to an address (safeOrder productShips: a digital product, a service, or "Needs shipping" off). Also prices
     the carts customers leave (server/storeCarts.ts). */
-export function catalogOf(products: unknown): { catalog: Sellable[]; images: Map<number, string>; noShip: Set<number> } {
+export function catalogOf(products: unknown): { catalog: Sellable[]; images: Map<number, string>; noShip: Set<number>; cats: Map<number, string[]> } {
   const list = Array.isArray(products) ? products.filter(isObj) : [];
   const catalog: Sellable[] = [];
   const images = new Map<number, string>();
   const noShip = new Set<number>();
+  /* each product's categories (a discount on chosen categories, components/discounts.ts) */
+  const cats = new Map<number, string[]>();
   const seen = new Set<number>();
   for (const p of list) {
     if (p.deletedAt || p.hidden) continue;
@@ -92,11 +95,12 @@ export function catalogOf(products: unknown): { catalog: Sellable[]; images: Map
     const sizes = productSizes(p);
     catalog.push({ id, name: cleanLine(p.name, PRODUCT_MAX.name) || "—", price, sale: salePrice(price, p.sale), quantity: sellableStock(p), ...(sizes.length ? { sizes } : {}) });
     if (!productShips(p)) noShip.add(id);
+    cats.set(id, productCategories(p));
     /* the picture the merchant sees on the order: a file's address only, never picture data kept inside the product */
     const img = Array.isArray(p.images) ? safeStoredImage(p.images[0]) : "";
     if (img && !img.startsWith("data:") && img.length <= 300) images.set(id, img);
   }
-  return { catalog, images, noShip };
+  return { catalog, images, noShip, cats };
 }
 
 /** The ways to pay the store checkout offers now (Diwan's platform settings), as the cart names them */
@@ -140,10 +144,51 @@ export const BIG_ORDER_ITEMS = 7;
 /** What the cart works the delivery and the discount out from, as the store has them now: sent back with a "changed"
     answer, so a customer whose page has older ones (a new delivery fee, offer or coupon) sees the right total */
 /* `fee` null: his own courier and no fee was ever set: the checkout says the store confirms it, and the total has none */
-export type Terms = { fee: number | null; freeDelivery: { on: boolean; min: number }; coupon?: Coupon | null };
+/* `discounts`: the store's automatic discounts as they are now; `notFor`: the ones this customer can't have (new or
+   returning customers only, once per customer), which the cart then leaves out (components/discounts.ts) */
+export type Terms = { fee: number | null; freeDelivery: { on: boolean; min: number }; coupon?: Coupon | null; discounts?: Coupon[]; notFor?: string[] };
 
-/* a coupon's terms for the cart: no name, note, dates or how often it was used */
-const couponTerms = (c: Coupon): Coupon => ({ id: "x", type: c.type, name: "", code: c.code, kind: c.kind, value: c.value, minOrder: c.minOrder, start: "", end: "", limit: 0, validDays: 0, used: 0, active: true });
+/* a coupon's terms for the cart: what it takes off and from what, never its note or how often it was used (its dates
+   only matter to the server, which checks them) */
+const couponTerms = (c: Coupon): Coupon => ({ ...discountTerms(c), id: c.id, name: c.method === "auto" ? c.name : "", start: "", end: "", active: true });
+
+/** The automatic discounts a store's customers can be told about now (the store page and a "changed" answer): switched
+    on, allowed by Dukkan's switches, inside their dates or still to come, not used up; only what the cart needs */
+export function publicDiscounts(list: Coupon[], features: Parameters<typeof discountAllowed>[1]): Coupon[] {
+  const today = storeToday();
+  return list
+    .filter((c) => c.method === "auto" && c.active && discountAllowed(c, features) && !(c.limit > 0 && c.used >= c.limit) && !(c.end && c.end < today))
+    .slice(0, 100)
+    .map((c) => ({ ...discountTerms(c), description: "" }));
+}
+
+/* a customer's fingerprint at one store (server/crypto.ts blind), kept with his orders */
+const customerHash = (accountId: string, kind: "phone" | "email", v: string) => blind(`order-${kind}:${accountId}:${v.trim().toLowerCase()}`);
+
+/** The customer's earlier orders at this store (not cancelled or refunded), found by his mobile or email: how many, and
+    the discounts they used (ids; an order from before discounts were kept by id is matched by its coupon code). Orders
+    placed before customers were fingerprinted are opened and compared one by one. */
+async function customerHistory(c: PoolClient, accountId: string, phone: string, email: string, list: Coupon[]): Promise<DiscountCustomer> {
+  const ph = phone ? customerHash(accountId, "phone", phone) : "";
+  const em = email ? customerHash(accountId, "email", email) : "";
+  const live = `status NOT IN ('cancelled', 'refunded')`;
+  const known = await c.query(
+    `SELECT discounts, coupon FROM store_orders WHERE account_id = $1 AND ${live} AND (customer_phone_hash = $2 OR customer_email_hash = $3)`,
+    [accountId, ph || null, em || null],
+  );
+  const older = await c.query(
+    `SELECT customer_phone, customer_email, discounts, coupon FROM store_orders WHERE account_id = $1 AND ${live} AND customer_phone_hash IS NULL AND customer_email_hash IS NULL`,
+    [accountId],
+  );
+  const same = (a: unknown, b: string) => !!b && typeof a === "string" && a.trim().toLowerCase() === b.trim().toLowerCase();
+  const rows = [...known.rows, ...older.rows.filter((r: Record<string, unknown>) => same(r.customer_phone, phone) || same(r.customer_email, email))] as { discounts: unknown; coupon: string | null }[];
+  const used = new Set<string>();
+  for (const r of rows) {
+    if (Array.isArray(r.discounts)) for (const d of r.discounts) if (d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string") used.add((d as { id: string }).id);
+    if (r.coupon) for (const x of list) if (x.method !== "auto" && x.code === String(r.coupon).toUpperCase()) used.add(x.id);
+  }
+  return { orders: rows.length, used: [...used] };
+}
 
 /* a checkout's own key: letters, digits and dashes (a random UUID in the cart) */
 const ATTEMPT = /^[A-Za-z0-9-]{16,64}$/;
@@ -227,7 +272,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
      since (the stock it took makes the reloaded page cut it), so this send has a new key: if that earlier order got in,
      it is the answer, never a second order */
   const previous = previousAttempts(body.previous, attempt);
-  const settings = await readSettings(["payment_methods", "dukkan_ship"] as const);
+  const settings = await readSettings(["payment_methods", "dukkan_ship", "discount_features"] as const);
 
   /* the owner's email about the order: sent once the order is committed (on a caller's client, the caller's COMMIT
      comes later, so no email from here) */
@@ -248,7 +293,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     }
     if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
 
-    const keys = ["seen-setup", "seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, ...(couponCode ? ["seen-coupons"] : [])];
+    /* the discounts always: automatic ones apply with no code typed */
+    const keys = ["seen-setup", "seen-products", "seen-freedelivery", "seen-orders", ORDER_NUMBER_KEY, "seen-coupons"];
     const saved = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[]) FOR UPDATE`, [id, keys]);
     const data = new Map<string, string>(saved.rows.map((r: { key: string; value: string }) => [r.key, r.value]));
 
@@ -273,7 +319,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const choices = { cities: offer ? offer.cities : null, pickup, pays };
     /* every price and the stock from the shop's saved products, never from the customer's browser */
     const products = parse(data.get("seen-products"));
-    const { catalog, images, noShip } = catalogOf(products);
+    const { catalog, images, noShip, cats } = catalogOf(products);
     /* a cart of only products that are not delivered (codes, gift cards, services: safeOrder productShips) has no
        delivery: no fee, no city or address, and no delivery choice needed. One product that ships: as usual. */
     const ships = (lines as { id?: unknown }[]).some((l) => {
@@ -284,40 +330,49 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const checked = checkCheckout(customer, { pickup, delivery: !!offer, pays, cities: offer?.cities, ships });
     if (!checked.ok) return { status: 400, body: { result: "invalid", fields: checked.errors, ...(checked.errors.some((f) => f === "city" || f === "pay" || f === "fulfil") ? { choices } : {}) } };
 
-    /* delivery: free from the store's free delivery amount (counted after the coupon's discount, safeOrder
-       freeDeliveryFor), for pickup and with a free delivery coupon; otherwise the merchant's own fee (his own courier) or
-       Dukkan Ship's price from Diwan */
-    const fd = parse(data.get("seen-freedelivery"));
-    const fdMin = isObj(fd) ? recordMoney(fd.min) : null;
-    const freeDelivery = { on: isObj(fd) && fd.on === true, min: fdMin !== null && fdMin > 0 ? fdMin : 25 };
+    /* delivery: free for pickup and with a free delivery discount (the Discounts page, or the old free delivery offer
+       read as one: components/discounts.ts); otherwise the merchant's own fee (his own courier) or Dukkan Ship's price
+       from Diwan */
+    const features = settings.discount_features;
+    const legacyFd = legacyFreeDelivery(parse(data.get("seen-freedelivery")));
+    const discountList = [...parseList(data.get("seen-coupons") ?? null, cleanCoupon), ...(legacyFd ? [legacyFd] : [])];
+    const freeDelivery = freeDeliveryShown(discountList, features);
     /* his own courier with no fee ever set (setup leaves it out): no fee is charged and the checkout says the store
        confirms it, never "Free"; a fee he set (0 included) is charged as set */
     /* (sent as the store has it also with a cart that is not delivered: the cart charges it only when something ships) */
     const fee = offer ? offer.fee : 0;
-    const terms: Terms = { fee, freeDelivery };
+    const terms: Terms = { fee, freeDelivery, discounts: publicDiscounts(discountList, features) };
 
     const priced = priceCart(lines as { id: unknown; qty: unknown; size?: unknown }[], catalog);
     if (priced.changed || priced.items.length === 0) return { status: 409, body: { result: "changed", items: priced.items, terms } };
     /* products worth more than any amount a store keeps (a line may take a product's whole stock): too big to place */
     if (priced.subtotal > ORDER_LIMITS.total) return { status: 409, body: { result: "too-big" } };
 
-    /* the coupon, checked against the shop's own coupons and this subtotal */
-    let discount = 0;
-    let freeByCoupon = false;
-    let couponUsed: string | null = null;
-    if (couponCode.trim()) {
-      const coupons = parseList(data.get("seen-coupons") ?? null, cleanCoupon);
-      const cp = checkCoupon(couponCode, coupons, priced.subtotal);
-      if (!cp.ok) return { status: 409, body: { result: "coupon", why: publicRefusal(cp.why) } };
-      discount = cp.discount;
-      freeByCoupon = cp.freeDelivery;
-      couponUsed = cp.coupon.code;
-      terms.coupon = couponTerms(cp.coupon);
-    } else terms.coupon = null;
-
+    /* the discounts: the code typed and the automatic ones, checked against the shop's own list, this cart, the city,
+       the delivery fee and the customer's earlier orders here (components/discounts.ts priceDiscounts) */
     const v = checked.value;
-    const freeByOffer = freeDeliveryFor(freeDelivery, priced.subtotal, discount);
-    const delivery = !ships || freeByOffer || v.fulfil === "pickup" || freeByCoupon ? 0 : fee ?? 0;
+    /* his earlier orders are looked up only when a discount asks who he is */
+    const asks = discountList.some((d) => d.who || d.oneEach);
+    const history = asks ? await customerHistory(c, id, v.phone, v.email, discountList) : null;
+    const dz = priceDiscounts({
+      list: discountList,
+      code: couponCode.trim() || undefined,
+      lines: priced.items.map((it) => ({ id: it.id, qty: it.qty, price: it.price, cats: cats.get(it.id) ?? [] })),
+      delivery: ships && v.fulfil === "delivery",
+      city: v.city,
+      fee,
+      customer: history ?? { orders: 0, used: [] },
+      features,
+    });
+    if (couponCode.trim() && dz.refusal) return { status: 409, body: { result: "coupon", why: publicRefusal(dz.refusal) } };
+    const discount = dz.discount;
+    const freeByCoupon = dz.freeDelivery;
+    const couponUsed: string | null = dz.coupon ? dz.coupon.code : null;
+    terms.coupon = dz.coupon ? couponTerms(dz.coupon) : null;
+    if (dz.notFor.length) terms.notFor = dz.notFor;
+    /* what each discount took off, kept with the order (the old free delivery offer has no row to count a use on) */
+    const applied: AppliedDiscount[] = dz.applied;
+    const delivery = !ships || v.fulfil === "pickup" || freeByCoupon ? 0 : fee ?? 0;
     const total = toFils(priced.subtotal - discount + delivery);
     if (total > ORDER_LIMITS.total) return { status: 409, body: { result: "too-big" } };
     /* the customer was shown another total (a price or the delivery changed since the page opened): he looks again */
@@ -340,13 +395,13 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
        Dukkan Ship's To deliver list */
     const big = items.reduce((n, it) => n + Number(it.qty || 0), 0) > BIG_ORDER_ITEMS;
     /* no fee in the total because his own courier has none set (not free by his offer or a coupon): the store confirms it */
-    const feeOpen = ships && fee === null && delivery === 0 && v.fulfil === "delivery" && !freeByCoupon && !freeByOffer;
+    const feeOpen = ships && fee === null && delivery === 0 && v.fulfil === "delivery" && !freeByCoupon;
     const shipBy = !ships ? "none" : v.fulfil === "pickup" ? "pickup" : checkoutShipMode(setup) === "own" ? "own" : "dukkan";
     await c.query(
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
                                  customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
-                                 commission_bp, commission_hours)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22)`,
+                                 commission_bp, commission_hours, discounts, customer_phone_hash, customer_email_hash)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25)`,
       [
         /* the lines (product names, sizes) and the coupon code are the shop's own words, kept unsealed: made safe first */
         id, number, JSON.stringify(plainDeep(items)), priced.subtotal, discount, delivery, total, plainText(couponUsed), v.fulfil,
@@ -356,14 +411,18 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         /* Dukkan's commission rate and hours to pay as they are for this store now: a later change applies to orders
            placed after it (the terms), never to this one */
         card.rateBp, card.payHours,
+        /* the discounts it got (their codes and names are the shop's own words, made safe), and the customer's
+           fingerprints for the next order's discounts */
+        applied.length ? JSON.stringify(plainDeep(applied)) : null, v.phone ? customerHash(id, "phone", v.phone) : null, v.email ? customerHash(id, "email", v.email) : null,
       ],
     );
 
-    /* the coupon counts one more use, in this same transaction (an online use too, see above); the stock is taken only
-       once the order is confirmed */
-    if (couponUsed) {
+    /* each discount it got counts one more use, by its id, in this same transaction (an online use too, see above); the
+       stock is taken only once the order is confirmed */
+    const usedIds = applied.map((a) => a.id).filter((x) => x !== LEGACY_FD_ID);
+    if (usedIds.length) {
       const list = parse(data.get("seen-coupons"));
-      if (Array.isArray(list)) await writeKey(c, id, "seen-coupons", JSON.stringify(countCouponUse(list, couponUsed, { online: true })));
+      if (Array.isArray(list)) await writeKey(c, id, "seen-coupons", JSON.stringify(countDiscountUses(list, usedIds, { online: true })));
     }
 
     await c.query(
@@ -398,7 +457,9 @@ async function writeKey(c: PoolClient, accountId: string, key: string, value: st
     used up all answer "unknown", so trying codes can't find which ones are real. Only "min" stays apart: the cart
     needs it, and it comes only after a code that works. */
 function publicRefusal(why: CouponRefusal): CouponRefusal {
-  return why === "min" ? "min" : "unknown";
+  /* (a discount's products not in the cart, or this customer not one it is for: said only for a code that exists and
+     runs, after it was typed with a cart or the customer's details, as "min" is) */
+  return why === "min" || why === "items" || why === "customer" ? why : "unknown";
 }
 
 /* Wrong coupon codes per store, from every visitor together: many addresses can't share out the guessing. Both places
@@ -423,6 +484,9 @@ export async function checkStoreCoupon(slug: unknown, code: unknown): Promise<{ 
   const coupons = parseList((rows[0]?.value as string | undefined) ?? null, cleanCoupon);
   const cp = checkCoupon(code, coupons, Number.MAX_SAFE_INTEGER);
   if (!cp.ok) return { status: 200, body: { result: "refused", why: publicRefusal(cp.why) } };
+  /* a kind or option Dukkan switched off (Diwan > Platform settings > Discounts): as if the code did not exist */
+  const { discount_features } = await readSettings(["discount_features"] as const);
+  if (!discountAllowed(cp.coupon, discount_features)) return { status: 200, body: { result: "refused", why: "unknown" } };
   /* only the terms the cart works the discount out from */
   return { status: 200, body: { result: "ok", coupon: couponTerms(cp.coupon) } };
 }
@@ -656,8 +720,8 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   const alerts: StockAlert[] = [];
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
-    const cur = await c.query(`SELECT status, items, coupon, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
-    const o = cur.rows[0] as { status: string; items: unknown; coupon: string | null; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
+    const cur = await c.query(`SELECT status, items, coupon, discounts, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
+    const o = cur.rows[0] as { status: string; items: unknown; coupon: string | null; discounts: unknown; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
     if (!o) return { result: "none" };
     if (from !== undefined && o.status !== from) return { result: "changed" };
     const held = holdsStockNow(o);
@@ -671,11 +735,14 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
       items = m.items;
       alerts.push(...m.alerts);
     }
-    /* the coupon's use goes with the order being on or off (it was counted when the order was placed) */
-    if (o.coupon && holdsStock(o.status) !== holdsStock(status)) {
+    /* the coupon's use goes with the order being on or off (it was counted when the order was placed): each discount
+       the order kept (by its id), or the coupon code of an order from before discounts were kept */
+    const ids = Array.isArray(o.discounts) ? o.discounts.flatMap((d) => (d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" && (d as { id: string }).id !== LEGACY_FD_ID ? [(d as { id: string }).id] : [])) : null;
+    if ((ids ? ids.length > 0 : !!o.coupon) && holdsStock(o.status) !== holdsStock(status)) {
       const kept = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons' FOR UPDATE`, [accountId]);
       const list = parse(kept.rows[0]?.value as string | undefined);
-      if (Array.isArray(list)) await writeKey(c, accountId, "seen-coupons", JSON.stringify(countCouponUse(list, o.coupon, { online: true, by: holdsStock(status) ? 1 : -1 })));
+      const by = holdsStock(status) ? 1 : -1;
+      if (Array.isArray(list)) await writeKey(c, accountId, "seen-coupons", JSON.stringify(ids ? countDiscountUses(list, ids, { online: true, by }) : countCouponUse(list, o.coupon ?? "", { online: true, by })));
     }
     /* moved on from waiting for him (a big order) or brought back from cancelled or refunded: it is Dukkan Ship's to
        deliver from now (Diwan's red number, server/badges.ts). In SET, status is still the one it had. */

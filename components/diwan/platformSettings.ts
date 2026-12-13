@@ -42,6 +42,16 @@ export type CommissionSettings = { rateBp: number; payHours: number; graceDays: 
    (both languages), the account name and the IBAN */
 export type CommissionPayee = { cliqAlias: string; cliqName: string; bank: Bi; accountName: string; iban: string };
 
+/* The Discounts page's newer kinds and options (13 Dec 2026), each one Dukkan can switch off for every store: amount off
+   products, buy X get Y, automatic discounts (no code), who can use one (new or returning customers), once per customer,
+   combining discounts, free delivery to chosen cities, free delivery only up to a fee, and a minimum number of pieces.
+   Off: merchants don't see it on the Discounts page, and a discount that uses it is not applied at any checkout (the
+   cart and the server leave it out: components/discounts.ts discountAllowed). An amount off the order and free
+   delivery for every city, by code, existed before and stay on. */
+export const DISCOUNT_FEATURES = ["prod", "bxgy", "auto", "who", "oneEach", "combine", "cities", "cap", "minQty"] as const;
+export type DiscountFeature = (typeof DISCOUNT_FEATURES)[number];
+export type DiscountFeatures = Record<DiscountFeature, boolean>;
+
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
   dukkan_ship: DukkanShip;
@@ -52,6 +62,7 @@ export type PlatformSettings = {
   support_reply_hours: number;
   commission: CommissionSettings;
   commission_payee: CommissionPayee;
+  discount_features: DiscountFeatures;
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -60,12 +71,13 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "discount_features"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
    signed in. */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours"] as const satisfies readonly SettingKey[];
+/* (the discount switches too: the merchant's Discounts page shows only the kinds and options that are on) */
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "discount_features"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -132,6 +144,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     accountName: "DUKAN LLC",
     iban: "JO00 0000 0000 0000 0000 0000 0000 00",
   },
+  /* SAMPLE starting value (not decided): every kind and option of the Discounts page on */
+  discount_features: { prod: true, bxgy: true, auto: true, who: true, oneEach: true, combine: true, cities: true, cap: true, minQty: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -329,6 +343,18 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       const iban = line(typeof v.iban === "string" ? latin(v.iban).toUpperCase() : v.iban, LIMITS.iban);
       if (!cliqAlias || !cliqName || !accountName || !bankEn || !bankAr || !iban || !okIban(iban)) return null;
       return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
+    }
+
+    case "discount_features": {
+      /* each switch on or off; one missing (a value saved before it existed) keeps its starting value */
+      if (!isObj(v)) return null;
+      const out = { ...SETTING_DEFAULTS.discount_features };
+      for (const k of DISCOUNT_FEATURES) {
+        if (v[k] === undefined) continue;
+        if (typeof v[k] !== "boolean") return null;
+        out[k] = v[k] as boolean;
+      }
+      return out;
     }
   }
   return null;

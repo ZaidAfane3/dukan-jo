@@ -1,31 +1,43 @@
-/* The "free delivery above ..." offer from the Marketing menu. When it is on, an order whose total
-   reaches the amount gets free delivery by itself. Kept in this browser like the rest of the store.
+/* The "free delivery above ..." line of the store (its bar, its cart) in this browser: the merchant's own preview.
 
-   OPEN QUESTION: this feature is not finished and needs studying with merchants before we build
-   more (see docs/open-questions.md). */
+   Free delivery is a kind of discount on the Discounts page since 13 Dec 2026 (components/discounts.ts). The offer the
+   old Free delivery page saved here ("seen-freedelivery" { on, min }) still works: it is read as one automatic free
+   delivery discount until he edits it on the Discounts page, which then moves it into the list and marks the old one
+   `moved` (it is never rewritten otherwise). */
 
-import { money } from "./records";
+import { cleanCoupon, money, parseList, type Coupon } from "./records";
+import { freeDeliveryShown, legacyFreeDelivery } from "./discounts";
+import type { DiscountFeatures } from "./diwan/platformSettings";
 
 export type FreeDelivery = { on: boolean; min: number };
 
-const KEY = "seen-freedelivery";
+export const FD_KEY = "seen-freedelivery";
 
-export function loadFreeDelivery(): FreeDelivery {
+/** The old offer as saved (null: never saved), with its minimum read as before */
+export function savedFreeDelivery(): { on: boolean; min: number; moved: boolean } | null {
   try {
-    const raw = localStorage.getItem(KEY);
-    const v = raw ? (JSON.parse(raw) as Partial<FreeDelivery>) : {};
-    const min = money(v.min);
-    return { on: v.on === true, min: min !== null && min > 0 ? min : 25 };
+    const raw = localStorage.getItem(FD_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Record<string, unknown>;
+    const min = money(v?.min);
+    return { on: v?.on === true, min: min !== null && min > 0 ? min : 25, moved: v?.moved === true };
   } catch {
-    return { on: false, min: 25 };
+    return null;
   }
 }
 
-export function saveFreeDelivery(v: FreeDelivery): boolean {
+/** The store's discounts as saved in this browser, with the old free delivery offer when it still counts */
+export function loadDiscounts(): Coupon[] {
   try {
-    localStorage.setItem(KEY, JSON.stringify(v));
-    return true;
+    const list = parseList(localStorage.getItem("seen-coupons"), cleanCoupon);
+    const fd = legacyFreeDelivery(JSON.parse(localStorage.getItem(FD_KEY) ?? "null"));
+    return fd ? [...list, fd] : list;
   } catch {
-    return false;
+    return [];
   }
+}
+
+/** The "free delivery above N" line for the preview, from the discounts (see discounts.ts freeDeliveryShown) */
+export function loadFreeDelivery(features?: DiscountFeatures): FreeDelivery {
+  return freeDeliveryShown(loadDiscounts(), features);
 }

@@ -9,6 +9,7 @@ import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
 import { isJordanMobile, jordanMobile, jordanNumber, phoneError, savedMobile, typedAnyPhone } from "./phone";
 import { ORDER_MAX, cleanOrder, countCouponUse, money, orderMatches, parseList, typedMoney, type Order, type OrderItem } from "./records";
+import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
 import { cleanLine, visibleLength } from "./safe";
 import { CONFIRMED_STATUSES, KNOWN_CITIES, ORDER_LIMITS, deliveryCities, freeDeliveryFor, holdsStockAfter, inLang, isCity, stockNotBack, stockTaken, takeStock, type Fulfil } from "./safeOrder";
 import { nextOrderNumber } from "./orderNumbers";
@@ -183,8 +184,10 @@ function moveLocalStock(order: Order, take: boolean, dry = false): { ok: true; i
     that back (`by` -1), bringing it back counts it again (1) */
 function moveLocalCoupon(order: Order, by: 1 | -1) {
   try {
-    const coupons = order.coupon ? savedList("seen-coupons") : null;
-    if (order.coupon && coupons) localStorage.setItem("seen-coupons", JSON.stringify(countCouponUse(coupons, order.coupon.code, { by })));
+    /* an order kept with its discounts (the Discounts page): each one's use, by its id; an older one: its coupon code */
+    const ids = order.discounts?.filter((x) => x !== LEGACY_FD_ID);
+    const coupons = (ids ? ids.length : order.coupon) ? savedList("seen-coupons") : null;
+    if (coupons) localStorage.setItem("seen-coupons", JSON.stringify(ids ? countDiscountUses(coupons, ids, { by }) : countCouponUse(coupons, order.coupon?.code ?? "", { by })));
   } catch {
     /* storage full or blocked: the status still changes */
   }

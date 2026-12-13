@@ -1294,4 +1294,15 @@ export const DIWAN_SCHEMA = `
       INSERT INTO start_seeds (key) VALUES ('cliq-kept');
     END IF;
   END $$;
+
+  /* The Discounts page (13 Dec 2026): the discounts an order got, [{ id, code, name, dtype, amount }] (its code, if any,
+     is also in "coupon" as before), so a cancel gives each one's use back; and fingerprints of the customer's mobile and
+     email (server/crypto.ts blind), so a discount for new or returning customers, or once per customer, can find his
+     earlier orders without opening every order. Orders placed before have none of these (NULL): their customers are
+     found by opening those orders (server/storeOrders.ts customerHistory). */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS discounts JSONB;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS customer_phone_hash TEXT;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS customer_email_hash TEXT;
+  CREATE INDEX IF NOT EXISTS store_orders_customer_phone ON store_orders (account_id, customer_phone_hash) WHERE customer_phone_hash IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS store_orders_customer_email ON store_orders (account_id, customer_email_hash) WHERE customer_email_hash IS NOT NULL;
 `;

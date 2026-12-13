@@ -1,6 +1,9 @@
 import { MAINTENANCE_MAX } from "@/components/maintenance";
 import { PUBLIC_PRODUCT_FIELDS, type PublicSetup, type PublicStore } from "@/components/publicStore";
-import { money, PRODUCT_MAX } from "@/components/records";
+import { cleanCoupon, parseList, PRODUCT_MAX } from "@/components/records";
+import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";
+import { readSettings } from "./settings";
+import { publicDiscounts } from "./storeOrders";
 import { cleanLine, cleanLines, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { checkoutShipMode } from "@/components/safeOrder";
@@ -16,18 +19,20 @@ import { themeInUse, themeOwner } from "./themeOwnership";
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
    name in the shops table; its saved data (store_data, opened by db()) is read only for the few keys a storefront
    shows, and each of those is cut down to what a visitor may see before it leaves this file. Orders, customers,
-   coupons, subscribers, settings and anything about the account are never read here at all.
+   subscribers, settings and anything about the account are never read here at all. Of the discounts (seen-coupons)
+   only the automatic ones that run leave this file, without their uses (server/storeOrders.ts publicDiscounts): codes
+   never do.
 
    - no shop with that link: null (the page answers "not found")
    - suspended by Dukkan: only "unavailable", nothing about the store
    - not published yet (its design was never saved): only its name, for a "not open yet" page
    - paused by the merchant: its name, logo, colour and his "back soon" message
    - open: the store's public setup, design (with the free default theme in place of a paid theme it did not buy, and
-     without the looks of one), visible products, published pages and free delivery offer */
+     without the looks of one), visible products, published pages, free delivery offer and automatic discounts */
 
 /* the only keys of the merchant's saved data this file ever asks the database for. Of "seen-themes" only the theme in
    use is read (server/themeOwnership.ts themeInUse), to know whether the store bought it; nothing of it is sent out. */
-const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes"];
+const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes", "seen-coupons"];
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const parse = (v: string | undefined): unknown => {
@@ -201,9 +206,13 @@ export async function shapePublicStore(
     ? rawPages.filter((p) => isObj(p) && p.published === true && !(typeof p.id === "number" && p.id >= 9100 && p.id < 9300))
     : null;
 
-  const fd = parse(data.get("seen-freedelivery"));
-  const min = isObj(fd) ? money(fd.min) : null;
-  const freeDelivery = { on: isObj(fd) && fd.on === true, min: min !== null && min > 0 ? min : 25 };
+  /* the discounts (the Discounts page), with the old free delivery offer read as one of them (components/discounts.ts):
+     the automatic ones the cart applies by itself, and the "free delivery above N" line the store's bar shows */
+  const { discount_features } = await readSettings(["discount_features"] as const);
+  const legacyFd = legacyFreeDelivery(parse(data.get("seen-freedelivery")));
+  const all = [...parseList(data.get("seen-coupons") ?? null, cleanCoupon), ...(legacyFd ? [legacyFd] : [])];
+  const freeDelivery = freeDeliveryShown(all, discount_features);
+  const discounts = publicDiscounts(all, discount_features);
 
-  return { status: "open", setup: publicSetup, design, template, products, pages, freeDelivery };
+  return { status: "open", setup: publicSetup, design, template, products, pages, freeDelivery, discounts };
 }
