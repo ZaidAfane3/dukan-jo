@@ -67,44 +67,58 @@ function Rows({ n, h = "h-14" }: { n: number; h?: string }) {
   );
 }
 
+/* the home page's own shape (components/Dashboard.tsx): the setup card, the greeting, then the month summary (its chart,
+   its four figures in a row and the goal) with the last hour's visitors and the abandoned carts beside it, and the latest
+   orders under it */
 function Home() {
   return (
     <>
-      <div className={`${card} flex items-center justify-between gap-4`}>
-        <div className="flex-1 space-y-3">
-          <Skeleton className="h-5 w-44 !rounded-md" />
-          <Skeleton className="h-3 w-32 !rounded-md" />
-          <Skeleton className="h-2 w-full max-w-md !rounded-full" />
-        </div>
-        <Skeleton className="h-11 w-36" />
+      <Skeleton className="h-[7.5rem] w-full !rounded-[18px]" />
+      <div className="space-y-3">
+        <Skeleton className="h-7 w-40 !rounded-full" />
+        <Skeleton className="h-9 w-72 !rounded-md" />
+        <Skeleton className="h-4 w-56 !rounded-md" />
       </div>
-      <div className="grid gap-5 lg:grid-cols-3">
-        <div className={`${card} lg:col-span-2`}>
+      <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-12">
+        <div className={`${card} lg:col-span-8`}>
           <Skeleton className="h-5 w-40 !rounded-md" />
-          <div className="mt-6 flex h-44 items-end gap-2">
-            {[40, 55, 45, 70, 60, 85, 75, 95, 65, 80, 50, 70].map((h, i) => (
-              <Skeleton key={i} className="flex-1 !rounded-b-none !rounded-t-md" />
+          <div className="mt-5 flex h-[118px] items-end gap-[9px]">
+            {[30, 42, 38, 55, 47, 60, 52, 66, 58, 49, 71, 63, 77, 69, 58, 82, 74, 90, 68, 79, 85, 72, 95, 88].map((h, i) => (
+              <div key={i} className="flex-1" style={{ height: `${h}%` }}>
+                <Skeleton className="h-full w-full !rounded-b-sm !rounded-t" />
+              </div>
             ))}
           </div>
+          <div className="mt-[18px] grid grid-cols-2 gap-3.5 border-t border-fg/10 pt-4 md:grid-cols-4">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <Skeleton className="h-7 w-7 shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-3 w-16 !rounded-md" />
+                  <Skeleton className="h-6 w-24" />
+                </div>
+              </div>
+            ))}
+          </div>
+          <Skeleton className="mt-6 h-2.5 w-full !rounded-full" />
         </div>
-        <div className={card}>
-          <Skeleton className="h-5 w-32 !rounded-md" />
-          <div className="mt-5">
-            <Rows n={4} h="h-12" />
+        <div className="grid content-start gap-[18px] lg:col-span-4 lg:row-span-2">
+          <div className={card}>
+            <Skeleton className="h-3 w-32 !rounded-md" />
+            <Skeleton className="mt-2 h-8 w-14" />
+            <Skeleton className="mt-4 h-[74px] w-full" />
+          </div>
+          <div className={card}>
+            <Skeleton className="h-5 w-32 !rounded-md" />
+            <Skeleton className="mt-4 h-9 w-14" />
+            <Skeleton className="mt-3 h-4 w-48 !rounded-md" />
+            <Skeleton className="mt-5 h-10 w-32 !rounded-full" />
           </div>
         </div>
-      </div>
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className={card}>
+        <div className={`${card} lg:col-span-8`}>
           <Skeleton className="h-5 w-36 !rounded-md" />
           <div className="mt-5">
-            <Rows n={3} />
-          </div>
-        </div>
-        <div className={card}>
-          <Skeleton className="h-5 w-36 !rounded-md" />
-          <div className="mt-5">
-            <Rows n={3} />
+            <Rows n={5} h="h-12" />
           </div>
         </div>
       </div>

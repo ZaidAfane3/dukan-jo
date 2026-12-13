@@ -50,6 +50,8 @@ export default function SettingsPage() {
                 have its own commission values on its page */}
             <Commission e={d.settings.commission} />
             <Payee e={d.settings.commission_payee} />
+            {/* what the merchant's home page offers on top of its figures: his own goal colour, the change badges */}
+            <HomeOptions e={d.settings.home_options} />
             <div className="xl:col-span-2">
               <LegalTemplates e={d.settings.store_legal_templates} legal={d.legal} />
             </div>
@@ -793,6 +795,58 @@ function Commission({ e }: { e: Entry<"commission"> }) {
           "البطاقة البرتقالية هي البداية (الدفع عند الاستلام). المتاجر التي كان كليك مفعّلًا لديها قبل البطاقات تحتفظ به.",
         )}
       </p>
+    </Section>
+  );
+}
+
+/* The merchant home page's extras (components/Dashboard.tsx), each on or off: his own colour for the monthly goal's bar
+   (off: no colour box, every bar espresso brown, and the server keeps no colour) and the change badges on the month's
+   figures (off: no badges). */
+function HomeOptions({ e }: { e: Entry<"home_options"> }) {
+  const t = useT();
+  const s = useSaver("home_options", e);
+  const v = s.value;
+  const rows: { k: keyof typeof v; title: string; sub: string }[] = [
+    {
+      k: "goalColor",
+      title: t("Goal bar colour", "لون شريط الهدف"),
+      sub: t("Merchants can type a hex colour for their monthly goal's bar. Off: the bar is espresso brown.", "يستطيع التاجر كتابة رمز لون لشريط هدفه الشهري. عند الإيقاف: الشريط بلون الإسبريسو."),
+    },
+    {
+      k: "changeBadges",
+      title: t("Change badges", "شارات التغيّر"),
+      sub: t("Each figure of the month summary shows its rise or fall from the same days of last month.", "يُظهر كل رقم في ملخص الشهر ارتفاعه أو انخفاضه عن الأيام نفسها من الشهر الماضي."),
+    },
+  ];
+  return (
+    <Section
+      title={t("Merchant home page", "الصفحة الرئيسية للتاجر")}
+      sub={t("What a merchant's home page offers besides its figures.", "ما تقدّمه الصفحة الرئيسية للتاجر إلى جانب أرقامه.")}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save(v)}
+    >
+      {rows.map((r) => (
+        <div key={r.k} className="flex items-center justify-between gap-3 rounded-xl bg-soft/70 p-3">
+          <span>
+            <span className="block text-sm font-semibold">{r.title}</span>
+            <span className="block text-xs text-muted">{r.sub}</span>
+            <span className={`text-xs font-semibold ${v[r.k] ? "text-emerald-700" : "text-muted"}`}>{v[r.k] ? t("On", "مفعّل") : t("Off", "متوقف")}</span>
+          </span>
+          {/* PARITY: use <GlassSwitch> */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={v[r.k]}
+            aria-label={r.title}
+            onClick={() => s.setValue({ ...v, [r.k]: !v[r.k] })}
+            className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v[r.k] ? "bg-primary" : "bg-fg/20"}`}
+          >
+            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v[r.k] ? "start-[1.375rem]" : "start-0.5"}`} />
+          </button>
+        </div>
+      ))}
     </Section>
   );
 }

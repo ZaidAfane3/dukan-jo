@@ -41,6 +41,11 @@ export type CommissionSettings = { rateBp: number; payHours: number; graceDays: 
 /* Where merchants pay Dukkan its commission, shown on the Wallet's pay slip: the CliQ alias and the name on it, the bank
    (both languages), the account name and the IBAN */
 export type CommissionPayee = { cliqAlias: string; cliqName: string; bank: Bi; accountName: string; iban: string };
+/* The merchant home page's extras (components/Dashboard.tsx): goalColor = he may type his own colour for the monthly
+   goal's bar (off: no colour box, every bar is espresso brown, and the server does not keep a colour: app/api/store);
+   changeBadges = each figure of the month summary shows its change from the same days of last month (off: no badges).
+   Both sample values (13 Dec 2026). */
+export type HomeOptions = { goalColor: boolean; changeBadges: boolean };
 
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
@@ -52,6 +57,7 @@ export type PlatformSettings = {
   support_reply_hours: number;
   commission: CommissionSettings;
   commission_payee: CommissionPayee;
+  home_options: HomeOptions;
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -60,12 +66,12 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "home_options"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
-   signed in. */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours"] as const satisfies readonly SettingKey[];
+   signed in. The home page's switches (home_options) are only on/off for what a merchant's own home page shows. */
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "home_options"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -132,6 +138,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     accountName: "DUKAN LLC",
     iban: "JO00 0000 0000 0000 0000 0000 0000 00",
   },
+  /* SAMPLE values (13 Dec 2026): both on, as the owner's mock-up shows the home page */
+  home_options: { goalColor: true, changeBadges: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -329,6 +337,12 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       const iban = line(typeof v.iban === "string" ? latin(v.iban).toUpperCase() : v.iban, LIMITS.iban);
       if (!cliqAlias || !cliqName || !accountName || !bankEn || !bankAr || !iban || !okIban(iban)) return null;
       return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
+    }
+
+    case "home_options": {
+      /* two on/off switches; anything that is not true or false is refused */
+      if (!isObj(v) || typeof v.goalColor !== "boolean" || typeof v.changeBadges !== "boolean") return null;
+      return { goalColor: v.goalColor, changeBadges: v.changeBadges };
     }
   }
   return null;
