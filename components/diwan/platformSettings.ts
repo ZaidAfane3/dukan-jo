@@ -42,13 +42,13 @@ export type CommissionSettings = { rateBp: number; payHours: number; graceDays: 
    (both languages), the account name and the IBAN */
 export type CommissionPayee = { cliqAlias: string; cliqName: string; bank: Bi; accountName: string; iban: string };
 
-/* The Discounts page's newer kinds and options (13 Dec 2026), each one Dukkan can switch off for every store: amount off
-   products, buy X get Y, automatic discounts (no code), who can use one (new or returning customers), once per customer,
-   combining discounts, free delivery to chosen cities, free delivery only up to a fee, and a minimum number of pieces.
+/* The Discounts page's four kinds and its options (13 Dec 2026), each one Dukkan can switch off for every store (owner's
+   rule: every option has its switch in Diwan): amount off products, buy X get Y, amount off the order, free delivery;
+   automatic discounts (no code), who can use one (new or returning customers), once per customer, combining discounts,
+   free delivery to chosen cities, free delivery only up to a fee, and a minimum number of pieces.
    Off: merchants don't see it on the Discounts page, and a discount that uses it is not applied at any checkout (the
-   cart and the server leave it out: components/discounts.ts discountAllowed). An amount off the order and free
-   delivery for every city, by code, existed before and stay on. */
-export const DISCOUNT_FEATURES = ["prod", "bxgy", "auto", "who", "oneEach", "combine", "cities", "cap", "minQty"] as const;
+   cart and the server leave it out: components/discounts.ts discountAllowed). */
+export const DISCOUNT_FEATURES = ["prod", "bxgy", "order", "ship", "auto", "who", "oneEach", "combine", "cities", "cap", "minQty"] as const;
 export type DiscountFeature = (typeof DISCOUNT_FEATURES)[number];
 export type DiscountFeatures = Record<DiscountFeature, boolean>;
 
@@ -149,7 +149,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     iban: "JO00 0000 0000 0000 0000 0000 0000 00",
   },
   /* SAMPLE starting value (not decided): every kind and option of the Discounts page on */
-  discount_features: { prod: true, bxgy: true, auto: true, who: true, oneEach: true, combine: true, cities: true, cap: true, minQty: true },
+  discount_features: { prod: true, bxgy: true, order: true, ship: true, auto: true, who: true, oneEach: true, combine: true, cities: true, cap: true, minQty: true },
   /* SAMPLE starting value (owner, 13 Dec 2026): on */
   invoice_printing: { on: true },
 };

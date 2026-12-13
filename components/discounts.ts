@@ -37,13 +37,14 @@ export const ALL_FEATURES: DiscountFeatures = Object.fromEntries(DISCOUNT_FEATUR
     uses must be on. Combining is not checked here: with it off, discounts just never combine. */
 export function discountAllowed(c: Coupon, f: DiscountFeatures): boolean {
   const t = discountType(c);
-  if ((t === "prod" && !f.prod) || (t === "bxgy" && !f.bxgy)) return false;
-  if (c.method === "auto" && !f.auto) return false;
-  if (c.who && !f.who) return false;
-  if (c.oneEach && !f.oneEach) return false;
-  if (c.cities?.length && !f.cities) return false;
-  if (c.cap && !f.cap) return false;
-  if (c.minQty && !f.minQty) return false;
+  /* (a switch missing from a copy saved before it existed counts as on) */
+  if (f[t] === false) return false;
+  if (c.method === "auto" && f.auto === false) return false;
+  if (c.who && f.who === false) return false;
+  if (c.oneEach && f.oneEach === false) return false;
+  if (c.cities?.length && f.cities === false) return false;
+  if (c.cap && f.cap === false) return false;
+  if (c.minQty && f.minQty === false) return false;
   return true;
 }
 
@@ -297,7 +298,7 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
   const chosen: Coupon[] = coupon ? [coupon] : [];
   for (const c of autos) {
     if (classOf(discountType(c)) === "ship" && chosen.some((x) => discountType(x) === "ship")) continue;
-    if (chosen.every((x) => combine(x, c, f.combine))) chosen.push(c);
+    if (chosen.every((x) => combine(x, c, f.combine !== false))) chosen.push(c);
   }
   if (!chosen.length) return { ...empty, refusal };
 
