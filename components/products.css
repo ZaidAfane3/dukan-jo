@@ -42,6 +42,8 @@
 /* PARITY: use PageHead (the eyebrow pill, the title with its accent word, the line under it, the button at the end) */
 .pp-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: var(--brand-tint); color: var(--brand-ink); border-radius: 999px; padding: 7px 14px; font: 600 12.5px/1 var(--display); }
 .pp-eyebrow svg { width: 15px; height: 15px; }
+/* an eyebrow without its own icon starts with the small orange eight-point star (the mock-up's .eyebrow::before) */
+.pp-eyebrow.star::before { content: ""; width: 11px; height: 11px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cg fill='%23e67726'%3E%3Crect x='-6' y='-6' width='12' height='12'/%3E%3Crect x='-6' y='-6' width='12' height='12' transform='rotate(45)'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat; }
 .pp-phead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 10px 0 22px; flex-wrap: wrap; }
 .pp-phead h1 { font-size: 32px; font-weight: 700; line-height: 1.2; margin: 0; }
 .pp-phead p { margin: 6px 0 0; color: var(--muted); max-width: 620px; }
@@ -210,7 +212,8 @@ html[dir="ltr"] .pp-back svg { transform: scaleX(-1); }
 .pp-swr.off { opacity: 0.62; }
 .pp-sw { width: 38px; height: 22px; border-radius: 999px; background: var(--line); position: relative; transition: background 0.3s var(--ease); flex: none; cursor: pointer; }
 .pp-sw::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.35s var(--spring); }
-.pp-sw[aria-checked="true"] { background: var(--good); }
+/* on: the brand orange, as the mock-up's switch */
+.pp-sw[aria-checked="true"] { background: var(--brand); }
 .pp-sw[aria-checked="true"]::after { transform: translateX(16px); }
 [dir="rtl"] .pp-sw[aria-checked="true"]::after { transform: translateX(-16px); }
 .pp-sw:disabled { cursor: not-allowed; }

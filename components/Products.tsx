@@ -102,6 +102,8 @@ const num = (v: string) => (v.trim() === "" ? null : money(v) ?? NaN);
 const digits = (v: string) => typedMoney(v);
 /* A whole number as he types it: digits only, no extra zeros in front, and never above `max` */
 const whole = (v: string, max?: number) => typedCount(v, max);
+/* A saved amount as the box shows it when the product opens: two decimals like the mock-up ("38.00"), three when it has fils */
+const amountText = (n: number | null) => (n === null ? "" : Number.isInteger(n * 100) ? n.toFixed(2) : String(n));
 
 /** The stock to save for a product he edited: what he changed in the editor (each size on its own), added to the stock
     the product has now. Pieces sold (or given back) since the editor was opened, on the store or in another tab, stay
@@ -526,9 +528,9 @@ export function Products() {
       sizes: (x.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) })),
       sizeChart: x.sizeChart ?? "",
       name: x.name,
-      price: x.price === null ? "" : String(x.price),
-      sale: x.sale === null ? "" : String(x.sale),
-      cost: x.cost === null ? "" : String(x.cost),
+      price: amountText(x.price),
+      sale: amountText(x.sale),
+      cost: amountText(x.cost),
       categories: x.categories,
       brand: x.brand,
       description: x.description,
@@ -1036,7 +1038,7 @@ export function Products() {
                 {back}
                 <div className="pp-card pp-edh">
                   <div>
-                    <span className="pp-eyebrow">{editing === "new" ? p.newProduct : p.edit}</span>
+                    <span className="pp-eyebrow star">{editing === "new" ? p.newProduct : p.edit}</span>
                     {/* the product's name as he types it */}
                     <h2 dir="auto">{draft.name.trim() || p.untitled}</h2>
                   </div>
@@ -1338,6 +1340,7 @@ export function Products() {
               lang={lang}
               src={photos[cropShown]}
               shapes={["tall", "square", "wide", "original"]}
+              start="square"
               out={900}
               type="image/jpeg"
               onLive={setPhotoLive}

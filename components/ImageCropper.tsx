@@ -50,6 +50,7 @@ export function ImageCropper({
   onLive,
   scan = false,
   popup = false,
+  start,
 }: {
   lang: Lang;
   /* the picture, already checked and redrawn (a data URL) */
@@ -71,13 +72,15 @@ export function ImageCropper({
   /* inside the product form's «قصّ الصورة» pop-up (the mock-up): the shapes as one rounded bar, the frame on a checkered
      stage, zoom with a quarter turn and Reset under it (no turn slider or degrees box), then Cancel and Done */
   popup?: boolean;
+  /* the shape chosen at the start when it is not the first one (the product pop-up lists «طولي» first but starts on «مربع») */
+  start?: CropShape;
 }) {
   const w = words[lang];
   /* a picture cut here before: start again from its original, as it was cut */
   const [before] = useState(() => cuts.get(given));
   const src = before?.src ?? given;
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const [shape, setShape] = useState<CropShape>(before && shapes.includes(before.shape) ? before.shape : shapes[0]);
+  const [shape, setShape] = useState<CropShape>(before && shapes.includes(before.shape) ? before.shape : start && shapes.includes(start) ? start : shapes[0]);
   /* a photo (JPEG) always fills its frame: zoomed out, the empty room around it would be saved as white bars. A PNG (a logo)
      may be smaller than its frame, the room around it stays see-through. */
   const fills = type === "image/jpeg";

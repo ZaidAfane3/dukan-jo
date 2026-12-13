@@ -110,7 +110,8 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
           {chartBad && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0362c]">{w.chartBad}</p>}
         </div>
         {/* OWNER DECIDES (gap 11): the mock-up has a plain "Upload the chart picture" button; single pictures use DitherUpload */}
-        <div className="w-full sm:w-auto">
+        {/* a set width: the picker fills its box, so a box sized by its content would be 0 wide and nothing could be pressed */}
+        <div className="w-full sm:w-56">
           <DitherPicture lang={lang} bare compact fit="contain" accept="image/png,image/jpeg,image/webp" value={chart} name={w.chart} label={w.chartUpload} onFile={pickChart} onRemove={() => onChart("")} onBusy={onBusy} />
         </div>
       </div>
