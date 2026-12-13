@@ -521,13 +521,16 @@ export function Dashboard() {
   const thisMonth = sample ? null : salesFigures(data.orders, data.products, rangeSpan(2, today));
   /* the same days of last month (1 to 13 November beside 1 to 13 December), for each figure's change badge */
   const lastMonth = sample ? null : salesFigures(data.orders, data.products, previousSpan(2, today));
-  const netSales = thisMonth ? thisMonth.sales : sales.reduce((a, b) => a + b, 0);
+  /* the tour's figures are this month's too (the title says "This month"): in Monthly its own month's bar, in Daily its
+     days added up. Adding up the whole year made them twelve times too big beside the monthly goal. */
+  const sampleMonth = (list: number[]) => (mode === "monthly" ? (list[current] ?? 0) : list.reduce((x, y) => x + y, 0));
+  const netSales = thisMonth ? thisMonth.sales : Math.round(sampleMonth(sales) * 100) / 100;
   /* every real order placed this month, whatever its status (as Reports counts orders): a new order shows at once. Card
      or CliQ test orders (storeNumbers.ts isTestOrder: nothing was charged) are not his orders' count (ordersReport and the
      chart leave them out): a small note says how many there were */
   const monthOrders = thisMonth ? ordersReport(data.orders, rangeSpan(2, today)) : null;
   const lastMonthOrders = thisMonth ? ordersReport(data.orders, previousSpan(2, today)) : null;
-  const orderTotal = monthOrders ? monthOrders.all : orders.reduce((a, b) => a + b, 0);
+  const orderTotal = monthOrders ? monthOrders.all : sampleMonth(orders);
   const testOrders = monthOrders?.test ?? 0;
   const average = thisMonth ? thisMonth.average : orderTotal ? Math.round((netSales / orderTotal) * 100) / 100 : 0;
   const visits = sample ? Math.round(netSales * (6 + rnd() * 3)) + 1 + Math.floor(rnd() * 8) : 0;
@@ -809,8 +812,10 @@ export function Dashboard() {
                 )}
               </div>
 
-              {/* Totals: the month's four figures in one row, each with its two-tone icon and its change badge */}
-              <div className="grid grid-cols-2 gap-3.5 border-t border-fg/10 pt-4 md:grid-cols-4" aria-busy={numbersLoading || undefined}>
+              {/* Totals: the month's four figures in one row, each with its two-tone icon and its change badge. As in the
+                  mock-up, each takes the room its figure needs (spread across the row), so a long amount and its badge
+                  stay on one line; two by two on a narrow screen. */}
+              <div className="grid grid-cols-2 gap-3.5 border-t border-fg/10 pt-4 min-[900px]:flex min-[900px]:justify-between min-[900px]:gap-2.5" aria-busy={numbersLoading || undefined}>
                 {([
                   /* a signed-in store: this month's visits (each day's added up); a store that is not signed in has no
                      public store to count, so it says so rather than show a 0 */
@@ -860,7 +865,7 @@ export function Dashboard() {
                       ) : m.text ? (
                         <p className="mt-1 text-sm font-semibold text-muted">{m.text}</p>
                       ) : (
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 whitespace-nowrap">
                           {m.money && lang === "ar" && <small className="text-xs font-medium text-muted">{cur}</small>}
                           <b dir="ltr" className="text-[22px] font-semibold tabular-nums">
                             <AnimatedNumber value={m.value} decimals={m.money ? moneyDecimals(m.value, MERCHANT_MONEY) : 0} />
@@ -869,7 +874,7 @@ export function Dashboard() {
                           {options.changeBadges && <ChangeBadge d={m.d} up={h.up} down={h.down} />}
                         </div>
                       )}
-                      {!m.loading && !m.failed && m.note && <p dir="auto" className="mt-0.5 whitespace-pre-line text-[11px] text-muted">{m.note}</p>}
+                      {!m.loading && !m.failed && m.note && <p dir="auto" className="mt-0.5 max-w-[11rem] whitespace-pre-line text-[11px] text-muted">{m.note}</p>}
                     </div>
                   </div>
                 ))}
