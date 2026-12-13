@@ -36,6 +36,8 @@ import { UndoToast } from "./UndoToast";
 import { Badge, newWords } from "./Badge";
 import { bellSeen as markBellSeen, countFor, tabOf, useMerchantBadges } from "./merchantBadges";
 import { useTicketStream } from "./ticketStream";
+import { DkIcon, type DkIconName } from "./dash/Icon";
+import { Toaster } from "./dash/Toast";
 
 export type Section = "home" | "pages" | "store" | "orders" | "products" | "marketing" | "reports" | "support" | "settings" | "dukkan" | "wallet";
 
@@ -82,56 +84,75 @@ export type MenuEntry = {
   icon: React.ReactNode;
   href?: string;
   section?: Section;
-  sub?: { label: string; href: string | null }[];
+  /* `also`: other addresses that open the same page (the old ones of a page that was merged or renamed), so the menu
+     still shows it chosen there */
+  sub?: { label: string; href: string | null; also?: string[] }[];
 };
 
-/** The dashboard's side menu: its entries, their icons and links (entries without a link are not built yet). Drawn by
-    the bar, and by Diwan's preview of the merchant dashboard (components/diwan/MerchantPreview.tsx). */
+/* a menu icon: the mock-up's two-tone Keyline drawing (html:1119-1129), 20px */
+const tt = (name: DkIconName) => <DkIcon name={name} size={20} />;
+
+/** The dashboard's side menu: its entries, their icons and links, in the mock-up's order (html:1180 DASH: Home, Orders,
+    Products, Wallet, Marketing, Store, Info pages, Reports). Drawn by the bar, and by Diwan's preview of the merchant
+    dashboard (components/diwan/MerchantPreview.tsx). */
 export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
   const nav = content[lang].onboarding.nav;
-  const mk = content[lang].marketing.menu;
-  const rp = content[lang].reports.menu;
+  const ar = lang === "ar";
   return [
-    { key: "home", label: nav[1], icon: icons.home, href: "/dashboard", section: "home" },
+    { key: "home", label: nav[1], icon: tt("home"), href: "/dashboard", section: "home" },
     {
       key: "orders",
       label: nav[2],
-      icon: icons.orders,
+      icon: tt("orders"),
       section: "orders",
       sub: ordersCopy[lang].menu.map((label, i) => ({ label, href: ["/orders", "/orders/invoices"][i] })),
     },
-    { key: "products", label: nav[3], icon: icons.products, href: "/products", section: "products" },
+    { key: "products", label: nav[3], icon: tt("products"), href: "/products", section: "products" },
+    /* the store's money: sales by way to pay, Dukkan's commission and the Dukkan Card (components/Wallet.tsx) */
+    { key: "wallet", label: ar ? "المحفظة" : "Wallet", icon: tt("card"), href: "/wallet", section: "wallet" },
     {
       key: "marketing",
       label: nav[4],
-      icon: icons.marketing,
+      icon: tt("marketing"),
       section: "marketing",
-      sub: mk.map((label, i) => ({ label, href: ["/marketing/abandoned-carts", "/marketing/coupons", "/marketing/campaigns", "/marketing/repurchase", "/marketing/free-delivery", "/marketing/emails"][i] ?? null })),
+      /* the mock-up's five (13 Dec): Discounts takes the place of Coupons and Free delivery, and Customer notifications
+         the place of Customer emails. Discounts lives at /marketing/discounts once its page is merged; until then the old
+         Coupons and Free delivery addresses keep working and show Discounts chosen. */
+      sub: [
+        { label: ar ? "السلات المتروكة" : "Abandoned carts", href: "/marketing/abandoned-carts", also: ["/marketing/reminders"] },
+        { label: ar ? "الخصومات" : "Discounts", href: "/marketing/discounts", also: ["/marketing/coupons", "/marketing/free-delivery"] },
+        { label: ar ? "حملات تسويقية" : "Campaigns", href: "/marketing/campaigns" },
+        { label: ar ? "تذكيرات إعادة الشراء" : "Repurchase reminders", href: "/marketing/repurchase" },
+        { label: ar ? "إشعارات العملاء" : "Customer notifications", href: "/marketing/emails" },
+      ],
     },
     {
       key: "store",
-      label: lang === "ar" ? "المتجر" : "Store",
-      icon: icons.channels,
+      label: ar ? "المتجر" : "Store",
+      icon: tt("store"),
       section: "store",
       sub: [
-        { label: lang === "ar" ? "تصميم المتجر" : "Store design", href: "/design" },
-        { label: lang === "ar" ? "رابط المتجر" : "Store link", href: "/store-link" },
-        { label: lang === "ar" ? "ثيماتي" : "My themes", href: "/themes/mine" },
-        { label: lang === "ar" ? "متجر الثيمات" : "Theme store", href: "/themes" },
-        ...(tour ? [] : [{ label: lang === "ar" ? "خيارات التوصيل" : "Delivery options", href: "/delivery" }]),
+        { label: ar ? "تصميم المتجر" : "Store design", href: "/design" },
+        { label: ar ? "رابط المتجر" : "Store link", href: "/store-link" },
+        { label: ar ? "ثيماتي" : "My themes", href: "/themes/mine" },
+        { label: ar ? "متجر الثيمات" : "Theme store", href: "/themes" },
+        ...(tour ? [] : [{ label: ar ? "خيارات التوصيل" : "Delivery options", href: "/delivery" }]),
       ],
     },
-    { key: "pages", label: lang === "ar" ? "الصفحات التعريفية" : "Info pages", icon: icons.doc, href: "/pages", section: "pages" },
-    /* Dukkan's guides and news (/from-dukkan) open from the bell's panel and the profile menu, not from here */
+    /* Info pages folds into Policies and Pages (mock-up html:1180). Both open the Info pages page; `view` tells it which
+       part to show (the Info pages page reads it once it is split). */
     {
-      key: "reports",
-      label: nav[6],
-      icon: icons.reports,
-      section: "reports",
-      sub: [{ label: rp[0], href: "/reports" }],
+      key: "pages",
+      label: ar ? "الصفحات التعريفية" : "Info pages",
+      icon: tt("pages"),
+      section: "pages",
+      sub: [
+        { label: ar ? "السياسات" : "Policies", href: "/pages?view=policies" },
+        { label: ar ? "الصفحات" : "Pages", href: "/pages?view=pages" },
+      ],
     },
-    /* the store's money: sales by way to pay, Dukkan's commission and the Dukkan Card (components/Wallet.tsx) */
-    { key: "wallet", label: lang === "ar" ? "المحفظة" : "Wallet", icon: icons.wallet, href: "/wallet", section: "wallet" },
+    /* Dukkan's guides and news (/from-dukkan) open from the bell's panel and the profile menu, not from here */
+    { key: "reports", label: nav[6], icon: tt("reports"), href: "/reports", section: "reports" },
   ];
 }
 
@@ -433,11 +454,13 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
         aria-label={fresh ? `${n.title}${lang === "ar" ? "، " : ", "}${newWords(fresh, lang)}` : n.title}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={`group relative grid h-9 w-9 place-items-center rounded-lg border text-fg transition hover:bg-soft ${open ? "border-primary bg-soft" : "border-fg/15"}`}
+        title={n.title}
+        aria-haspopup="dialog"
+        /* the mock-up's round bell (html:81-90): a 38px white circle that rings when the cursor comes over it */
+        className="dk-ibtn dk-bell"
       >
-        {icons.bell}
-        <TopTip hide={open}>{n.title}</TopTip>
-        <Badge n={fresh} corner ring="ring-page" />
+        <DkIcon name="bell" size={20} />
+        <Badge n={fresh} corner ring="ring-white" className="dk-bell-badge" />
       </button>
 
       {open && (
@@ -518,16 +541,51 @@ function SetupChip({ lang }: { lang: "en" | "ar" }) {
   );
 }
 
+/* the open sidebar's width and the folded rail's (mock-up html:43, sidebar-fold.js: 268px and 76px) are in globals.css */
+
+/** The logo at the top of the sidebar (mock-up html:46-49, :1186): the orange chamfered «D» on its own with a soft
+    gradient, its little cut corner settling into place once when the dashboard opens and lifting away on hover, and the
+    name beside it in a warm espresso gradient that slides out after the corner settles. Folded, only the mark stays. */
+function SideLogo({ lang }: { lang: "en" | "ar" }) {
+  useEffect(() => {
+    /* it animates once per visit: moving between dashboard pages shows it already in place (mock-up html:49, :1621) */
+    const t = window.setTimeout(() => document.documentElement.classList.add("dk-logo-done"), 1400);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <a href="/dashboard" data-nav-item className="dk-logo" aria-label={brandName(lang)}>
+      <svg viewBox="0 0 40 46" aria-hidden className="dk-logo-mark">
+        <defs>
+          <linearGradient id="dkLogoG" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#f0964f" />
+            <stop offset="1" stopColor="#e67726" />
+          </linearGradient>
+        </defs>
+        <path className="dk-logo-body" fill="url(#dkLogoG)" fillRule="evenodd" d="M0 0H24L40 16V30L24 46H16L0 30ZM11 11V35H20L29 26V20L20 11Z" />
+        <path className="dk-logo-cut" d="M0 40V46H6Z" />
+      </svg>
+      <span className="dk-logo-name">{brandName(lang)}</span>
+    </a>
+  );
+}
+
+/* the address and its `view` (Info pages' Policies / Pages) a menu link stands for */
+const splitHref = (href: string) => {
+  const q = href.indexOf("?");
+  return q < 0 ? { path: href, view: null } : { path: href.slice(0, q), view: new URLSearchParams(href.slice(q)).get("view") };
+};
+
 export function DashboardBar({
   active,
   subtabs,
   activeSub,
-  subHrefs,
   action,
 }: {
   active: Section;
+  /** the page's own name(s); the one at activeSub names the page in the top bar's trail when the menu doesn't */
   subtabs: string[];
   activeSub: number;
+  /** kept for the pages that still pass it: the top bar no longer draws page tabs (mock-up: a trail instead) */
   subHrefs?: (string | null)[];
   action?: React.ReactNode;
 }) {
@@ -536,45 +594,45 @@ export function DashboardBar({
   /* The platform tour does not show the delivery options page */
   const [tour, setTour] = useState(false);
   useEffect(() => setTour(demoActive()), []);
-  const nav = content[lang].onboarding.nav;
-  /* Page tabs in the header that the sidebar already shows as menu items are left out, so nothing appears twice */
-  const inSidebar = new Set<string>();
   const sb = content[lang].sidebar;
   const support = content[lang].support;
+  const ar = lang === "ar";
 
   const entries = menuEntries(lang, tour);
 
-  entries.filter((e) => e.section === active).forEach((e) => e.sub?.forEach((s) => inSidebar.add(s.label)));
-
-  /* In settings, the sidebar lists the settings pages instead. Only Account settings exists so far. */
-  const settingsIcons = [icons.settings, icons.bell];
-  const settingsEntries: MenuEntry[] = content[lang].settings.entries.map((label, i) => ({
-    key: `settings-${i}`,
-    label,
-    icon: settingsIcons[i],
-    href: i === 0 ? "/settings" : i === 1 && !tour ? "/settings/notifications" : undefined,
-    section: i === 0 ? ("settings" as Section) : undefined,
-  }));
+  /* which sub-page is open: its address, or one of its old ones; Info pages' two parts by `view` (read after the page has
+     loaded: the search part of the address is not known while the server draws the page) */
+  const [view, setView] = useState<string | null>(null);
+  useEffect(() => setView(new URLSearchParams(window.location.search).get("view")), [pathname]);
+  const subOn = (s: { href: string | null; also?: string[] }) => {
+    if (!s.href) return false;
+    const { path, view: v } = splitHref(s.href);
+    if (path === pathname) return v === null || (view ?? "pages") === v;
+    return !!s.also?.includes(pathname);
+  };
+  const parentOf = entries.find((e) => e.sub?.some(subOn))?.key ?? null;
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [openKey, setOpenKey] = useState<string | null>(active === "store" ? "store" : active === "orders" || active === "marketing" || active === "reports" ? active : null);
+  /* the menu holding the open page starts open (mock-up renderSide: «fold open on») */
+  const [openKey, setOpenKey] = useState<string | null>(parentOf ?? (["orders", "marketing", "store", "pages"].includes(active) ? active : null));
 
-  /* Remember whether the sidebar was collapsed. The page padding follows it through a CSS variable. */
+  /* Folding lasts only until the next visit: every page load starts with the sidebar open (owner, 10 Dec; mock-up
+     sidebar-fold.js:58-60). The page padding follows it through html[data-side]. The old remembered value is removed. */
   useEffect(() => {
     try {
-      if (localStorage.getItem("seen-sidebar") === "collapsed") setCollapsed(true);
+      localStorage.removeItem("seen-sidebar");
     } catch {
       /* ignore */
     }
   }, []);
   useEffect(() => {
+    const was = document.documentElement.dataset.side === "collapsed";
+    if (was) setCollapsed(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
     document.documentElement.dataset.side = collapsed ? "collapsed" : "open";
-    try {
-      localStorage.setItem("seen-sidebar", collapsed ? "collapsed" : "open");
-    } catch {
-      /* ignore */
-    }
   }, [collapsed]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMobileOpen(false);
@@ -586,173 +644,179 @@ export function DashboardBar({
      moment (merchantBadges.ts). Opening one of those pages clears its number. */
   const { counts, bellSeen: seenAt, seen } = useMerchantBadges(pathname);
   const allNew = Object.values(counts).reduce((a, b) => a + (b || 0), 0);
-  const sep = lang === "ar" ? "، " : ", ";
+  const sep = ar ? "، " : ", ";
 
   const narrow = collapsed; /* icon-only on large screens */
-  const row = "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors";
+
+  /* the trail in the top bar: «دكان / <the open page>» (mock-up renderTop, hpr.js:805-807). The menu's own name for the
+     page, else the page's own name (Support, From Dukkan, Store setup, Account settings…) */
+  const crumb =
+    entries.flatMap((e) => e.sub ?? []).find(subOn)?.label ??
+    entries.find((e) => !e.sub && e.href === pathname)?.label ??
+    (active === "support" ? support.title : subtabs[activeSub] ?? "");
+
+  /* a menu row: its two-tone icon, its name (faded out when folded), its count (a red dot when folded) */
+  const rowInner = (e: { icon: React.ReactNode; label: string }, total: number, chev: boolean, open = false) => (
+    <>
+      {e.icon}
+      <span className="dk-nav-label min-w-0 flex-1 truncate">{e.label}</span>
+      {!(chev && open) && <Badge n={total} label={total ? sep + newWords(total, lang) : null} className="dk-nav-badge" />}
+      {chev && (
+        <svg viewBox="0 0 24 24" aria-hidden className="dk-chev" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M6 9L12 15L18 9" />
+        </svg>
+      )}
+    </>
+  );
 
   return (
     <>
-      {/* Sidebar */}
+      {/* Sidebar (mock-up renderSide + sidebar-fold.js) */}
       <aside
         aria-label={sb.main}
         data-dash-side
-        className={`fixed inset-y-0 start-0 z-40 flex w-[var(--side-w)] flex-col border-e border-fg/10 bg-page transition-[width,transform] duration-300 max-lg:w-72 ${
-          mobileOpen ? "" : "max-lg:-translate-x-full max-lg:rtl:translate-x-full"
-        }`}
+        className={`dk-side fixed inset-y-0 start-0 z-40 flex w-[var(--side-w)] flex-col max-lg:w-72 ${mobileOpen ? "" : "max-lg:-translate-x-full max-lg:rtl:translate-x-full"}`}
       >
-        <div className={`flex h-16 shrink-0 items-center border-b border-fg/10 px-4 ${narrow ? "lg:justify-center" : ""}`}>
-          <span className={narrow ? "lg:[&_a]:gap-0 lg:[&>a>span:last-child]:hidden" : ""}>
-            <Logo />
-          </span>
-        </div>
+        <SideLogo lang={lang} />
 
-        {/* Quick switch: home, apps, settings. The current area is the raised tab. */}
+        {/* Quick switch: home and settings (kept from the app; the mock-up has none: an owner's choice) */}
         {!narrow && (
-          <div className="mx-4 mt-4 flex gap-1 rounded-xl bg-soft p-1 max-lg:flex">
-            <Link href="/dashboard" aria-label={nav[1]} className={`grid h-10 flex-[2] place-items-center rounded-lg transition ${active !== "settings" ? "bg-card text-primary shadow-sm" : "text-muted hover:text-fg"}`}>{icons.home}</Link>
+          <div className="mb-2 flex gap-1 rounded-xl bg-soft p-1">
+            <Link href="/dashboard" aria-label={content[lang].onboarding.nav[1]} className={`grid h-10 flex-[2] place-items-center rounded-lg transition ${active !== "settings" ? "bg-card text-primary shadow-sm" : "text-muted hover:text-fg"}`}>{icons.home}</Link>
             <Link href="/settings" aria-label={content[lang].settings.tab} title={content[lang].settings.tab} className={`grid h-10 flex-1 place-items-center rounded-lg transition ${active === "settings" ? "bg-card text-primary shadow-sm" : "text-muted hover:text-fg"}`}>{icons.settings}</Link>
           </div>
         )}
 
-        <nav className="mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-4">
-          {active === "settings" && !narrow && (
-            <p className="mb-2 rounded-xl bg-black/[0.06] px-3 py-3 text-sm font-bold">{content[lang].settings.group}</p>
-          )}
-          {(active === "settings" ? settingsEntries : entries).map((e) => {
-            const isActive = active === "settings" ? e.href === pathname : e.section === active;
+        <nav className="dk-side-nav flex flex-1 flex-col gap-[3px] overflow-y-auto overflow-x-hidden">
+          {entries.map((e) => {
             const hasSub = !!e.sub;
-            const expanded = hasSub && openKey === e.key && !narrow;
-            /* the open section in the brand colour with white text (Option 2 of the colour choice), the rest quiet */
-            const state = `${isActive ? "bg-bar font-bold text-white" : "text-muted hover:bg-soft/60 hover:text-fg active:bg-fg/[0.14]"}`;
-
-            /* its red number: a page's own, or for a menu the sum of its pages', shown on the line while the menu is
-               closed (open, each page carries its own), and on the icon's corner in the slim sidebar. A menu no longer
-               has a dot (it read as "something new"): an arrow says it opens. */
+            const open = hasSub && openKey === e.key && !narrow;
+            /* chosen: the page itself, or the menu that holds the open page */
+            const isOn = hasSub ? parentOf === e.key : e.href === pathname || (!!e.section && e.section === active && !parentOf && !e.sub);
             const total = e.sub ? e.sub.reduce((sum, x) => sum + countFor(counts, x.href), 0) : countFor(counts, e.href);
-            const label = (
-              <>
-                <span className="relative grid shrink-0 place-items-center">
-                  {e.icon}
-                  {narrow && <Badge n={total} corner ring="ring-page" className="hidden lg:inline-flex" />}
-                </span>
-                {/* slim: the name is not drawn but still read, so the link is "Orders, 3 new" */}
-                <span className={`min-w-0 flex-1 truncate text-start ${narrow ? "lg:sr-only" : ""}`}>{e.label}</span>
-                {!expanded && <Badge n={total} label={total ? sep + newWords(total, lang) : null} className={narrow ? "lg:hidden" : ""} />}
-                {hasSub && (
-                  <svg viewBox="0 0 24 24" aria-hidden className={`h-4 w-4 shrink-0 opacity-50 transition-transform duration-200 ${expanded ? "rotate-180" : ""} ${narrow ? "lg:hidden" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                )}
-              </>
-            );
-
             return (
               <div key={e.key} data-side-item>
                 {hasSub ? (
                   <button
                     type="button"
-                    aria-expanded={expanded}
+                    aria-expanded={open}
                     title={e.label}
                     onClick={() => {
-                      if (narrow) setCollapsed(false);
+                      /* folded: the sidebar opens first, with this menu open (sidebar-fold.js:76-80) */
+                      if (narrow) {
+                        setCollapsed(false);
+                        setOpenKey(e.key);
+                        return;
+                      }
                       setOpenKey((k) => (k === e.key ? null : e.key));
                     }}
-                    className={`${row} ${state}`}
+                    className={`dk-nav${isOn ? " on" : ""}${open ? " open" : ""}`}
                   >
-                    {label}
+                    {rowInner(e, total, true, open)}
                   </button>
                 ) : e.href ? (
-                  <Link href={e.href} title={e.label} onClick={() => setMobileOpen(false)} className={`${row} ${state}`}>
-                    {label}
+                  <Link href={e.href} title={e.label} aria-current={isOn ? "page" : undefined} onClick={() => setMobileOpen(false)} className={`dk-nav${isOn ? " on" : ""}`}>
+                    {rowInner(e, total, false)}
                   </Link>
                 ) : (
-                  <span aria-disabled="true" title={`${e.label} (${sb.soon})`} className={`${row} cursor-not-allowed text-muted/70`}>
-                    {label}
+                  <span aria-disabled="true" title={`${e.label} (${sb.soon})`} className="dk-nav cursor-not-allowed opacity-60">
+                    {rowInner(e, total, false)}
                   </span>
                 )}
 
-                {expanded && (
-                  <ul className="mt-1 space-y-0.5 border-s border-fg/10 ps-3 ms-[1.4rem]">
-                    {e.sub!.map((s) => {
-                      const subNew = countFor(counts, s.href);
-                      return s.href ? (
-                        <li key={s.label} className="relative">
-                          {pathname === s.href && <span aria-hidden className="absolute -start-[13px] bottom-1.5 top-1.5 w-[3px] rounded-full bg-primary" />}
-                          <Link
-                            href={s.href}
-                            onClick={() => {
-                              setMobileOpen(false);
-                              /* opening the page you are already on clears its number too */
-                              const t = tabOf(s.href);
-                              if (t && pathname === s.href) seen(t);
-                            }}
-                            aria-current={pathname === s.href ? "page" : undefined}
-                            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors active:bg-fg/[0.14] ${pathname === s.href ? "bg-primary/[0.14] font-bold text-[rgb(var(--brand-deep))]" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
-                          >
-                            <span className="min-w-0 flex-1">{s.label}</span>
-                            <Badge n={subNew} label={subNew ? sep + newWords(subNew, lang) : null} />
-                          </Link>
-                        </li>
-                      ) : (
-                        <li key={s.label}>
-                          <span aria-disabled="true" title={sb.soon} className="block cursor-not-allowed rounded-lg px-3 py-2 text-sm text-muted/60">{s.label}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                {hasSub && (
+                  /* the sub-pages slide open and shut (.35s height, mock-up html:61-65) */
+                  <div className={`dk-subs${open ? " open" : ""}`} inert={!open || undefined}>
+                    <ul>
+                      {e.sub!.map((s) => {
+                        const subNew = countFor(counts, s.href);
+                        const here = subOn(s);
+                        return s.href ? (
+                          <li key={s.label}>
+                            <Link
+                              href={s.href}
+                              onClick={() => {
+                                setMobileOpen(false);
+                                setView(splitHref(s.href!).view);
+                                /* opening the page you are already on clears its number too */
+                                const t = tabOf(s.href);
+                                if (t && pathname === s.href) seen(t);
+                              }}
+                              aria-current={here ? "page" : undefined}
+                              className={here ? "on" : ""}
+                            >
+                              <span className="min-w-0 flex-1">{s.label}</span>
+                              <Badge n={subNew} label={subNew ? sep + newWords(subNew, lang) : null} />
+                            </Link>
+                          </li>
+                        ) : (
+                          <li key={s.label}>
+                            <span aria-disabled="true" title={sb.soon} className="cursor-not-allowed opacity-60">{s.label}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
                 )}
               </div>
             );
           })}
         </nav>
 
-        {/* Collapse (large screens) and close (small screens) */}
-        <div className="shrink-0 border-t border-fg/10 p-3">
-          <button
-            type="button"
-            onClick={() => (mobileOpen ? setMobileOpen(false) : setCollapsed((c) => !c))}
-            aria-label={mobileOpen ? sb.close : collapsed ? sb.expand : sb.collapse}
-            title={collapsed ? sb.expand : sb.collapse}
-            className={`${row} text-muted hover:bg-soft/60 hover:text-fg ${narrow ? "lg:justify-center" : ""}`}
-          >
-            <span className={`transition-transform ${collapsed ? "rotate-180 rtl:rotate-0" : "rtl:rotate-180"}`}>{icons.chevron}</span>
-            <span className={narrow ? "lg:hidden" : ""}>{mobileOpen ? sb.close : sb.collapse}</span>
-          </button>
+        {/* The bottom (mock-up html:1188, sidebar-fold.js:32-40): Help (Support tickets) above Settings, a line, then the
+            fold button on the far side of its own row (closing the drawer on a phone) */}
+        <div className="dk-side-foot">
+          <Link href="/support" title={ar ? "المساعدة" : "Help"} onClick={() => setMobileOpen(false)} aria-current={active === "support" ? "page" : undefined} className={`dk-nav${active === "support" ? " on" : ""}`}>
+            {tt("help")}
+            <span className="dk-nav-label min-w-0 flex-1 truncate">{ar ? "المساعدة" : "Help"}</span>
+          </Link>
+          <Link href="/settings" title={ar ? "الإعدادات" : "Settings"} onClick={() => setMobileOpen(false)} aria-current={active === "settings" ? "page" : undefined} className={`dk-nav${active === "settings" ? " on" : ""}`}>
+            {tt("cog")}
+            <span className="dk-nav-label min-w-0 flex-1 truncate">{ar ? "الإعدادات" : "Settings"}</span>
+          </Link>
+          <div className="dk-sf-row">
+            {mobileOpen ? (
+              <button type="button" onClick={() => setMobileOpen(false)} aria-label={sb.close} title={sb.close} className="dk-sf-btn lg:hidden">
+                <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden><path d="M7 7L17 17M17 7L7 17" /></svg>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setCollapsed((c) => !c)}
+              aria-label={collapsed ? (ar ? "افتح القائمة" : "Open the sidebar") : ar ? "اطوِ القائمة" : "Fold the sidebar"}
+              title={collapsed ? (ar ? "افتح القائمة" : "Open the sidebar") : ar ? "اطوِ القائمة" : "Fold the sidebar"}
+              aria-expanded={!collapsed}
+              className="dk-sf-btn max-lg:hidden"
+            >
+              <DkIcon name="panelLeft" size={20} />
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* Dark backdrop behind the drawer on small screens: over the header (z-35), under the drawer (z-40) */}
       {mobileOpen && <button type="button" aria-label={sb.close} onClick={() => setMobileOpen(false)} className="fixed inset-0 z-[38] bg-black/50 lg:hidden" />}
 
-      {/* Header strip: tabs on one side, tools on the other. z-35: above anything in the page (tooltips and menus there go up
-          to z-30), so the search's list and the header's menus are never covered; under the sidebar (z-40), which opens over
-          it on a phone, and under dialogs (z-50). */}
-      <header data-dash-header className="sticky top-0 z-[35] border-b border-fg/10 bg-page/90 backdrop-blur">
-        <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 md:flex-nowrap md:gap-4 md:px-10">
-          <div className="flex min-w-0 items-center gap-3">
-            {/* the menu is hidden behind this button on a small screen: it carries the red number of everything new in it */}
-            <button type="button" onClick={() => setMobileOpen(true)} aria-label={allNew ? sb.open + sep + newWords(allNew, lang) : sb.open} className="relative grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-fg/15 lg:hidden">
-              {icons.menu}
-              <Badge n={allNew} corner ring="ring-page" />
-            </button>
-            <div className="flex gap-6 overflow-x-auto text-sm font-medium [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {/* a tab the side menu already lists is left out, except the page you are on: the bar always names it */}
-              {subtabs.map((t, i) => (inSidebar.has(t) && i !== activeSub ? null : { t, i })).filter((x): x is { t: string; i: number } => !!x).map(({ t, i }) => {
-                const cls = `shrink-0 border-b-2 py-5 ${i === activeSub ? "border-primary font-semibold text-fg" : "border-transparent text-muted"}`;
-                const href = subHrefs?.[i];
-                return href && i !== activeSub ? (
-                  <Link key={t} href={href} data-nav-item className={`${cls} transition-colors hover:text-fg`}>{t}</Link>
-                ) : (
-                  <span key={t} data-nav-item className={cls}>{t}</span>
-                );
-              })}
-            </div>
-          </div>
+      {/* The top bar (mock-up renderTop, html:75): the trail, the search pill, then the round buttons and the account chip.
+          z-35: above anything in the page (tooltips and menus there go up to z-30), so the search's list and the bar's
+          menus are never covered; under the sidebar (z-40), which opens over it on a phone, and under dialogs (z-50). */}
+      <header data-dash-header className="dk-top sticky top-0 z-[35]">
+        <div className="flex min-h-[62px] flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 md:flex-nowrap md:px-7">
+          {/* the menu is hidden behind this button on a small screen: it carries the red number of everything new in it */}
+          <button type="button" onClick={() => setMobileOpen(true)} aria-label={allNew ? sb.open + sep + newWords(allNew, lang) : sb.open} className="dk-ibtn lg:hidden">
+            {icons.menu}
+            <Badge n={allNew} corner ring="ring-white" />
+          </button>
+          <nav aria-label={ar ? "مسار الصفحة" : "Breadcrumb"} className="dk-crumbs" data-nav-item>
+            <span>{brandName(lang)}</span>
+            <span aria-hidden>/</span>
+            <b aria-current="page">{crumb}</b>
+          </nav>
 
           <GlobalSearch />
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2.5">
+            {/* the setup chip, the courier-proof mark and the support tickets button are the app's own (owner's choice) */}
             <SetupChip lang={lang} />
             {action}
             <ProofMark />
@@ -760,9 +824,9 @@ export function DashboardBar({
               href="/support"
               data-nav-item
               aria-label={support.title}
-              className={`group relative grid h-9 w-9 place-items-center rounded-lg border border-fg/15 text-fg transition hover:bg-soft ${active === "support" ? "bg-soft" : ""}`}
+              className={`dk-ibtn group ${active === "support" ? "border-[rgb(var(--brand))]" : ""}`}
             >
-              {icons.ticket}
+              {tt("ticket")}
               <TopTip>{support.title}</TopTip>
             </Link>
             <NotificationBell seenAt={seenAt} />
@@ -782,6 +846,8 @@ export function DashboardBar({
       {/* a document Dukkan's team rejected: told once, with the reason (DocumentRejected.tsx) */}
       <DocumentRejected />
       <UndoToast />
+      {/* the bottom-corner toasts and the new-order pop-up (components/dash/Toast.tsx) */}
+      <Toaster />
       {/* the dashboard's thin gradient scrollbars, and new items scrolled into view after an "add" press */}
       <DashScrollbars />
       <RevealAdded />

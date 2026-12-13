@@ -73,20 +73,22 @@
   /* body text in IBM Plex Sans Arabic, titles and buttons in Readex Pro (mock-up html:17-19) */
   font-family: var(--font-plex), var(--font-sans), system-ui, sans-serif;
 }
-.dash :is(h1, h2, h3, button, .font-display):not(.store-preview *), .dash-mock :is(h1, h2, h3, button, .font-display) {
+/* buttons keep the body face, as in the mock-up (its .btn pills set Readex themselves: .dk-btn) */
+.dash :is(h1, h2, h3, .font-display):not(.store-preview *), .dash-mock :is(h1, h2, h3, .font-display) {
   font-family: var(--font-sans), var(--font-plex), system-ui, sans-serif;
 }
 
 /* Dashboard pages: slightly denser, with lighter weights (a heavy bold
    everywhere makes data screens look big and clumsy). */
 /* Width of the dashboard sidebar (the page makes room for it on large screens). */
-html { --side-w: 17rem; }
-html[data-side="collapsed"] { --side-w: 4.75rem; }
+/* 268px open, a 76px rail folded (mock-up html:43, sidebar-fold.js) */
+html { --side-w: 268px; }
+html[data-side="collapsed"] { --side-w: 76px; }
 @media (min-width: 1024px) {
   /* Only the page itself makes room for the sidebar, not popups that reuse the .dash colors. */
   .dash.min-h-screen {
     padding-inline-start: var(--side-w);
-    transition: padding-inline-start 0.3s ease;
+    transition: padding-inline-start .35s cubic-bezier(.22, 1, .36, 1);
   }
 }
 
@@ -925,5 +927,83 @@ body:has(.dk-drawer.on) .dk-toasts { inset-inline-end: auto; inset-inline-start:
 
 @media (prefers-reduced-motion: reduce) {
   .dk-btn, .dk-link::after, .dk-reveal, .dk-flash, .dk-toast, .dk-toast--order, .dk-toast--order .dk-toast-ic, .dk-toast--order .dk-toast-ic::after, .dk-drawer, .dk-scrim { animation: none !important; transition: none !important; }
+}
+/* ---- the sidebar (mock-up renderSide html:1180-1188, html:43-69, sidebar-fold.js) ---- */
+.dk-side { background: #fff; border-inline-end: 1px solid rgb(var(--dk-line)); padding: 18px 14px; gap: 3px; overflow-x: hidden; transition: width .35s var(--dk-ease), padding .35s var(--dk-ease), transform .3s ease; }
+.dk-logo { display: flex; align-items: center; gap: 10px; padding: 8px 8px 18px; font: 700 19px/1 var(--font-sans), system-ui, sans-serif; position: relative; }
+.dk-logo-mark { width: 26px; height: 30px; display: block; overflow: visible; flex: none; }
+.dk-logo-cut { fill: #e67726; transform-box: fill-box; transform-origin: center; animation: dk-cut .7s var(--dk-spring) .25s both; transition: transform .35s var(--dk-spring); }
+.dk-logo:hover .dk-logo-cut { transform: translate(-2.5px, 2.5px) rotate(-8deg); }
+.dk-logo-body { transition: transform .35s var(--dk-spring); transform-box: fill-box; transform-origin: center; }
+.dk-logo:hover .dk-logo-body { transform: scale(1.04); }
+@keyframes dk-cut { from { transform: translate(-7px, 7px) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
+/* the name: a warm espresso gradient that slides out from the mark after the corner settles; an orange sheen crosses it on hover */
+.dk-logo-name { white-space: nowrap; overflow: hidden; max-width: 180px; padding: 2px 0; background: linear-gradient(100deg, #1b120c 0 38%, #e67726 50%, #5c3f2c 62% 100%); background-size: 260% 100%; background-position: 100% 0; -webkit-background-clip: text; background-clip: text; color: transparent; animation: dk-name .6s var(--dk-ease) .45s both; transition: background-position .9s var(--dk-ease), max-width .35s var(--dk-ease); }
+.dk-logo:hover .dk-logo-name { background-position: 0 0; }
+@keyframes dk-name { from { opacity: 0; transform: translateX(8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+[dir=ltr] .dk-logo-name { animation-name: dk-name-l; }
+@keyframes dk-name-l { from { opacity: 0; transform: translateX(-8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+/* the logo animates once per visit: moving between dashboard pages shows it in place (html:49) */
+html.dk-logo-done :is(.dk-logo-cut, .dk-logo-body, .dk-logo-name) { animation-duration: 1ms !important; animation-delay: 0s !important; }
+
+.dk-nav { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; color: rgb(var(--dk-ink-2)); position: relative; width: 100%; text-align: start; font-size: 14px; line-height: 1.55; transition: background-color .25s var(--dk-ease), color .25s, padding .35s var(--dk-ease); }
+.dk-nav:hover { background: rgb(var(--dk-soft)); }
+.dk-nav.on { background: rgb(var(--dk-tint)); color: rgb(var(--dk-brand-ink)); font-weight: 600; }
+/* the 3px orange bar on the sidebar's outer edge */
+.dk-nav.on::before { content: ""; position: absolute; inset-inline-start: -14px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: rgb(var(--brand)); }
+.dk-nav-label, .dk-nav .dk-chev { white-space: nowrap; transition: opacity .22s ease .14s; }
+.dk-nav .dk-chev { margin-inline-start: auto; width: 14px; height: 14px; flex: none; transition: transform .3s var(--dk-ease), opacity .22s ease .14s; }
+.dk-nav .dk-nav-badge + .dk-chev { margin-inline-start: 6px; }
+.dk-nav.open .dk-chev { transform: rotate(180deg); }
+/* sub-pages slide open and shut (html:61-65) */
+.dk-subs { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s var(--dk-ease); }
+.dk-subs.open { grid-template-rows: 1fr; }
+.dk-subs > ul { overflow: hidden; min-height: 0; }
+.dk-subs a, .dk-subs li > span { display: flex; align-items: center; gap: 6px; width: 100%; text-align: start; padding: 6px 10px; padding-inline-start: 38px; color: rgb(var(--dk-muted)); border-radius: 8px; font-size: 13px; line-height: 1.55; position: relative; transition: color .2s, background-color .2s; }
+.dk-subs a:hover { color: rgb(var(--dk-ink)); background: rgb(var(--dk-soft)); }
+/* the chosen sub-page: no fill, brand-ink words and a small orange diamond before the name (html:66-69) */
+.dk-subs a.on { color: rgb(var(--dk-brand-ink)); font-weight: 600; }
+.dk-subs a.on::before { content: ""; position: absolute; inset-inline-start: 22px; top: 50%; width: 6px; height: 6px; margin-top: -3px; background: rgb(var(--brand)); transform: rotate(45deg); }
+/* the bottom: Help above Settings, a line, the fold button on the far side of its own row */
+.dk-side-foot { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; gap: 3px; }
+.dk-sf-row { border-top: 1px solid rgb(var(--dk-line)); margin-top: 8px; padding-top: 10px; display: flex; justify-content: flex-end; gap: 6px; }
+.dk-sf-btn { margin-inline-end: 6px; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: rgb(var(--dk-muted)); border: 1px solid transparent; transition: background-color .2s, color .2s; flex: none; }
+.dk-sf-btn:hover { background: rgb(var(--dk-soft)); color: rgb(var(--dk-ink)); }
+.dk-sf-btn:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+/* the panel-left icon faces the sidebar's side, and turns when folded */
+.dk-sf-btn svg { transition: transform .35s var(--dk-spring); }
+[dir=ltr] .dk-sf-btn svg { transform: scaleX(-1); }
+html[data-side=collapsed] .dk-sf-btn svg { transform: scaleX(-1); }
+html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
+/* folded (large screens): the names fade out first, then the bar narrows around the icons; counts become a 9px red dot */
+@media (min-width: 1024px) {
+  html[data-side=collapsed] .dk-side .dk-nav { padding-inline: 14px; }
+  html[data-side=collapsed] .dk-side :is(.dk-nav-label, .dk-chev) { opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+  html[data-side=collapsed] .dk-logo-name { max-width: 0; }
+  html[data-side=collapsed] .dk-logo { gap: 0; padding-inline: 11px; }
+  html[data-side=collapsed] .dk-subs { grid-template-rows: 0fr !important; }
+  html[data-side=collapsed] .dk-sf-row { justify-content: center; }
+  html[data-side=collapsed] .dk-sf-btn { margin: 0; }
+  html[data-side=collapsed] .dk-nav .dk-nav-badge { position: absolute; top: 5px; inset-inline-end: 12px; min-width: 9px; width: 9px; height: 9px; padding: 0; font-size: 0; border: 2px solid #fff; box-sizing: content-box; }
+}
+
+/* ---- the top bar (mock-up renderTop, html:75-90) ---- */
+.dk-top { border-bottom: 1px solid rgb(var(--dk-line)); background: color-mix(in srgb, #fff 86%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.dk-crumbs { font-size: 13px; color: rgb(var(--dk-muted)); display: flex; gap: 6px; align-items: center; white-space: nowrap; min-width: 0; }
+.dk-crumbs b { color: rgb(var(--dk-ink)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+/* the round buttons: a 38px white circle with a line that lifts 1px on hover */
+.dk-ibtn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgb(var(--dk-line)); background: #fff; position: relative; transition: transform .2s var(--dk-ease), border-color .2s; flex: none; color: rgb(var(--dk-ink)); }
+.dk-ibtn:hover { transform: translateY(-1px); }
+.dk-ibtn[aria-expanded=true] { border-color: rgb(var(--brand)); }
+/* the bell rings when the cursor comes over it and its badge pops; pressing adds nothing (html:85-90) */
+.dk-bell svg { display: block; transform-origin: 50% 10%; will-change: transform; backface-visibility: hidden; }
+.dk-bell:hover svg { animation: dk-bell-ring .95s cubic-bezier(.37, 0, .63, 1) both; }
+.dk-bell:hover .dk-bell-badge { animation: dk-bell-dot .5s var(--dk-spring) both; }
+.dk-bell-badge { animation: dk-bell-in .5s var(--dk-spring); }
+@keyframes dk-bell-ring { 0% { transform: rotate(0); } 12% { transform: rotate(16deg); } 26% { transform: rotate(-13deg); } 40% { transform: rotate(9deg); } 54% { transform: rotate(-6deg); } 68% { transform: rotate(3.5deg); } 82% { transform: rotate(-1.5deg); } 100% { transform: rotate(0); } }
+@keyframes dk-bell-dot { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes dk-bell-in { from { transform: scale(.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .dk-side, .dk-nav, .dk-subs, .dk-logo-cut, .dk-logo-body, .dk-logo-name, .dk-nav-label, .dk-bell svg, .dk-bell-badge, .dk-ibtn { animation: none !important; transition: none !important; }
 }
 /* ---- end of the merchant dashboard's shared look ---- */
