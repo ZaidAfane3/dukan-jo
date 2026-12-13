@@ -182,6 +182,25 @@ export function GooeyMenu({
     return () => cancelAnimationFrame(raf);
   }, [geo, open]);
 
+  /* content that changes height after it was measured (a part that loads its own state, like the account menu's
+     live/not-live block) grows or shrinks the panel with it, so nothing is cut off; a fixed height stays fixed */
+  useEffect(() => {
+    if (!geo || !open || height !== undefined) return;
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      const h = Math.min(el.scrollHeight, maxHeight);
+      setGeo((g) => {
+        if (!g || Math.abs(g.pr.height - h) < 2 || !anchor.current) return g;
+        return { ...g, pr: place(anchor.current.getBoundingClientRect(), g.pr.width, h, align) };
+      });
+    };
+    const ro = new ResizeObserver(fit);
+    Array.from(el.children).forEach((c) => ro.observe(c));
+    fit();
+    return () => ro.disconnect();
+  }, [geo, open, height, maxHeight, anchor, align]);
+
   /* a press outside, the window changing size, or the page scrolling under it closes it (gooey.js:212-214) */
   useEffect(() => {
     if (!mounted || !open) return;

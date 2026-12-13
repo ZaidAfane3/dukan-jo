@@ -1032,6 +1032,48 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 .dk-bell-tabs .dk-pill-ind { border-radius: 12px; box-shadow: 0 1px 3px rgba(27, 18, 12, .12); }
 .dk-bell-tabs .dk-pill-it.is-on { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .dk-bellpop { animation: none; } }
+/* ---- the account chip and its menu (mock-up hpr.js section 3, gooey.js:58-66): the chip is a beige pill (the gooey
+   colour) with the store's first letter on espresso; the menu is drawn on the liquid panel (components/dash/Select.tsx
+   GooeyMenu), its first and last parts with the panel's 22px corners ---- */
+.dk-acct { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 3px; padding-inline-end: 10px; border-radius: 999px; border: 1px solid transparent; background: var(--gx-bg, #f1ebe3); color: var(--gx-fg, #1b120c); font: 600 13px/1 var(--font-sans), system-ui, sans-serif; flex: none; transition: border-color .25s, transform .2s var(--dk-ease); }
+.dk-acct:hover { transform: translateY(-1px); }
+.dk-acct:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.dk-acct.is-face { width: 100%; height: 100%; pointer-events: none; transform: none; box-sizing: border-box; }
+.dk-an { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-ach { display: grid; color: inherit; }
+.dk-ach svg { width: 14px; height: 14px; stroke: currentColor; transition: transform .3s var(--dk-ease); }
+.dk-acct[aria-expanded=true] .dk-ach svg { transform: rotate(180deg); }
+.dk-av { width: 30px; height: 30px; border-radius: 50%; background: rgb(var(--dk-ink)); color: #f8f5ef; display: grid; place-items: center; font: 700 13px/1 var(--font-sans), system-ui, sans-serif; flex: none; }
+.dk-av.big { width: 52px; height: 52px; font-size: 20px; border-radius: 16px; }
+@media (max-width: 1100px) { .dk-an { display: none; } }
+@media (max-width: 640px) { .dk-acct { padding-inline-end: 3px; } .dk-ach { display: none; } }
+.dk-acm { font-family: var(--font-plex), var(--font-sans), system-ui, sans-serif; color: rgb(var(--dk-ink)); --soft: 246 242 236; --fg: 27 18 12; --muted: 110 95 82; }
+.dk-acm > :first-child { border-radius: 22px 22px 0 0; }
+.dk-acm > :last-child { border-radius: 0 0 22px 22px; }
+.dk-ah { display: flex; gap: 14px; align-items: center; padding: 18px 20px; }
+.dk-ahm { min-width: 0; display: grid; gap: 3px; }
+.dk-ahm b { font: 700 16px/1.2 var(--font-sans), system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.dk-url { all: unset; font-size: 12px; color: rgb(var(--dk-muted)); text-align: start; cursor: pointer; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color .2s, text-decoration-color .2s; }
+.dk-url:hover:not(:disabled) { color: rgb(var(--dk-ink)); text-decoration-color: currentColor; }
+.dk-url:disabled { cursor: default; }
+.dk-url:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; border-radius: 4px; }
+.dk-ahl { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.dk-ahl button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 0; color: rgb(var(--dk-brand-ink)); font: 600 12px/1.4 var(--font-sans), system-ui, sans-serif; }
+.dk-ahl button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.dk-ahl button:disabled { opacity: .55; cursor: not-allowed; }
+.dk-acm-sec { border-top: 1px solid rgb(var(--dk-line)); }
+.dk-rows { border-top: 1px solid rgb(var(--dk-line)); }
+.dk-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 20px; border: 0; background: none; color: rgb(var(--dk-ink)); font: 500 14px/1.3 var(--font-plex), var(--font-sans), system-ui, sans-serif; text-align: start; transition: background-color .2s; cursor: pointer; }
+.dk-row + .dk-row { border-top: 1px solid rgb(var(--dk-line)); }
+.dk-row:hover { background: rgb(var(--dk-soft)); }
+.dk-row.is-off { opacity: .4; cursor: not-allowed; }
+.dk-row.is-off:hover { background: none; }
+.dk-lang { justify-content: space-between; }
+.dk-lang > span { display: flex; align-items: center; gap: 12px; }
+.dk-lang em { font-style: normal; font: 600 12px/1 var(--font-sans), system-ui, sans-serif; border: 1px solid rgb(var(--dk-line)); border-radius: 999px; padding: 5px 10px; }
+.dk-abot { display: flex; align-items: center; gap: 10px; padding-block: 10px; padding-inline: 20px 14px; border-top: 1px solid rgb(var(--dk-line)); background: rgb(var(--dk-soft)); }
+.dk-out { flex: 1; display: flex; align-items: center; justify-content: flex-start; gap: 10px; padding: 9px 10px; margin-inline-start: -10px; border: 0; border-radius: 12px; background: none; color: rgb(var(--dk-bad)); font: 600 13.5px/1 var(--font-sans), system-ui, sans-serif; transition: background-color .2s; }
+.dk-out:hover { background: rgb(var(--dk-bad-tint)); }
 /* ---- end of the merchant dashboard's shared look ---- */
 /* ---- printing an order's A4 invoice (components/InvoiceSheet.tsx OrderInvoice): while html has .invoice-printing, only
    the invoice goes to paper, one A4 sheet edge to edge, without the window around it ---- */
