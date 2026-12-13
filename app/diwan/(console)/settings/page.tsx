@@ -12,7 +12,7 @@ import { useSaveState, type SaveState } from "@/components/StatefulButton";
 import { SettingsSkeleton } from "@/components/diwan/skeletons";
 import MediaTakedown from "@/components/diwan/MediaTakedown";
 
-/* Platform settings (owners): the ways to pay, how merchants reach Dukkan support, the legal pages new stores start with (locked: see LegalTemplates) and the
+/* Platform settings (owners): the ways to pay, how merchants reach Dukkan support, the policy templates (the text of every automated policy; locked: see LegalTemplates), the info pages editor's switches and the
    starter template (edited in the store designer). Each setting has its own form and its own Save, checked again by the
    server, and every save is written to the activity log with what it was before. Dukkan Ship has its own page
    (/diwan/ship); the free themes and the search engine defaults are set in the code (components/platformDefaults.ts).
@@ -46,6 +46,7 @@ export default function SettingsPage() {
               <Support e={d.settings.support_contact} />
               <ReplyTime e={d.settings.support_reply_hours} />
               <InvoicePrinting e={d.settings.invoice_printing} />
+              <InfoPagesEditor e={d.settings.info_pages} />
             </div>
             {/* Dukkan's commission and the Dukkan Card, and where merchants pay it (their Wallet's pay slip); a store can
                 have its own commission values on its page */}
@@ -430,6 +431,57 @@ function InvoicePrinting({ e }: { e: Entry<"invoice_printing"> }) {
   );
 }
 
+/* The merchant's info pages editor («السياسات» / «الصفحات», components/InfoPages.tsx), one switch per part (owner's rule,
+   13 Dec 2026: every new option can be switched off here). Each is kept by the server too (server/infoPages.ts on a save,
+   platformSettings.ts pagesForShow when a store shows its pages), so switching one off takes it away everywhere at once:
+   - the formatting bar: off, merchants write plain text and every store page shows its plain text
+   - «استخدم السياسة التلقائية»: off, the switch is gone and each policy shows the text it has saved
+   - «+ سياسة جديدة»: off, the button is gone and a policy of his own is listed as an ordinary page */
+function InfoPagesEditor({ e }: { e: Entry<"info_pages"> }) {
+  const t = useT();
+  const s = useSaver("info_pages", e);
+  const rows: { k: keyof PlatformSettings["info_pages"]; name: string; sub: string }[] = [
+    { k: "rich", name: t("Formatting bar", "شريط التنسيق"), sub: t("Headings, bold, links and lists in a page's text.", "العناوين والخط العريض والروابط والقوائم في نص الصفحة.") },
+    { k: "auto", name: t("Use automated policy", "استخدم السياسة التلقائية"), sub: t("The return, terms and privacy policies can follow the templates below.", "تتبع سياسات الاسترجاع والشروط والخصوصية القوالب أدناه.") },
+    { k: "ownPolicies", name: t("New policy", "سياسة جديدة"), sub: t("Merchants add policies of their own beside the three.", "يضيف التاجر سياسات خاصة به بجانب السياسات الثلاث.") },
+  ];
+  return (
+    <Section
+      title={t("Info pages editor", "محرر الصفحات التعريفية")}
+      sub={t("What merchants can use when they write their policies and pages.", "ما يستطيع التاجر استخدامه عندما يكتب سياساته وصفحاته.")}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save()}
+    >
+      <div className="divide-y divide-fg/10">
+        {rows.map((r) => {
+          const on = s.value[r.k];
+          return (
+            <div key={r.k} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">{r.name}</p>
+                <p className="text-xs text-muted">{r.sub}</p>
+              </div>
+              {/* PARITY: use <GlassSwitch> (built on build-shared-2026-12-13); the same switch as invoice printing above */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={on}
+                aria-label={r.name}
+                onClick={() => s.setValue({ ...s.value, [r.k]: !on })}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+              >
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </Section>
+  );
+}
+
 /* English and Arabic of one line, side by side */
 function BiInputs({ id, value, onChange, max, labels }: { id: string; value: Bi; onChange: (v: Bi) => void; max: number; labels: [string, string] }) {
   return (
@@ -461,8 +513,9 @@ const LockIcon = ({ open = false }: { open?: boolean }) => (
 type LockProblem = "wrong" | "no-password" | "slow-down" | "owner-only" | "no-session" | "locked" | "failed";
 const SERVER_PROBLEMS = ["wrong", "no-password", "slow-down", "owner-only", "no-session"] as const;
 
-/* The legal pages every new store starts with (a store keeps them as they were when it went live: server/legalPages.ts).
-   Locked by default: changing them changes what the pages say for every store that goes live after it, so only an owner can unlock them, by typing his own password again (checked by the server, which remembers it
+/* The policy templates: the text of every store's return, terms and privacy policy while «استخدم السياسة التلقائية» is
+   on (platformSettings.ts pagesForShow), and the filled copy a store live before 13 Dec 2026 started with
+   (server/legalPages.ts). Locked by default: changing them changes what those policies say in every such store at once, so only an owner can unlock them, by typing his own password again (checked by the server, which remembers it
    on this sign-in for 10 minutes and refuses to save without it). Saving locks them again, and so does leaving the page. */
 function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal: Data["legal"] }) {
   const t = useT();
@@ -545,7 +598,7 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
             <span className={unlocked ? "text-amber-700" : "text-muted"}><LockIcon open={unlocked} /></span>
             {t("Store legal pages", "الصفحات القانونية للمتاجر")}
           </h2>
-          <p className="mt-0.5 text-sm text-muted">{t("The return, terms and privacy pages a store starts with. A store keeps the text it had when it went live (or the text it wrote), so a change here reaches only stores that go live after it. Stores already live keep theirs.", "صفحات الاسترجاع والأحكام والخصوصية التي يبدأ بها المتجر. يحتفظ كل متجر بالنص الذي كان لديه عند نشره (أو بالنص الذي كتبه)، لذلك يصل التغيير هنا فقط إلى المتاجر التي تُنشر بعده. والمتاجر المنشورة تحتفظ بنصوصها.")}</p>
+          <p className="mt-0.5 text-sm text-muted">{t("The text of the return, terms and privacy policies in a store that turns on «Use automated policy»: a change here reaches those stores' policies at once. A policy the merchant writes himself keeps his text, and a store that went live before 13 Dec 2026 keeps the copy it started with.", "نص سياسات الاسترجاع والأحكام والخصوصية في المتجر الذي يشغّل «استخدم السياسة التلقائية»: يصل التغيير هنا إلى سياسات هذه المتاجر فورًا. السياسة التي يكتبها التاجر بنفسه تحتفظ بنصه، والمتجر المنشور قبل 13 ديسمبر 2026 يحتفظ بالنسخة التي بدأ بها.")}</p>
         </div>
         {!unlocked && legal.owner && (
           <Btn kind="ghost" onClick={() => { setProblem(null); setAsking(true); }}>
