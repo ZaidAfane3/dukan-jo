@@ -36,7 +36,6 @@ const i = {
   bell: <svg {...ico}><path d="M6 17V11a6 6 0 1 1 12 0v6l2 2H4l2-2ZM10 21a2 2 0 0 0 4 0" /></svg>,
   globe: <svg {...ico}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" /></svg>,
   home: <svg {...ico}><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1v-8Z" /></svg>,
-  moon: <svg {...ico}><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" /></svg>,
   power: <svg {...ico}><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0" /></svg>,
 };
 
@@ -55,7 +54,6 @@ const text = {
     notif: "Customize notifications",
     language: "Language",
     dashboard: "Back to dashboard",
-    dark: "Dark mode",
     lang: "العربية",
     logout: "Log out",
     open: "Account menu",
@@ -74,20 +72,11 @@ const text = {
     notif: "تخصيص الإشعارات",
     language: "اللغة",
     dashboard: "العودة للوحة التحكم",
-    dark: "الوضع الليلي",
     lang: "English",
     logout: "تسجيل الخروج",
     open: "قائمة الحساب",
   },
 };
-
-function Switch({ on }: { on: boolean }) {
-  return (
-    <span aria-hidden dir="ltr" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-primary" : "bg-fg/20"}`}>
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "left-[22px]" : "left-0.5"}`} />
-    </span>
-  );
-}
 
 /* The account picture is the store's own logo, the same one the store shows. */
 function Avatar({ logo, name, color, size }: { logo: LogoConfig; name: string; color: string; size: string }) {
@@ -99,7 +88,7 @@ function Avatar({ logo, name, color, size }: { logo: LogoConfig; name: string; c
 }
 
 export function ProfileMenu() {
-  const { lang, setLang, theme, toggleTheme } = usePrefs();
+  const { lang, setLang } = usePrefs();
   const t = text[lang];
   const [open, setOpen] = useState(false);
   const [store, setStore] = useState<{ name: string; slug: string; color: string }>({ name: "", slug: "", color: "#e67726" });
@@ -229,13 +218,8 @@ export function ProfileMenu() {
             </button>
           </div>
 
-          {/* The bottom row: night mode, and logging out */}
-          <div className="flex items-center gap-3 border-t border-fg/10 bg-soft/60 px-5 py-3">
-            <button type="button" role="menuitemcheckbox" aria-checked={theme === "dark"} onClick={toggleTheme} className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg py-1.5 text-sm font-bold">
-              <span className="flex items-center gap-2 whitespace-nowrap">{i.moon}{t.dark}</span>
-              <Switch on={theme === "dark"} />
-            </button>
-            <span aria-hidden className="h-6 w-px bg-fg/15" />
+          {/* The bottom row: logging out (the night mode switch that sat beside it is gone: Dukkan is always light) */}
+          <div className="flex items-center justify-end gap-3 border-t border-fg/10 bg-soft/60 px-5 py-3">
             <Link href="/" onClick={(e) => { e.preventDefault(); go(); out.start(() => { try { sessionStorage.removeItem("seen-signed-in"); } catch { /* storage blocked */ } router.push("/"); }); }} aria-label={t.logout} title={t.logout} className="grid h-9 w-9 place-items-center rounded-lg text-rose-500 transition hover:bg-rose-500/10">{i.power}</Link>
           </div>
         </div>

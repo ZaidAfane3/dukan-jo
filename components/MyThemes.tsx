@@ -204,7 +204,7 @@ export function MyThemes() {
         )}
 
         {note && (
-          <div role="status" className={`flex flex-wrap items-center justify-between gap-3 rounded-xl px-5 py-3 text-sm font-semibold ${good ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-rose-500/10 text-rose-700 dark:text-rose-400"}`}>
+          <div role="status" className={`flex flex-wrap items-center justify-between gap-3 rounded-xl px-5 py-3 text-sm font-semibold ${good ? "bg-emerald-500/15 text-emerald-700" : "bg-rose-500/10 text-rose-700"}`}>
             <span>{noteText[note]}</span>
             {(note === "applied" || note === "appliedDraft") && <Link href="/design" className="underline">{w.openDesigner}</Link>}
           </div>
@@ -270,11 +270,11 @@ export function MyThemes() {
                     <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 20h9M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
                   </button>
                   <PreviewEye onOpen={() => setPreviewing(t)} />
-                  {active && <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">{w.inUse}</span>}
-                  {kind === "copy" && <span className="rounded-full bg-soft px-3 py-1 text-xs font-bold text-deep dark:text-primary">{w.copyTag}</span>}
-                  {kind === "dup" && <span className="rounded-full bg-soft px-3 py-1 text-xs font-bold text-deep dark:text-primary">{w.dupTag}</span>}
-                  {kind === "saved" && <span className="rounded-full bg-soft px-3 py-1 text-xs font-bold text-deep dark:text-primary">{w.savedTag}</span>}
-                  {kind === "default" && <span className="rounded-full bg-soft px-3 py-1 text-xs font-bold text-deep dark:text-primary">{t.id === DEFAULT_THEME_ID ? w.defaultTag : w.freeTag}</span>}
+                  {active && <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700">{w.inUse}</span>}
+                  {kind === "copy" && <span className="rounded-full bg-soft px-3 py-1 text-xs font-bold text-deep">{w.copyTag}</span>}
+                  {kind === "dup" && <span className="rounded-full bg-soft px-3 py-1 text-xs font-bold text-deep">{w.dupTag}</span>}
+                  {kind === "saved" && <span className="rounded-full bg-soft px-3 py-1 text-xs font-bold text-deep">{w.savedTag}</span>}
+                  {kind === "default" && <span className="rounded-full bg-soft px-3 py-1 text-xs font-bold text-deep">{t.id === DEFAULT_THEME_ID ? w.defaultTag : w.freeTag}</span>}
                 </div>
                 <p className="mt-1 text-sm text-muted">{kind === "dup" ? `${w.dupOf} ${t.copyOf}` : kind === "copy" && base ? `${w.copyOf} ${base.name[lang]}` : t.tagline[lang]}</p>
                 <p className="mt-2 text-xs text-muted">
@@ -328,7 +328,7 @@ export function MyThemes() {
                         <button type="button" onClick={() => { setNote(""); setAsking({ id: t.id, kind: "reset" }); }} className="h-9 rounded-lg px-3 text-sm font-semibold text-muted transition hover:bg-soft hover:text-fg">{w.reset}</button>
                       )}
                       {(kind === "saved" || kind === "dup") && (
-                        <button type="button" onClick={() => { setNote(""); setAsking({ id: t.id, kind: "delete" }); }} className="h-9 rounded-lg px-3 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400">{w.delete}</button>
+                        <button type="button" onClick={() => { setNote(""); setAsking({ id: t.id, kind: "delete" }); }} className="h-9 rounded-lg px-3 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{w.delete}</button>
                       )}
                     </div>
                   </div>
@@ -398,7 +398,7 @@ function RenameForm({ name, taken, onSave, onCancel }: { name: string; taken: st
     >
       <div className="flex items-baseline justify-between gap-3">
         <label htmlFor={id} className="text-sm font-bold">{w.renameTitle}</label>
-        <span dir="ltr" aria-live="polite" className={`text-xs tabular-nums ${value.length >= NAME_MAX ? "font-bold text-amber-700 dark:text-amber-400" : "text-muted"}`}>
+        <span dir="ltr" aria-live="polite" className={`text-xs tabular-nums ${value.length >= NAME_MAX ? "font-bold text-amber-700" : "text-muted"}`}>
           {value.length}/{NAME_MAX}
         </span>
       </div>
@@ -429,7 +429,7 @@ function RenameForm({ name, taken, onSave, onCancel }: { name: string; taken: st
         autoComplete="off"
         className={`${input} mt-2 h-14 !text-lg font-bold ${err ? "!border-rose-500 focus:!ring-rose-500/25" : ""}`}
       />
-      <p id={`${id}-help`} role={err ? "alert" : undefined} className={`mt-2 min-h-[1.25rem] text-sm ${err ? "font-semibold text-rose-600 dark:text-rose-400" : "text-muted"}`}>
+      <p id={`${id}-help`} role={err ? "alert" : undefined} className={`mt-2 min-h-[1.25rem] text-sm ${err ? "font-semibold text-rose-600" : "text-muted"}`}>
         {err === "empty" ? w.nameEmpty : err === "taken" ? w.nameTaken : <span className="hidden sm:inline">{w.renameKeys}</span>}
       </p>
       <div className="mt-auto flex flex-wrap gap-3 pt-4">

@@ -328,7 +328,7 @@ export function ForgotPassword({
 
   const n = step === "contact" ? 1 : step === "code" ? 2 : 3;
   const errorBox = error ? (
-    <p id="fp-error" role="alert" className="mt-1.5 text-sm text-rose-600 dark:text-rose-400">
+    <p id="fp-error" role="alert" className="mt-1.5 text-sm text-rose-600">
       {error}
     </p>
   ) : null;
@@ -467,7 +467,7 @@ export function ForgotPassword({
               className={`${inputClass} ${confirmError ? bad : ""}`}
             />
             {confirmError && (
-              <p id="fp-confirm-error" role="alert" className="mt-1.5 text-sm text-rose-600 dark:text-rose-400">
+              <p id="fp-confirm-error" role="alert" className="mt-1.5 text-sm text-rose-600">
                 {confirmError}
               </p>
             )}

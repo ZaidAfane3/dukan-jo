@@ -9,7 +9,6 @@ An e-commerce platform prototype for merchants in Jordan: a marketing site for p
 
 - Landing page: hero with animated dashboard, an industries carousel that scrolls with an arrow button, feature sections, testimonials and footer
 - Smooth motion: scroll-reveal animations and a spring-based hero entrance (respects `prefers-reduced-motion`)
-- Light and dark mode, following the system setting by default and remembered per visitor
 - English and Arabic (RTL) with a language switch. Nav and hero are translated so far, the remaining sections follow
 
 ## Typography

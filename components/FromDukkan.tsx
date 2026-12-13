@@ -89,7 +89,7 @@ export function PageListCard({ page: p, lang, href = `/from-dukkan/${p.slug}` }:
     <>
       <div className="flex flex-wrap items-center gap-2">
         {p.inMenu && <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary">{w.pinned}</span>}
-        {!p.seen && <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:text-amber-300">{w.unread}</span>}
+        {!p.seen && <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-bold text-amber-800">{w.unread}</span>}
         <span className="text-xs text-muted">{dateOf(p.publishedAt, lang)}</span>
       </div>
       <h2 className="mt-2 break-words text-base font-bold">{x.title}</h2>

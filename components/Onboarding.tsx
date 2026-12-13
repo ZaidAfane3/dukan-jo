@@ -283,7 +283,7 @@ const productIcons: Record<ProductKind, React.ReactNode> = {
 /* Two-tone task icons (CLAUDE.md, Icons): a dark outline at 1.5 and one pale closed shape under it, nothing behind. The
    two colours come from --icon-line and --icon-tint, set once on the page (Onboarding, TWO_TONE) for light and dark. */
 type TwoToneIcon = { line: string; tint: string; dots?: string };
-const TWO_TONE = "[--icon-line:#1B120C] [--icon-tint:#FBD9BF] dark:[--icon-line:#F6F1EC] dark:[--icon-tint:#E67726]";
+const TWO_TONE = "[--icon-line:#1B120C] [--icon-tint:#FBD9BF]";
 
 function TwoTone({ icon: { line, tint, dots } }: { icon: TwoToneIcon }) {
   return (
@@ -686,7 +686,7 @@ function ServiceStep({ store, onSave }: StepProps) {
     <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
       <div className="space-y-6 lg:order-2">
         {/* One of the two is needed; WhatsApp is the one filled in by default */}
-        {noneShown && <p className={`!mt-4 rounded-xl px-3 py-2 text-sm ${noneError ? "bg-rose-500/10 font-semibold text-rose-600" : "bg-primary/10 text-deep dark:text-primary"}`} role={noneError ? "alert" : undefined}>{sv.oneNeeded}</p>}
+        {noneShown && <p className={`!mt-4 rounded-xl px-3 py-2 text-sm ${noneError ? "bg-rose-500/10 font-semibold text-rose-600" : "bg-primary/10 text-deep"}`} role={noneError ? "alert" : undefined}>{sv.oneNeeded}</p>}
 
         {/* WhatsApp */}
         <div>
@@ -697,7 +697,7 @@ function ServiceStep({ store, onSave }: StepProps) {
               <input type="checkbox" checked={useAccount} onChange={(e) => setUseAccount(e.target.checked)} className={box} />
               <span>
                 {sv.useSame} <span dir="ltr" className="font-bold">(+962 {account})</span>
-                <span className="ms-2 inline-block rounded-full bg-primary/15 px-2.5 py-0.5 align-middle text-[11px] font-bold text-deep dark:text-primary">{sv.registered}</span>
+                <span className="ms-2 inline-block rounded-full bg-primary/15 px-2.5 py-0.5 align-middle text-[11px] font-bold text-deep">{sv.registered}</span>
               </span>
             </label>
           )}
@@ -840,7 +840,7 @@ function LinkStep({ store, onSave }: StepProps) {
                     : c.link.invalid}
             </FieldError>
           ) : dropped ? (
-            <p role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-300">{slugDroppedText[lang]}</p>
+            <p role="status" className="mt-2 text-xs text-amber-700">{slugDroppedText[lang]}</p>
           ) : (
             <p dir="ltr" className="mt-2 text-xs text-muted">{c.link.examples}</p>
           )}
@@ -890,7 +890,7 @@ function LinkStep({ store, onSave }: StepProps) {
                   <span className="truncate">https://{c.link.prefix}{slug || c.link.fallback}</span>
                 </div>
               </div>
-              <div className="mt-4 rounded-b-2xl bg-white/60 p-4 dark:bg-white/5">
+              <div className="mt-4 rounded-b-2xl bg-white/60 p-4">
                 <div className="h-9 rounded-lg bg-fg/10" />
                 <div className="mt-4 flex items-center gap-3">
                   <span className="h-12 w-12 rounded-full" style={{ backgroundColor: store.color }} />
@@ -1366,7 +1366,7 @@ function ShippingStep({ store, onSave }: StepProps) {
               <span className="block text-lg font-bold">{s.modes[1].title}</span>
               <span className="mt-1 block text-sm text-muted">{s.modes[1].desc}</span>
             </span>
-            <span className="rounded-full bg-primary/15 px-3 py-1 text-sm font-bold text-deep dark:text-primary">
+            <span className="rounded-full bg-primary/15 px-3 py-1 text-sm font-bold text-deep">
               <span dir="auto">{s.price}{!s.free && ` ${s.perOrder}`}</span>
             </span>
           </button>
@@ -1396,7 +1396,7 @@ function ShippingStep({ store, onSave }: StepProps) {
               <span className="block font-bold">{s.modes[i].title}</span>
               <span className="mt-0.5 block text-xs text-muted">
                 {s.modes[i].desc}
-                {m === "seen" && <> <b dir="auto" className="font-bold text-deep dark:text-primary">{s.price}{!s.free && ` ${s.perOrder}`}</b></>}
+                {m === "seen" && <> <b dir="auto" className="font-bold text-deep">{s.price}{!s.free && ` ${s.perOrder}`}</b></>}
               </span>
             </span>
             <span aria-hidden="true" className={`h-5 w-5 shrink-0 rounded-full transition-all ${on ? "border-[6px] border-brand bg-white" : "border-[1.5px] border-fg/25"}`} />
@@ -1620,7 +1620,7 @@ function ShippingStep({ store, onSave }: StepProps) {
               customers only once Dukkan's team approved one for this courier (server/courierProof.ts, by its phone as typed
               here): said here as on the Delivery page, so he doesn't go live thinking customers can order delivery (BUILD-024) */}
           {proofsSent && proofsReady && !proofs.some((f) => approvedForPhone(f, phone)) && (
-            <p role="status" className="mb-3 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">{s.deliveryWaits}</p>
+            <p role="status" className="mb-3 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{s.deliveryWaits}</p>
           )}
           <input ref={fileInput} type="file" multiple accept="image/png,image/jpeg,image/webp,application/pdf" onChange={onFiles} className="hidden" />
           <button
@@ -1657,7 +1657,7 @@ function ShippingStep({ store, onSave }: StepProps) {
                   {initialOf(name) || taskIcons[4]}
                 </span>
                 <div className="min-w-0">
-                  <span className="inline-block rounded-full bg-soft px-3 py-0.5 text-[11px] font-bold text-deep dark:text-primary">{s.kinds[kind]}</span>
+                  <span className="inline-block rounded-full bg-soft px-3 py-0.5 text-[11px] font-bold text-deep">{s.kinds[kind]}</span>
                   <p className="mt-1 truncate text-lg font-bold">{shownName}</p>
                   <p dir="ltr" className="truncate text-start text-sm text-muted">{phone.trim() ? `+962 ${phone.trim()}` : "+962 7X XXX XXXX"}</p>
                 </div>
@@ -1922,7 +1922,7 @@ export function Onboarding() {
                   <TwoTone icon={rowIcons[i]} />
                   <span className="min-w-0 flex-1 font-bold">
                     {task.title}
-                    {needsProof && i === SHIP_STEP - 1 && <span className="mt-0.5 block text-xs font-medium text-amber-700 dark:text-amber-300">{c.shipping.proofMissing}</span>}
+                    {needsProof && i === SHIP_STEP - 1 && <span className="mt-0.5 block text-xs font-medium text-amber-700">{c.shipping.proofMissing}</span>}
                   </span>
                   <span title={state} className="grid place-items-center">
                     <TaskCheck done={shown[i]} />

@@ -6,7 +6,7 @@ import { brandName, dateLocale } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { Logo } from "./Nav";
 import { refreshPublicSettings, supportLinks, usePublicSettings } from "./platformPublic";
-import { LangSwitch, ThemeToggle, usePrefs } from "./Prefs";
+import { LangSwitch, usePrefs } from "./Prefs";
 import { checkSuspension, readSuspension, rememberSuspension, type Suspension } from "./suspended";
 
 /* The page a merchant sees when Dukkan suspended their store: after signing in with the right password, or in a tab
@@ -118,7 +118,6 @@ export function SuspendedNotice() {
         <Logo />
         <div className="flex items-center gap-2">
           <LangSwitch />
-          <ThemeToggle />
         </div>
       </header>
 
@@ -129,7 +128,7 @@ export function SuspendedNotice() {
           </p>
         ) : (
           <section aria-labelledby="suspended-title" className="rounded-3xl border border-fg/10 bg-card p-6 shadow-sm sm:p-8">
-            <span aria-hidden className="mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-amber-500/15 text-amber-700 dark:text-amber-300">
+            <span aria-hidden className="mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-amber-500/15 text-amber-700">
               <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="9" />
                 <path d="M10 9v6M14 9v6" />

@@ -5,7 +5,9 @@ const channel = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
 const mix = (name: string) => `color-mix(in srgb, var(--${name}) calc(<alpha-value> * 100%), transparent)`;
 
 const config: Config = {
-  darkMode: ["selector", '[data-theme="dark"]'],
+  /* Dukkan has no dark mode (owner, 13 Dec 2026): every page is light. This stays on a selector nothing sets, because
+     without it Tailwind's default would make any dark: class follow the device's dark setting */
+  darkMode: ["selector", "[data-no-dark-mode]"],
   content: [
     "./pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",

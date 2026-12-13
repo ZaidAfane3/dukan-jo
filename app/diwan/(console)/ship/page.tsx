@@ -194,7 +194,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
         </div>
         <div className="flex flex-col items-end gap-2">
           <Btn onClick={start}>{t("Change the price", "تغيير السعر")}</Btn>
-          {saved && <span role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{t("Price saved", "حُفظ السعر")}</span>}
+          {saved && <span role="status" className="text-sm text-emerald-700">{t("Price saved", "حُفظ السعر")}</span>}
         </div>
       </div>
       <div className="mt-4 border-t border-fg/10 pt-3">
@@ -234,7 +234,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
           <Btn kind="ghost" onClick={showOlder} disabled={olderState === "busy"}>
             {olderState === "busy" ? t("Loading…", "جارٍ التحميل…") : t("Show older changes", "عرض التغييرات الأقدم")}
           </Btn>
-          {olderState === "failed" && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{t("Couldn't load more. Try again.", "تعذّر تحميل المزيد. حاول مجددًا.")}</p>}
+          {olderState === "failed" && <p role="alert" className="text-xs text-red-600">{t("Couldn't load more. Try again.", "تعذّر تحميل المزيد. حاول مجددًا.")}</p>}
         </div>
       )}
 
@@ -270,7 +270,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
             />
             <span className="text-sm font-semibold text-muted">{t("JOD", "د.أ")}</span>
           </div>
-          <p id="ship-price-help" className={`mt-1 text-xs ${ok ? "text-muted" : "text-red-600 dark:text-red-400"}`}>
+          <p id="ship-price-help" className={`mt-1 text-xs ${ok ? "text-muted" : "text-red-600"}`}>
             {t(`From 0 to ${LIMITS.shipPrice} JOD, up to 3 decimals. 0 is free delivery.`, `من 0 إلى ${LIMITS.shipPrice} د.أ، حتى 3 خانات عشرية. 0 يعني توصيلًا مجانيًا.`)}
           </p>
           <label htmlFor="ship-reason" className="mb-1 mt-4 block text-sm font-medium">{t("Reason (optional, kept in the staff log)", "السبب (اختياري، يُحفظ في سجل الفريق)")}</label>
@@ -280,8 +280,8 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
               {t(`New orders will be charged ${f.jod(n)} for delivery; orders already placed keep their price.`, `ستُحتسب ${f.jod(n)} للتوصيل على الطلبات الجديدة؛ والطلبات السابقة تبقى بسعرها.`)}
             </p>
           )}
-          {state === "invalid" && <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">{t("Not saved: the server refused this price.", "لم يُحفظ: رفض الخادم هذا السعر.")}</p>}
-          {state === "failed" && <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">{t("Not saved. Try again.", "لم يُحفظ. حاول مجددًا.")}</p>}
+          {state === "invalid" && <p role="alert" className="mt-3 text-sm text-red-600">{t("Not saved: the server refused this price.", "لم يُحفظ: رفض الخادم هذا السعر.")}</p>}
+          {state === "failed" && <p role="alert" className="mt-3 text-sm text-red-600">{t("Not saved. Try again.", "لم يُحفظ. حاول مجددًا.")}</p>}
         </Dialog>
       )}
     </section>
@@ -299,7 +299,7 @@ function BiRows({ name, rows, setRows, max, maxRows, add }: { name: string; rows
         <div key={i} className="flex items-center gap-2">
           <input aria-label={`${name} ${i + 1} (${t("English", "إنجليزي")})`} dir="ltr" className={field} maxLength={max} value={r.en} onChange={(x) => setRows(rows.map((y, j) => (j === i ? { ...y, en: x.target.value } : y)))} />
           <input aria-label={`${name} ${i + 1} (${t("Arabic", "عربي")})`} dir="rtl" className={field} maxLength={max} value={r.ar} onChange={(x) => setRows(rows.map((y, j) => (j === i ? { ...y, ar: x.target.value } : y)))} />
-          <button type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))} className="shrink-0 text-sm text-red-600 hover:underline dark:text-red-400">{t("Remove", "حذف")}</button>
+          <button type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))} className="shrink-0 text-sm text-red-600 hover:underline">{t("Remove", "حذف")}</button>
         </div>
       ))}
       {rows.length < maxRows && (
@@ -335,8 +335,8 @@ function SaveRow({ state, onSave, d }: { state: string; onSave: () => void; d: D
   return (
     <div className="mt-5 flex flex-wrap items-center gap-3">
       <Btn onClick={onSave} disabled={state === "busy"}>{state === "busy" ? t("Saving…", "جارٍ الحفظ…") : t("Save", "حفظ")}</Btn>
-      {state === "saved" && <span className="text-sm text-emerald-700 dark:text-emerald-300">{t("Saved", "تم الحفظ")}</span>}
-      {state === "bad" && <span role="alert" className="text-sm text-red-600 dark:text-red-400">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
+      {state === "saved" && <span className="text-sm text-emerald-700">{t("Saved", "تم الحفظ")}</span>}
+      {state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
       <span className="ms-auto"><ChangedLine d={d} /></span>
     </div>
   );
@@ -371,7 +371,7 @@ function Cities({ d, onSaved }: { d: Data; onSaved: () => void }) {
       {/* stores whose saved pickup city was taken off the list: counted apart, never under a city Dukkan Ship serves */}
       {!!d.goneCities?.length && (
         <div className="mt-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm ring-1 ring-amber-500/25">
-          <p className="font-semibold text-amber-900 dark:text-amber-200">{t("Pickup cities no longer served", "مدن استلام لم تعد مخدومة")}</p>
+          <p className="font-semibold text-amber-900">{t("Pickup cities no longer served", "مدن استلام لم تعد مخدومة")}</p>
           <p className="mt-0.5 text-xs text-muted">
             {t("These stores still have a city taken off the list. Their merchants are asked to choose another one.", "هذه المتاجر ما زالت على مدينة حُذفت من القائمة، ويُطلب من تجارها اختيار مدينة أخرى.")}
           </p>
@@ -460,7 +460,7 @@ function LineArea({ id, label, value, onChange }: { id: string; label: string; v
         onKeyDown={(x) => x.key === "Enter" && x.preventDefault()}
         onChange={(x) => onChange(x.target.value.replace(/[\r\n]+/g, " "))}
       />
-      <p id={`${id}-count`} aria-live="polite" className={`mt-1 text-xs ${over ? "text-red-600 dark:text-red-400" : "text-muted"}`}>
+      <p id={`${id}-count`} aria-live="polite" className={`mt-1 text-xs ${over ? "text-red-600" : "text-muted"}`}>
         {over
           ? t(`Too long: ${f.num(n)} of ${f.num(max)} characters. Shorten it to save.`, `طويل جدًا: ${f.num(n)} من ${f.num(max)} حرفًا. اختصره لتحفظه.`)
           : n >= max * 0.8
@@ -508,7 +508,7 @@ function Stores({ total }: { total: number }) {
         <input type="search" aria-label={t("Search stores", "ابحث في المتاجر")} placeholder={t("Search stores", "ابحث في المتاجر")} className={`${field} w-full sm:w-72`} value={typed} onChange={(x) => setTyped(x.target.value)} />
       </div>
       {s.error ? (
-        <p role="alert" className={`${card} text-sm text-red-600 dark:text-red-400`}>{t("The stores couldn't be loaded.", "تعذّر تحميل المتاجر.")} <button type="button" className="font-semibold underline" onClick={s.reload}>{t("Try again", "حاول مجددًا")}</button></p>
+        <p role="alert" className={`${card} text-sm text-red-600`}>{t("The stores couldn't be loaded.", "تعذّر تحميل المتاجر.")} <button type="button" className="font-semibold underline" onClick={s.reload}>{t("Try again", "حاول مجددًا")}</button></p>
       ) : (
         <DataTable
           head={[t("Store", "المتجر"), t("Link", "الرابط"), t("Pickup city", "مدينة الاستلام"), t("Status", "الحالة"), t("Orders", "الطلبات"), t("Dukkan Ship orders", "طلبات شحن دكان")]}

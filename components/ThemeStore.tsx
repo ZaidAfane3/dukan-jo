@@ -109,9 +109,9 @@ export function ThemeStore() {
 
               <div className="flex flex-col">
                 <div className="flex flex-wrap gap-2">
-                  {isFeatured(t.id) && <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">{w.store.featured}</span>}
+                  {isFeatured(t.id) && <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800">{w.store.featured}</span>}
                   {t.tags.map((x) => (
-                    <span key={x.en} className="rounded-full bg-soft px-3 py-1 text-xs font-bold text-deep dark:text-primary">{x[lang]}</span>
+                    <span key={x.en} className="rounded-full bg-soft px-3 py-1 text-xs font-bold text-deep">{x[lang]}</span>
                   ))}
                 </div>
                 <div className="mt-4 flex items-center gap-3">
@@ -135,7 +135,7 @@ export function ThemeStore() {
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   {owned ? (
                     <>
-                      <span className="rounded-full bg-emerald-500/15 px-4 py-2 text-sm font-bold text-emerald-700 dark:text-emerald-400">{free ? w.store.freeOwned : w.store.owned}</span>
+                      <span className="rounded-full bg-emerald-500/15 px-4 py-2 text-sm font-bold text-emerald-700">{free ? w.store.freeOwned : w.store.owned}</span>
                       <Link href="/themes/mine" className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold leading-[2.75rem] text-onink transition hover:bg-deep">{w.store.goMine}</Link>
                     </>
                   ) : (
@@ -255,13 +255,13 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
           <>
           <p className="mt-5 text-sm font-semibold">{w.checkout.method}</p>
           <div className="mt-2 space-y-2" role="radiogroup" aria-label={w.checkout.method}>
-            {!offered.length && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{w.checkout.noMethod}</p>}
+            {!offered.length && <p role="alert" className="text-sm text-red-600">{w.checkout.noMethod}</p>}
             {offered.map((m) => (
               <button key={m.key} type="button" role="radio" aria-checked={method === m.key} disabled={step === "paying"} onClick={() => setMethod(m.key)} className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-start transition ${method === m.key ? "border-primary bg-primary/10" : "border-fg/15 hover:bg-soft"}`}>
                 <span className="text-sm font-semibold">{w.checkout.methods[m.key]}</span>
-                <span className="grid h-9 w-20 place-items-center rounded-lg bg-white dark:bg-white/[0.07]">
+                <span className="grid h-9 w-20 place-items-center rounded-lg bg-white">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={m.logo} alt="" className={`${m.h} w-auto max-w-[70%] object-contain dark:brightness-0 dark:invert`} />
+                  <img src={m.logo} alt="" className={`${m.h} w-auto max-w-[70%] object-contain`} />
                 </span>
               </button>
             ))}
@@ -269,7 +269,7 @@ function Checkout({ theme, onClose, onDone }: { theme: ThemeInfo; onClose: () =>
           {method && payNote(platform, method, lang) && <p dir="auto" className="mt-2 text-xs text-muted">{payNote(platform, method, lang)}</p>}
           </>
           )}
-          {refused && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{refused === "method-off" ? w.checkout.methodOff : refused === "price-changed" ? w.checkout.priceChanged : refused === "gone" ? w.checkout.gone : w.checkout.failed}</p>}
+          {refused && <p role="alert" className="mt-2 text-sm text-red-600">{refused === "method-off" ? w.checkout.methodOff : refused === "price-changed" ? w.checkout.priceChanged : refused === "gone" ? w.checkout.gone : w.checkout.failed}</p>}
 
           <div className="mt-5 flex items-center justify-between border-t border-fg/10 pt-4">
             <span className="text-sm text-muted">{w.checkout.total}</span>

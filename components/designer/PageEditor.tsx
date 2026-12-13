@@ -51,12 +51,12 @@ export function PageEditor({ lang, id, onBack, onChanged }: { lang: Lang; id: nu
         </button>
         <div>
           <p className="text-xs text-muted">{w.editing}</p>
-          <p className="font-bold text-black dark:text-white">{page ? page.title[lang] || page.title[lang === "ar" ? "en" : "ar"] : w.missing}</p>
+          <p className="font-bold text-black">{page ? page.title[lang] || page.title[lang === "ar" ? "en" : "ar"] : w.missing}</p>
         </div>
       </div>
       {page && (
         <div className="space-y-4 p-4">
-          {locked && <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-xs text-amber-700 dark:text-amber-400">{w.demo}</p>}
+          {locked && <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-xs text-amber-700">{w.demo}</p>}
           <Field label={w.title}>
             <input disabled={locked} value={page.title[lang]} onChange={(e) => save({ title: { ...page.title, [lang]: e.target.value } })} maxLength={60} className={`${input} h-11`} />
           </Field>
@@ -69,7 +69,7 @@ export function PageEditor({ lang, id, onBack, onChanged }: { lang: Lang; id: nu
           <div className="border-t border-fg/10 pt-4">
             {asking ? (
               <div className="rounded-xl bg-rose-500/10 p-3">
-                <p className="text-sm text-rose-700 dark:text-rose-400">{w.ask}</p>
+                <p className="text-sm text-rose-700">{w.ask}</p>
                 <div className="mt-3 flex gap-2">
                   <button type="button" onClick={remove} className="h-10 rounded-xl bg-rose-600 px-5 text-sm font-semibold text-white transition hover:bg-rose-700">{w.yes}</button>
                   <button type="button" onClick={() => setAsking(false)} className="h-10 rounded-xl border border-fg/20 px-5 text-sm font-semibold transition hover:bg-soft">{w.cancel}</button>

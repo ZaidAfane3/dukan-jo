@@ -607,8 +607,8 @@ export function Campaigns() {
           </button>
         </section>
 
-        {live === false && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-deep dark:text-primary">{c.tour}</p>}
-        {live && info && !info.emailOn && <p role="status" className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-800 dark:text-amber-300">{c.noSender}</p>}
+        {live === false && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-deep">{c.tour}</p>}
+        {live && info && !info.emailOn && <p role="status" className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-800">{c.noSender}</p>}
 
         <section className="grid gap-4 sm:grid-cols-3" aria-live="polite">
           {[
@@ -794,7 +794,7 @@ function UnsubPageBox({ c, lang, saved, tour }: { c: Copy; lang: Lang; saved: Un
         <button type="button" onClick={() => void save()} disabled={tour || state === "saving"} title={off} className={`${btn} bg-primary text-white hover:bg-deep ${demoOff}`}>
           {state === "saving" ? p.saving : p.save}
         </button>
-        {state === "saved" && <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-300">{p.saved}</p>}
+        {state === "saved" && <p role="status" className="text-sm font-medium text-emerald-700">{p.saved}</p>}
         {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
       </div>
     </section>
@@ -804,12 +804,12 @@ function UnsubPageBox({ c, lang, saved, tour }: { c: Copy; lang: Lang; saved: Un
 /* ---------------- one campaign in the list ---------------- */
 
 function statusOf(x: Row, c: Copy): { text: string; tone: string } {
-  if (x.status === "stopped") return { text: x.note === "dukkan" ? c.stoppedDukkan : x.note === "suspended" ? c.stoppedSuspended : c.status.stopped, tone: "bg-rose-500/10 text-rose-700 dark:text-rose-300" };
+  if (x.status === "stopped") return { text: x.note === "dukkan" ? c.stoppedDukkan : x.note === "suspended" ? c.stoppedSuspended : c.status.stopped, tone: "bg-rose-500/10 text-rose-700" };
   const tone: Record<Status, string> = {
     draft: "bg-fg/[0.07] text-fg/80",
-    sending: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
-    sent: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-    failed: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+    sending: "bg-sky-500/10 text-sky-700",
+    sent: "bg-emerald-500/10 text-emerald-700",
+    failed: "bg-rose-500/10 text-rose-700",
     stopped: "",
   };
   return { text: c.status[x.status], tone: tone[x.status] };
@@ -1164,11 +1164,11 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
                 >
                   {icons[ch]}
                   {c.channel[ch]}
-                  {ch === "mobile" && !info.mobileOn && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">{f.soon}</span>}
+                  {ch === "mobile" && !info.mobileOn && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700">{f.soon}</span>}
                 </button>
               ))}
             </div>
-            {s.channel === "mobile" && !info.mobileOn && <p className="mt-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">{f.mobileNote}</p>}
+            {s.channel === "mobile" && !info.mobileOn && <p className="mt-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-800">{f.mobileNote}</p>}
           </fieldset>
 
           {s.channel === "email" && (
@@ -1256,7 +1256,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
             {ordersFiltered(aud) && <p className="text-xs text-muted">{f.ordersNote}</p>}
           </Fold>
 
-          <div className="flex items-start gap-3 rounded-xl bg-sky-500/10 px-4 py-3 text-sm text-sky-800 dark:text-sky-200" aria-live="polite">
+          <div className="flex items-start gap-3 rounded-xl bg-sky-500/10 px-4 py-3 text-sm text-sky-800" aria-live="polite">
             <span className="mt-0.5 shrink-0">{icons.people}</span>
             <div>
               <p className="font-semibold">
@@ -1269,7 +1269,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
           {errors.empty && <p role="alert" className="text-sm text-rose-600">{errors.empty}</p>}
           {s.channel === "email" && <p className="text-xs text-muted">{f.limit(info.today.used, info.today.max)}</p>}
           {message && (
-            <p role={message.tone === "bad" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm ${message.tone === "bad" ? "bg-rose-500/10 text-rose-700 dark:text-rose-300" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>
+            <p role={message.tone === "bad" ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-sm ${message.tone === "bad" ? "bg-rose-500/10 text-rose-700" : "bg-emerald-500/10 text-emerald-700"}`}>
               {message.text}
             </p>
           )}
@@ -1303,7 +1303,7 @@ function CampaignDetails({ x, c, lang, onClose }: { x: Full; c: Copy; lang: Lang
           <span className={`inline-flex items-center rounded-full px-2.5 py-1 font-semibold ${st.tone}`}>{st.text}</span>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-soft px-2.5 py-1 font-semibold">{c.channel[x.channel]}</span>
         </div>
-        {note && <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">{note}</p>}
+        {note && <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-800">{note}</p>}
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
             [d.recipients, x.recipients],

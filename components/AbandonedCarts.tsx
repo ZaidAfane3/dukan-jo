@@ -481,12 +481,12 @@ export function AbandonedCarts() {
                       {visible[4] && (
                         <td className={td}>
                           {c?.recovered ? (
-                            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700">
                               <span className="h-2 w-2 rounded-full bg-emerald-500" />
                               {statusOf(row)}
                             </span>
                           ) : (
-                            <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${sent ? "bg-primary/15 text-deep dark:text-primary" : "bg-fg/10 text-muted"}`}>
+                            <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${sent ? "bg-primary/15 text-deep" : "bg-fg/10 text-muted"}`}>
                               <span className={`h-2 w-2 rounded-full ${sent ? "bg-primary" : "bg-fg/40"}`} />
                               {sent ? m.sent : m.notSent}
                               {times > 1 && <span dir="ltr" className="font-extrabold">×{times}</span>}

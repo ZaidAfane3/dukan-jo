@@ -38,19 +38,17 @@ function reloadOnce(): boolean {
   return true;
 }
 
-/** The language and look saved in this browser (as the site's first script reads them, app/layout.tsx), for the page
-    shown when the site's own frame failed and no PrefsProvider is there to ask */
-export function savedPrefs(): { lang: Lang; dark: boolean } {
+/** The language saved in this browser (as the site's first script reads it, app/layout.tsx), for the page shown when
+    the site's own frame failed and no PrefsProvider is there to ask. The look is always light (no dark mode). */
+export function savedPrefs(): { lang: Lang } {
   let lang: Lang = "ar";
-  let dark = false;
   try {
     const l = localStorage.getItem("seen-lang") ?? document.cookie.match(/(?:^|; )seen-lang=(en|ar)/)?.[1];
     if (l === "en" || l === "ar") lang = l;
-    dark = localStorage.getItem("seen-theme") === "dark";
   } catch {
-    /* storage blocked: Arabic and light, like a first visit */
+    /* storage blocked: Arabic, like a first visit */
   }
-  return { lang, dark };
+  return { lang };
 }
 
 const words = {

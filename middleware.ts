@@ -85,7 +85,7 @@ function unreadable(pathname: string): boolean {
 
 /* The page for such an address: no React page can be given for it (Next can't read the address to route it), so it is
    a small page of its own, drawn like the site's "page not found" (components/StoreNotice.tsx MissingPage) with the same
-   colours, light or dark as the device is set, in Arabic then English (the visitor's language isn't known here). Nothing
+   colours, always light (Dukkan has no dark mode), in Arabic then English (the visitor's language isn't known here). Nothing
    from the address is written into it. */
 const BAD_LINK_PAGE = `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -95,8 +95,7 @@ const BAD_LINK_PAGE = `<!doctype html>
 <meta name="robots" content="noindex, nofollow">
 <title>رابط غير صالح · دكان — Link not valid · Dukkan</title>
 <style>
-  :root { color-scheme: light dark; --page: #f8f5ef; --fg: #141414; --muted: #606064; --primary: #b85c17; --on-primary: #fff; --line: rgba(20, 20, 20, 0.12); }
-  @media (prefers-color-scheme: dark) { :root { --page: #1b120c; --fg: #f7ede3; --muted: #c0ac99; --primary: #f0964f; --on-primary: #1b120c; --line: rgba(247, 237, 227, 0.15); } }
+  :root { color-scheme: light; --page: #f8f5ef; --fg: #141414; --muted: #606064; --primary: #b85c17; --on-primary: #fff; --line: rgba(20, 20, 20, 0.12); }
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 64px 20px; background: var(--page); color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
   main { width: 100%; max-width: 36rem; }

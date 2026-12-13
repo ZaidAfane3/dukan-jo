@@ -125,8 +125,8 @@ export function useCopyFeedback(duration = RESET_MS) {
 }
 
 /* The icon's two colours, as every Dukkan icon (two-tone: an outline and one pale shape under it), set here so the
-   glyph looks the same in every button: outline #1B120C / tint #FBD9BF, in dark mode #F6F1EC / #E67726 */
-const TWO_TONE = "[--icon-line:#1B120C] [--icon-tint:#FBD9BF] dark:[--icon-line:#F6F1EC] dark:[--icon-tint:#E67726]";
+   glyph looks the same in every button: outline #1B120C / tint #FBD9BF */
+const TWO_TONE = "[--icon-line:#1B120C] [--icon-tint:#FBD9BF]";
 
 /** The glyph of a copy control: two sheets at rest; when copied they give way to a tick drawn inside a circle, and when
     the browser refused, a short alert mark. Only the HTML layers scale, never the SVG inside (Safari scales SVG groups
@@ -147,7 +147,7 @@ export function CopyGlyph({ state, pulse = 0, size = 20, className = "" }: { sta
       aria-hidden="true"
       data-state={state}
       style={{ width: size, height: size }}
-      className={`relative grid shrink-0 place-items-center ${TWO_TONE} ${state === "error" ? "text-rose-600 dark:text-rose-400" : "text-[color:var(--icon-line)]"} ${className}`}
+      className={`relative grid shrink-0 place-items-center ${TWO_TONE} ${state === "error" ? "text-rose-600" : "text-[color:var(--icon-line)]"} ${className}`}
     >
       <AnimatePresence initial={false}>
         <motion.span key={state === "copied" ? `copied-${pulse}` : state} className="grid place-items-center [grid-area:1/1]" {...layer}>

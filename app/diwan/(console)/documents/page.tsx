@@ -106,7 +106,7 @@ export default function DocumentsPage() {
       </FilterBar>
 
       {gone && (
-        <p role="alert" className="mb-4 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-500/30 dark:text-amber-200">
+        <p role="alert" className="mb-4 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-500/30">
           {gone}
         </p>
       )}

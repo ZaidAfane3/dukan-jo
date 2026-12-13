@@ -162,7 +162,7 @@ function Welcome({ line }: { line?: string }) {
   const first = (staff?.name ?? "").split(/\s+/)[0];
   const today = now ? now.toLocaleDateString(dateLocale(lang), { weekday: "long", day: "numeric", month: "long" }) : " ";
   return (
-    <div className="relative mb-8 overflow-hidden rounded-2xl bg-soft/60 ring-1 ring-primary/15 dark:bg-soft/50">
+    <div className="relative mb-8 overflow-hidden rounded-2xl bg-soft/60 ring-1 ring-primary/15">
       {/* the window: one small arch on the far side, faint */}
       <ArchWindow className="pointer-events-none absolute bottom-0 end-4 h-[130%] w-auto text-primary opacity-30 sm:end-6" />
       <div className="relative flex items-center gap-6 px-5 py-4 sm:px-7 sm:py-5">

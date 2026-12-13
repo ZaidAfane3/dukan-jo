@@ -156,7 +156,7 @@ function SideMenu({ lang, active, className }: { lang: Lang; active: Section; cl
         {menuEntries(lang).map((e) => {
           const on = e.section === active;
           return (
-            <div key={e.key} className={`relative flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium ${on ? "bg-black/[0.07] font-bold text-fg ring-2 ring-primary dark:bg-white/[0.1]" : "text-muted"}`}>
+            <div key={e.key} className={`relative flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium ${on ? "bg-black/[0.07] font-bold text-fg ring-2 ring-primary" : "text-muted"}`}>
               {e.icon}
               <span className="min-w-0 flex-1 truncate">{e.label}</span>
               {/* as the real menu: an arrow on a menu that opens (no dot: it read as "something new") */}

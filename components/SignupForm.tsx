@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { FlagJO } from "./Flag";
 import { Logo } from "./Nav";
-import { LangSwitch, ThemeToggle, usePrefs } from "./Prefs";
+import { LangSwitch, usePrefs } from "./Prefs";
 import type { Lang } from "./content";
 import { isJordanMobile, jordanMobile, phoneError, savedMobile, typedPhone } from "./phone";
 import { cleanLine, dashboardNext, emailOf, isBlank, passwordProblem, visibleLength } from "./safe";
@@ -438,13 +438,12 @@ export function SignupForm() {
           <Logo />
           <div className="flex items-center gap-2">
             <LangSwitch />
-            <ThemeToggle circle />
           </div>
         </header>
 
         <div data-lang-fade className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
           {tour && (
-            <p className="mb-5 rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep dark:text-primary">
+            <p className="mb-5 rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep">
               {lang === "ar" ? "سجّل دخولك أو أنشئ حسابًا لتجربة المنصة." : "Log in or create an account to try the platform."}
             </p>
           )}
@@ -538,7 +537,7 @@ export function SignupForm() {
           <form method="post" action="#" onSubmit={onSubmit} className="mt-8 space-y-5" noValidate>
             <RequiredNote text={requiredNote[lang]} show={hasErrors(errors)} />
             {notice && tab === "login" && (
-              <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep dark:text-primary">
+              <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep">
                 {notice(lang)}
               </p>
             )}
@@ -620,7 +619,7 @@ export function SignupForm() {
                 <LegalText text={LEGAL_WORDS.signupAgree[lang]} newTab />
               </p>
             )}
-            {formErr && <p role="alert" className="text-center text-sm text-rose-600 dark:text-rose-400">{formErr(lang)}</p>}
+            {formErr && <p role="alert" className="text-center text-sm text-rose-600">{formErr(lang)}</p>}
 
           </form>
 

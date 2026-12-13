@@ -370,7 +370,7 @@ export function Dashboard() {
         {/* The store is not live: visitors can't see it until he makes it live again from the account menu ("not live" to
             him, never "maintenance": that is only the visitors' page) */}
         {!tour && paused && (
-          <p role="status" className="flex items-start gap-2.5 rounded-xl bg-amber-500/15 px-4 py-3 text-sm font-medium text-amber-900 dark:text-amber-200">
+          <p role="status" className="flex items-start gap-2.5 rounded-xl bg-amber-500/15 px-4 py-3 text-sm font-medium text-amber-900">
             <span aria-hidden className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
             <span>
               <span className="font-bold">{lang === "ar" ? "متجرك غير منشور." : "Your store isn't live."}</span>{" "}
@@ -411,7 +411,7 @@ export function Dashboard() {
         {!tour && setupRead && shipDefault && sell.checked && <ShipDefaultNote lang={lang} />}
         {/* Dukkan Ship no longer picks up from his saved city: he chooses another on Delivery options */}
         {!tour && setupRead && sell.checked && !shipServes(platform, shipCity) && (
-          <p role="alert" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">
+          <p role="alert" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">
             {content[lang].onboarding.shipping.cityGone.split("{city}")[0]}
             <bdi>{shipCity}</bdi>
             {content[lang].onboarding.shipping.cityGone.split("{city}")[1] ?? ""}{" "}
@@ -420,7 +420,7 @@ export function Dashboard() {
         )}
         {/* not live yet, ready to sell with pickup only: delivery is not offered until he chooses how he delivers */}
         {!tour && setupRead && sell.ok && noShipping && !shipDefault && (
-          <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">
+          <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">
             {lang === "ar" ? "لا يستطيع العملاء طلب التوصيل حتى تختار طريقة التوصيل." : "Customers can't order delivery until you choose how you deliver."}{" "}
             <a href="/delivery" className="font-bold underline underline-offset-2">{lang === "ar" ? "خيارات التوصيل" : "Delivery options"}</a>
           </p>
@@ -502,7 +502,7 @@ export function Dashboard() {
             <div dir={lang === "ar" ? "rtl" : "ltr"} className="space-y-5" aria-busy={numbersLoading || undefined}>
               {numbersFailed && (
                 <div role="alert" className="rounded-xl bg-rose-500/10 px-4 py-3 text-sm">
-                  <p className="text-rose-600 dark:text-rose-400">{w.loadFailed}</p>
+                  <p className="text-rose-600">{w.loadFailed}</p>
                   <button type="button" onClick={() => refresh("summary")} disabled={!!busy.summary} className="mt-2 rounded-lg border border-fg/15 bg-card px-3 py-1.5 text-xs font-semibold transition hover:bg-soft disabled:opacity-60">{w.retry}</button>
                 </div>
               )}
@@ -644,7 +644,7 @@ export function Dashboard() {
                   <EmptyState title={w.noVisitors} hint={`${w.shareHint} ${w.ownVisits}.`} />
                 ) : visitors.loaded && !realVisits ? (
                   <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center">
-                    <p className="max-w-[16rem] text-sm text-rose-600 dark:text-rose-400">{w.visitsFailed}</p>
+                    <p className="max-w-[16rem] text-sm text-rose-600">{w.visitsFailed}</p>
                     <button type="button" onClick={() => refresh("hour")} disabled={!!busy.hour} className="rounded-lg border border-fg/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-soft disabled:opacity-60">{w.retry}</button>
                   </div>
                 ) : !realVisits ? (
@@ -691,7 +691,7 @@ export function Dashboard() {
                 </div>
               ) : numbersFailed && !latest.length ? (
                 <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center">
-                  <p className="max-w-[16rem] text-sm text-rose-600 dark:text-rose-400">{w.loadFailed}</p>
+                  <p className="max-w-[16rem] text-sm text-rose-600">{w.loadFailed}</p>
                   <button type="button" onClick={() => refresh("orders")} disabled={!!busy.orders} className="rounded-lg border border-fg/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-soft disabled:opacity-60">{w.retry}</button>
                 </div>
               ) : latest.length ? (
@@ -702,7 +702,7 @@ export function Dashboard() {
                         {/* the name keeps its own direction, so an Arabic name in English (and the other way) is cut at its end, not its start */}
                         <bdi dir="auto" title={o.name} className="block min-w-0 truncate font-semibold ltr:text-left rtl:text-right">{o.name}</bdi>
                         <span dir="ltr" className="shrink-0 text-muted">{o.total} {cur}</span>
-                        <span className="shrink-0 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-deep dark:text-primary">{o.status}</span>
+                        <span className="shrink-0 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-deep">{o.status}</span>
                       </>
                     );
                     const cls = "flex items-center justify-between gap-3 rounded-xl bg-soft/70 px-3 py-2.5 text-sm";
@@ -738,7 +738,7 @@ export function Dashboard() {
               <NotTracked title={w.notTracked} note={w.cartsNote.replace("{brand}", brandName(lang))} />
             ) : !sample && carts.failed && !carts.sums ? (
               <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center">
-                <p className="max-w-[16rem] text-sm text-rose-600 dark:text-rose-400">{w.cartsFailed}</p>
+                <p className="max-w-[16rem] text-sm text-rose-600">{w.cartsFailed}</p>
                 <button type="button" onClick={() => refresh("carts")} disabled={!!busy.carts} className="rounded-lg border border-fg/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-soft disabled:opacity-60">{w.retry}</button>
               </div>
             ) : !sample && !carts.sums ? (

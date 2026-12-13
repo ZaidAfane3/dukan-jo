@@ -207,7 +207,7 @@ function ProofMark() {
   if (!p.read || !p.docs.length || p.state === "none") return null;
   if (p.state === "approved" && seen === newestApproved) return null;
   const tone =
-    p.state === "approved" ? "text-emerald-600 dark:text-emerald-400" : p.state === "rejected" ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400";
+    p.state === "approved" ? "text-emerald-600" : p.state === "rejected" ? "text-rose-600" : "text-amber-600";
   const icon =
     p.state === "waiting" ? <svg {...ico}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
     : p.state === "approved" ? <svg {...ico}><circle cx="12" cy="12" r="8.5" /><path d="m8.5 12.2 2.4 2.4 4.6-4.8" /></svg>
@@ -617,14 +617,14 @@ export function DashboardBar({
 
         <nav className="mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-4">
           {active === "settings" && !narrow && (
-            <p className="mb-2 rounded-xl bg-black/[0.06] px-3 py-3 text-sm font-bold dark:bg-white/[0.09]">{content[lang].settings.group}</p>
+            <p className="mb-2 rounded-xl bg-black/[0.06] px-3 py-3 text-sm font-bold">{content[lang].settings.group}</p>
           )}
           {(active === "settings" ? settingsEntries : entries).map((e) => {
             const isActive = active === "settings" ? e.href === pathname : e.section === active;
             const hasSub = !!e.sub;
             const expanded = hasSub && openKey === e.key && !narrow;
             /* the open section in the brand colour with white text (Option 2 of the colour choice), the rest quiet */
-            const state = `${isActive ? "bg-bar font-bold text-white dark:bg-primary/[0.3]" : "text-muted hover:bg-soft/60 hover:text-fg active:bg-fg/[0.14]"}`;
+            const state = `${isActive ? "bg-bar font-bold text-white" : "text-muted hover:bg-soft/60 hover:text-fg active:bg-fg/[0.14]"}`;
 
             /* its red number: a page's own, or for a menu the sum of its pages', shown on the line while the menu is
                closed (open, each page carries its own), and on the icon's corner in the slim sidebar. A menu no longer
@@ -688,7 +688,7 @@ export function DashboardBar({
                               if (t && pathname === s.href) seen(t);
                             }}
                             aria-current={pathname === s.href ? "page" : undefined}
-                            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors active:bg-fg/[0.14] ${pathname === s.href ? "bg-primary/[0.14] font-bold text-[rgb(var(--brand-deep))] dark:bg-primary/[0.2] dark:text-primary" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
+                            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors active:bg-fg/[0.14] ${pathname === s.href ? "bg-primary/[0.14] font-bold text-[rgb(var(--brand-deep))]" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
                           >
                             <span className="min-w-0 flex-1">{s.label}</span>
                             <Badge n={subNew} label={subNew ? sep + newWords(subNew, lang) : null} />

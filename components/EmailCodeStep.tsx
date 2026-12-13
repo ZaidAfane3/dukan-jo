@@ -241,7 +241,7 @@ export function EmailCodeStep({
           )}
         </fieldset>
         {note && (
-          <p id="email-code-note" role={note.ok ? "status" : "alert"} className={`text-sm font-medium ${note.ok ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+          <p id="email-code-note" role={note.ok ? "status" : "alert"} className={`text-sm font-medium ${note.ok ? "text-emerald-700" : "text-rose-600"}`}>
             {noteText(w, note)}
           </p>
         )}

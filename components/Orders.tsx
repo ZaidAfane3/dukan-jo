@@ -914,7 +914,7 @@ export function Orders() {
                     type="button"
                     onClick={() => setFilter(s.key)}
                     aria-pressed={filter === s.key}
-                    className={`flex w-full items-center gap-3 px-4 py-3.5 text-sm transition-colors max-lg:whitespace-nowrap ${filter === s.key ? "bg-black/[0.07] font-bold dark:bg-white/[0.1]" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
+                    className={`flex w-full items-center gap-3 px-4 py-3.5 text-sm transition-colors max-lg:whitespace-nowrap ${filter === s.key ? "bg-black/[0.07] font-bold" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
                   >
                     {s.dot ? <span className={`h-2 w-2 shrink-0 rounded-full ${s.dot}`} /> : <span className="h-2 w-2 shrink-0" />}
                     <span className="flex-1 text-start">{s.label}</span>
@@ -968,7 +968,7 @@ export function Orders() {
                       type="button"
                       onClick={() => setSelected(keyOf(x))}
                       aria-current={selected === keyOf(x)}
-                      className={`w-full px-5 py-4 text-start transition-colors ${selected === keyOf(x) ? "bg-black/[0.07] dark:bg-white/[0.1]" : "hover:bg-fg/[0.05]"}`}
+                      className={`w-full px-5 py-4 text-start transition-colors ${selected === keyOf(x) ? "bg-black/[0.07]" : "hover:bg-fg/[0.05]"}`}
                     >
                       <span className="flex items-center justify-between gap-3">
                         <span dir="auto" className="truncate font-semibold ltr:text-left rtl:text-right">{x.customer}</span>
@@ -988,9 +988,9 @@ export function Orders() {
                         {/* how a store order is paid; a new cash order already says it in its status, a cancelled one needs none */}
                         {(() => {
                           const p = payLine(x, o);
-                          if (!p) return x.payment === "test" ? <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">{o.testOrder}</span> : null;
+                          if (!p) return x.payment === "test" ? <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700">{o.testOrder}</span> : null;
                           if (p.tone === "off" || (p.tone === "due" && x.status === "pending")) return null;
-                          const tone = p.tone === "paid" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : p.tone === "test" ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-fg/10 text-fg";
+                          const tone = p.tone === "paid" ? "bg-emerald-500/15 text-emerald-700" : p.tone === "test" ? "bg-amber-500/15 text-amber-700" : "bg-fg/10 text-fg";
                           return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${tone}`}>{p.text}</span>;
                         })()}
                       </span>
@@ -1049,7 +1049,7 @@ export function Orders() {
                     )}
                     {current.fulfil === "pickup" ? <p className="mt-1 text-sm text-muted">{o.pickedUp}</p> : (current.city || current.address) && <p dir="auto" className="mt-1 text-sm text-muted">{[current.city && inLang(current.city, KNOWN_CITIES, lang), current.address].filter(Boolean).join(" · ")}</p>}
                   </div>
-                  <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${current.status === "pending" ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-fg/10 text-fg"}`}>
+                  <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${current.status === "pending" ? "bg-amber-500/15 text-amber-700" : "bg-fg/10 text-fg"}`}>
                     <span className={`h-2 w-2 rounded-full ${STATUS_DOT[current.status]}`} />
                     {statusName(current, current.status, o)}
                   </span>
@@ -1072,7 +1072,7 @@ export function Orders() {
                 {current.ship && (
                   <div className={`mt-6 rounded-xl px-4 py-3 ${current.ship.state === "delivered" ? "bg-emerald-500/10" : current.ship.state === "failed" ? "bg-rose-500/10" : "bg-soft/70"}`}>
                     <p className="text-xs text-muted">{o.shipTitle}</p>
-                    <p className={`mt-1 text-sm font-semibold ${current.ship.state === "delivered" ? "text-emerald-700 dark:text-emerald-300" : current.ship.state === "failed" ? "text-rose-700 dark:text-rose-300" : ""}`}>
+                    <p className={`mt-1 text-sm font-semibold ${current.ship.state === "delivered" ? "text-emerald-700" : current.ship.state === "failed" ? "text-rose-700" : ""}`}>
                       {o.shipStates[current.ship.state]}
                       {current.ship.at ? <span className="ms-2 text-xs font-normal text-muted">{dateOf(current.ship.at, true)}</span> : null}
                     </p>
@@ -1118,7 +1118,7 @@ export function Orders() {
                       )}
                       {/* the coupon the customer used at checkout (the total is already after it) */}
                       {current.coupon && (
-                        <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                        <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold text-emerald-700">
                           <span>{lang === "ar" ? "كود الخصم" : "Coupon"} <span dir="ltr" className="font-bold">{current.coupon.code}</span></span>
                           <span dir="ltr" className="shrink-0 font-bold">−{fmt(current.coupon.discount)} <small className="text-xs opacity-70">{o.currency}</small></span>
                         </li>
@@ -1154,7 +1154,7 @@ export function Orders() {
                       const p = payLine(current, o);
                       if (p) return (
                         <>
-                          <p className={`text-sm font-bold ${p.tone === "paid" ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{p.text}</p>
+                          <p className={`text-sm font-bold ${p.tone === "paid" ? "text-emerald-700" : ""}`}>{p.text}</p>
                           {p.hint && <p className="mt-0.5 text-xs text-muted">{p.hint}</p>}
                         </>
                       );
@@ -1195,7 +1195,7 @@ export function Orders() {
                   </select>
                 </div>
                 {/* moved on before its payment was marked received: it takes no stock until then */}
-                {canMarkPaid(current) && CONFIRMED_STATUSES.includes(current.status) && current.ship?.state !== "delivered" && <p role="status" className="mt-3 text-sm font-semibold text-amber-700 dark:text-amber-400">{o.payNotYet}</p>}
+                {canMarkPaid(current) && CONFIRMED_STATUSES.includes(current.status) && current.ship?.state !== "delivered" && <p role="status" className="mt-3 text-sm font-semibold text-amber-700">{o.payNotYet}</p>}
                 {askStatus && (
                   <div role="alert" className="mt-3 flex flex-wrap items-center gap-3">
                     <p className="text-sm text-rose-600">{o.statusAsk.replace("{status}", o.statuses[askStatus])}</p>
@@ -1213,7 +1213,7 @@ export function Orders() {
                   </div>
                 )}
 
-                {notice?.key === keyOf(current) && <p role={notice.warn ? "status" : "alert"} className={`mt-3 text-sm ${notice.warn ? "text-amber-700 dark:text-amber-400" : "text-rose-600"}`}>{notice.text}</p>}
+                {notice?.key === keyOf(current) && <p role={notice.warn ? "status" : "alert"} className={`mt-3 text-sm ${notice.warn ? "text-amber-700" : "text-rose-600"}`}>{notice.text}</p>}
 
                 {/* an order from his public store stays on the server: it is cancelled, not deleted */}
                 {!current.serverId && (

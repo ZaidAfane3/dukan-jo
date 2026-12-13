@@ -191,7 +191,7 @@ export { liveMissing };
 export function ShipDefaultNote({ lang, className = "" }: { lang: Lang; className?: string }) {
   const w = sellWords[lang];
   return (
-    <p role="status" className={`rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200 ${className}`}>
+    <p role="status" className={`rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 ${className}`}>
       {w.shipDefault}{" "}
       <a href={SELL_LINKS.delivery} className="font-bold underline underline-offset-2">{w.shipDefaultCta}</a>
     </p>
@@ -203,7 +203,7 @@ export function SellNeeds({ lang, missing, why, title, className = "" }: { lang:
   const w = sellWords[lang];
   if (!missing.length) return null;
   return (
-    <div role="status" className={`rounded-xl bg-amber-500/15 px-4 py-3 text-sm text-amber-900 dark:text-amber-200 ${className}`}>
+    <div role="status" className={`rounded-xl bg-amber-500/15 px-4 py-3 text-sm text-amber-900 ${className}`}>
       <p className="font-semibold">{title ?? w.notReady}</p>
       <ul className="mt-1.5 list-disc space-y-1 ps-5">
         {sellLines(lang, missing, why).map((l) => (

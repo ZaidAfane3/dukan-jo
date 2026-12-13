@@ -360,7 +360,7 @@ export function GlobalSearch() {
                         onMouseEnter={() => setActiveId(r.id)}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => go(r)}
-                        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-start text-sm transition-colors ${on ? "bg-black/[0.07] dark:bg-white/[0.1]" : ""}`}
+                        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-start text-sm transition-colors ${on ? "bg-black/[0.07]" : ""}`}
                       >
                         <span dir="auto" className="truncate font-semibold">
                           {r.label}

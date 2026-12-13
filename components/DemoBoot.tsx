@@ -73,8 +73,8 @@ function useTour() {
   return { on, lang, w: words[lang] };
 }
 
-/* The bar is near-black in both themes. It carries the .dash class (for the dashboard's font weights), and .dash sets the
-   text to the page's own colour, which is near-black in light mode and wins over the bar's text-white. So the label and the
+/* The bar is near-black. It carries the .dash class (for the dashboard's font weights), and .dash sets the
+   text to the page's own colour, which is near-black and wins over the bar's text-white. So the label and the
    end button say white themselves. */
 const label = "text-xs font-semibold text-white sm:text-sm";
 const create = "rounded-lg bg-brand-light px-3.5 py-1.5 text-xs font-bold text-brand-dark transition hover:bg-brand-pale";

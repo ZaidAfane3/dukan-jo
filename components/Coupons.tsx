@@ -526,7 +526,7 @@ export function Coupons() {
 
   const th = "px-4 py-3 text-start text-xs font-bold text-muted";
   const td = "px-4 py-4 text-sm";
-  const pill = ["", "bg-primary/15 text-deep dark:text-primary", "bg-fg/10 text-muted", "bg-rose-500/15 text-rose-600 dark:text-rose-400", "bg-fg/10 text-muted", "bg-sky-500/15 text-sky-700 dark:text-sky-300"];
+  const pill = ["", "bg-primary/15 text-deep", "bg-fg/10 text-muted", "bg-rose-500/15 text-rose-600", "bg-fg/10 text-muted", "bg-sky-500/15 text-sky-700"];
 
   return (
     <div className="dash min-h-screen bg-page">

@@ -753,7 +753,7 @@ export function Products() {
                     type="button"
                     onClick={() => setFilter(k)}
                     aria-pressed={filter === k}
-                    className={`flex w-full items-center gap-3 px-4 py-3.5 text-sm transition-colors max-lg:whitespace-nowrap ${filter === k ? "bg-black/[0.07] font-bold dark:bg-white/[0.1]" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
+                    className={`flex w-full items-center gap-3 px-4 py-3.5 text-sm transition-colors max-lg:whitespace-nowrap ${filter === k ? "bg-black/[0.07] font-bold" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
                   >
                     <span className="flex-1 text-start">{p.filters[k]}</span>
                     <span dir="ltr" className="text-xs">{counts[k]}</span>
@@ -809,7 +809,7 @@ export function Products() {
             ) : (
               <ul className="max-h-[70vh] divide-y divide-fg/10 overflow-y-auto">
                 {shown.map((x) => (
-                  <li key={x.id} className={`flex items-center gap-3 px-4 py-3 transition-colors ${editing === x.id ? "bg-black/[0.07] dark:bg-white/[0.1]" : "hover:bg-fg/[0.05]"}`}>
+                  <li key={x.id} className={`flex items-center gap-3 px-4 py-3 transition-colors ${editing === x.id ? "bg-black/[0.07]" : "hover:bg-fg/[0.05]"}`}>
                     <input type="checkbox" checked={picked.includes(x.id)} onChange={() => togglePick(x.id)} aria-label={x.name} className="h-4 w-4 shrink-0 accent-[rgb(var(--primary))]" />
                     <button type="button" onClick={() => x.id !== editing && leave(() => openEdit(x))} className="flex min-w-0 flex-1 items-center gap-3 text-start">
                       {/* the store's own placeholder when there is no photo, so the product looks the same here as in the store */}
@@ -858,7 +858,7 @@ export function Products() {
             ) : (
               <form onSubmit={save} noValidate className="space-y-8">
                 <h2 className="text-lg font-extrabold">{editing === "new" ? p.newProduct : p.edit}</h2>
-                {typeof editing === "number" && items.find((x) => x.id === editing)?.deletedAt && <p className="rounded-xl bg-amber-500/15 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">{p.deletedNote}</p>}
+                {typeof editing === "number" && items.find((x) => x.id === editing)?.deletedAt && <p className="rounded-xl bg-amber-500/15 px-4 py-3 text-sm text-amber-800">{p.deletedNote}</p>}
 
                 {/* a thin line under every field, like the store designer */}
                 <div className="space-y-5 [&>div:not(.grid):not(:last-child)]:border-b-2 [&>div:not(.grid):not(:last-child)]:border-fg/20 [&>div:not(.grid):not(:last-child)]:pb-5">
@@ -961,20 +961,20 @@ export function Products() {
                       <input id="p-price" required aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={draft.price} onChange={(e) => { set("price", digits(e.target.value)); if (errors.price) setErrors((x) => ({ ...x, price: undefined })); }} placeholder="0.00" maxLength={10} className={`mt-auto ${field} h-12 text-start ${errors.price ? bad : ""}`} />
                       {errors.price && <p className="mt-1.5 text-xs text-rose-600">{errors.price}</p>}
                       {/* Zero is allowed, but may be a slip */}
-                      {!errors.price && draft.price !== "" && Number(draft.price) === 0 && <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">{p.priceZero}</p>}
+                      {!errors.price && draft.price !== "" && Number(draft.price) === 0 && <p className="mt-1.5 text-xs text-amber-700">{p.priceZero}</p>}
                     </div>
                     <div>
                       <Label id="p-cost" hint={p.costHint}>{p.cost} ({p.currency})</Label>
                       <input id="p-cost" dir="ltr" inputMode="decimal" value={draft.cost} onChange={(e) => set("cost", digits(e.target.value))} placeholder="0.00" maxLength={10} className={`mt-auto ${field} h-12 text-start`} />
                       {/* a soft warning, it still saves: the cost is more than he sells it for */}
-                      {num(draft.cost) !== null && num(draft.price) !== null && (num(draft.cost) as number) > (num(draft.sale) ?? (num(draft.price) as number)) && <p role="status" className="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">{p.costAbove}</p>}
+                      {num(draft.cost) !== null && num(draft.price) !== null && (num(draft.cost) as number) > (num(draft.sale) ?? (num(draft.price) as number)) && <p role="status" className="mt-1.5 text-xs font-medium text-amber-700">{p.costAbove}</p>}
                     </div>
                     <div>
                       <Label id="p-sale" hint={p.saleHint} peek={peek("sale")}>{p.sale} ({p.currency})</Label>
                       <input id="p-sale" aria-invalid={!!errors.sale} dir="ltr" inputMode="decimal" value={draft.sale} onChange={(e) => { set("sale", digits(e.target.value)); if (errors.sale) setErrors((x) => ({ ...x, sale: undefined })); }} placeholder="0.00" maxLength={10} className={`mt-auto ${field} h-12 text-start ${errors.sale ? bad : ""}`} />
                       {errors.sale && <p className="mt-1.5 text-xs text-rose-600">{errors.sale}</p>}
                       {/* zero is allowed (the product is given free, and the store says so), but may be a slip for "no sale" */}
-                      {!errors.sale && draft.sale !== "" && Number(draft.sale) === 0 && <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">{p.saleZero}</p>}
+                      {!errors.sale && draft.sale !== "" && Number(draft.sale) === 0 && <p className="mt-1.5 text-xs text-amber-700">{p.saleZero}</p>}
                     </div>
                     <div className="sm:col-span-2">
                       <Label id="p-category" hint={p.catHint} peek={peek("category")}>{p.category}</Label>

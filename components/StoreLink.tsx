@@ -241,13 +241,13 @@ export function StoreLink() {
           </div>
 
           {/* a link taken before it became a page of the platform (safe.ts PAGES_ADDED_LATER): kept, but it can't be reached */}
-          {ready && slug && !editing && isPlatformPage(slug) && <p className="mt-4 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700 dark:text-amber-300">{c.pageNow}</p>}
+          {ready && slug && !editing && isPlatformPage(slug) && <p className="mt-4 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.pageNow}</p>}
           {!ready ? (
             /* the link is read from this browser in a moment: its row's shape meanwhile, not a blank card */
             <Skeleton className="mt-5 h-12 w-full rounded-xl" />
           ) : !slug && !editing ? (
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-soft px-5 py-5">
-              <p className={lost ? "text-sm font-semibold text-amber-700 dark:text-amber-300" : "text-sm text-muted"}>{lost ? c.lost : c.noSlug}</p>
+              <p className={lost ? "text-sm font-semibold text-amber-700" : "text-sm text-muted"}>{lost ? c.lost : c.noSlug}</p>
               {lost ? (
                 <button
                   type="button"
@@ -289,7 +289,7 @@ export function StoreLink() {
                 />
               </div>
               {slugError && <p className="mt-2 text-xs text-rose-600">{slugError}</p>}
-              {!slugError && dropped && <p role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-300">{slugDroppedText[lang]}</p>}
+              {!slugError && dropped && <p role="status" className="mt-2 text-xs text-amber-700">{slugDroppedText[lang]}</p>}
               {confirming ? (
                 <div role="alertdialog" aria-labelledby="link-warn-title" aria-describedby="link-warn-text" className="mt-4 rounded-xl bg-amber-500/10 px-4 py-4 ring-1 ring-amber-500/30">
                   <p id="link-warn-title" className="text-sm font-bold">{c.warnTitle}</p>

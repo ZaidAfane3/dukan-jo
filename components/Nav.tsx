@@ -240,24 +240,6 @@ function Dropdown({ id, label, items, narrow, open, setOpen }: { id: string; lab
   );
 }
 
-/** The sun / moon button: the app's own dark mode switch (Prefs.tsx: the same choice on every page) */
-function ThemeButton() {
-  const { theme, toggleTheme } = usePrefs();
-  const { s } = useSite();
-  const dark = theme === "dark";
-  return (
-    <button type="button" className="theme-tg" data-nav-item aria-pressed={dark} aria-label={dark ? s.nav.lightMode : s.nav.darkMode} onClick={toggleTheme}>
-      <Icon>
-        <g className="theme-tg__sun">
-          <circle cx="12" cy="12" r="4.2" />
-          <path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" />
-        </g>
-        <path className="theme-tg__moon" d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z" />
-      </Icon>
-    </button>
-  );
-}
-
 const globe = (
   <Icon>
     <path d="M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12ZM2 12H22M12 2C14.6667 5 16 8.5 16 12C16 15.5 14.6667 19 12 22C9.33333 19 8 15.5 8 12C8 8.5 9.33333 5 12 2Z" />
@@ -265,7 +247,7 @@ const globe = (
 );
 
 /** The website's header (the landing page, the privacy policy and terms, /your-store): the logo, the Solutions and
-    Resources menus and the section links, then dark mode, the language, "Log in" and "Start free"; below the desktop
+    Resources menus and the section links, then the language, "Log in" and "Start free"; below the desktop
     size a menu button opens the phone menu (a sheet over the page). Styled by components/home.css, inside .lp (on the
     other pages a box of its own that takes no room, so their content keeps its look). */
 export function Nav() {
@@ -366,7 +348,6 @@ export function Nav() {
             <Dropdown id="dd-res" label={nav.resources} items={resources} narrow open={menu === "res"} setOpen={(o) => setMenu(o ? "res" : null)} />
           </nav>
           <div className="hdr__end">
-            <ThemeButton />
             <a data-nav-item className="lang" href={langLink.href} onClick={langLink.onClick} hrefLang={langLink.hrefLang} lang={langLink.lang} aria-label={nav.otherLangLabel}>
               {globe}
               {nav.otherLang}

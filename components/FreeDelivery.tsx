@@ -127,7 +127,7 @@ export function FreeDelivery() {
             {error ? <p className="mt-1.5 text-xs text-rose-600">{c.err}</p> : <p className="mt-1.5 text-xs text-muted">{c.hint}</p>}
           </div>
 
-          <p className="mt-5 rounded-xl bg-primary/10 px-4 py-3 text-sm text-deep dark:text-primary">{on && Number(min) > 0 ? c.preview(min) : c.off}</p>
+          <p className="mt-5 rounded-xl bg-primary/10 px-4 py-3 text-sm text-deep">{on && Number(min) > 0 ? c.preview(min) : c.off}</p>
 
           <p className="mt-3 rounded-xl border border-fg/10 px-4 py-3 text-xs leading-relaxed text-muted">{ship.price > 0 ? c.shipNote(jod(ship.price, lang)) : c.shipFreeNote}</p>
 

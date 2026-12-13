@@ -200,7 +200,7 @@ function TicketView({ first }: { first: Data }) {
 
   const label = "mb-1 flex items-center justify-between text-xs font-medium text-muted";
   const savedMark = (k: keyof Fields) =>
-    saving === k ? <span>{t("Saving…", "جارٍ الحفظ…")}</span> : saved === k ? <span className="text-emerald-700 dark:text-emerald-400">{t("Saved", "حُفظ")}</span> : null;
+    saving === k ? <span>{t("Saving…", "جارٍ الحفظ…")}</span> : saved === k ? <span className="text-emerald-700">{t("Saved", "حُفظ")}</span> : null;
 
   /* one status line (a change of status, priority or assignee) */
   const sysLine = (m: Msg) => (
@@ -286,19 +286,19 @@ function TicketView({ first }: { first: Data }) {
         <span
           aria-hidden
           className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold ${
-            m.internal ? "bg-amber-500/20 text-amber-800 dark:text-amber-200" : staffSide ? "bg-primary text-white dark:text-page" : "bg-fg/10 text-fg"
+            m.internal ? "bg-amber-500/20 text-amber-800" : staffSide ? "bg-primary text-white" : "bg-fg/10 text-fg"
           }`}
         >
           {initial(who)}
         </span>
         <div className={`min-w-0 max-w-[78%] rounded-2xl px-4 py-2.5 ${bubble}`}>
           {m.internal && (
-            <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300">
+            <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">
               {lockIcon}
               {t("Internal note · only staff", "ملاحظة داخلية · للفريق فقط")}
             </p>
           )}
-          <p className={`text-xs font-bold ${staffSide && !m.internal ? "text-deep dark:text-primary" : ""}`}>{who}</p>
+          <p className={`text-xs font-bold ${staffSide && !m.internal ? "text-deep" : ""}`}>{who}</p>
           {m.body && <p dir="auto" className="mt-0.5 whitespace-pre-wrap break-words text-start text-sm">{m.body}</p>}
           {!!m.pictures.length && (
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -409,7 +409,7 @@ function TicketView({ first }: { first: Data }) {
                 </button>
               )}
             </div>
-            {err && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{err}</p>}
+            {err && <p role="alert" className="text-xs text-red-600">{err}</p>}
           </section>
         </aside>
       </div>
@@ -508,7 +508,7 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
         className={`inline-flex items-center gap-1.5 rounded-t-lg border-b-2 px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
           on
             ? m === "note"
-              ? "border-amber-500 bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"
+              ? "border-amber-500 bg-amber-100 text-amber-900"
               : "border-primary bg-card text-fg"
             : "border-transparent text-muted hover:text-fg"
         }`}
@@ -522,7 +522,7 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
   return (
     <form
       onSubmit={submit}
-      className={`border-t-2 transition-colors ${note ? "border-amber-500/70 bg-amber-50 dark:bg-amber-500/[0.07]" : "border-fg/10 bg-card"}`}
+      className={`border-t-2 transition-colors ${note ? "border-amber-500/70 bg-amber-50" : "border-fg/10 bg-card"}`}
     >
       <div role="tablist" aria-label={t("Who reads it", "من يقرأ ما تكتبه")} className="flex gap-1 px-3 pt-2">
         {tab("reply", t("Reply to merchant", "الرد على التاجر"))}
@@ -530,7 +530,7 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
       </div>
       <div className="space-y-2 px-4 pb-3 pt-2">
         {note ? (
-          <p className="flex items-center gap-1.5 rounded-lg bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
+          <p className="flex items-center gap-1.5 rounded-lg bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-900">
             {lockIcon}
             {t("Only Dukkan staff see this note. The merchant is not told.", "لا يرى هذه الملاحظة إلا فريق دكان. لا يُبلَّغ التاجر.")}
           </p>
@@ -585,8 +585,8 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
             ))}
           </div>
         )}
-        {picNote && <p className="text-sm text-amber-700 dark:text-amber-300">{picNote}</p>}
-        {err && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{err}</p>}
+        {picNote && <p className="text-sm text-amber-700">{picNote}</p>}
+        {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <Btn kind="ghost" type="button" className="h-9 px-3" disabled={pics.length + reading >= 5} onClick={() => fileRef.current?.click()}>
             {t("Add a picture", "إضافة صورة")} <span dir="ltr" className="text-muted">{pics.length}/5</span>

@@ -8,7 +8,7 @@ export function RudeNote({ lang, text, className = "mt-1.5" }: { lang: "en" | "a
   const texts = Array.isArray(text) ? text : [text];
   if (!texts.some((t) => mayBeRude(t))) return null;
   return (
-    <p role="note" className={`${className} rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300`}>
+    <p role="note" className={`${className} rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800`}>
       {lang === "ar" ? "قد يحتوي هذا النص على كلمة غير لائقة، وسيراه العملاء كما كتبته." : "This text may contain a rude word. Customers will see it as written."}
     </p>
   );

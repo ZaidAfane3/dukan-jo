@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { usePageTitle } from "../pageTitle";
-import { LangSwitch, ThemeToggle } from "../Prefs";
+import { LangSwitch } from "../Prefs";
 import { NewBadge, useBadges, useNewWords } from "./badges";
 import { DiwanMark, GROUP_ICON, Icon, iconForPath } from "./icons";
 import { DIWAN_NAV, NAV_GROUPS, type NavGroup } from "./nav";
@@ -21,7 +21,7 @@ export type ShellStaff = { name: string; email: string; role: Role };
    bar is the same paper as the page, with orange only for the mark. */
 const RUQAA = { fontFamily: "var(--font-ruqaa), var(--font-sans)" };
 /** Diwan's paper: a warm off-white in the light, the app's own page colour in the dark */
-export const PAPER = "bg-[#f6f2ea] dark:bg-page";
+export const PAPER = "bg-[#f6f2ea]";
 /* which sidebar sections this browser keeps open, the one opened last at the end */
 const OPEN_KEY = "diwan-nav-open";
 /* whether this browser keeps the sidebar slim (icons only) */
@@ -233,7 +233,6 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
             </Link>
             <div className="ms-auto flex items-center gap-2">
               <LangSwitch iconOnly />
-              <ThemeToggle />
               <span className="hidden border-s border-fg/10 ps-3 text-start text-xs leading-tight md:block">
                 <span className="block font-semibold">{staff.name}</span>
                 <span dir="ltr" className="text-muted">{staff.email}</span>

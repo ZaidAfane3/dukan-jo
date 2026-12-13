@@ -239,7 +239,7 @@ export function Delivery() {
             <h1 className="text-lg font-extrabold">{w.title}</h1>
             <p className="mt-1 text-sm text-muted">{w.sub}</p>
             {/* no choice saved: a live store delivers with Dukkan Ship by default until he chooses (ReadyToSell shipsByDefault) */}
-            {ready && !setup?.shipping && <p className="mt-3 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">{storeLiveNow() && checked && shipsByDefault(platform, setup) ? sellWords[lang].shipDefault : w.notSet}</p>}
+            {ready && !setup?.shipping && <p className="mt-3 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{storeLiveNow() && checked && shipsByDefault(platform, setup) ? sellWords[lang].shipDefault : w.notSet}</p>}
             {mode && hasErrors(errors) && <div className="mt-3"><RequiredNote text={requiredNote[lang]} show /></div>}
           </div>
 
@@ -306,7 +306,7 @@ export function Delivery() {
               {/* his own shipping is offered to customers only once Dukkan's team approved a proof for it (server/courierProof.ts):
                   for this courier, by its phone as typed here (an approval for an earlier courier doesn't count) */}
               {proof.sends && proof.ready && !proof.proofs.some((f) => approvedForPhone(f, phone)) && (
-                <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">{w.waiting}</p>
+                <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{w.waiting}</p>
               )}
               <div>
                 <p className="mb-2 text-sm font-semibold">{s.whoLabel}</p>
@@ -374,7 +374,7 @@ export function Delivery() {
             </span>
           </label>
 
-          {liveBlock && <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-400">{sellWords[lang].liveDelivery}</p>}
+          {liveBlock && <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700">{sellWords[lang].liveDelivery}</p>}
           <div className="flex items-center gap-3">
             <button type="submit" className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{w.save}</button>
             <span aria-live="polite" className="text-sm font-semibold text-primary">{flash ? w.saved : ""}</span>
@@ -505,8 +505,8 @@ function PaysCard() {
     <form id="ways-to-pay" onSubmit={save} noValidate className={`${card} max-w-2xl scroll-mt-24 space-y-4 p-5 sm:p-7`}>
       <PaysPicker lang={lang} id="d-pays" value={pays} onChange={(v) => { setPays(v); setLiveBlock(false); }} />
       {liveBlock ? (
-        <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-400">{sellWords[lang].livePay}</p>
-      ) : live.length === 0 && <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">{t.none}</p>}
+        <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700">{sellWords[lang].livePay}</p>
+      ) : live.length === 0 && <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{t.none}</p>}
       <div className="flex items-center gap-3">
         <button type="submit" className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{t.save}</button>
         <span aria-live="polite" className="text-sm font-semibold text-primary">{flash ? t.saved : ""}</span>
@@ -551,7 +551,7 @@ export function OwnCities({ lang, id, value, onChange, error }: { lang: Lang; id
 export function CityGone({ text, city, id = "d-city-gone" }: { text: string; city: string; id?: string }) {
   const [before, after = ""] = text.split("{city}");
   return (
-    <p id={id} role="alert" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">
+    <p id={id} role="alert" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">
       {before}
       <bdi>{city}</bdi>
       {after}

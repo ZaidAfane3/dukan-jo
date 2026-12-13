@@ -890,7 +890,7 @@ export function Designer() {
 
   /* asked before a page with no blocks is saved */
   const emptyAsk = (
-    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800 dark:text-amber-300">
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800">
       {lang === "ar" ? "الصفحة بلا عناصر: لن يرى العملاء إلا رأس الصفحة وتذييلها." : "This page has no blocks: customers will see only the header and footer."}
       <button type="button" onClick={() => { emptyOk.current = true; setFlash(null); save(); }} className="font-bold underline">{lang === "ar" ? "احفظ على أي حال" : "Save anyway"}</button>
       <button type="button" onClick={() => setFlash(null)} className="font-bold underline">{lang === "ar" ? "إلغاء" : "Cancel"}</button>
@@ -1070,19 +1070,19 @@ export function Designer() {
         <div className="order-last mt-1.5 flex w-full min-w-0 items-center gap-2 border-t border-fg/10 pt-1.5 lg:contents">
         <span className="min-w-0 max-w-[12rem] truncate text-sm font-extrabold">{activeTheme || t.themeName}</span>
         {templateMode ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800">
             {catalogTheme ? `${t.catalogBadge}: ${catalogTheme.name}` : t.templateBadge}
           </span>
         ) : readOnly ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800">
             {t.demoView}
           </span>
         ) : trying ? (
-          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800">
             <span className="truncate">{t.trying}: {trying.name[lang]}</span>
           </span>
         ) : isOpen ? (
-        <span title={t.publishedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+        <span title={t.publishedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700">
           {t.published}
         </span>
         ) : (
@@ -1130,7 +1130,7 @@ export function Designer() {
                 <li key={p.id}>
                   {delAsk === p.id ? (
                     <div className="flex items-center gap-2 rounded-xl bg-rose-500/10 px-3 py-2">
-                      <span className="flex-1 text-xs text-rose-700 dark:text-rose-400">{lang === "ar" ? "حذف هذه الصفحة؟" : "Delete this page?"}</span>
+                      <span className="flex-1 text-xs text-rose-700">{lang === "ar" ? "حذف هذه الصفحة؟" : "Delete this page?"}</span>
                       <button type="button" disabled={readOnly} onClick={() => { savePages(loadPages().filter((x) => x.id !== p.id)); window.dispatchEvent(new Event("storage")); setPagesVersion((v) => v + 1); if (openedPage === p.id) setOpenedPage(null); setDelAsk(null); }} className="rounded-md bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40">{lang === "ar" ? "نعم" : "Yes"}</button>
                       <button type="button" onClick={() => setDelAsk(null)} className="rounded-md border border-fg/20 px-2.5 py-1 text-xs font-semibold">{lang === "ar" ? "لا" : "No"}</button>
                     </div>
@@ -1167,13 +1167,13 @@ export function Designer() {
         {(flash === "errors" || flash === "full" || flash === "demo" || flash === "themeFail") && (
           <div role="status" className="absolute inset-x-2 top-full z-40 mt-2 flex items-center gap-2 rounded-xl bg-card px-3 py-2 text-xs font-semibold shadow-lg ring-1 ring-fg/10 md:hidden">
             {flash === "errors" && attnNow ? (
-              <button type="button" onClick={() => showProblem(attnNow)} className="flex min-w-0 flex-1 items-center gap-2 text-start text-rose-700 dark:text-rose-400">
+              <button type="button" onClick={() => showProblem(attnNow)} className="flex min-w-0 flex-1 items-center gap-2 text-start text-rose-700">
                 <span aria-hidden className="h-2 w-2 shrink-0 animate-ping rounded-full bg-rose-500" />
                 <span className="min-w-0 flex-1">{t.problems[attnNow.id]}</span>
                 <span className="shrink-0 font-bold underline">{t.problemGo}</span>
               </button>
             ) : (
-              <span className={`flex-1 ${flash === "demo" ? "text-amber-700 dark:text-amber-300" : "text-rose-600"}`}>
+              <span className={`flex-1 ${flash === "demo" ? "text-amber-700" : "text-rose-600"}`}>
                 {flash === "errors" ? t.errorsSave : flash === "full" ? t.errorsStorage : flash === "demo" ? t.demoBlocked : t.themeFail}
               </span>
             )}
@@ -1185,7 +1185,7 @@ export function Designer() {
 
         {/* his save was not kept: the design was changed in another window or device (see `elsewhere`) */}
         {elsewhere && (
-          <div role="alert" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 shadow-lg ring-1 ring-amber-500/40 dark:bg-amber-950 dark:text-amber-200">
+          <div role="alert" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 shadow-lg ring-1 ring-amber-500/40">
             <span className="min-w-0 flex-1 basis-60">{tb.elsewhere}</span>
             <button
               type="button"
@@ -1231,25 +1231,25 @@ export function Designer() {
         )}
 
         <span aria-live="polite" className="hidden min-w-0 shrink text-xs font-semibold leading-tight md:block">
-          {flash === "empty" ? emptyAsk : flash === "theme" ? <span className="text-primary">{t.themeSaved}</span> : flash === "themeFail" ? <span className="text-rose-600">{t.themeFail}</span> : flash === "demo" ? <span className="text-amber-700 dark:text-amber-300">{t.demoBlocked}</span> : flash === "saved" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-3 py-1.5 text-emerald-700 dark:text-emerald-400">
+          {flash === "empty" ? emptyAsk : flash === "theme" ? <span className="text-primary">{t.themeSaved}</span> : flash === "themeFail" ? <span className="text-rose-600">{t.themeFail}</span> : flash === "demo" ? <span className="text-amber-700">{t.demoBlocked}</span> : flash === "saved" ? (
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-3 py-1.5 text-emerald-700">
               {railIcons.check}
               {live ? <><span className="xl:hidden">{t.saving}</span><span className="hidden xl:inline">{t.savedLive}</span></> : t.saving}
             </span>
           ) : flash === "savedExcept" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800 dark:text-amber-300">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800">
               {railIcons.check}
               {tb.savedExcept}
             </span>
           ) : flash === "errors" && attnNow ? (
-            <button type="button" onClick={() => showProblem(attnNow)} className="inline-flex items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-rose-700 transition hover:bg-rose-500/20 dark:text-rose-400">
+            <button type="button" onClick={() => showProblem(attnNow)} className="inline-flex items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-rose-700 transition hover:bg-rose-500/20">
               <span className="h-2 w-2 animate-ping rounded-full bg-rose-500" />
               {t.problems[attnNow.id]}
               <span className="font-bold underline">{t.problemGo}</span>
             </button>
           ) : flash === "errors" && problemNow ? <span className="text-rose-600">{t.errorsSave}</span> : flash === "full" ? <span className="text-rose-600">{t.errorsStorage}</span> : problemNow && (problemNow.id === "contact" || problemNow.id === "phone" || problemNow.id === "whatsapp") ? (
             /* a store nobody can reach (no number, or a wrong one) is pointed out all the time, not only after a save */
-            <button type="button" onClick={() => showProblem(problemNow)} className="inline-flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800 transition hover:bg-amber-500/25 dark:text-amber-300">
+            <button type="button" onClick={() => showProblem(problemNow)} className="inline-flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800 transition hover:bg-amber-500/25">
               {t.problems[problemNow.id]}
               <span className="font-bold underline">{t.problemGo}</span>
             </button>
@@ -1273,7 +1273,7 @@ export function Designer() {
                 },
               })
             }
-            className="h-9 rounded-xl border border-amber-500/50 px-4 text-sm font-semibold text-amber-800 transition hover:bg-amber-500/15 dark:text-amber-300"
+            className="h-9 rounded-xl border border-amber-500/50 px-4 text-sm font-semibold text-amber-800 transition hover:bg-amber-500/15"
           >
             {t.restoreMain}
           </button>
@@ -1476,7 +1476,7 @@ export function Designer() {
             <div className="shrink-0 border-t border-fg/10 p-3 max-lg:pe-14">
               {(changedIn.en > ignored.en || changedIn.ar > ignored.ar) && (
                 /* texts changed in one language only: the other one is still to be written */
-                <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800">
                   {changedIn[lang === "ar" ? "en" : "ar"] > 0 && <p>{TRANSLATE_WORDS[lang].there(changedIn[lang === "ar" ? "en" : "ar"])}</p>}
                   {changedIn[lang] > 0 && (
                     <p>
@@ -1484,7 +1484,7 @@ export function Designer() {
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {changedIn[lang] > 0 && <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white dark:bg-amber-300 dark:text-amber-950">{TRANSLATE_WORDS[lang].go}</button>}
+                    {changedIn[lang] > 0 && <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS[lang].go}</button>}
                     <button type="button" onClick={() => setIgnored(changedIn)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS[lang].ignore}</button>
                   </div>
                 </div>

@@ -30,7 +30,7 @@ The site's colours are the Espresso palette (app/globals.css), not the preview's
 5. **Split sections:** on a soft-grey band, alternating sides. Eyebrow, big heading, a check-list, and an "Explore … →" link. On the other side, an illustration card: a phone mock-up with a floating card, or an order timeline card (Confirmed, Preparing, Shipped, Delivered with orange checks).
 6. **Dark section:** `#0e0e0c` with a faint repeating icon-grid pattern and white text. Theme cards carry a dark glass label at the bottom (name, one line, arrow).
 7. **FAQ, final CTA and footer:** the footer is dark with the same pattern and 4 columns (Solutions, Industries, Resources, Your account).
-8. **Dark mode:** the preview has none, but ours stays. The same tokens map to dark values: page `#0e0e0c`, cards `#181816`, lines `#2b2b28`, the same orange.
+8. **Dark mode:** removed (owner, 13 Dec 2026): Dukkan is always light. Earlier plan: the preview has none, but ours stays. The same tokens map to dark values: page `#0e0e0c`, cards `#181816`, lines `#2b2b28`, the same orange.
 
 ## The prompt (paste to the agent building it)
 
@@ -60,7 +60,7 @@ Rules:
    Arabic accent font for the highlighted word.
 7. Product shots must be live, not pictures: render the real dashboard and store components (sample data, read-only)
    inside BrowserFrame/PhoneFrame, or use screenshots we generate from our own app. Never use the preview's images.
-8. Keep everything that works now: every link, form, the language switch and its animation, dark mode, the
+8. Keep everything that works now: every link, form, the language switch and its animation, the
    sign-in gate, the SEO tags, JSON-LD, the FAQ data and the analytics. No change to the database, the API, the
    Dockerfile or the pipeline.
 9. Every claim on the page (registration number, prices, delivery price, counters) comes from our own code and

@@ -319,13 +319,13 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
                     ))}
                   </div>
                 )}
-                {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-emerald-700 dark:text-emerald-300" : "text-red-600"}`}>{msg.text}</p>}
+                {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-emerald-700" : "text-red-600"}`}>{msg.text}</p>}
               </div>
               {row.source === "design" && (
                 <div className="space-y-2">
                   <p className="text-sm font-bold">{t("Its design", "تصميمه")}</p>
                   <p className="text-sm text-muted">{t("Change its look in the store designer, with sample products. Save there, then come back.", "غيّر شكله في مصمّم المتجر مع منتجات تجريبية. احفظ هناك ثم ارجع.")}</p>
-                  {row.status === "live" && <p className="text-xs text-amber-700 dark:text-amber-300">{t("It is live: a saved change reaches the theme store at once.", "إنه منشور: أي تعديل محفوظ يصل إلى متجر الثيمات فورًا.")}</p>}
+                  {row.status === "live" && <p className="text-xs text-amber-700">{t("It is live: a saved change reaches the theme store at once.", "إنه منشور: أي تعديل محفوظ يصل إلى متجر الثيمات فورًا.")}</p>}
                   <a href={`/design?catalog=${row.id}`} className="inline-flex h-10 items-center rounded-xl bg-ink px-4 text-sm font-semibold text-onink hover:bg-deep">{t("Open in the designer", "فتحه في المصمّم")}</a>
                 </div>
               )}
@@ -470,7 +470,7 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
       )}
       <div className="flex items-center gap-3">
         <Btn type="submit" disabled={busy}>{t("Save", "حفظ")}</Btn>
-        {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-emerald-700 dark:text-emerald-300" : "text-red-600"}`}>{msg.text}</p>}
+        {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-emerald-700" : "text-red-600"}`}>{msg.text}</p>}
       </div>
     </form>
   );

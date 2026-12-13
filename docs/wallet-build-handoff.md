@@ -143,7 +143,7 @@ database (see "Not verified").
 - **Visual check.**
   - Seen: only the Arabic Wallet page as a guest (empty store, so no DB), desktop at 1440×900. Layout, card, figures,
     strip, tiles (CliQ veil, «قريبًا!») and the empty table looked right.
-  - Not seen: English, dark mode, the 3 pop-ups (pay, card, flow), 1366×768 fit, under 900px, the due/late states
+  - Not seen: English, the 3 pop-ups (pay, card, flow), 1366×768 fit, under 900px, the due/late states
     with real numbers, and any Diwan page.
   - One open visual question: in the Arabic screenshot the head's progress-ring button showed a **light-blue ring**.
     Computed styles were correct (grey track, orange arc, no outline), so the cause wasn't found. Check it.

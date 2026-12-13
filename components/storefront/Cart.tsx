@@ -1017,7 +1017,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const sums = (
     <div className={s.sums}>
       <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(subtotal)}</span></p>
-      {cp?.ok && discount > 0 && <p className="flex justify-between gap-3 text-emerald-700 dark:text-emerald-500"><span>{w.discount} <span dir="ltr" className="font-bold">{cp.coupon.code}</span></span><span dir="auto">−{amount(discount)}</span></p>}
+      {cp?.ok && discount > 0 && <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} <span dir="ltr" className="font-bold">{cp.coupon.code}</span></span><span dir="auto">−{amount(discount)}</span></p>}
       {/* no way to get the order: no delivery line (never a false "Free"); picked up: it says so */}
       {noDelivery || !ships ? null : fulfil === "pickup" ? (
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span>{canDeliver ? w.pickupLine : w.pickupOnly}</span></p>
@@ -1213,7 +1213,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           <div className="mt-3 space-y-1.5 border-t border-sf-text/10 pt-3 text-sm">
             <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(placed.subtotal)}</span></p>
             {placed.discount > 0 && (
-              <p className="flex justify-between gap-3 text-emerald-700 dark:text-emerald-500"><span>{w.discount}{placed.coupon && <> <span dir="ltr" className="font-bold">{placed.coupon}</span></>}</span><span dir="auto">−{amount(placed.discount)}</span></p>
+              <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount}{placed.coupon && <> <span dir="ltr" className="font-bold">{placed.coupon}</span></>}</span><span dir="auto">−{amount(placed.discount)}</span></p>
             )}
             {placed.fulfil === "delivery" && placed.ships && (placed.feeOpen ? (
               <p className="flex justify-between gap-3"><span className="opacity-70">{w.deliveryFee}</span><span>{w.feeByStore}</span></p>
@@ -1415,7 +1415,7 @@ const skins: Record<CartStyle, Skin> = {
     sPlus: "absolute bottom-1.5 end-1.5 grid h-7 w-7 place-items-center rounded-full bg-[var(--sf-primary)] text-base font-bold text-[var(--sf-on)] shadow-md transition hover:scale-110",
     sAdd: "",
     couponBtn: "rounded-[var(--sf-pill,999px)] bg-[var(--sf-primary)] text-[var(--sf-on)]",
-    couponOn: "rounded-[var(--sf-ri,10px)] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+    couponOn: "rounded-[var(--sf-ri,10px)] bg-emerald-500/10 text-emerald-700",
     sums: "space-y-1.5 text-sm",
     totalRow: "flex justify-between gap-3 border-t border-dashed border-sf-text/15 pt-2 text-base font-extrabold",
     cta: "flex h-12 w-full items-center justify-center gap-2 rounded-[var(--sf-pill,999px)] text-sm font-extrabold transition hover:opacity-90",

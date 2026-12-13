@@ -40,7 +40,7 @@ export default function MarketplacePage() {
   return (
     <div>
       <PageHead title={t("Developers", "المطورون")} sub={t("Themes and apps made by outside developers. Dukkan's own theme store is on the Themes page.", "ثيمات وتطبيقات من مطورين خارجيين. متجر ثيمات دكان في صفحة الثيمات.")} />
-      <p className="mb-6 rounded-xl bg-amber-500/15 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+      <p className="mb-6 rounded-xl bg-amber-500/15 px-3 py-2 text-sm text-amber-800">
         {t("There is no developer portal yet: developers send their work to Dukkan directly, and staff enter it here.", "لا توجد بوابة للمطورين بعد: يرسل المطورون أعمالهم إلى دكان مباشرة، ويدخلها الفريق هنا.")}
       </p>
       <Loaded s={s} skeleton={<MarketplaceSkeleton />}>

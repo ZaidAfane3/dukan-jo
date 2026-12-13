@@ -24,18 +24,18 @@ const STATUS: Record<ShopStatus, { en: string; ar: string; short: { en: string; 
    wrench for a store its merchant paused for maintenance, a lock for a store Dukkan suspended */
 export const STATUS_LOOK: Record<ShopStatus, { pill: string; band: string; icon: string }> = {
   open: {
-    pill: "bg-emerald-500/10 text-emerald-800 ring-emerald-500/25 dark:text-emerald-300",
-    band: "bg-emerald-500/[0.08] ring-emerald-500/25 text-emerald-900 dark:text-emerald-100",
+    pill: "bg-emerald-500/10 text-emerald-800 ring-emerald-500/25",
+    band: "bg-emerald-500/[0.08] ring-emerald-500/25 text-emerald-900",
     icon: "bg-emerald-500 text-white",
   },
   paused: {
-    pill: "bg-amber-500/10 text-amber-800 ring-amber-500/30 dark:text-amber-300",
-    band: "bg-amber-500/[0.09] ring-amber-500/30 text-amber-950 dark:text-amber-100",
+    pill: "bg-amber-500/10 text-amber-800 ring-amber-500/30",
+    band: "bg-amber-500/[0.09] ring-amber-500/30 text-amber-950",
     icon: "bg-amber-500 text-amber-950",
   },
   suspended: {
-    pill: "bg-red-500/10 text-red-700 ring-red-500/25 dark:text-red-300",
-    band: "bg-red-500/[0.08] ring-red-500/25 text-red-900 dark:text-red-100",
+    pill: "bg-red-500/10 text-red-700 ring-red-500/25",
+    band: "bg-red-500/[0.08] ring-red-500/25 text-red-900",
     icon: "bg-red-600 text-white",
   },
 };
@@ -111,16 +111,16 @@ const PAY_LOGO: Record<string, { src: string; h: string } | "cash" | "bank"> = {
 export function PayLogo({ method, className = "h-7 w-11", dim = false }: { method: string | null; className?: string; dim?: boolean }) {
   const l = method ? PAY_LOGO[method] : undefined;
   return (
-    <span aria-hidden className={`grid shrink-0 place-items-center overflow-hidden rounded-md bg-white ring-1 ring-black/[0.07] dark:bg-white/[0.07] dark:ring-white/10 ${dim ? "opacity-50 grayscale" : ""} ${className}`}>
+    <span aria-hidden className={`grid shrink-0 place-items-center overflow-hidden rounded-md bg-white ring-1 ring-black/[0.07] ${dim ? "opacity-50 grayscale" : ""} ${className}`}>
       {typeof l === "object" ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={l.src} alt="" className={`${l.h} w-auto max-w-[80%] object-contain dark:brightness-0 dark:invert`} />
+        <img src={l.src} alt="" className={`${l.h} w-auto max-w-[80%] object-contain`} />
       ) : l === "cash" ? (
-        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-emerald-700 dark:text-emerald-400" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-emerald-700" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v5M18 9.5v5" />
         </svg>
       ) : l === "bank" ? (
-        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-sky-800 dark:text-sky-300" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-sky-800" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 9.5 12 4l9 5.5M5 10v7M9.5 10v7M14.5 10v7M19 10v7M3 20h18" />
         </svg>
       ) : (

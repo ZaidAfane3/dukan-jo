@@ -104,8 +104,8 @@ function PosPicker({ value, onChange, labels, name, vertical }: { value: Pos; on
       {(["left", "center", "right"] as Pos[]).map((p) => (
         <label key={p} className="cursor-pointer text-center text-xs">
           <input type="radio" name={name} checked={value === p} onChange={() => onChange(p)} className="peer sr-only" />
-          <span dir="ltr" className={`flex h-16 w-16 rounded-lg border bg-white p-1.5 transition dark:bg-white/[0.06] peer-checked:border-primary peer-checked:ring-2 peer-checked:ring-primary/30 peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 border-fg/20 ${vertical === "top" ? "items-start" : "items-end"} ${align[p]}`}>
-            <span className="h-3 w-3 rounded-sm bg-zinc-300 dark:bg-white/40" />
+          <span dir="ltr" className={`flex h-16 w-16 rounded-lg border bg-white p-1.5 transition peer-checked:border-primary peer-checked:ring-2 peer-checked:ring-primary/30 peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 border-fg/20 ${vertical === "top" ? "items-start" : "items-end"} ${align[p]}`}>
+            <span className="h-3 w-3 rounded-sm bg-zinc-300" />
           </span>
           <span className={`mt-1 block ${value === p ? "font-bold text-primary" : "text-muted"}`}>{labels[p]}</span>
         </label>

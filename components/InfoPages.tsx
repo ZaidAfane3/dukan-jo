@@ -501,11 +501,11 @@ export function InfoPages() {
                       type="button"
                       onClick={() => open(p)}
                       aria-current={editing === p.id}
-                      className={`w-full px-5 py-4 text-start transition-colors ${editing === p.id ? "bg-black/[0.07] dark:bg-white/[0.1]" : "hover:bg-fg/[0.05]"}`}
+                      className={`w-full px-5 py-4 text-start transition-colors ${editing === p.id ? "bg-black/[0.07]" : "hover:bg-fg/[0.05]"}`}
                     >
                       <span className="flex items-center justify-between gap-3">
                         <span className="min-w-0 truncate text-sm font-bold">{t(p.title) || c.untitled}</span>
-                        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ${p.published ? "bg-primary/15 text-deep dark:text-primary" : "bg-fg/10 text-muted"}`}>
+                        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ${p.published ? "bg-primary/15 text-deep" : "bg-fg/10 text-muted"}`}>
                           <span className="h-1.5 w-1.5 rounded-full bg-current" />
                           {p.published ? c.published : c.draft}
                         </span>

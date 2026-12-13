@@ -11,7 +11,7 @@ import { isStaffPage } from "./diwan/nav";
 import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { signedInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
-import { LangSwitch, ThemeToggle, usePrefs } from "./Prefs";
+import { LangSwitch, usePrefs } from "./Prefs";
 import { loadSetup } from "./setup";
 import { DukkanMark } from "./DukkanMark";
 
@@ -334,7 +334,6 @@ export function TwoStepPrompt() {
             <Mark lang={lang} />
             <div className="flex items-center gap-2">
               <LangSwitch />
-              <ThemeToggle />
             </div>
           </header>
 

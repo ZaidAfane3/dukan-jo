@@ -5,12 +5,12 @@
 /* app/globals.css loosens Arabic headings, paragraphs and list items for the app's pages ([dir=rtl] h1, p, li...); the
    landing page has its own line heights, so inside .lp they take their parent's (same weight as those rules, and later) */
 .lp :is(h1,h2,h3,p,li,blockquote){line-height:inherit;letter-spacing:inherit}
-/* The colours: Dukkan's "Espresso" palette, the same as the app (app/globals.css :root and [data-theme="dark"]). Every
-   colour of the landing page, its header and its footer comes from these tokens; dark mode changes them in the
-   html[data-theme="dark"] .lp block further down. Colours inside the product pictures, logos and mock phone screens are
+/* The colours: Dukkan's "Espresso" palette, the same as the app (app/globals.css :root). Every
+   colour of the landing page, its header and its footer comes from these tokens (always light: there is no dark mode).
+   Colours inside the product pictures, logos and mock phone screens are
    not part of the palette. */
 .lp{
-  --page: #ffffff;        /* white page in light mode (owner, 7 Dec: "pure white"; dark mode is Espresso) */
+  --page: #ffffff;        /* white page (owner, 7 Dec: "pure white") */
   --card: #ffffff;        /* white cards on the page (app --card) */
   --soft: #f5f5f2;        /* soft grey bands, tiles and hovers on the white page */
   --line: #e7e7e3;        /* hairlines */
@@ -173,8 +173,8 @@ html[dir=rtl] .lp .hero:before{transform:scaleX(-1)}
 .lp .tile--dark{background:var(--night);color:var(--on-night-2)}
 .lp .tile--dark h3{color:var(--on-night)}
 .lp .tile--brand{background:var(--brand);color:var(--on-brand)}
-/* in light mode the payments card is a deeper orange, so its small white text reads easily (owner, 7 Dec) */
-html:not([data-theme="dark"]) .lp .tile--brand{background:#c4621c}
+/* the payments card is a deeper orange, so its small white text reads easily (owner, 7 Dec) */
+.lp .tile--brand{background:#c4621c}
 .lp .tile--brand h3,.lp .tile--brand p{color:var(--on-brand)}
 .lp .tile h3{font:600 22px/1.35 var(--display);margin-bottom:8px}
 .lp .tile p{color:var(--muted);font-size:15.5px;line-height:1.65;margin:0}
@@ -845,62 +845,12 @@ html[lang=en] .lp .h2{line-height:1.12}
 @keyframes rpSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.lp .rp-status,.lp .rp-actions{opacity:1;transform:none}}
 .lp .rp-paper{transition:background-color .3s,color .3s,border-color .3s}
-html[data-theme="dark"] .lp .rp .rp-paper{background:var(--card);color:var(--ink);border-color:var(--line);box-shadow:0 15px 35px rgba(0,0,0,.6)}
-html[data-theme="dark"] .lp .rp .rp-cut{color:var(--card)}
-html[data-theme="dark"] .lp .rp .rp-merchant,html[data-theme="dark"] .lp .rp .rp-sec{border-color:color-mix(in srgb,var(--ink) 25%,transparent)}
-html[data-theme="dark"] .lp .rp .rp-total{border-color:color-mix(in srgb,var(--ink) 15%,transparent)}
-html[data-theme="dark"] .lp .rp .rp-logo{background:color-mix(in srgb,var(--ink) 5%,transparent)}
 .lp .rp-actions{flex-wrap:wrap}
 .lp .rp-notch{background:var(--soft);border:0!important}
 .lp .rp-notch--l{box-shadow:inset -1px 0 0 #e2e2e0}
 .lp .rp-notch--r{box-shadow:inset 1px 0 0 #e2e2e0}
-html[data-theme="dark"] .lp .rp .rp-notch--l{box-shadow:inset -1px 0 0 var(--line)}
-html[data-theme="dark"] .lp .rp .rp-notch--r{box-shadow:inset 1px 0 0 var(--line)}
-.lp .theme-tg{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--ink-2);cursor:pointer;transition:background .2s,color .2s}
-.lp .theme-tg:hover{background:var(--soft);color:var(--ink)}
-.lp .theme-tg svg{width:19px;height:19px;overflow:visible}
-.lp .theme-tg__sun,.lp .theme-tg__moon{transform-origin:12px 12px;transition:transform .55s cubic-bezier(.34,1.56,.64,1),opacity .3s}
-.lp .theme-tg__sun{opacity:0;transform:rotate(-90deg) scale(.4)}
-html[data-theme="dark"] .lp .theme-tg__sun{opacity:1;transform:none}
-html[data-theme="dark"] .lp .theme-tg__moon{opacity:0;transform:rotate(60deg) scale(.4)}
-/* Dark mode: the Espresso dark palette (app/globals.css [data-theme="dark"]) */
-html[data-theme="dark"] .lp{color-scheme:dark;
-  --page:#1b120c;         /* espresso page */
-  --card:#271b13;         /* dark cards */
-  --soft:#34251a;         /* soft fills */
-  --line:#3d2c20;         /* warm brown lines */
-  --line-2:#4d3929;
-  --ink:#f7ede3;          /* warm cream text */
-  --ink-2:#e6d7c7;
-  --muted:#c0ac99;        /* warm quiet text */
-  --night:#271b13;        /* the espresso sections sit one step above the page */
-  --night-card:#34251a;
-  --foot:#170f0a;         /* the footer one step below the page (the app's dark sidebar) */
-  --frame:#110b07;
-  --brand:#f0964f;        /* orange in dark */
-  --brand-deep:#f0964f;
-  --brand-ink:#f5b684;
-  --brand-tint:#3f2816;
-  --on-brand:#130d08;     /* dark text on the light orange, as the app's buttons */
-  --good:#4ade80;
-  --shade:0, 0, 0;
-  --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 40px -12px rgba(0,0,0,.7);--shadow-lg:0 2px 4px rgba(0,0,0,.4),0 40px 80px -24px rgba(0,0,0,.8)}
-html[data-theme="dark"] .lp{background:var(--page);color:var(--ink)}
-html[data-theme="dark"] .lp .on-dark,html[data-theme="dark"] .lp .tile--dark,html[data-theme="dark"] .lp .ind--all,html[data-theme="dark"] .lp .cta{border-color:var(--line)}
-html[data-theme="dark"] .lp .ftr{border-top:1px solid var(--line)}
-html[data-theme="dark"] .lp .phone{box-shadow:0 0 0 1px var(--line-2),var(--shadow-lg)}
-html[data-theme="dark"] .lp .dd__panel,html[data-theme="dark"] .lp .burger,html[data-theme="dark"] .lp .sheet,html[data-theme="dark"] .lp .browser,html[data-theme="dark"] .lp .browser__url,html[data-theme="dark"] .lp .chip,html[data-theme="dark"] .lp .tile__ic,html[data-theme="dark"] .lp .ui,html[data-theme="dark"] .lp .ind,html[data-theme="dark"] .lp .reg,html[data-theme="dark"] .lp .plan,html[data-theme="dark"] .lp .form input,html[data-theme="dark"] .lp .form textarea,html[data-theme="dark"] .lp .form select,html[data-theme="dark"] .lp .trk__pin--end,html[data-theme="dark"] .lp .trk__van,html[data-theme="dark"] .lp .trk__steps li.now .trk__dot,html[data-theme="dark"] .lp .trk__steps li.next .trk__dot,html[data-theme="dark"] .lp .cpn__mini,html[data-theme="dark"] .lp .cpn__tk,html[data-theme="dark"] .lp .cpn--copied .cpn__code,html[data-theme="dark"] .lp .buy__again{background:var(--card)}
-html[data-theme="dark"] .lp .hdr.scrolled{border-bottom-color:var(--line)}
-html[data-theme="dark"] .lp .frame{background:var(--card)}
-html[data-theme="dark"] .lp .tile__ic{box-shadow:0 0 0 1px var(--line)}
-html[data-theme="dark"] .lp .logo span{color:var(--ink)}
-html[data-theme="dark"] .lp .rp-notch{background:var(--soft)}
 .lp .rp-notch--l{clip-path:inset(0 0 0 8px)}
 .lp .rp-notch--r{clip-path:inset(0 8px 0 0)}
-html[data-theme="dark"] .lp .media-pad{background:linear-gradient(160deg,var(--brand-tint),var(--card) 70%)}
-html[data-theme="dark"] .lp .strip img{filter:grayscale(1) brightness(0) invert(1);opacity:.7;border-radius:8px;transition:filter .3s,opacity .3s,background-color .3s,box-shadow .3s}
-html[data-theme="dark"] .lp .strip img:hover{filter:none;opacity:1;background:#fff;box-shadow:0 0 0 7px #fff}
-html[data-theme="dark"] .lp .ui__pay img{background:#fff;border-radius:6px;padding:3px 7px;box-sizing:content-box;max-width:calc(80% - 14px)}
 .lp .phone.buy{transform:perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .5s cubic-bezier(.2,.8,.2,1);transform-style:preserve-3d}
 .lp .buy__sides{position:absolute;inset:0;pointer-events:none;z-index:3}
 .lp .buy__side{position:absolute;max-width:min(240px,44%);opacity:0;transform:translateY(14px) scale(.9);transition:opacity .45s ease,transform .6s cubic-bezier(.2,.9,.3,1.3)}
@@ -948,7 +898,6 @@ html[data-theme="dark"] .lp .ui__pay img{background:#fff;border-radius:6px;paddi
 .lp .pay-btn.done .pay-btn__ok{width:20px;opacity:1}
 .lp .pay-btn.done .pay-btn__ok path{stroke-dasharray:24;stroke-dashoffset:24;animation:payOk .45s .1s ease-out forwards}
 @keyframes payOk{to{stroke-dashoffset:0}}
-html[data-theme="dark"] .lp .pay-btn.is-ap{background:#fff;color:#000}
 .lp .browser__bar i:nth-of-type(1){background:#ff5f57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
 .lp .browser__bar i:nth-of-type(2){background:#febc2e;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
 .lp .browser__bar i:nth-of-type(3){background:#28c840;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
@@ -977,11 +926,6 @@ html[data-theme="dark"] .lp .pay-btn.is-ap{background:#fff;color:#000}
 .lp .pdash.pre .pdash__bar i,.lp .pdash.pre .pdash__mini i{transform:scaleX(0)}
 [dir=rtl] .lp .pdash__bar i,[dir=rtl] .lp .pdash__mini i{transform-origin:right}
 [dir=ltr] .lp .pdash__bar i,[dir=ltr] .lp .pdash__mini i{transform-origin:left}
-html[data-theme="dark"] .lp .pdash__lg:not(.pdash__lg--cod){background:#fff}
-html[data-theme="dark"] .lp .pdash__lg--cod{background:rgba(74,222,128,.12)}
-html[data-theme="dark"] .lp .trk__eta,html[data-theme="dark"] .lp .cpn__chip{background:rgba(74,222,128,.12)}
-html[data-theme="dark"] .lp .trk--done .trk__eta{background:var(--good);color:var(--on-brand)}
-html[data-theme="dark"] .lp .pdash__bar i[style*="#1a1f71"],html[data-theme="dark"] .lp .pdash__row[style*="#1a1f71"] .pdash__mini i{background:#5b74e0}
 .lp .hero-art .lgm{display:block;width:100%;background:var(--brand);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
 .lp .tile:has(.rp) + .tile,.lp .tile:has(+ .tile .rp){align-self:start}
 .lp .buy__scr{--ink:#141414;--ink-2:#3a3a36;--muted:#77776f;--line:#e6e6e2;--soft:#f4f4f2;--page:#fff;--card:#fff}
@@ -1047,8 +991,6 @@ html[lang=ar] .lp .rp-model b,html[lang=ar] .lp .rp-led span{font-family:var(--d
 .lp .trk--done .trk__eta i{animation:none}
 .lp .trk__route,.lp .trk__steps{transition:opacity .4s}
 .lp .trk--fade .trk__route,.lp .trk--fade .trk__steps{opacity:.35}
-html[data-theme="dark"] .lp .trk__route{background:linear-gradient(180deg,rgba(232,121,36,.12),transparent)}
-html[data-theme="dark"] .lp .trk__pop svg{color:#15803d}
 @media (min-width:981px){.lp .tile:has(>.rp){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto 1fr;column-gap:22px;align-items:start}
 .lp .tile:has(>.rp)>:not(.rp){grid-column:1}
 .lp .tile:has(>.rp)>.rp{grid-column:2;grid-row:1/-1;width:360px;margin:0;padding-top:0;zoom:.74}}
@@ -1061,6 +1003,5 @@ html[data-theme="dark"] .lp .trk__pop svg{color:#15803d}
    own that takes no room, so the page around them keeps its own look while they take the landing page's */
 .lp.lp--part{display:contents}
 /* on the app's own pages (privacy, terms, your-store) the header takes the page's colour under it (the app's page colour:
-   warm off-white #f8f5ef, or espresso #1b120c in dark mode; .lp's own --page is white, so it is written here), so there is no seam where they meet */
+   warm off-white #f8f5ef; .lp's own --page is white, so it is written here), so there is no seam where they meet */
 .lp.lp--part .hdr{background:#f8f5efdb}
-html[data-theme="dark"] .lp.lp--part .hdr{background:#1b120cdb}

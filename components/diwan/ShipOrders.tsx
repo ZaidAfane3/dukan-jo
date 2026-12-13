@@ -137,7 +137,7 @@ export function ShipOrders() {
         }
       />
 
-      {done && <p role="status" className="mb-3 rounded-xl bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-800 ring-1 ring-emerald-500/25 dark:text-emerald-300">{done}</p>}
+      {done && <p role="status" className="mb-3 rounded-xl bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-800 ring-1 ring-emerald-500/25">{done}</p>}
 
       <Loaded s={s}>
         {(d) =>
@@ -189,7 +189,7 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span dir="ltr" className="rounded-lg bg-primary/10 px-2.5 py-1 font-mono text-[13px] font-bold text-primary ring-1 ring-primary/20">#{o.number}</span>
           <Badge tone={st.tone}>{t(st.en, st.ar)}</Badge>
-          {o.payment === "test" && <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-500/25 dark:text-sky-300">{t("Test order", "طلب تجريبي")}</span>}
+          {o.payment === "test" && <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-500/25">{t("Test order", "طلب تجريبي")}</span>}
           <span className="text-xs text-muted">{f.dateTime(o.createdAt)}</span>
           <button
             type="button"
@@ -216,7 +216,7 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
             <p className="text-xs text-muted">{t(`${f.num(pieces)} ${pieces === 1 ? "piece" : "pieces"}`, `${f.num(pieces)} ${pieces === 1 ? "قطعة" : "قطع"}`)}</p>
             <p className="font-semibold tabular-nums">{f.jod(o.total)}</p>
             {o.pay === "cash" && (
-              <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+              <p className="text-xs font-semibold text-amber-800">
                 {t(`Cash on delivery: collect ${f.jod(o.total)}`, `الدفع عند الاستلام: حصّل ${f.jod(o.total)}`)}
               </p>
             )}
@@ -300,7 +300,7 @@ function Details({ o }: { o: ShipOrder }) {
           <Row label={t("Payment", "الدفع")}>{pay}</Row>
         </dl>
         {o.pay === "cash" && (
-          <p className="mt-2 rounded-lg bg-amber-500/10 px-3 py-2 font-semibold text-amber-800 ring-1 ring-amber-500/25 dark:text-amber-300">
+          <p className="mt-2 rounded-lg bg-amber-500/10 px-3 py-2 font-semibold text-amber-800 ring-1 ring-amber-500/25">
             {t(`Collect ${f.jod(o.total)} from the customer.`, `حصّل ${f.jod(o.total)} من العميل.`)}
           </p>
         )}
@@ -411,7 +411,7 @@ function Actions({ o, onChanged, onStale }: { o: ShipOrder; onChanged: (words: s
           {busy && <span role="status" className="self-center text-sm text-muted">{t("Saving…", "جارٍ الحفظ…")}</span>}
         </div>
       )}
-      {err && <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">{err}</p>}
+      {err && <p role="alert" className="mt-3 text-sm text-red-600">{err}</p>}
       {failing && <NotDelivered o={o} onClose={() => setFailing(false)} mark={mark} />}
     </div>
   );
@@ -478,7 +478,7 @@ function NotDelivered({ o, onClose, mark }: { o: ShipOrder; onClose: () => void;
         aria-describedby="ship-fail-help"
       />
       <div id="ship-fail-help" className="mt-1 flex justify-between gap-3 text-xs">
-        <span role={err ? "alert" : undefined} className="text-red-600 dark:text-red-400">{err}</span>
+        <span role={err ? "alert" : undefined} className="text-red-600">{err}</span>
         <span className="tabular-nums text-muted" dir="ltr">{note.length} / {REASON_MAX}</span>
       </div>
     </Dialog>

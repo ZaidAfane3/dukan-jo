@@ -138,7 +138,7 @@ function Delta({ value }: { value: number | null }) {
       </span>
     );
   }
-  const tone = value > 0 ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : value < 0 ? "bg-rose-500/15 text-rose-600 dark:text-rose-400" : "bg-fg/10 text-muted";
+  const tone = value > 0 ? "bg-emerald-500/15 text-emerald-600" : value < 0 ? "bg-rose-500/15 text-rose-600" : "bg-fg/10 text-muted";
   return (
     <span dir="ltr" className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tone}`}>
       {/* no change: just 0%, no arrow pointing up or down */}
@@ -182,7 +182,7 @@ function HelpTip({ id, info }: { id?: HelpKey; info?: HelpInfo }) {
           <span className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-soft px-3 py-2 text-xs font-semibold">
             {h.formula.map((part, i) =>
               part === "=" || part === "+" || part === "−" || part === "×" || part === "÷" ? (
-                <span key={i} aria-hidden className={part === "−" ? "text-rose-500" : part === "+" ? "text-emerald-600 dark:text-emerald-400" : part === "×" || part === "÷" ? "text-sky-500" : "text-muted"}>{part}</span>
+                <span key={i} aria-hidden className={part === "−" ? "text-rose-500" : part === "+" ? "text-emerald-600" : part === "×" || part === "÷" ? "text-sky-500" : "text-muted"}>{part}</span>
               ) : (
                 <span key={i}>{part}</span>
               ),
@@ -237,7 +237,7 @@ function PayLogo({ src }: { src: string }) {
   if (src === "cash") {
     /* Dukkan's own pictogram for cash on delivery, the same one the main page shows */
     return (
-      <span className="grid h-7 w-10 shrink-0 place-items-center rounded-md bg-white text-primary ring-1 ring-fg/10 dark:bg-white/[0.07]">
+      <span className="grid h-7 w-10 shrink-0 place-items-center rounded-md bg-white text-primary ring-1 ring-fg/10">
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <g transform="rotate(-14 14 7)">
             <rect x="8" y="2.5" width="12" height="7.5" rx="1.3" />
@@ -249,10 +249,10 @@ function PayLogo({ src }: { src: string }) {
     );
   }
   return (
-    <span className="grid h-7 w-10 shrink-0 place-items-center overflow-hidden rounded-md bg-white ring-1 ring-fg/10 dark:bg-white/[0.07]">
+    <span className="grid h-7 w-10 shrink-0 place-items-center overflow-hidden rounded-md bg-white ring-1 ring-fg/10">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {/* in the dark the tile is dark and the logo white (they are dark letters on clear ground) */}
-      <img src={src} alt="" className="h-full w-full object-contain p-0.5 dark:brightness-0 dark:invert" />
+      <img src={src} alt="" className="h-full w-full object-contain p-0.5" />
     </span>
   );
 }
@@ -287,7 +287,7 @@ function GenericReport({
         const items = w.items && tourProducts.length && (w.id === "i-wish" || w.id === "i-req") ? tourProducts : w.items;
         const d = widgetData({ ...w, items }, section, wi, range, seed, sample);
         const collapsed = w.kind === "list" && !!items && items.length > SHORT_LIST && !opened[w.id];
-        const tone = w.tone === "bad" ? "text-rose-500" : w.tone === "good" ? "text-emerald-600 dark:text-emerald-400" : "text-primary";
+        const tone = w.tone === "bad" ? "text-rose-500" : w.tone === "good" ? "text-emerald-600" : "text-primary";
         const max = Math.max(...d.rows, 1);
         const total = d.rows.reduce((x, y) => x + y, 0);
         const empty = (w.kind === "list" || w.kind === "breakdown" || w.kind === "ratelist") && total === 0;
@@ -732,7 +732,7 @@ function VisitorsReport({ productNames }: { productNames: Map<number, string> })
   if (loaded && !stats)
     return (
       <div role="alert" className="flex flex-col items-center rounded-2xl bg-card p-10 text-center shadow-sm ring-1 ring-fg/10">
-        <p className="max-w-md text-sm text-rose-600 dark:text-rose-400">{v.failed}</p>
+        <p className="max-w-md text-sm text-rose-600">{v.failed}</p>
         <button type="button" onClick={() => void refresh()} disabled={busy} className="mt-4 rounded-xl border border-fg/15 px-4 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">
           {v.retry}
         </button>
@@ -889,7 +889,7 @@ function CartsReport({ range }: { range: number }) {
   if (failed && !sums)
     return (
       <div role="alert" className="flex flex-col items-center rounded-2xl bg-card p-10 text-center shadow-sm ring-1 ring-fg/10">
-        <p className="max-w-md text-sm text-rose-600 dark:text-rose-400">{w.cartsFailed}</p>
+        <p className="max-w-md text-sm text-rose-600">{w.cartsFailed}</p>
         <button type="button" onClick={() => refresh("rab")} disabled={!!busy.rab} className="mt-4 rounded-xl border border-fg/15 px-4 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">
           {w.retry}
         </button>
@@ -922,7 +922,7 @@ function CartsReport({ range }: { range: number }) {
         {card("rab-count", r.help.abandoned, <Stat><span dir="ltr"><AnimatedNumber value={sums.count} /></span></Stat>)}
         {/* what is still in the carts no order has ended yet */}
         {card("rab-lost", r.help.lostRevenue, <Stat tone="text-rose-500"><Money value={sums.openValue} currency={cur} /></Stat>)}
-        {card("rab-rate", r.help.recovery, <Rate value={sums.recovered} tone="text-emerald-600 dark:text-emerald-400" labels={[r.abandoned.rows[0], r.abandoned.cards[0]]} a={sums.recoveredCarts} b={sums.count} />)}
+        {card("rab-rate", r.help.recovery, <Rate value={sums.recovered} tone="text-emerald-600" labels={[r.abandoned.rows[0], r.abandoned.cards[0]]} a={sums.recoveredCarts} b={sums.count} />)}
         {card("rab-sent", w.cartsReminders, <Stat><span dir="ltr"><AnimatedNumber value={sums.remindersSent} /></span></Stat>)}
       </div>
       {link}
@@ -999,8 +999,8 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     return (
       <div className={grid}>
         {card("rc-all", w.customers, <Stat delta={percentChange(c.customers, before.customers)} note={c.unknown ? w.noContact.replace("{n}", String(c.unknown)) : undefined}><span dir="ltr"><AnimatedNumber value={c.customers} /></span></Stat>)}
-        {card("rc-new", w.newCustomers, <Stat delta={percentChange(c.newCustomers, before.newCustomers)} tone="text-emerald-600 dark:text-emerald-400"><span dir="ltr"><AnimatedNumber value={c.newCustomers} /></span></Stat>)}
-        {card("rc-return", w.returning, <Rate value={rate} tone="text-emerald-600 dark:text-emerald-400" labels={w.returningItems} a={c.repeat} b={c.customers} />)}
+        {card("rc-new", w.newCustomers, <Stat delta={percentChange(c.newCustomers, before.newCustomers)} tone="text-emerald-600"><span dir="ltr"><AnimatedNumber value={c.newCustomers} /></span></Stat>)}
+        {card("rc-return", w.returning, <Rate value={rate} tone="text-emerald-600" labels={w.returningItems} a={c.repeat} b={c.customers} />)}
         {card("rc-top", w.top, <Bars rows={c.top.map((x) => ({ label: x.name, value: x.orders, shown: `${w.ordersN(x.orders)} · ${money2(x.spent)}` }))} />, true)}
       </div>
     );
@@ -1015,7 +1015,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     return (
       <div className={grid}>
         {card("rp-methods", w.methods, <Bars rows={keys.map((k) => ({ label: w.pays[k], value: p[k].count, shown: `${p[k].count} · ${money2(p[k].sum)}` }))} logos={keys.map((k) => logos[k])} />, false)}
-        {card("rp-online", w.electronic, <Rate value={known ? Math.round((online / known) * 1000) / 10 : 0} tone="text-emerald-600 dark:text-emerald-400" labels={w.electronicItems} a={online} b={known} />)}
+        {card("rp-online", w.electronic, <Rate value={known ? Math.round((online / known) * 1000) / 10 : 0} tone="text-emerald-600" labels={w.electronicItems} a={online} b={known} />)}
       </div>
     );
   }
@@ -1038,7 +1038,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
             {inv.lowList.map((x, i) => (
               <li key={`${x.name}-${i}`} className="flex items-center justify-between gap-3">
                 <a href="/products" dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right font-semibold hover:text-primary hover:underline">{x.name}</a>
-                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${x.quantity === 0 ? "bg-rose-500/15 text-rose-600 dark:text-rose-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>{w.left(x.quantity, x.lowAt)}</span>
+                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${x.quantity === 0 ? "bg-rose-500/15 text-rose-600" : "bg-amber-500/15 text-amber-700"}`}>{w.left(x.quantity, x.lowAt)}</span>
               </li>
             ))}
           </ul>
@@ -1181,7 +1181,7 @@ export function Reports() {
   const cards: { id: WidgetId; help: HelpKey; title: string; value: number | null; slot: number; color: string; badge?: boolean; delta?: number | null; info?: HelpInfo; notes?: string[] }[] = [
     { id: "net", help: "netSales", title: r.cards[0], value: net, slot: 1, color: "text-primary" },
     { id: "sales", help: "totalSales", title: r.cards[1], value: figures.sales, slot: 2, color: "text-primary", badge: true },
-    { id: "profit", help: "netProfit", title: r.cards[2], value: profit, slot: 3, color: "text-emerald-600 dark:text-emerald-400" },
+    { id: "profit", help: "netProfit", title: r.cards[2], value: profit, slot: 3, color: "text-emerald-600" },
     { id: "costs", help: "totalCosts", title: r.cards[3], value: costs, slot: 4, color: "text-rose-500" },
   ];
 
@@ -1189,13 +1189,13 @@ export function Reports() {
   const rows: { help: HelpKey; label: string; value: number | null; tone: string; slot: number; delta?: number | null; note?: string; href?: string; info?: HelpInfo }[] = [
     { help: "totalSales", label: r.rows[0], value: figures.sales, tone: "", slot: 5 },
     { help: "discounts", label: r.rows[1], value: figures.discounts, tone: "text-rose-500", slot: 6 },
-    { help: "netSales", label: r.rows[2], value: net, tone: "text-emerald-600 dark:text-emerald-400", slot: 7 },
+    { help: "netSales", label: r.rows[2], value: net, tone: "text-emerald-600", slot: 7 },
     { help: "cogs", label: r.rows[3], value: figures.cogs, tone: "text-rose-500", slot: 8 },
     { help: "shipping", label: r.rows[4], value: figures.shipping, tone: "text-rose-500", slot: 9 },
     { help: "taxes", label: r.rows[5], value: figures.taxes, tone: "text-rose-500", slot: 10 },
     { help: "fees", label: r.rows[6], value: figures.fees, tone: "text-rose-500", slot: 11 },
     { help: "totalCosts", label: r.rows[7], value: costs, tone: "text-rose-500", slot: 12 },
-    { help: "netProfit", label: r.rows[8], value: profit, tone: "text-emerald-600 dark:text-emerald-400", slot: 13 },
+    { help: "netProfit", label: r.rows[8], value: profit, tone: "text-emerald-600", slot: 13 },
   ];
 
   if (realNow && realPrev) {
@@ -1249,7 +1249,7 @@ export function Reports() {
   const abCards: { id: WidgetId; help: HelpKey; title: string; node: React.ReactNode; color: string; slot: number; badge?: boolean }[] = [
     { id: "ab1", help: "abandoned", title: r.abandoned.cards[0], node: <AnimatedNumber value={ab.count} />, color: "text-primary", slot: 21, badge: true },
     { id: "ab2", help: "lostRevenue", title: r.abandoned.cards[1], node: <Money value={ab.lost} currency={cur} />, color: "text-rose-500", slot: 22 },
-    { id: "ab3", help: "recovery", title: r.abandoned.cards[2], node: <span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span>, color: "text-emerald-600 dark:text-emerald-400", slot: 23 },
+    { id: "ab3", help: "recovery", title: r.abandoned.cards[2], node: <span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span>, color: "text-emerald-600", slot: 23 },
   ];
 
   const abandonedView = (
@@ -1314,7 +1314,7 @@ export function Reports() {
           <div className={`mt-5 transition-opacity duration-300 ${busy.ab5 ? "opacity-40" : ""}`}>
             <div className="flex items-center justify-between gap-3">
               <Delta value={change(seed, 24, sample)} />
-              <p className="text-4xl font-bold text-emerald-600 dark:text-emerald-400"><span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span></p>
+              <p className="text-4xl font-bold text-emerald-600"><span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span></p>
             </div>
             <div className="mt-4 h-3 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuenow={ab.rate} aria-valuemin={0} aria-valuemax={100}>
               <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${Math.min(ab.rate * 4, 100)}%` }} />
@@ -1357,7 +1357,7 @@ export function Reports() {
                   type="button"
                   onClick={() => setSection(i)}
                   aria-current={section === i}
-                  className={`flex w-full items-center gap-2 px-4 py-3 text-start text-sm transition-colors active:bg-fg/[0.14] ${section === i ? "bg-black/[0.07] font-semibold text-fg dark:bg-white/[0.1]" : "text-muted hover:bg-fg/[0.05]"}`}
+                  className={`flex w-full items-center gap-2 px-4 py-3 text-start text-sm transition-colors active:bg-fg/[0.14] ${section === i ? "bg-black/[0.07] font-semibold text-fg" : "text-muted hover:bg-fg/[0.05]"}`}
                 >
                   {name}
                 </button>
@@ -1415,7 +1415,7 @@ export function Reports() {
           ) : needsOrders && data.state === "failed" ? (
             /* the first read of the orders did not come: says so, with a way to ask again (never zeros) */
             <div role="alert" className="flex flex-col items-center rounded-2xl bg-card p-10 text-center shadow-sm ring-1 ring-fg/10">
-              <p className="max-w-md text-sm text-rose-600 dark:text-rose-400">{real[lang].failed}</p>
+              <p className="max-w-md text-sm text-rose-600">{real[lang].failed}</p>
               <button type="button" onClick={() => refresh("summary")} disabled={!!busy.summary} className="mt-4 rounded-xl border border-fg/15 px-4 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">
                 {real[lang].retry}
               </button>
@@ -1479,7 +1479,7 @@ export function Reports() {
                           )}
                         </span>
                       </div>
-                      {row.value !== null && row.note && <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300">{row.note}</p>}
+                      {row.value !== null && row.note && <p className="mt-1.5 text-xs text-amber-700">{row.note}</p>}
                     </li>
                   ))}
                 </ul>

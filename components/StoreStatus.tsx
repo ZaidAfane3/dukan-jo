@@ -184,7 +184,7 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
         </span>
       </button>
       {asking && open && !saving && (
-        <div role="group" aria-label={w.askTitle} className="ms-5 mt-2 rounded-lg bg-amber-500/15 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+        <div role="group" aria-label={w.askTitle} className="ms-5 mt-2 rounded-lg bg-amber-500/15 px-3 py-2.5 text-xs text-amber-900">
           <p className="font-semibold">{w.askTitle}</p>
           <p className="mt-0.5">{w.askBody}</p>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -198,12 +198,12 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
         </div>
       )}
       {failed && !saving && (
-        <p role="alert" className="ms-5 mt-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+        <p role="alert" className="ms-5 mt-1.5 text-xs font-semibold text-rose-600">
           {w.failed}
         </p>
       )}
       {cantOpen && !disabled && (
-        <div role="status" className="ms-5 mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+        <div role="status" className="ms-5 mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-900">
           <p className="font-semibold">{sellWords[lang].notReady}</p>
           <ul className="mt-1 list-disc space-y-0.5 ps-4">
             {sellLines(lang, needs, sell.why).map((x) => (
@@ -270,7 +270,7 @@ export function OpenStoreButton({ lang, onOpened }: { lang: Lang; onOpened: () =
         {busy ? w.saving : w.goLive}
       </button>
       {failed && !busy && (
-        <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">{w.failed}</p>
+        <p role="alert" className="text-xs font-semibold text-rose-600">{w.failed}</p>
       )}
       {tried && cantOpen && <SellNeeds lang={lang} missing={sell.needs} why={sell.why} className="w-full text-start" />}
       {!busy && !cantOpen && refused && <SellNeeds lang={lang} missing={refused.missing} why={refused.why} className="w-full text-start" />}

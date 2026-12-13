@@ -35,11 +35,11 @@ const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10";
 const field =
   "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 const kindBadge = (kind: "bug" | "idea") =>
-  `rounded-full px-2 py-0.5 text-[11px] font-bold ${kind === "bug" ? "bg-rose-500/10 text-rose-700 dark:text-rose-400" : "bg-amber-500/15 text-amber-800 dark:text-amber-400"}`;
+  `rounded-full px-2 py-0.5 text-[11px] font-bold ${kind === "bug" ? "bg-rose-500/10 text-rose-700" : "bg-amber-500/15 text-amber-800"}`;
 const statusTone: Record<MerchantStatus, string> = {
-  open: "bg-primary/15 text-deep dark:text-primary",
-  reply: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
-  solved: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  open: "bg-primary/15 text-deep",
+  reply: "bg-amber-500/15 text-amber-800",
+  solved: "bg-emerald-500/15 text-emerald-700",
   closed: "bg-fg/10 text-muted",
 };
 
@@ -662,7 +662,7 @@ export function Support() {
 
           <HelpArticles />
 
-          {draftNote && <p role="status" className="mt-4 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">{draftNote}</p>}
+          {draftNote && <p role="status" className="mt-4 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700">{draftNote}</p>}
           {!!drafts.length && (
             <section aria-labelledby="ticket-drafts" className="mt-5 border-t border-fg/10 pt-5">
               <h2 id="ticket-drafts" className="flex items-center gap-2 text-base font-bold">
@@ -675,7 +675,7 @@ export function Support() {
                   <li key={d.id} className="flex min-w-0 flex-col rounded-xl bg-soft/50 px-4 py-3 ring-1 ring-fg/10">
                     <p className="flex flex-wrap items-center gap-2">
                       <span dir="auto" className={`min-w-0 break-words text-sm font-semibold ${d.subject.trim() ? "" : "text-muted"}`}>{d.subject.trim() || dw.noSubject}</span>
-                      {d.auto && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-400">{dw.unsaved}</span>}
+                      {d.auto && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-800">{dw.unsaved}</span>}
                     </p>
                     {d.message.trim() && <p dir="auto" className="mt-0.5 line-clamp-2 break-words text-xs text-muted">{d.message}</p>}
                     <p className="mt-1 text-[11px] text-muted">
@@ -773,7 +773,7 @@ export function Support() {
                           </td>
                           <td className={`${td} text-muted`}>{s.categories[t.category]}</td>
                           <td className={td}>
-                            <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${t.status === 0 ? "bg-primary/15 text-deep dark:text-primary" : "bg-fg/10 text-muted"}`}>
+                            <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${t.status === 0 ? "bg-primary/15 text-deep" : "bg-fg/10 text-muted"}`}>
                               <span className="h-2 w-2 rounded-full bg-current opacity-70" />
                               {s.statuses[t.status]}
                             </span>
@@ -862,12 +862,12 @@ export function Support() {
                   )}
                 </div>
                 <input ref={fileRef} type="file" accept={server ? "image/png,image/jpeg,image/webp" : "image/png,image/jpeg,image/webp,image/gif"} multiple hidden onChange={(e) => { void addPictures(e.target.files); e.target.value = ""; }} />
-                {pictureNote && <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">{pictureNote}</p>}
+                {pictureNote && <p className="mt-1.5 text-xs text-amber-700">{pictureNote}</p>}
               </div>
             </div>
             <p className="mt-4 text-xs text-muted">{server ? sv.note : s.note}</p>
-            {formError && <p role="alert" className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">{formError}</p>}
-            {draftError && !leaveAsk && <p role="alert" className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">{draftError}</p>}
+            {formError && <p role="alert" className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700">{formError}</p>}
+            {draftError && !leaveAsk && <p role="alert" className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700">{draftError}</p>}
             <div className="mt-6 flex flex-wrap gap-3">
               <button type="submit" disabled={busy} className="h-12 flex-1 rounded-xl bg-ink px-4 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep disabled:opacity-60">{busy ? sv.sending : s.send}</button>
               <button type="button" disabled={!hasWords} onClick={() => void saveAsDraft()} className="h-12 rounded-xl border border-primary/50 px-5 text-sm font-semibold text-primary transition hover:bg-primary/10 disabled:opacity-50">{dw.save}</button>
@@ -883,7 +883,7 @@ export function Support() {
           <div role="alertdialog" aria-modal="true" aria-labelledby="leave-ask" aria-describedby="leave-body" className="dash my-8 w-full max-w-md rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
             <p id="leave-ask" className="text-base font-bold leading-relaxed">{dw.leaveAsk}</p>
             <p id="leave-body" className="mt-1 text-sm text-muted">{dw.leaveBody}</p>
-            {draftError && <p role="alert" className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">{draftError}</p>}
+            {draftError && <p role="alert" className="mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700">{draftError}</p>}
             <div className="mt-6 flex flex-wrap gap-3">
               <button
                 type="button"
@@ -1256,11 +1256,11 @@ function ThreadView({ number, onClose, onChanged }: { number: number; onClose: (
               /* the same chat look as Diwan's side: the merchant's own messages on his side, Dukkan's replies on the other,
                  each with a small round mark of who wrote it */
               <div key={m.id} className={`flex items-end gap-2 ${mine ? "flex-row-reverse" : ""}`}>
-                <span aria-hidden className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-bold ${mine ? "bg-fg/10 text-fg" : "bg-primary text-white dark:text-page"}`}>
+                <span aria-hidden className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-bold ${mine ? "bg-fg/10 text-fg" : "bg-primary text-white"}`}>
                   {(mine ? sv.you : sv.dukkan).trim().charAt(0).toUpperCase()}
                 </span>
                 <div className={`max-w-[80%] rounded-2xl px-4 py-3 ${mine ? "rounded-ee-md bg-primary/10" : "rounded-es-md bg-card ring-1 ring-fg/10"}`}>
-                  <p className={`text-xs font-bold ${mine ? "text-deep dark:text-primary" : "text-fg"}`}>{mine ? sv.you : sv.dukkan}</p>
+                  <p className={`text-xs font-bold ${mine ? "text-deep" : "text-fg"}`}>{mine ? sv.you : sv.dukkan}</p>
                   {/* each message in its own direction (an Arabic message reads right in the English page too), as in Diwan */}
                   {m.body && <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-start text-sm">{m.body}</p>}
                   {!!m.pictures.length && (
@@ -1299,7 +1299,7 @@ function ThreadView({ number, onClose, onChanged }: { number: number; onClose: (
                 ))}
               </div>
             )}
-            {note && <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">{note}</p>}
+            {note && <p className="mt-1.5 text-xs text-amber-700">{note}</p>}
             {error && <p role="alert" className="mt-1.5 text-xs text-rose-600">{error}</p>}
             <div className="mt-3 flex items-center gap-2">
               <button type="button" onClick={() => fileRef.current?.click()} disabled={held.holding || busy || pics.length + reading >= TICKET_PICTURES} className="flex h-10 items-center gap-2 rounded-xl border border-fg/20 px-3 text-xs font-semibold transition hover:bg-soft disabled:opacity-40">

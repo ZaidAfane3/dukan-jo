@@ -472,7 +472,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
           </div>
 
           {err && <p role="alert" className="text-sm font-semibold text-red-600">{err}</p>}
-          {note && <p role="status" className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">{note}</p>}
+          {note && <p role="status" className="text-sm font-semibold text-emerald-700">{note}</p>}
           <div className="flex flex-wrap gap-2">
             <Btn type="button" disabled={!!busy} onClick={() => void sendNow()}>{busy === "send" ? t("Sending…", "جارٍ الإرسال…") : t("Send…", "إرسال…")}</Btn>
             <Btn kind="ghost" type="button" disabled={!!busy} onClick={() => void saveOnly()}>{busy === "save" ? t("Saving…", "جارٍ الحفظ…") : t("Save draft", "حفظ المسودة")}</Btn>
@@ -605,7 +605,7 @@ function UnsubPage() {
                 ))}
               </div>
             )}
-            {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-sm font-semibold ${msg.ok ? "text-emerald-700 dark:text-emerald-300" : "text-red-600"}`}>{msg.words}</p>}
+            {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-sm font-semibold ${msg.ok ? "text-emerald-700" : "text-red-600"}`}>{msg.words}</p>}
             <div className="mt-4">
               <Btn type="button" disabled={busy || !text} onClick={() => void save()}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save the message", "حفظ الرسالة")}</Btn>
             </div>

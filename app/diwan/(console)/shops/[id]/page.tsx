@@ -592,13 +592,13 @@ function ActionCard({ icon, title, line, onClick, danger = false }: { icon: stri
         danger ? "ring-red-500/25 hover:ring-red-500/50 focus-visible:ring-red-500" : "ring-fg/[0.08] hover:ring-primary/40 focus-visible:ring-primary"
       }`}
     >
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${danger ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-primary/10 text-primary"}`}>
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${danger ? "bg-red-500/10 text-red-600" : "bg-primary/10 text-primary"}`}>
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           {actionIcons[icon]}
         </svg>
       </span>
       <span className="min-w-0">
-        <span className={`block text-[15px] font-bold ${danger ? "text-red-700 dark:text-red-300" : ""}`}>{title}</span>
+        <span className={`block text-[15px] font-bold ${danger ? "text-red-700" : ""}`}>{title}</span>
         <span className="mt-0.5 block text-sm leading-snug text-muted">{line}</span>
       </span>
     </button>
@@ -771,7 +771,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
           )}
         </p>
         {/* the merchant reads it word for word on the suspended-store page (components/SuspendedNotice.tsx) */}
-        <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+        <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800">
           {t(
             "The merchant sees this reason exactly as you write it: when they try to sign in, in any tab they had open, and in their notifications. Write it for them, calmly and clearly, and say what they can do.",
             "يرى التاجر هذا السبب كما تكتبه تمامًا: عند محاولة الدخول، وفي أي صفحة كانت مفتوحة لديه، وفي إشعاراته. اكتبه موجّهًا إليه بهدوء ووضوح، واذكر ما يمكنه فعله.",

@@ -1,5 +1,5 @@
 /* The merchant's Wallet (components/Wallet.tsx): the owner-approved mock-up of 12 Dec 2026 (redesign/wip/payments.js),
-   on the dashboard's own tokens (app/globals.css). The colours the tokens don't have are --w-* here, with a dark set. The
+   on the dashboard's own tokens (app/globals.css). The colours the tokens don't have are --w-* here. The
    pop-ups are drawn inside the page's .dash wrapper (not the body), so they take the same tokens. */
 
 .wl,
@@ -15,7 +15,7 @@
   --w-good: #1f7a4d;
   --w-bad: #b93a2b;
   --w-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  /* two-tone icons (the icon rule): espresso line, one cream-orange shape; in dark, cream line and orange shape */
+  /* two-tone icons (the icon rule): espresso line, one cream-orange shape */
   --w-stroke: #1b120c;
   --w-tint: #fbd9bf;
   /* the sales and commission card's own colours (owner's spec, 12 Dec) */
@@ -35,28 +35,6 @@
   --w-paybtn: #1b120c;
   --w-paybtn-ink: #f8f5ef;
   font-family: var(--font-sans), system-ui, sans-serif;
-}
-[data-theme="dark"] .wl,
-[data-theme="dark"] .wl-modal {
-  --w-stroke: #f6f1ec;
-  --w-tint: #e67726;
-  --w-good: #7fd3a2;
-  --w-bad: #ff9b8c;
-  --w-div: #4a382a;
-  --w-late: #ff9b8c;
-  --w-link: #ffb27a;
-  --w-badge: #5c4a12;
-  --w-badge-ink: #f5d97a;
-  --w-ret: #3a2b20;
-  --w-ret-ink: #d9c6b4;
-  --w-wait: #2f241b;
-  --w-wait-ink: #b5a595;
-  --w-paid: #14301f;
-  --w-paid-ink: #7fd3a2;
-  --w-lt: #3a1714;
-  --w-lt-ink: #ff9b8c;
-  --w-paybtn: rgb(var(--ink));
-  --w-paybtn-ink: rgb(var(--on-ink));
 }
 .wl-tt .tn { fill: var(--w-tint); stroke: none; }
 .wl-tt .ln { fill: none; stroke: var(--w-stroke); }
@@ -165,7 +143,6 @@
 .wl-stamp { display: inline-block; padding: 6px 14px; border: 2.5px solid #c4621c; border-radius: 8px; color: #c4621c; font-size: 15px; line-height: 1.2; font-weight: 800; letter-spacing: 0.04em; transform: rotate(-9deg); box-shadow: inset 0 0 0 1.5px rgba(196, 98, 28, 0.35); background: rgba(248, 245, 239, 0.35); }
 [dir="ltr"] .wl-stamp { text-transform: uppercase; }
 .wl-stamp.sm { font-size: 11px; padding: 3px 9px; border-width: 2px; border-radius: 6px; transform: rotate(-5deg); background: none; box-shadow: none; }
-[data-theme="dark"] .wl-stamp.sm { border-color: var(--w-brand); color: var(--w-brand); }
 .wl-stamp.big { width: 60%; box-sizing: border-box; text-align: center; padding: 14px 16px; border: 3.5px solid rgba(230, 119, 38, 0.9); border-radius: 12px; color: rgba(230, 119, 38, 0.92); background: rgba(248, 245, 239, 0.9); box-shadow: inset 0 0 0 2px rgba(230, 119, 38, 0.22), 0 6px 18px -8px rgba(27, 18, 12, 0.35); font-size: 32px; letter-spacing: 0.02em; }
 [dir="ltr"] .wl-stamp.big { font-size: 24px; letter-spacing: 0.06em; }
 
@@ -227,7 +204,6 @@
 .wl-sw.on::after { left: 18px; }
 a.wl-sw:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; }
 .wl-veil { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 8px; background: color-mix(in srgb, #f8f5ef 93%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); text-align: center; pointer-events: none; }
-[data-theme="dark"] .wl-veil { background: color-mix(in srgb, rgb(var(--card)) 70%, transparent); }
 .wl-vlogo { height: 30px; width: auto; margin-bottom: 2px; }
 .wl-vtx { font-size: 13px; line-height: 1.35; font-weight: 600; color: var(--w-ink); }
 .wl-vtx b { font-size: 15px; color: var(--w-brand-ink); }

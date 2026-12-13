@@ -401,7 +401,7 @@ export function Wallet() {
         </div>
 
         {failed && !d && (
-          <p role="alert" className="rounded-xl bg-amber-500/15 px-4 py-3 text-sm font-medium text-amber-900 dark:text-amber-200">
+          <p role="alert" className="rounded-xl bg-amber-500/15 px-4 py-3 text-sm font-medium text-amber-900">
             {t("تعذّر تحميل المحفظة الآن. حاول مجددًا بعد قليل.", "Your Wallet couldn't load right now. Try again in a moment.")}{" "}
             <button type="button" className="font-bold underline underline-offset-2" onClick={() => void load()}>
               {t("حاول مجددًا", "Try again")}

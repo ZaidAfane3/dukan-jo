@@ -10,7 +10,8 @@ import { queueSave, storageFull } from "./serverSync";
 
 const FLAG = "dukkan-demo";
 const DATA = "dukkan-demo-data";
-/* Preferences are the visitor's own, so the language and theme switches keep working normally */
+/* Preferences are the visitor's own, so the language switch keeps working normally. seen-theme (the old dark mode's
+   choice) passes too, so PrefsProvider clears it from the real storage during the tour as well */
 const PASS = new Set([FLAG, DATA, "seen-lang", "seen-theme", "seen-sidebar", "seen-signed-in"]);
 
 type Maps = { local: Record<string, string>; session: Record<string, string>; v?: number };

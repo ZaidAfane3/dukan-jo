@@ -140,20 +140,20 @@ export function StockChoice({
       )}
       {over && (
         <div role="alert" className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4">
-          <p className="text-sm font-semibold text-rose-800 dark:text-rose-200">{w.over}</p>
+          <p className="text-sm font-semibold text-rose-800">{w.over}</p>
           <button type="button" onClick={() => onUnlimited(true)} className="mt-3 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90">{w.makeUnlimited}</button>
         </div>
       )}
       {ask && (
         <div role="alert" className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
-          <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">{w.big(quantity)}</p>
+          <p className="text-sm font-semibold text-amber-900">{w.big(quantity)}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" onClick={() => onConfirm(quantity)} className="rounded-lg border border-fg/20 bg-card px-4 py-2 text-sm font-semibold transition hover:bg-soft">{w.keep}</button>
             <button type="button" onClick={() => onUnlimited(true)} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90">{w.makeUnlimited}</button>
           </div>
         </div>
       )}
-      {!unlimited && okFor === quantity && Number(quantity) >= BIG_STOCK && <p className="mt-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">✓ {w.confirmed}</p>}
+      {!unlimited && okFor === quantity && Number(quantity) >= BIG_STOCK && <p className="mt-2 text-xs font-semibold text-emerald-700">✓ {w.confirmed}</p>}
     </div>
   );
 }

@@ -91,7 +91,7 @@ export default function StaffPage() {
         sub={t("Who can open Diwan.", "من يستطيع فتح الديوان.")}
         actions={<Btn onClick={() => setAdding((v) => !v)}>{adding ? t("Close", "إغلاق") : t("Add staff", "إضافة عضو")}</Btn>}
       />
-      {msg && <p role="status" className={`mb-4 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" : "bg-red-500/15 text-red-700 dark:text-red-300"}`}>{msg.text}</p>}
+      {msg && <p role="status" className={`mb-4 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-emerald-500/15 text-emerald-800" : "bg-red-500/15 text-red-700"}`}>{msg.text}</p>}
       {adding && (
         <AddForm
           why={why}

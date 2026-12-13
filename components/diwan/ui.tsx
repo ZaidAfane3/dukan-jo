@@ -184,7 +184,7 @@ export const area =
   "w-full rounded-xl border border-fg/15 bg-card px-3 py-2 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 /** The one warm colour: saffron, only for what needs someone (open tickets, new reports). Calm things have no colour. */
-export const ATTENTION = "text-amber-700 dark:text-amber-300";
+export const ATTENTION = "text-amber-700";
 
 /* the section a page belongs to (Stores, Support, Marketing...), found by its address, for the line above its title */
 function groupOf(path: string) {
@@ -295,10 +295,10 @@ export function Empty({ title, sub, action }: { icon?: IconName; title: string; 
 /* a status is a word with a small mark before it (a tiny diamond, as in the geometry of the arch), not a pill */
 const tones = {
   grey: { text: "text-fg/75", mark: "bg-fg/35" },
-  green: { text: "text-emerald-800 dark:text-emerald-300", mark: "bg-emerald-500" },
-  red: { text: "text-red-700 dark:text-red-300", mark: "bg-red-500" },
-  amber: { text: "text-amber-800 dark:text-amber-300", mark: "bg-amber-500" },
-  blue: { text: "text-sky-800 dark:text-sky-300", mark: "bg-sky-500" },
+  green: { text: "text-emerald-800", mark: "bg-emerald-500" },
+  red: { text: "text-red-700", mark: "bg-red-500" },
+  amber: { text: "text-amber-800", mark: "bg-amber-500" },
+  blue: { text: "text-sky-800", mark: "bg-sky-500" },
   primary: { text: "text-primary", mark: "bg-primary" },
 };
 export type Tone = keyof typeof tones;
@@ -319,7 +319,7 @@ export function Btn({
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "ghost" | "danger" }) {
   const k =
     kind === "primary"
-      ? "bg-primary text-white hover:bg-deep dark:text-page dark:hover:text-white"
+      ? "bg-primary text-white hover:bg-deep"
       : kind === "danger"
         ? "bg-red-600 text-white hover:bg-red-700"
         : "bg-card ring-1 ring-fg/15 hover:bg-fg/[0.04]";
@@ -390,7 +390,7 @@ export function LoadProblem({ error, reload, missing }: { error: string; reload?
           ? t("This page is out of date or was opened from another address. Reload it from Dukkan's own address.", "هذه الصفحة قديمة أو فُتحت من عنوان آخر. أعد تحميلها من عنوان دكان نفسه.")
           : t("This couldn't be loaded. Try again in a moment.", "تعذّر تحميل هذا. حاول مجددًا بعد قليل.");
   return (
-    <p role="alert" className={`${card} text-sm text-red-600 dark:text-red-400`}>
+    <p role="alert" className={`${card} text-sm text-red-600`}>
       {words}{" "}
       {reload && (
         <button type="button" className="font-semibold underline" onClick={reload}>
@@ -706,7 +706,7 @@ export function LoadMore({ s, total }: { s: MoreState<{ rows: unknown[] }>; tota
           {s.moreLoading ? t("Loading…", "جارٍ التحميل…") : t("Load more", "عرض المزيد")}
         </Btn>
       )}
-      {s.moreFailed && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{t("Couldn't load more. Try again.", "تعذّر تحميل المزيد. حاول مجددًا.")}</p>}
+      {s.moreFailed && <p role="alert" className="text-xs text-red-600">{t("Couldn't load more. Try again.", "تعذّر تحميل المزيد. حاول مجددًا.")}</p>}
     </div>
   );
 }
@@ -786,7 +786,7 @@ export function SavedNote({ note }: { note: SavedNoteState | null }) {
   return (
     <p
       role="status"
-      className={`pointer-events-none absolute bottom-full start-0 mb-2 flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-emerald-700 transition-opacity duration-500 motion-reduce:transition-none dark:text-emerald-300 ${note && note.step < 2 ? "opacity-100" : "opacity-0"}`}
+      className={`pointer-events-none absolute bottom-full start-0 mb-2 flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-emerald-700 transition-opacity duration-500 motion-reduce:transition-none ${note && note.step < 2 ? "opacity-100" : "opacity-0"}`}
     >
       {note && (
         <>

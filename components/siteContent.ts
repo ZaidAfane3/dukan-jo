@@ -77,8 +77,6 @@ export type SiteContent = {
     /** the language link: the other language's name, and what it does */
     otherLang: Bi;
     otherLangLabel: Bi;
-    darkMode: Bi;
-    lightMode: Bi;
     login: SiteLink;
     start: SiteLink;
     /** what "Start free" says, and where it goes, for a merchant who is signed in */
@@ -187,8 +185,6 @@ export const SITE_DEFAULTS: SiteContent = {
     close: bi("Close menu", "إغلاق القائمة"),
     otherLang: bi("العربية", "English"),
     otherLangLabel: bi("التبديل إلى العربية", "Switch to English"),
-    darkMode: bi("Dark mode", "الوضع الداكن"),
-    lightMode: bi("Light mode", "الوضع الفاتح"),
     login: LOGIN,
     start: START,
     dashboard: bi("Dashboard", "لوحة التحكم"),

@@ -703,7 +703,7 @@ function ThemeMark({ lang, theme, on = false }: { lang?: Lang; theme?: string; o
   const t = theme && loadThemeState().owned.some((o) => o.id === theme) ? findTheme(theme) : null;
   if (!t) return null;
   const tip = lang ? popT[lang].fromTheme.replace("{t}", t.name[lang]) : undefined;
-  return <span title={tip} aria-label={tip} className={`ms-1 inline-block shrink-0 text-sm font-extrabold leading-none ${on ? "text-[#ffe680]" : "text-[#e6a817] dark:text-[#f8c841]"}`}>*</span>;
+  return <span title={tip} aria-label={tip} className={`ms-1 inline-block shrink-0 text-sm font-extrabold leading-none ${on ? "text-[#ffe680]" : "text-[#e6a817]"}`}>*</span>;
 }
 
 /* the theme the page uses (or is built over), from the designer: a theme's own options are offered only while it is used */
@@ -955,7 +955,7 @@ function LinkAsk({ lang, onYes, onNo, text }: { lang: Lang; onYes: () => void; o
   return (
     /* the question on its line, and the two answers side by side under it, the same size */
     <div className="rounded-lg bg-rose-500/10 p-3">
-      <p className="text-xs font-semibold text-rose-700 dark:text-rose-400">{text ?? popT[lang].linkAsk}</p>
+      <p className="text-xs font-semibold text-rose-700">{text ?? popT[lang].linkAsk}</p>
       <div className="mt-2.5 flex gap-2">
         <button type="button" onClick={onYes} className="inline-flex h-8 flex-1 items-center justify-center rounded-md bg-rose-600 px-3 text-xs font-semibold text-white transition hover:bg-rose-700">{t.deleteYes}</button>
         <button type="button" onClick={onNo} className="inline-flex h-8 flex-1 items-center justify-center rounded-md border border-fg/20 bg-card px-3 text-xs font-semibold transition hover:bg-soft">{t.cancel}</button>
@@ -1040,7 +1040,7 @@ const ShopNow = createContext("");
    destination say, and the note's look (it opens the place to choose a destination) */
 const hiddenWords = { en: "Hidden from customers: choose where it goes.", ar: "مخفي عن العملاء: اختر وجهته." };
 const hasWords = (b?: { en?: string; ar?: string }) => !!(b?.en?.trim() || b?.ar?.trim());
-const flagCls = "flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20";
+const flagCls = "flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100";
 /* the note on a closed item card: opens the card, then the part inside it that the note points at */
 const openFlagged = (from: HTMLElement) => {
   const card = from.closest<HTMLElement>("[data-item-card]");
@@ -1057,7 +1057,7 @@ function Leads({ lang, label, value, onChange, warn = true, words }: { lang: Lan
       <p className="mb-1.5 text-xs font-semibold text-fg/80">{label}</p>
       <LinkPicker lang={lang} value={value} onChange={onChange} label={label} />
       {hidden && (
-        <p role="status" className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">
+        <p role="status" className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">
           <span aria-hidden>⚠</span>
           {hiddenWords[lang]}
         </p>
@@ -1243,7 +1243,7 @@ function ItemList({ children }: { children: React.ReactNode }) {
 function CharCount({ value, max, always }: { value: string; max: number; always?: boolean }) {
   if (!always && value.length < max * 0.6) return null;
   const near = value.length >= max - Math.max(3, Math.round(max * 0.1));
-  return <p dir="ltr" aria-live="polite" className={`mt-1 text-end text-[11px] tabular-nums ${near ? "font-semibold text-amber-600 dark:text-amber-300" : "text-muted"}`}>{value.length}/{max}</p>;
+  return <p dir="ltr" aria-live="polite" className={`mt-1 text-end text-[11px] tabular-nums ${near ? "font-semibold text-amber-600" : "text-muted"}`}>{value.length}/{max}</p>;
 }
 
 /** What a list with a limit is called: "Links" beside its count, and the sentence said when it is full (see limitWords) */
@@ -1255,7 +1255,7 @@ function LimitLine({ count, max, words, note }: { count: number; max: number; wo
   const done = count >= max;
   return (
     <p className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
-      <span className={done || note ? "font-semibold text-amber-700 dark:text-amber-300" : ""}>{done ? words.full(max) : note ?? ""}</span>
+      <span className={done || note ? "font-semibold text-amber-700" : ""}>{done ? words.full(max) : note ?? ""}</span>
       <span className="shrink-0 tabular-nums">{words.counted}: <span dir="ltr">{count}/{max}</span></span>
     </p>
   );
@@ -1323,7 +1323,7 @@ function Accordion({ title, info, open, onToggle, children }: { title: string; i
   return (
     <section className="border-b border-fg/10">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-start">
-        <span className="text-sm font-bold text-black dark:text-white">{title}</span>
+        <span className="text-sm font-bold text-black">{title}</span>
         <span className={`grid h-6 w-6 place-items-center rounded-full border border-fg/15 text-muted transition-transform ${open ? "rotate-180" : ""}`}>{ic.chevron}</span>
       </button>
       {open && (
@@ -1561,7 +1561,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
         </ul>
         {/* a page with no blocks: say so, and make adding the first one the obvious next step */}
         {cfg.sections.length === 0 && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-xs leading-relaxed text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200">
+          <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-xs leading-relaxed text-amber-900">
             <p className="text-sm font-bold">{lang === "ar" ? "هذه الصفحة فارغة" : "This page is empty"}</p>
             <p className="mt-1">{lang === "ar" ? "لا يرى عملاؤك فيها إلا رأس الصفحة وتذييلها. أضف أول عنصر لتبدأ، مثل الغلاف الرئيسي أو شبكة المنتجات." : "Your customers see only the header and the footer. Add your first block to start, like a main cover or a product grid."}</p>
           </div>
@@ -2107,7 +2107,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     const icons: PerkIcon[] = ["truck", "shield", "returns", "gift", "clock", "chat"];
     body = (
       <>
-        <p className="text-sm font-bold text-black dark:text-white">{popT[lang].perks}</p>
+        <p className="text-sm font-bold text-black">{popT[lang].perks}</p>
         {/* each perk folds up on its own: its icon and name in the row, everything else inside */}
         <ItemList>
           {items.map((p, i) => (
@@ -2169,7 +2169,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         <button type="button" onClick={onBack} aria-label={t.form.back} className={roundBtn}>{ic.back}</button>
         <div>
           <p className="text-xs text-muted">{t.form.now}</p>
-          <p className="font-bold text-black dark:text-white">{t.elements[s.type]}</p>
+          <p className="font-bold text-black">{t.elements[s.type]}</p>
         </div>
       </div>
       {/* every part of the element on its own, with a thin line between them */}
@@ -2579,7 +2579,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
   }
   return (
     <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">
-      <h2 className="font-bold text-black dark:text-white">{t.title}</h2>
+      <h2 className="font-bold text-black">{t.title}</h2>
       <ul className="!py-2">
         <RowLink icon={nameLogoIcon} label={dc[lang].rows.nameLogo} onClick={() => setScreen("identity")} />
         <RowLink icon={sectionsIcon} label={sectionsWord[lang]} onClick={() => setScreen("sections")} />
@@ -2690,7 +2690,7 @@ export function TextsPanel({ lang, draft, update }: { lang: Lang; draft: Draft; 
   return (
     <div className="space-y-5 p-4">
       <div>
-        <h2 className="font-bold text-black dark:text-white">{t.title}</h2>
+        <h2 className="font-bold text-black">{t.title}</h2>
         <p className="mt-1 text-xs text-muted">{t.hint}</p>
       </div>
       {/* An empty field shows the store's own wording faintly, so he sees what customers read. ("allFilter" is kept in saved designs but not offered: the store no longer has an "All" filter row.) */}
@@ -3187,7 +3187,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
         {source === "all" && <p className="text-xs text-muted">{t.gridAllHint}</p>}
         {source === "categories" && (
           <div>
-            <p className="text-sm font-bold text-black dark:text-white">{t.gridCats}</p>
+            <p className="text-sm font-bold text-black">{t.gridCats}</p>
             <p className="mt-0.5 text-xs text-muted">{t.gridCatsHint}</p>
             {cats && offered.length === 0 ? (
               <div className="mt-3 rounded-xl bg-soft px-4 py-4 text-sm text-muted">
@@ -3213,7 +3213,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
         {source === "picked" && (
           <>
             <ProductChecklist lang={lang} ids={ids} onChange={(productIds) => set({ productIds })} hint={t.gridPickedHint} empty={t.gridPickedEmpty} title={t.gridPickTitle} />
-            {limit > 0 && live > limit && <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">{t.gridLimitNote(limit, live)}</p>}
+            {limit > 0 && live > limit && <p className="text-xs font-semibold text-amber-700">{t.gridLimitNote(limit, live)}</p>}
           </>
         )}
       </div>
@@ -3262,7 +3262,7 @@ function ProductsPageNote({ lang, kind }: { lang: Lang; kind: "discounts" | "fea
         <a href="/products" target="_blank" rel="noopener" className="font-semibold text-primary underline underline-offset-2 hover:no-underline">{w.page}</a>.
       </p>
       {kind === "discounts" && onSale === 0 && (
-        <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">{w.none}</p>
+        <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800">{w.none}</p>
       )}
     </div>
   );
@@ -3291,10 +3291,10 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: L
   const orderBtnXs = "grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-fg/15 text-muted transition hover:bg-soft hover:text-fg disabled:opacity-30 [&_svg]:h-3.5 [&_svg]:w-3.5";
   return (
       <div>
-        <p className="text-sm font-bold text-black dark:text-white">{title ?? t.collection}</p>
+        <p className="text-sm font-bold text-black">{title ?? t.collection}</p>
         <p className="mt-0.5 text-xs text-muted">{hint ?? t.collectionHint}</p>
         {gone > 0 && (
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800">
             <span>{t.pickedGone(gone)}</span>
             <button type="button" onClick={() => onChange(live)} className="shrink-0 underline underline-offset-2 hover:no-underline">{t.pickedGoneRemove}</button>
           </div>
@@ -3432,7 +3432,7 @@ function SubShell({ lang, title, spot, tag = true, onBack, children }: { lang: L
         <button type="button" onClick={onBack} aria-label={t.form.back} className={roundBtn}>{ic.back}</button>
         <div>
           <p className="text-xs text-muted">{t.sub.now}</p>
-          <p className="text-sm font-bold text-black dark:text-white">{title}</p>
+          <p className="text-sm font-bold text-black">{title}</p>
         </div>
       </div>
       {/* a thin line between every option, so the screen reads as a list; its parts point at their own places inside it */}
@@ -3782,8 +3782,8 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
         <Seg value={cfg.nav.style} onChange={(style) => setCfg((c) => ({ ...c, nav: { ...c.nav, style } }))} cols={3} options={[{ key: "button", label: lx.navButton }, { key: "links", label: lx.navLinks }, { key: "pill", label: popT[lang].navPill }]} />
       </Part>
       {/* a style that would show nothing says why, instead of seeming to do nothing (outside the fold, so it shows while closed) */}
-      {cfg.nav.style === "button" && !cfg.header.showMenu && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && l.to?.trim()) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">{popT[lang].navSidebarOff}</p>}
-      {cfg.nav.style !== "button" && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && l.to?.trim()) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">{popT[lang].navNoLinks}</p>}
+      {cfg.nav.style === "button" && !cfg.header.showMenu && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && l.to?.trim()) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navSidebarOff}</p>}
+      {cfg.nav.style !== "button" && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && l.to?.trim()) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navNoLinks}</p>}
       <Blocked when={cfg.nav.style !== "links" || cfg.identity.align !== "center"} why={cfg.nav.style !== "links" ? why(lang, `غير متاح لأن «${lx.navStyle}» ليس «${lx.navLinks}».`, `Not available because “${lx.navStyle}” isn't “${lx.navLinks}”.`) : why(lang, `غير متاح لأن «${popT[lang].namePlace}» ليس «${popT[lang].placeCenter}».`, `Not available because “${popT[lang].namePlace}” isn't “${popT[lang].placeCenter}”.`)}>
         <Part lang={lang} label={popT[lang].navPlace}>
           <Seg value={cfg.nav.place ?? "below"} onChange={(place) => setCfg((c) => ({ ...c, nav: { ...c.nav, place } }))} options={[{ key: "below", label: popT[lang].navBelow }, { key: "start", label: popT[lang].navStart }]} />
@@ -3812,14 +3812,14 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                   /* everything set, but it leads to a part customers see empty: nothing to fix on the link itself */
                   if (!noName && !noTo && l.to && emptyPart(l.to.trim()))
                     return (
-                      <p className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">
+                      <p className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800">
                         <span aria-hidden>⚠</span>
                         {navEmptyPart[lang]}
                       </p>
                     );
                   if (!noName && !noTo) return null;
                   return (
-                    <button type="button" onClick={() => setAim({ i, to: noTo })} className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20">
+                    <button type="button" onClick={() => setAim({ i, to: noTo })} className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100">
                       <span aria-hidden>⚠</span>
                       {navMissing[lang][noName ? (noTo ? "both" : "name") : "to"]}
                     </button>
@@ -4040,7 +4040,7 @@ function ColOff({ lang, cfg, kind, go }: { lang: Lang; cfg: StorefrontConfig; ki
   if (colOn(cfg.footer, colOf(cfg.footer, kind))) return null;
   const pp = popT[lang];
   return (
-    <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+    <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800">
       <p>{pp.colHidden}</p>
       <button type="button" onClick={() => go("layout")} className="mt-1 font-semibold underline">{pp.colHiddenOpen}</button>
     </div>
@@ -4062,7 +4062,7 @@ function Block({ id, title, icon: ico, preview, open, onToggle, children }: { id
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2.5 text-start">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-soft text-primary">{ico}</span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-bold leading-snug text-black [overflow-wrap:anywhere] dark:text-white">{title}</span>
+          <span className="block text-sm font-bold leading-snug text-black [overflow-wrap:anywhere]">{title}</span>
           {preview && !open && <span dir="auto" className="block truncate text-xs text-muted">{preview}</span>}
         </span>
         <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-md transition duration-300 ${open ? "rotate-180 text-primary" : "text-muted"}`}>{ic.chevron}</span>
@@ -4214,7 +4214,7 @@ function ServiceForm({ lang, draft, update, go }: { lang: Lang; draft: Draft; up
       <ColOff lang={lang} cfg={draft.config} kind="contact" go={go} />
       <ColTitle lang={lang} cfg={draft.config} setCfg={setCfg} kind="contact" />
       <p className="text-xs text-muted">{t.sub.service.hint}</p>
-      {!hasStoreContact(draft.identity.phone, f.whatsapp) && <p role="alert" className="rounded-lg bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-400">{pp.contactNeeded}</p>}
+      {!hasStoreContact(draft.identity.phone, f.whatsapp) && <p role="alert" className="rounded-lg bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700">{pp.contactNeeded}</p>}
       <Part lang={lang} label={t.footerFields.servicePhone} hint={t.footerFields.servicePhoneHint} field="phone" preview={draft.identity.phone ? `+962 ${draft.identity.phone}` : ""}>
         <span dir="ltr" className="flex h-11 items-center overflow-hidden rounded-xl border border-fg/15 bg-card text-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
           <span className="flex h-full items-center border-e border-fg/15 bg-soft/60 px-3 font-semibold">+962</span>
@@ -4895,7 +4895,7 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
 /** A small amber note that appears when a choice may make the store harder to use. */
 function Tip({ text }: { text: string }) {
   return (
-    <p role="note" className="flex items-start gap-2 rounded-xl bg-amber-500/12 px-3 py-2.5 text-xs leading-relaxed text-amber-800 dark:text-amber-300">
+    <p role="note" className="flex items-start gap-2 rounded-xl bg-amber-500/12 px-3 py-2.5 text-xs leading-relaxed text-amber-800">
       <svg viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M12 3 2.500 20h19L12 3ZM12 10v4.500M12 17.500v.01" />
       </svg>
@@ -5325,17 +5325,17 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
                 <input value={x.label?.[lang] ?? ""} onChange={(e) => { const v = linkWords(e.target.value); update((all) => all.map((y) => (y.id === x.id ? { ...y, label: { ...y.label, [lang]: v } } : y))); }} placeholder={x.label?.[other]?.trim() || listB[lang].linkPh} aria-label={pp.tabLabel} aria-invalid={noWords} maxLength={30} className={`${input} h-10`} />
                 <CharCount value={x.label?.[lang] ?? ""} max={30} />
                 <RudeNote lang={lang} text={x.label?.[lang]} />
-                {noWords && <p className="mt-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400">{ol.labelEmpty}</p>}
+                {noWords && <p className="mt-1.5 text-xs font-semibold text-amber-700">{ol.labelEmpty}</p>}
               </Field>
               <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(x.id, { link })} label={pp.tabLabel} web={web} />
-              {problem === "target" && <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">{pp.linkPickTarget}</p>}
+              {problem === "target" && <p className="text-xs font-semibold text-amber-700">{pp.linkPickTarget}</p>}
               {problem === "web" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.webBad}</p>}
               {problem === "page" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.pageGone}</p>}
               {tabs.length > 1 && <MoveRow lang={lang} first={i === 0} last={i === tabs.length - 1} onMove={(d) => move(i, i + d)} />}
               {asking === x.id && <LinkAsk lang={lang} onYes={() => { update((all) => all.filter((y) => y.id !== x.id)); setAsking(null); }} onNo={() => setAsking(null)} />}
             </ItemCard>
             {/* a problem shows under the card while it is folded (open, it shows by its field) */}
-            {(noWords || problem) && <p className="mt-1 px-3 text-[11px] font-semibold text-amber-700 dark:text-amber-400">{noWords ? ol.labelEmpty : problem === "target" ? pp.linkPickTarget : problem === "web" ? ol.webBad : ol.pageGone}</p>}
+            {(noWords || problem) && <p className="mt-1 px-3 text-[11px] font-semibold text-amber-700">{noWords ? ol.labelEmpty : problem === "target" ? pp.linkPickTarget : problem === "web" ? ol.webBad : ol.pageGone}</p>}
           </div>
         );
       })}
@@ -5475,7 +5475,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
                     {pp.tabAdd}
                   </button>
                 ) : (
-                  <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">{limitWords[lang].links.full(8)}</span>
+                  <span className="text-xs font-semibold text-amber-700">{limitWords[lang].links.full(8)}</span>
                 )}
               </div>
             )}
@@ -5495,7 +5495,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
             {/* the licenses column is on but has nothing to show: said under it, folded or not */}
             {col.kind === "licenses" && on && !hasLicense(f) && (
               <div className="mt-1 px-3">
-                <p className="text-xs text-amber-700 dark:text-amber-400">{pp.licensesEmpty}</p>
+                <p className="text-xs text-amber-700">{pp.licensesEmpty}</p>
                 <button type="button" onClick={() => go("licenses")} className="mt-1 text-xs font-semibold text-primary hover:underline">{pp.licensesOpen}</button>
               </div>
             )}

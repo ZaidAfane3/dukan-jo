@@ -297,7 +297,7 @@ export function CustomerEmails() {
         [c.backStats.products, s.products],
         [c.backStats.notified, s.notified],
       ])}
-      {s.sending > 0 && <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm leading-relaxed text-deep dark:text-primary">{c.sendingAll(s.sending)}</p>}
+      {s.sending > 0 && <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm leading-relaxed text-deep">{c.sendingAll(s.sending)}</p>}
       {s.groups.length === 0 ? (
         live && <p className="rounded-xl border border-dashed border-fg/20 px-4 py-6 text-center text-sm text-muted">{c.empty.back_in_stock}</p>
       ) : (
@@ -325,11 +325,11 @@ export function CustomerEmails() {
                     <td className={`${td} font-medium`}><bdi>{g.product || `#${g.productId}`}</bdi></td>
                     <td className={td}>{g.size ? <bdi>{g.size}</bdi> : <span className="text-muted">{c.allSizes}</span>}</td>
                     <td className={`${td} font-semibold tabular-nums`}>{num(g.waiting)}</td>
-                    <td className={`${td} tabular-nums ${g.sending ? "font-semibold text-deep dark:text-primary" : "text-muted"}`}>{num(g.sending)}</td>
+                    <td className={`${td} tabular-nums ${g.sending ? "font-semibold text-deep" : "text-muted"}`}>{num(g.sending)}</td>
                     <td className={`${td} tabular-nums text-muted`}>{num(g.notified)}</td>
                     <td className={`${td} whitespace-nowrap text-muted`}>{g.lastAt ? dateOf(g.lastAt, lang) : "—"}</td>
                     <td className={td}>
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${g.ready ? "bg-emerald-600/10 text-emerald-700 dark:text-emerald-400" : "bg-fg/5 text-muted"}`}>{stateOf(g)}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${g.ready ? "bg-emerald-600/10 text-emerald-700" : "bg-fg/5 text-muted"}`}>{stateOf(g)}</span>
                     </td>
                     <td className={`${td} text-end`}>
                       {g.waiting > 0 &&
@@ -360,8 +360,8 @@ export function CustomerEmails() {
                         </button>
                       )}
                       {!g.ready && g.waiting > 0 && !g.gone && <p className="mt-1 text-xs text-muted">{c.notifyHint}</p>}
-                      {g.sending > 0 && note?.text !== c.sendingNow && <p className="mt-1 text-xs text-deep dark:text-primary">{c.sendingNow}</p>}
-                      {note && <p role={note.tone === "bad" ? "alert" : "status"} className={`mt-1 text-xs ${note.tone === "bad" ? "text-rose-600" : "text-emerald-700 dark:text-emerald-400"}`}>{note.text}</p>}
+                      {g.sending > 0 && note?.text !== c.sendingNow && <p className="mt-1 text-xs text-deep">{c.sendingNow}</p>}
+                      {note && <p role={note.tone === "bad" ? "alert" : "status"} className={`mt-1 text-xs ${note.tone === "bad" ? "text-rose-600" : "text-emerald-700"}`}>{note.text}</p>}
                     </td>
                   </tr>
                 );
@@ -380,7 +380,7 @@ export function CustomerEmails() {
         <section className={card}>
           <h1 className="text-lg font-extrabold">{c.title}</h1>
           <p className="mt-1 text-sm text-muted">{c.sub}</p>
-          <p className="mt-3 rounded-xl bg-primary/10 px-4 py-3 text-sm leading-relaxed text-deep dark:text-primary">{c.noSend}</p>
+          <p className="mt-3 rounded-xl bg-primary/10 px-4 py-3 text-sm leading-relaxed text-deep">{c.noSend}</p>
         </section>
 
         <section className={card}>

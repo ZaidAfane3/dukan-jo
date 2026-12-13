@@ -120,7 +120,7 @@ export default function MediaTakedown() {
         </div>
       )}
       {note && (
-        <p role={note.tone === "error" ? "alert" : "status"} className={`mt-3 text-sm ${note.tone === "error" ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+        <p role={note.tone === "error" ? "alert" : "status"} className={`mt-3 text-sm ${note.tone === "error" ? "text-red-600" : "text-emerald-700"}`}>
           {note.text}
         </p>
       )}

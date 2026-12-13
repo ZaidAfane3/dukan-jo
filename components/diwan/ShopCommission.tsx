@@ -88,7 +88,7 @@ export function ShopCommission({ id, onChange }: { id: string; onChange?: () => 
                   <dt className="text-muted">{t("Due now", "المستحق الآن")}</dt>
                   <dd className="font-bold tabular-nums">{f.jod(d.due)}</dd>
                   <dt className="text-muted">{t("Of it late", "منها متأخر")}</dt>
-                  <dd className={`tabular-nums ${d.late > 0 ? "font-semibold text-red-700 dark:text-red-300" : ""}`}>{f.jod(d.late)}</dd>
+                  <dd className={`tabular-nums ${d.late > 0 ? "font-semibold text-red-700" : ""}`}>{f.jod(d.late)}</dd>
                   {d.payBy !== null && (
                     <>
                       <dt className="text-muted">{t("Pay by", "الدفع قبل")}</dt>
@@ -159,7 +159,7 @@ export function ShopCommission({ id, onChange }: { id: string; onChange?: () => 
                             </p>
                           )}
                           {n.status === "rejected" && n.reason && (
-                            <p className="text-red-700 dark:text-red-300">
+                            <p className="text-red-700">
                               {t("Reason: ", "السبب: ")}
                               <bdi>{n.reason}</bdi>
                             </p>

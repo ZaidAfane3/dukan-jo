@@ -176,7 +176,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
         </select>
       </div>
       {stats.error && (
-        <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600">
           {t("The numbers couldn't be loaded.", "تعذّر تحميل الأرقام.")}
           <button type="button" onClick={stats.reload} className="font-semibold underline">{t("Try again", "حاول مجددًا")}</button>
         </p>
@@ -194,7 +194,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
                 <PayLogo method={m} className="h-11 w-16 rounded-xl" dim={!on} />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{name}</p>
-                  <p className={`text-xs font-semibold ${on ? "text-emerald-700 dark:text-emerald-300" : "text-muted"}`}>{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
+                  <p className={`text-xs font-semibold ${on ? "text-emerald-700" : "text-muted"}`}>{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
                 </div>
                 {/* a switch, read by screen readers as one */}
                 <button
@@ -219,7 +219,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
                     <dt className="text-xs text-muted">{t("Orders in stores", "طلبات المتاجر")}</dt>
                     <dd className="font-bold tabular-nums">
                       {/* card and CliQ orders count once the merchant marked their payment received; the others are test orders, counted apart */}
-                      {stats.loading ? <NumBar /> : u ? <>{jod(u.ordersTotal)} {!!u.testOrders && <span className="font-normal text-amber-700 dark:text-amber-300">{t(`(+ ${f.count(u.testOrders, ["test order", "test orders"], { one: "طلب تجريبي واحد", two: "طلبان تجريبيان", few: "طلبات تجريبية", many: "طلبًا تجريبيًا" })}, nothing charged)`, `(+ ${f.count(u.testOrders, ["test order", "test orders"], { one: "طلب تجريبي واحد", two: "طلبان تجريبيان", few: "طلبات تجريبية", many: "طلبًا تجريبيًا" })}، لم يُخصم أي مبلغ)`)}</span>} <span className="font-normal text-muted">· {f.count(u.orders, ["order", "orders"], { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} · {f.count(u.stores, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}</span></> : "—"}
+                      {stats.loading ? <NumBar /> : u ? <>{jod(u.ordersTotal)} {!!u.testOrders && <span className="font-normal text-amber-700">{t(`(+ ${f.count(u.testOrders, ["test order", "test orders"], { one: "طلب تجريبي واحد", two: "طلبان تجريبيان", few: "طلبات تجريبية", many: "طلبًا تجريبيًا" })}, nothing charged)`, `(+ ${f.count(u.testOrders, ["test order", "test orders"], { one: "طلب تجريبي واحد", two: "طلبان تجريبيان", few: "طلبات تجريبية", many: "طلبًا تجريبيًا" })}، لم يُخصم أي مبلغ)`)}</span>} <span className="font-normal text-muted">· {f.count(u.orders, ["order", "orders"], { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} · {f.count(u.stores, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}</span></> : "—"}
                     </dd>
                   </div>
                 )}
@@ -228,7 +228,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
                     <dt className="text-xs text-muted">{t("Themes bought", "ثيمات مشتراة")}</dt>
                     <dd className="font-bold tabular-nums">
                       {/* the theme checkout takes no money yet (THEME_CHECKOUT_CHARGES): its total is the listed prices, not money received */}
-                      {stats.loading ? <NumBar /> : u ? <>{jod(u.themesTotal)} {!THEME_CHECKOUT_CHARGES && <span className="font-normal text-amber-700 dark:text-amber-300">{t("(listed prices, nothing charged)", "(بالسعر المعروض، لم يُخصم أي مبلغ)")}</span>} <span className="font-normal text-muted">· {f.count(u.themes, ["purchase", "purchases"], { one: "عملية شراء واحدة", two: "عمليتا شراء", few: "عمليات شراء", many: "عملية شراء" })} · {f.count(u.buyers, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}</span></> : "—"}
+                      {stats.loading ? <NumBar /> : u ? <>{jod(u.themesTotal)} {!THEME_CHECKOUT_CHARGES && <span className="font-normal text-amber-700">{t("(listed prices, nothing charged)", "(بالسعر المعروض، لم يُخصم أي مبلغ)")}</span>} <span className="font-normal text-muted">· {f.count(u.themes, ["purchase", "purchases"], { one: "عملية شراء واحدة", two: "عمليتا شراء", few: "عمليات شراء", many: "عملية شراء" })} · {f.count(u.buyers, ["store", "stores"], { one: "متجر واحد", two: "متجران", few: "متاجر", many: "متجرًا" })}</span></> : "—"}
                     </dd>
                   </div>
                 )}
@@ -255,7 +255,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
               {/* one box written and the other empty (a note saved before notes had two languages comes in this way):
                   customers of the other language read it as it is */}
               {!s.value[m].note.en.trim() !== !s.value[m].note.ar.trim() && (
-                <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300">
+                <p className="mt-1.5 text-xs text-amber-700">
                   {t("Only one language saved so far: customers of the other language see this text as it is.", "حُفظت لغة واحدة فقط حتى الآن: يرى عملاء اللغة الأخرى هذا النص كما هو.")}
                 </p>
               )}
@@ -265,7 +265,7 @@ function Payments({ e }: { e: Entry<"payment_methods"> }) {
       </div>
       {/* all three off is refused by the server (and by Save): said before saving */}
       {(storeOff || themesOff) && (
-        <p role="alert" className="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-500/30 dark:text-amber-200">
+        <p role="alert" className="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-500/30">
           {storeOff && themesOff
             ? t("Every way to pay is off: stores can't take orders and nobody can buy a theme.", "كل طرق الدفع متوقفة: لن تستقبل المتاجر طلبات ولن يستطيع أحد شراء ثيم.")
             : storeOff
@@ -318,7 +318,7 @@ function Support({ e }: { e: Entry<"support_contact"> }) {
             aria-describedby={bad[k] ? `support-${k}-bad` : undefined}
             onChange={(x) => set({ [k]: x.target.value })}
           />
-          {bad[k] && <p id={`support-${k}-bad`} className="mt-1 text-xs text-red-600 dark:text-red-400">{problem}</p>}
+          {bad[k] && <p id={`support-${k}-bad`} className="mt-1 text-xs text-red-600">{problem}</p>}
         </div>
       ))}
       {/* what the suspended-store page shows with these values */}
@@ -373,7 +373,7 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
           aria-describedby={ok ? undefined : "support-reply-hours-bad"}
           onChange={(x) => setText(x.target.value)}
         />
-        {!ok && <p id="support-reply-hours-bad" className="mt-1 text-xs text-red-600 dark:text-red-400">{t("A whole number of hours from 1 to 168 (one week).", "عدد ساعات صحيح من 1 إلى 168 (أسبوع).")}</p>}
+        {!ok && <p id="support-reply-hours-bad" className="mt-1 text-xs text-red-600">{t("A whole number of hours from 1 to 168 (one week).", "عدد ساعات صحيح من 1 إلى 168 (أسبوع).")}</p>}
       </div>
       <div className="rounded-xl bg-soft/70 p-3">
         <p className="text-xs font-semibold text-muted">{t("Merchants see", "يرى التاجر")}</p>
@@ -490,7 +490,7 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-base font-bold">
-            <span className={unlocked ? "text-amber-700 dark:text-amber-300" : "text-muted"}><LockIcon open={unlocked} /></span>
+            <span className={unlocked ? "text-amber-700" : "text-muted"}><LockIcon open={unlocked} /></span>
             {t("Store legal pages", "الصفحات القانونية للمتاجر")}
           </h2>
           <p className="mt-0.5 text-sm text-muted">{t("The return, terms and privacy pages a store starts with. A store keeps the text it had when it went live (or the text it wrote), so a change here reaches only stores that go live after it. Stores already live keep theirs.", "صفحات الاسترجاع والأحكام والخصوصية التي يبدأ بها المتجر. يحتفظ كل متجر بالنص الذي كان لديه عند نشره (أو بالنص الذي كتبه)، لذلك يصل التغيير هنا فقط إلى المتاجر التي تُنشر بعده. والمتاجر المنشورة تحتفظ بنصوصها.")}</p>
@@ -504,7 +504,7 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
       </div>
 
       {unlocked ? (
-        <p role="status" className="mt-4 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-500/30 dark:text-amber-200">
+        <p role="status" className="mt-4 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-500/30">
           {t("Unlocked for 10 minutes. Saving changes what the legal pages say for every store that goes live after it (live stores keep theirs), and locks them again.", "مفتوحة لمدة 10 دقائق. الحفظ يغيّر ما تقوله الصفحات القانونية لكل متجر يُنشر بعده (المتاجر المنشورة تحتفظ بنصوصها)، ويعيد قفلها.")}
         </p>
       ) : (
@@ -516,7 +516,7 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
           </span>
         </p>
       )}
-      {problem && !asking && <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">{problemText(problem)}</p>}
+      {problem && !asking && <p role="alert" className="mt-3 text-sm text-red-600">{problemText(problem)}</p>}
 
       <div className="mt-4 space-y-3">
         {LEGAL_PAGES.map((k) => {
@@ -578,8 +578,8 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
             <Btn kind="ghost" onClick={() => setUnlocked(false)} disabled={state === "busy"}>{t("Lock without saving", "قفل دون حفظ")}</Btn>
           </>
         )}
-        {state === "saved" && <span role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{t("Saved and locked", "حُفظت وقُفلت")}</span>}
-        {state === "bad" && <span role="alert" className="text-sm text-red-600 dark:text-red-400">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
+        {state === "saved" && <span role="status" className="text-sm text-emerald-700">{t("Saved and locked", "حُفظت وقُفلت")}</span>}
+        {state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
         <span className="ms-auto text-xs text-muted">
           {info.updatedAt ? t(`Changed ${f.dateTime(info.updatedAt)}${info.by ? ` by ${info.by}` : ""}`, `عُدّل ${f.dateTime(info.updatedAt)}${info.by ? ` بواسطة ${info.by}` : ""}`) : t("Never changed: the starting value", "لم يُعدّل: القيمة الأولى")}
         </span>
@@ -659,10 +659,10 @@ function UnlockDialog({ hasPassword, problemText, onClose, onUnlocked }: {
             aria-invalid={problem === "wrong"}
             aria-describedby={problem ? "legal-unlock-problem" : undefined}
           />
-          {problem && <p id="legal-unlock-problem" role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{problemText(problem)}</p>}
+          {problem && <p id="legal-unlock-problem" role="alert" className="mt-2 text-sm text-red-600">{problemText(problem)}</p>}
         </>
       ) : (
-        <p role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-700 ring-1 ring-red-500/25 dark:text-red-300">
+        <p role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-700 ring-1 ring-red-500/25">
           {problemText("no-password")}
         </p>
       )}
@@ -741,7 +741,7 @@ function Commission({ e }: { e: Entry<"commission"> }) {
         aria-invalid={bad}
         onChange={(x) => setText((o) => ({ ...o, [k]: latin(x.target.value) }))}
       />
-      {bad && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{hint}</p>}
+      {bad && <p className="mt-1 text-xs text-red-600">{hint}</p>}
     </div>
   );
   return (
@@ -811,7 +811,7 @@ function Payee({ e }: { e: Entry<"commission_payee"> }) {
         <div>
           <label htmlFor="payee-iban" className="mb-1 block text-xs font-semibold text-muted">{t("IBAN", "رقم الآيبان (IBAN)")}</label>
           <input id="payee-iban" dir="ltr" maxLength={LIMITS.iban} className={field} value={v.iban} aria-invalid={ibanBad} onChange={(x) => set({ iban: x.target.value.toUpperCase() })} />
-          {ibanBad && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{t("Two letters, two digits, then 11 to 30 letters or digits.", "حرفان ثم رقمان ثم 11 إلى 30 حرفًا أو رقمًا.")}</p>}
+          {ibanBad && <p className="mt-1 text-xs text-red-600">{t("Two letters, two digits, then 11 to 30 letters or digits.", "حرفان ثم رقمان ثم 11 إلى 30 حرفًا أو رقمًا.")}</p>}
         </div>
       </div>
     </Section>
