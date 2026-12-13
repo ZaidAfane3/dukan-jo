@@ -876,7 +876,8 @@ function HomeOptions({ e }: { e: Entry<"home_options"> }) {
             role="switch"
             aria-checked={v[r.k]}
             aria-label={r.title}
-            onClick={() => s.setValue({ ...v, [r.k]: !v[r.k] })}
+            /* from the value as it is now, so two quick clicks on the two switches both count */
+            onClick={() => s.setValue((now) => ({ ...now, [r.k]: !now[r.k] }))}
             className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v[r.k] ? "bg-primary" : "bg-fg/20"}`}
           >
             <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v[r.k] ? "start-[1.375rem]" : "start-0.5"}`} />
