@@ -143,6 +143,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   commission: ["Dukkan's commission and cards", "عمولة دكان والبطاقات"],
   commission_payee: ["Where merchants pay the commission", "أين يدفع التجار العمولة"],
   commission_objection: ["Objections to the commission", "الاعتراض على العمولة"],
+  invoice_printing: ["Invoice printing", "طباعة الفاتورة"],
   starter_template: ["Starter store", "المتجر المبدئي"],
   domain_prices: ["Domain prices", "أسعار النطاقات"],
   trial_days: ["Free trial days", "أيام التجربة المجانية"],
