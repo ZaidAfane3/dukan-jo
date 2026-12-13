@@ -1,6 +1,6 @@
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
-import { commissionSummary } from "@/server/commission";
+import { commissionSummary, DELIVERED_AT } from "@/server/commission";
 import { readSetting } from "@/server/settings";
 import { body, notFound, shopId, shopNameOf } from "@/server/shopActions";
 import { audit, staffRoute } from "@/server/staff";
@@ -10,7 +10,8 @@ import { LIMITS, okLevels, rateBpOf, wholeIn, type CommissionSettings } from "@/
 export const dynamic = "force-dynamic";
 
 /* One store's commission on its Diwan page: its own values (empty: Diwan's default, Settings), its Dukkan Card, what it
-   owes Dukkan (all time) and its payment notices from the Wallet. PUT changes its own values. */
+   owes Dukkan (all time), its payment notices and its objections to the commission from the Wallet. PUT changes its own
+   values. */
 
 const FIELDS = ["rateBp", "payHours", "graceDays", "silver", "gold", "black"] as const;
 type Field = (typeof FIELDS)[number];
@@ -19,7 +20,8 @@ const COLUMN: Record<Field, string> = { rateBp: "rate_bp", payHours: "pay_hours"
 export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
   const id = await shopId(ctx);
   if (!id) return notFound();
-  const [s, defaults, notices] = await Promise.all([
+  const pool = await db();
+  const [s, defaults, notices, objections] = await Promise.all([
     commissionSummary(id),
     readSetting("commission"),
     (await db()).query(
@@ -29,7 +31,28 @@ export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
         WHERE n.account_id = $1 ORDER BY n.created_at DESC, n.id DESC LIMIT 20`,
       [id],
     ),
+    /* its objections to the commission, newest first: the open one is answered here */
+    pool.query(
+      `SELECT ob.id, ob.public_id, ob.amount, ob.note, ob.file_name, ob.mime, ob.bytes, ob.status, ob.result, ob.answer, ob.created_at, ob.reviewed_at,
+              st.name AS reviewer
+         FROM commission_objections ob LEFT JOIN staff st ON st.id = ob.reviewed_by
+        WHERE ob.account_id = $1 ORDER BY ob.created_at DESC, ob.id DESC LIMIT 10`,
+      [id],
+    ),
   ]);
+  /* each case's orders, with Dukkan's count of each (its products after discount and its own rate) beside what the
+     merchant says */
+  const lines = objections.rows.length
+    ? (
+        await pool.query(
+          `SELECT oo.objection_id, oo.number, oo.fee, oo.covered, oo.reason, oo.claimed, oo.decision, oo.corrected,
+                  (o.subtotal - o.discount) AS base, o.commission_bp, ${DELIVERED_AT} AS delivered
+             FROM commission_objection_orders oo JOIN store_orders o ON o.id = oo.order_id
+            WHERE oo.objection_id = ANY($1::bigint[]) ORDER BY oo.number`,
+          [objections.rows.map((r) => r.id)],
+        )
+      ).rows
+    : [];
   const { own, ...settings } = s.settings;
   return answer({
     result: "ok",
@@ -42,6 +65,34 @@ export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
     due: s.due,
     late: s.late,
     payBy: s.payBy,
+    held: s.held,
+    objections: objections.rows.map((r) => ({
+      n: Number(r.id),
+      id: String(r.public_id),
+      amount: String(r.amount),
+      note: String(r.note ?? ""),
+      file: r.mime ? { name: String(r.file_name ?? ""), mime: String(r.mime), bytes: Number(r.bytes) } : null,
+      status: String(r.status),
+      result: r.result ? String(r.result) : null,
+      answer: r.answer ? String(r.answer) : "",
+      at: r.created_at,
+      reviewedAt: r.reviewed_at,
+      reviewer: r.reviewer ? String(r.reviewer) : null,
+      lines: lines
+        .filter((l) => String(l.objection_id) === String(r.id))
+        .map((l) => ({
+          n: Number(l.number),
+          base: String(l.base),
+          bp: l.commission_bp == null ? settings.rateBp : Number(l.commission_bp),
+          fee: String(l.fee),
+          covered: String(l.covered),
+          delivered: l.delivered,
+          reason: String(l.reason),
+          claimed: l.claimed == null ? null : String(l.claimed),
+          decision: l.decision ? String(l.decision) : null,
+          corrected: l.corrected == null ? null : String(l.corrected),
+        })),
+    })),
     notices: notices.rows.map((r) => ({
       id: String(r.public_id),
       amount: String(r.amount),

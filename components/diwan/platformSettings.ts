@@ -41,6 +41,11 @@ export type CommissionSettings = { rateBp: number; payHours: number; graceDays: 
 /* Where merchants pay Dukkan its commission, shown on the Wallet's pay slip: the CliQ alias and the name on it, the bank
    (both languages), the account name and the IBAN */
 export type CommissionPayee = { cliqAlias: string; cliqName: string; bank: Bi; accountName: string; iban: string };
+/* A merchant's objection to the commission (his Wallet's «اعترض على العمولة», server/objections.ts): on = merchants can
+   raise new ones (off: the Wallet shows no button and the server refuses new ones; open ones still show and staff still
+   answer them); reviewDays = the working days Dukkan's team usually takes to answer, told to the merchant on his case
+   stub. Both sample values (owner, 13 Dec 2026). */
+export type CommissionObjection = { on: boolean; reviewDays: number };
 
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
@@ -52,6 +57,7 @@ export type PlatformSettings = {
   support_reply_hours: number;
   commission: CommissionSettings;
   commission_payee: CommissionPayee;
+  commission_objection: CommissionObjection;
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -60,7 +66,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "commission_objection"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
@@ -132,6 +138,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     accountName: "DUKAN LLC",
     iban: "JO00 0000 0000 0000 0000 0000 0000 00",
   },
+  /* SAMPLE values (owner, 13 Dec 2026): objections on, answered within 3 working days */
+  commission_objection: { on: true, reviewDays: 3 },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -170,6 +178,8 @@ export const LIMITS = {
      card at most 100,000 delivered orders away */
   rateBpMax: 5000, payHoursMin: 1, payHoursMax: 720, graceDaysMax: 90, levelMax: 100_000,
   payeeLine: 80, cliqAlias: 40, iban: 42,
+  /* the working days an objection usually takes to answer: 1 to 30 */
+  reviewDaysMax: 30,
 };
 
 /** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
@@ -329,6 +339,13 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       const iban = line(typeof v.iban === "string" ? latin(v.iban).toUpperCase() : v.iban, LIMITS.iban);
       if (!cliqAlias || !cliqName || !accountName || !bankEn || !bankAr || !iban || !okIban(iban)) return null;
       return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
+    }
+
+    case "commission_objection": {
+      /* on or off, and a whole number of working days from 1 to 30; anything else is refused, never rounded */
+      if (!isObj(v) || typeof v.on !== "boolean") return null;
+      const reviewDays = wholeIn(v.reviewDays, 1, LIMITS.reviewDaysMax);
+      return reviewDays === null ? null : { on: v.on, reviewDays };
     }
   }
   return null;

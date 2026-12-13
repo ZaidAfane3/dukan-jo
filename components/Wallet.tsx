@@ -12,6 +12,8 @@ import { storeToday } from "./records";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { DUKKAN_MARK_PATH } from "./DukkanMark";
 import { CLIQ_LEVEL, commissionOf, daysText, deliveredText, hoursText, ordersText, rateText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./commission";
+import { Bank, FILE_MAX, growIn, Icon, IC, Line, money, payByText, reduced, shrinkOut, TICK, TT, wait, X_PATH, ZIG_POINTS, type Lang } from "./walletBits";
+import Link from "next/link";
 import "./wallet.css";
 
 /* The merchant's Wallet («المحفظة»): his store's money, as the owner approved it on 12 Dec 2026 (the mock-up
@@ -24,7 +26,6 @@ import "./wallet.css";
    lands; transform and opacity only, plain fades with reduced motion. The card never moves: only its shine follows the
    cursor. */
 
-type Lang = "ar" | "en";
 type Per = "month" | "day";
 type Range = { from: string; to: string } | null;
 type Tab = "all" | WalletPay | "due";
@@ -64,72 +65,6 @@ function words(lang: Lang) {
 }
 type W = ReturnType<typeof words>;
 
-/** An amount as the mock-up writes it: two decimals, thousands with commas, Latin digits ("2,459.92") */
-const money = (n: number) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-/* ---------- two-tone icons (the icon rule: espresso line, one cream-orange shape; tokens in wallet.css) ---------- */
-/** `tint`: the one filled shape, drawn first; `d`: the lines */
-function TT({ tint, d, size = 24 }: { tint?: string; d: string[]; size?: number }) {
-  return (
-    <svg className="wl-tt" viewBox="0 0 24 24" width={size} height={size} aria-hidden focusable="false">
-      {tint && <path className="tn" d={tint} />}
-      <g className="ln" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
-        {d.map((p) => (
-          <path key={p} d={p} />
-        ))}
-      </g>
-    </svg>
-  );
-}
-const CIRCLE = "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0Z";
-const IC = {
-  /* a card (Keyline credit-card) */
-  pay: { tint: "M2 9H22V17C22 18.6569 20.6569 20 19 20H5C3.3431 20 2 18.6569 2 17Z", d: ["M2 9H22M2 7C2 5.3431 3.3431 4 5 4H19C20.6569 4 22 5.3431 22 7V17C22 18.6569 20.6569 20 19 20H5C3.3431 20 2 18.6569 2 17V7Z"] },
-  /* Dukkan's chamfered «D» as a two-tone outline */
-  dk: { tint: "M3.6 2.34H13.68L20.4 9.06V14.94L13.68 21.66H10.32L3.6 14.94Z", d: ["M3.6 2.34H13.68L20.4 9.06V14.94L13.68 21.66H10.32L3.6 14.94Z", "M8.22 6.96V17.04H12L15.78 13.26V10.74L12 6.96Z"] },
-  cash: { tint: "M14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12Z", d: ["M22 17L22 7C22 5.8954 21.1046 5 20 5L4 5C2.8954 5 2 5.8954 2 7L2 17C2 18.1046 2.8954 19 4 19L20 19C21.1046 19 22 18.1046 22 17ZM14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12ZM17 9L18 9M7 15L6 15"] },
-  paid: { tint: CIRCLE, d: [CIRCLE, "M8 12.2l2.7 2.8L16 9.5"] },
-  wait: { tint: CIRCLE, d: [CIRCLE, "M12 7.5V12l3 2"] },
-  now: { tint: CIRCLE, d: [CIRCLE, "M12 7.5V12l3 2"] },
-  bell: { tint: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z", d: ["M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z", "M10 20.5a2 2 0 0 0 4 0"] },
-  pause: { tint: CIRCLE, d: [CIRCLE, "M10 9v6M14 9v6"] },
-  court: { tint: "M3.5 9.5L12 4l8.5 5.5Z", d: ["M3.5 9.5L12 4l8.5 5.5Z", "M6 12.5v5M10 12.5v5M14 12.5v5M18 12.5v5M3.5 20h17"] },
-  safe: { tint: "M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5c-4.3-1.5-7.5-5-7.5-9.5V6Z", d: ["M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5c-4.3-1.5-7.5-5-7.5-9.5V6Z", "M8.8 12.2l2.2 2.3L15.4 10"] },
-  check: { tint: "M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z", d: ["M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z", "M8 12L10.6667 15L16 9"] },
-  lock: { tint: "M5 11C5 9.8954 5.8954 9 7 9H17C18.1046 9 19 9.8954 19 11V19C19 20.1046 18.1046 21 17 21H7C5.8954 21 5 20.1046 5 19V11Z", d: ["M5 11C5 9.8954 5.8954 9 7 9H17C18.1046 9 19 9.8954 19 11V19C19 20.1046 18.1046 21 17 21H7C5.8954 21 5 20.1046 5 19V11Z", "M8 9V7C8 4.7909 9.7909 3 12 3C14.2091 3 16 4.7909 16 7V9"] },
-} as const;
-const Icon = ({ k, size = 24 }: { k: keyof typeof IC; size?: number }) => <TT tint={IC[k].tint} d={[...IC[k].d]} size={size} />;
-
-/** A one-line icon in the text colour (the small controls: close, copy, upload) */
-const Line = ({ d, size = 18, width = 1.9 }: { d: string; size?: number; width?: number }) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
-    <path d={d} />
-  </svg>
-);
-const X_PATH = "M7 7l10 10M17 7L7 17";
-const TICK = "M5 12.5l4.2 4L19 7";
-/* a small bank (pediment and columns), two-tone */
-const Bank = () => <TT tint="M3.5 9.5L12 4l8.5 5.5Z" d={["M3.5 9.5L12 4l8.5 5.5Z", "M6 12.5v5M10 12.5v5M14 12.5v5M18 12.5v5M3.5 20h17"]} />;
-
-/* ---------- motion: a dialog grows out of the control that opened it and shrinks back into it ---------- */
-const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-function fromTo(box: Element, btn: Element) {
-  const r = box.getBoundingClientRect();
-  const b = btn.getBoundingClientRect();
-  return `translate(${b.left + b.width / 2 - (r.left + r.width / 2)}px,${b.top + b.height / 2 - (r.top + r.height / 2)}px) scale(.06)`;
-}
-function growIn(bd: HTMLElement, box: HTMLElement, btn: HTMLElement | null) {
-  bd.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: "ease" });
-  if (reduced() || !btn?.isConnected) return void box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
-  box.animate([{ transform: fromTo(box, btn), opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: "none", opacity: 1 }], { duration: 640, easing: "cubic-bezier(.3,1.18,.5,1)" });
-}
-async function shrinkOut(bd: HTMLElement, box: HTMLElement, btn: HTMLElement | null, ms = 300) {
-  bd.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: "ease", fill: "forwards" });
-  if (!reduced() && btn?.isConnected)
-    box.animate([{ transform: "none", opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: fromTo(box, btn), opacity: 0 }], { duration: ms, easing: "cubic-bezier(.55,0,.8,.3)", fill: "forwards" });
-  await wait(ms + 10);
-}
 
 /* ---------- the period ---------- */
 const monthStart = (today: string) => `${today.slice(0, 7)}-01`;
@@ -286,8 +221,9 @@ function emptyWallet(from: string, to: string, today: string): WalletData {
     settings: c,
     payee: SETTING_DEFAULTS.commission_payee,
     level: { delivered: 0, index: 0, cliqOpen: false, kept: false },
-    period: { from, to, today, sales: 0, byPay: { cash: 0, cliq: 0, card: 0 }, commissionPaid: 0, cashToCollect: 0 },
-    due: { amount: 0, late: 0, payBy: null },
+    period: { from, to, today, sales: 0, byPay: { cash: 0, cliq: 0, card: 0 }, commissionPaid: 0, cashToCollect: 0, commission: 0 },
+    due: { amount: 0, late: 0, payBy: null, held: 0 },
+    objection: { on: false, reviewDays: SETTING_DEFAULTS.commission_objection.reviewDays, latest: null },
     notice: null,
     pays: ["cash"],
     rows: [],
@@ -295,7 +231,9 @@ function emptyWallet(from: string, to: string, today: string): WalletData {
   };
 }
 
-type Modal = { kind: "card" | "flow" | "pay"; btn: HTMLElement | null } | null;
+/* object: «اعترض على العمولة», opening on the math (start 1) or on his case's stub (start 4) */
+type Kind = "card" | "flow" | "pay";
+type Modal = { kind: Kind; btn: HTMLElement | null } | null;
 
 export function Wallet() {
   const { lang } = usePrefs();
@@ -356,8 +294,21 @@ export function Wallet() {
   const pct = next ? Math.min(100, (delivered / next) * 100) : 100;
   const leftText = next === null ? t("وصلت إلى أعلى بطاقة", "You're on the highest card") : delivered >= next ? `${t("وصلت إلى ", "You reached ")}${w.level(level + 1).card}` : `${ordersText(next - delivered, lang)}${t(" حتى ", " to ")}${w.level(level + 1).card}`;
 
-  const open = (kind: "card" | "flow" | "pay", btn: HTMLElement | null) => setModal({ kind, btn });
+  const open = (kind: Kind, btn: HTMLElement | null) => setModal({ kind, btn });
   const waiting = d?.notice?.status === "waiting";
+
+  /* the objection page's «الأرقام صحيحة، سأدفع» comes back here as /wallet?pay=1: the pay pop-up opens once the Wallet
+     is in, when something is due and no receipt is waiting (else he just lands on his Wallet) */
+  const payAsked = useRef(false);
+  useEffect(() => {
+    if (payAsked.current || !d || typeof window === "undefined") return;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("pay") !== "1") return;
+    payAsked.current = true;
+    q.delete("pay");
+    history.replaceState(null, "", window.location.pathname + (q.size ? `?${q}` : ""));
+    if (d.due.amount > 0 && d.notice?.status !== "waiting" && onServer()) setModal({ kind: "pay", btn: payBtnRef.current });
+  }, [d]);
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -634,20 +585,30 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
   );
 }
 
-/** "Mon 14 Dec, 10:00 AM" / «الاثنين 14 ديسمبر، 10:00 ص», Jordan time */
-function payByText(ms: number, lang: Lang) {
-  const loc = dateLocale(lang);
-  const day = new Date(ms).toLocaleDateString(loc, { weekday: lang === "ar" ? "long" : "short", day: "numeric", month: lang === "ar" ? "long" : "short", timeZone: "Asia/Amman" });
-  const time = new Date(ms).toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Amman" });
-  return `${day}${lang === "ar" ? "، " : ", "}${time}`;
-}
 
 /* ---------- the commission due (all time; it never follows the period) ---------- */
+/* a magnifier over a receipt (the objection button), two-tone: the lens is the one cream-orange shape */
+const AuditIcon = () => (
+  <TT
+    size={18}
+    tint="M20 15.5a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0Z"
+    d={["M10.5 20.2L9 19.2l-2 1.3-2-1.3V4.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v5", "M8 7.5h5M8 10.5h3.5", "M20 15.5a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0Z", "M19 18l2.5 2.5"]}
+  />
+);
+
 function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
-  w: W; d: WalletData; lang: Lang; waiting: boolean; payBtnRef: React.RefObject<HTMLButtonElement | null>; onPay: (btn: HTMLElement) => void; onSeeOrders: () => void;
+  w: W; d: WalletData; lang: Lang; waiting: boolean; payBtnRef: React.RefObject<HTMLButtonElement | null>;
+  onPay: (btn: HTMLElement) => void; onSeeOrders: () => void;
 }) {
   const t = w.t;
   const due = d.due.amount > 0;
+  /* «اعترض على العمولة» opens its own page (/wallet/objection: money is serious, so a plain statement, not a pop-up),
+     while Diwan has objections on and something is due or was charged in the period. His latest case (open, or answered
+     in the last 30 days) turns it into «تابع اعتراضك», to the same page, and an open one shows the amber pill. */
+  const latest = d.objection.latest;
+  const isOpen = latest?.status === "open";
+  const canObject = onServer() && d.objection.on && (due || d.period.commission > 0);
+  const caseNo = latest ? <span dir="ltr">#{latest.n}</span> : null;
   const cm = (v: number) => (
     <>
       {w.jod} <span dir="ltr">{money(v)}</span>
@@ -687,6 +648,21 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
           ) : (
             <p className="b">{t("لا عمولة مستحقة عليك الآن.", "No commission due right now.")}</p>
           )}
+          {/* the commission his open objection set aside: not in the amount above, and never late until Dukkan answers */}
+          {d.due.held > 0 && (
+            <p className="b">
+              {cm(d.due.held)}
+              {t(" معلّقة حتى نردّ على اعتراضك", " set aside until we answer your objection")}
+            </p>
+          )}
+          {isOpen && (
+            <p className="o">
+              <span className="wl-opill">
+                {t("اعتراض قيد المراجعة · ", "Objection under review · ")}
+                {caseNo}
+              </span>
+            </p>
+          )}
           {/* the last notice he sent was not accepted: Dukkan's reason, until he sends a new one */}
           {d.notice?.status === "rejected" && (
             <p className="r" role="status">
@@ -700,18 +676,36 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
             </p>
           )}
         </div>
-        {due &&
-          (waiting ? (
-            <span className="wl-sact">
-              <span className="wl-stamp sm">{w.stamp}</span>
-            </span>
-          ) : (
-            onServer() && (
-              <button ref={payBtnRef} type="button" className="wl-paybtn" aria-haspopup="dialog" onClick={(e) => onPay(e.currentTarget)}>
-                {t("ادفع العمولة", "Pay commission")}
-              </button>
-            )
-          ))}
+        {(due || canObject || (latest && onServer())) && (
+          <div className="wl-acts">
+            {latest && onServer() ? (
+              <Link href="/wallet/objection" className="wl-objbtn">
+                <AuditIcon />
+                {t("تابع اعتراضك", "Follow your objection")}
+              </Link>
+            ) : (
+              canObject && (
+                <Link href="/wallet/objection" className="wl-objbtn">
+                  <AuditIcon />
+                  {t("اعترض على العمولة", "Question this commission")}
+                </Link>
+              )
+            )}
+            {due &&
+              (waiting ? (
+                /* where the focus lands once the receipt is sent (the pay button it replaces is gone) */
+                <span id="wl-sent" className="wl-sact" tabIndex={-1}>
+                  <span className="wl-stamp sm">{w.stamp}</span>
+                </span>
+              ) : (
+                onServer() && (
+                  <button ref={payBtnRef} type="button" className="wl-paybtn" aria-haspopup="dialog" onClick={(e) => onPay(e.currentTarget)}>
+                    {t("ادفع العمولة", "Pay commission")}
+                  </button>
+                )
+              ))}
+          </div>
+        )}
       </div>
       {due && (
         <div className="wl-s2">
@@ -845,6 +839,10 @@ function stateWords(w: W, lang: Lang, r: WalletRow): string {
       return t("متأخرة · مهلة السماح", "Late · grace period");
     case "back":
       return t("مسترجع", "Refunded");
+    case "held":
+      return t("معترض عليه", "Disputed");
+    case "waived":
+      return t("أُلغيت العمولة", "Commission waived");
   }
 }
 function ago(ms: number, now: number, lang: Lang) {
@@ -950,7 +948,8 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
 
 /* ---------- the pop-ups ---------- */
 function ModalHost({ modal, w, d, lang, close, payBtnRef, sent }: {
-  modal: NonNullable<Modal>; w: W; d: WalletData; lang: Lang; close: () => void; payBtnRef: React.RefObject<HTMLButtonElement | null>; sent: (at: number) => void;
+  modal: NonNullable<Modal>; w: W; d: WalletData; lang: Lang; close: () => void; payBtnRef: React.RefObject<HTMLButtonElement | null>;
+  sent: (at: number) => void;
 }) {
   const bd = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -960,12 +959,15 @@ function ModalHost({ modal, w, d, lang, close, payBtnRef, sent }: {
     if (bd.current && box.current) growIn(bd.current, box.current, modal.btn);
     box.current?.querySelector<HTMLElement>("[data-close]")?.focus({ preventScroll: true });
   }, [modal.btn]);
+  /* the pop-up shrinks back into its button (the pay button may have been drawn again meanwhile: its newest); `then`
+     replaces the plain close and its focus return (a sent receipt: the pay button is gone by then) */
   const shut = useCallback(
-    async (ms?: number) => {
+    async (ms?: number, then?: () => void) => {
       if (closing.current || !bd.current || !box.current) return;
       closing.current = true;
       const back = modal.kind === "pay" ? payBtnRef.current ?? modal.btn : modal.btn;
       await shrinkOut(bd.current, box.current, back, ms);
+      if (then) return then();
       close();
       back?.focus({ preventScroll: true });
     },
@@ -993,9 +995,14 @@ function ModalHost({ modal, w, d, lang, close, payBtnRef, sent }: {
             lang={lang}
             setBusy={(b) => (busy.current = b)}
             cancel={() => void shut()}
+            /* the receipt is sent: the pay button turns into the «بانتظار التأكيد» stamp, and the focus goes to that stamp
+               (not to the button that just left, where a keyboard user would lose his place) */
             done={async (at) => {
-              await shut(350);
-              sent(at);
+              await shut(350, () => {
+                close();
+                sent(at);
+                requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("wl-sent")?.focus({ preventScroll: true })));
+              });
             }}
           />
         </div>
@@ -1180,8 +1187,6 @@ function FlowModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
 }
 
 /* ---------- «ادفع العمولة»: Dukkan's printer prints the commission slip; the proof goes with «دفعتُ — أرسل الإشعار» ---------- */
-const FILE_MAX = 5 * 1024 * 1024;
-const ZIG_POINTS = "0,0 5,10 10,0 15,10 20,0 25,10 30,0 35,10 40,0 45,10 50,0 55,10 60,0 65,10 70,0 75,10 80,0 85,10 90,0 95,10 100,0";
 
 function SlipRow({ w, label, value, ltr = false }: { w: W; label: string; value: string; ltr?: boolean }) {
   const t = w.t;

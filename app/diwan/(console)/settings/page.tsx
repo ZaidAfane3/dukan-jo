@@ -50,6 +50,7 @@ export default function SettingsPage() {
                 have its own commission values on its page */}
             <Commission e={d.settings.commission} />
             <Payee e={d.settings.commission_payee} />
+            <Objections e={d.settings.commission_objection} />
             <div className="xl:col-span-2">
               <LegalTemplates e={d.settings.store_legal_templates} legal={d.legal} />
             </div>
@@ -793,6 +794,64 @@ function Commission({ e }: { e: Entry<"commission"> }) {
           "البطاقة البرتقالية هي البداية (الدفع عند الاستلام). المتاجر التي كان كليك مفعّلًا لديها قبل البطاقات تحتفظ به.",
         )}
       </p>
+    </Section>
+  );
+}
+
+/* Objections to the commission (the merchant's Wallet: «اعترض على العمولة»): on or off, and how many working days an
+   answer usually takes (his case stub says it). Off: no new objections (the button is gone and the server refuses
+   them); the ones open still show on his Wallet and are still answered on the store's page. */
+function Objections({ e }: { e: Entry<"commission_objection"> }) {
+  const t = useT();
+  const s = useSaver("commission_objection", e);
+  const v = s.value;
+  const [days, setDays] = useState(String(e.value.reviewDays));
+  useEffect(() => setDays(String(s.value.reviewDays)), [s.value]);
+  const n = wholeIn(days, 1, LIMITS.reviewDaysMax);
+  return (
+    <Section
+      title={t("Objections to the commission", "الاعتراض على العمولة")}
+      sub={t(
+        "Merchants can question the commission from their Wallet: Dukkan shows them the math, then they raise an objection you answer on the store's page. Off: no new objections; the open ones are still answered.",
+        "يستطيع التاجر الاعتراض على العمولة من محفظته: يعرض له دكان الحساب، ثم يرفع اعتراضًا تردّ عليه في صفحة المتجر. عند الإيقاف: لا اعتراضات جديدة، ويبقى الرد على المفتوحة منها.",
+      )}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save({ on: v.on, reviewDays: n ?? NaN })}
+    >
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-soft/70 p-3">
+        <span>
+          <span className="block text-sm font-semibold">{t("Merchants can object", "يستطيع التاجر الاعتراض")}</span>
+          <span className={`text-xs font-semibold ${v.on ? "text-emerald-700" : "text-muted"}`}>{v.on ? t("On", "مفعّل") : t("Off", "متوقف")}</span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={v.on}
+          aria-label={t("Objections to the commission", "الاعتراض على العمولة")}
+          onClick={() => s.setValue({ ...v, on: !v.on })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-primary" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
+      <div>
+        <label htmlFor="objection-days" className="mb-1 block text-xs font-semibold text-muted">{t("Working days to answer", "أيام العمل للرد")}</label>
+        <input
+          id="objection-days"
+          dir="ltr"
+          type="text"
+          inputMode="numeric"
+          maxLength={2}
+          className={`${field} w-32`}
+          value={days}
+          aria-invalid={n === null}
+          onChange={(x) => setDays(latin(x.target.value))}
+        />
+        {n === null && <p className="mt-1 text-xs text-red-600">{t("A whole number of days from 1 to 30.", "عدد أيام صحيح من 1 إلى 30.")}</p>}
+        <p className="mt-1 text-xs text-muted">{t("The merchant reads: “Dukkan's team usually answers within N working days.”", "يقرأ التاجر: «يردّ فريق دكان عادةً خلال N أيام عمل.»")}</p>
+      </div>
     </Section>
   );
 }

@@ -107,6 +107,16 @@
 .wl-paybtn:hover { opacity: 0.88; }
 .wl-paybtn:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; }
 .wl-sact { flex: none; display: flex; align-items: center; justify-content: flex-end; }
+/* the strip's buttons: «اعترض على العمولة» (a quiet text link to its own page) beside «ادفع العمولة» */
+.wl-acts { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 18px; margin-inline-start: auto; }
+.wl-objbtn { display: inline-flex; align-items: center; gap: 7px; padding: 6px 2px; border: 0; background: none; color: var(--w-ink); font: inherit; font-size: 14px; line-height: 22px; font-weight: 600; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; transition: text-decoration-color 0.2s; white-space: nowrap; }
+.wl-objbtn:hover { text-decoration-color: currentColor; }
+.wl-objbtn:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; border-radius: 6px; }
+.wl-objbtn svg { flex: none; }
+.wl-sdl .o { margin-top: 6px; }
+/* his open objection: an amber pill */
+.wl-opill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; background: #fbe6c8; color: #7a4a0c; font-size: 13px; line-height: 22px; font-weight: 600; white-space: nowrap; }
+.wl-opill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #d98a1c; margin-inline-end: 4px; }
 .wl-s2 { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid var(--w-div); padding-top: 14px; }
 .wl-s2 .wl-when { margin: 0; font-size: 13px; line-height: 20px; color: var(--w-muted); }
 .wl-go { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--w-link); font-size: 15px; line-height: 24px; font-weight: 700; cursor: pointer; }
@@ -121,13 +131,15 @@
 .wl-pill.after, .wl-pill.back { background: var(--w-wait); color: var(--w-wait-ink); }
 .wl-pill.paid { background: var(--w-paid); color: var(--w-paid-ink); }
 .wl-pill.late { background: var(--w-lt); color: var(--w-lt-ink); }
+.wl-pill.held { background: #fbe6c8; color: #7a4a0c; }
+.wl-pill.waived { background: var(--w-wait); color: var(--w-paid-ink); }
 
 @container wlhero (max-width: 1197px) {
   .wl-s1 { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "st bt" "dl dl"; gap: 12px 28px; align-items: center; }
   .wl-sst { grid-area: st; }
   .wl-svl { display: none; }
   .wl-sdl { grid-area: dl; }
-  .wl-paybtn, .wl-sact { grid-area: bt; }
+  .wl-acts { grid-area: bt; }
 }
 @container wlhero (max-width: 919px) {
   .wl-hero-top { grid-template-columns: minmax(0, 1fr); gap: 28px; }
@@ -135,6 +147,7 @@
   .wl-fig + .wl-fig { border-inline-start: 0; padding-inline-start: 0; }
   .wl-s1 { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
   .wl-sdl p { white-space: normal; }
+  .wl-acts { flex-direction: column; align-items: stretch; }
   .wl-paybtn { width: 100%; }
   .wl-s2 { flex-direction: column; align-items: flex-start; }
 }
@@ -405,3 +418,116 @@ svg.wl-sic { width: 24px; }
 .wl-sact .wl-stamp.sm { animation: wlIn 0.25s ease both; }
 @keyframes wlIn { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .wl-sact .wl-stamp.sm { animation: none; } }
+
+/* ---------- «اعترض على العمولة»: its own page (components/WalletObjection.tsx, app/wallet/objection), as the
+   mock-up's objection page (W.mobj). Money is serious (the owner, 13 Dec): plain tables, plain checkboxes, a calm
+   fade only ---------- */
+.wl-back { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--w-link); }
+.wl-back:hover { text-decoration: underline; text-underline-offset: 4px; }
+.wl-back:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; border-radius: 6px; }
+.wl-sub { margin: 6px 0 0; font-size: 14px; color: var(--w-muted); }
+.wl-ob { padding: 28px 30px; display: grid; gap: 22px; }
+.wl-ob h2 { margin: 0; font-size: 20px; line-height: 1.35; font-weight: 800; }
+.wl-ob .sub { margin: 0; font-size: 14px; line-height: 1.7; color: var(--w-muted); }
+.wl-obfade { animation: wlObFade 0.24s ease-out; }
+@keyframes wlObFade { from { opacity: 0; } to { opacity: 1; } }
+/* the steps (and the case's track): a numbered circle, a tick once done */
+.wl-osteps { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; margin: 0; padding: 0; list-style: none; }
+.wl-osteps li { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--w-muted); }
+.wl-osteps .n { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid rgb(var(--fg) / 0.25); font-size: 12px; font-weight: 700; color: var(--w-ink); }
+.wl-osteps li.done .n { background: rgb(var(--ink)); border-color: rgb(var(--ink)); color: rgb(var(--on-ink)); }
+.wl-osteps li.cur .n { border-color: rgb(var(--ink)); }
+.wl-osteps li.cur, .wl-osteps li.done { color: var(--w-ink); font-weight: 700; }
+.wl-osteps.track li + li::before { content: ""; width: 32px; height: 1.5px; background: rgb(var(--fg) / 0.15); margin-inline-end: 6px; }
+.wl-osteps.track li.done + li::before { background: rgb(var(--ink)); }
+/* the statement */
+.wl-otw { overflow-x: auto; }
+.wl-ot { width: 100%; min-width: 820px; border-collapse: collapse; font-size: 15px; }
+.wl-ot.sm { min-width: 560px; }
+.wl-ot th { padding: 10px 12px; text-align: start; font-size: 13px; font-weight: 500; color: var(--w-muted); border-bottom: 1px solid var(--w-line); white-space: nowrap; }
+.wl-ot td { padding: 16px 12px; border-bottom: 1px solid var(--w-line); vertical-align: middle; white-space: nowrap; }
+.wl-ot td.b { font-weight: 700; }
+.wl-ot td.st { display: flex; flex-wrap: wrap; gap: 6px; }
+.wl-ot .on { font-weight: 700; color: var(--w-link); text-decoration: underline; text-underline-offset: 3px; }
+.wl-ot .on:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; border-radius: 4px; }
+.wl-ot tr.sel td { background: #fdf3e7; }
+.wl-ot .ck { width: 40px; }
+.wl-ot tfoot td { border-top: 1.5px solid rgb(var(--ink)); border-bottom: 0; font-weight: 700; }
+.wl-ot input[type="checkbox"], .wl-acks input[type="checkbox"] { width: 18px; height: 18px; accent-color: rgb(var(--ink)); cursor: pointer; }
+.wl-ot input[type="checkbox"]:disabled { cursor: not-allowed; opacity: 0.35; }
+.wl-otag { display: inline-block; padding: 2px 10px; border-radius: 8px; font-size: 13px; line-height: 22px; font-weight: 600; white-space: nowrap; background: #fbe6c8; color: #7a4a0c; }
+/* under the statement: where the rate comes from, beside commission − paid = due */
+.wl-ounder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 24px; align-items: start; }
+.wl-orate h3 { margin: 0 0 8px; font-size: 16px; font-weight: 800; }
+.wl-orate p { margin: 0 0 8px; font-size: 14px; line-height: 1.8; }
+.wl-osum { margin: 0; padding: 14px 18px; border-radius: 14px; background: var(--w-soft); display: grid; gap: 8px; }
+.wl-osum > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.wl-osum dt { color: var(--w-muted); }
+.wl-osum dd { margin: 0; font-weight: 700; }
+.wl-osum .due { border-top: 1px solid rgb(var(--fg) / 0.15); padding-top: 10px; margin-top: 2px; font-size: 15px; }
+.wl-osum .due dt { color: var(--w-ink); font-weight: 800; }
+/* «أرقامك»: five figures in a row */
+.wl-okpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; }
+.wl-okpis > div { padding: 0 20px; border-inline-start: 1px solid var(--w-line); }
+.wl-okpis > div:first-child { padding-inline-start: 0; border-inline-start: 0; }
+.wl-okpis dt { font-size: 14px; color: var(--w-muted); }
+.wl-okpis dd { margin: 8px 0 0; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+/* the buttons under a card: «رجوع» at the start, the step's own at the end */
+.wl-oacts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.wl-oacts .two, .wl-confirm .two { display: flex; flex-wrap: wrap; gap: 10px; }
+.wl-ghost { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 22px; border-radius: 999px; border: 1px solid rgb(var(--fg) / 0.15); background: var(--w-white); color: var(--w-ink); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.wl-ghost:hover:not(:disabled) { border-color: var(--w-ink); }
+.wl-ghost:disabled { opacity: 0.45; cursor: not-allowed; }
+.wl-ghost:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; }
+.wl-obtn { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--w-paybtn); color: var(--w-paybtn-ink); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; transition: opacity 0.2s; }
+.wl-obtn:hover:not(:disabled):not([aria-disabled="true"]) { opacity: 0.88; }
+.wl-obtn:disabled, .wl-obtn[aria-disabled="true"] { background: rgb(var(--fg) / 0.32); cursor: not-allowed; }
+.wl-obtn:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; }
+/* step 2: a reason per ticked order */
+.wl-ohint { margin: 0; font-size: 14px; color: var(--w-muted); }
+.wl-ohint.bad { color: var(--w-bad); font-weight: 600; }
+.wl-owhy { display: grid; gap: 10px; }
+.wl-owrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; padding: 16px 18px; border: 1px solid var(--w-line); border-radius: 14px; }
+.wl-owrow.bad { border-color: var(--w-bad); }
+.wl-owrow .wn { display: grid; gap: 4px; min-width: 70px; font-size: 14px; }
+.wl-owrow .wn b { font-size: 15px; }
+.wl-owrow .wf { display: grid; gap: 6px; font-size: 13px; color: var(--w-muted); }
+.wl-owrow .amt { display: flex; align-items: center; gap: 8px; }
+.wl-ofield { height: 42px; min-width: 240px; padding: 0 14px; border-radius: 999px; border: 1px solid rgb(var(--fg) / 0.15); background: var(--w-soft); color: var(--w-ink); font: inherit; font-size: 15px; }
+input.wl-ofield { min-width: 200px; border-radius: 12px; background: var(--w-white); }
+.wl-ofield:focus { outline: none; border-color: rgb(var(--primary)); box-shadow: 0 0 0 3px rgb(var(--primary) / 0.25); }
+.wl-omore { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.wl-olbl { display: block; margin-bottom: 8px; font-size: 14px; color: var(--w-muted); }
+.wl-otaw { position: relative; }
+.wl-otaw .wl-ta { height: 118px; min-height: 118px; padding-bottom: 26px; }
+.wl-otaw small { position: absolute; bottom: 8px; inset-inline-end: 12px; font-size: 12px; color: var(--w-muted); }
+.wl-drop.sm { min-height: 118px; flex-direction: row; justify-content: flex-start; text-align: start; padding: 16px 18px; gap: 12px; border-style: dashed; background: var(--w-soft); }
+.wl-drop.sm svg { width: 22px; height: 22px; flex: none; }
+.wl-drop.sm b { font-size: 15px; }
+.wl-drop.sm b small { font-weight: 400; color: var(--w-muted); }
+.wl-drop.sm > span > small { font-size: 13px; }
+.wl-drop .browse { margin-inline-start: auto; padding: 6px 14px; border-radius: 999px; border: 1px solid rgb(var(--fg) / 0.15); background: var(--w-white); color: var(--w-ink); font-size: 14px; font-weight: 600; }
+.wl-olive { margin: 0; font-size: 16px; font-weight: 800; min-height: 1.4em; }
+/* step 3 */
+.wl-onote { margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--w-soft); font-size: 14px; line-height: 1.7; }
+.wl-acks { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.wl-acks label { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid var(--w-line); border-radius: 12px; font-size: 15px; line-height: 1.6; cursor: pointer; }
+.wl-acks input { margin-top: 3px; flex: none; }
+.wl-oraise { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.wl-oraise small { font-size: 13px; color: var(--w-muted); }
+.wl-confirm { display: grid; gap: 12px; padding: 16px 18px; border-radius: 14px; border: 1px solid rgb(var(--fg) / 0.15); background: var(--w-soft); }
+.wl-confirm p { margin: 0; font-size: 15px; line-height: 1.6; }
+/* the case page */
+.wl-ocase { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 40px; }
+.wl-ofacts { display: grid; grid-template-columns: auto auto; gap: 6px 40px; margin: 0; }
+.wl-ofacts > div { display: contents; }
+.wl-ofacts dt { font-size: 14px; color: var(--w-muted); }
+.wl-ofacts dd { margin: 0; font-size: 15px; font-weight: 700; }
+@media (max-width: 900px) {
+  .wl-ob { padding: 20px; }
+  .wl-ounder, .wl-omore { grid-template-columns: 1fr; }
+  .wl-okpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 0; }
+  .wl-okpis > div:nth-child(odd) { padding-inline-start: 0; border-inline-start: 0; }
+  .wl-ofield { min-width: 0; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .wl-obfade { animation: none; } }
