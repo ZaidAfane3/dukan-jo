@@ -464,6 +464,11 @@ export type Content = {
   };
   support: {
     title: string;
+    /* the page header (mock-up mps.js:1424): the eyebrow's group name and the title, its last word the accent word */
+    eyebrow: string;
+    h1: [string, string];
+    /* a date of today in the list and the conversation: «اليوم · 5:53 م» (owner, 10 Dec) */
+    today: string;
     newTicket: string;
     cols: string[];
     categories: string[];
@@ -1111,6 +1116,9 @@ export const content: Record<Lang, Content> = {
     },
     support: {
       title: "Support tickets",
+      eyebrow: "Support",
+      h1: ["Support ", "tickets"],
+      today: "Today",
       newTicket: "New ticket",
       cols: ["Ticket", "Category", "Status", "Created", "Actions"],
       categories: ["Orders", "Payments", "Technical issue", "Store design", "Suggestions", "Other"],
@@ -1751,6 +1759,9 @@ export const content: Record<Lang, Content> = {
     },
     support: {
       title: "تذاكر الدعم",
+      eyebrow: "الدعم",
+      h1: ["تذاكر ", "الدعم"],
+      today: "اليوم",
       newTicket: "تذكرة جديدة",
       cols: ["التذكرة", "التصنيف", "الحالة", "تاريخ الإنشاء", "إجراءات"],
       categories: ["الطلبات", "المدفوعات", "مشكلة تقنية", "تصميم المتجر", "اقتراحات", "أخرى"],

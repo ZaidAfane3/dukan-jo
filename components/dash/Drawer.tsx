@@ -24,6 +24,10 @@ export function Drawer({
   children,
   width,
   className = "",
+  bodyRef,
+  onBodyScroll,
+  bodyClassName = "",
+  footerClassName = "",
 }: {
   open: boolean;
   onClose: () => void;
@@ -36,6 +40,12 @@ export function Drawer({
   /** CSS width (default min(520px, 94vw)) */
   width?: string;
   className?: string;
+  /** the scrolling body, for a page that follows its end (the ticket conversation) */
+  bodyRef?: React.Ref<HTMLDivElement>;
+  onBodyScroll?: React.UIEventHandler<HTMLDivElement>;
+  bodyClassName?: string;
+  /** the footer's own layout (default: buttons at the end) */
+  footerClassName?: string;
 }) {
   const { lang } = usePrefs();
   const id = useId();
@@ -57,13 +67,17 @@ export function Drawer({
     return () => window.clearTimeout(t);
   }, [open]);
 
+  /* the newest onClose, read when it is needed: a page passes a new function on every render, and the effect below must
+     run only when the drawer opens or closes (else each keystroke would move the focus back to the first field) */
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     const back = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       }
     };
     document.addEventListener("keydown", onKey);
@@ -77,7 +91,7 @@ export function Drawer({
       window.clearTimeout(f);
       back?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!mounted || !shown) return null;
   return createPortal(
@@ -116,8 +130,8 @@ export function Drawer({
             </svg>
           </button>
         </header>
-        <div className="dk-drawer-body">{children}</div>
-        {footer && <footer>{footer}</footer>}
+        <div ref={bodyRef} onScroll={onBodyScroll} className={`dk-drawer-body ${bodyClassName}`}>{children}</div>
+        {footer && <footer className={footerClassName}>{footer}</footer>}
       </div>
     </>,
     document.body,
