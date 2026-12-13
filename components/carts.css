@@ -1,0 +1,167 @@
+/* Marketing > Abandoned carts (components/AbandonedCarts.tsx): the owner's mock-up of 8 Dec 2026
+   (redesign/wip/carts-redesign.js), on the mock-up's own colours (the espresso palette). Everything is under .cz, so
+   nothing here reaches another page; class names keep the mock-up's cz- start (never a bare Tailwind name like "ring"). */
+
+.cz {
+  --cz-ink: #1b120c;
+  --cz-muted: #6e5f52;
+  --cz-line: #ebe4da;
+  --cz-soft: #f6f2ec;
+  --cz-white: #fff;
+  --cz-page: #f8f5ef;
+  --cz-brand: #e67726;
+  --cz-brand-deep: #c4621c;
+  --cz-brand-ink: #8f4512;
+  --cz-brand-tint: #fdebdc;
+  --cz-good: #1f7a4d;
+  --cz-warn: #8a6100;
+  --cz-warn-tint: #fff4d6;
+  --cz-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color: var(--cz-ink);
+}
+/* two-tone icons (the icon rule: espresso line, one cream-orange shape) */
+.cz-tt .tn { fill: #fbd9bf; stroke: none; }
+.cz-tt .ln { fill: none; stroke: currentColor; }
+
+/* ---------- the head (PARITY: the shared PageHead replaces .cz-head's eyebrow, title and line) ---------- */
+.cz-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 4px 0 22px; flex-wrap: wrap; }
+.cz-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: var(--cz-brand-tint); color: var(--cz-brand-ink); border-radius: 999px; padding: 7px 14px; font-size: 12.5px; line-height: 1; font-weight: 600; margin-bottom: 14px; }
+.cz-head h1 { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
+.cz-head h1 em { font-style: italic; font-weight: 700; color: var(--cz-brand); }
+.cz-head p { margin: 6px 0 0; color: var(--cz-muted); max-width: 620px; font-size: 14px; }
+
+/* the period, the chips' row and the sort: pill switches (PARITY: the shared gliding Pill) */
+.cz-seg { display: inline-flex; background: var(--cz-soft); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.cz-seg button { padding: 5px 13px; border-radius: 999px; font-size: 12.5px; color: var(--cz-muted); background: none; border: 0; cursor: pointer; transition: background 0.25s, color 0.25s; }
+.cz-seg button[aria-checked="true"] { background: var(--cz-white); color: var(--cz-ink); box-shadow: 0 1px 2px rgba(27, 18, 12, 0.1); }
+.cz-range button { padding: 8px 15px; font-size: 13px; }
+
+/* ---------- the dark card: the money waiting in carts ---------- */
+.cz-hero { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 28px; padding: 30px 32px; margin-bottom: 16px; background: #1b120c; color: #f8f5ef; border-radius: 18px; }
+/* the mock-up's faint pattern of eight-pointed stars, faded at the edges */
+.cz-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72' fill='none' stroke='%23fff' stroke-width='1'%3E%3Cg transform='translate(36 36)'%3E%3Crect x='-14' y='-14' width='28' height='28'/%3E%3Crect x='-14' y='-14' width='28' height='28' transform='rotate(45)'/%3E%3Ccircle r='5'/%3E%3C/g%3E%3Cpath d='M0 36h16M56 36h16M36 0v16M36 56v16M0 0l8 8M72 0l-8 8M0 72l8-8M72 72l-8-8'/%3E%3C/svg%3E") center/72px repeat; opacity: 0.09; -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); pointer-events: none; }
+.cz-k { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #ffb27a; }
+.cz-big { display: block; margin: 10px 0 6px; font-size: 46px; line-height: 1; font-weight: 700; letter-spacing: -0.02em; }
+.cz-big small { font-size: 18px; opacity: 0.7; }
+.cz-hl p { margin: 0; max-width: 520px; opacity: 0.75; font-size: 14px; }
+.cz-ha { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.cz-ha .cz-hb { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 999px; font-size: 14px; font-weight: 600; border: 0; cursor: pointer; text-decoration: none; }
+.cz-all { background: var(--cz-brand); color: #fff; box-shadow: 0 10px 24px -10px rgba(230, 119, 38, 0.8); transition: transform 0.2s var(--cz-ease), background 0.2s; }
+.cz-all:hover:not(:disabled) { background: var(--cz-brand-deep); transform: translateY(-1px); }
+.cz-all:disabled { cursor: wait; opacity: 0.75; }
+.cz-ghost { background: #ffffff14; color: #fff; box-shadow: inset 0 0 0 1px #ffffff2e; }
+.cz-ghost:hover { background: #ffffff24; }
+.cz-done { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 999px; background: #1f7a4d33; color: #8fe0b5; font-size: 14px; font-weight: 600; }
+.cz-hero :focus-visible { outline: 2px solid #ffb27a; outline-offset: 2px; }
+
+/* the share of carts that came back, a ring that fills */
+.cz-ring { position: relative; flex: none; width: 150px; height: 150px; }
+.cz-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.cz-ring circle { fill: none; stroke-width: 10; }
+.cz-ring .tr { stroke: #ffffff1f; }
+.cz-ring .fg { stroke: var(--cz-brand); stroke-linecap: round; animation: czRing 1.4s var(--cz-ease) 0.35s forwards; }
+.cz-ring.cz-still .fg { animation: none; stroke-dashoffset: var(--cz-off); transition: stroke-dashoffset 0.6s var(--cz-ease); }
+@keyframes czRing { to { stroke-dashoffset: var(--cz-off); } }
+.cz-ring div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.cz-ring b { font-size: 30px; line-height: 1; font-weight: 700; }
+.cz-ring small { display: block; margin: 4px auto 0; font-size: 11.5px; opacity: 0.7; max-width: 96px; }
+
+/* ---------- a cart's road: left → reminded → came back ---------- */
+.cz-road { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; padding: 22px 24px 20px; border: 1px solid var(--cz-line); border-radius: 22px; background: var(--cz-white); }
+.cz-line { position: absolute; top: 41px; inset-inline: calc(16.6% + 6px); height: 3px; border-radius: 3px; background: var(--cz-line); }
+.cz-line span { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--cz-brand-deep), var(--cz-brand)); animation: czLine 1.3s var(--cz-ease) 0.5s forwards; }
+[dir="rtl"] .cz-line span { background: linear-gradient(270deg, var(--cz-brand-deep), var(--cz-brand)); }
+.cz-road.cz-still .cz-line span { animation: none; width: 100%; }
+@keyframes czLine { to { width: 100%; } }
+.cz-st { position: relative; display: grid; justify-items: center; text-align: center; gap: 4px; }
+.cz-st i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-size: 15px; font-weight: 700; font-style: normal; background: var(--cz-white); border: 2px solid var(--cz-line); color: var(--cz-ink); z-index: 1; }
+.cz-st.cz-b i { border-color: var(--cz-brand); color: var(--cz-brand-deep); }
+.cz-st.cz-c i { background: var(--cz-brand); border-color: var(--cz-brand); color: #fff; }
+.cz-st b { margin-top: 6px; font-size: 14px; font-weight: 600; }
+.cz-st small { color: var(--cz-muted); font-size: 12px; max-width: 220px; }
+
+/* ---------- the box: tools, then the carts ---------- */
+.cz-box { padding: 20px 22px; border: 1px solid var(--cz-line); border-radius: 18px; background: var(--cz-white); }
+.cz-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+.cz-q { position: relative; flex: 1 1 220px; display: flex; align-items: center; }
+.cz-q svg { position: absolute; inset-inline-start: 14px; color: var(--cz-muted); pointer-events: none; }
+.cz-q input { width: 100%; height: 40px; padding-inline: 40px 14px; margin: 0; border-radius: 999px; border: 1px solid var(--cz-line); background: var(--cz-white); font-size: 14px; color: var(--cz-ink); outline: none; transition: border-color 0.2s; }
+.cz-q input::placeholder { color: var(--cz-muted); opacity: 0.8; }
+.cz-q input:focus { border-color: var(--cz-brand); }
+.cz-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cz-chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--cz-line); background: var(--cz-white); color: var(--cz-ink); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+.cz-chip i { font-style: normal; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center; background: var(--cz-soft); color: var(--cz-muted); font-size: 11px; }
+.cz-chip:hover { border-color: var(--cz-ink); }
+.cz-chip[aria-checked="true"] { background: var(--cz-ink); color: var(--cz-page); border-color: var(--cz-ink); }
+.cz-chip[aria-checked="true"] i { background: #ffffff2e; color: var(--cz-page); }
+.cz-sort button { height: 30px; padding: 0 12px; font-size: 12px; font-weight: 600; }
+.cz-exp { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--cz-line); background: var(--cz-white); color: var(--cz-ink); font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color 0.2s; }
+.cz-exp:hover:not(:disabled) { border-color: var(--cz-ink); }
+.cz-exp:disabled { opacity: 0.5; cursor: not-allowed; }
+.cz-box :focus-visible { outline: 2px solid var(--cz-brand); outline-offset: 2px; }
+
+/* the carts: cards that rise in one after another, lift on hover, and pulse green after a reminder */
+.cz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.cz-card { min-width: 0; display: grid; gap: 14px; padding: 16px; border: 1px solid var(--cz-line); border-radius: 18px; background: var(--cz-white); transition: border-color 0.25s, box-shadow 0.25s, transform 0.25s var(--cz-ease); animation: czIn 0.5s var(--cz-ease) both; }
+.cz-card:hover { border-color: color-mix(in srgb, var(--cz-brand) 45%, var(--cz-line)); box-shadow: 0 14px 30px -22px rgba(27, 18, 12, 0.45); transform: translateY(-2px); }
+@keyframes czIn { from { opacity: 0; transform: translateY(10px); } }
+.cz-card.cz-flash { animation: czFlash 0.9s var(--cz-ease); }
+@keyframes czFlash { 0% { box-shadow: 0 0 0 0 rgba(31, 122, 77, 0.45); } 100% { box-shadow: 0 0 0 14px rgba(31, 122, 77, 0); } }
+.cz-card header { display: flex; align-items: center; gap: 10px; }
+.cz-card header > div { flex: 1; min-width: 0; }
+.cz-card header b { display: block; font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cz-card header small { color: var(--cz-muted); font-size: 12px; }
+.cz-av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--cz-soft); font-size: 14px; font-weight: 700; }
+.cz-heat { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: default; }
+.cz-heat.hot { background: var(--cz-brand-tint); color: var(--cz-brand-ink); }
+.cz-heat.warm { background: var(--cz-warn-tint); color: var(--cz-warn); }
+.cz-heat.cold { background: var(--cz-soft); color: var(--cz-muted); }
+.cz-prods { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; background: var(--cz-soft); min-width: 0; }
+.cz-stack { display: flex; flex: none; }
+.cz-thumb { position: relative; width: 42px; height: 42px; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 2px var(--cz-soft); }
+.cz-stack > * + * { margin-inline-start: -12px; }
+.cz-more { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--cz-ink); color: var(--cz-page); font-size: 12px; font-weight: 700; box-shadow: 0 0 0 2px var(--cz-soft); position: relative; }
+.cz-pn { min-width: 0; }
+.cz-pn span { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cz-pn small { color: var(--cz-muted); font-size: 12px; }
+.cz-card footer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cz-tot { font-size: 19px; font-weight: 700; white-space: nowrap; }
+.cz-tot small { font-size: 12px; color: var(--cz-muted); font-weight: 600; }
+.cz-sent { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--cz-good); font-weight: 600; white-space: nowrap; }
+.cz-rm { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--cz-ink); color: var(--cz-page); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: transform 0.2s var(--cz-ease), background 0.2s; }
+.cz-rm:hover:not(:disabled) { transform: translateY(-1px); background: var(--cz-brand); }
+.cz-rm.again { background: var(--cz-white); color: var(--cz-ink); box-shadow: inset 0 0 0 1px var(--cz-line); }
+.cz-rm.again:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--cz-ink); background: var(--cz-white); }
+/* a cart that can't be reminded now (only a mobile, 3 sent, the day's wait): the white button, dimmed, with its reason */
+.cz-rm:disabled { background: var(--cz-white); color: var(--cz-muted); box-shadow: inset 0 0 0 1px var(--cz-line); cursor: not-allowed; }
+.cz-back { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--cz-good); white-space: nowrap; }
+.cz-empty { display: grid; justify-items: center; gap: 6px; padding: 40px 10px; text-align: center; color: var(--cz-muted); }
+.cz-empty b { color: var(--cz-ink); font-size: 16px; font-weight: 600; }
+.cz-empty p { margin: 0; font-size: 13px; }
+.cz-none { margin: 10px 0; text-align: center; color: var(--cz-muted); font-size: 13px; }
+.cz-sk { border-radius: 18px; background: var(--cz-soft); animation: czPulse 1.4s ease-in-out infinite; }
+@keyframes czPulse { 50% { opacity: 0.55; } }
+
+/* the toast: a title and a line, with an envelope (PARITY: the shared toast) */
+.cz-toast { position: fixed; bottom: 24px; inset-inline-start: 50%; z-index: 50; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: min(92vw, 440px); padding: 12px 18px 12px 14px; border-radius: 16px; background: #1b120c; color: #f8f5ef; box-shadow: 0 24px 48px -16px rgba(27, 18, 12, 0.5); animation: czToast 0.35s var(--cz-ease); }
+[dir="rtl"] .cz-toast { transform: translateX(50%); }
+.cz-toast > span:first-child { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; background: #ffffff1a; color: #ffb27a; }
+.cz-toast b { display: block; font-size: 14px; font-weight: 600; }
+.cz-toast small { display: block; margin-top: 2px; font-size: 12.5px; opacity: 0.75; }
+@keyframes czToast { from { opacity: 0; margin-bottom: -10px; } }
+
+@media (max-width: 860px) {
+  .cz-hero { flex-direction: column; align-items: flex-start; }
+  .cz-big { font-size: 38px; }
+  .cz-road { grid-template-columns: 1fr; justify-items: start; }
+  .cz-line { display: none; }
+  .cz-st { justify-items: start; text-align: start; grid-template-columns: auto 1fr; column-gap: 12px; }
+  .cz-st i { grid-row: span 2; }
+  .cz-st b { margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cz-card, .cz-ring .fg, .cz-line span, .cz-toast, .cz-sk { animation: none !important; }
+  .cz-ring .fg { stroke-dashoffset: var(--cz-off) !important; }
+  .cz-line span { width: 100%; }
+  .cz-card, .cz-card:hover, .cz-rm, .cz-all { transform: none !important; }
+}

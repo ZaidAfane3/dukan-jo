@@ -1049,6 +1049,9 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS store_carts_phone ON store_carts (account_id, phone_hash) WHERE recovered_at IS NULL;
   CREATE INDEX IF NOT EXISTS store_carts_updated ON store_carts (updated_at);
   ALTER TABLE store_carts ADD COLUMN IF NOT EXISTS abandoned_at TIMESTAMPTZ;
+  /* city: the city he picked at checkout (sealed, as his name), shown on the merchant's cart card; null until he picks
+     one (carts kept before 13 Dec 2026 have none) */
+  ALTER TABLE store_carts ADD COLUMN IF NOT EXISTS city TEXT;
 
   /* ---------- marketing campaigns (server/campaigns.ts, Marketing > Campaigns) ----------
      store_campaigns: one message a merchant writes once for his store's customers. channel 'email', or 'mobile' (SMS /
