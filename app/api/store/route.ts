@@ -1,6 +1,6 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { answer, currentAccount, guarded, otherAccount, sameOrigin, startRunning, tooManyFor, readJsonOr, unreadable, type SessionAccount } from "@/server/auth";
-import { reservedForNew } from "@/components/safe";
+import { hasDoubleDash, reservedForNew } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { seal } from "@/server/crypto";
 import { approvedFor, courierApprovals, handOverProofs, ownCourierPhone, pinLegacyApprovals, pinNextApprovals, proofChecks } from "@/server/courierProof";
@@ -15,6 +15,8 @@ import { stripPaidLooks } from "@/components/themeLooks";
 import { valueVersion } from "@/server/storeVersion";
 import { keepLegalPages } from "@/server/legalPages";
 import { slugHeld } from "@/server/slugHolds";
+import { readSetting } from "@/server/settings";
+import { STORE_QR_KEY } from "@/components/storeQr";
 import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "@/components/orderNumbers";
 
@@ -172,6 +174,10 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
      use, or a copy or edit of it in use) is refused for that key, with the design saved with it: both stay as they are
      on the server and come back in "refused" (result "theme-not-bought", the theme), for the page to put back and say
      so. The rest of the save goes on. */
+  /* the Store link page's QR code choices (logo, colour) are kept only while Diwan has the QR code card on (platform
+     setting store_qr): with it off the page has no card, and a save of them from an old page is left out, not stored */
+  const qrSave = set.findIndex(([k]) => k === STORE_QR_KEY);
+  if (qrSave >= 0 && !(await readSetting("store_qr")).on) set.splice(qrSave, 1);
   /* each key the server changed from what the browser sent, sent back for it to keep */
   const rewritten: Record<string, string> = {};
   const refused: Record<string, { result: "theme-not-bought"; theme: string; value: string | null } | { result: "not-ready"; missing: SellNeed[]; why: SellWhy; value: string | null }> = {};
@@ -245,7 +251,10 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     /* another store's old link, still held for it for a couple of days (server/slugHolds.ts) */
     if (slug && (await slugHeld(slug, a.id))) return answer({ result: "slug-reserved" }, 409);
     /* a name reserved later (safe.ts RESERVED_FOR_NEW) stays with a store that already had it, but can't be newly chosen */
-    if (slug && reservedForNew(slug)) {
+    /* and so do two dashes in a row (safe.ts hasDoubleDash): kept by a store that had them, refused as a new choice. The
+       same "slug-reserved" answer, which the browser already knows how to undo (serverSync.ts takeBackSlug); the Store
+       link page refuses such a link before it is ever sent, so only an old page open somewhere would meet it. */
+    if (slug && (reservedForNew(slug) || hasDoubleDash(slug))) {
       const cur = await (await db()).query(`SELECT slug FROM shops WHERE account_id = $1`, [a.id]);
       if ((cur.rows[0]?.slug as string | null | undefined)?.toLowerCase() !== slug.toLowerCase()) return answer({ result: "slug-reserved" }, 409);
     }

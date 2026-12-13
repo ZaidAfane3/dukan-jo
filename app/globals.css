@@ -777,3 +777,18 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
   .sp-sl .sp-in, .sp-sl .sp-card, .sp-sl .sp-rise, .sp-nt { opacity: 1; transform: none; }
 }
 /* ---- end of the sign-up panel ---- */
+
+/* ---- the Store link page's QR code card: the download pill (mock-up html:1681-1731), drawn by components/StoreQrCard.tsx.
+   While the file is made the stripes drift and the arrow drops into the tray; then the tick pops in and draws itself. */
+@keyframes dlp-drift { to { transform: translateX(-16px); } }
+@keyframes dlp-drop { 0% { transform: translateY(-12px); opacity: 0; } 60% { transform: none; opacity: 1; } 100% { transform: translateY(3px); opacity: 0; } }
+@keyframes dlp-pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dlp-draw { to { stroke-dashoffset: 0; } }
+.dlp-on .dlp-stripes { animation: dlp-drift .7s linear infinite; }
+.dlp-on .dlp-drop { animation: dlp-drop .9s cubic-bezier(.55, 0, 1, .45) infinite; }
+.dlp-chk { animation: dlp-pop .5s cubic-bezier(.34, 1.56, .64, 1) .18s both; }
+.dlp-chk path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: dlp-draw .32s cubic-bezier(.22, 1, .36, 1) .22s forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .dlp-on .dlp-stripes, .dlp-on .dlp-drop, .dlp-chk { animation: none; }
+  .dlp-chk path { animation: none; stroke-dashoffset: 0; }
+}

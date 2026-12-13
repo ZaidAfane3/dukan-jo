@@ -546,13 +546,14 @@ export function DashboardBar({
 
   entries.filter((e) => e.section === active).forEach((e) => e.sub?.forEach((s) => inSidebar.add(s.label)));
 
-  /* In settings, the sidebar lists the settings pages instead. Only Account settings exists so far. */
+  /* In settings, the sidebar lists the two settings pages. Customize notifications opens in the tour too: the tour keeps
+     its own copy of the switches (NotificationPrefs.tsx), and the pages' tab bar links to it (Settings.tsx SettingsTop). */
   const settingsIcons = [icons.settings, icons.bell];
   const settingsEntries: MenuEntry[] = content[lang].settings.entries.map((label, i) => ({
     key: `settings-${i}`,
     label,
     icon: settingsIcons[i],
-    href: i === 0 ? "/settings" : i === 1 && !tour ? "/settings/notifications" : undefined,
+    href: i === 0 ? "/settings" : i === 1 ? "/settings/notifications" : undefined,
     section: i === 0 ? ("settings" as Section) : undefined,
   }));
 

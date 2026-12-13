@@ -52,6 +52,9 @@ export type PlatformSettings = {
   support_reply_hours: number;
   commission: CommissionSettings;
   commission_payee: CommissionPayee;
+  /* the QR code card on the merchant's Store link page (its logo switch, black or orange, PNG / SVG download). Off: the
+     card is gone from the page, and the store's QR choices ("seen-store-qr") are refused by app/api/store */
+  store_qr: { on: boolean };
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -60,12 +63,12 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "store_qr"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
    signed in. */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "store_qr"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -132,6 +135,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     accountName: "DUKAN LLC",
     iban: "JO00 0000 0000 0000 0000 0000 0000 00",
   },
+  /* SAMPLE default: on, as the mock-up shows it (13 Dec 2026) */
+  store_qr: { on: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -330,6 +335,9 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       if (!cliqAlias || !cliqName || !accountName || !bankEn || !bankAr || !iban || !okIban(iban)) return null;
       return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
     }
+
+    case "store_qr":
+      return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
   }
   return null;
 }

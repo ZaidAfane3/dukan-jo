@@ -743,5 +743,22 @@ export const isOfficialSlug = (s: string): boolean => {
 /** A name the platform keeps, a rude one, or one that looks like Dukkan's own, when a store chooses or changes its link. A
     store that already has such a link keeps it (app/api/store checks only a link that changes). */
 export const reservedForNew = (s: string) => RESERVED_SLUGS.has(s) || RESERVED_FOR_NEW.has(s) || isRudeSlug(s) || isOfficialSlug(s);
+/** Two dashes in a row ("a--b"): a new link can't have them (the Store link page's rule, mock-up 6 Dec 2026), since they
+    are easy to misread and to mistype. A store that already has such a link keeps it (isSlug still accepts it). */
+export const hasDoubleDash = (s: string): boolean => s.includes("--");
 /** A link a store may choose now */
-export const isNewSlug = (s: unknown): s is string => isSlug(s) && !RESERVED_FOR_NEW.has(s) && !isRudeSlug(s) && !isOfficialSlug(s);
+export const isNewSlug = (s: unknown): s is string => isSlug(s) && !hasDoubleDash(s) && !RESERVED_FOR_NEW.has(s) && !isRudeSlug(s) && !isOfficialSlug(s);
+
+/** Why a typed link can't be chosen, the first reason only, in the order the Store link page says them: too short, too
+    long, kept by Dukkan (also a rude word or one that looks like Dukkan's own page: it is not said which), a dash at the
+    start or the end, two dashes in a row. Null when the rules allow it (another store may still have it: the server
+    says). `v` is what is in the box: lower-case letters, digits and dashes only. */
+export type SlugProblem = "short" | "long" | "reserved" | "dash-end" | "double-dash";
+export function slugProblem(v: string): SlugProblem | null {
+  if (v.length < 3) return "short";
+  if (v.length > 30) return "long";
+  if (reservedForNew(v)) return "reserved";
+  if (/^-|-$/.test(v)) return "dash-end";
+  if (hasDoubleDash(v)) return "double-dash";
+  return SLUG_RULE.test(v) ? null : "short";
+}

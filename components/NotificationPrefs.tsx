@@ -9,6 +9,37 @@ import { usePrefs } from "./Prefs";
 import { bounceIfSuspended } from "./suspended";
 import { dropUndos, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
+import { SET_ICONS, SettingsTop, TwoTone } from "./Settings";
+
+/* each event's two-tone icon at the start of its row (mock-up themes-account.js:733-734): new orders, the store, a star,
+   the truck, a question, the alert badge, the empty box */
+const rowIcons: Record<NotifyEvent, keyof typeof SET_ICONS> = {
+  newOrder: "orders",
+  storeRating: "store",
+  productRating: "star",
+  shippingRating: "truck",
+  customerQuestion: "help",
+  lowStock: "alert",
+  outOfStock: "empty",
+};
+
+/* the column heads' icons: WhatsApp's bubble and the envelope, one colour (owner, 9 Dec: they keep their old icons) */
+const channelIcons: Record<NotifyChannel, React.ReactNode> = {
+  whatsapp: (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      <path d="M3 21l1.6-4.7A8.5 8.5 0 1 1 8 19.6Z" />
+      <path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.2-1.4-2-1-1 .8c-1-.4-1.8-1.2-2.2-2.2l.8-1-1-2Z" />
+    </svg>
+  ),
+  email: (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <path d="m3.5 6.5 8.5 6.5 8.5-6.5" />
+    </svg>
+  ),
+};
+/* the switch columns: 120px and 140px, 62px each on a phone (mock-up themes-account.js:603, 613) */
+const colW: Record<NotifyChannel, string> = { whatsapp: "w-[62px] sm:w-[120px]", email: "w-[62px] sm:w-[140px]" };
 
 /* Which events should reach him by email (and, later, by WhatsApp: each one has its own switch).
    A signed-in merchant's choices are kept on Dukkan's server (/api/notification-prefs, table notification_prefs), and
@@ -50,13 +81,11 @@ const copy = {
     whatsapp: "WhatsApp",
     email: "Email",
     saved: "Saved",
-    savedLocal: "Saved on this device",
     failed: "Couldn't save. Check your connection and try again.",
     loading: "Loading your choices…",
     loadFailed: "Couldn't load your choices. Check your connection and try again.",
     retry: "Try again",
-    hint: "Choose which events Dukkan emails you about. Every one also shows in the bell, whatever you choose.",
-    notYet: "WhatsApp messages, ratings and customer questions are coming soon.",
+    hint: "Choose which events reach you, by WhatsApp, by email, or both.",
     soon: "Coming soon",
     /* the undo note at the bottom (UndoToast.tsx) */
     undoOn: (ch: string, row: string) => `${ch} turned on for “${row}”`,
@@ -69,13 +98,11 @@ const copy = {
     whatsapp: "واتساب",
     email: "البريد الإلكتروني",
     saved: "تم الحفظ",
-    savedLocal: "تم الحفظ على هذا الجهاز",
     failed: "تعذّر الحفظ. تحقق من اتصالك وحاول مجددًا.",
     loading: "جارٍ تحميل اختياراتك…",
     loadFailed: "تعذّر تحميل اختياراتك. تحقق من اتصالك وحاول مجددًا.",
     retry: "حاول مجددًا",
-    hint: "اختر الأحداث التي يرسل لك دكان عنها بريدًا إلكترونيًا. كلها تظهر أيضًا في الإشعارات مهما اخترت.",
-    notYet: "رسائل واتساب والتقييمات وأسئلة العملاء قريبًا.",
+    hint: "اختر الأحداث التي تصلك، عبر واتساب أو البريد الإلكتروني أو الاثنين.",
     soon: "قريبًا",
     undoOn: (ch: string, row: string) => `فُعّل ${ch} لـ«${row}»`,
     undoOff: (ch: string, row: string) => `أُوقف ${ch} لـ«${row}»`,
@@ -233,31 +260,37 @@ export function NotificationPrefs() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="settings" subtabs={[c.tab]} activeSub={0} />
 
-      <main data-lang-fade className="mx-auto max-w-[1100px] space-y-6 px-5 py-8 md:px-10">
-        <section className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-fg/10">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-7">
-            <div className="flex items-center gap-3">
-              <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M6 17V11a6 6 0 1 1 12 0v6l2 2H4l2-2ZM10 21a2 2 0 0 0 4 0" />
-              </svg>
-              <div>
-                <h1 className="text-xl font-extrabold">{c.title}</h1>
-                <p className="mt-0.5 text-xs text-muted">{c.hint}</p>
-                <p className="mt-1 text-xs text-muted">{c.notYet}</p>
-              </div>
-            </div>
-            {status === "failed" ? (
-              <p role="alert" className="text-sm font-semibold text-rose-600">{c.failed}</p>
-            ) : status ? (
-              <p role="status" className="text-sm font-semibold text-primary">{status === "saved" ? c.saved : c.savedLocal}</p>
-            ) : null}
+      <main data-lang-fade className="mx-auto max-w-[1100px] px-5 py-8 md:px-10">
+        <SettingsTop page="notif" />
+
+        {/* the mock-up's table card (themes-account.js:599-613): 28px corners, a thin line, rising in as the page opens */}
+        <section className="overflow-hidden rounded-[28px] border border-fg/10 bg-card animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both]">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-4 sm:px-[22px] sm:py-5">
+            <p className="text-[13px] text-muted">{c.hint}</p>
+            {status === "failed" && <p role="alert" className="text-sm font-semibold text-rose-600">{c.failed}</p>}
           </div>
 
-          <div className="flex bg-soft/70 px-5 py-3 text-xs font-bold text-muted sm:px-7">
-            <span className="flex-1">{c.type}</span>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 border-t border-fg/10 bg-soft px-3.5 py-[11px] text-[12.5px] font-semibold text-muted sm:gap-2 sm:px-[22px]">
+            <span className="flex flex-wrap items-center gap-2.5">
+              {c.type}
+              {/* "Saved": a green pill with a tick that slides in beside the heading for a moment after each switch */}
+              <span
+                role="status"
+                className={`inline-flex items-center gap-1.5 rounded-full bg-[#e3f2ea] px-[11px] py-[5px] text-xs font-semibold text-[#1f7a4d] transition-[opacity,transform] duration-300 ${status === "saved" || status === "savedLocal" ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"}`}
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M4.5 12.5l5 5L19.5 7" />
+                </svg>
+                {status === "saved" || status === "savedLocal" ? c.saved : ""}
+              </span>
+            </span>
             {NOTIFY_CHANNELS.map((ch) => (
-              <span key={ch} className="w-20 text-center sm:w-28">
-                {c[ch]}
+              <span key={ch} className={`${colW[ch]} flex flex-col items-center text-center`}>
+                <span className="flex items-center justify-center gap-1.5" title={c[ch]}>
+                  {channelIcons[ch]}
+                  {/* on a phone only the icons show */}
+                  <span className="hidden sm:inline">{c[ch]}</span>
+                </span>
                 {/* WhatsApp is not built yet: the whole column waits */}
                 {!NOTIFY_EVENTS.some((e) => notifyLive(e, ch)) && <span className="block text-[10px] font-semibold text-primary">{c.soon}</span>}
               </span>
@@ -265,49 +298,54 @@ export function NotificationPrefs() {
           </div>
 
           {phase === "failed" ? (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm sm:px-7">
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-t border-fg/10 px-3.5 py-6 text-sm sm:px-[22px]">
               <span className="text-muted">{c.loadFailed}</span>
               <button type="button" onClick={() => setAttempt((n) => n + 1)} className="rounded-xl px-4 py-2 font-semibold text-primary ring-1 ring-primary/30 hover:bg-primary/5">
                 {c.retry}
               </button>
             </div>
           ) : (
-            <ul className="divide-y divide-fg/10" aria-busy={phase === "loading"}>
+            <ul aria-busy={phase === "loading"}>
               {phase === "loading" && <li className="sr-only" role="status">{c.loading}</li>}
-              {NOTIFY_EVENTS.map((event) => (
-                <li key={event}>
-                  <div className="flex items-center px-5 py-4 text-sm sm:px-7">
-                    <span className="flex-1 font-medium">
+              {NOTIFY_EVENTS.map((event, i) => (
+                /* rows fade in one after another, 0.04s apart, and shade on hover */
+                <li key={event} style={{ animationDelay: `${(0.04 * i).toFixed(2)}s` }} className="grid animate-[fadeIn_0.45s_cubic-bezier(.22,1,.36,1)_both] grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 border-t border-fg/10 px-3.5 py-3 transition-colors duration-[250ms] hover:bg-soft sm:gap-2 sm:px-[22px] sm:py-[13px]">
+                  <span className="flex items-center gap-[9px] text-[13px] font-medium sm:gap-3 sm:text-sm">
+                    <TwoTone name={rowIcons[event]} />
+                    <span>
                       {labels[event]}
                       {/* nothing can tell Dukkan about this event yet (no ratings or questions reach it) */}
                       {!NOTIFY_CHANNELS.some((ch) => notifyLive(event, ch)) && (
                         <span className="ms-2 inline-block rounded-full bg-primary/10 px-2 py-0.5 align-middle text-[10px] font-semibold text-primary">{c.soon}</span>
                       )}
                     </span>
-                    {NOTIFY_CHANNELS.map((ch) =>
-                      phase === "loading" ? (
-                        /* nothing is shown as on or off before the server says which */
-                        <span key={ch} className="grid w-20 place-items-center sm:w-28">
-                          <span aria-hidden className="block h-6 w-11 animate-pulse rounded-full bg-fg/10 motion-reduce:animate-none" />
+                  </span>
+                  {NOTIFY_CHANNELS.map((ch) =>
+                    phase === "loading" ? (
+                      /* nothing is shown as on or off before the server says which */
+                      <span key={ch} className={`grid ${colW[ch]} place-items-center`}>
+                        <span aria-hidden className="block h-6 w-[42px] animate-pulse rounded-full bg-fg/10 motion-reduce:animate-none" />
+                      </span>
+                    ) : !notifyLive(event, ch) ? (
+                      /* "Coming soon": shown off and can't be flipped, whatever was saved for it */
+                      <span key={ch} title={c.soon} className={`grid ${colW[ch]} cursor-not-allowed place-items-center`}>
+                        <input type="checkbox" role="switch" checked={false} disabled readOnly className="sr-only" aria-label={`${labels[event]}: ${c[ch]} (${c.soon})`} />
+                        <span aria-hidden className="relative h-6 w-[42px] rounded-full bg-fg/10">
+                          <span className="absolute start-[3px] top-[3px] h-[18px] w-[18px] rounded-full bg-white/70 shadow" />
                         </span>
-                      ) : !notifyLive(event, ch) ? (
-                        /* "Coming soon": shown off and can't be flipped, whatever was saved for it */
-                        <span key={ch} title={c.soon} className="grid w-20 cursor-not-allowed place-items-center sm:w-28">
-                          <input type="checkbox" role="switch" checked={false} disabled readOnly className="sr-only" aria-label={`${labels[event]}: ${c[ch]} (${c.soon})`} />
-                          <span aria-hidden dir="ltr" className="relative h-6 w-11 rounded-full bg-fg/10">
-                            <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white/70 shadow" />
-                          </span>
+                      </span>
+                    ) : (
+                      /* the mock-up's switch: orange when on (its Liquid Glass switch, wip/glass-switch.js), 42 by 24, the knob
+                         springs across.
+                         PARITY: use <Switch> (the shared glass switch, build-shared-2026-12-13) once merged. */
+                      <label key={ch} className={`grid ${colW[ch]} cursor-pointer place-items-center`}>
+                        <input type="checkbox" role="switch" checked={prefs[event][ch]} onChange={() => toggle(event, ch)} className="peer sr-only" aria-label={`${labels[event]}: ${c[ch]}`} />
+                        <span aria-hidden className="relative h-6 w-[42px] rounded-full bg-[#ebe4da] transition-colors duration-300 peer-checked:bg-brand peer-focus-visible:shadow-[0_0_0_3px_rgba(230,119,38,.3)] peer-checked:[&>span]:translate-x-[18px] rtl:peer-checked:[&>span]:-translate-x-[18px]">
+                          <span className="absolute start-[3px] top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-transform duration-[350ms] ease-[cubic-bezier(.34,1.56,.64,1)]" />
                         </span>
-                      ) : (
-                        <label key={ch} className="grid w-20 cursor-pointer place-items-center sm:w-28">
-                          <input type="checkbox" role="switch" checked={prefs[event][ch]} onChange={() => toggle(event, ch)} className="peer sr-only" aria-label={`${labels[event]}: ${c[ch]}`} />
-                          <span aria-hidden dir="ltr" className="relative h-6 w-11 rounded-full bg-fg/20 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-checked:[&>span]:left-[22px]">
-                            <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" />
-                          </span>
-                        </label>
-                      ),
-                    )}
-                  </div>
+                      </label>
+                    ),
+                  )}
                 </li>
               ))}
             </ul>

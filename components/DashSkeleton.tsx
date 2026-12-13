@@ -3,7 +3,7 @@ import { Skeleton } from "./Skeleton";
 /* Loading placeholders that match the page being opened: the dashboard frame
    (sidebar and header) stays the same, and only the content area changes. */
 
-export type DashVariant = "home" | "reports" | "table" | "split" | "invoice" | "form" | "carts" | "cards";
+export type DashVariant = "home" | "reports" | "table" | "split" | "invoice" | "form" | "carts" | "cards" | "settings" | "notifications";
 
 const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10";
 
@@ -269,7 +269,86 @@ function Cards() {
   );
 }
 
-const bodies: Record<DashVariant, () => React.JSX.Element> = { home: Home, reports: Reports, table: Table, carts: Carts, split: Split, invoice: Invoice, form: Form, cards: Cards };
+/* The two settings pages (components/Settings.tsx, NotificationPrefs.tsx): the chip, the title and the two tabs, then
+   their own shape: Account details beside Password with Save under them, or the table of 7 events with 2 switches each */
+function SettingsHead() {
+  return (
+    <>
+      <Skeleton className="h-7 w-28 !rounded-full" />
+      <Skeleton className="mt-3 h-10 w-80 !rounded-md" />
+      <div className="mt-5 flex gap-2">
+        <Skeleton className="h-9 w-32 !rounded-full" />
+        <Skeleton className="h-9 w-36 !rounded-full" />
+      </div>
+    </>
+  );
+}
+const setCard = "rounded-[28px] border border-fg/10 bg-card p-6";
+function SetField() {
+  return (
+    <div>
+      <Skeleton className="mb-2 h-4 w-24 !rounded-md" />
+      <Skeleton className="h-[46px] w-full" />
+    </div>
+  );
+}
+function SettingsBody() {
+  return (
+    <div className="mx-auto max-w-[1020px]">
+      <SettingsHead />
+      <div className="mt-[18px] grid items-start gap-[18px] min-[1000px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        <div className={`${setCard} space-y-4`}>
+          <Skeleton className="mb-5 h-6 w-40 !rounded-md" />
+          <SetField />
+          {Array.from({ length: 3 }, (_, i) => (
+            <div key={i} className="grid gap-3.5 sm:grid-cols-2">
+              <SetField />
+              <SetField />
+            </div>
+          ))}
+        </div>
+        <div className={`${setCard} space-y-4`}>
+          <Skeleton className="mb-5 h-6 w-32 !rounded-md" />
+          {Array.from({ length: 3 }, (_, i) => (
+            <SetField key={i} />
+          ))}
+          <Skeleton className="h-16 w-full !rounded-[14px]" />
+        </div>
+      </div>
+      <div className="mt-[18px] flex justify-end">
+        <Skeleton className="h-12 w-[132px] !rounded-full" />
+      </div>
+    </div>
+  );
+}
+function NotificationsBody() {
+  return (
+    <div className="mx-auto max-w-[1020px]">
+      <SettingsHead />
+      <div className="mt-[18px] overflow-hidden rounded-[28px] border border-fg/10 bg-card">
+        <div className="px-[22px] py-5">
+          <Skeleton className="h-4 w-96 max-w-full !rounded-md" />
+        </div>
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className={`flex items-center gap-3 border-t border-fg/10 px-[22px] ${i === 0 ? "py-3" : "py-[13px]"}`}>
+            {i > 0 && <Skeleton className="h-[22px] w-[22px] !rounded-md" />}
+            <Skeleton className="h-4 w-48 !rounded-md" />
+            <span className="ms-auto flex">
+              <span className="grid w-[62px] place-items-center sm:w-[120px]">
+                <Skeleton className="h-6 w-[42px] !rounded-full" />
+              </span>
+              <span className="grid w-[62px] place-items-center sm:w-[140px]">
+                <Skeleton className="h-6 w-[42px] !rounded-full" />
+              </span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const bodies: Record<DashVariant, () => React.JSX.Element> = { home: Home, reports: Reports, table: Table, carts: Carts, split: Split, invoice: Invoice, form: Form, cards: Cards, settings: SettingsBody, notifications: NotificationsBody };
 
 export function DashSkeleton({ variant, tabs = 1 }: { variant: DashVariant; tabs?: number }) {
   const Body = bodies[variant];
