@@ -846,20 +846,21 @@ function Objections({ e }: { e: Entry<"commission_objection"> }) {
   const n = wholeIn(days, 1, LIMITS.reviewDaysMax);
   return (
     <Section
-      title={t("Objections to the commission", "الاعتراض على العمولة")}
-      sub={t(
-        "Merchants can question the commission from their Wallet: Dukkan shows them the math, then they raise an objection you answer on the store's page. Off: no new objections; the open ones are still answered.",
-        "يستطيع التاجر الاعتراض على العمولة من محفظته: يعرض له دكان الحساب، ثم يرفع اعتراضًا تردّ عليه في صفحة المتجر. عند الإيقاف: لا اعتراضات جديدة، ويبقى الرد على المفتوحة منها.",
-      )}
+      /* the mock-up's card «العمولة» (W.objSettings): the switch's row, then the answer time */
+      title={t("Commission", "العمولة")}
       info={s.info}
       state={s.state}
       button={s.button}
       onSave={() => void s.save({ on: v.on, reviewDays: n ?? NaN })}
     >
-      <div className="flex items-center justify-between gap-3 rounded-xl bg-soft/70 p-3">
+      <div className="flex items-center justify-between gap-4 border-b border-fg/10 py-3">
         <span>
-          <span className="block text-sm font-semibold">{t("Merchants can object", "يستطيع التاجر الاعتراض")}</span>
-          <span className={`text-xs font-semibold ${v.on ? "text-emerald-700" : "text-muted"}`}>{v.on ? t("On", "مفعّل") : t("Off", "متوقف")}</span>
+          <span className="block text-sm font-semibold">{t("Objections to the commission", "الاعتراض على العمولة")}</span>
+          <span className="mt-0.5 block text-[12.5px] leading-relaxed text-muted">
+            {t("Shows “Question this commission” in every store's Wallet.", "يظهر زر «اعترض على العمولة» في محفظة كل متجر.")}
+          </span>
+          {/* off: no new objections (the server refuses them); the open ones still show and are still answered */}
+          {!v.on && <span className="mt-0.5 block text-[12.5px] text-muted">{t("Off: open objections are still answered on the store's page.", "عند الإيقاف: يبقى الرد على الاعتراضات المفتوحة في صفحة المتجر.")}</span>}
         </span>
         <button
           type="button"
@@ -873,7 +874,9 @@ function Objections({ e }: { e: Entry<"commission_objection"> }) {
         </button>
       </div>
       <div>
-        <label htmlFor="objection-days" className="mb-1 block text-xs font-semibold text-muted">{t("Working days to answer", "أيام العمل للرد")}</label>
+        <label htmlFor="objection-days" className="mb-1 block text-xs font-semibold text-muted">
+          {t("Time for Dukkan's team to answer an objection (working days)", "مدة رد فريق دكان على الاعتراض (أيام عمل)")}
+        </label>
         <input
           id="objection-days"
           dir="ltr"
@@ -886,7 +889,6 @@ function Objections({ e }: { e: Entry<"commission_objection"> }) {
           onChange={(x) => setDays(latin(x.target.value))}
         />
         {n === null && <p className="mt-1 text-xs text-red-600">{t("A whole number of days from 1 to 30.", "عدد أيام صحيح من 1 إلى 30.")}</p>}
-        <p className="mt-1 text-xs text-muted">{t("The merchant reads: “Dukkan's team usually answers within N working days.”", "يقرأ التاجر: «يردّ فريق دكان عادةً خلال N أيام عمل.»")}</p>
       </div>
     </Section>
   );

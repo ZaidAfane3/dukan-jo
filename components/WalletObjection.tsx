@@ -159,7 +159,8 @@ export function ObjectionPage() {
       return next;
     });
   };
-  const setPick = (n: number, p: Partial<Pick>) => setPicks((m) => new Map(m).set(n, { ...(m.get(n) as Pick), ...p }));
+  /* a reason or amount picked: the old "pick a reason" line goes, as the mock-up clears it */
+  const setPick = (n: number, p: Partial<Pick>) => (setError(""), setPicks((m) => new Map(m).set(n, { ...(m.get(n) as Pick), ...p })));
 
   const takeFile = (f: File | null | undefined) => {
     if (!f) return;
@@ -388,11 +389,12 @@ export function ObjectionPage() {
                 {t("اعتراض ", "Objection ")}
                 <bdi dir="ltr">#{latest.n}</bdi>
               </>,
+              /* plain grey under the title here, as the mock-up's case page (the amber pill is the Wallet strip's) */
               latest.status === "open" ? (
-                <span className="wl-opill">
+                <>
                   {t("اعتراض قيد المراجعة · ", "Objection under review · ")}
                   <bdi dir="ltr">#{latest.n}</bdi>
-                </span>
+                </>
               ) : undefined,
             )}
             <CaseView t={t} c={latest} reviewDays={data.reviewDays} long={long} jod={jod} />

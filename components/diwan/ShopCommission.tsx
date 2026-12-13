@@ -445,7 +445,10 @@ export function WaitingCommissionNotices() {
   );
 }
 
-/* ---------------- objections to the commission ---------------- */
+/* ---------------- objections to the commission ----------------
+   As the mock-up's Diwan part of the objection (redesign/wip/payments.js W.objQueue, W.objStore): the open ones in a
+   table on Payments; on the store's page each case with, per order, Dukkan's count beside what the merchant says and
+   the three decisions; «أرسل الرد» with a note (required when an order is kept) and the staff member's password. */
 
 const REASONS: Record<ObjectionReason, [string, string]> = {
   cancelled: ["Order was cancelled", "الطلب أُلغي"],
@@ -459,145 +462,57 @@ const DECISION_WORDS: Record<ObjectionDecision, [string, string]> = {
   correct: ["Correct the amount", "تصحيح المبلغ"],
   keep: ["Keep as it is", "تبقى كما هي"],
 };
+/* the mock-up's own colours for these blocks: its beige surface, its hairline, the merchant's side outlined in rose,
+   the outcome pills green (waived, corrected) and red (kept) */
+const SOFT = "bg-[#f6f2ec]";
+const LINE = "border-[#ebe4da]";
 
-function ObjectionBadge({ o }: { o: Objection }) {
-  const t = useT();
-  const [tone, en, ar]: [Tone, string, string] =
-    o.status === "open"
-      ? ["amber", "Open", "مفتوح"]
-      : o.result === "accepted"
-        ? ["green", "Accepted", "مقبول"]
-        : o.result === "partly"
-          ? ["blue", "Partly accepted", "مقبول جزئيًا"]
-          : ["red", "Turned down", "مرفوض"];
-  return <Badge tone={tone}>{t(en, ar)}</Badge>;
-}
+/** «اعتراض #N» */
+const caseTitle = (t: ReturnType<typeof useT>, n: number) => (
+  <>
+    {t("Objection ", "اعتراض ")}
+    <bdi dir="ltr">#{n}</bdi>
+  </>
+);
 
-/** The store's objections to the commission: the open one answered here, order by order; the answered ones as they
-    were decided */
+/** The store's objections to the commission: the open one answered here, order by order; the answered ones as decided */
 function Objections({ id, list, reload }: { id: string; list: Objection[]; reload: () => void }) {
   const t = useT();
-  const f = useFmt();
   return (
     <div id="shop-objections" className={`${card} space-y-3 scroll-mt-24 lg:col-span-2`}>
-      <h3 className="font-bold">{t("Commission objections", "اعتراضات على العمولة")}</h3>
-      <p className="text-sm text-muted">
-        {t(
-          "What the merchant disputes from his Wallet. While it is open, the disputed orders' commission is set aside: not due and never late. Answer each order; a kept order's time to pay runs again from where it stopped.",
-          "ما يعترض عليه التاجر من محفظته. ما دام الاعتراض مفتوحًا تبقى عمولة الطلبات المعترض عليها معلّقة: غير مستحقة ولا تتأخر. ردّ على كل طلب؛ والطلب الذي يبقى كما هو تعود مهلة دفعه من حيث توقفت.",
-        )}
-      </p>
+      <h3 className="text-sm font-bold">{t("Commission objections", "اعتراضات على العمولة")}</h3>
       {list.length === 0 ? (
         <p className="text-sm text-muted">{t("No objections.", "لا اعتراضات.")}</p>
       ) : (
-        <ul className="divide-y divide-fg/10">
+        <div className="space-y-4">
           {list.map((o) => (
-            <li key={o.id} className="space-y-3 py-4 first:pt-1">
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                <b dir="ltr">#{o.n}</b>
-                <ObjectionBadge o={o} />
-                <span className="tabular-nums">
-                  {f.count(o.lines.length, ["order", "orders"], { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} · {f.jod(o.amount)}
-                </span>
-                <span className="text-muted">{f.dateTime(o.at)}</span>
-              </p>
-              {o.status === "open" ? (
-                <AnswerObjection id={id} o={o} saved={reload} />
-              ) : (
-                <>
-                  <ObjectionTable o={o} />
-                  {o.answer && (
-                    <p className="text-sm">
-                      {t("Answer: ", "الرد: ")}
-                      <bdi>{o.answer}</bdi>
-                    </p>
-                  )}
-                  {o.reviewer && <p className="text-xs text-muted">{t(`Answered by ${o.reviewer}`, `ردّ عليه ${o.reviewer}`)} · {f.dateTime(o.reviewedAt)}</p>}
-                </>
-              )}
-            </li>
+            <ObjectionCase key={o.id} id={id} o={o} saved={reload} />
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );
 }
 
-/* Dukkan's count beside what the merchant says, per order; `decide` adds the decision column (the open case) */
-function ObjectionTable({ o, decide }: { o: Objection; decide?: (r: ObjectionRow) => React.ReactNode }) {
+/* the outcome of one order once answered */
+function Outcome({ r }: { r: ObjectionRow }) {
   const t = useT();
   const f = useFmt();
+  if (!r.decision) return null;
+  const kept = r.decision === "keep";
   return (
-    <div className="space-y-2">
-      <div className="overflow-x-auto rounded-lg ring-1 ring-fg/10">
-        <table className="w-full min-w-[640px] text-sm">
-          <thead className="bg-soft/60 text-start text-xs text-muted">
-            <tr>
-              <th className="px-3 py-2 text-start font-semibold">#</th>
-              <th className="px-3 py-2 text-start font-semibold">{t("Dukkan's count", "حساب دكان")}</th>
-              <th className="px-3 py-2 text-start font-semibold">{t("What the merchant says", "ما يقوله التاجر")}</th>
-              <th className="px-3 py-2 text-start font-semibold">{decide ? t("Your decision", "قرارك") : t("Decision", "القرار")}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-fg/10">
-            {o.lines.map((r) => (
-              <tr key={r.n} className="align-top">
-                <td className="px-3 py-3 font-semibold" dir="ltr">
-                  #{r.n}
-                </td>
-                <td className="px-3 py-3">
-                  <span className="block font-mono tabular-nums" dir="ltr">
-                    {Number(r.base).toFixed(3)} × {rateText(r.bp)}% = <b>{Number(r.fee).toFixed(3)}</b>
-                  </span>
-                  <span className="text-xs text-muted">
-                    {t("Delivered ", "سُلِّم ")}
-                    {f.date(r.delivered)}
-                    {Number(r.covered) > 0 && ` · ${t("paid", "مدفوع")} ${f.jod(r.covered)}`}
-                  </span>
-                </td>
-                <td className="px-3 py-3">
-                  <span className="font-semibold">{t(REASONS[r.reason][0], REASONS[r.reason][1])}</span>
-                  {r.claimed !== null && (
-                    <span className="block text-xs text-muted">
-                      {t("His amount: ", "المبلغ برأيه: ")}
-                      <span className="tabular-nums">{f.jod(r.claimed)}</span>
-                    </span>
-                  )}
-                </td>
-                <td className="px-3 py-3">
-                  {decide
-                    ? decide(r)
-                    : r.decision && (
-                        <span className="font-semibold">
-                          {t(DECISION_WORDS[r.decision][0], DECISION_WORDS[r.decision][1])}
-                          {r.decision === "correct" && r.corrected !== null && <span className="tabular-nums"> · {f.jod(r.corrected)}</span>}
-                        </span>
-                      )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {o.note && (
-        <p dir="auto" className="whitespace-pre-wrap break-words text-sm">
-          <span className="text-muted">{t("His note: ", "ملاحظته: ")}</span>
-          {o.note}
-        </p>
-      )}
-      {o.file && (
-        <a href={`/api/diwan/commission-objections/${o.id}/file`} target="_blank" rel="noopener noreferrer" className="inline-block text-sm font-semibold text-primary underline-offset-2 hover:underline">
-          {o.file.mime === "application/pdf" ? t("Download the proof (PDF)", "تنزيل الإثبات (PDF)") : t("Open the proof", "فتح الإثبات")}
-        </a>
-      )}
-    </div>
+    <span className={`whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[12.5px] font-semibold leading-6 ${kept ? "bg-[#f6dcd7] text-[#b93a2b]" : "bg-[#dcebdf] text-[#1f7a4d]"}`}>
+      {r.decision === "waive" ? t("Commission waived", "أُلغيت العمولة") : r.decision === "correct" ? `${t("Corrected to ", "صُحّح المبلغ إلى ")}${f.jod(r.corrected)}` : t("Kept as it is", "تبقى كما هي")}
+    </span>
   );
 }
 
-function AnswerObjection({ id, o, saved }: { id: string; o: Objection; saved: () => void }) {
+function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () => void }) {
   const t = useT();
+  const f = useFmt();
+  const open = o.status === "open";
   const [picks, setPicks] = useState<Record<number, { decision: ObjectionDecision | null; corrected: string }>>(() =>
-    Object.fromEntries(o.lines.map((r) => [r.n, { decision: null, corrected: r.claimed ?? "" }])),
+    Object.fromEntries(o.lines.map((r) => [r.n, { decision: null, corrected: "" }])),
   );
   const [note, setNote] = useState("");
   const [myPassword, setMyPassword] = useState("");
@@ -606,10 +521,14 @@ function AnswerObjection({ id, o, saved }: { id: string; o: Objection; saved: ()
   const button = useSaveState();
   const kept = o.lines.some((r) => picks[r.n]?.decision === "keep");
   const amountOk = (v: string) => /^\d{1,7}(\.\d{1,3})?$/.test(v.trim());
-  const ready =
-    o.lines.every((r) => picks[r.n]?.decision && (picks[r.n].decision !== "correct" || amountOk(picks[r.n].corrected))) && (!kept || note.trim().length >= 5) && !!myPassword;
+  /* «أرسل الرد»: every order decided, a corrected amount where one is corrected, a note when one is kept, the password;
+     the mock-up's words for each miss. The server checks all of it again. */
   const go = async () => {
     if (sending.current) return;
+    if (o.lines.some((r) => !picks[r.n]?.decision)) return setError(t("Pick a decision for each order.", "اختر قرارًا لكل طلب."));
+    if (o.lines.some((r) => picks[r.n].decision === "correct" && !amountOk(picks[r.n].corrected))) return setError(t("Write the corrected amount.", "اكتب المبلغ المصحّح."));
+    if (kept && !note.trim()) return setError(t("Write a note: an order is kept as it is.", "اكتب ملاحظة: بقي طلب كما هو."));
+    if (!myPassword) return setError(t("Type your password.", "اكتب كلمة مرورك."));
     sending.current = true;
     setError("");
     button.start();
@@ -626,98 +545,220 @@ function AnswerObjection({ id, o, saved }: { id: string; o: Objection; saved: ()
           ? t("Write a note of at least 5 characters: the merchant reads it when an order is kept.", "اكتب ملاحظة من 5 أحرف على الأقل: يقرؤها التاجر إذا بقي طلب كما هو.")
           : failWords(t, r),
       );
+    // PARITY: use Toast («أُرسل الرد» · the store · #N · the result) once the shared toasts land
     button.afterSaved(saved);
   };
   return (
-    <div className="space-y-3">
-      <ObjectionTable
-        o={o}
-        decide={(r) => {
-          const p = picks[r.n];
-          return (
-            <div className="space-y-2">
-              <div role="radiogroup" aria-label={t(`Decision for order #${r.n}`, `القرار للطلب #${r.n}`)} className="flex flex-wrap gap-1.5">
-                {(["waive", "correct", "keep"] as const).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={p.decision === k}
-                    onClick={() => setPicks((x) => ({ ...x, [r.n]: { ...x[r.n], decision: k } }))}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      p.decision === k ? "bg-ink text-onink ring-ink" : "bg-card ring-fg/15 hover:ring-fg/40"
-                    }`}
-                  >
-                    {t(DECISION_WORDS[k][0], DECISION_WORDS[k][1])}
-                  </button>
-                ))}
-              </div>
-              {p.decision === "correct" && (
-                <label className="flex items-center gap-2 text-xs">
-                  <span className="text-muted">{t("Commission it owes (JOD)", "العمولة المستحقة (د.أ)")}</span>
-                  <input
-                    inputMode="decimal"
-                    dir="ltr"
-                    maxLength={11}
-                    value={p.corrected}
-                    onChange={(e) => setPicks((x) => ({ ...x, [r.n]: { ...x[r.n], corrected: latin(e.target.value).replace(/[^\d.]/g, "") } }))}
-                    className={`${field} h-8 w-28`}
-                  />
-                </label>
-              )}
-            </div>
-          );
-        }}
-      />
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium">
-          {kept ? t("Note to the merchant *", "ملاحظة للتاجر *") : t("Note to the merchant (optional)", "ملاحظة للتاجر (اختيارية)")}
-        </span>
-        <textarea rows={2} maxLength={500} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} className={area} />
-        <span className="mt-1 block text-xs text-muted">{t("Needed when any order is kept: he reads why.", "مطلوبة إذا بقي أي طلب كما هو: يقرأ السبب.")}</span>
-      </label>
-      <div className="max-w-sm">
-        <OwnPasswordField t={t} value={myPassword} onChange={setMyPassword} />
+    <section aria-label={`${t("Objection #", "اعتراض #")}${o.n}`} className={`grid gap-3 rounded-[18px] border ${LINE} bg-card p-3.5`}>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <b className="text-[15px] font-bold">{caseTitle(t, o.n)}</b>
+        <Badge tone={open ? "amber" : "green"}>{open ? t("Under review", "قيد المراجعة") : t("Answered", "رُدّ عليه")}</Badge>
+        <span className="ms-auto text-xs text-muted">{f.ago(o.at)}</span>
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-red-600">
-          {error}
+      {o.lines.map((r) => {
+        const p = picks[r.n];
+        return (
+          <div key={r.n} className={`grid gap-2 rounded-[14px] p-3 ${SOFT}`}>
+            <p className="m-0 flex items-baseline gap-2.5 text-[12.5px]">
+              <b className="font-mono text-sm font-bold" dir="ltr">
+                #{r.n}
+              </b>
+              <span className="text-muted">{f.date(r.delivered)}</span>
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className={`grid content-start gap-1 rounded-xl border ${LINE} bg-card px-3 py-2.5 text-[13px]`}>
+                <small className="text-[11.5px] text-muted">{t("Dukkan's count", "حساب دكان")}</small>
+                <span className="font-mono text-[12.5px]" dir="ltr">
+                  {Number(r.base).toFixed(2)} × {rateText(r.bp)}% = <b>{Number(r.fee).toFixed(2)}</b>
+                </span>
+                {Number(r.covered) > 0 && (
+                  <span className="text-xs text-muted">
+                    {t("Paid ", "مدفوع ")}
+                    {f.jod(r.covered)}
+                  </span>
+                )}
+              </div>
+              <div className="grid content-start gap-1 rounded-xl border border-[#ebc3bc] bg-card px-3 py-2.5 text-[13px]">
+                <small className="text-[11.5px] text-muted">{t("What the merchant says", "ما يقوله التاجر")}</small>
+                <span>{t(REASONS[r.reason][0], REASONS[r.reason][1])}</span>
+                {r.reason === "wrong_amount" && r.claimed !== null && <b className="whitespace-nowrap">{f.jod(r.claimed)}</b>}
+              </div>
+            </div>
+            {!open ? (
+              <p className="m-0">
+                <Outcome r={r} />
+              </p>
+            ) : (
+              <>
+                <div role="radiogroup" aria-label={`${t("Decision · ", "القرار · ")}#${r.n}`} className="flex flex-wrap gap-1.5">
+                  {(["waive", "correct", "keep"] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={p.decision === k}
+                      onClick={() => {
+                        setPicks((x) => ({ ...x, [r.n]: { ...x[r.n], decision: k } }));
+                        setError("");
+                      }}
+                      className={`rounded-full border px-3.5 py-1.5 text-[13.5px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e67726] ${
+                        p.decision === k ? "border-[#1b120c] bg-[#1b120c] text-white" : `${LINE} bg-card text-[#34251a] hover:border-[#e67726]`
+                      }`}
+                    >
+                      {t(DECISION_WORDS[k][0], DECISION_WORDS[k][1])}
+                    </button>
+                  ))}
+                </div>
+                {p.decision === "correct" && (
+                  <label className="flex items-center gap-2">
+                    <input
+                      inputMode="decimal"
+                      dir="ltr"
+                      maxLength={11}
+                      autoFocus
+                      aria-label={t("Correct the amount", "تصحيح المبلغ")}
+                      value={p.corrected}
+                      onChange={(e) => setPicks((x) => ({ ...x, [r.n]: { ...x[r.n], corrected: latin(e.target.value).replace(/[^\d.]/g, "") } }))}
+                      className={`${field} h-9 max-w-[140px]`}
+                    />
+                    <small className="text-xs text-muted">{t("JOD", "د.أ")}</small>
+                  </label>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
+      {o.note && (
+        <p dir="auto" className={`m-0 whitespace-pre-wrap break-words border-s-[3px] ${LINE} px-3 py-2.5 text-[13px] leading-relaxed text-[#34251a]`}>
+          {o.note}
         </p>
       )}
-      <SaveBtn disabled={!ready} state={button.state} onClick={() => void go()}>
-        {t("Send the answer", "أرسل الرد")}
-      </SaveBtn>
-    </div>
+      {o.file && (
+        <a
+          href={`/api/diwan/commission-objections/${o.id}/file`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`flex w-fit items-center gap-2.5 rounded-[10px] border ${LINE} bg-card px-3 py-2 text-sm hover:border-[#e67726]`}
+        >
+          <span className="grid h-8 w-10 place-items-center rounded-md bg-[#f6f2ec] text-[10px] font-bold text-muted">{o.file.mime === "application/pdf" ? "PDF" : "IMG"}</span>
+          <span className="grid">
+            <bdi className="font-medium">{o.file.name || t("Proof", "إثبات")}</bdi>
+            <small className="text-xs text-muted">{t("The merchant's proof", "إثبات التاجر")}</small>
+          </span>
+        </a>
+      )}
+      {!open ? (
+        o.answer && (
+          <p dir="auto" className="m-0 whitespace-pre-wrap break-words border-s-[3px] border-[#1f7a4d] px-3 py-2.5 text-[13px] leading-relaxed text-[#34251a]">
+            {o.answer}
+          </p>
+        )
+      ) : (
+        <div className="grid gap-1">
+          <label htmlFor={`ob-note-${o.id}`} className="mt-1.5 text-sm font-medium">
+            {t("Note with the answer", "ملاحظة الرد")} <span className="font-normal text-muted">{kept ? t("(required)", "(مطلوبة)") : t("(optional)", "(اختياري)")}</span>
+          </label>
+          <textarea id={`ob-note-${o.id}`} rows={2} maxLength={500} dir="auto" value={note} onChange={(e) => (setNote(e.target.value), setError(""))} className={area} />
+          <label htmlFor={`ob-pw-${o.id}`} className="mt-1.5 text-sm font-medium">
+            {t("Your password", "كلمة مرورك")}
+          </label>
+          <input id={`ob-pw-${o.id}`} type="password" dir="ltr" autoComplete="current-password" maxLength={128} value={myPassword} onChange={(e) => (setMyPassword(e.target.value), setError(""))} className={field} />
+          {error && (
+            <p role="alert" className="mt-1 text-sm text-red-600">
+              {error}
+            </p>
+          )}
+          {/* PARITY: the mock-up's dark button, once Diwan's own buttons take it; until then Diwan's primary */}
+          <SaveBtn
+            state={button.state}
+            loadingText={t("Sending", "جارٍ الإرسال")}
+            successText={t("Sent", "أُرسل الرد")}
+            className="mt-2 justify-self-end"
+            onClick={() => void go()}
+          >
+            {t("Send the answer", "أرسل الرد")}
+          </SaveBtn>
+        </div>
+      )}
+      {/* the case's own log: raised, and answered */}
+      <ol className="m-0 grid list-none p-0 text-[13px]">
+        {!open && (
+          <li className={`flex items-baseline gap-3 border-b ${LINE} py-2`}>
+            <span className="w-24 shrink-0 text-xs text-muted">{f.ago(o.reviewedAt)}</span>
+            <i aria-hidden className="h-2 w-2 shrink-0 rotate-45 self-center bg-[#1f7a4d]" />
+            <span>
+              {o.reviewer ? t(`${o.reviewer} sent the answer to objection `, `أرسل ${o.reviewer} الرد على الاعتراض `) : t("The answer was sent to objection ", "أُرسل الرد على الاعتراض ")}
+              <bdi dir="ltr">#{o.n}</bdi>
+            </span>
+          </li>
+        )}
+        <li className="flex items-baseline gap-3 py-2">
+          <span className="w-24 shrink-0 text-xs text-muted">{f.ago(o.at)}</span>
+          <i aria-hidden className="h-2 w-2 shrink-0 rotate-45 self-center bg-[#e67726]" />
+          <span>
+            {t("The merchant raised objection ", "رفع التاجر الاعتراض ")}
+            <bdi dir="ltr">#{o.n}</bdi>
+          </span>
+        </li>
+      </ol>
+    </section>
   );
 }
 
-/** The merchants' objections to the commission still open, across stores, at the top of Diwan's Payments page: each
-    opens its store's page, where it is answered. Nothing shows while none is open. */
+/** The merchants' objections to the commission still open, across stores, at the top of Diwan's Payments page, as the
+    mock-up's table (store, case, its orders, the amount, how long ago); a row opens its store's page, where it is
+    answered. Nothing shows while none is open. */
 export function OpenCommissionObjections() {
   const t = useT();
   const f = useFmt();
-  const s = useApi<{ objections: { n: number; shopId: string; shop: string; orders: number; amount: string; at: string }[] }>("/api/diwan/commission-objections");
+  const s = useApi<{ objections: { n: number; shopId: string; shop: string; orders: number; numbers?: number[]; amount: string; at: string }[] }>("/api/diwan/commission-objections");
   const list = s.data?.objections ?? [];
   if (!list.length) return null;
+  const openCase = (shopId: string) => (window.location.href = `/diwan/shops/${shopId}#shop-objections`);
+  const th = "border-b border-[#ebe4da] px-2.5 py-2 text-start text-[12.5px] font-medium text-muted";
   return (
-    <section aria-labelledby="open-objections" className={`${card} mb-6 space-y-2`}>
-      <h2 id="open-objections" className="font-bold">
+    <section aria-labelledby="open-objections" className={`${card} mb-6 max-w-[860px] px-6 py-5`}>
+      <h2 id="open-objections" className="mb-2.5 text-[17px] font-bold">
         {t("Commission objections", "اعتراضات على العمولة")}
       </h2>
-      <ul className="divide-y divide-fg/10 text-sm">
-        {list.map((o) => (
-          <li key={o.n} className="flex flex-wrap items-center justify-between gap-2 py-2">
-            <span>
-              <b>{o.shop || t(`Store #${o.shopId}`, `متجر رقم ${o.shopId}`)}</b> · <span dir="ltr">#{o.n}</span> ·{" "}
-              {f.count(o.orders, ["order", "orders"], { one: "طلب واحد", two: "طلبان", few: "طلبات", many: "طلبًا" })} · <span className="tabular-nums">{f.jod(o.amount)}</span> ·{" "}
-              <span className="text-muted">{f.ago(o.at)}</span>
-            </span>
-            <a href={`/diwan/shops/${o.shopId}#shop-objections`} className="font-semibold text-primary underline-offset-2 hover:underline">
-              {t("Open the store", "فتح المتجر")}
-            </a>
-          </li>
-        ))}
-      </ul>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr>
+              <th className={th}>{t("Store", "المتجر")}</th>
+              <th className={th}>#</th>
+              <th className={th}>{t("Orders", "الطلبات")}</th>
+              <th className={`${th} text-end`}>{t("Amount", "المبلغ")}</th>
+              <th className={th}>{t("Age", "منذ")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((o) => (
+              <tr
+                key={o.n}
+                tabIndex={0}
+                aria-label={`${o.shop} · ${t("Objection #", "اعتراض #")}${o.n}`}
+                onClick={() => openCase(o.shopId)}
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openCase(o.shopId))}
+                className="cursor-pointer border-b border-[#ebe4da] last:border-b-0 hover:bg-[#f6f2ec] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#e67726]"
+              >
+                <td className="px-2.5 py-3">
+                  <b>{o.shop || t(`Store #${o.shopId}`, `متجر رقم ${o.shopId}`)}</b>
+                </td>
+                <td className="px-2.5 py-3 font-mono text-[13px]" dir="ltr">
+                  #{o.n}
+                </td>
+                <td className="px-2.5 py-3 font-mono text-[13px]" dir="ltr">
+                  {(o.numbers ?? []).length ? (o.numbers ?? []).map((x) => `#${x}`).join(", ") : f.num(o.orders)}
+                </td>
+                <td className="whitespace-nowrap px-2.5 py-3 text-end font-semibold tabular-nums">{f.jod(o.amount)}</td>
+                <td className="px-2.5 py-3 text-muted">{f.ago(o.at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
