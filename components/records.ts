@@ -132,7 +132,11 @@ export type Product = {
 };
 
 /** The limits of each product field, shared by the form and the checks. */
-export const PRODUCT_MAX = { name: 80, category: 40, categories: 10, brand: 40, notes: 60, badge: 20, description: 2000 };
+/* (13 Dec 2026, the mock-up's limits: name 120, brand 60, notes 120, badge 24. A new category is typed in at most 30,
+   while one saved before at up to 40 still reads whole.) */
+export const PRODUCT_MAX = { name: 120, category: 40, categories: 10, brand: 60, notes: 120, badge: 24, description: 2000 };
+/** The most a new category can be typed in (the product form's box) */
+export const NEW_CATEGORY_MAX = 30;
 
 export type ProductProblem = "name" | "price" | "sale" | "images" | "quantity" | "sizes";
 

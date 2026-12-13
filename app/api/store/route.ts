@@ -19,6 +19,7 @@ import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "@/components/orderNumbers";
 import { cleanGoalColor, GOAL_COLOR_KEY } from "@/components/goalColor";
 import { readSetting } from "@/server/settings";
+import { keepAlertsWhenOff } from "@/server/productAlerts";
 
 /* the keys whose save may name the version it was made from (see PUT "base") */
 const VERSIONED = (k: string) => LIST_KEYS.has(k) || VERSION_KEYS.has(k);
@@ -395,8 +396,11 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
           await client.query("ROLLBACK");
           return answer({ result: "invalid", why: "size-twice" }, 400);
         }
+        /* the product Alerts switched off in Diwan: each product keeps the alert values the server has */
+        const sent = entry[1];
+        if (entry[0] === "seen-products") entry[1] = await keepAlertsWhenOff(client, a.id, entry[1] as string);
         const kept = await mergeOnlineSales(client, a.id, entry[0] as OnlineKey, entry[1] as string);
-        if (kept !== entry[1]) {
+        if (kept !== sent) {
           entry[1] = kept;
           rewritten[entry[0]] = kept;
         }
