@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { askConfirm, tell } from "@/components/diwan/dialogs";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
-import { area, Badge, Btn, card, field, Loaded, LoadMore, PageHead, refusedWords, send, useApi, useCreateOnce, useFmt, useMore, useT, type ArForms, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, refusedWords, send, useApi, useCreateOnce, useFmt, useMore, useT, type ArForms, type Tone } from "@/components/diwan/ui";
+import { useSaveState } from "@/components/StatefulButton";
 import {
   AUDIENCE_JOINED, AUDIENCE_LANGS, AUDIENCE_ORDERS, AUDIENCE_STORES, EVERY_MERCHANT, MARKETING_PAUSE_DAYS, MERCHANT_CAMPAIGN_MAX,
   UNSUB_REASONS, UNSUB_REASON_WORDS, UNSUB_TEXT_MAX, type MerchantAudience, type UnsubReason, type UnsubText, type MerchantCampaignContent, type MerchantCampaignField, type MerchantCampaignProblem,
@@ -290,6 +291,8 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
   const w = useAudienceWords();
   const once = useCreateOnce();
   const [busy, setBusy] = useState<"" | "save" | "test" | "send">("");
+  /* "Save draft" shows the draft reaching the server (StatefulButton.tsx): its "Saved" is the confirmation */
+  const draftSave = useSaveState();
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
   const [look, setLook] = useState<"ar" | "en">("ar");
@@ -369,7 +372,8 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
   };
 
   const saveOnly = () => run("save", async () => {
-    if (await save()) setNote(t("Draft saved.", "حُفظت المسودة."));
+    draftSave.start();
+    draftSave.finish(!!(await save()));
   });
   const test = () => run("test", async () => {
     /* one email in one language: the one the preview shows */
@@ -475,7 +479,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
           {note && <p role="status" className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">{note}</p>}
           <div className="flex flex-wrap gap-2">
             <Btn type="button" disabled={!!busy} onClick={() => void sendNow()}>{busy === "send" ? t("Sending…", "جارٍ الإرسال…") : t("Send…", "إرسال…")}</Btn>
-            <Btn kind="ghost" type="button" disabled={!!busy} onClick={() => void saveOnly()}>{busy === "save" ? t("Saving…", "جارٍ الحفظ…") : t("Save draft", "حفظ المسودة")}</Btn>
+            <SaveBtn kind="ghost" type="button" state={draftSave.state} disabled={!!busy && busy !== "save"} onClick={() => void saveOnly()}>{t("Save draft", "حفظ المسودة")}</SaveBtn>
             <Btn kind="ghost" type="button" disabled={!!busy} onClick={() => void test()}>{busy === "test" ? t("Sending the test…", "جارٍ إرسال التجربة…") : look === "ar" ? t("Send me a test in Arabic", "أرسل إليّ تجربة بالعربية") : t("Send me a test in English", "أرسل إليّ تجربة بالإنجليزية")}</Btn>
             <Btn kind="ghost" type="button" disabled={!!busy} onClick={() => setForm(null)}>{t("Close", "إغلاق")}</Btn>
           </div>
@@ -524,6 +528,9 @@ function UnsubPage() {
   const [text, setText] = useState<UnsubText | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; words: string } | null>(null);
+  /* Save shows the message reaching the server (StatefulButton.tsx): its "Saved" is the confirmation; the line above it
+     says why when it was not kept */
+  const saving = useSaveState();
   useEffect(() => {
     if (s.data && !text) setText(s.data.text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -532,12 +539,13 @@ function UnsubPage() {
   const save = async () => {
     if (!text || busy) return;
     setBusy(true);
+    saving.start();
     setMsg(null);
     try {
       const r = await send("/api/diwan/merchant-campaigns/unsub-page", "PUT", text);
+      saving.finish(r.ok);
       if (r.ok) {
         setText(r.data.text);
-        setMsg({ ok: true, words: t("Saved. The page shows it now.", "حُفظت. تظهر في الصفحة الآن.") });
         s.reload();
       } else
         setMsg({
@@ -607,7 +615,7 @@ function UnsubPage() {
             )}
             {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-sm font-semibold ${msg.ok ? "text-emerald-700 dark:text-emerald-300" : "text-red-600"}`}>{msg.words}</p>}
             <div className="mt-4">
-              <Btn type="button" disabled={busy || !text} onClick={() => void save()}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save the message", "حفظ الرسالة")}</Btn>
+              <SaveBtn type="button" state={saving.state} disabled={!text} onClick={() => void save()}>{t("Save the message", "حفظ الرسالة")}</SaveBtn>
             </div>
           </section>
         </div>

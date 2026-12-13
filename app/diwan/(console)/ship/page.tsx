@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { LIMITS, type Bi, type DukkanShip } from "@/components/diwan/platformSettings";
 import { Dialog } from "@/components/diwan/dialogs";
-import { area, Badge, Btn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { area, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { useSaveState, type SaveState } from "@/components/StatefulButton";
 import { ShipSkeleton } from "@/components/diwan/skeletons";
 import { useUrlParam } from "@/components/diwan/shopBits";
 import { ShipOrders } from "@/components/diwan/ShipOrders";
@@ -135,7 +136,8 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const [price, setPrice] = useState("");
   const [reason, setReason] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "invalid" | "failed">("idle");
-  const [saved, setSaved] = useState(false);
+  /* "Save the price" shows the save reaching the server (StatefulButton.tsx); the box closes once it says "Saved" */
+  const button = useSaveState();
   /* the price the server just confirmed, shown at once over the page it was saved on: the reload behind it takes a moment
      on a slow connection, and until then the big price would still be the old one next to "Price saved". The fresh page
      replaces it. */
@@ -161,6 +163,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
     setPrice(String(current));
     setReason("");
     setState("idle");
+    button.reset();
     setOpen(true);
   };
   /* the same rules as the server (platformSettings.ts dukkan_ship): 0 to LIMITS.shipPrice JOD, at most 3 decimals */
@@ -168,19 +171,19 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const ok = /^\d{1,3}(\.\d{1,3})?$/.test(price.trim()) && n >= 0 && n <= LIMITS.shipPrice;
   const same = ok && n === current;
   const submit = async () => {
-    if (!ok || same || state === "busy") return;
+    if (!ok || same || state === "busy" || button.state === "success") return;
     setState("busy");
+    button.start();
     /* the price the server kept (its answer), or the one sent when the answer has none */
     let kept = n;
     const why = await saveShip(d, { price: n }, reason.trim(), (v) => {
       if (typeof v.price === "number") kept = v.price;
     });
+    button.finish(!why);
     if (why) return setState(why as "invalid" | "failed");
     setJustSaved({ on: d, price: kept });
     setState("idle");
-    setOpen(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 4000);
+    button.afterSaved(() => setOpen(false));
     onSaved();
   };
   return (
@@ -194,7 +197,6 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
         </div>
         <div className="flex flex-col items-end gap-2">
           <Btn onClick={start}>{t("Change the price", "تغيير السعر")}</Btn>
-          {saved && <span role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{t("Price saved", "حُفظ السعر")}</span>}
         </div>
       </div>
       <div className="mt-4 border-t border-fg/10 pt-3">
@@ -248,7 +250,7 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
           footer={
             <>
               <Btn type="button" kind="ghost" onClick={() => setOpen(false)} disabled={state === "busy"}>{t("Cancel", "إلغاء")}</Btn>
-              <Btn type="submit" disabled={!ok || same || state === "busy"}>{state === "busy" ? t("Saving…", "جارٍ الحفظ…") : t("Save the price", "حفظ السعر")}</Btn>
+              <SaveBtn type="submit" state={button.state} disabled={(!ok || same) && button.state === "idle"}>{t("Save the price", "حفظ السعر")}</SaveBtn>
             </>
           }
         >
@@ -318,24 +320,27 @@ const filled = (l: Bi[]) => l.filter((x) => x.en.trim() || x.ar.trim());
 
 function useSave(d: Data, onSaved: () => void) {
   const [state, setState] = useState<"idle" | "busy" | "saved" | "bad">("idle");
+  /* the card's Save shows the save reaching the server (StatefulButton.tsx); `state` keeps why it was not kept */
+  const button = useSaveState();
   /* `kept`: the card shows what the server really saved, not what was typed */
   const save = async (part: Partial<DukkanShip>, kept?: (v: DukkanShip) => void) => {
     setState("busy");
+    button.start();
     const why = await saveShip(d, part, "", kept);
+    button.finish(!why);
     if (why) return setState("bad");
     setState("saved");
     setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 2500);
     onSaved();
   };
-  return { state, save };
+  return { state, button: button.state, save };
 }
 
-function SaveRow({ state, onSave, d }: { state: string; onSave: () => void; d: Data }) {
+function SaveRow({ state, button, onSave, d }: { state: string; button: SaveState; onSave: () => void; d: Data }) {
   const t = useT();
   return (
     <div className="mt-5 flex flex-wrap items-center gap-3">
-      <Btn onClick={onSave} disabled={state === "busy"}>{state === "busy" ? t("Saving…", "جارٍ الحفظ…") : t("Save", "حفظ")}</Btn>
-      {state === "saved" && <span className="text-sm text-emerald-700 dark:text-emerald-300">{t("Saved", "تم الحفظ")}</span>}
+      <SaveBtn onClick={onSave} state={button}>{t("Save", "حفظ")}</SaveBtn>
       {state === "bad" && <span role="alert" className="text-sm text-red-600 dark:text-red-400">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
       <span className="ms-auto"><ChangedLine d={d} /></span>
     </div>
@@ -389,7 +394,7 @@ function Cities({ d, onSaved }: { d: Data; onSaved: () => void }) {
         <p className="mb-2 text-sm font-medium">{t("Edit the list (English, Arabic)", "تعديل القائمة (إنجليزي، عربي)")}</p>
         <BiRows name={t("City", "مدينة")} rows={rows} setRows={setRows} max={LIMITS.city} maxRows={LIMITS.shipCities} add={t("+ Add a city", "+ إضافة مدينة")} />
       </div>
-      <SaveRow d={d} state={s.state} onSave={() => { const sent = filled(rows); void s.save({ cities: sent }, (v) => setRows((cur) => keepNewer(cur, rows, v.cities))); }} />
+      <SaveRow d={d} state={s.state} button={s.button} onSave={() => { const sent = filled(rows); void s.save({ cities: sent }, (v) => setRows((cur) => keepNewer(cur, rows, v.cities))); }} />
     </section>
   );
 }
@@ -413,6 +418,7 @@ function Words({ d, onSaved }: { d: Data; onSaved: () => void }) {
       <SaveRow
         d={d}
         state={s.state}
+        button={s.button}
         onSave={() => {
           /* a line over the limit is refused here (its message is under it), never cut short on the way to the server */
           if (lineLength(policy.en) > LIMITS.shipPolicy || lineLength(policy.ar) > LIMITS.shipPolicy) {

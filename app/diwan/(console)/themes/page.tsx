@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { askConfirm } from "@/components/diwan/dialogs";
-import { area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, SaveBtn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { useSaveState } from "@/components/StatefulButton";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { ThemesSkeleton } from "@/components/diwan/skeletons";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
@@ -390,6 +391,9 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
     setVersion(r.updatedAt ?? "");
   };
   const [busy, setBusy] = useState(false);
+  /* Save shows the save reaching the server (StatefulButton.tsx): its "Saved" is the confirmation; the line beside it says
+     why when it was not kept */
+  const saving = useSaveState();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   /* on a code theme an empty box keeps the code's own words: they show greyed in it */
   const ph = (v: Bi | undefined, lang: "en" | "ar") => (code ? v?.[lang] ?? "" : "");
@@ -398,6 +402,7 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
+    saving.start();
     setMsg(null);
     const r = await send(`/api/diwan/themes/${row.id}`, "PATCH", {
       name, tagline, about, features: listOf(features), tags: listOf(tags), price, sort: Number(sort), featured,
@@ -405,9 +410,9 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
       updatedAt: version,
     });
     setBusy(false);
+    saving.finish(r.ok);
     if (r.ok) {
       if (typeof r.data?.updatedAt === "string") setVersion(r.data.updatedAt);
-      setMsg({ ok: true, text: t("Saved.", "تم الحفظ.") });
       reload();
     } else if (r.data?.result === "changed" && r.data?.row) {
       /* someone else saved first: the form now shows the theme as it is, and nothing of this one was saved */
@@ -469,7 +474,7 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
         </fieldset>
       )}
       <div className="flex items-center gap-3">
-        <Btn type="submit" disabled={busy}>{t("Save", "حفظ")}</Btn>
+        <SaveBtn type="submit" state={saving.state}>{t("Save", "حفظ")}</SaveBtn>
         {msg && <p role="status" className={`text-sm font-semibold ${msg.ok ? "text-emerald-700 dark:text-emerald-300" : "text-red-600"}`}>{msg.text}</p>}
       </div>
     </form>

@@ -10,7 +10,8 @@ import { usePrefs } from "@/components/Prefs";
 import { arCount } from "@/components/undo";
 import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner } from "@/components/diwan/shopBits";
-import { area, Badge, Btn, card, field, Loaded, LoadProblem, refusedWords, send, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { area, Badge, Btn, card, field, Loaded, LoadProblem, refusedWords, SaveBtn, send, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { StatefulButton, useSaveState } from "@/components/StatefulButton";
 import { ChatSkeleton } from "@/components/diwan/skeletons";
 import { BACKGROUND, toSignIn } from "@/components/diwan/signInAgain";
 import { ticketPicture } from "@/components/diwan/TicketBits";
@@ -440,6 +441,8 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
   const [picNote, setPicNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  /* "Save note" shows the note reaching the server (StatefulButton.tsx); a reply to the merchant is a send, not a save */
+  const noteSave = useSaveState();
   const fileRef = useRef<HTMLInputElement>(null);
   const note = mode === "note";
 
@@ -473,6 +476,7 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
     if (!text.trim() && !pics.length) return;
     if (reading > 0) return setErr(t("Pictures are still loading. Send again in a moment.", "ما زالت الصور قيد التحميل. أرسل مرة أخرى بعد لحظة."));
     setBusy(true);
+    if (note) noteSave.start();
     setErr("");
     let r: Awaited<ReturnType<typeof send>> = { ok: false, status: 0, data: null };
     try {
@@ -480,6 +484,7 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
     } finally {
       setBusy(false);
     }
+    if (note) noteSave.finish(r.ok && r.data?.result === "ok");
     /* not sent: the text and pictures stay, to send again */
     if (!r.ok || r.data?.result !== "ok")
       return setErr(
@@ -593,14 +598,18 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
           </Btn>
           <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
           {note ? (
-            <button
+            <StatefulButton
               type="submit"
-              disabled={busy || (!text.trim() && !pics.length)}
+              state={noteSave.state}
+              /* not faded while it says "Saved" (the box is empty by then) */
+              disabled={busy || (!text.trim() && !pics.length && noteSave.state === "idle")}
               className="ms-auto inline-flex h-10 items-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-semibold text-amber-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {lockIcon}
-              {busy ? t("Saving…", "جارٍ الحفظ…") : t("Save note", "حفظ الملاحظة")}
-            </button>
+              <span className="inline-flex items-center gap-2">
+                {lockIcon}
+                {t("Save note", "حفظ الملاحظة")}
+              </span>
+            </StatefulButton>
           ) : (
             <Btn type="submit" className="ms-auto" disabled={busy || (!text.trim() && !pics.length)}>
               {busy ? t("Sending…", "جارٍ الإرسال…") : t("Send to merchant", "إرسال للتاجر")}
@@ -615,22 +624,20 @@ function Composer({ number, merchant, canned, manage, onManage, onSent }: { numb
 function CannedEditor({ initial, onSaved }: { initial: Canned[]; onSaved: () => void }) {
   const t = useT();
   const [list, setList] = useState<Canned[]>(initial);
-  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  /* Save shows the answers reaching the server (StatefulButton.tsx): its "Saved" is the confirmation; the line beside it
+     says why when they were not kept */
+  const saving = useSaveState();
   const edit = (i: number, k: keyof Canned, v: string) => setList((l) => l.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
   const save = async () => {
-    setBusy(true);
+    saving.start();
     setMsg("");
-    let r: Awaited<ReturnType<typeof send>> = { ok: false, status: 0, data: null };
-    try {
-      r = await send("/api/diwan/tickets/canned", "PUT", { replies: list });
-    } finally {
-      setBusy(false);
-    }
+    const r = await send("/api/diwan/tickets/canned", "PUT", { replies: list });
     const ok = r.ok && r.data?.result === "ok";
+    saving.finish(ok);
     setMsg(
       ok
-        ? t("Saved.", "تم الحفظ.")
+        ? ""
         : offline(r.status) || r.ok
           ? t("It could not be saved. Check the connection and try again.", "تعذّر الحفظ. تحقّق من الاتصال وحاول مرة أخرى.")
           : t("Not saved: each one needs a title and a text in at least one language.", "لم يُحفظ: كل رد يحتاج عنوانًا ونصًا بلغة واحدة على الأقل."),
@@ -651,7 +658,7 @@ function CannedEditor({ initial, onSaved }: { initial: Canned[]; onSaved: () => 
       ))}
       <div className="flex flex-wrap items-center gap-2">
         <Btn kind="ghost" type="button" disabled={list.length >= 50} onClick={() => setList((l) => [...l, { title: "", body_en: "", body_ar: "" }])}>{t("Add a ready answer", "إضافة رد جاهز")}</Btn>
-        <Btn type="button" disabled={busy} onClick={() => void save()}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save ready answers", "حفظ الردود الجاهزة")}</Btn>
+        <SaveBtn type="button" state={saving.state} onClick={() => void save()}>{t("Save ready answers", "حفظ الردود الجاهزة")}</SaveBtn>
         {msg && <span className="text-sm text-muted">{msg}</span>}
       </div>
     </div>

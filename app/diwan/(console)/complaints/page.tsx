@@ -2,7 +2,8 @@
 
 import { ShopAndOwner, ShopLink, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { useState } from "react";
-import { area, Badge, Btn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone } from "@/components/diwan/ui";
+import { useSaveState } from "@/components/StatefulButton";
 import { ComplaintsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
@@ -193,15 +194,20 @@ function ReportItem({ row, statusName, open, onToggle, onDone }: { row: Row; sta
   const [notes, setNotes] = useState(row.notes);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  /* Save shows the save reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
+  const saving = useSaveState();
   const changed = status !== row.status || notes !== row.notes;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.state === "success") return;
     setBusy(true);
+    saving.start();
     setErr("");
     const r = await send(`/api/diwan/complaints/${row.id}`, "PATCH", { status, notes });
     setBusy(false);
-    if (r.ok) onDone();
+    saving.finish(r.ok);
+    if (r.ok) saving.afterSaved(onDone);
     else setErr(t("That didn't work. Try again.", "لم ينجح ذلك. حاول مجددًا."));
   };
 
@@ -243,7 +249,7 @@ function ReportItem({ row, statusName, open, onToggle, onDone }: { row: Row; sta
           </div>
           {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Btn type="submit" disabled={busy || !changed}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save", "حفظ")}</Btn>
+            <SaveBtn type="submit" state={saving.state} disabled={!changed && saving.state === "idle"}>{t("Save", "حفظ")}</SaveBtn>
             <Btn type="button" kind="ghost" onClick={onToggle} disabled={busy}>{t("Cancel", "إلغاء")}</Btn>
           </div>
         </form>

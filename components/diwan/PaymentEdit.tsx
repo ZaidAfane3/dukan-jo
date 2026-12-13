@@ -5,7 +5,8 @@ import { latin } from "@/components/digits";
 import { Dialog } from "./dialogs";
 import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
 import { MARK_METHODS, methodText, Select, todayJo } from "./shopBits";
-import { area, Btn, field, send, useFmt, useT } from "./ui";
+import { area, Btn, field, SaveBtn, send, useFmt, useT } from "./ui";
+import { useSaveState } from "../StatefulButton";
 
 /* Correcting a payment staff marked as received, when it was recorded wrong (testing D-5): its amount, date, method,
    reference and note, with a reason and the staff member's own password (app/api/diwan/payments/[id]). The values before
@@ -49,18 +50,23 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
   }, [id]);
 
   const amountOk = /^\d{1,7}([.,]\d{1,3})?$/.test(v.amount) && Number(v.amount.replace(",", ".")) > 0;
+  /* Save shows the correction reaching the server (StatefulButton.tsx); the dialog closes once it says "Saved" */
+  const saving = useSaveState();
   const submit = async () => {
+    if (saving.state === "success") return;
     setErr("");
     if (!p) return;
     if (!amountOk || !v.paidOn) return setErr(t("Check the amount and the date.", "تحقق من المبلغ والتاريخ."));
     if (reason.trim().length < 5) return setErr(t("Write why it is corrected (at least 5 characters).", "اكتب سبب التصحيح (5 أحرف على الأقل)."));
     if (!myPassword) return setErr(t("Type your own password to confirm.", "اكتب كلمة مرورك للتأكيد."));
     setBusy(true);
+    saving.start();
     const r = await send(`/api/diwan/payments/${encodeURIComponent(id)}`, "PATCH", { ...v, version: p.version, reason, myPassword });
     setBusy(false);
+    saving.finish(r.ok);
     if (r.ok) {
       setMyPassword("");
-      onSaved();
+      saving.afterSaved(onSaved);
       return;
     }
     const res = r.data?.result;
@@ -107,7 +113,7 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
       footer={
         <>
           <Btn type="button" kind="ghost" disabled={busy} onClick={onClose}>{t("Cancel", "إلغاء")}</Btn>
-          <Btn type="submit" disabled={busy || !p}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save the correction", "حفظ التصحيح")}</Btn>
+          <SaveBtn type="submit" state={saving.state} disabled={!p}>{t("Save the correction", "حفظ التصحيح")}</SaveBtn>
         </>
       }
     >

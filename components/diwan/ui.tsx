@@ -11,6 +11,7 @@ import type { Role } from "./perms";
 import { timeoutSignal } from "../timeoutSignal";
 import { arManyAt } from "../undo";
 import { toSignIn } from "./signInAgain";
+import { StatefulButton, type StatefulButtonProps } from "../StatefulButton";
 
 /* Diwan's shared building blocks, so every page looks and behaves the same. Every page reads live data from
    /api/diwan/... with useApi; there is no sample data anywhere in Diwan. Merchant text is always shown as plain text
@@ -312,18 +313,25 @@ export function Badge({ tone = "grey", children }: { tone?: Tone; children: Reac
   );
 }
 
-export function Btn({
-  kind = "primary",
-  className = "",
-  ...p
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "ghost" | "danger" }) {
+type BtnKind = "primary" | "ghost" | "danger";
+const btnClass = (kind: BtnKind, className: string) => {
   const k =
     kind === "primary"
       ? "bg-primary text-white hover:bg-deep dark:text-page dark:hover:text-white"
       : kind === "danger"
         ? "bg-red-600 text-white hover:bg-red-700"
         : "bg-card ring-1 ring-fg/15 hover:bg-fg/[0.04]";
-  return <button {...p} className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:cursor-not-allowed disabled:opacity-50 ${k} ${className}`} />;
+  return `inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:cursor-not-allowed disabled:opacity-50 ${k} ${className}`;
+};
+
+export function Btn({ kind = "primary", className = "", ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { kind?: BtnKind }) {
+  return <button {...p} className={btnClass(kind, className)} />;
+}
+
+/** A Save button that shows the save happening (StatefulButton.tsx: "Saving", then "Saved" or "Try again"), looking
+    like Btn. The page drives `state` (useSaveState). */
+export function SaveBtn({ kind = "primary", className = "", ...p }: StatefulButtonProps & { kind?: BtnKind }) {
+  return <StatefulButton {...p} className={btnClass(kind, className)} />;
 }
 
 /** A table that scrolls sideways on its own on small screens, never the page. Airy rows, soft lines between them. */
