@@ -8,6 +8,7 @@ import { composeDesign, DEFAULT_THEME_ID, lookOf, previewProducts, type ThemeInf
 import { loadConfig } from "./storefront/storage";
 import { storeAddress } from "./siteAddress";
 import { pictureProps } from "./picture";
+import { Glyph } from "./themeIcons";
 
 /* A live preview is laid out as on a wide screen and shrunk to fit, so it shows a lot of the page, not a zoomed-in corner */
 const WIDTH = 1920;
@@ -19,7 +20,30 @@ const SPEED = 28; /* px a second, while it scrolls by itself */
     leaves it.
     With `scroll` the picture is a plain scrolling area (the preview window). */
 /* With `sample` the theme is always shown on its own made-up store, never on the store of whoever is looking (Diwan). */
-export function ThemePreview({ theme, height, scroll = false, sample = false }: { theme: ThemeInfo; height: number | string; scroll?: boolean; sample?: boolean }) {
+/* With `still` it is the merchant pages' picture (My themes, the theme store, the payment window: the redesign mock-up,
+   themes-account.js .ta-pic): no browser frame, 18px corners, the top of the page standing still; on hover the page slides
+   down slowly (7 seconds) and, with `onOpen`, a dark «معاينة» label with an eye fades in at the corner. Pressing it opens
+   the preview window. */
+export function ThemePreview({
+  theme,
+  height,
+  scroll = false,
+  sample = false,
+  still = false,
+  onOpen,
+  label,
+  className = "",
+}: {
+  theme: ThemeInfo;
+  height: number | string;
+  scroll?: boolean;
+  sample?: boolean;
+  still?: boolean;
+  onOpen?: () => void;
+  /* the words of the hover label and of the picture's button for screen readers */
+  label?: string;
+  className?: string;
+}) {
   const { lang } = usePrefs();
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(380);
@@ -30,9 +54,9 @@ export function ThemePreview({ theme, height, scroll = false, sample = false }: 
   }, [sample, theme.id]);
 
   /* React 18 does not know the inert attribute yet, so it is set by hand */
-  const still = useRef<HTMLDivElement>(null);
+  const inertRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    still.current?.setAttribute("inert", "");
+    inertRef.current?.setAttribute("inert", "");
   });
 
   const state = useRef({ hover: false, stopped: false, pos: 0, dir: 1, dragging: false, moved: false, startY: 0, startTop: 0 });
@@ -77,7 +101,7 @@ export function ThemePreview({ theme, height, scroll = false, sample = false }: 
   /* The slow scroll: it moves the window's own scroll position, so dragging it by hand and the automatic movement never fight */
   useEffect(() => {
     const el = box.current;
-    if (!el || scroll || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!el || scroll || still || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const s = state.current;
     let raf = 0;
     let last = 0;
@@ -112,10 +136,10 @@ export function ThemePreview({ theme, height, scroll = false, sample = false }: 
       cancelAnimationFrame(raf);
       wake.current = () => {};
     };
-  }, [scroll, theme]);
+  }, [scroll, still, theme]);
 
   const down = (e: React.PointerEvent) => {
-    if (scroll || e.pointerType !== "mouse" || e.button !== 0 || !box.current) return;
+    if (scroll || still || e.pointerType !== "mouse" || e.button !== 0 || !box.current) return;
     const s = state.current;
     s.dragging = true;
     s.moved = false;
@@ -180,6 +204,73 @@ export function ThemePreview({ theme, height, scroll = false, sample = false }: 
       })()
     : "linear-gradient(135deg, #efe6d6, #f7f2ea 55%, #e6d9c2)";
 
+  /* The still picture's slide on hover goes 38% of the way down the page (the mock-up moves its screenshot from the top
+     to 38%), so it needs the page's height against the box's: measured, and again when either changes size */
+  const page = useRef<HTMLDivElement>(null);
+  const [pan, setPan] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    const inner = page.current;
+    if (!still || !el || !inner) return;
+    const measure = () => setPan(Math.max(0, inner.offsetHeight - el.clientHeight) * 0.38);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    ro.observe(inner);
+    measure();
+    return () => ro.disconnect();
+  }, [still]);
+
+  const drawn = theme.shot ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img {...pictureProps(theme.shot, still ? "(min-width: 1024px) 560px, 100vw" : "(min-width: 1024px) 720px, 100vw")} alt={still ? "" : theme.name[lang]} className="block w-full" draggable={false} loading={scroll ? undefined : "lazy"} decoding="async" />
+  ) : (
+    /* only a picture: its links and buttons can't be reached with the mouse or the keys (inert) */
+    <div ref={inertRef} aria-hidden className="pointer-events-none" style={{ width: WIDTH, zoom: w / WIDTH }}>
+      {config && near && <StorefrontTheme config={config} device="desktop" interactive={false} products={products} store={own ? undefined : theme.demo ? { name: theme.demo.name[lang], color: theme.demo.color } : { name: lang === "ar" ? "متجر عطور" : "Perfume Store", color: "#1c1a17" }} />}
+    </div>
+  );
+
+  if (still) {
+    const open = onOpen
+      ? {
+          role: "button" as const,
+          tabIndex: 0,
+          "aria-label": `${label ?? ""}: ${theme.name[lang]}`,
+          onClick: onOpen,
+          onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onOpen();
+            }
+          },
+        }
+      : { "aria-hidden": true };
+    return (
+      <div
+        ref={box}
+        {...open}
+        className={`group/pic relative isolate overflow-hidden rounded-[18px] bg-[#f6f2ec] outline-none [contain:inline-size] focus-visible:shadow-[0_0_0_3px_rgba(230,119,38,.45)] ${onOpen ? "cursor-zoom-in" : ""} ${className}`}
+        style={{ height }}
+      >
+        <div
+          ref={page}
+          className="absolute inset-x-0 top-0 transition-transform duration-[7000ms] ease-[cubic-bezier(.45,0,.2,1)] group-hover/pic:[transform:translateY(var(--pan))] motion-reduce:transition-none"
+          style={{ "--pan": `-${pan}px` } as React.CSSProperties}
+        >
+          {drawn}
+        </div>
+        {/* a hair-thin line inside the corners, so a white page still has an edge */}
+        <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgba(27,18,12,.07)]" />
+        {onOpen && label && (
+          <span aria-hidden className="pointer-events-none absolute bottom-3 start-3 z-[2] inline-flex translate-y-1.5 items-center gap-1.5 rounded-full bg-[rgba(27,18,12,.78)] px-3 py-1.5 text-xs font-semibold text-white opacity-0 backdrop-blur-[6px] transition duration-300 group-hover/pic:translate-y-0 group-hover/pic:opacity-100 group-focus-visible/pic:translate-y-0 group-focus-visible/pic:opacity-100">
+            <Glyph name="eye" size={16} />
+            {label}
+          </span>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-2xl p-3 sm:p-5" style={{ background: backdrop }} onClickCapture={onClickCapture}>
       <div className="overflow-hidden rounded-xl bg-white shadow-[0_30px_60px_-25px_rgba(28,26,23,0.55)] ring-1 ring-black/10">
@@ -205,15 +296,7 @@ export function ThemePreview({ theme, height, scroll = false, sample = false }: 
           onPointerEnter={() => { state.current.hover = true; }}
           onPointerLeave={() => { state.current.hover = false; }}
         >
-          {theme.shot ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img {...pictureProps(theme.shot, "(min-width: 1024px) 720px, 100vw")} alt={theme.name[lang]} className="block w-full" draggable={false} loading={scroll ? undefined : "lazy"} decoding="async" />
-          ) : (
-            /* only a picture: its links and buttons can't be reached with the mouse or the keys (inert) */
-            <div ref={still} aria-hidden className="pointer-events-none" style={{ width: WIDTH, zoom: w / WIDTH }}>
-              {config && near && <StorefrontTheme config={config} device="desktop" interactive={false} products={products} store={own ? undefined : theme.demo ? { name: theme.demo.name[lang], color: theme.demo.color } : { name: lang === "ar" ? "متجر عطور" : "Perfume Store", color: "#1c1a17" }} />}
-            </div>
-          )}
+          {drawn}
         </div>
       </div>
     </div>
