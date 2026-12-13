@@ -90,6 +90,9 @@ function words(ar: boolean) {
 
     /* «إدارة التقارير» and «إنشاء تقرير» (wip/home-products-reports.js section 14) */
     files: {
+      /* the panels' titles (the same words as the buttons that open them) */
+      manageTitle: t("إدارة التقارير", "Manage reports"),
+      createTitle: t("إنشاء تقرير", "Create report"),
       close: t("إغلاق", "Close"),
       cancel: t("إلغاء", "Cancel"),
       empty: t("لا توجد تقارير بعد", "No reports yet"),

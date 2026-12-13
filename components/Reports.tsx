@@ -1,31 +1,33 @@
 "use client";
 
 import { demoActive } from "./demoSandbox";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { brandName, content, type Content, type ReportWidget, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
 import { cleanProduct, parseList, type Product } from "./records";
-import { cleanLine } from "./safe";
 import { onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { storeAddress, storeUrl } from "./siteAddress";
 import { useStoreVisits } from "./storeVisits";
 import { useCartSums } from "./storeCartsSummary";
-import { arCount, dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
+import { arCount } from "./undo";
 import { sourceNames, type VisitCounts, type VisitStats } from "./visitStats";
 import { STATUS_KEYS, ordersCopy } from "./ordersContent";
 import {
   PAY_KEYS,
   customersReport,
   inventoryReport,
+  isTestOrder,
   ordersReport,
   paymentsReport,
   percentChange,
   previousSpan,
   rangeSpan,
   salesFigures,
+  salesSeries,
   type CountedOrder,
+  type PayKey,
   type RangeKind,
   type Span,
 } from "./storeNumbers";
@@ -33,6 +35,12 @@ import { useStoreOrders } from "./useStoreOrders";
 import { usePageTitle } from "./pageTitle";
 import { AnimatedNumber, Money, mulberry32, pctDecimals, RefreshButton } from "./reportBits";
 import { merchantMoney } from "./moneyText";
+import { usePublicSettings } from "./platformPublic";
+import { reportsCopy } from "./reportsContent";
+import { activityData, ReportsActivity, Seg } from "./ReportsActivity";
+import { FileIcon, ReportsPanels, TwoTone, type PanelKind } from "./ReportsPanels";
+import type { ReportInputs } from "./reportFiles";
+import "./reports.css";
 
 /* the small pieces the home page and Abandoned carts share with Reports live in reportBits.tsx, so those pages load
    without the rest of this file */
@@ -1051,12 +1059,403 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
 }
 
 /* ====================================================================
+   The Reports page (the mock-up's V.reports, wip/heatmap.js and wip/home-products-reports.js section 14): the heading
+   with the period, the 4 figures, daily sales, payment methods, «نشاط متجرك» and best sellers, all from the store's
+   own orders, products and visits. «إدارة التقارير» / «إنشاء تقرير» open side panels (ReportsPanels.tsx). Styled by
+   components/reports.css. The older section reports stay at /reports?section=… (below), and the platform tour keeps
+   its made-up page.
+   ==================================================================== */
+
+/* the page's periods: «7 أيام», «30 يوماً» (chosen first, as in the mock-up), «السنة» (the last 365 days) */
+const PERIOD_KINDS: RangeKind[] = [0, 1, 3];
+
+/* The page's icons, two-tone like every Dukkan icon (the mock-up's ico + TINT): an espresso line over one pale shape */
+const ICON = {
+  reports: { d: "M4 9V22M12 2V22M20 16V22", tint: "M10.5 2h3v20h-3Z" },
+  trend: { d: "M2 17L8.5 10.5L13.5 15.5L21.4 7.6M16 7H21.5C21.7761 7 22 7.22386 22 7.5V13", tint: "M2 17l6.5-6.5 5 5L21.4 7.6V21H2Z" },
+  orders: {
+    d: "M4.0572 7H19.9428M15 11C15 12.6569 13.6569 14 12 14C10.3431 14 9 12.6569 9 11M6.1 4.2C6.66656 3.44458 7.55573 3 8.5 3H15.5C16.4443 3 17.3334 3.44458 17.9 4.2L19.8 6.73333C19.9298 6.90643 20 7.11696 20 7.33333V18C20 19.6569 18.6569 21 17 21H7C5.34315 21 4 19.6569 4 18V7.33333C4 7.11696 4.07018 6.90643 4.2 6.73333L6.1 4.2Z",
+    tint: "M6.1 4.2C6.66656 3.44458 7.55573 3 8.5 3H15.5C16.4443 3 17.3334 3.44458 17.9 4.2L19.8 6.73333C19.9298 6.90643 20 7.11696 20 7.33333V18C20 19.6569 18.6569 21 17 21H7C5.34315 21 4 19.6569 4 18V7.33333C4 7.11696 4.07018 6.90643 4.2 6.73333L6.1 4.2Z",
+  },
+  eye: { d: "M2 12C3.0523 7.3229 7.206 4 12 4C16.794 4 20.9477 7.3229 22 12C20.9477 16.6771 16.794 20 12 20C7.206 20 3.0523 16.6771 2 12ZM15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 9 12 9C13.6569 9 15 10.3431 15 12Z", tint: "M2 12c1.05-4.68 5.2-8 10-8s8.95 3.32 10 8c-1.05 4.68-5.2 8-10 8S3.05 16.68 2 12Z" },
+  users: { d: "M8 13H10C13.3137 13 16 15.6863 16 19V20C16 20.5523 15.5523 21 15 21H3C2.44772 21 2 20.5523 2 20V19C2 15.6863 4.68629 13 8 13ZM9 3C10.6569 3 12 4.34315 12 6C12 7.65685 10.6569 9 9 9C7.34315 9 6 7.65685 6 6C6 4.34315 7.34315 3 9 3ZM16 3C17.6569 3 19 4.34315 19 6C19 7.65685 17.6569 9 16 9M18.3333 13.4713C20.554 14.409 22 16.589 22 19V20C22 20.5523 21.5523 21 21 21", tint: "M8 13h2a6 6 0 0 1 6 6v1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-1a6 6 0 0 1 6-6Z" },
+  box: { d: "M2.3084 7.0066L12 12M12 12L21.6916 7.0066M12 12L12 22M12.9075 2.2178L20.9075 6.2914C21.5779 6.6328 22 7.3214 22 8.0737L22 15.9263C22 16.6786 21.5779 17.3672 20.9075 17.7086L12.9075 21.7822C12.3373 22.0726 11.6627 22.0726 11.0925 21.7822L3.0925 17.7086C2.4221 17.3672 2 16.6786 2 15.9263L2 8.0737C2 7.3214 2.4221 6.6328 3.0925 6.2914L11.0925 2.2178C11.6627 1.9274 12.3373 1.9274 12.9075 2.2178Z", tint: "M12.9075 2.2178L20.9075 6.2914C21.5779 6.6328 22 7.3214 22 8.0737L22 15.9263C22 16.6786 21.5779 17.3672 20.9075 17.7086L12.9075 21.7822C12.3373 22.0726 11.6627 22.0726 11.0925 21.7822L3.0925 17.7086C2.4221 17.3672 2 16.6786 2 15.9263L2 8.0737C2 7.3214 2.4221 6.6328 3.0925 6.2914L11.0925 2.2178C11.6627 1.9274 12.3373 1.9274 12.9075 2.2178Z" },
+} as const;
+const Ico = ({ k, size }: { k: keyof typeof ICON; size: number }) => <TwoTone d={ICON[k].d} tint={ICON[k].tint} size={size} />;
+
+/* the period's visits, from each day's visits (Jordan dates, as the server keeps them) */
+function visitsIn(history: { day: string; visits: number }[], span: Span): number {
+  let n = 0;
+  for (const h of history) {
+    const [y, m, d] = h.day.split("-").map(Number);
+    const t = new Date(y, m - 1, d).getTime();
+    if (t >= span.from && t < span.to) n += h.visits;
+  }
+  return n;
+}
+
+/* the change badge: "+18%" up, "−4%" down; nothing earlier to compare with: no badge (a made-up % would be wrong) */
+function Change({ value, lang }: { value: number | null; lang: "ar" | "en" }) {
+  if (value === null) return <span className="rp-sr">{reportsCopy[lang].noCompare}</span>;
+  const r = Math.round(value);
+  const cls = r > 0 ? "up" : r < 0 ? "down" : "flat";
+  return <span className={`rp-delta ${cls}`}>{`${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}%`}</span>;
+}
+
+/* «المبيعات اليومية»: this month's sales day by day over their shade, last month's dashed behind (the mock-up's
+   lineChart), time running left to right in both languages. A pointer or a tap on the chart shows a day's two amounts. */
+function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; lang: "ar" | "en" }) {
+  const w = reportsCopy[lang];
+  const gradient = useId();
+  const [hover, setHover] = useState<number | null>(null);
+  const thisMonth = salesSeries(orders, now, "daily").sales;
+  const lastMonth = salesSeries(orders, new Date(now.getFullYear(), now.getMonth() - 1, 15), "daily").sales;
+  /* this month's line stops at today */
+  const shown = thisMonth.slice(0, now.getDate());
+  const n = Math.max(thisMonth.length, lastMonth.length);
+  const max = Math.max(...shown, ...lastMonth, 0);
+  const W = 600;
+  const H = 200;
+  const x = (i: number) => (n > 1 ? (i * W) / (n - 1) : 0);
+  /* a little room above the top day, so the line never touches the card's edge */
+  const y = (v: number) => H - (max > 0 ? (v / max) * H * 0.92 : 0);
+  const line = (vals: number[]) => vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  const p = line(shown);
+  const p2 = line(lastMonth);
+  const money = (v: number) => `${merchantMoney(v)} ${w.currency}`;
+  const dayName = (i: number) => new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "long" }).format(new Date(now.getFullYear(), now.getMonth(), i + 1));
+  const pick = (e: React.PointerEvent<SVGSVGElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const i = Math.round(((e.clientX - box.left) / box.width) * (n - 1));
+    setHover(Math.max(0, Math.min(shown.length - 1, i)));
+  };
+  return (
+    <section className="rp-card rp-s8 rp-reveal" style={{ animationDelay: "0.1s" }}>
+      <div className="rp-chead">
+        <h2>{w.dailySales}</h2>
+        <span className="rp-muted rp-legend">
+          — {w.thisMonth} · - - {w.lastMonth}
+        </span>
+      </div>
+      {max === 0 ? (
+        <div className="rp-none">{w.noData}</div>
+      ) : (
+        <div className="rp-chartwrap">
+          <svg
+            className="rp-chart"
+            viewBox={`0 0 ${W} ${H}`}
+            preserveAspectRatio="none"
+            style={{ direction: "ltr" }}
+            role="img"
+            aria-label={`${w.dailySales}: ${w.thisMonth} ${money(shown.reduce((a, b) => a + b, 0))} · ${w.lastMonth} ${money(lastMonth.reduce((a, b) => a + b, 0))}`}
+            onPointerMove={pick}
+            onPointerDown={pick}
+            onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
+          >
+            <defs>
+              <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stopColor="#e67726" stopOpacity=".28" />
+                <stop offset="1" stopColor="#e67726" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {[0, 1, 2, 3].map((i) => (
+              <line key={i} className="gl" x1="0" x2={W} y1={(i * H) / 3} y2={(i * H) / 3} />
+            ))}
+            {shown.length > 1 && <path fill={`url(#${gradient})`} d={`${p} L${x(shown.length - 1).toFixed(1)} ${H} L0 ${H}Z`} />}
+            <path className="ln2" d={p2} />
+            <path className="ln" d={p} pathLength={1} />
+          </svg>
+          {hover !== null && (
+            <>
+              <span className="rp-cdot" style={{ left: `${(x(hover) / W) * 100}%`, top: `${(y(shown[hover]) / H) * 100}%` }} aria-hidden />
+              <div className="rp-ctip" style={{ left: `${Math.min(88, Math.max(12, (x(hover) / W) * 100))}%`, top: `${(y(shown[hover]) / H) * 100}%` }} aria-hidden>
+                <b>{dayName(hover)}</b>
+                <span>
+                  {w.thisMonth}: {money(shown[hover])}
+                </span>
+                <span>
+                  {w.lastMonth}: {money(lastMonth[hover] ?? 0)}
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* «طرق الدفع»: a ring of the period's orders by how they were paid, the count in its centre, each way's share beside it.
+   Orders added by hand with no way saved show as «غير مسجّلة» only when there are some. */
+function Payments({ orders, span, lang }: { orders: CountedOrder[]; span: Span; lang: "ar" | "en" }) {
+  const w = reportsCopy[lang];
+  const p = paymentsReport(orders, span);
+  const parts: { k: PayKey; color: string }[] = [
+    { k: "cash", color: "#e67726" },
+    { k: "cliq", color: "#1b120c" },
+    { k: "card", color: "#f2c9a6" },
+    ...(p.none.count ? [{ k: "none" as PayKey, color: "#d8ccbf" }] : []),
+  ];
+  const total = parts.reduce((s, x) => s + p[x.k].count, 0);
+  let at = 0;
+  const ring = total
+    ? parts
+        .map(({ k, color }) => {
+          const from = at;
+          at += (p[k].count / total) * 100;
+          return `${color} ${from}% ${at}%`;
+        })
+        .join(",")
+    : "var(--r-soft) 0% 100%";
+  return (
+    <section className="rp-card rp-s4 rp-reveal" style={{ animationDelay: "0.15s" }}>
+      <h2 style={{ marginBottom: 14 }}>{w.payments}</h2>
+      <div className="rp-pay">
+        <div className="rp-ring" style={{ background: `conic-gradient(${ring})` }}>
+          <div>
+            <div>
+              <b>{total.toLocaleString("en-US")}</b>
+              <small>{w.ordersUnit}</small>
+            </div>
+          </div>
+        </div>
+        <div className="rp-paylist">
+          {parts.map(({ k, color }) => (
+            <div key={k}>
+              <i style={{ background: color }} />
+              {w.pays[k]}
+              <b dir="ltr">{total ? Math.round((p[k].count / total) * 100) : 0}%</b>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* «الأكثر مبيعاً»: the period's top 5 products by units sold, with the product's own picture, its count and a bar that
+   fills in one after another */
+function BestSellers({ orders, products, span, lang, wide }: { orders: CountedOrder[]; products: Product[]; span: Span; lang: "ar" | "en"; wide: boolean }) {
+  const w = reportsCopy[lang];
+  const top = inventoryReport(products, orders, span).topSold.slice(0, 5);
+  const byName = new Map(products.filter((p) => !p.deletedAt).map((p) => [p.name, p]));
+  const most = Math.max(1, ...top.map((t) => t.qty));
+  return (
+    <section className={`rp-card ${wide ? "" : "rp-s5"} rp-reveal`} style={{ animationDelay: "0.25s", ...(wide ? { gridColumn: "span 12" } : {}) }}>
+      <h2 style={{ marginBottom: 12 }}>{w.best}</h2>
+      {top.length === 0 ? (
+        <div className="rp-none">{w.noData}</div>
+      ) : (
+        top.map((t, i) => {
+          const pic = byName.get(t.name)?.images?.[0];
+          return (
+            <div key={t.name} className="rp-best">
+              <div className="rp-thumb">
+                {/* eslint-disable-next-line @next/next/no-img-element -- the product's own picture (data or /media), as the Products page shows it */}
+                {pic ? <img src={pic} alt="" /> : <Ico k="box" size={22} />}
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="rp-best-row">
+                  <span dir="auto">{t.name}</span>
+                  <b>{t.qty.toLocaleString("en-US")}</b>
+                </div>
+                <div className="rp-meter">
+                  <span style={{ width: `${(t.qty / most) * 100}%`, animationDelay: `${i * 0.08}s` }} />
+                </div>
+              </div>
+            </div>
+          );
+        })
+      )}
+    </section>
+  );
+}
+
+function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
+  const w = reportsCopy[lang];
+  const rtl = lang === "ar";
+  const features = usePublicSettings().reports_features;
+  const [period, setPeriod] = useState(1);
+  const [panel, setPanel] = useState<PanelKind>(null);
+  const data = useStoreOrders();
+  const visits = useStoreVisits();
+  usePageTitle(`${brandName(lang)} | ${w.eyebrow}`);
+
+  /* "now" moves on with each read of the orders (every minute), so a page left open past midnight follows the new day */
+  const now = data.at ?? new Date();
+  const kind = PERIOD_KINDS[period];
+  const span = rangeSpan(kind, now);
+  const prev = previousSpan(kind, now);
+  const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+
+  const figures = useMemo(() => {
+    const placed = (s: Span) => data.orders.filter((o) => o.created > 0 && o.created >= s.from && o.created < s.to && !isTestOrder(o)).length;
+    const history = visits.stats?.history ?? null;
+    const d = (a: number, b: number) => percentChange(a, b);
+    const sales = [salesFigures(data.orders, data.products, span).sales, salesFigures(data.orders, data.products, prev).sales];
+    const count = [placed(span), placed(prev)];
+    const fresh = [customersReport(data.orders, span).newCustomers, customersReport(data.orders, prev).newCustomers];
+    const seen = history ? [visitsIn(history, span), visitsIn(history, prev)] : null;
+    return {
+      sales: { value: sales[0], delta: d(sales[0], sales[1]) },
+      orders: { value: count[0], delta: d(count[0], count[1]) },
+      visits: seen ? { value: seen[0], delta: d(seen[0], seen[1]) } : null,
+      customers: { value: fresh[0], delta: d(fresh[0], fresh[1]) },
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.orders, data.products, visits.stats, period, dayKey]);
+
+  const activity = useMemo(
+    () => activityData(data.orders, visits.stats?.history ?? null, visits.stats?.weekHours ?? null, now),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data.orders, visits.stats, dayKey],
+  );
+
+  const loading = data.state === "loading";
+  /* what a report's file is made from, read at the moment he makes it */
+  const inputs = (): ReportInputs => ({
+    lang,
+    orders: data.orders,
+    products: data.products,
+    visits: visits.stats,
+    signedIn: visits.on,
+    storeName: loadSetup()?.name ?? "",
+    now: new Date(),
+  });
+
+  const kpis: { icon: keyof typeof ICON; label: string; node: React.ReactNode; money?: boolean; delta: number | null }[] = [
+    { icon: "trend", label: w.kpis[0], node: merchantMoney(figures.sales.value), money: true, delta: figures.sales.delta },
+    { icon: "orders", label: w.kpis[1], node: figures.orders.value.toLocaleString("en-US"), delta: figures.orders.delta },
+    {
+      icon: "eye",
+      label: w.kpis[2],
+      /* visits are counted only for a signed-in store; while they load, a grey block */
+      node: figures.visits ? figures.visits.value.toLocaleString("en-US") : visits.on && !visits.loaded ? <span className="rp-ph" /> : <span title={w.visitsOff}>—</span>,
+      delta: figures.visits?.delta ?? null,
+    },
+    { icon: "users", label: w.kpis[3], node: figures.customers.value.toLocaleString("en-US"), delta: figures.customers.delta },
+  ];
+
+  return (
+    <div className="rp" dir={rtl ? "rtl" : "ltr"}>
+      {/* The heading: the eyebrow with the page's menu icon, the title with its accent word, the line under it, and on
+          the other side the period, the report sections (not open yet), «إدارة التقارير» and «+ إنشاء تقرير».
+          PARITY: use PageHead */}
+      <span className="rp-eyebrow rp-reveal">
+        <Ico k="reports" size={15} />
+        {w.eyebrow}
+      </span>
+      <div className="rp-head rp-reveal">
+        <div>
+          <h1>
+            {w.title[0]}
+            <em>{w.title[1]}</em>
+          </h1>
+          <p>{w.sub}</p>
+        </div>
+        <div className="rp-bar">
+          {/* PARITY: use Pill (the gliding pill) */}
+          <Seg label={w.periodLabel} rtl={rtl} value={String(period) as "0" | "1" | "2"} onPick={(v) => setPeriod(Number(v))} options={w.periods.map((t, i) => [String(i) as "0" | "1" | "2", t])} />
+          {/* the owner's decision (decisions-later.md, Reports 12): the old side menu's sections become this one button,
+              not open yet */}
+          <span className="rp-btn rp-btn--soon" aria-disabled="true">
+            {w.sections}
+            <small>{w.soon}</small>
+          </span>
+          {features.files && (
+            <>
+              <button type="button" className="rp-btn rp-btn--ghost" onClick={() => setPanel("manage")}>
+                <FileIcon />
+                {w.manage}
+              </button>
+              <button type="button" className="rp-btn rp-btn--ink" onClick={() => setPanel("create")}>
+                + {w.create}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {data.state === "failed" ? (
+        /* the first read of the orders did not come: says so, with a way to ask again (never zeros) */
+        <div role="alert" className="rp-card rp-none">
+          <p style={{ color: "var(--r-bad)", margin: 0 }}>{w.failed}</p>
+          <button type="button" className="rp-btn rp-btn--ghost" onClick={() => void data.reload()}>
+            {w.retry}
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="rp-kpis rp-reveal" style={{ animationDelay: "0.05s" }} aria-busy={loading}>
+            {loading && <p className="rp-sr" role="status">{w.loading}</p>}
+            {kpis.map((k) => (
+              <div key={k.icon} className="rp-card">
+                <div className="rp-kpi">
+                  <Ico k={k.icon} size={48} />
+                  <div>
+                    <p>{k.label}</p>
+                    {loading ? (
+                      <b>
+                        <span className="rp-ph" />
+                      </b>
+                    ) : (
+                      <b>
+                        <span>
+                          {k.node}
+                          {k.money && <small> {w.currency}</small>}
+                        </span>
+                        <Change value={k.delta} lang={lang} />
+                      </b>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          {!loading && (
+            <div className="rp-grid">
+              <DailySales orders={data.orders} now={now} lang={lang} />
+              <Payments orders={data.orders} span={span} lang={lang} />
+              {features.activity && <ReportsActivity data={activity} lang={lang} campaignsHref="/marketing/campaigns" />}
+              <BestSellers orders={data.orders} products={data.products} span={span} lang={lang} wide={!features.activity} />
+            </div>
+          )}
+        </>
+      )}
+      {features.files && <ReportsPanels open={panel} setOpen={setPanel} lang={lang} inputs={inputs} />}
+    </div>
+  );
+}
+
+/* ====================================================================
    Page
    ==================================================================== */
 
 type WidgetId = string;
 
+/** /reports: the Reports page. The older section reports (/reports?section=…, the home page's abandoned carts link) and
+    the platform tour keep the page that was here before, until the owner decides about them (decisions-later.md,
+    Reports A45–A50). */
 export function Reports() {
+  const { lang } = usePrefs();
+  /* null until the browser has read the address and whether the tour is on */
+  const [view, setView] = useState<"new" | "old" | null>(null);
+  useEffect(() => setView(demoActive() || new URLSearchParams(window.location.search).has("section") ? "old" : "new"), []);
+  if (view === "old") return <SectionReports />;
+  return (
+    <div className="dash min-h-screen bg-page">
+      {/* one side-menu entry, «التقارير», with no tabs under it (the mock-up) */}
+      <DashboardBar active="reports" subtabs={[]} activeSub={0} />
+      <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
+        {view && <ReportsOverview lang={lang} />}
+      </main>
+    </div>
+  );
+}
+
+/* The page as it was before the mock-up's: a side menu of sections, the profit cards and the summary (the tour's made-up
+   numbers, or a real store's section report) */
+function SectionReports() {
   const { lang } = usePrefs();
   const r = content[lang].reports;
 
@@ -1066,13 +1465,8 @@ export function Reports() {
   const [tour, setTour] = useState(false);
   const [seed, setSeed] = useState(1);
   const [section, setSection] = useState(0);
-  const [creating, setCreating] = useState(false);
-  const [reportName, setReportName] = useState("");
-  const [reportSection, setReportSection] = useState(0);
-  const [reportRange, setReportRange] = useState(0);
-  const [reportFormat, setReportFormat] = useState(0);
-  const [reportError, setReportError] = useState(false);
-  const [reportToast, setReportToast] = useState(false);
+  /* «إدارة التقارير» / «إنشاء تقرير» (the tour shows them; the same side panels as the Reports page) */
+  const [panel, setPanel] = useState<PanelKind>(null);
 
   /* /reports?section=abandoned opens the abandoned carts report straight away */
   useEffect(() => {
@@ -1132,38 +1526,6 @@ export function Reports() {
   /* the reports worked out from the orders wait for them (Visitors and abandoned carts don't) */
   const needsOrders = !sample && section !== 3 && section !== 4;
   const money2 = (n: number) => `${merchantMoney(n)} ${cur}`;
-
-  /* only this page made its reports: its undo goes when it closes */
-  useEffect(() => () => dropUndos("reports"), []);
-  /* A report he sets up is kept in this browser as a saved definition (nothing is sent anywhere), with an Undo that takes
-     it out again (unless the saved reports changed since) */
-  const createReport = (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = cleanLine(reportName, 60);
-    if (name.length < 2) return setReportError(true);
-    const before = snapshot(["seen-reports"]);
-    try {
-      /* a saved list that is broken or not a list starts again */
-      let list: unknown[] = [];
-      try {
-        const old = JSON.parse(localStorage.getItem("seen-reports") ?? "[]");
-        if (Array.isArray(old)) list = old.filter((x) => x && typeof x === "object");
-      } catch {
-        /* broken: starts empty */
-      }
-      list.unshift({ id: Date.now(), name, section: reportSection, range: reportRange, format: reportFormat });
-      localStorage.setItem("seen-reports", JSON.stringify(list));
-    } catch {
-      /* storage unavailable */
-    }
-    const undo = storageUndo(before, snapshot(["seen-reports"]));
-    if (undo) offerUndo({ scope: "reports", label: (l) => (l === "ar" ? `أُنشئ التقرير «${name}»` : `Report “${name}” created`), undo });
-    setReportName("");
-    setReportError(false);
-    setCreating(false);
-    setReportToast(true);
-    window.setTimeout(() => setReportToast(false), 2600);
-  };
 
   const formatDate = (d: Date) =>
     new Intl.DateTimeFormat(dateLocale(lang), { day: "numeric", month: "short", year: "numeric" }).format(d);
@@ -1364,12 +1726,11 @@ export function Reports() {
               </li>
             ))}
           </ul>
-          {/* TODO: a report he creates is saved (seen-reports) but nothing reads it back or makes its file yet, so a real
-              store does not get these buttons until that exists; the tour keeps its look */}
+          {/* the tour keeps its two buttons here; they open the Reports page's side panels */}
           {tour && (
             <div className="space-y-2 p-4">
-              <button type="button" onClick={() => setCreating(true)} className="block w-full rounded-xl bg-ink py-2.5 text-center text-sm font-semibold text-onink transition hover:bg-deep">+ {r.createReport}</button>
-              <span className="block rounded-xl border border-primary/50 py-2.5 text-center text-sm font-semibold text-primary">{r.manage}</span>
+              <button type="button" onClick={() => setPanel("create")} className="block w-full rounded-xl bg-ink py-2.5 text-center text-sm font-semibold text-onink transition hover:bg-deep">+ {r.createReport}</button>
+              <button type="button" onClick={() => setPanel("manage")} className="block w-full rounded-xl border border-primary/50 py-2.5 text-center text-sm font-semibold text-primary">{r.manage}</button>
             </div>
           )}
         </aside>
@@ -1505,48 +1866,13 @@ export function Reports() {
           )}
         </div>
       </main>
-      {creating && (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setCreating(false)}>
-          <form onSubmit={createReport} noValidate role="dialog" aria-modal="true" aria-label={r.createReport} className="dash my-8 w-full max-w-lg rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
-            <h2 className="text-lg font-bold">{r.createReport}</h2>
-            <div className="mt-5 space-y-5">
-              <div>
-                <label htmlFor="rep-name" className="mb-2 block text-sm font-semibold">{lang === "ar" ? "اسم التقرير" : "Report name"}</label>
-                <input id="rep-name" value={reportName} onChange={(e) => { setReportName(e.target.value); setReportError(false); }} maxLength={60} placeholder={lang === "ar" ? "مثال: مبيعات الشهر" : "For example: This month's sales"} className="h-11 w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25" />
-                {reportError && <p className="mt-1.5 text-xs text-rose-600">{lang === "ar" ? "اكتب اسمًا للتقرير." : "Give the report a name."}</p>}
-              </div>
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="rep-section" className="mb-2 block text-sm font-semibold">{lang === "ar" ? "نوع التقرير" : "Report type"}</label>
-                  <select id="rep-section" value={reportSection} onChange={(e) => setReportSection(Number(e.target.value))} className="h-11 w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/25">
-                    {r.sections.map((name, i) => <option key={name} value={i}>{name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="rep-range" className="mb-2 block text-sm font-semibold">{lang === "ar" ? "الفترة" : "Period"}</label>
-                  <select id="rep-range" value={reportRange} onChange={(e) => setReportRange(Number(e.target.value))} className="h-11 w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/25">
-                    {r.ranges.map((name, i) => <option key={name} value={i}>{name}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label htmlFor="rep-format" className="mb-2 block text-sm font-semibold">{lang === "ar" ? "صيغة الملف" : "File format"}</label>
-                <select id="rep-format" value={reportFormat} onChange={(e) => setReportFormat(Number(e.target.value))} className="h-11 w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/25">
-                  {["Excel (CSV)", "PDF"].map((name, i) => <option key={name} value={i}>{name}</option>)}
-                </select>
-              </div>
-            </div>
-            <div className="mt-6 flex gap-3">
-              <button type="submit" className="h-12 flex-1 rounded-xl bg-ink text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{r.createReport}</button>
-              <button type="button" onClick={() => setCreating(false)} className="h-12 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{lang === "ar" ? "إلغاء" : "Cancel"}</button>
-            </div>
-          </form>
-        </div>
-      )}
-      {reportToast && (
-        <div role="status" className="fixed bottom-6 start-1/2 z-[60] -translate-x-1/2 rounded-xl bg-ink px-5 py-3 text-sm font-semibold text-onink shadow-2xl rtl:translate-x-1/2">
-          {lang === "ar" ? "تم حفظ التقرير" : "Report saved"}
-        </div>
+      {tour && (
+        <ReportsPanels
+          open={panel}
+          setOpen={setPanel}
+          lang={lang}
+          inputs={() => ({ lang, orders: data.orders, products: data.products, visits: null, signedIn: false, storeName: loadSetup()?.name ?? "", now: new Date() })}
+        />
       )}
     </div>
   );

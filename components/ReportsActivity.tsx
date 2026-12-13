@@ -123,7 +123,7 @@ function makeSpring(apply: (x: number, y: number) => void) {
 
 /** A segmented switch with a thumb that slides under the chosen option; arrow keys move along it */
 // PARITY: use Pill
-function Seg<T extends string>({ label, options, value, onPick, rtl }: { label: string; options: [T, string][]; value: T; onPick: (v: T) => void; rtl: boolean }) {
+export function Seg<T extends string>({ label, options, value, onPick, rtl }: { label: string; options: [T, string][]; value: T; onPick: (v: T) => void; rtl: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
   const place = useCallback(() => {
