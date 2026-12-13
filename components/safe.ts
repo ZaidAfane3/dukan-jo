@@ -614,7 +614,8 @@ const PAGES_ADDED_LATER = [
   "store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe", "privacy", "terms", "your-store", "yourstore",
   /* the website's own pages (components/site/sitePages.ts SITE_SECTIONS), added 2026-12-07 */
   "solutions", "industries", "guides", "faq", "about", "contact",
-  /* the merchant's Wallet (app/wallet), added 2026-12-12 */
+  /* the merchant's Wallet (app/wallet), added 2026-12-12; its pages under it (/wallet/objection, the commission objection,
+     13 Dec) are covered by this one name, as a store's address is one path part */
   "wallet",
 ];
 
