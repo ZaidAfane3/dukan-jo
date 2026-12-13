@@ -36,6 +36,7 @@ import { UndoToast } from "./UndoToast";
 import { Badge, newWords } from "./Badge";
 import { bellSeen as markBellSeen, countFor, tabOf, useMerchantBadges } from "./merchantBadges";
 import { useTicketStream } from "./ticketStream";
+import { DESIGNER_PATH, openDesigner } from "./openDesigner";
 
 export type Section = "home" | "pages" | "store" | "orders" | "products" | "marketing" | "reports" | "support" | "settings" | "dukkan" | "wallet";
 
@@ -82,7 +83,9 @@ export type MenuEntry = {
   icon: React.ReactNode;
   href?: string;
   section?: Section;
-  sub?: { label: string; href: string | null }[];
+  /* `newTab`: opens in a new tab (the store designer: openDesigner.ts), with a ↗ beside it; `page`: the dashboard page
+     that belongs to it, where it shows as the open one */
+  sub?: { label: string; href: string | null; newTab?: boolean; page?: string }[];
 };
 
 /** The dashboard's side menu: its entries, their icons and links (entries without a link are not built yet). Drawn by
@@ -114,7 +117,9 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
       icon: icons.channels,
       section: "store",
       sub: [
-        { label: lang === "ar" ? "تصميم المتجر" : "Store design", href: "/design" },
+        /* the designer opens in a new tab and the dashboard stays (mock-up themes-account.js:257, 271-274); its own
+           dashboard page is /store-design (components/StoreDesign.tsx) */
+        { label: lang === "ar" ? "تصميم المتجر" : "Store design", href: DESIGNER_PATH, newTab: true, page: "/store-design" },
         { label: lang === "ar" ? "رابط المتجر" : "Store link", href: "/store-link" },
         { label: lang === "ar" ? "ثيماتي" : "My themes", href: "/themes/mine" },
         { label: lang === "ar" ? "متجر الثيمات" : "Theme store", href: "/themes" },
@@ -533,6 +538,7 @@ export function DashboardBar({
 }) {
   const { lang } = usePrefs();
   const pathname = usePathname();
+  const router = useRouter();
   /* The platform tour does not show the delivery options page */
   const [tour, setTour] = useState(false);
   useEffect(() => setTour(demoActive()), []);
@@ -677,21 +683,32 @@ export function DashboardBar({
                   <ul className="mt-1 space-y-0.5 border-s border-fg/10 ps-3 ms-[1.4rem]">
                     {e.sub!.map((s) => {
                       const subNew = countFor(counts, s.href);
+                      const here = pathname === s.href || (!!s.page && pathname === s.page);
                       return s.href ? (
                         <li key={s.label} className="relative">
-                          {pathname === s.href && <span aria-hidden className="absolute -start-[13px] bottom-1.5 top-1.5 w-[3px] rounded-full bg-primary" />}
+                          {here && <span aria-hidden className="absolute -start-[13px] bottom-1.5 top-1.5 w-[3px] rounded-full bg-primary" />}
                           <Link
                             href={s.href}
-                            onClick={() => {
+                            target={s.newTab ? "_blank" : undefined}
+                            onClick={(ev) => {
                               setMobileOpen(false);
+                              /* a new tab that takes this tab's place (openDesigner.ts); a blocked one opens here instead */
+                              if (s.newTab && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) {
+                                ev.preventDefault();
+                                /* PARITY: use <Toast> — «فُتح مصمّم المتجر في تبويب جديد» / "The store designer opened in a new
+                                   tab", with the designer's address and ↗ (mock-up themes-account.js:28) */
+                                if (!openDesigner()) router.push(s.href!);
+                                return;
+                              }
                               /* opening the page you are already on clears its number too */
                               const t = tabOf(s.href);
                               if (t && pathname === s.href) seen(t);
                             }}
-                            aria-current={pathname === s.href ? "page" : undefined}
-                            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors active:bg-fg/[0.14] ${pathname === s.href ? "bg-primary/[0.14] font-bold text-[rgb(var(--brand-deep))]" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
+                            aria-current={here ? "page" : undefined}
+                            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors active:bg-fg/[0.14] ${here ? "bg-primary/[0.14] font-bold text-[rgb(var(--brand-deep))]" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
                           >
                             <span className="min-w-0 flex-1">{s.label}</span>
+                            {s.newTab && <span aria-hidden="true" className="flex-none opacity-70 [&_svg]:h-[15px] [&_svg]:w-[15px]">{icons.exportIcon}</span>}
                             <Badge n={subNew} label={subNew ? sep + newWords(subNew, lang) : null} />
                           </Link>
                         </li>

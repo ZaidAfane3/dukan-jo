@@ -3,7 +3,7 @@ import { Skeleton } from "./Skeleton";
 /* Loading placeholders that match the page being opened: the dashboard frame
    (sidebar and header) stays the same, and only the content area changes. */
 
-export type DashVariant = "home" | "reports" | "table" | "split" | "invoice" | "form" | "carts" | "cards" | "settings" | "notifications";
+export type DashVariant = "home" | "reports" | "table" | "split" | "invoice" | "form" | "carts" | "cards" | "settings" | "notifications" | "design" | "link";
 
 const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10";
 
@@ -349,7 +349,57 @@ function NotificationsBody() {
   );
 }
 
-const bodies: Record<DashVariant, () => React.JSX.Element> = { home: Home, reports: Reports, table: Table, carts: Carts, split: Split, invoice: Invoice, form: Form, cards: Cards, settings: SettingsBody, notifications: NotificationsBody };
+/* The Store design page (components/StoreDesign.tsx): the head, the wide dark card (its words and button beside the
+   drawn designer), and the two buttons under it */
+function PageHeadShape() {
+  return (
+    <>
+      <Skeleton className="h-7 w-32 !rounded-full" />
+      <Skeleton className="mt-3 h-10 w-80 max-w-full !rounded-md" />
+      <Skeleton className="mt-3 h-4 w-96 max-w-full !rounded-md" />
+    </>
+  );
+}
+function DesignBody() {
+  return (
+    <div className="mx-auto max-w-[1100px]">
+      <PageHeadShape />
+      <Skeleton className="mt-[22px] h-[310px] w-full !rounded-[28px]" />
+      <div className="mt-[18px] flex gap-2.5">
+        <Skeleton className="h-10 w-28 !rounded-full" />
+        <Skeleton className="h-10 w-32 !rounded-full" />
+      </div>
+    </div>
+  );
+}
+/* The Store link page (components/StoreLink.tsx): the head, then the link card (7 of 12) beside the QR code card (5) */
+function LinkBody() {
+  return (
+    <div className="mx-auto max-w-[1100px]">
+      <PageHeadShape />
+      <div className="mt-[22px] grid items-start gap-[18px] lg:grid-cols-12">
+        <div className="rounded-[18px] border border-fg/10 bg-card p-5 lg:col-span-7">
+          <Skeleton className="mb-3 h-5 w-32 !rounded-md" />
+          <Skeleton className="h-12 w-full !rounded-[14px]" />
+          <Skeleton className="mt-2 h-4 w-48 !rounded-md" />
+        </div>
+        <div className="rounded-[18px] border border-fg/10 bg-card p-5 lg:col-span-5">
+          <Skeleton className="mb-3 h-5 w-40 !rounded-md" />
+          <div className="flex gap-[18px]">
+            <Skeleton className="h-[250px] w-[190px] flex-none !rounded-[18px]" />
+            <div className="flex-1 space-y-3">
+              <Skeleton className="h-10 w-full !rounded-md" />
+              <Skeleton className="h-8 w-40 !rounded-full" />
+              <Skeleton className="h-[38px] w-32 !rounded-full" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const bodies: Record<DashVariant, () => React.JSX.Element> = { home: Home, reports: Reports, table: Table, carts: Carts, split: Split, invoice: Invoice, form: Form, cards: Cards, settings: SettingsBody, notifications: NotificationsBody, design: DesignBody, link: LinkBody };
 
 export function DashSkeleton({ variant, tabs = 1 }: { variant: DashVariant; tabs?: number }) {
   const Body = bodies[variant];
