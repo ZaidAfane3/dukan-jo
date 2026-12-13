@@ -56,8 +56,9 @@ export type Span = { from: number; to: number };
 /* An order with no saved date (0) is in no span */
 const inSpan = (o: Pick<Order, "created">, s: Span) => o.created > 0 && o.created >= s.from && o.created < s.to;
 
-/** The ranges Reports offers, in the order of its menu: last 7 days, last 30 days, this month. */
-export type RangeKind = 0 | 1 | 2;
+/** The ranges Reports offers: last 7 days, last 30 days, this month (the section reports and a report's file), and the
+    last 365 days (the Reports page's «السنة»). */
+export type RangeKind = 0 | 1 | 2 | 3;
 
 /** The days a range covers, whole days in the browser's time zone, up to the end of today. Built from the calendar
     (not by adding 24 hours) so a clock change does not shift a day. */
@@ -67,7 +68,7 @@ export function rangeSpan(kind: RangeKind, now: Date): Span {
   const d = now.getDate();
   const to = new Date(y, m, d + 1).getTime();
   if (kind === 2) return { from: new Date(y, m, 1).getTime(), to };
-  return { from: new Date(y, m, d - (kind === 0 ? 6 : 29)).getTime(), to };
+  return { from: new Date(y, m, d - (kind === 0 ? 6 : kind === 3 ? 364 : 29)).getTime(), to };
 }
 
 /** The period just before, of the same number of days, so "% change" compares like with like. For "this month" it is
@@ -81,7 +82,7 @@ export function previousSpan(kind: RangeKind, now: Date): Span {
     const from = new Date(y, m - 1, 1).getTime();
     return { from, to: Math.min(new Date(y, m - 1, 1 + days).getTime(), cur.from) };
   }
-  const n = kind === 0 ? 7 : 30;
+  const n = kind === 0 ? 7 : kind === 3 ? 365 : 30;
   const start = new Date(cur.from);
   return { from: new Date(start.getFullYear(), start.getMonth(), start.getDate() - n).getTime(), to: cur.from };
 }

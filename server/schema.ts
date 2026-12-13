@@ -262,6 +262,9 @@ export const DIWAN_SCHEMA = `
     products   JSONB NOT NULL DEFAULT '{}',
     PRIMARY KEY (account_id, day)
   );
+  /* hours: the day's visits by the hour they started (Jordan time, "0" to "23"), for the Reports page's busiest times.
+     Days rolled up before this column came have none: they read as no visits by hour (their day totals still count). */
+  ALTER TABLE store_visit_days ADD COLUMN IF NOT EXISTS hours JSONB NOT NULL DEFAULT '{}';
 
   /* ---------- themes bought ---------- */
   CREATE TABLE IF NOT EXISTS theme_purchases (
