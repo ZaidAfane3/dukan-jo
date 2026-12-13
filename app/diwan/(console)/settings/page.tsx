@@ -45,6 +45,7 @@ export default function SettingsPage() {
             <div className="grid items-start gap-6">
               <Support e={d.settings.support_contact} />
               <ReplyTime e={d.settings.support_reply_hours} />
+              <ProductAlerts e={d.settings.product_alerts} />
             </div>
             {/* Dukkan's commission and the Dukkan Card, and where merchants pay it (their Wallet's pay slip); a store can
                 have its own commission values on its page */}
@@ -390,6 +391,29 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
         <p className="mt-1 text-sm" dir="ltr">{replyWithin(ok ? n : s.value, "en")}</p>
         <p className="mt-0.5 text-sm" dir="rtl">{replyWithin(ok ? n : s.value, "ar")}</p>
       </div>
+    </Section>
+  );
+}
+
+/* The product editor's Alerts section (Products.tsx): on, merchants set when they are warned of low stock and how
+   customers hear it is back; off, the section is gone and the server keeps the alert values each product already has */
+function ProductAlerts({ e }: { e: Entry<"product_alerts"> }) {
+  const t = useT();
+  const s = useSaver("product_alerts", e);
+  return (
+    <Section
+      title={t("Product alerts", "إشعارات المنتجات")}
+      sub={t("The «Alerts» section of the merchant's product editor: the low-stock warning and the back-in-stock notice to customers.", "قسم «الإشعارات» في محرّر المنتج لدى التاجر: تنبيه قرب نفاد الكمية وإشعار العملاء عند توفرها.")}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save()}
+    >
+      {/* PARITY: use GlassSwitch */}
+      <label className="flex cursor-pointer items-center justify-between gap-4">
+        <span className="text-sm font-semibold">{t("Show the Alerts section to merchants", "إظهار قسم الإشعارات للتجار")}</span>
+        <input type="checkbox" role="switch" checked={s.value} onChange={(x) => s.setValue(x.target.checked)} className="h-5 w-5 accent-[rgb(var(--primary))]" />
+      </label>
     </Section>
   );
 }

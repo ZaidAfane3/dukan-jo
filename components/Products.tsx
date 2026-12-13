@@ -1,5 +1,11 @@
 "use client";
 
+/* The merchant's Products page, built to the owner-approved mock-up of 13 Dec 2026 (redesign/wip/products.js): the list
+   card at the start (search, the 12 filters in one dropdown, the sort, select all, refresh) and the editor beside it, in
+   cards: product type, basic information, price, category, description, how it looks in the store, sizes, visibility,
+   quantity and alerts, with a floating footer. Its look is components/products.css. */
+
+import "./products.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SEARCH_OPEN } from "./searchSources";
 import { brandName } from "./content";
@@ -14,13 +20,11 @@ import { FocusPicker } from "./FocusPicker";
 import { cutKeptAs, ImageCropper } from "./ImageCropper";
 import { keepPicture, uploadImage } from "./media";
 import { onServer } from "./merchantApi";
-import { MAX_COUNT, PRODUCT_MAX, cleanCategory, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type SendBy } from "./records";
+import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanCategory, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type SendBy } from "./records";
 import { cleanLine, cleanLines, imageRules } from "./safe";
-import { hasErrors, RequiredMark, RequiredNote } from "./Required";
 import { RudeNote } from "./RudeNote";
 import { StockChoice, stockNeedsAnswer, stockOverMax } from "./StockChoice";
-import { Blocked } from "./designer/controls";
-import { CardPeek, type PeekField } from "./CardPeek";
+import { CardPreview } from "./CardPeek";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { PRODUCT_KINDS, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
 import type { Lang } from "./content";
@@ -28,10 +32,9 @@ import { dropUndos, listUndo, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
 import { leaveUnasked, pullOnlineKeys, sendNow } from "./serverSync";
-import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
+import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
-
-
+import { usePublicSettings } from "./platformPublic";
 
 type Draft = {
   kind: ProductKind;
@@ -62,11 +65,8 @@ type Draft = {
 };
 
 const KEY = "seen-products";
-const card = "rounded-2xl bg-card shadow-sm ring-1 ring-fg/10";
-const field =
-  "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
-/* a field with a mistake in it */
-const bad = "!border-rose-500 focus:!ring-rose-500/25";
+/* the most pictures a product has (OWNER DECIDES, gap 24: the mock-up has 8) */
+const MAX_PHOTOS = 6;
 
 const blank: Draft = {
   kind: "standard",
@@ -87,11 +87,13 @@ const blank: Draft = {
   hidden: false,
   featured: false,
   shipping: true,
-  lowAt: "5",
+  /* the mock-up's starting alerts: warn him at 3 pieces by WhatsApp, tell customers by email once more than 15 are back
+     (server/productAlerts.ts ALERT_START has the same, for when Diwan has the section off) */
+  lowAt: "3",
   restockMin: "15",
   restockPct: "100",
-  lowBy: "both",
-  restockBy: "both",
+  lowBy: "whatsapp",
+  restockBy: "email",
 };
 
 /* An amount typed in a field: null when empty, NaN when it is not an amount Dukkan accepts (more than a million too) */
@@ -148,35 +150,87 @@ const matches: Record<FilterKey, (p: Product) => boolean> = {
   noDescription: (p) => !p.description.trim(),
 };
 
-function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (v: boolean) => void; label: string; hint: string }) {
+/* ---------- icons: the mock-up's Keyline icons, two-tone (the icon rule: espresso line, one cream-orange shape) ---------- */
+function Ico({ d, tint, size = 20 }: { d: string; tint?: string; size?: number }) {
   return (
-    <label className="flex cursor-pointer items-start justify-between gap-4">
-      <span>
-        <span className="block text-sm font-semibold">{label}</span>
-        <span className="mt-0.5 block text-xs text-muted">{hint}</span>
-      </span>
-      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
-      <span aria-hidden dir="ltr" className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-fg/20 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-checked:[&>span]:left-[22px]">
-        <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" />
-      </span>
-    </label>
+    <svg className="pp-i2" viewBox="0 0 24 24" width={size} height={size} fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+      {tint && <path className="tn" d={tint} />}
+      <path d={d} />
+    </svg>
+  );
+}
+const FUNNEL = "M3.2903 4.7025C2.6666 4.0707 3.1142 3 4.002 3L19.998 3C20.8858 3 21.3334 4.0707 20.7097 4.7025L14.2883 11.2079C14.1036 11.3951 14 11.6474 14 11.9104L14 18.4997C14 18.8146 13.8516 19.1112 13.5996 19.3L11.5996 20.7985C10.9403 21.2925 10 20.822 10 19.9982L10 11.9104C10 11.6474 9.8964 11.3951 9.7117 11.2079L3.2903 4.7025C2.6666 4.0707 3.1142 3 4.002 3Z";
+const BOX_TINT = "M12.9075 2.2178L20.9075 6.2914C21.5779 6.6328 22 7.3214 22 8.0737L22 15.9263C22 16.6786 21.5779 17.3672 20.9075 17.7086L12.9075 21.7822C12.3373 22.0726 11.6627 22.0726 11.0925 21.7822L3.0925 17.7086C2.4221 17.3672 2 16.6786 2 15.9263L2 8.0737C2 7.3214 2.4221 6.6328 3.0925 6.2914L11.0925 2.2178C11.6627 1.9274 12.3373 1.9274 12.9075 2.2178Z";
+const IC = {
+  box: { d: `M2.3084 7.0066L12 12M12 12L21.6916 7.0066M12 12L12 22M7 4.3017L17 9.4239${BOX_TINT}`, tint: BOX_TINT },
+  search: { d: "M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3C13.866 3 17 6.13401 17 10ZM15 15L21 21", tint: "M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3C13.866 3 17 6.13401 17 10Z" },
+  funnel: { d: FUNNEL, tint: FUNNEL },
+  star: { d: "M11.5349 2.3165C11.6102 2.1255 11.7947 2 12 2C12.2053 2 12.3898 2.1255 12.4651 2.3165L14.8592 8.3875C14.9289 8.5643 15.0929 8.6863 15.2822 8.7023L21.5421 9.2315C21.801 9.2534 22 9.4699 22 9.7298C22 9.8712 21.9401 10.006 21.8352 10.1008L17.0274 14.4444C16.9225 14.5392 16.8626 14.674 16.8626 14.8154C16.8626 14.8525 16.8667 14.8895 16.8749 14.9257L18.3368 21.3897C18.345 21.4259 18.3491 21.4629 18.3491 21.5C18.3491 21.7761 18.1253 22 17.8491 22C17.7531 22 17.6591 21.9723 17.5784 21.9203L12.2708 18.5012C12.19 18.4492 12.096 18.4215 12 18.4215C11.904 18.4215 11.81 18.4492 11.7292 18.5012L6.4216 21.9203C6.3409 21.9723 6.2469 22 6.1509 22C5.8747 22 5.6509 21.7761 5.6509 21.5C5.6509 21.4629 5.655 21.4259 5.6632 21.3897L7.1251 14.9257C7.1333 14.8895 7.1374 14.8525 7.1374 14.8154C7.1374 14.674 7.0775 14.5392 6.9726 14.4444L2.1648 10.1008C2.0599 10.006 2 9.8712 2 9.7298C2 9.4699 2.199 9.2534 2.4579 9.2315L8.7178 8.7023C8.9071 8.6863 9.0711 8.5643 9.1408 8.3875L11.5349 2.3165Z" },
+  trash: { d: "M10 2H14M4 7H20M6 7H18V19C18 20.6569 16.6569 22 15 22H9C7.34315 22 6 20.6569 6 19V7ZM10 11L10 18M14 11L14 18", tint: "M6 7H18V19C18 20.6569 16.6569 22 15 22H9C7.34315 22 6 20.6569 6 19V7Z" },
+  up: { d: "M12 14V3M8 7L12 3L16 7M4 18V19C4 20.1046 4.89543 21 6 21H18C19.1046 21 20 20.1046 20 19V18", tint: "M4 18H20V19C20 20.1046 19.1046 21 18 21H6C4.89543 21 4 20.1046 4 19Z" },
+};
+const Chev = () => <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9L12 15L18 9" /></svg>;
+/* owner, 9 Dec: the round Refresh keeps its old icon */
+const RefreshIcon = () => <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg>;
+const XIcon = () => <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 7L17 17M17 7L7 17" /></svg>;
+const CropIcon = () => <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M18 22V8a2 2 0 0 0-2-2H2" /></svg>;
+const BackIcon = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 6L15 12L9 18" /></svg>;
+/* the featured star inside the tinted tag: one colour */
+const PinIcon = () => <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden><path d={IC.star.d} /></svg>;
+
+/** A pop-up's content kept for its fade-out: the value while open, the last one for a moment after it closes, and
+    whether it is shown (so it fades and scales in, and out, like the mock-up's) */
+function useLinger<T>(v: T | null, ms = 220): [T | null, boolean] {
+  const [kept, setKept] = useState<T | null>(v);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (v !== null) {
+      setKept(v);
+      const r = requestAnimationFrame(() => setOn(true));
+      return () => cancelAnimationFrame(r);
+    }
+    setOn(false);
+    const t = setTimeout(() => setKept(null), ms);
+    return () => clearTimeout(t);
+  }, [v, ms]);
+  return [v ?? kept, on && v !== null];
+}
+
+/** A switch row: the label, its line (or why it can't be changed, in its place), and the switch. PARITY: use GlassSwitch */
+function SwitchRow({ label, hint, on, onChange, off }: { label: string; hint: string; on: boolean; onChange: (v: boolean) => void; off?: string }) {
+  return (
+    <div className={`pp-swr ${off ? "off" : ""}`}>
+      <div>
+        <b>{label}</b>
+        <small>{off || hint}</small>
+      </div>
+      <button type="button" role="switch" aria-checked={on && !off} aria-label={label} disabled={!!off} className="pp-sw" onClick={() => onChange(!on)} />
+    </div>
   );
 }
 
-
-function Label({ id, children, hint, required = false, peek }: { id: string; children: React.ReactNode; hint?: string; required?: boolean; /* a "!" that shows where it lands on the store's product card */ peek?: React.ReactNode }) {
+/** WhatsApp / Email / Both. PARITY: use Pill (the gliding pill) */
+function Seg({ value, onChange, words, label }: { value: SendBy; onChange: (v: SendBy) => void; words: { byWhatsapp: string; byEmail: string; byBoth: string }; label: string }) {
+  const opts: [SendBy, string][] = [["whatsapp", words.byWhatsapp], ["email", words.byEmail], ["both", words.byBoth]];
   return (
-    <div className="mb-2">
-      <div className="flex items-center">
-        <label htmlFor={id} className="block text-sm font-semibold">
-          {children}
-          {required && <RequiredMark />}
-        </label>
-        {peek}
-      </div>
-      {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
+    <div className="pp-seg" role="radiogroup" aria-label={label}>
+      {opts.map(([k, t]) => (
+        <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => onChange(k)}>{t}</button>
+      ))}
     </div>
   );
+}
+
+/** A field's label, with the orange * when it must be filled */
+function Lbl({ id, children, required = false, opt }: { id?: string; children: React.ReactNode; required?: boolean; opt?: string }) {
+  const inner = (
+    <>
+      {children}
+      {required && <> <b className="pp-req">*</b></>}
+      {opt && <> <span className="pp-opt">{opt}</span></>}
+    </>
+  );
+  return id ? <label htmlFor={id} className="pp-lb">{inner}</label> : <span className="pp-lb">{inner}</span>;
 }
 
 /* His own categories (بنطلون، جينز، تيشرت…): he makes them once and picks one or more for each product. Kept in this browser
@@ -195,20 +249,14 @@ function loadCategories(products: Product[]): string[] {
   return Array.from(new Set([...saved, ...used]));
 }
 
-/** The categories of a product: his categories as chips to pick (as many as he wants), a box to make a new one, and × only on
-    the ones no product uses and that are not picked here, so a category in use can't be deleted */
-function CategoryPicker({ value, onChange, onTyped, products, words }: { value: string[]; onChange: (v: string[]) => void; onTyped: (v: string) => void; products: Product[]; words: { catNewPh: string; catAdd: string; catNone: string; catRemove: string; catEmpty: string } }) {
+/** The categories of a product: his categories as chips to pick (as many as he wants; a picked one is tinted with ✓), a
+    box to make a new one, and × only on the ones no product uses and that are not picked here, so a category in use can't
+    be deleted. None picked: the store shows the product under «أخرى». */
+function CategoryPicker({ value, onChange, onTyped, products, words }: { value: string[]; onChange: (v: string[]) => void; onTyped: (v: string) => void; products: Product[]; words: { catNewPh: string; catAdd: string; catNone: string; catRemove: string } }) {
   const [list, setList] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
   useEffect(() => setList(loadCategories(products)), [products]);
-  /* added with the "+ Add" button (which then turns off): the keyboard lands on the new category's chip */
-  const chips = useRef<HTMLDivElement>(null);
-  const [focusCat, setFocusCat] = useState<string | null>(null);
-  useEffect(() => {
-    if (focusCat === null) return;
-    chips.current?.querySelector<HTMLButtonElement>(`[data-cat="${CSS.escape(focusCat)}"] button`)?.focus({ preventScroll: true });
-    setFocusCat(null);
-  }, [focusCat, list]);
+  const input = useRef<HTMLInputElement>(null);
   const keep = (next: string[]) => {
     setList(next);
     try {
@@ -217,15 +265,16 @@ function CategoryPicker({ value, onChange, onTyped, products, words }: { value: 
       /* storage unavailable */
     }
   };
-  const add = (fromButton = false) => {
-    const v = cleanCategory(typed);
-    if (!v) return;
-    if (fromButton) setFocusCat(v);
+  const add = () => {
+    const v = cleanLine(typed, NEW_CATEGORY_MAX);
+    /* nothing typed: the box gets the keyboard, as in the mock-up */
+    if (!v) return input.current?.focus();
     if (!list.includes(v)) keep([...list, v]);
     /* a new category is picked for this product, with the ones already picked */
     if (!value.includes(v) && value.length < PRODUCT_MAX.categories) onChange([...value, v]);
     setTyped("");
     onTyped("");
+    input.current?.focus();
   };
   const used = (c: string) => products.some((x) => !x.deletedAt && x.categories.includes(c));
   /* a category no product uses goes at once, with an Undo that puts it back where it was (if it isn't back already) */
@@ -257,32 +306,27 @@ function CategoryPicker({ value, onChange, onTyped, products, words }: { value: 
   };
   const toggle = (c: string) => onChange(value.includes(c) ? value.filter((x) => x !== c) : value.length < PRODUCT_MAX.categories ? [...value, c] : value);
   return (
-    <div className="space-y-3">
+    <div>
       {list.length === 0 ? (
-        <p className="text-xs text-muted">{words.catNone}</p>
+        <p className="pp-off">{words.catNone}</p>
       ) : (
-        <div ref={chips} role="group" className="flex flex-wrap gap-2">
-          {/* the category is optional: "No category" (it clears the others) puts the product under "Other" in the store */}
-          <span className={`inline-flex items-center rounded-full border border-dashed text-sm font-semibold transition ${value.length === 0 ? "border-ink bg-ink text-onink" : "border-fg/25 text-muted hover:bg-soft"}`}>
-            <button type="button" aria-pressed={value.length === 0} onClick={() => onChange([])} className="px-4 py-1.5">{words.catEmpty}</button>
-          </span>
-          {list.map((c) => (
-            <span key={c} data-cat={c} className={`inline-flex items-center rounded-full border text-sm font-semibold transition ${value.includes(c) ? "border-ink bg-ink text-onink" : "border-fg/15 hover:bg-soft"}`}>
-              <button type="button" aria-pressed={value.includes(c)} onClick={() => toggle(c)} className="inline-flex items-center gap-1.5 px-4 py-1.5">
-                {value.includes(c) && <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>}
-                {c}
-              </button>
-              {!used(c) && !value.includes(c) && (
-                <button type="button" onClick={() => drop(c)} aria-label={`${words.catRemove}: ${c}`} title={words.catRemove} className="-ms-2 grid h-7 w-7 place-items-center rounded-full text-muted transition hover:text-rose-600">
-                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
-                </button>
-              )}
-            </span>
-          ))}
+        <div role="group" className="pp-cats">
+          {list.map((c) => {
+            const on = value.includes(c);
+            return (
+              <span key={c} data-cat={c} className={`pp-cat ${on ? "on" : ""}`}>
+                <button type="button" aria-pressed={on} onClick={() => toggle(c)}>{on ? "✓ " : ""}{c}</button>
+                {!used(c) && !on && (
+                  <button type="button" className="pp-catx" onClick={() => drop(c)} aria-label={`${words.catRemove}: ${c}`} title={words.catRemove}><XIcon /></button>
+                )}
+              </span>
+            );
+          })}
         </div>
       )}
-      <div className="flex gap-2">
+      <div className="pp-catnew">
         <input
+          ref={input}
           id="p-category"
           value={typed}
           onChange={(e) => { setTyped(e.target.value); onTyped(e.target.value); }}
@@ -293,22 +337,29 @@ function CategoryPicker({ value, onChange, onTyped, products, words }: { value: 
             }
           }}
           placeholder={words.catNewPh}
-          maxLength={40}
-          className={`${field} h-11 flex-1`}
+          maxLength={NEW_CATEGORY_MAX}
+          dir="auto"
+          className="pp-field"
         />
-        <button type="button" onClick={() => add(true)} disabled={!typed.trim()} className="h-11 shrink-0 rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-primary/5 disabled:opacity-40">+ {words.catAdd}</button>
+        <button type="button" onClick={add} className="pp-btn pp-btn--ghost pp-btn--sm">{words.catAdd}</button>
       </div>
     </div>
   );
 }
 
+type Ask = { msg: string; yes: string; danger: boolean; then: () => void };
+
 export function Products() {
   const { lang } = usePrefs();
   const p = productsCopy[lang];
+  /* Diwan's switch for the editor's Alerts section (platform setting product_alerts) */
+  const alertsOn = usePublicSettings().product_alerts;
 
   const [items, setItems] = useState<Product[]>([]);
   const [ready, setReady] = useState(false);
   const [filter, setFilter] = useState<FilterKey>("all");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterBox = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState(0);
   const [editing, setEditing] = useState<number | "new" | null>(null);
@@ -317,8 +368,13 @@ export function Products() {
   const [stockOk, setStockOk] = useState("");
   const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; images?: string; quantity?: string; sizes?: string }>({});
   const [picked, setPicked] = useState<number[]>([]);
-  /* only "Delete permanently" asks first: every other change shows an Undo at the bottom instead (UndoToast.tsx) */
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  /* the product just saved: its row flashes and comes into view */
+  const [flash, setFlash] = useState<number | null>(null);
+  /* the round Refresh turning once */
+  const [spin, setSpin] = useState(false);
+  /* the small box that asks first (delete, delete for good, leave without saving): never the browser's own windows */
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [askShown, askOn] = useLinger(ask);
   /* the list as it is now, for an undo (it checks nothing changed since) and for changes made one after the other */
   const itemsNow = useRef<Product[]>([]);
   useEffect(() => {
@@ -350,20 +406,19 @@ export function Products() {
       }),
     });
   };
-  const nameOf = (ids: number[], l: Lang) => itemsNow.current.find((x) => x.id === ids[0])?.name || productsCopy[l].untitled;
-  /* the editor scrolls on its own on a wide screen; after saving (it closes) it goes back to its top */
   const editorBox = useRef<HTMLElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   /* The product's photos: shrunk and saved with the product, so the store shows them */
   const [photos, setPhotos] = useState<string[]>([]);
   /* what went wrong with the last photos picked: a file refused ("bad"), or more than fit ("max") */
   const [photoBad, setPhotoBad] = useState<false | "bad" | "max">(false);
-  /* photos still being read, and the ones that failed to show: neither counts as the product's photo */
-  const [uploading, setUploading] = useState(0);
+  /* photos still on their way: shown blurred with the orange scan line moving over them until they arrive */
+  const [pending, setPending] = useState<{ key: number; url: string }[]>([]);
+  const pendingKey = useRef(0);
+  const uploading = pending.length;
   /* the size chart still uploading (SizesEditor): Save waits for it, as for the photos */
   const [chartBusy, setChartBusy] = useState(false);
-  /* nothing picked is still on its way: Save is only pressed once every photo and the size chart arrived, so none is lost */
-  const sending = uploading > 0 || chartBusy;
-  /* Save shows the product reaching the server (StatefulButton.tsx); the editor closes once it says "Saved" */
+  /* Save shows the product reaching the server (StatefulButton.tsx); the product stays open after it */
   const saving = useSaveState();
   /* which opening of the editor photos were picked in: a photo that finishes after another product (or a new one) was
      opened is dropped, not added to whichever product is open then */
@@ -371,11 +426,12 @@ export function Products() {
   const [broken, setBroken] = useState<string[]>([]);
   /* a new category typed in the box but not added with its button yet */
   const typedCat = useRef("");
-  /* the photo being cropped (the first photo has its own focus picker below) */
+  /* the photo being cropped, in the «قصّ الصورة» pop-up */
   const [cropAt, setCropAt] = useState<number | null>(null);
+  const [cropShown, cropOn] = useLinger(cropAt);
   /* the photo as it is being cropped, shown in its place right away (back to the old one on Cancel) */
   const [photoLive, setPhotoLive] = useState<string | null>(null);
-  const [focus, setFocus] = useState({ x: 50, y: 50 });
+  const [focus, setFocus] = useState<{ x: number; y: number; zoom?: number }>({ x: 50, y: 50 });
   const fileInput = useRef<HTMLInputElement>(null);
   /* the product as it was when the editor opened (null for a new one): its stock then, so a save keeps what sold since */
   const opened = useRef<Product | null>(null);
@@ -389,12 +445,12 @@ export function Products() {
   /* the list as read from storage: not saved back (only a change he makes is), so opening the page on a device with an
      older copy never sends that copy over a newer one */
   const loadedList = useRef<Product[] | null>(null);
+  const read = () => {
+    const list = load();
+    loadedList.current = list;
+    setItems(list);
+  };
   useEffect(() => {
-    const read = () => {
-      const list = load();
-      loadedList.current = list;
-      setItems(list);
-    };
     read();
     setReady(true);
     /* orders on the public store took stock on the server since this browser last looked: bring its count in */
@@ -435,6 +491,7 @@ export function Products() {
   }, [items, ready]);
 
   const test = (k: FilterKey) => (x: Product) => (k === "deleted" ? !!x.deletedAt : !x.deletedAt && matches[k](x));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const counts = useMemo(() => Object.fromEntries(FILTER_KEYS.map((k) => [k, items.filter(test(k)).length])) as Record<FilterKey, number>, [items]);
 
   const shown = useMemo(() => {
@@ -452,18 +509,16 @@ export function Products() {
 
   const fmt = merchantMoney;
 
-  /* Unsaved changes are only thrown away after he says so, in the page's own box (never the browser's window): what he
-     was about to do waits in `discardThen` until he answers */
-  const [discardThen, setDiscardThen] = useState<(() => void) | null>(null);
+  /* Unsaved changes are only thrown away after he says so, in the page's own box: what he was about to do waits until
+     he answers «نعم» */
   const leave = (then: () => void) => {
     if (!dirty) then();
-    else setDiscardThen(() => then);
+    else setAsk({ msg: p.discardAsk, yes: p.discardYes, danger: false, then });
   };
-  const keepRef = useRef<HTMLButtonElement>(null);
-  /* "Keep editing" has the focus first, so Enter or a stray key never throws his changes away */
+  const askYes = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (discardThen) keepRef.current?.focus();
-  }, [discardThen]);
+    if (ask) askYes.current?.focus();
+  }, [ask]);
 
   const openEdit = (x: Product) => {
     const d: Draft = {
@@ -494,18 +549,18 @@ export function Products() {
     opened.current = x;
     /* photos still on their way belong to the product they were picked for, never to this one */
     photoRound.current++;
-    setUploading(0);
+    setPending([]);
     setDraft(d);
     /* a quantity he saved before was already right */
     setStockOk(d.quantity);
     setErrors({});
-    setConfirmDelete(false);
     setPhotos(x.images ?? []);
     setCropAt(null);
     setFocus(x.focus ?? { x: 50, y: 50 });
     setClean(snapshot(d, x.images ?? [], x.focus ?? { x: 50, y: 50 }));
     setPhotoBad(false);
     setBroken([]);
+    saving.reset();
     typedCat.current = "";
   };
 
@@ -513,35 +568,63 @@ export function Products() {
     setEditing("new");
     opened.current = null;
     photoRound.current++;
-    setUploading(0);
+    setPending([]);
     setDraft(blank);
     setStockOk("");
     setErrors({});
-    setConfirmDelete(false);
     setPhotos([]);
     setCropAt(null);
     setFocus({ x: 50, y: 50 });
     setClean(snapshot(blank, [], { x: 50, y: 50 }));
     setPhotoBad(false);
     setBroken([]);
+    saving.reset();
     typedCat.current = "";
+    /* the name gets the keyboard, without the page jumping */
+    requestAnimationFrame(() => document.getElementById("p-name")?.focus({ preventScroll: true }));
   };
 
+  /* back to the list (on a narrow screen it shows again) */
   const close = () => leave(() => setEditing(null));
+  /* Cancel: a new product closes; a saved one goes back to how it was saved, still open */
+  const cancel = () =>
+    leave(() => {
+      const x = typeof editing === "number" ? itemsNow.current.find((y) => y.id === editing) : undefined;
+      if (x) openEdit(x);
+      else setEditing(null);
+    });
 
-  /* Escape closes the editor, asking first when there are unsaved changes */
+  const isDeleted = typeof editing === "number" && !!items.find((x) => x.id === editing)?.deletedAt;
+
+  /* Escape closes the pop-ups first (the crop, the box that asks, the filter list); then the editor, asking first when
+     there are unsaved changes. Ctrl+S (⌘S) saves the product. */
   useEffect(() => {
-    if (editing === null) return;
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && editing !== null && !isDeleted) {
+        e.preventDefault();
+        formRef.current?.requestSubmit();
+        return;
+      }
       if (e.key !== "Escape") return;
-      /* with the "leave without saving?" box open, Escape answers "Keep editing" */
-      if (discardThen) setDiscardThen(null);
-      else if (!dirty) setEditing(null);
-      else setDiscardThen(() => () => setEditing(null));
+      if (cropAt !== null) return closeCrop();
+      if (ask) return setAsk(null);
+      if (filterOpen) return setFilterOpen(false);
+      if (editing === null) return;
+      if (!dirty) setEditing(null);
+      else setAsk({ msg: p.discardAsk, yes: p.discardYes, danger: false, then: () => setEditing(null) });
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [editing, dirty, discardThen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, dirty, ask, cropAt, filterOpen, isDeleted, lang]);
+
+  /* the filter list closes on a press anywhere else */
+  useEffect(() => {
+    if (!filterOpen) return;
+    const away = (e: PointerEvent) => !filterBox.current?.contains(e.target as Node) && setFilterOpen(false);
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [filterOpen]);
 
   /* The tab closing or reloading with unsaved changes: the browser asks first (a page can't show its own box then).
      Not when the page reloads itself on purpose or another tab signed out (serverSync.ts leaveUnasked). */
@@ -555,6 +638,14 @@ export function Products() {
     window.addEventListener("beforeunload", onUnload);
     return () => window.removeEventListener("beforeunload", onUnload);
   }, [dirty]);
+
+  /* the product just saved: its row comes into view and flashes */
+  useEffect(() => {
+    if (flash === null) return;
+    document.querySelector(`[data-row="${flash}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const t = setTimeout(() => setFlash(null), 2400);
+    return () => clearTimeout(t);
+  }, [flash]);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
@@ -572,33 +663,36 @@ export function Products() {
   };
   const addPhotos = async (files: FileList | null) => {
     if (!files || !files.length) return;
-    /* only as many as still fit (6, counting the ones on their way) are sent: picking 40 sends 6, not 40 */
-    const room = Math.max(0, 6 - photos.length - uploading);
+    /* only as many as still fit (counting the ones on their way) are sent: picking 40 sends what fits, not 40 */
+    const room = Math.max(0, MAX_PHOTOS - photos.length - pending.length);
     const fits = Array.from(files).slice(0, room);
     const taken = fits.filter((f) => f.size <= imageRules.productPhoto.max);
     const round = photoRound.current;
-    const n = taken.length;
-    setUploading((u) => u + n);
+    /* each one shows at once, blurred under the moving scan line, until it arrives */
+    const mine = taken.map((f) => ({ key: ++pendingKey.current, url: URL.createObjectURL(f) }));
+    setPending((cur) => [...cur, ...mine]);
+    if (mine.length) setErrors((x) => ({ ...x, images: undefined }));
     const made = await Promise.all(taken.map(onePhoto)).finally(() => {
-      if (photoRound.current === round) setUploading((u) => Math.max(0, u - n));
+      if (photoRound.current === round) setPending((cur) => cur.filter((x) => !mine.some((m) => m.key === x.key)));
+      mine.forEach((m) => URL.revokeObjectURL(m.url));
     });
     /* another product was opened meanwhile: these photos are not its own */
     if (photoRound.current !== round) return;
     const ok = made.filter((u): u is string => !!u);
-    if (ok.length) setErrors((x) => ({ ...x, images: undefined }));
-    /* a file that is not a picture or is too big, and pictures past the 6 that fit, are reported, not dropped silently */
+    /* a file that is not a picture or is too big, and pictures past the ones that fit, are reported, not dropped silently */
     setPhotoBad(ok.length < taken.length || taken.length < fits.length ? "bad" : fits.length < files.length ? "max" : false);
-    setPhotos((cur) => [...cur, ...ok].slice(0, 6));
+    setPhotos((cur) => [...cur, ...ok].slice(0, MAX_PHOTOS));
+  };
+
+  const closeCrop = () => {
+    setCropAt(null);
+    setPhotoLive(null);
   };
 
   const kw = kindWords[lang];
-  /* the "!" beside a field that shows on the product card: the card filled with what he typed */
-  const peek = (f: PeekField) => <CardPeek lang={lang} field={f} values={{ name: draft.name, notes: draft.notes, badge: draft.badge, category: draft.categories[0] ?? typedCat.current, price: draft.price, sale: draft.sale, photo: photos[0], id: typeof editing === "number" ? editing : undefined }} />;
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    /* a photo or the size chart still uploading would be left out: the button says "Uploading…" until they are in;
-       already saved and about to close: nothing more to do */
-    if (sending || saving.state === "success") return;
+    if (saving.state === "loading") return;
     const next: typeof errors = {};
     const price = num(draft.price);
     const sale = num(draft.sale);
@@ -611,12 +705,15 @@ export function Products() {
     const sizes = draft.sizes.map((z) => ({ name: sizeName(z.name), quantity: Math.max(0, Math.floor(Number(z.quantity) || 0)) })).filter((z) => z.name);
     const bad = productProblems({ name: draft.name, price, sale, images: shownPhotos, quantity, unlimited: draft.unlimited, kind: draft.kind, sizes });
     if (bad.includes("name")) next.name = p.errName;
-    if (bad.includes("images")) next.images = uploading > 0 ? p.imagesUploading : p.errImages;
+    /* a photo still on its way would be left out: Save says to wait for it (the mock-up's message) */
+    if (uploading > 0) next.images = p.imagesUploading;
+    else if (bad.includes("images")) next.images = p.errImages;
     if (bad.includes("price")) next.price = p.errPrice;
     if (bad.includes("sale")) next.sale = p.errSale;
     if (bad.includes("sizes")) next.sizes = kw.errSizes;
     /* two sizes with the same name would leave one of them without its stock: each size needs its own name */
     else if (sized && sizeTwice(sizes)) next.sizes = kw.errSizesTwice(sizeTwice(sizes));
+    else if (sized && chartBusy) next.sizes = p.imagesUploading;
     /* above the limit the stock box says so itself (with "Make it unlimited"); the error only stops the save */
     if (!sized && stockOverMax(draft.unlimited, draft.quantity)) next.quantity = p.errQuantity;
     else if (bad.includes("quantity")) next.quantity = p.errQuantity;
@@ -627,7 +724,7 @@ export function Products() {
     if (first) {
       const el = document.getElementById(first === "quantity" ? "p-qty" : `p-${first}`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
-      el?.focus({ preventScroll: true });
+      setTimeout(() => el?.focus({ preventScroll: true }), 350);
       return;
     }
 
@@ -643,7 +740,7 @@ export function Products() {
       cost: money(num(draft.cost)),
       /* a new category typed but not added with its button still counts; only spaces is no category */
       ...(() => {
-        const categories = productCategories({ categories: [...draft.categories, typedCat.current] });
+        const categories = productCategories({ categories: [...draft.categories, cleanLine(typedCat.current, NEW_CATEGORY_MAX)] });
         return { categories, category: categories[0] ?? "" };
       })(),
       brand: cleanLine(draft.brand, PRODUCT_MAX.brand),
@@ -673,7 +770,7 @@ export function Products() {
     if (editing === "new") {
       const id = nextProductId(list);
       savedId = id;
-      change([{ id, created: Date.now(), ...base }, ...list], (l) => productsCopy[l].undoAdded(name));
+      change([{ id, created: Date.now(), ...base }, ...list], (l) => productsCopy[l].undoSaved(name));
     } else {
       /* the stock he typed, as a change from what the editor opened with: what sold meanwhile is not put back */
       const now = list.find((x) => x.id === editing);
@@ -681,439 +778,581 @@ export function Products() {
       /* if the product was removed meanwhile (in another tab), his edits bring it back instead of being lost */
       change(
         now ? list.map((x) => (x.id === editing ? { ...x, ...base } : x)) : [{ id: editing as number, created: Date.now(), ...base }, ...list],
-        (l) => productsCopy[l].undoEdited(name),
+        (l) => productsCopy[l].undoSaved(name),
       );
     }
+    const saved = itemsNow.current.find((x) => x.id === savedId);
     setEditing(savedId);
-    opened.current = itemsNow.current.find((x) => x.id === savedId) ?? null;
+    opened.current = saved ?? null;
     setClean(snapshot(draft, photos, focus));
-    /* saved: once the server has it (the button says "Saved"), the editor closes and the first screen ("pick a product")
-       comes back, with the note and its Undo below; unless he closed it or opened another product meanwhile */
-    const round = photoRound.current;
-    void saving.run(async () => (await sendNow()) === "ok").then((ok) => {
-      if (!ok) return;
-      setTimeout(() => {
-        if (photoRound.current !== round) return;
-        setCropAt(null);
-        setPhotoLive(null);
-        setEditing(null);
-        editorBox.current?.scrollTo({ top: 0, behavior: "smooth" });
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }, SAVED_CLOSE_MS);
-    });
+    /* saved: the product stays open, its row flashes and comes into view; a filter it no longer fits goes back to all */
+    if (saved && filter !== "all" && !test(filter)(saved)) {
+      setFilter("all");
+      setPicked([]);
+    }
+    setFlash(savedId);
+    void saving.run(async () => (await sendNow()) === "ok");
   };
 
-  /* Deleting moves to "Deleted products" at once (nothing is lost, it can be restored from there), with an Undo */
+  /* Deleting moves to "Deleted products" (nothing is lost, it can be restored from there), after he says yes */
   const trash = (ids: number[]) => {
     const list = itemsNow.current;
     const hit = ids.filter((id) => list.some((x) => x.id === id && !x.deletedAt));
     if (hit.length) {
       const at = Date.now();
-      const name = nameOf(hit, lang);
-      change(list.map((x) => (hit.includes(x.id) ? { ...x, deletedAt: at } : x)), (l) => productsCopy[l].undoBin(hit.length, name));
+      change(list.map((x) => (hit.includes(x.id) ? { ...x, deletedAt: at } : x)), (l) => productsCopy[l].undoBin(hit.length));
     }
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
     if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
-    setConfirmDelete(false);
   };
 
   const restore = (ids: number[]) => {
     const list = itemsNow.current;
     const hit = ids.filter((id) => list.some((x) => x.id === id && x.deletedAt));
-    if (hit.length) {
-      const name = nameOf(hit, lang);
-      change(list.map((x) => (hit.includes(x.id) ? { ...x, deletedAt: undefined } : x)), (l) => productsCopy[l].undoRestored(hit.length, name));
-    }
+    if (hit.length) change(list.map((x) => (hit.includes(x.id) ? { ...x, deletedAt: undefined } : x)), (l) => productsCopy[l].undoRestored(hit.length));
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
-    if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
+    /* the restored product opens with all its details (the mock-up) */
+    if (typeof editing === "number" && ids.includes(editing)) {
+      const back = itemsNow.current.find((x) => x.id === editing);
+      if (back) openEdit(back);
+    }
   };
 
   /* For good: it asks first (it can't be restored from "Deleted products"), then an Undo still puts it back for a moment */
   const remove = (ids: number[]) => {
     const list = itemsNow.current;
-    const name = nameOf(ids, lang);
-    change(list.filter((x) => !ids.includes(x.id)), (l) => productsCopy[l].undoForever(name));
+    const n = ids.filter((id) => list.some((x) => x.id === id)).length;
+    change(list.filter((x) => !ids.includes(x.id)), (l) => productsCopy[l].undoForever(n));
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
     if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
-    setConfirmDelete(false);
+  };
+
+  const askTrash = (ids: number[]) => setAsk({ msg: ids.length > 1 ? p.bulkAsk(ids.length) : p.deleteAsk, yes: p.deleteYes, danger: true, then: () => trash(ids) });
+  const askForever = (ids: number[]) => setAsk({ msg: p.foreverAsk, yes: p.foreverYes, danger: true, then: () => remove(ids) });
+
+  /* Refresh: the list read again (another tab may have changed it) and the store's online sales brought in */
+  const refresh = () => {
+    read();
+    void pullOnlineKeys().then(read);
+    setSpin(true);
+    setTimeout(() => setSpin(false), 700);
   };
 
   const allPicked = shown.length > 0 && shown.every((x) => picked.includes(x.id));
   const togglePick = (id: number) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const anyProducts = items.some((x) => !x.deletedAt);
+  const openRow = (x: Product) => {
+    if (x.id === editing) {
+      /* the open product on a narrow screen: its editor shows again */
+      if (window.innerWidth < 1100) editorBox.current?.scrollIntoView({ block: "start" });
+      return;
+    }
+    leave(() => openEdit(x));
+  };
+
+  const priceLine = (price: number | null, sale: number | null) =>
+    price === null ? (
+      <span className="pp-noprice">{p.noPrice}</span>
+    ) : sale !== null ? (
+      <>
+        <span className="pp-money" dir="ltr">{fmt(sale)} <small>{p.currency}</small></span> <s dir="ltr">{fmt(price)}</s>
+      </>
+    ) : (
+      <span className="pp-money" dir="ltr">{fmt(price)} <small>{p.currency}</small></span>
+    );
+
+  const sizedNow = kindHasSizes(draft.kind);
+  const sizeTotal = draft.sizes.reduce((n, z) => n + Math.max(0, Math.floor(Number(z.quantity) || 0)), 0);
+  const deletedItem = isDeleted ? items.find((x) => x.id === editing) : undefined;
+  const cost = num(draft.cost);
+  const sellAt = num(draft.sale) ?? num(draft.price);
+
+  const back = (
+    <button type="button" className="pp-back" onClick={close}>
+      <BackIcon />
+      {p.back}
+    </button>
+  );
 
   return (
     <div className="dash min-h-screen bg-page">
-      <DashboardBar
-        active="products"
-        subtabs={p.tabs}
-        activeSub={0}
-      />
+      {/* the mock-up has no sub-tabs in the top bar (gap 19: «إدارة المنتجات» taken out) */}
+      <DashboardBar active="products" subtabs={[]} activeSub={0} />
 
-      <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
-        <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-0 flex-1">
-          <svg viewBox="0 0 24 24" className="pointer-events-none absolute start-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={p.searchPh} aria-label={p.searchPh} className={`${field} h-12 ps-12`} />
-        </div>
-          <button type="button" onClick={() => leave(openNew)} className="h-12 shrink-0 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep"> + {p.newProduct} </button>
+      <main data-lang-fade className="pp mx-auto max-w-[1720px] px-5 py-8 md:px-10">
+        {/* PARITY: use PageHead */}
+        <span className="pp-eyebrow">
+          <Ico {...IC.box} size={15} />
+          {p.title}
+        </span>
+        <div className="pp-phead">
+          <div>
+            <h1>
+              {p.head1}
+              <span className="pp-accent">{p.head2}</span>
+            </h1>
+            <p>{p.headP}</p>
+          </div>
+          <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>
         </div>
 
-        {/* filters | list | editor; in Arabic the editor comes first, on the right, and the filters go to the left */}
-        <div className={`grid items-start gap-5 ${lang === "ar" ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)_16rem]" : "lg:grid-cols-[16rem_minmax(0,24rem)_minmax(0,1fr)]"}`}>
-          {/* Filters */}
-          <section className={`${card} overflow-hidden ${lang === "ar" ? "lg:order-3" : ""}`}>
-            <ul className="max-lg:flex max-lg:overflow-x-auto">
-              {FILTER_KEYS.map((k) => (
-                <li key={k} className="max-lg:shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setFilter(k)}
-                    aria-pressed={filter === k}
-                    className={`flex w-full items-center gap-3 px-4 py-3.5 text-sm transition-colors max-lg:whitespace-nowrap ${filter === k ? "bg-black/[0.07] font-bold" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
-                  >
-                    <span className="flex-1 text-start">{p.filters[k]}</span>
-                    <span dir="ltr" className="text-xs">{counts[k]}</span>
+        {/* the list at the start (on the right in Arabic), the editor beside it; under 1100 px one of them, with a way back */}
+        <div className={`pp-grid ${editing !== null ? "mode-ed" : ""}`}>
+          <section className="pp-card pp-list">
+            <div className="pp-lh">
+              <label className="pp-search">
+                <Ico {...IC.search} />
+                <input value={query} onChange={(e) => { setQuery(e.target.value); setPicked([]); }} placeholder={p.searchPh} aria-label={p.searchPh} autoComplete="off" className="pp-field" />
+              </label>
+              <div className="pp-row2">
+                {/* the 12 filters in one list that opens under the button, each with its count */}
+                <div ref={filterBox} className={`pp-fw ${filterOpen ? "open" : ""}`}>
+                  <button type="button" className="pp-fbtn" aria-haspopup="listbox" aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
+                    <Ico {...IC.funnel} />
+                    <span className="pp-fl">{p.filters[filter]}</span>
+                    <span className="pp-fc">{counts[filter]}</span>
+                    <Chev />
                   </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+                  <div className="pp-fpop" role="listbox" aria-label={p.filters[filter]}>
+                    {FILTER_KEYS.map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        role="option"
+                        aria-selected={k === filter}
+                        tabIndex={filterOpen ? 0 : -1}
+                        className={k === "deleted" ? "sep" : undefined}
+                        onClick={() => { setFilter(k); setPicked([]); setFilterOpen(false); }}
+                      >
+                        <span>{p.filters[k]}</span>
+                        <span className="pp-fc">{counts[k]}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {/* PARITY: use Gooey */}
+                <select value={sort} onChange={(e) => setSort(Number(e.target.value))} aria-label={p.sort} className="pp-sort">
+                  {p.sorts.map((s, i) => <option key={s} value={i}>{s}</option>)}
+                </select>
+              </div>
+            </div>
 
-          {/* List */}
-          <section className={`${card} overflow-hidden`}>
-            <div className="flex flex-wrap items-center gap-3 border-b border-fg/10 px-4 py-3">
-              <label className="flex items-center gap-2 text-xs font-semibold">
-                <input
-                  type="checkbox"
-                  checked={allPicked}
-                  onChange={() => setPicked(allPicked ? [] : shown.map((x) => x.id))}
-                  aria-label={p.selectAll}
-                  className="h-4 w-4 accent-[rgb(var(--primary))]"
-                />
+            <div className="pp-tool">
+              {/* PARITY: use GlassCheck */}
+              <label className="pp-all">
+                <input type="checkbox" className="pp-ck" checked={allPicked} disabled={!shown.length} onChange={() => setPicked(allPicked ? [] : shown.map((x) => x.id))} />
                 {p.selectAll}
               </label>
-              <select value={sort} onChange={(e) => setSort(Number(e.target.value))} aria-label={p.sort} className="ms-auto h-9 rounded-lg border border-fg/15 bg-card px-2 text-xs font-semibold outline-none focus:border-primary">
-                {p.sorts.map((s, i) => <option key={s} value={i}>{s}</option>)}
-              </select>
-              {picked.length > 0 && (
-                filter === "deleted" ? (
-                  <button type="button" onClick={() => restore(picked)} className="rounded-lg border border-primary/50 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white">
-                    {p.restore} ({picked.length})
-                  </button>
+              <button type="button" onClick={refresh} title={p.refresh} aria-label={p.refresh} className={`pp-ib ${spin ? "spin" : ""}`}>
+                <RefreshIcon />
+              </button>
+              <span className="pp-sp" />
+              {picked.length > 0 &&
+                (filter === "deleted" ? (
+                  <>
+                    <button type="button" onClick={() => restore(picked)} className="pp-mini">{p.restore} ({picked.length})</button>
+                    <button type="button" onClick={() => askForever(picked)} className="pp-mini bad">{p.deleteForever} ({picked.length})</button>
+                  </>
                 ) : (
-                  <button type="button" onClick={() => trash(picked)} className="rounded-lg border border-rose-500/50 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/10">
+                  <button type="button" onClick={() => askTrash(picked)} className="pp-mini bad">
+                    <Ico {...IC.trash} />
                     {p.deleteSelected} ({picked.length})
                   </button>
-                )
-              )}
+                ))}
             </div>
 
             {/* still loading: rows of placeholders, not "No products yet" for a moment */}
             {!ready ? (
               <div className="space-y-3 px-5 py-5" aria-busy="true">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
-            ) : shown.length === 0 ? (
-              <div className="px-5 py-14 text-center">
-                {/* "no match" only when something was searched: an empty filter (Deleted products) says what it holds */}
-                <p className="font-bold">{items.length === 0 && filter !== "deleted" ? p.empty : query.trim() ? p.noMatch : filter === "deleted" ? p.binEmpty : p.noneHere}</p>
-                {items.length === 0 && filter !== "deleted" && <p className="mx-auto mt-1 max-w-xs text-sm text-muted">{p.emptyHint}</p>}
-                {items.length === 0 && filter !== "deleted" && (
-                  <button type="button" onClick={openNew} className="mt-5 rounded-xl border border-primary/60 px-5 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white">
-                    {p.newProduct}
-                  </button>
-                )}
-              </div>
             ) : (
-              <ul className="max-h-[70vh] divide-y divide-fg/10 overflow-y-auto">
-                {shown.map((x) => (
-                  <li key={x.id} className={`flex items-center gap-3 px-4 py-3 transition-colors ${editing === x.id ? "bg-black/[0.07]" : "hover:bg-fg/[0.05]"}`}>
-                    <input type="checkbox" checked={picked.includes(x.id)} onChange={() => togglePick(x.id)} aria-label={x.name} className="h-4 w-4 shrink-0 accent-[rgb(var(--primary))]" />
-                    <button type="button" onClick={() => x.id !== editing && leave(() => openEdit(x))} className="flex min-w-0 flex-1 items-center gap-3 text-start">
-                      {/* the store's own placeholder when there is no photo, so the product looks the same here as in the store */}
-                      <ProductPhoto src={x.images?.[0]} hue={noPhotoHue(x.id)} className="h-12 w-12 shrink-0 rounded-lg" />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2">
-                          <span dir="auto" className="truncate text-sm font-semibold ltr:text-left rtl:text-right">{x.name}</span>
-                          {x.hidden && <span className="shrink-0 rounded bg-fg/10 px-1.5 py-0.5 text-[10px] font-bold text-muted">{p.hiddenTag}</span>}
-                        </span>
-                        <span className="mt-0.5 block truncate text-xs text-muted">
-                          {x.categories.join(lang === "ar" ? "، " : ", ") || p.otherCategory} · {x.unlimited ? p.unlimitedShort : x.quantity <= 0 ? p.soldOutShort : p.pieces(x.quantity)}
-                        </span>
-                        <span dir="ltr" className="mt-0.5 block text-start text-sm font-bold">
-                          {x.price === null ? (
-                            <span className="font-medium text-muted">{p.noPrice}</span>
-                          ) : x.sale !== null ? (
-                            <>
-                              {fmt(x.sale)} <small className="font-semibold opacity-70">{p.currency}</small>{" "}
-                              <s className="text-[13px] font-medium text-muted [text-decoration-thickness:1.5px]">{fmt(x.price)}</s>
-                            </>
-                          ) : (
-                            <>
-                              {fmt(x.price)} <small className="font-semibold opacity-70">{p.currency}</small>
-                            </>
-                          )}
-                        </span>
-                      </span>
-                    </button>
+              <ul className="pp-rows">
+                {shown.length === 0 ? (
+                  <li className="pp-none">
+                    <span className="pp-arch"><Ico {...IC.box} size={48} /></span>
+                    {/* no product at all (nothing searched, all products): how to start; anything else: nothing matches */}
+                    <b>{!anyProducts && filter === "all" && !query.trim() ? p.empty : p.noMatch}</b>
+                    {!anyProducts && filter === "all" && !query.trim() && (
+                      <>
+                        <p>{p.emptyHint}</p>
+                        <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink pp-btn--sm">+ {p.newProduct}</button>
+                      </>
+                    )}
                   </li>
-                ))}
+                ) : (
+                  shown.map((x) => (
+                    <li key={x.id} data-row={x.id} className={`pp-r ${editing === x.id ? "on" : ""} ${flash === x.id ? "flash" : ""} ${x.deletedAt ? "del" : ""}`} onClick={() => openRow(x)}>
+                      {/* PARITY: use GlassCheck */}
+                      <input type="checkbox" className="pp-ck" checked={picked.includes(x.id)} onClick={(e) => e.stopPropagation()} onChange={() => togglePick(x.id)} aria-label={x.name} />
+                      <button type="button" className="pp-ropen" onClick={(e) => { e.stopPropagation(); openRow(x); }}>
+                        {/* the store's own placeholder when there is no photo, so the product looks the same here as in the store */}
+                        <ProductPhoto src={x.images?.[0]} hue={noPhotoHue(x.id)} className="pp-th" imgStyle={x.focus ? { objectPosition: `${x.focus.x}% ${x.focus.y}%` } : undefined} />
+                        <span className="pp-rm">
+                          <span className="pp-rn">
+                            <span dir="auto">{x.name}</span>
+                            {x.featured && !x.deletedAt && <span title={p.featuredTag} className="inline-grid flex-none"><Ico {...IC.star} tint={IC.star.d} /></span>}
+                            {x.hidden && <span className="pp-tag">{p.hiddenTag}</span>}
+                            {!!x.deletedAt && <span className="pp-tag bad">{p.deletedTag}</span>}
+                          </span>
+                          <span className="pp-rmeta">
+                            {x.categories.join(lang === "ar" ? "، " : ", ") || p.otherCategory} ·{" "}
+                            {x.unlimited ? p.unlimitedShort : x.quantity <= 0 ? <b className="pp-out">{p.soldOut}</b> : <><span dir="ltr">{x.quantity.toLocaleString("en")}</span> {p.piece}</>}
+                          </span>
+                          <span className="pp-rp">{priceLine(x.price, x.sale)}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))
+                )}
               </ul>
             )}
           </section>
 
-          {/* Editor: on a wide screen it stays in view under the top bar and scrolls by itself, not the whole page */}
-          <section ref={editorBox} className={`${card} p-5 sm:p-7 ${lang === "ar" ? "lg:order-first" : ""} lg:sticky lg:top-24 lg:max-h-[calc(100vh-7.5rem)] lg:overflow-y-auto lg:overscroll-contain`}>
+          {/* Editor: on a wide screen it stays in view and scrolls by itself, not the whole page */}
+          <section ref={editorBox} className="pp-ed">
             {editing === null ? (
-              <div className="grid min-h-[16rem] place-items-center text-center">
-                <div>
-                  <p className="text-sm text-muted">{p.pickOne}</p>
-                  <button type="button" onClick={openNew} className="mt-4 rounded-xl border border-primary/60 px-5 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white">
-                    {p.newProduct}
-                  </button>
-                </div>
+              <div className="pp-card pp-empty">
+                <span className="pp-arch"><Ico {...IC.box} size={48} /></span>
+                <p>{p.pickOne}</p>
+                <button type="button" onClick={openNew} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>
               </div>
-            ) : (
-              <form onSubmit={save} noValidate className="space-y-8">
-                <h2 className="text-lg font-extrabold">{editing === "new" ? p.newProduct : p.edit}</h2>
-                {typeof editing === "number" && items.find((x) => x.id === editing)?.deletedAt && <p className="rounded-xl bg-amber-500/15 px-4 py-3 text-sm text-amber-800">{p.deletedNote}</p>}
-
-                {/* a thin line under every field, like the store designer */}
-                <div className="space-y-5 [&>div:not(.grid):not(:last-child)]:border-b-2 [&>div:not(.grid):not(:last-child)]:border-fg/20 [&>div:not(.grid):not(:last-child)]:pb-5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="font-bold">{p.basic}</h3>
-                    <RequiredNote text={p.requiredNote} show={hasErrors(errors)} />
-                  </div>
-                  {/* what kind of product: it decides whether it has sizes and whether it is shipped */}
+            ) : deletedItem ? (
+              /* a deleted product: its own card, to restore it or delete it for good (not the form) */
+              <>
+                {back}
+                <div className="pp-card pp-delcard">
+                  <ProductPhoto src={deletedItem.images?.[0]} hue={noPhotoHue(deletedItem.id)} className="pp-delpic" />
                   <div>
-                    <Label id="p-kind" hint={kw.kindHint}>{kw.kind}</Label>
-                    <div role="radiogroup" aria-label={kw.kind} className="grid gap-2 sm:grid-cols-2">
+                    <h2 dir="auto">{deletedItem.name || p.untitled}</h2>
+                    <p className="pp-hint">{p.deletedNote}</p>
+                    <div className="pp-acts">
+                      <button type="button" onClick={() => restore([deletedItem.id])} className="pp-btn pp-btn--ink">{p.restore}</button>
+                      <button type="button" onClick={() => askForever([deletedItem.id])} className="pp-btn pp-btn--ghost pp-danger">{p.deleteForever}</button>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                {back}
+                <div className="pp-card pp-edh">
+                  <div>
+                    <span className="pp-eyebrow">{editing === "new" ? p.newProduct : p.edit}</span>
+                    {/* the product's name as he types it */}
+                    <h2 dir="auto">{draft.name.trim() || p.untitled}</h2>
+                  </div>
+                  <div className="pp-edtags">
+                    {draft.hidden && <span className="pp-tag">{p.hiddenTag}</span>}
+                    {draft.featured && <span className="pp-tag br"><PinIcon /> {p.featuredTag}</span>}
+                  </div>
+                </div>
+
+                <form ref={formRef} onSubmit={save} noValidate className="contents">
+                  {/* what kind of product: it decides whether it has sizes and whether it is shipped */}
+                  <section className="pp-card pp-sec">
+                    <h3>{kw.kind}</h3>
+                    <p className="pp-hint">{kw.kindHint}</p>
+                    <div role="radiogroup" aria-label={kw.kind} className="pp-kinds">
                       {PRODUCT_KINDS.map((k) => (
                         <button
                           key={k}
                           type="button"
                           role="radio"
                           aria-checked={draft.kind === k}
-                          onClick={() => setDraft((d) => ({ ...d, kind: k, shipping: !kindShips(k) ? false : !kindShips(d.kind) ? true : d.shipping, sizes: kindHasSizes(k) && kindHasSizes(d.kind) && k !== d.kind ? [] : d.sizes }))}
-                          className={`rounded-xl border px-3.5 py-2.5 text-start transition ${draft.kind === k ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-fg/15 hover:bg-soft"}`}
+                          onClick={() => {
+                            setDraft((d) => ({ ...d, kind: k, shipping: !kindShips(k) ? false : !kindShips(d.kind) ? true : d.shipping, sizes: kindHasSizes(k) && kindHasSizes(d.kind) && k !== d.kind ? [] : d.sizes }));
+                            setErrors((x) => ({ ...x, sizes: kindHasSizes(k) ? x.sizes : undefined, quantity: kindHasSizes(k) ? undefined : x.quantity }));
+                          }}
                         >
-                          <span className="block text-sm font-bold">{kw.names[k]}</span>
-                          <span className="mt-0.5 block text-xs leading-relaxed text-muted">{kw.about[k]}</span>
+                          <b>{kw.names[k]}</b>
+                          <small>{kw.about[k]}</small>
                         </button>
                       ))}
                     </div>
-                  </div>
-                  <div>
-                    <Label id="p-name" required>{p.name}</Label>
-                    <input id="p-name" required aria-invalid={!!errors.name} value={draft.name} onChange={(e) => { set("name", e.target.value); if (errors.name) setErrors((x) => ({ ...x, name: undefined })); }} placeholder={p.namePh} maxLength={80} className={`${field} h-12 ${errors.name ? bad : ""}`} />
-                    {errors.name && <p className="mt-1.5 text-xs text-rose-600">{errors.name}</p>}
-                    <RudeNote lang={lang} text={draft.name} />
-                  </div>
+                  </section>
 
-                  <div>
-                    <p id="p-images-label" className="mb-2 text-sm font-semibold">{p.images}<RequiredMark /></p>
-                    <div role="group" aria-labelledby="p-images-label" aria-describedby={errors.images ? "p-images-err" : undefined} className={`grid grid-cols-3 gap-3 rounded-xl sm:grid-cols-4 ${errors.images ? "ring-2 ring-rose-500 ring-offset-4 ring-offset-card" : ""}`}>
-                      {photos.map((u, i) => (
-                        <div key={u} className="group relative aspect-square overflow-hidden rounded-xl bg-soft ring-1 ring-fg/10">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={i === cropAt && photoLive ? photoLive : u} alt="" onError={() => setBroken((b) => (b.includes(u) ? b : [...b, u]))} onLoad={() => setBroken((b) => b.filter((x) => x !== u))} className="h-full w-full object-cover" />
-                          {broken.includes(u) && <span className="absolute inset-0 grid place-items-center bg-rose-600/80 p-1 text-center text-[10px] font-bold leading-tight text-white">{p.imageBroken}</span>}
-                          {i === 0 && <span className="absolute start-1.5 top-1.5 rounded-md bg-primary px-2 py-0.5 text-[10px] font-bold text-white">{p.primary}</span>}
-                          {i > 0 && !demoActive() && (
-                            <button type="button" onClick={() => setCropAt(i)} className="absolute bottom-1.5 start-1.5 rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-bold text-white opacity-0 transition focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-                              {lang === "ar" ? "قصّ" : "Crop"}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => { setCropAt(null); setPhotos((cur) => cur.filter((x) => x !== u)); }}
-                            aria-label={p.removeImage}
-                            className="absolute end-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-black/60 text-white opacity-0 transition focus:opacity-100 group-hover:opacity-100"
-                          >
-                            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
-                          </button>
-                        </div>
-                      ))}
-                      {photos.length + uploading < 6 && (
-                        <button
-                          id="p-images"
-                          type="button"
-                          onClick={() => fileInput.current?.click()}
-                          aria-invalid={!!errors.images}
-                          aria-describedby={errors.images ? "p-images-err" : undefined}
-                          className="grid aspect-square place-items-center rounded-xl border-2 border-dashed border-fg/20 text-center text-xs font-semibold text-muted transition hover:border-primary hover:text-primary"
-                        >
-                          <span>
-                            <svg viewBox="0 0 24 24" className="mx-auto mb-1 h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                              <path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4M12 15V4M8 8l4-4 4 4" />
-                            </svg>
-                            {p.addImage}
-                          </span>
-                        </button>
-                      )}
+                  <section className="pp-card pp-sec">
+                    <h3>{p.basic}</h3>
+                    <div className="pp-f">
+                      <Lbl id="p-name" required>{p.name}</Lbl>
+                      <input id="p-name" aria-invalid={!!errors.name} value={draft.name} onChange={(e) => { set("name", e.target.value); if (errors.name) setErrors((x) => ({ ...x, name: undefined })); }} placeholder={p.namePh} maxLength={PRODUCT_MAX.name} dir="auto" className={`pp-field ${errors.name ? "bad" : ""}`} />
+                      {errors.name && <p role="alert" className="pp-err">{errors.name}</p>}
+                      <RudeNote lang={lang} text={draft.name} />
                     </div>
-                    {cropAt !== null && photos[cropAt] && (
-                      <div className="mt-3">
-                        <ImageCropper lang={lang} src={photos[cropAt]} shapes={["square", "tall", "wide", "original"]} out={900} type="image/jpeg" onLive={setPhotoLive} onCancel={() => { setCropAt(null); setPhotoLive(null); }} onDone={(url) => { const at = cropAt; setPhotos((cur) => cur.map((x, j) => (j === at ? url : x))); setCropAt(null); setPhotoLive(null); void keepPicture(url, "product").then((kept) => { if (kept === url) return; cutKeptAs(url, kept); setPhotos((cur) => cur.map((x) => (x === url ? kept : x))); }); }} />
+
+                    <div className="pp-f">
+                      <Lbl required>{p.images}</Lbl>
+                      <p className="pp-hint">{p.imagesHint}</p>
+                      <div role="group" aria-label={p.images} className="pp-imgs">
+                        {photos.map((u, i) => (
+                          <div key={u} className="pp-img">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={i === cropAt && photoLive ? photoLive : u} alt="" onError={() => setBroken((b) => (b.includes(u) ? b : [...b, u]))} onLoad={() => setBroken((b) => b.filter((x) => x !== u))} />
+                            {broken.includes(u) && <span className="pp-broken">{p.imageBroken}</span>}
+                            {i === 0 && <span className="pp-main">{p.primary}</span>}
+                            <button type="button" className="pp-imx" onClick={() => { if (cropAt === i) closeCrop(); setPhotos((cur) => cur.filter((x) => x !== u)); }} title={p.removeImage} aria-label={p.removeImage}><XIcon /></button>
+                            {!demoActive() && <button type="button" className="pp-imc" onClick={() => { setPhotoLive(null); setCropAt(i); }} title={p.cropBtn} aria-label={p.cropBtn}><CropIcon /></button>}
+                          </div>
+                        ))}
+                        {pending.map((m) => (
+                          <div key={m.key} className="pp-img up">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={m.url} alt="" />
+                            <span className="pp-scan" aria-hidden />
+                          </div>
+                        ))}
+                        {photos.length + uploading < MAX_PHOTOS && (
+                          <button id="p-images" type="button" onClick={() => fileInput.current?.click()} aria-invalid={!!errors.images} className={`pp-img pp-add ${errors.images ? "bad" : ""}`}>
+                            <Ico {...IC.up} />
+                            <span>{p.addImage}</span>
+                          </button>
+                        )}
                       </div>
-                    )}
-                    <input ref={fileInput} type="file" multiple accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }} />
-                    {errors.images && <p id="p-images-err" role="alert" className="mt-2 text-xs font-semibold text-rose-600">{errors.images}</p>}
-                    <p className={`mt-2 text-xs ${photoBad ? "text-rose-600" : "text-muted"}`}>{photoBad === "max" ? p.imagesMax : photoBad ? p.imagesBad : uploading > 0 ? p.imagesUploading : p.imagesHint}</p>
+                      <input ref={fileInput} type="file" multiple accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }} />
+                      {photoBad && <p role="alert" className="pp-err">{photoBad === "max" ? p.imagesMax : p.imagesBad}</p>}
+                      {errors.images && <p role="alert" className="pp-err">{errors.images}</p>}
+                    </div>
 
                     {/* What stays visible: the store crops the picture to its shape, so he chooses the part that must always show */}
                     {photos.length > 0 && (
-                      <div className="mt-4 rounded-xl bg-soft/70 p-4">
-                        <p className="text-sm font-bold">{p.focusTitle}</p>
-                        <p className="mt-1 text-xs leading-relaxed text-muted">{p.focusNote}</p>
+                      <div className="pp-focus">
+                        <div className="pp-fhd">
+                          <b>{p.focusTitle}</b>
+                          <button type="button" className="pp-link" disabled={demoActive()} onClick={() => setFocus({ x: 50, y: 50, zoom: 1 })}>{p.focusCenter}</button>
+                        </div>
+                        <p className="pp-hint">{p.focusNote}</p>
                         <div className="mt-3">
-                          <FocusPicker image={cropAt === 0 && photoLive ? photoLive : photos[0]} value={focus} onChange={setFocus} disabled={demoActive()} labels={{ tall: p.shapeTall, square: p.shapeSquare, wide: p.shapeWide, center: p.focusCenter, zoom: lang === "ar" ? "تكبير (قصّ أقرب)" : "Zoom (crop closer)" }} />
+                          <FocusPicker plain image={cropAt === 0 && photoLive ? photoLive : photos[0]} value={focus} onChange={setFocus} disabled={demoActive()} labels={{ tall: p.shapeTall, square: p.shapeSquare, wide: p.shapeWide, center: p.focusCenter }} />
                         </div>
                       </div>
                     )}
-                  </div>
+                  </section>
 
-                  <div className="grid gap-5 sm:grid-cols-2 [&>div]:border-b-2 [&>div]:border-fg/20 [&>div]:pb-5 [&>div]:flex [&>div]:flex-col">
-                    <div>
-                      <Label id="p-price" required>{p.price} ({p.currency})</Label>
-                      <input id="p-price" required aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={draft.price} onChange={(e) => { set("price", digits(e.target.value)); if (errors.price) setErrors((x) => ({ ...x, price: undefined })); }} placeholder="0.00" maxLength={10} className={`mt-auto ${field} h-12 text-start ${errors.price ? bad : ""}`} />
-                      {errors.price && <p className="mt-1.5 text-xs text-rose-600">{errors.price}</p>}
-                      {/* Zero is allowed, but may be a slip */}
-                      {!errors.price && draft.price !== "" && Number(draft.price) === 0 && <p className="mt-1.5 text-xs text-amber-700">{p.priceZero}</p>}
+                  <section className="pp-card pp-sec">
+                    <h3>{p.price}</h3>
+                    <div className="pp-3">
+                      <div className="pp-f">
+                        <Lbl id="p-price" required>{p.price}</Lbl>
+                        <span className="pp-suf" dir="ltr">
+                          <input id="p-price" aria-invalid={!!errors.price} dir="ltr" inputMode="decimal" value={draft.price} onChange={(e) => { set("price", digits(e.target.value)); if (errors.price || errors.sale) setErrors((x) => ({ ...x, price: undefined, sale: undefined })); }} maxLength={10} className={`pp-field ${errors.price ? "bad" : ""}`} />
+                          <i>{p.currency}</i>
+                        </span>
+                        {errors.price && <p role="alert" className="pp-err">{errors.price}</p>}
+                        {/* Zero is allowed, but may be a slip */}
+                        {draft.price !== "" && Number(draft.price) === 0 && <p className="pp-note">{p.priceZero}</p>}
+                      </div>
+                      <div className="pp-f">
+                        <Lbl id="p-sale">{p.sale}</Lbl>
+                        <span className="pp-suf" dir="ltr">
+                          <input id="p-sale" aria-invalid={!!errors.sale} dir="ltr" inputMode="decimal" value={draft.sale} onChange={(e) => { set("sale", digits(e.target.value)); if (errors.sale) setErrors((x) => ({ ...x, sale: undefined })); }} maxLength={10} className={`pp-field ${errors.sale ? "bad" : ""}`} />
+                          <i>{p.currency}</i>
+                        </span>
+                        <p className="pp-hint">{p.saleHint}</p>
+                        {errors.sale && <p role="alert" className="pp-err">{errors.sale}</p>}
+                      </div>
+                      <div className="pp-f">
+                        <Lbl id="p-cost">{p.cost}</Lbl>
+                        <span className="pp-suf" dir="ltr">
+                          <input id="p-cost" dir="ltr" inputMode="decimal" value={draft.cost} onChange={(e) => set("cost", digits(e.target.value))} maxLength={10} className="pp-field" />
+                          <i>{p.currency}</i>
+                        </span>
+                        <p className="pp-hint">{p.costHint}</p>
+                        {/* a soft warning, it still saves: the cost is more than he sells it for */}
+                        {cost !== null && !Number.isNaN(cost) && sellAt !== null && !Number.isNaN(sellAt) && cost > sellAt && <p role="status" className="pp-note">{p.costAbove}</p>}
+                      </div>
                     </div>
-                    <div>
-                      <Label id="p-cost" hint={p.costHint}>{p.cost} ({p.currency})</Label>
-                      <input id="p-cost" dir="ltr" inputMode="decimal" value={draft.cost} onChange={(e) => set("cost", digits(e.target.value))} placeholder="0.00" maxLength={10} className={`mt-auto ${field} h-12 text-start`} />
-                      {/* a soft warning, it still saves: the cost is more than he sells it for */}
-                      {num(draft.cost) !== null && num(draft.price) !== null && (num(draft.cost) as number) > (num(draft.sale) ?? (num(draft.price) as number)) && <p role="status" className="mt-1.5 text-xs font-medium text-amber-700">{p.costAbove}</p>}
-                    </div>
-                    <div>
-                      <Label id="p-sale" hint={p.saleHint} peek={peek("sale")}>{p.sale} ({p.currency})</Label>
-                      <input id="p-sale" aria-invalid={!!errors.sale} dir="ltr" inputMode="decimal" value={draft.sale} onChange={(e) => { set("sale", digits(e.target.value)); if (errors.sale) setErrors((x) => ({ ...x, sale: undefined })); }} placeholder="0.00" maxLength={10} className={`mt-auto ${field} h-12 text-start ${errors.sale ? bad : ""}`} />
-                      {errors.sale && <p className="mt-1.5 text-xs text-rose-600">{errors.sale}</p>}
-                      {/* zero is allowed (the product is given free, and the store says so), but may be a slip for "no sale" */}
-                      {!errors.sale && draft.sale !== "" && Number(draft.sale) === 0 && <p className="mt-1.5 text-xs text-amber-700">{p.saleZero}</p>}
-                    </div>
-                    <div className="sm:col-span-2">
-                      <Label id="p-category" hint={p.catHint} peek={peek("category")}>{p.category}</Label>
-                      <CategoryPicker value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
-                      <RudeNote lang={lang} text={draft.categories.join(" ")} />
-                    </div>
-                    <div>
-                      <Label id="p-brand">{p.brand}</Label>
-                      <input id="p-brand" value={draft.brand} onChange={(e) => set("brand", e.target.value)} placeholder={p.brandPh} maxLength={40} className={`mt-auto ${field} h-12`} />
+                  </section>
+
+                  <section className="pp-card pp-sec">
+                    <h3>{p.category} <span className="pp-opt">{p.optional}</span></h3>
+                    <p className="pp-hint">{p.catHint}</p>
+                    <CategoryPicker value={draft.categories} products={items} words={p} onChange={(v) => set("categories", v)} onTyped={(v) => { typedCat.current = v; }} />
+                    <RudeNote lang={lang} text={draft.categories.join(" ")} />
+                    <div className="pp-f">
+                      <Lbl id="p-brand">{p.brand}</Lbl>
+                      <input id="p-brand" value={draft.brand} onChange={(e) => set("brand", e.target.value)} placeholder={p.brandPh} maxLength={PRODUCT_MAX.brand} dir="auto" className="pp-field" />
                       <RudeNote lang={lang} text={draft.brand} />
                     </div>
-                  </div>
+                  </section>
 
-                  <div className="grid gap-5 sm:grid-cols-2 [&>div]:border-b-2 [&>div]:border-fg/20 [&>div]:pb-5 [&>div]:flex [&>div]:flex-col">
-                    <div>
-                      <Label id="p-notes" hint={p.notesHint} peek={peek("notes")}>{p.notes}</Label>
-                      <input id="p-notes" value={draft.notes} onChange={(e) => set("notes", e.target.value)} placeholder={p.notesPh} maxLength={60} className={`mt-auto ${field} h-12`} />
-                      <RudeNote lang={lang} text={draft.notes} />
+                  <section className="pp-card pp-sec">
+                    <h3>{p.description}</h3>
+                    <div className="pp-f">
+                      <Lbl id="p-desc">{p.description}</Lbl>
+                      <textarea id="p-desc" value={draft.description} onChange={(e) => set("description", e.target.value)} placeholder={p.descriptionPh} rows={4} maxLength={PRODUCT_MAX.description} dir="auto" className="pp-field" />
+                      <RudeNote lang={lang} text={draft.description} />
                     </div>
-                    <div>
-                      <Label id="p-badge" hint={p.badgeHint} peek={peek("badge")}>{p.badge}</Label>
-                      <input id="p-badge" value={draft.badge} onChange={(e) => set("badge", e.target.value)} placeholder={p.badgePh} maxLength={20} className={`mt-auto ${field} h-12`} />
-                      <RudeNote lang={lang} text={draft.badge} />
+                    <div className="pp-2">
+                      <div className="pp-f">
+                        <Lbl id="p-notes">{p.notes}</Lbl>
+                        <input id="p-notes" value={draft.notes} onChange={(e) => set("notes", e.target.value)} placeholder={p.notesPh} maxLength={PRODUCT_MAX.notes} dir="auto" className="pp-field" />
+                        <p className="pp-hint">{p.notesHint}</p>
+                        <RudeNote lang={lang} text={draft.notes} />
+                      </div>
+                      <div className="pp-f">
+                        <Lbl id="p-badge">{p.badge}</Lbl>
+                        <input id="p-badge" value={draft.badge} onChange={(e) => set("badge", e.target.value)} placeholder={p.badgePh} maxLength={PRODUCT_MAX.badge} dir="auto" className="pp-field" />
+                        <p className="pp-hint">{p.badgeHint}</p>
+                        <RudeNote lang={lang} text={draft.badge} />
+                      </div>
                     </div>
-                  </div>
+                  </section>
 
-                  <div>
-                    <Label id="p-desc">{p.description}</Label>
-                    <textarea id="p-desc" value={draft.description} onChange={(e) => set("description", e.target.value)} placeholder={p.descriptionPh} rows={5} maxLength={2000} className={`${field} resize-y py-3`} />
-                    <RudeNote lang={lang} text={draft.description} />
-                  </div>
-                </div>
+                  {/* the store's product card, filled with what he types */}
+                  <section className="pp-card pp-sec">
+                    <h3>{p.peekAsk}</h3>
+                    <CardPreview lang={lang} values={{ name: draft.name, notes: draft.notes, badge: draft.badge, category: draft.categories[0] ?? cleanLine(typedCat.current, NEW_CATEGORY_MAX), price: draft.price, sale: draft.sale, photo: cropAt === 0 && photoLive ? photoLive : photos[0], focus, id: typeof editing === "number" ? editing : undefined }} />
+                  </section>
 
-                <div className="space-y-5 border-t border-fg/10 pt-6 [&>div:not(.grid):not(:last-child)]:border-b-2 [&>div:not(.grid):not(:last-child)]:border-fg/20 [&>div:not(.grid):not(:last-child)]:pb-5">
-                  <h3 className="font-bold">{p.visibility}</h3>
-                  <Toggle on={draft.hidden} onChange={(v) => set("hidden", v)} label={p.hidden} hint={p.hiddenHint} />
-                  <Toggle on={draft.featured} onChange={(v) => set("featured", v)} label={p.featured} hint={p.featuredHint} />
-                  <Blocked when={!kindShips(draft.kind)} why={kw.shipOff(kw.names[draft.kind])}>
-                    <Toggle on={draft.shipping} onChange={(v) => set("shipping", v)} label={p.shipping} hint={p.shippingHint} />
-                  </Blocked>
-                </div>
-
-                <div className="space-y-5 border-t border-fg/10 pt-6 [&>div:not(.grid):not(:last-child)]:border-b-2 [&>div:not(.grid):not(:last-child)]:border-fg/20 [&>div:not(.grid):not(:last-child)]:pb-5">
-                  <h3 className="font-bold">{p.stock}</h3>
-                  {/* clothing and shoes: each size with its own quantity; the other kinds one quantity. Only the one that applies shows (not the other greyed out) */}
-                  {kindHasSizes(draft.kind) ? (
-                  <div>
-                    <SizesEditor lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass={field} onChange={(sizes) => { set("sizes", sizes); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
-                  </div>
-                  ) : (
-                  <div>
-                    <StockChoice
-                      lang={lang}
-                      unlimited={draft.unlimited}
-                      quantity={draft.quantity}
-                      okFor={stockOk}
-                      onUnlimited={(v) => { set("unlimited", v); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
-                      onQuantity={(v) => { set("quantity", whole(v)); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
-                      onConfirm={(q) => { setStockOk(q); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
-                      inputId="p-qty"
-                      inputClass={`${field} ${errors.quantity ? bad : ""}`}
-                      error={errors.quantity}
-                      required
-                      neutral={!kindShips(draft.kind)}
-                    />
-                  </div>
-                  )}
-                </div>
-
-                {/* the notifications (low stock, back in stock) were taken out until they work; the saved values keep their defaults */}
-
-                <div className="flex flex-wrap items-center gap-3 border-t border-fg/10 pt-6">
-                  {/* "Uploading…" while a photo or the size chart is still on its way (Save waits for them) */}
-                  <StatefulButton type="submit" state={saving.state} disabled={sending} aria-busy={sending || saving.state === "loading"} className="h-11 rounded-xl bg-ink px-8 text-sm font-semibold text-onink transition enabled:hover:bg-deep disabled:cursor-wait disabled:opacity-60">{sending ? p.saveUploading : p.save}</StatefulButton>
-                  <button type="button" onClick={close} className="h-11 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{p.cancel}</button>
-
-                  {typeof editing === "number" &&
-                    (items.find((x) => x.id === editing)?.deletedAt ? (
-                      confirmDelete ? (
-                        <span className="ms-auto flex flex-wrap items-center gap-3">
-                          <span className="text-sm text-rose-600">{p.foreverAsk}</span>
-                          <button type="button" onClick={() => remove([editing])} className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700">{p.foreverYes}</button>
-                          <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft">{p.cancel}</button>
-                        </span>
-                      ) : (
-                        <span className="ms-auto flex flex-wrap gap-3">
-                          <button type="button" onClick={() => restore([editing])} className="rounded-lg border border-primary/50 px-4 py-2 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white">{p.restore}</button>
-                          <button type="button" onClick={() => setConfirmDelete(true)} className="rounded-lg border border-rose-500/50 px-4 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{p.deleteForever}</button>
-                        </span>
-                      )
+                  {/* clothing and shoes: each size with its own quantity; the other kinds say why there are no sizes */}
+                  <section className="pp-card pp-sec">
+                    <h3>{kw.sizes}</h3>
+                    {sizedNow ? (
+                      <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" onChange={(sizes) => { set("sizes", sizes); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
                     ) : (
-                      /* to "Deleted products" at once, like "Delete selected": the note at the bottom has its Undo */
-                      <button type="button" onClick={() => trash([editing])} className="ms-auto rounded-lg border border-rose-500/50 px-4 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{p.delete}</button>
-                    ))}
-                </div>
-              </form>
+                      <p className="pp-off">{kw.sizesOff(kw.names[draft.kind])}</p>
+                    )}
+                  </section>
+
+                  <section className="pp-card pp-sec">
+                    <h3>{p.visibility}</h3>
+                    <SwitchRow label={p.hidden} hint={p.hiddenHint} on={draft.hidden} onChange={(v) => set("hidden", v)} />
+                    <SwitchRow label={p.featured} hint={p.featuredHint} on={draft.featured} onChange={(v) => set("featured", v)} />
+                    <SwitchRow label={p.shipping} hint={p.shippingHint} on={draft.shipping} onChange={(v) => set("shipping", v)} off={kindShips(draft.kind) ? undefined : kw.shipOff(kw.names[draft.kind])} />
+                  </section>
+
+                  <section className="pp-card pp-sec">
+                    <h3>{p.stock}</h3>
+                    {sizedNow ? (
+                      <p className="pp-off">{kw.stockBySize} · <b dir="ltr">{sizeTotal}</b> {p.piecesWord}</p>
+                    ) : (
+                      <div className="mt-3">
+                        <StockChoice
+                          lang={lang}
+                          unlimited={draft.unlimited}
+                          quantity={draft.quantity}
+                          okFor={stockOk}
+                          onUnlimited={(v) => { set("unlimited", v); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); if (!v) requestAnimationFrame(() => document.getElementById("p-qty")?.focus()); }}
+                          onQuantity={(v) => { set("quantity", whole(v)); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
+                          onConfirm={(q) => { setStockOk(q); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
+                          inputId="p-qty"
+                          inputClass={`pp-field ${errors.quantity ? "bad" : ""}`}
+                          error={errors.quantity}
+                          required
+                          neutral={!kindShips(draft.kind)}
+                          unit={p.piece}
+                          hint={p.quantityHint}
+                        />
+                      </div>
+                    )}
+                  </section>
+
+                  {/* the notifications: when he is warned it runs low, and when customers waiting for it are told (Diwan
+                      can switch this section off: platform setting product_alerts) */}
+                  {alertsOn && (
+                    <section className="pp-card pp-sec">
+                      <h3>{p.alerts}</h3>
+                      <div className="pp-2">
+                        <div>
+                          <div className="pp-f">
+                            <Lbl id="p-lowat">{p.lowAt}</Lbl>
+                            <span className="pp-suf" dir="ltr">
+                              <input id="p-lowat" dir="ltr" inputMode="numeric" value={draft.lowAt} onChange={(e) => set("lowAt", whole(e.target.value).slice(0, 7))} className="pp-field" />
+                              <i>{p.piece}</i>
+                            </span>
+                            <p className="pp-hint">{p.lowAtHint}</p>
+                          </div>
+                          <span className="pp-lb">{p.sendBy}</span>
+                          <Seg value={draft.lowBy} onChange={(v) => set("lowBy", v)} words={p} label={p.sendBy} />
+                        </div>
+                        <div>
+                          <div className="pp-f">
+                            <Lbl id="p-restock">{p.restockMin}</Lbl>
+                            <span className="pp-suf" dir="ltr">
+                              <input id="p-restock" dir="ltr" inputMode="numeric" value={draft.restockMin} onChange={(e) => set("restockMin", whole(e.target.value).slice(0, 7))} className="pp-field" />
+                              <i>{p.piece}</i>
+                            </span>
+                            <p className="pp-hint">{p.restockMinHint}</p>
+                          </div>
+                          <span className="pp-lb">{p.sendByCustomers}</span>
+                          <Seg value={draft.restockBy} onChange={(v) => set("restockBy", v)} words={p} label={p.sendByCustomers} />
+                        </div>
+                      </div>
+                    </section>
+                  )}
+
+                  {/* the floating footer: always says what * means; the orange dot on Save while there are unsaved changes */}
+                  <div className={`pp-foot ${dirty ? "dirty" : ""}`}>
+                    <span className="pp-reqn">{p.requiredNote}</span>
+                    <span className="pp-sp" />
+                    {typeof editing === "number" && (
+                      <button type="button" onClick={() => askTrash([editing])} title={p.delete} aria-label={p.delete} className="pp-ib pp-danger">
+                        <Ico {...IC.trash} />
+                      </button>
+                    )}
+                    <button type="button" onClick={cancel} className="pp-btn pp-btn--ghost">{p.cancel}</button>
+                    {/* PARITY: use the shared ink button */}
+                    <StatefulButton type="submit" state={saving.state} aria-busy={saving.state === "loading"} className="pp-btn pp-btn--ink pp-save">{p.save}</StatefulButton>
+                  </div>
+                </form>
+              </>
             )}
           </section>
         </div>
       </main>
 
-      {/* leaving the product with changes not saved: asked in the page (the dashboard never uses the browser's own windows) */}
-      {discardThen && (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setDiscardThen(null)}>
-          <div role="alertdialog" aria-modal="true" aria-labelledby="discard-ask" className="dash my-8 w-full max-w-md rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
-            <p id="discard-ask" className="text-base font-bold leading-relaxed">{p.discardAsk}</p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button ref={keepRef} type="button" onClick={() => setDiscardThen(null)} className="h-11 flex-1 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{p.discardKeep}</button>
+      {/* the box that asks first: fades and scales in (the mock-up's own, never the browser's window) */}
+      {askShown && (
+        <div className={`pp-ov ${askOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setAsk(null)}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="pp-ask" className="pp-askb">
+            <p id="pp-ask">{askShown.msg}</p>
+            <div className="pp-acts">
+              <button type="button" onClick={() => setAsk(null)} className="pp-btn pp-btn--ghost">{p.cancel}</button>
               <button
+                ref={askYes}
                 type="button"
                 onClick={() => {
-                  const then = discardThen;
-                  setDiscardThen(null);
+                  const then = askShown.then;
+                  setAsk(null);
                   then();
                 }}
-                className="h-11 flex-1 rounded-xl border border-rose-500/50 px-6 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10"
+                className={`pp-btn ${askShown.danger ? "pp-dbtn" : "pp-btn--ink"}`}
               >
-                {p.discardYes}
+                {askShown.yes}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* the «قصّ الصورة» pop-up: any picture, the main one too */}
+      {cropShown !== null && photos[cropShown] && (
+        <div className={`pp-ov ${cropOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && closeCrop()}>
+          <div role="dialog" aria-modal="true" aria-labelledby="pp-crop" className="pp-cropb">
+            <div className="pp-crh">
+              <b id="pp-crop">{p.cropBtn}</b>
+              <button type="button" onClick={closeCrop} aria-label={p.cancel} className="pp-ib"><XIcon /></button>
+            </div>
+            <ImageCropper
+              key={photos[cropShown]}
+              popup
+              lang={lang}
+              src={photos[cropShown]}
+              shapes={["tall", "square", "wide", "original"]}
+              out={900}
+              type="image/jpeg"
+              onLive={setPhotoLive}
+              onCancel={closeCrop}
+              onDone={(url) => {
+                const at = cropShown;
+                setPhotos((cur) => cur.map((x, j) => (j === at ? url : x)));
+                closeCrop();
+                void keepPicture(url, "product").then((kept) => {
+                  if (kept === url) return;
+                  cutKeptAs(url, kept);
+                  setPhotos((cur) => cur.map((x) => (x === url ? kept : x)));
+                });
+              }}
+            />
           </div>
         </div>
       )}
