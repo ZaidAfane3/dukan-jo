@@ -653,7 +653,7 @@ export function Settings() {
                   </Field>
                 </div>
                 {/* his password for a new email or mobile: slides open on an orange tint only while either has changed */}
-                <div className={`grid transition-[grid-template-rows,opacity] duration-[450ms] ease-[cubic-bezier(.22,1,.36,1)] ${contactChanged ? "grid-rows-[1fr] opacity-100" : "-mt-4 grid-rows-[0fr] opacity-0"}`} aria-hidden={!contactChanged}>
+                <div className={`grid transition-[grid-template-rows,opacity] duration-[450ms] ease-[cubic-bezier(.22,1,.36,1)] ${contactChanged ? "grid-rows-[1fr] opacity-100" : "-mt-4 grid-rows-[0fr] opacity-0"}`} aria-hidden={!contactChanged} inert={!contactChanged}>
                   <div className="overflow-hidden">
                     <div className="mt-0.5 grid gap-[7px] rounded-[18px] bg-[#fdebdc] p-3.5">
                       <Field label={l.contactPw} error={err("contactPw")} id="set-contactPw">
