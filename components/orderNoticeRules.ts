@@ -70,9 +70,11 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
     of paragraphs, cleaned like his other texts and never cut (`noticeTooLong` says what is over). "" = the starting words. */
 export function cleanNoticeText(v: unknown): NoticeText {
   const o = isObj(v) ? v : {};
+  /* a whole tag pasted in (<b>, <script>…</script>) goes, not just its brackets, so no "b…/b" is left in his words */
+  const noTags = (v: unknown) => (typeof v === "string" ? v.replace(/<\/?[a-z][^<>]*>/gi, "") : v);
   const one = (x: unknown): NoticeWords => {
     const w = isObj(x) ? x : {};
-    return { subject: cleanLine(w.subject, NOTICE_MAX.subject * ROOM), body: cleanLines(w.body, NOTICE_MAX.body * ROOM) };
+    return { subject: cleanLine(noTags(w.subject), NOTICE_MAX.subject * ROOM), body: cleanLines(noTags(w.body), NOTICE_MAX.body * ROOM) };
   };
   return { ar: one(o.ar), en: one(o.en) };
 }
