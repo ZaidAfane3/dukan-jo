@@ -352,8 +352,6 @@ a.wl-sw:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; 
 .wl-ssec { padding: clamp(14px, 2.6vh, 24px) 0 clamp(10px, 2vh, 18px); display: grid; gap: clamp(12px, 2.4vh, 22px); align-content: start; }
 .wl-ssec > b { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.4; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(27, 18, 12, 0.5); }
 .wl-sic { height: 24px; width: auto; flex: none; display: block; }
-/* the slip is paper in both modes: its icons keep the light two-tone colours (in dark mode they drew a pale outline on the pale paper) */
-.wl-ssec .wl-tt { --w-stroke: #1b120c; --w-tint: #fbd9bf; }
 svg.wl-sic { width: 24px; }
 .wl-sone { border-top: 1px solid rgba(27, 18, 12, 0.07); padding-top: clamp(12px, 2.4vh, 22px); }
 .wl-sr { position: relative; display: grid; gap: 3px; justify-items: start; padding: 4px 8px; margin: 0 -8px; width: calc(100% + 16px); border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; transition: background 0.25s ease; }
@@ -366,8 +364,6 @@ svg.wl-sic { width: 24px; }
 /* the small copy icon at the row's end (CopyButton.tsx CopyGlyph): faint at rest, full on hover/focus and once copied */
 .wl-cpi { position: absolute; inset-inline-end: 8px; top: 50%; transform: translateY(-50%); display: inline-grid; place-items: center; opacity: 0.45; transition: opacity 0.2s ease; pointer-events: none; }
 .wl-sr:hover .wl-cpi, .wl-sr:focus-visible .wl-cpi, .wl-sr.done .wl-cpi { opacity: 1; }
-/* the slip is paper in both modes, so the icon keeps its light colours here */
-.wl-cpi, .wl-cpi * { --icon-line: #1b120c !important; --icon-tint: #fbd9bf !important; color: #1b120c; }
 .wl-sr { padding-inline-end: 34px; }
 .wl-sr.done { background: rgba(230, 119, 38, 0.12); }
 .wl-stampw { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
