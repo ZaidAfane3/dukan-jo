@@ -777,3 +777,47 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
   .sp-sl .sp-in, .sp-sl .sp-card, .sp-sl .sp-rise, .sp-nt { opacity: 1; transform: none; }
 }
 /* ---- end of the sign-up panel ---- */
+
+/* ---- Dukkan Ship's delivery speeds (components/ShipSpeed.tsx): the two-tone pictures and their motion ----
+   A truck for standard and express (it faces the way the page reads, so it is turned round in Arabic) and a clock for
+   same day. They move while their card is hovered, holds the focus, or was just picked (.spd-go on the card, or .on on a
+   checkout choice): the wheels turn, the road runs, express leans with speed lines, the clock's hands go round. Still
+   with reduced motion. */
+.spd-svg { stroke: #1b120c; overflow: visible; }
+.spd-svg .spd-tn { fill: #fbd9bf; stroke: none; }
+/* in a store's checkout: the store's text colour and a tint of its own colour */
+.spd-svg.spd-cur { stroke: currentColor; }
+.spd-svg.spd-cur .spd-tn { fill: color-mix(in srgb, var(--sf-primary) 30%, transparent); }
+[dir=rtl] .spd-truck { transform: scaleX(-1); }
+.spd-road { stroke-dasharray: 5 6; opacity: .45; }
+.spd-ln { stroke-dasharray: 7 16; stroke-dashoffset: 7; opacity: 0; }
+.spd-wh { transform-box: fill-box; transform-origin: center; }
+.spd-hh, .spd-mh { transform-box: view-box; transform-origin: 32px 23px; }
+.spd-ray { opacity: 0; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on):not(.spd-off) .spd-wh { animation: spd-spin .9s linear infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .spd-road { animation: spd-road .9s linear infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .spd-body { animation: spd-bob .45s ease-in-out infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on):not(.spd-off) .fast .spd-wh { animation-duration: .4s; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .fast .spd-road { animation-duration: .35s; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .fast .spd-body { animation: spd-lean .6s cubic-bezier(.2, .8, .2, 1) infinite alternate; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on):not(.spd-off) .spd-ln { animation: spd-line .6s linear infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on) .spd-ln.l2 { animation-delay: .15s; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on) .spd-ln.l3 { animation-delay: .3s; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on):not(.spd-off) .spd-mh { animation: spd-spin 1.2s linear infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .spd-hh { animation: spd-spin 14.4s linear infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .spd-ray { animation: spd-ray 1.2s ease-in-out infinite; }
+/* a price and time just picked come in from a blur */
+.spd-morph { animation: spd-morph .55s cubic-bezier(.2, .8, .2, 1) both; }
+/* the checkout's highlight slides to the speed picked (--k: its place in the list) */
+.spd-hl { transform: translateY(calc(var(--k, 0) * (3.5rem + .5rem))); transition: transform .5s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes spd-spin { to { transform: rotate(360deg); } }
+@keyframes spd-road { to { stroke-dashoffset: -11; } }
+@keyframes spd-bob { 50% { transform: translateY(-1px); } }
+@keyframes spd-lean { from { transform: translateX(0); } to { transform: translateX(2.5px); } }
+@keyframes spd-line { 0% { stroke-dashoffset: 7; opacity: 0; } 30% { opacity: 1; } 100% { stroke-dashoffset: -16; opacity: 0; } }
+@keyframes spd-ray { 0%, 100% { opacity: 0; } 50% { opacity: .9; } }
+@keyframes spd-morph { 0% { opacity: .15; filter: blur(4px); transform: translateY(7px) scale(.94); } 100% { opacity: 1; filter: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .spd-svg *, .spd-morph, .spd-hl { animation: none !important; transition: none !important; }
+}
+/* ---- end of the delivery speeds ---- */

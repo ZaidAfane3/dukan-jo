@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { askConfirm, Dialog } from "./dialogs";
 import { area, Badge, Btn, card, Empty, field, ListBar, Loaded, LoadMore, refusedWords, send, useFmt, useMore, useT, type Tone } from "./ui";
+import { LEVEL_NAMES, SHIP_LEVELS, type ShipLevel } from "./platformSettings";
+import { SpeedBadge } from "../ShipSpeed";
+import { usePrefs } from "../Prefs";
 
 /* Dukkan Ship's orders: every customer order of a store that delivers with Dukkan Ship, for Dukkan's staff to pick up
    at the store and deliver. Staff mark each one delivered or not delivered (with the reason). Marking it delivered
@@ -24,6 +27,8 @@ type ShipOrder = {
   delivery: number;
   pay: "cliq" | "cash" | "card";
   payment: "test" | "unpaid" | "paid";
+  /* the Dukkan Ship speed it is delivered at (an order from before speeds: standard) */
+  level: ShipLevel;
 };
 type Tab = "waiting" | "delivered" | "failed" | "cancelled" | "all";
 type Data = { result: "ok"; rows: ShipOrder[]; next: string | null; total: number; counts: Record<Tab, number> };
@@ -67,6 +72,10 @@ export function ShipOrders() {
   const t = useT();
   const f = useFmt();
   const [tab, setTab] = useState<Tab>("waiting");
+  /* one speed or all of them. Orders still to deliver come same day first, then express, then standard (each newest
+     first): the couriers' order for the day. The other tabs stay newest first. */
+  const [speed, setSpeed] = useState<ShipLevel | "all">("all");
+  const fastest = tab === "waiting";
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
   /* the search runs a moment after typing stops */
@@ -74,7 +83,7 @@ export function ShipOrders() {
     const id = setTimeout(() => setQ(typed.trim()), 300);
     return () => clearTimeout(id);
   }, [typed]);
-  const s = useMore<Data>(`/api/diwan/ship/orders?tab=${tab}&q=${encodeURIComponent(q)}`, (d) => (d.next ? `before=${encodeURIComponent(d.next)}` : null));
+  const s = useMore<Data>(`/api/diwan/ship/orders?tab=${tab}&q=${encodeURIComponent(q)}&speed=${speed}${fastest ? "&sort=fastest" : ""}`, (d) => (d.next ? `before=${encodeURIComponent(d.next)}` : null));
   const [open, setOpen] = useState<string | null>(null);
   /* a line saying what was just done, since the order often leaves the list it was in (delivered leaves "To deliver") */
   const [done, setDone] = useState("");
@@ -97,13 +106,31 @@ export function ShipOrders() {
 
   return (
     <section>
-      <div className="mb-3">
-        <h2 className="text-base font-bold">{t("Orders to pick up and deliver", "طلبات للاستلام والتوصيل")}</h2>
-        <p className="mt-0.5 text-sm text-muted">
-          {counts
-            ? t(`${f.num(counts.waiting)} ${counts.waiting === 1 ? "order" : "orders"} to deliver. Newest first.`, `${f.num(counts.waiting)} طلب بانتظار التوصيل. الأحدث أولًا.`)
-            : t("Newest first.", "الأحدث أولًا.")}
-        </p>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold">{t("Orders to deliver", "طلبات للتوصيل")}</h2>
+          <p className="mt-0.5 text-sm text-muted">
+            {counts
+              ? tab === "waiting"
+                ? t(`${f.num(counts.waiting)} ${counts.waiting === 1 ? "order" : "orders"} to deliver. Same day first, then express.`, `${f.num(counts.waiting)} طلب بانتظار التوصيل. «في نفس اليوم» أولًا، ثم «سريع».`)
+                : t(`${f.num(counts.waiting)} ${counts.waiting === 1 ? "order" : "orders"} to deliver. Newest first.`, `${f.num(counts.waiting)} طلب بانتظار التوصيل. الأحدث أولًا.`)
+              : t("Newest first.", "الأحدث أولًا.")}
+          </p>
+        </div>
+        {/* the speed filter: every order, or one speed (beside the heading, as the mock-up has it) */}
+        <div role="group" aria-label={t("Speed", "السرعة")} className="flex flex-wrap gap-1.5">
+          {(["all", ...SHIP_LEVELS] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={speed === k}
+              onClick={() => (setSpeed(k), setOpen(null))}
+              className={`h-9 rounded-full border px-3.5 text-[13px] font-medium transition-colors ${speed === k ? "border-[#1B120C] bg-[#1B120C] text-white" : "border-fg/15 bg-card hover:bg-soft"}`}
+            >
+              {k === "all" ? t("All", "الكل") : t(LEVEL_NAMES[k].en, LEVEL_NAMES[k].ar)}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* one row: the delivery tabs at the start, the search at the end (ListBar). Only the words on the tabs: the owner
@@ -171,6 +198,7 @@ export function ShipOrders() {
 
 function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; open: boolean; onToggle: () => void; onChanged: (words: string) => void; onStale: () => void }) {
   const t = useT();
+  const { lang } = usePrefs();
   const f = useFmt();
   const detailsId = useId();
   const st = STATE[stateOf(o)];
@@ -189,6 +217,7 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span dir="ltr" className="rounded-lg bg-primary/10 px-2.5 py-1 font-mono text-[13px] font-bold text-primary ring-1 ring-primary/20">#{o.number}</span>
           <Badge tone={st.tone}>{t(st.en, st.ar)}</Badge>
+          <SpeedBadge level={o.level} lang={lang} />
           {o.payment === "test" && <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-500/25">{t("Test order", "طلب تجريبي")}</span>}
           <span className="text-xs text-muted">{f.dateTime(o.createdAt)}</span>
           <button

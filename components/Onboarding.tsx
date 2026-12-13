@@ -1444,7 +1444,9 @@ function ShippingStep({ store, onSave }: StepProps) {
         focusFirst([next.pays && "ob-ship-pays", next.city && "ob-ship-city", next.address && "ob-ship-address"].filter(Boolean) as string[]);
         return;
       }
-      onSave({ pickup, pays, shipping: { mode: "seen", kind: 0, name: s.seenName, phone: "", proofs: [], city, address: cleanLine(address, ACCOUNT_LIMITS.address) } });
+      /* the Dukkan Ship speeds he already offers (Delivery page) stay as they are: this step doesn't ask about them */
+      const speeds = loadSetup()?.shipping?.mode === "seen" ? loadSetup()?.shipping?.speeds : undefined;
+      onSave({ pickup, pays, shipping: { mode: "seen", kind: 0, name: s.seenName, phone: "", proofs: [], city, address: cleanLine(address, ACCOUNT_LIMITS.address), ...(speeds?.length ? { speeds } : {}) } });
     };
     return (
       <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">

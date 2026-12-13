@@ -8,6 +8,7 @@
 import { isJordanMobile, jordanMobile } from "./phone";
 import { cleanParagraph, cleanText, visibleLength } from "./safe";
 import { roundFils } from "./moneyText";
+import { FAST_LEVELS, type Bi, type DukkanShip, type FastLevel, type ShipLevel } from "./diwan/platformSettings";
 
 export const ORDER_LIMITS = {
   name: 80,
@@ -90,6 +91,48 @@ export function storeDelivery(
     cities,
     fee: mode === "own" ? (typeof own.fee === "number" && Number.isFinite(own.fee) ? toFils(own.fee) : null) : toFils(ship.price),
   };
+}
+
+/** The faster Dukkan Ship speeds a merchant chose to offer, as saved in his setup (shipping.speeds): known ones only, each
+    once, in order. Nothing saved (every store before speeds existed): none, so his customers get standard only. */
+export const savedSpeeds = (v: unknown): FastLevel[] => (Array.isArray(v) ? FAST_LEVELS.filter((k) => v.includes(k)) : []);
+
+/** The hour it is now in Jordan (Asia/Amman, 0-23): same day delivery stops at its cut-off hour there, wherever the
+    server or the customer's phone is */
+export function jordanHour(now: number = Date.now()): number {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Amman", hour: "2-digit", hourCycle: "h23" }).format(new Date(now)));
+  return Number.isFinite(h) ? h % 24 : new Date(now).getUTCHours();
+}
+
+/** One delivery speed a customer can pick: which, its fee and the time it takes, as Diwan wrote it */
+export type SpeedOffer = { level: ShipLevel; fee: number; time: Bi };
+
+/** The Dukkan Ship speeds a customer of this store can pick for this city now, standard first: standard always (the
+    city is one Dukkan Ship serves: storeDelivery checks that), express and same day when Dukkan's team has them on, the
+    merchant offers them (`offered`, savedSpeeds), the speed choice is on in Diwan (levels.on) and they run in the city; same day only before its cut-off hour, Jordan
+    time. The checkout (storefront/Cart.tsx) shows these and the server (server/storeOrders.ts) accepts only these, each
+    priced from Diwan's settings, never from the browser. No city yet: every speed that runs in at least one city. */
+/* (`anyHour`: leave the cut-off out, to tell whether only the hour keeps same day away) */
+export function shipSpeeds(ship: Pick<DukkanShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now(), anyHour = false): SpeedOffer[] {
+  const served = city ? ship.cities.find((c) => c.en === city || c.ar === city) : undefined;
+  const out: SpeedOffer[] = [{ level: "standard", fee: toFils(ship.price), time: ship.levels.standard.time }];
+  /* Diwan switched the speed choice off as a whole: standard only, whatever the merchant chose */
+  if (!ship.levels.on) return out;
+  for (const k of savedSpeeds(offered)) {
+    const l = ship.levels[k];
+    if (!l.on) continue;
+    const runs = l.cities === null ? ship.cities.length > 0 : city ? !!served && l.cities.includes(served.en) : l.cities.length > 0;
+    if (!runs) continue;
+    if (k === "sameDay" && !anyHour && jordanHour(now) >= ship.levels.sameDay.cutoff) continue;
+    out.push({ level: k, fee: toFils(l.price), time: l.time });
+  }
+  return out;
+}
+
+/** Same day would be offered for this city now but for its cut-off: the checkout says it is back tomorrow */
+export function sameDayPast(ship: Pick<DukkanShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now()): boolean {
+  if (!city || jordanHour(now) < ship.levels.sameDay.cutoff) return false;
+  return shipSpeeds(ship, offered, city, now, true).some((x) => x.level === "sameDay");
 }
 
 /** The delivery way a store's checkout goes by: the merchant's own choice. A store with no choice saved is one from before

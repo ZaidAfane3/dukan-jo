@@ -24,6 +24,8 @@ import { serverRows, type StoreOrderRow } from "./useStoreOrders";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
+import { SpeedBadge } from "./ShipSpeed";
+import { LEVEL_NAMES } from "./diwan/platformSettings";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { merchantMoney } from "./moneyText";
 
@@ -1071,7 +1073,7 @@ export function Orders() {
                 {/* an order Dukkan Ship delivers: where its delivery is */}
                 {current.ship && (
                   <div className={`mt-6 rounded-xl px-4 py-3 ${current.ship.state === "delivered" ? "bg-emerald-500/10" : current.ship.state === "failed" ? "bg-rose-500/10" : "bg-soft/70"}`}>
-                    <p className="text-xs text-muted">{o.shipTitle}</p>
+                    <p className="flex flex-wrap items-center gap-2 text-xs text-muted">{o.shipTitle}<SpeedBadge level={current.ship.level} lang={lang} /></p>
                     <p className={`mt-1 text-sm font-semibold ${current.ship.state === "delivered" ? "text-emerald-700" : current.ship.state === "failed" ? "text-rose-700" : ""}`}>
                       {o.shipStates[current.ship.state]}
                       {current.ship.at ? <span className="ms-2 text-xs font-normal text-muted">{dateOf(current.ship.at, true)}</span> : null}
@@ -1134,7 +1136,7 @@ export function Orders() {
                         const open = current.delivery === 0 && current.feeOpen !== undefined ? current.feeOpen : !!ship && ship.mode === "own" && ship.fee === undefined && !(current.coupon && current.coupon.discount === 0) && !(fd && freeDeliveryFor(fd, sub, current.coupon?.discount ?? 0));
                         return (
                           <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold">
-                            <span>{lang === "ar" ? "التوصيل" : "Delivery"}</span>
+                            <span>{lang === "ar" ? "التوصيل" : "Delivery"}{current.ship && current.ship.level !== "standard" && <> · {LEVEL_NAMES[current.ship.level][lang]}</>}</span>
                             <span dir={current.delivery > 0 ? "ltr" : "auto"} className="shrink-0 font-bold">
                               {current.delivery > 0 ? <>{fmt(current.delivery)} <small className="text-xs opacity-70">{o.currency}</small></> : open ? (lang === "ar" ? "يؤكدها المتجر" : "Confirmed by the store") : lang === "ar" ? "مجاني" : "Free"}
                             </span>

@@ -1277,6 +1277,17 @@ export const DIWAN_SCHEMA = `
   END $$;
   CREATE INDEX IF NOT EXISTS payments_commission ON payments (account_id, paid_on) WHERE purpose = 'commission';
 
+  /* ---------- Dukkan Ship's delivery speeds (docs/ship-options-spec.md) ----------
+     Added 2026-12-13. ship_level: the speed a Dukkan Ship order is delivered at, kept as it was placed
+     (server/storeOrders.ts placeStoreOrder). NULL: not a Dukkan Ship order, or one placed before speeds existed, which
+     every page reads as standard. A new column only: no existing row is changed. */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS ship_level TEXT;
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'store_orders_ship_level_check') THEN
+      ALTER TABLE store_orders ADD CONSTRAINT store_orders_ship_level_check CHECK (ship_level IS NULL OR ship_level IN ('standard', 'express', 'sameDay'));
+    END IF;
+  END $$;
+
   /* CliQ opens with the Silver card. A store that already had CliQ on when the cards came keeps it whatever its card
      (owner, 12 Dec 2026: grandfathered): those stores are written here once, the first time this runs (start_seeds
      'cliq-kept'), and never again. "Had CliQ on": it chose CliQ among its ways to pay (shops.store_pays), or it is

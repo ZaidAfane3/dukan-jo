@@ -1,0 +1,39 @@
+# Dukkan Ship: delivery speed options (standard, express, same day), spec 13 Dec 2026
+
+Owner: "I want options for Dukkan shipping, express etc."
+
+## What exists now
+Dukkan Ship is one service: Diwan sets one price and the cities it serves (platform setting `dukkan_ship`), a store that
+uses Dukkan Ship offers it at checkout, the fee is charged, Diwan > Dukkan Ship lists the orders to deliver.
+
+## What to build
+Dukkan Ship gets **service levels**, each one switched on/off, priced and timed by Dukkan's team in Diwan:
+| key | Arabic | English | sample price | sample time | rule |
+|---|---|---|---|---|---|
+| standard | «عادي» | "Standard" | the current price | «خلال 2–3 أيام عمل» / "in 2–3 working days" | always on, every served city |
+| express | «سريع» | "Express" | 4.000 | «في اليوم التالي» / "next day" | on, its own cities (default: all served cities) |
+| sameDay | «في نفس اليوم» | "Same day" | 6.000 | «اليوم، للطلبات قبل 1 ظهرًا» / "today, for orders before 1 pm" | off by default; cut-off hour; its own cities (default: Amman only) |
+All prices, times, cut-off and cities are **Diwan settings with sample values** (owner rule: undecided values live in
+Diwan with a sample default, never hard-coded). Keep the existing `dukkan_ship.price`/`cities` working as "standard" (no
+data migration that rewrites saved values; read old shape, default the new fields).
+
+- **Diwan > Settings / Dukkan Ship page**: one row per level (switch, price, time text AR+EN, cities chips, cut-off for
+  same day). Staff password like other money settings if that page already asks for it; audit line on change.
+- **Merchant > Delivery (Dukkan Ship chosen)**: «سرعات التوصيل» / "Delivery speeds": checkbox cards for the levels Dukkan
+  has on (standard always on and locked); each card shows price, time and cities; the merchant picks which to offer his
+  customers. Saved with the store's delivery settings (same save path, the shared StatefulButton save).
+- **Checkout (public store, components/Cart.tsx)**: when the address city has more than one level, the customer picks:
+  radio cards «عادي · 3.000 د.أ · خلال 2–3 أيام عمل» etc. Same day shows only before the cut-off (Jordan time) and in its
+  cities; express/same day only in their cities. Free-delivery threshold: applies to standard only (park as decision).
+  The server re-checks everything (level on, offered by the store, city allowed, cut-off) and prices from settings, never
+  from the browser; refused with `choices` like the other checkout refusals.
+- **Order**: keep `ship_level` and the fee on the order; the merchant's order page and the customer's confirmation show
+  the level («سريع»). Diwan > Dukkan Ship orders list shows a level badge and can filter/sort by it (same day first).
+- Commission stays on products only (delivery fees are not commissioned).
+- Own-courier stores: unchanged (decision parked: should own couriers get speed options too?).
+
+## Owner decisions to park
+1. Sample prices/times above.
+2. Free delivery: standard only, or also discounts the faster levels?
+3. Own courier: speed options too?
+4. Same day off by default.
