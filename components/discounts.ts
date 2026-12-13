@@ -30,6 +30,15 @@ import { latin } from "./digits";
 export type DiscountClass = "prod" | "order" | "ship";
 export const classOf = (t: DiscountType): DiscountClass => (t === "bxgy" ? "prod" : t);
 
+/** What a discount combines with. Saved before the Discounts page (no `dtype`), a coupon went with the old free delivery
+    offer (the cart took both), so an old order coupon still combines with free delivery, and the old offer with
+    product and order discounts; one saved from the page has its own choice. */
+export function combOf(c: Coupon): NonNullable<Coupon["comb"]> {
+  if (c.comb) return c.comb;
+  if (c.id === LEGACY_FD_ID) return { prod: true, order: true };
+  return !c.dtype && classOf(discountType(c)) === "order" ? { ship: true } : {};
+}
+
 /** Every Diwan switch on: what a store gets while the setting was never saved */
 export const ALL_FEATURES: DiscountFeatures = Object.fromEntries(DISCOUNT_FEATURES.map((k) => [k, true])) as DiscountFeatures;
 
@@ -93,6 +102,9 @@ export type DiscountInput = {
   features?: DiscountFeatures;
   /* discounts the server said this customer can't have (the cart leaves them out after its answer) */
   skip?: string[];
+  /* the order is being placed (server/storeOrders.ts): a code still waiting for the cart is left out, so an order it
+     took nothing off neither records it nor uses one of its uses */
+  placing?: boolean;
   today?: string;
   now?: string;
 };
@@ -226,7 +238,7 @@ function productSavings(c: Coupon, lines: DiscountLine[]): { off: number[] } | {
 const meetsMin = (c: Coupon, amount: number, pieces: number) => !(c.minOrder > 0 && amount < c.minOrder) && !((c.minQty ?? 0) > 0 && pieces < (c.minQty ?? 0));
 
 /* Do two discounts go together: each one ticks the other's kind */
-const combine = (a: Coupon, b: Coupon, on: boolean) => on && !!a.comb?.[classOf(discountType(b))] && !!b.comb?.[classOf(discountType(a))];
+const combine = (a: Coupon, b: Coupon, on: boolean) => on && !!combOf(a)[classOf(discountType(b))] && !!combOf(b)[classOf(discountType(a))];
 
 /** The discounts a cart gets (see the top of this file) */
 export function priceDiscounts(input: DiscountInput): DiscountResult {
@@ -347,7 +359,9 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
   const applied: AppliedDiscount[] = chosen
     .filter((c) => amountOf.has(c.id))
     .map((c) => ({ id: c.id, code: c.method === "auto" ? "" : c.code, name: c.name, dtype: discountType(c), amount: amountOf.get(c.id) ?? 0 }));
-  /* the code stays taken while it waits for the cart (free delivery chosen before the city): shown, nothing off yet */
+  /* the code stays taken while it waits for the cart (free delivery chosen before the city): shown, nothing off yet;
+     left out of an order being placed */
+  if (coupon && !applied.some((a) => a.id === coupon!.id) && input.placing) coupon = null;
   if (coupon && !applied.some((a) => a.id === coupon!.id)) applied.unshift({ id: coupon.id, code: coupon.code, name: coupon.name, dtype: discountType(coupon), amount: 0 });
   return { applied, coupon, refusal, productOff, orderOff, discount: fils(Math.min(subtotal, productOff + orderOff)), freeDelivery, notFor };
 }

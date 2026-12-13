@@ -28,7 +28,7 @@ import { pushNotification } from "./notifications";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
 import { cleanCoupon, cleanProduct, COUPON_CODE, couponDates, discountType, nextOrderEnded, parseList, productCategories, storeTime, storeToday, typedMoney, type Coupon, type DiscountType, type Product } from "./records";
-import { discountAllowed, LEGACY_FD_ID, legacyCoupon, ALL_FEATURES } from "./discounts";
+import { combOf, discountAllowed, LEGACY_FD_ID, legacyCoupon, ALL_FEATURES } from "./discounts";
 import { FD_KEY, savedFreeDelivery } from "./freeDeliveryStore";
 import { discountWords, type DiscountWords } from "./discountsContent";
 import { KNOWN_CITIES, isUnlimited, salePrice, sellableStock } from "./safeOrder";
@@ -201,7 +201,7 @@ function toDraft(c: Coupon): Draft {
     limOn: c.limit > 0,
     lim: s(c.limit),
     oneEach: !!c.oneEach,
-    comb: { prod: !!c.comb?.prod, order: !!c.comb?.order, ship: !!c.comb?.ship },
+    comb: { prod: !!combOf(c).prod, order: !!combOf(c).order, ship: !!combOf(c).ship },
     /* a coupon saved with no start began when it was made: shown from today, as the mock-up's form always has a start */
     start: c.start || storeToday(),
     startT: c.startT || (c.start ? "00:00" : storeTime()),
@@ -958,7 +958,11 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
   /* Save shows the discount reaching the server (StatefulButton.tsx); the form closes once it says it was saved */
   const saving = useSaveState();
   const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
+  /* (set again on mount: React's development mode mounts twice, and a false left from the first would keep it open) */
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
   useEffect(() => {
     if (!toast) return;
     const id = window.setTimeout(() => setToast(null), 3200);

@@ -11,7 +11,7 @@ import {
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
 import { reserveTry } from "./auth";
 import { courierApproved } from "./courierProof";
-import { blind, plainDeep, plainText, seal } from "./crypto";
+import { blind, open, plainDeep, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { cartsRecovered } from "./storeCarts";
@@ -180,7 +180,8 @@ async function customerHistory(c: PoolClient, accountId: string, phone: string, 
     `SELECT customer_phone, customer_email, discounts, coupon FROM store_orders WHERE account_id = $1 AND ${live} AND customer_phone_hash IS NULL AND customer_email_hash IS NULL`,
     [accountId],
   );
-  const same = (a: unknown, b: string) => !!b && typeof a === "string" && a.trim().toLowerCase() === b.trim().toLowerCase();
+  /* (their mobile and email are sealed: opened here, on the server, only to compare) */
+  const same = (a: unknown, b: string) => !!b && typeof a === "string" && (open(a) ?? "").trim().toLowerCase() === b.trim().toLowerCase();
   const rows = [...known.rows, ...older.rows.filter((r: Record<string, unknown>) => same(r.customer_phone, phone) || same(r.customer_email, email))] as { discounts: unknown; coupon: string | null }[];
   const used = new Set<string>();
   for (const r of rows) {
@@ -363,6 +364,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       fee,
       customer: history ?? { orders: 0, used: [] },
       features,
+      placing: true,
     });
     if (couponCode.trim() && dz.refusal) return { status: 409, body: { result: "coupon", why: publicRefusal(dz.refusal) } };
     const discount = dz.discount;

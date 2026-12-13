@@ -992,7 +992,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const heading: CSSProperties = { fontFamily: "var(--sf-heading)" };
 
   /* free delivery is only promised when the order can be delivered and is not picked up */
-  const freeLine = fd.on && canDeliver && ships && fulfil === "delivery" && lines.length > 0 && (
+  const freeLine = fd.on && canDeliver && ships && fulfil === "delivery" && lines.length > 0 && (freeNow || afterCoupon < fd.min) && (
     <div className={s.free}>
       <p className="flex items-center gap-2">
         {look !== "editorial" && <span aria-hidden className="shrink-0">{truck}</span>}
