@@ -84,3 +84,33 @@ export function payByText(ms: number, lang: Lang) {
 /* ---------- the printer's paper ---------- */
 export const FILE_MAX = 5 * 1024 * 1024;
 export const ZIG_POINTS = "0,0 5,10 10,0 15,10 20,0 25,10 30,0 35,10 40,0 45,10 50,0 55,10 60,0 65,10 70,0 75,10 80,0 85,10 90,0 95,10 100,0";
+
+/* ---------- the page head's eyebrow chip («المحفظة» with the Wallet's own icon, as in the side menu) ---------- */
+/* PARITY: use PageHead (the shared page head, branch build-shared-2026-12-13) once it is merged */
+export const WalletGlyph = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+    <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17a1 1 0 0 1 1 1v2M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5ZM16 13.5h.01" />
+  </svg>
+);
+
+/* ---------- a short toast: a line and a smaller one under it (a switch flipped, an objection raised) ---------- */
+/* PARITY: use Toast (the shared toasts, branch build-shared-2026-12-13) once it is merged */
+export type WalletToastMsg = { title: string; sub: string; bad?: boolean };
+/** The toast's live region stays on the page so a screen reader hears each new message */
+export function WalletToast({ msg }: { msg: WalletToastMsg | null }) {
+  return (
+    <div role="status" aria-live="polite" className="wl">
+      {msg && (
+        <div key={msg.title + msg.sub} className="wl-toast">
+          <span className={`ic${msg.bad ? " bad" : ""}`} aria-hidden>
+            {msg.bad ? <b>!</b> : <Line d={TICK} size={16} width={2.2} />}
+          </span>
+          <span>
+            <b>{msg.title}</b>
+            <small dir="auto">{msg.sub}</small>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}

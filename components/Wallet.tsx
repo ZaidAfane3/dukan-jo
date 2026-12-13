@@ -7,12 +7,15 @@ import { usePrefs } from "./Prefs";
 import { dateLocale } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { merchantCall, onServer } from "./merchantApi";
-import { loadSetup } from "./setup";
+import { loadSetup, saveSetup, type SavedSetup } from "./setup";
+import { PAYMENTS } from "./safeOrder";
+import { storePays, usePublicSettings } from "./platformPublic";
+import { sendNow } from "./serverSync";
 import { storeToday } from "./records";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { DUKKAN_MARK_PATH } from "./DukkanMark";
 import { CLIQ_LEVEL, commissionOf, daysText, deliveredText, hoursText, ordersText, rateText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./commission";
-import { Bank, FILE_MAX, growIn, Icon, IC, Line, money, payByText, reduced, shrinkOut, TICK, TT, wait, X_PATH, ZIG_POINTS, type Lang } from "./walletBits";
+import { Bank, FILE_MAX, growIn, Icon, IC, Line, money, payByText, reduced, shrinkOut, TICK, TT, wait, WalletGlyph, WalletToast, X_PATH, ZIG_POINTS, type Lang, type WalletToastMsg } from "./walletBits";
 import Link from "next/link";
 import "./wallet.css";
 
@@ -297,6 +300,67 @@ export function Wallet() {
   const open = (kind: Kind, btn: HTMLElement | null) => setModal({ kind, btn });
   const waiting = d?.notice?.status === "waiting";
 
+  /* the level-up replay on the page (a preview: nothing is saved): the hero card shows Silver, the page scrolls to the
+     ways to pay and CliQ's tile opens and switches on, then all of it goes back as it is after a few seconds */
+  const [fresh, setFresh] = useState<Fresh>("idle");
+  const replayed = useCallback(async () => {
+    const m = document.querySelector(".wl-methods");
+    const still = reduced();
+    m?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
+    if (!still) await wait(750);
+    setFresh("opening");
+    await wait(still ? 0 : 600);
+    setFresh("done");
+    await wait(4000);
+    setFresh("idle");
+  }, []);
+
+  /* a short toast (a way to pay switched on or off, or refused) */
+  const [toast, setToast] = useState<WalletToastMsg | null>(null);
+  const toastTimer = useRef(0);
+  const say = useCallback((m: WalletToastMsg) => {
+    setToast(m);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3600);
+  }, []);
+
+  /* a way to pay switched on or off right here, as on Delivery options (Ways to pay): saved in his setup (`pays`) and sent
+     to the server, which holds a live store to keep one way to pay (app/api/store PUT "not-ready"). The last one on
+     can't be switched off (the mock-up's words). Card and Apple Pay are coming soon and CliQ opens with the Silver card,
+     so only the open ones have a switch. */
+  const platform = usePublicSettings();
+  const flipping = useRef(false);
+  const flip = async (k: "cash" | "cliq") => {
+    if (!d || flipping.current || !onServer()) return;
+    const on = d.pays.includes(k);
+    const name = w.method(k).name;
+    if (on && d.pays.filter((p) => p === "cash" || p === "cliq").length <= 1)
+      return say({ title: t("اترك طريقة دفع واحدة على الأقل", "Keep at least one payment method on"), sub: t("وإلا لن يستطيع عملاؤك الدفع.", "Otherwise your customers can't pay."), bad: true });
+    flipping.current = true;
+    const cur = loadSetup();
+    const base: SavedSetup = cur ?? { name: "", description: "", color: "#e67726", phone: "", slug: "", done: Array.from({ length: 6 }, () => false), product: null, shipping: null };
+    const chosen = base.pays ?? storePays(platform);
+    saveSetup({ ...base, pays: PAYMENTS.filter((p) => (p === k ? !on : chosen.includes(p))) });
+    const was = d.pays;
+    setData((x) => (x ? { ...x, pays: on ? x.pays.filter((p) => p !== k) : PAYMENTS.filter((p) => p === k || x.pays.includes(p)) } : x));
+    say(
+      on
+        ? { title: `${t("أُوقفت ", "Turned off: ")}${name}`, sub: t("لن تظهر لعملائك عند الدفع.", "Customers won't see it at checkout.") }
+        : { title: `${t("فُعّلت ", "Turned on: ")}${name}`, sub: t("تظهر لعملائك عند الدفع.", "Customers see it at checkout.") },
+    );
+    const sent = await sendNow();
+    flipping.current = false;
+    if (sent === "refused") {
+      /* the server kept the old ways to pay: put them back here too */
+      const now = loadSetup() ?? base;
+      const rest: SavedSetup = { ...now };
+      delete rest.pays;
+      saveSetup(base.pays ? { ...rest, pays: base.pays } : rest);
+      setData((x) => (x ? { ...x, pays: was } : x));
+      say({ title: t("لم يُحفظ التغيير", "The change wasn't saved"), sub: t("وإلا لن يستطيع عملاؤك الدفع.", "Otherwise your customers can't pay."), bad: true });
+    }
+  };
+
   /* the objection page's «الأرقام صحيحة، سأدفع» comes back here as /wallet?pay=1: the pay pop-up opens once the Wallet
      is in, when something is due and no receipt is waiting (else he just lands on his Wallet) */
   const payAsked = useRef(false);
@@ -318,7 +382,11 @@ export function Wallet() {
         {/* the head: the page's name and the two round buttons (the card's progress, how the money reaches him) */}
         <div className="wl-head">
           <div>
-            <p className="wl-eyebrow">{t("المحفظة", "Wallet")}</p>
+            {/* PARITY: use PageHead */}
+            <p className="wl-eyebrow">
+              <WalletGlyph />
+              {t("المحفظة", "Wallet")}
+            </p>
             <h1 className="wl-title">
               {t("أموال متجرك، ", "Your store's money, ")}
               <em>{t("بوضوح", "clearly")}</em>
@@ -368,10 +436,10 @@ export function Wallet() {
             <section className="wl-panel wl-hero">
               <div className="wl-hero-top">
                 <div className="wl-own">
-                  <DukkanCard level={level} w={w} store={d.store} expanded={modal?.kind === "card"} onOpen={(btn) => open("card", btn)} />
+                  <DukkanCard level={fresh === "idle" ? level : Math.max(level, CLIQ_LEVEL)} w={w} store={d.store} expanded={modal?.kind === "card"} onOpen={(btn) => open("card", btn)} />
                   <p className="wl-own-cap">
-                    <b>{w.level(level).Card}</b>
-                    <span> · {deliveredText(delivered, lang)}</span>
+                    <b>{w.level(fresh === "idle" ? level : Math.max(level, CLIQ_LEVEL)).Card}</b>
+                    <span> · {deliveredText(fresh === "idle" ? delivered : Math.max(delivered, steps[CLIQ_LEVEL]), lang)}</span>
                   </p>
                 </div>
                 <div className="wl-sum">
@@ -408,7 +476,7 @@ export function Wallet() {
               </div>
             </section>
 
-            <Methods w={w} d={d} lang={lang} />
+            <Methods w={w} d={d} lang={lang} flip={flip} fresh={fresh} />
 
             <Payments w={w} d={d} lang={lang} tab={tab} setTab={setTab} sectionRef={tableRef} from={p.from} to={p.to} />
           </>
@@ -425,8 +493,11 @@ export function Wallet() {
           close={() => setModal(null)}
           payBtnRef={payBtnRef}
           sent={(at) => setData((x) => (x ? { ...x, notice: { status: "waiting", at } } : x))}
+          replayed={replayed}
         />
       )}
+      {/* PARITY: use Toast */}
+      <WalletToast msg={toast} />
     </div>
   );
 }
@@ -626,6 +697,16 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
         </div>
         <i className="wl-svl" aria-hidden />
         <div className="wl-sdl">
+          {/* his open objection (its orders' commission is set aside: not in the amount above, and never late until
+              Dukkan answers): the amber pill, above the pay-by line as in the mock-up */}
+          {isOpen && (
+            <p className="o">
+              <span className="wl-opill">
+                {t("اعتراض قيد المراجعة · ", "Objection under review · ")}
+                {caseNo}
+              </span>
+            </p>
+          )}
           {due ? (
             <>
               {d.due.payBy !== null && (
@@ -647,21 +728,6 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
             </>
           ) : (
             <p className="b">{t("لا عمولة مستحقة عليك الآن.", "No commission due right now.")}</p>
-          )}
-          {/* the commission his open objection set aside: not in the amount above, and never late until Dukkan answers */}
-          {d.due.held > 0 && (
-            <p className="b">
-              {cm(d.due.held)}
-              {t(" معلّقة حتى نردّ على اعتراضك", " set aside until we answer your objection")}
-            </p>
-          )}
-          {isOpen && (
-            <p className="o">
-              <span className="wl-opill">
-                {t("اعتراض قيد المراجعة · ", "Objection under review · ")}
-                {caseNo}
-              </span>
-            </p>
           )}
           {/* the last notice he sent was not accepted: Dukkan's reason, until he sends a new one */}
           {d.notice?.status === "rejected" && (
@@ -693,8 +759,7 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
             )}
             {due &&
               (waiting ? (
-                /* where the focus lands once the receipt is sent (the pay button it replaces is gone) */
-                <span id="wl-sent" className="wl-sact" tabIndex={-1}>
+                <span className="wl-sact">
                   <span className="wl-stamp sm">{w.stamp}</span>
                 </span>
               ) : (
@@ -710,7 +775,8 @@ function Strip({ w, d, lang, waiting, payBtnRef, onPay, onSeeOrders }: {
       {due && (
         <div className="wl-s2">
           <span className="wl-when">{w.when(d.settings.payHours)}</span>
-          <button type="button" className="wl-go" onClick={onSeeOrders}>
+          {/* where the focus lands once the receipt is sent: the pay button it was on has turned into the stamp */}
+          <button id="wl-seeorders" type="button" className="wl-go" onClick={onSeeOrders}>
             {t("اعرض الطلبات", "See the orders")}
             <span className="ar" aria-hidden>
               {lang === "ar" ? "←" : "→"}
@@ -731,7 +797,7 @@ const CashIcon = () => (
 function Logo({ k, small = false }: { k: MethodKey; small?: boolean }) {
   return <span className={`wl-logo${small ? " sm" : ""}${k === "cash" ? " cash" : ""}`} aria-hidden>{k === "cash" ? <CashIcon /> : <img src={LOGOS[k]} alt="" />}</span>;
 }
-function Methods({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
+function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang; flip: (k: "cash" | "cliq") => void; fresh: Fresh }) {
   const t = w.t;
   const total = d.period.byPay.cash + d.period.byPay.cliq + d.period.byPay.card;
   const need = d.settings.silver;
@@ -772,9 +838,11 @@ function Methods({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
               </div>
             );
           /* CliQ before the Silver card: a cream veil with its logo and the orders still to go; the tile keeps its size */
-          if (k === "cliq" && !d.level.cliqOpen)
+          /* the level-up replay («شاهد الترقية»): a preview of CliQ opening (its veil fades, its switch turns on, an orange
+             ring), never a real change; the tile is locked again afterwards */
+          if (k === "cliq" && !d.level.cliqOpen && fresh !== "done")
             return (
-              <div key={k} className="wl-m off locked" aria-disabled="true">
+              <div key={k} data-mk="cliq" className={`wl-m off locked${fresh === "opening" ? " opening" : ""}`} aria-disabled="true">
                 <span className="wl-veil" role="img" aria-label={`${m.name}: ${veilPlain}`}>
                   <img className="wl-vlogo" src={LOGOS.cliq} alt="" />
                   <span className="wl-vtx">{veilText}</span>
@@ -790,15 +858,24 @@ function Methods({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
                 <p>{m.how}</p>
               </div>
             );
-          const on = d.pays.includes(k);
+          const preview = k === "cliq" && !d.level.cliqOpen;
+          const on = preview || d.pays.includes(k);
           const amount = d.period.byPay[k];
           const share = total ? Math.round((amount / total) * 100) : 0;
           return (
-            <div key={k} className={`wl-m${on ? "" : " off"}`}>
+            <div key={k} data-mk={k} className={`wl-m${on ? "" : " off"}${preview ? " fresh" : ""}`}>
               <div className="wl-mt">
                 <Logo k={k} />
-                {/* his ways to pay are switched on Delivery options (Ways to pay), where the store's live checks run */}
-                <a href="/delivery#ways-to-pay" className={`wl-sw${on ? " on" : ""}`} role="switch" aria-checked={on} aria-label={m.name} />
+                {/* flips right here (Space and Enter too: it is a button); the replay's preview switch does nothing */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  aria-label={m.name}
+                  className={`wl-sw${on ? " on" : ""}`}
+                  disabled={preview || !onServer()}
+                  onClick={() => flip(k)}
+                />
               </div>
               <b>{m.name}</b>
               <p>{m.how}</p>
@@ -947,9 +1024,9 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
 }
 
 /* ---------- the pop-ups ---------- */
-function ModalHost({ modal, w, d, lang, close, payBtnRef, sent }: {
+function ModalHost({ modal, w, d, lang, close, payBtnRef, sent, replayed }: {
   modal: NonNullable<Modal>; w: W; d: WalletData; lang: Lang; close: () => void; payBtnRef: React.RefObject<HTMLButtonElement | null>;
-  sent: (at: number) => void;
+  sent: (at: number) => void; replayed: () => void;
 }) {
   const bd = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -995,13 +1072,14 @@ function ModalHost({ modal, w, d, lang, close, payBtnRef, sent }: {
             lang={lang}
             setBusy={(b) => (busy.current = b)}
             cancel={() => void shut()}
-            /* the receipt is sent: the pay button turns into the «بانتظار التأكيد» stamp, and the focus goes to that stamp
-               (not to the button that just left, where a keyboard user would lose his place) */
+            /* the receipt is sent: the pay button turns into the «بانتظار التأكيد» stamp, and the focus goes to «اعرض
+               الطلبات» beside it (as in the mock-up), not to the button that just left, where a keyboard user would lose
+               his place */
             done={async (at) => {
               await shut(350, () => {
                 close();
                 sent(at);
-                requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("wl-sent")?.focus({ preventScroll: true })));
+                requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("wl-seeorders")?.focus({ preventScroll: true })));
               });
             }}
           />
@@ -1027,7 +1105,22 @@ function ModalHost({ modal, w, d, lang, close, payBtnRef, sent }: {
               <Line d={X_PATH} size={14} />
             </button>
           </div>
-          {modal.kind === "card" ? <CardModal w={w} d={d} lang={lang} /> : <FlowModal w={w} d={d} lang={lang} />}
+          {modal.kind === "card" ? (
+            <CardModal
+              w={w}
+              d={d}
+              lang={lang}
+              onReplayed={() =>
+                void shut(undefined, () => {
+                  close();
+                  modal.btn?.focus({ preventScroll: true });
+                  replayed();
+                })
+              }
+            />
+          ) : (
+            <FlowModal w={w} d={d} lang={lang} />
+          )}
         </div>
       )}
     </div>
@@ -1036,32 +1129,99 @@ function ModalHost({ modal, w, d, lang, close, payBtnRef, sent }: {
 
 const RING_R = 58;
 const RING_C = 2 * Math.PI * RING_R;
-function CardModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
+/* the level-up replay's stages on the page, after the card pop-up closed: CliQ's veil fading ("opening"), then its tile
+   open and switched on with a short orange ring ("done"); "idle" when no replay is running */
+type Fresh = "idle" | "opening" | "done";
+
+function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang; onReplayed: () => void }) {
   const t = w.t;
-  const lv = d.level.index;
-  const n = d.level.delivered;
   const steps = thresholdsOf(d.settings);
+  /* «شاهد الترقية» replays reaching the Silver card (a preview, never a real change): what the pop-up draws meanwhile */
+  const [show, setShow] = useState<{ lv: 0 | 1 | 2 | 3; n: number } | null>(null);
+  /* the card it fades out from (drawn over the new one), the ring jumping without its sweep, the message, a replay running */
+  const [fadeFrom, setFadeFrom] = useState<0 | 1 | 2 | 3 | null>(null);
+  const [jump, setJump] = useState(false);
+  const [msg, setMsg] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => () => void (alive.current = false), []);
+  const lv = show?.lv ?? d.level.index;
+  const n = show?.n ?? d.level.delivered;
   const nx = lv < 3 ? lv + 1 : null;
   const pct = nx !== null ? Math.min(100, (n / steps[nx]) * 100) : 100;
-  const [arc, setArc] = useState(0);
-  /* the ring sweeps up once when the pop-up opens */
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setArc(pct));
-    return () => cancelAnimationFrame(id);
-  }, [pct]);
+  /* the ring is drawn filled when the pop-up opens, as in the mock-up; it sweeps only in the replay */
   const left =
     nx === null ? t("وصلت إلى أعلى بطاقة", "You're on the highest card") : n >= steps[nx] ? `${t("وصلت إلى ", "You reached ")}${w.level(nx).card}` : `${ordersText(steps[nx] - n, lang)}${t(" حتى ", " to ")}${w.level(nx).card}`;
+
+  /* from the Orange card one delivered order before Silver; the ring fills; Orange fades into Silver; «فُتح كليك تلقائيًا»;
+     then the pop-up closes and the page shows CliQ opening (Wallet: `fresh`). Reduced motion: straight to Silver. */
+  const replay = async () => {
+    if (busy) return;
+    setBusy(true);
+    setMsg(false);
+    const silver = steps[CLIQ_LEVEL];
+    const step = async (ms: number) => {
+      await wait(ms);
+      if (!alive.current) throw new Error("closed");
+    };
+    try {
+      if (reduced()) {
+        setJump(true);
+        setShow({ lv: CLIQ_LEVEL, n: silver });
+        setMsg(true);
+        await step(1400);
+      } else {
+        setJump(true);
+        setShow({ lv: 0, n: silver - 1 });
+        await step(60);
+        setJump(false);
+        await step(640);
+        setShow({ lv: 0, n: silver });
+        await step(1200);
+        /* the old card fades out over the new one; the ring starts again from nothing for the next card */
+        setFadeFrom(0);
+        setJump(true);
+        setShow({ lv: CLIQ_LEVEL, n: 0 });
+        await step(60);
+        setJump(false);
+        setShow({ lv: CLIQ_LEVEL, n: silver });
+        await step(900);
+        setFadeFrom(null);
+        setMsg(true);
+        await step(1500);
+      }
+      onReplayed();
+    } catch {
+      /* the pop-up was closed meanwhile */
+    }
+  };
   return (
     <>
       <div className="wl-lvtop">
         <div className="wl-stage">
-          <DukkanCard level={lv} w={w} store={d.store} />
+          <div className="wl-fadew">
+            <DukkanCard level={lv} w={w} store={d.store} />
+            {fadeFrom !== null && (
+              <div className="wl-fadeold" aria-hidden>
+                <DukkanCard level={fadeFrom} w={w} store={d.store} />
+              </div>
+            )}
+          </div>
         </div>
         <div className="wl-gauge">
           <div className="wl-ring" role="progressbar" aria-label={t("التقدّم إلى البطاقة التالية", "Progress to the next card")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
             <svg viewBox="0 0 140 140" width="140" height="140" aria-hidden>
               <circle cx="70" cy="70" r={RING_R} fill="none" style={{ stroke: "rgb(var(--soft))" }} strokeWidth="10" />
-              <circle className="wl-arc" cx="70" cy="70" r={RING_R} fill="none" strokeWidth="10" strokeLinecap="round" style={{ stroke: "rgb(var(--brand))", strokeDasharray: `${((RING_C * (reduced() ? pct : arc)) / 100).toFixed(1)} ${RING_C.toFixed(1)}` }} />
+              <circle
+                className="wl-arc"
+                cx="70"
+                cy="70"
+                r={RING_R}
+                fill="none"
+                strokeWidth="10"
+                strokeLinecap="round"
+                style={{ stroke: "rgb(var(--brand))", strokeDasharray: `${((RING_C * pct) / 100).toFixed(1)} ${RING_C.toFixed(1)}`, ...(jump ? { transition: "none" } : {}) }}
+              />
             </svg>
             <span className="wl-ringn">
               <b>{n}</b>
@@ -1079,7 +1239,11 @@ function CardModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
             ) : nx === CLIQ_LEVEL ? (
               <>
                 <Logo k="cliq" small />
-                <span>{t("البطاقة الفضية تفتح كليك لعملائك تلقائيًا.", "The Silver card turns on CliQ for your customers by itself.")}</span>
+                <span>
+                  {t("البطاقة الفضية تفتح ", "The Silver card turns on ")}
+                  <b>{w.method("cliq").name}</b>
+                  {t(" لعملائك تلقائيًا.", " for your customers by itself.")}
+                </span>
               </>
             ) : (
               <span>
@@ -1117,6 +1281,26 @@ function CardModal({ w, d, lang }: { w: W; d: WalletData; lang: Lang }) {
             "Your card rises as you deliver more orders: the Silver card turns on CliQ for your customers by itself, and the higher cards bring perks soon.",
           )}
         </p>
+        {/* «شاهد الترقية»: only while CliQ is still closed for him, since what it shows is CliQ opening with Silver */}
+        {!d.level.cliqOpen && (
+          <div className="wl-lvact">
+            <p className={`wl-lvmsg${msg ? " on" : ""}`} role="status" aria-live="polite">
+              {msg && (
+                <>
+                  <Icon k="check" size={20} />
+                  <span>{t("فُتح كليك تلقائيًا — صار عملاؤك يدفعون بكليك", "CliQ is now on — your customers can pay with CliQ")}</span>
+                </>
+              )}
+            </p>
+            <button type="button" className="wl-lvbtn" disabled={busy} onClick={() => void replay()}>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+              {t("شاهد الترقية", "Watch the level-up")}
+            </button>
+          </div>
+        )}
       </div>
     </>
   );

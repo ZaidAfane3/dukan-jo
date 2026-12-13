@@ -9,7 +9,7 @@ import { usePageTitle } from "./pageTitle";
 import { merchantCall, onServer } from "./merchantApi";
 import { storeToday } from "./records";
 import { StatefulButton, useSaveState } from "./StatefulButton";
-import { FILE_MAX, Line, money, X_PATH, type Lang } from "./walletBits";
+import { FILE_MAX, Line, money, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
 import {
   hoursText, OBJECTION_NOTE_MAX, OBJECTION_REASONS, rateText,
   type ObjectionCase, type ObjectionData, type ObjectionReason, type TapeLine,
@@ -101,7 +101,11 @@ export function ObjectionPage() {
   const [confirming, setConfirming] = useState(false);
   const [tried, setTried] = useState(false);
   const [error, setError] = useState("");
-  const [toast, setToast] = useState("");
+  /* the toast after raising: its line and the case number under it */
+  const [toast, setToast] = useState<WalletToastMsg | null>(null);
+  /* «ارفع الاعتراض» pressed before the four statements were ticked: the unticked ones are outlined */
+  const [needAcks, setNeedAcks] = useState(false);
+  const raiseBtn = useRef<HTMLButtonElement>(null);
   const send = useSaveState();
   /* one key per objection: a resend after a lost answer is the same case (the server's idempotency) */
   const key = useRef("");
@@ -237,8 +241,8 @@ export function ObjectionPage() {
       setUrl("");
       setAcks([false, false, false, false]);
       setStep(1);
-      setToast(`${t("رُفع الاعتراض", "Objection raised")} · ${t("اعتراض ", "Objection ")}#${n}`);
-      window.setTimeout(() => setToast(""), 3200);
+      setToast({ title: t("رُفع الاعتراض", "Objection raised"), sub: `${t("اعتراض ", "Objection ")}#${n}` });
+      window.setTimeout(() => setToast(null), 3600);
       void load();
     });
   };
@@ -272,9 +276,9 @@ export function ObjectionPage() {
             )}
             <th scope="col">{t("رقم الطلب", "Order")}</th>
             <th scope="col">{t("تاريخ التسليم", "Delivered")}</th>
-            <th scope="col">{t("المنتجات بعد الخصم", "Products after discount")}</th>
-            <th scope="col">{t("النسبة", "Rate")}</th>
-            <th scope="col">{t("العمولة", "Commission")}</th>
+            <th scope="col" className="end">{t("المنتجات بعد الخصم", "Products after discount")}</th>
+            <th scope="col" className="end">{t("النسبة", "Rate")}</th>
+            <th scope="col" className="end">{t("العمولة", "Commission")}</th>
             <th scope="col">{t("تاريخ الاستحقاق", "Due date")}</th>
             <th scope="col">{t("الحالة", "Status")}</th>
           </tr>
@@ -302,11 +306,11 @@ export function ObjectionPage() {
                   </a>
                 </td>
                 <td>{short(x.at)}</td>
-                <td className="b">{jod(x.base)}</td>
-                <td>
+                <td className="b end">{jod(x.base)}</td>
+                <td className="end">
                   <bdi dir="ltr">{rateText(x.bp)}%</bdi>
                 </td>
-                <td className="b">
+                <td className="b end">
                   {x.was !== undefined && (
                     <>
                       <s className="font-normal text-muted">{jod(x.was)}</s>{" "}
@@ -317,7 +321,7 @@ export function ObjectionPage() {
                 <td>{x.state === "held" ? "—" : short(x.dueAt)}</td>
                 <td className="st">
                   <span className={`wl-pill ${x.state}`}>{stateWords(t, lang, x, now)}</span>
-                  {on && <span className="wl-otag">{t("معترض عليه", "Disputed")}</span>}
+                  {on && <span className="wl-otag wl-obfade">{t("معترض عليه", "Disputed")}</span>}
                 </td>
               </tr>
             );
@@ -326,9 +330,9 @@ export function ObjectionPage() {
         <tfoot>
           <tr>
             <td colSpan={pick ? 3 : 2}>{t("المجموع", "Total")}</td>
-            <td className="b">{jod(totals.sales)}</td>
+            <td className="b end">{jod(totals.sales)}</td>
             <td />
-            <td className="b">{jod(totals.all)}</td>
+            <td className="b end">{jod(totals.all)}</td>
             <td colSpan={2} />
           </tr>
         </tfoot>
@@ -344,11 +348,15 @@ export function ObjectionPage() {
   const pageHead = (title: React.ReactNode, sub?: React.ReactNode) => (
     <div className="wl-head">
       <div>
-        <p className="wl-eyebrow">{t("المحفظة", "Wallet")}</p>
+        {/* PARITY: use PageHead */}
+        <p className="wl-eyebrow">
+          <WalletGlyph />
+          {t("المحفظة", "Wallet")}
+        </p>
         <h1 ref={head} tabIndex={-1} className="wl-title outline-none">
           {title}
         </h1>
-        {sub && <p className="wl-sub">{sub}</p>}
+        {sub && <div className="wl-sub">{sub}</div>}
       </div>
       {backLink}
     </div>
@@ -381,10 +389,10 @@ export function ObjectionPage() {
                 <bdi dir="ltr">#{latest.n}</bdi>
               </>,
               latest.status === "open" ? (
-                <>
+                <span className="wl-opill">
                   {t("اعتراض قيد المراجعة · ", "Objection under review · ")}
                   <bdi dir="ltr">#{latest.n}</bdi>
-                </>
+                </span>
               ) : undefined,
             )}
             <CaseView t={t} c={latest} reviewDays={data.reviewDays} long={long} jod={jod} />
@@ -645,8 +653,8 @@ export function ObjectionPage() {
                         <tr>
                           <th scope="col">{t("رقم الطلب", "Order")}</th>
                           <th scope="col">{t("السبب", "Reason")}</th>
-                          <th scope="col">{t("المبلغ الصحيح برأيك", "The right amount, in your view")}</th>
-                          <th scope="col">{t("العمولة", "Commission")}</th>
+                          <th scope="col" className="end">{t("المبلغ الصحيح برأيك", "The right amount, in your view")}</th>
+                          <th scope="col" className="end">{t("العمولة", "Commission")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -658,8 +666,8 @@ export function ObjectionPage() {
                                 <bdi dir="ltr">#{x.n}</bdi>
                               </td>
                               <td>{p.reason ? reasonWords(t, p.reason) : ""}</td>
-                              <td className="b">{p.reason === "wrong_amount" ? jod(claimNum(p.claimed)) : "—"}</td>
-                              <td className="b">{jod(x.fee)}</td>
+                              <td className="b end">{p.reason === "wrong_amount" ? jod(claimNum(p.claimed)) : "—"}</td>
+                              <td className="b end">{jod(x.fee)}</td>
                             </tr>
                           );
                         })}
@@ -672,7 +680,7 @@ export function ObjectionPage() {
                     </p>
                   )}
                   {file && (
-                    <p className="sub">
+                    <p className="wl-ofile">
                       {t("إثبات: ", "Proof: ")}
                       <bdi>{file.name}</bdi>
                     </p>
@@ -680,7 +688,7 @@ export function ObjectionPage() {
                   <ul className="wl-acks">
                     {acksText.map((a, i) => (
                       <li key={i}>
-                        <label>
+                        <label className={needAcks && !acks[i] ? "need" : undefined}>
                           <input type="checkbox" checked={acks[i]} disabled={confirming} onChange={(e) => setAcks((o) => o.map((v, k) => (k === i ? e.target.checked : v)))} />
                           <span>{a}</span>
                         </label>
@@ -698,7 +706,16 @@ export function ObjectionPage() {
                         <b>{t("ارفع الاعتراض؟", "Raise the objection?")}</b> {objecting(flagged.length, flaggedAmount)}
                       </p>
                       <div className="two">
-                        <button type="button" className="wl-ghost" disabled={send.state === "loading" || send.state === "success"} onClick={() => setConfirming(false)}>
+                        <button
+                          type="button"
+                          className="wl-ghost"
+                          disabled={send.state === "loading" || send.state === "success"}
+                          onClick={() => {
+                            setConfirming(false);
+                            /* back to «ارفع الاعتراض», where he was */
+                            requestAnimationFrame(() => raiseBtn.current?.focus({ preventScroll: true }));
+                          }}
+                        >
                           {t("إلغاء", "Cancel")}
                         </button>
                         <StatefulButton
@@ -717,11 +734,17 @@ export function ObjectionPage() {
                   ) : (
                     <div className="wl-oraise">
                       <button
+                        ref={raiseBtn}
                         type="button"
                         className="wl-obtn"
                         aria-disabled={!allAcked}
                         aria-describedby={allAcked ? undefined : `${ids}-need`}
-                        onClick={() => allAcked && (setError(""), setConfirming(true))}
+                        onClick={() => {
+                          if (!allAcked) return setNeedAcks(true);
+                          setError("");
+                          setNeedAcks(false);
+                          setConfirming(true);
+                        }}
                       >
                         {t("ارفع الاعتراض", "Raise the objection")}
                       </button>
@@ -740,11 +763,8 @@ export function ObjectionPage() {
           </>
         )}
       </main>
-      {toast && (
-        <div role="status" className="fixed bottom-6 start-1/2 z-[60] -translate-x-1/2 rounded-xl bg-ink px-5 py-3 text-sm font-semibold text-onink shadow-2xl rtl:translate-x-1/2">
-          {toast}
-        </div>
-      )}
+      {/* PARITY: use Toast */}
+      <WalletToast msg={toast} />
     </div>
   );
 }
@@ -803,7 +823,7 @@ function CaseView({ t, c, reviewDays, long, jod }: {
           </p>
         )
       ) : (
-        <p className="sub">
+        <p className="wl-osla">
           {t(
             `يردّ فريق دكان عادةً خلال ${workDays(reviewDays, "ar")}. ستصلك النتيجة في الإشعارات وهنا.`,
             `Dukkan's team usually answers within ${workDays(reviewDays, "en")}. You'll get the result in your notifications and here.`,
@@ -816,8 +836,8 @@ function CaseView({ t, c, reviewDays, long, jod }: {
             <tr>
               <th scope="col">{t("رقم الطلب", "Order")}</th>
               <th scope="col">{t("السبب", "Reason")}</th>
-              <th scope="col">{t("المبلغ الصحيح برأيك", "The right amount, in your view")}</th>
-              <th scope="col">{t("حساب دكان", "Dukkan's count")}</th>
+              <th scope="col" className="end">{t("المبلغ الصحيح برأيك", "The right amount, in your view")}</th>
+              <th scope="col" className="end">{t("حساب دكان", "Dukkan's count")}</th>
               <th scope="col">{t("النتيجة", "Outcome")}</th>
             </tr>
           </thead>
@@ -828,13 +848,13 @@ function CaseView({ t, c, reviewDays, long, jod }: {
                   <bdi dir="ltr">#{l.n}</bdi>
                 </td>
                 <td>{reasonWords(t, l.reason)}</td>
-                <td className="b">{l.reason === "wrong_amount" && l.claimed !== null ? jod(l.claimed) : "—"}</td>
-                <td className="b">{jod(l.fee)}</td>
+                <td className="b end">{l.reason === "wrong_amount" && l.claimed !== null ? jod(l.claimed) : "—"}</td>
+                <td className="b end">{jod(l.fee)}</td>
                 <td>
                   {!l.decision ? (
                     <span className="wl-pill held">{t("قيد المراجعة", "Under review")}</span>
                   ) : (
-                    <span className={`wl-pill ${l.decision === "keep" ? "after" : "paid"}`}>
+                    <span className={`wl-pill ${l.decision === "keep" ? "late" : "paid"}`}>
                       {l.decision === "waive" ? (
                         t("أُلغيت العمولة", "Commission waived")
                       ) : l.decision === "correct" ? (
@@ -859,7 +879,7 @@ function CaseView({ t, c, reviewDays, long, jod }: {
         </p>
       )}
       {c.file && (
-        <p className="sub">
+        <p className="wl-ofile">
           {t("إثبات: ", "Proof: ")}
           <bdi>{c.file}</bdi>
         </p>
