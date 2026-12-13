@@ -46,6 +46,7 @@ export default function SettingsPage() {
               <Support e={d.settings.support_contact} />
               <ReplyTime e={d.settings.support_reply_hours} />
               <InvoicePrinting e={d.settings.invoice_printing} />
+              <NewOrderPopup e={d.settings.new_order_popup} />
             </div>
             {/* Dukkan's commission and the Dukkan Card, and where merchants pay it (their Wallet's pay slip); a store can
                 have its own commission values on its page */}
@@ -400,13 +401,39 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
    Owner's rule (13 Dec 2026): every option the merchant has can be switched on and off here. */
 function InvoicePrinting({ e }: { e: Entry<"invoice_printing"> }) {
   const t = useT();
-  const s = useSaver("invoice_printing", e);
+  return (
+    <OnOffSetting
+      k="invoice_printing"
+      e={e}
+      name={t("Invoice printing", "طباعة الفاتورة")}
+      sub={t("Merchants open an order's A4 invoice from the order and print it, drawn with their invoice settings.", "يفتح التاجر فاتورة الطلب بحجم A4 من صفحة الطلب ويطبعها، بإعدادات فاتورته.")}
+    />
+  );
+}
+
+/* Whether a merchant's dashboard pops up «طلب جديد #n» in the corner when a customer's order arrives while it is open
+   (components/dash/Toast.tsx). Off: the order still reaches his bell and his Orders page, with no pop-up. */
+function NewOrderPopup({ e }: { e: Entry<"new_order_popup"> }) {
+  const t = useT();
+  return (
+    <OnOffSetting
+      k="new_order_popup"
+      e={e}
+      name={t("New order pop-up", "نافذة الطلب الجديد")}
+      sub={t("While a merchant's dashboard is open, a new order pops up in the corner with the customer, the city and the total.", "أثناء فتح لوحة التاجر، يظهر الطلب الجديد في زاوية الشاشة مع اسم الزبون والمدينة والمجموع.")}
+    />
+  );
+}
+
+/* One platform switch with its own save button and audit line (the same save pattern as the other settings) */
+function OnOffSetting<K extends "invoice_printing" | "new_order_popup">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
+  const t = useT();
+  const s = useSaver(k, e);
   const on = s.value.on;
-  const name = t("Invoice printing", "طباعة الفاتورة");
   return (
     <Section
       title={name}
-      sub={t("Merchants open an order's A4 invoice from the order and print it, drawn with their invoice settings.", "يفتح التاجر فاتورة الطلب بحجم A4 من صفحة الطلب ويطبعها، بإعدادات فاتورته.")}
+      sub={sub}
       info={s.info}
       state={s.state}
       button={s.button}
@@ -420,7 +447,7 @@ function InvoicePrinting({ e }: { e: Entry<"invoice_printing"> }) {
           role="switch"
           aria-checked={on}
           aria-label={name}
-          onClick={() => s.setValue({ on: !on })}
+          onClick={() => s.setValue({ on: !on } as PlatformSettings[K])}
           className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
         >
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />

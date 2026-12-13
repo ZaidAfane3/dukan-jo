@@ -30,29 +30,65 @@
   --brand-mist: 255 241 228; /* #fff1e4 */
   --brand-ink: 20 20 20; /* #141414 */
   --brand-dark: 10 10 10; /* #0a0a0a */
+
+  /* The merchant dashboard's espresso set (the redesign mock-up, 13 Dec 2026: work-in-progress-dashboard-diwan.html
+     :root). Their own names (dk-*), so the older tokens above keep meaning what every other page expects: `ink` here is
+     still the orange of the website's buttons, while the mock-up's "ink" is espresso. Tailwind: bg-dk-ink, text-dk-muted,
+     border-dk-line, bg-dk-tint… */
+  --dk-ink: 27 18 12; /* espresso #1b120c: text, the main pill button */
+  --dk-ink-2: 52 37 26; /* #34251a: menu rows, softer text */
+  --dk-muted: 110 95 82; /* #6e5f52: quiet text */
+  --dk-line: 235 228 218; /* #ebe4da: card and box lines */
+  --dk-soft: 246 242 236; /* #f6f2ec: hovers, soft panels */
+  --dk-tint: 253 235 220; /* #fdebdc: the brand's pale tint (eyebrow pill, chosen menu row) */
+  --dk-brand-ink: 143 69 18; /* #8f4512: words on the pale tint */
+  --dk-good: 31 122 77; /* #1f7a4d */
+  --dk-good-tint: 227 242 234; /* #e3f2ea */
+  --dk-bad: 192 54 44; /* #c0362c */
+  --dk-bad-tint: 251 230 228; /* #fbe6e4 */
+  --dk-warn: 138 97 0; /* #8a6100 */
+  --dk-warn-tint: 255 244 214; /* #fff4d6 */
+  /* two-tone icons: an espresso outline over one pale-orange shape (owner's icon rule, 9 Dec) */
+  --icon-line: #1b120c;
+  --icon-tint: #fbd9bf;
+  --dk-shadow: 0 1px 2px rgba(27, 18, 12, .06), 0 12px 40px -12px rgba(27, 18, 12, .18);
+  --dk-shadow-lg: 0 2px 4px rgba(27, 18, 12, .06), 0 40px 80px -24px rgba(27, 18, 12, .28);
+  --dk-ease: cubic-bezier(.22, 1, .36, 1);
+  --dk-spring: cubic-bezier(.34, 1.56, .64, 1);
 }
 
 /* Dashboard: panels, headers and active rows are neutral gray, not the
    peach tint used on the marketing site. */
 /* .dash-mock: Diwan's small copy of the merchant dashboard (components/diwan/MerchantPreview.tsx) takes the same colors,
    without making the Diwan page around it denser (html:has(.dash) below) */
+/* The redesign (mock-up 13 Dec 2026, html:11-18) turns the dashboard warm: espresso text, warm muted words, a warm soft
+   grey for hovers and panels, and a white page under white cards with thin warm lines. The brand orange stays for links
+   and chosen items. */
 .dash, .dash-mock {
-  --soft: 244 244 245;
-  /* text inside the dashboard is near-black, so the brand orange stays for buttons, links and active items */
-  --fg: 24 24 27; /* #18181b */
+  --soft: 246 242 236; /* #f6f2ec */
+  --fg: 27 18 12; /* espresso #1b120c */
+  --muted: 110 95 82; /* #6e5f52 */
+  --page: 255 255 255;
   color: rgb(var(--fg));
+  /* body text in IBM Plex Sans Arabic, titles and buttons in Readex Pro (mock-up html:17-19) */
+  font-family: var(--font-plex), var(--font-sans), system-ui, sans-serif;
+}
+/* buttons keep the body face, as in the mock-up (its .btn pills set Readex themselves: .dk-btn) */
+.dash :is(h1, h2, h3, .font-display):not(.store-preview *), .dash-mock :is(h1, h2, h3, .font-display) {
+  font-family: var(--font-sans), var(--font-plex), system-ui, sans-serif;
 }
 
 /* Dashboard pages: slightly denser, with lighter weights (a heavy bold
    everywhere makes data screens look big and clumsy). */
 /* Width of the dashboard sidebar (the page makes room for it on large screens). */
-html { --side-w: 17rem; }
-html[data-side="collapsed"] { --side-w: 4.75rem; }
+/* 268px open, a 76px rail folded (mock-up html:43, sidebar-fold.js) */
+html { --side-w: 268px; }
+html[data-side="collapsed"] { --side-w: 76px; }
 @media (min-width: 1024px) {
   /* Only the page itself makes room for the sidebar, not popups that reuse the .dash colors. */
   .dash.min-h-screen {
     padding-inline-start: var(--side-w);
-    transition: padding-inline-start 0.3s ease;
+    transition: padding-inline-start .35s cubic-bezier(.22, 1, .36, 1);
   }
 }
 
@@ -487,6 +523,11 @@ html.dsb-on::-webkit-scrollbar { display: none; width: 0; height: 0; }
 }
 .dsb:hover > i, .dsb.drag > i { width: 6px; left: 3px; border-radius: 3px; }
 @media (prefers-reduced-motion: reduce) { .dsb > i { transition: none; } }
+/* boxes that scroll sideways keep their native bar, see-through until the pointer comes near it or the box scrolls
+   (data-dsr, set by DashScrollbars.tsx useNearBars; mock-up scroll-reveal.js). The storefront preview and Diwan's copy of
+   the dashboard keep their own bars. */
+html.dsb-on body :not(.store-preview, .store-preview *, .dash-mock, .dash-mock *) { scrollbar-color: transparent transparent; }
+html.dsb-on body [data-dsr]:not(.store-preview *, .dash-mock *) { scrollbar-color: #cdbfb2 transparent; }
 
 /* ---- Dukkan's note under a wrong field (components/FieldCheck.tsx), in place of the browser's grey bubble ---- */
 .dk-field-check {
@@ -778,6 +819,267 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
 }
 /* ---- end of the sign-up panel ---- */
 
+/* ================= The merchant dashboard's shared look (redesign mock-up, 13 Dec 2026) =================
+   One set for every merchant page, drawn by the shared pieces in components/dash/ (Button, PageHead, Drawer, toasts…).
+   Each rule names the mock-up line it follows (work-in-progress-dashboard-diwan.html). Light only. */
+
+/* buttons (html:91-98): a round pill in Readex Pro that lifts on hover and shrinks a little while pressed. The main one
+   is espresso; ghost is white with a line; good is green; bad is the soft red; sm is the small size */
+.dk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.55 var(--font-sans), system-ui, sans-serif; white-space: nowrap; transition: transform .2s var(--dk-ease), background-color .25s, color .25s, box-shadow .25s, border-color .25s; cursor: pointer; border: 1px solid transparent; }
+.dk-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.dk-btn:active:not(:disabled) { transform: scale(.97); }
+.dk-btn:disabled { opacity: .5; cursor: not-allowed; }
+.dk-btn:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.dk-btn svg { flex: none; }
+.dk-btn--ink { background: rgb(var(--dk-ink)); color: #fff; }
+.dk-btn--ghost { border-color: rgb(var(--dk-line)); background: #fff; color: rgb(var(--dk-ink)); }
+.dk-btn--good { background: rgb(var(--dk-good)); color: #fff; }
+.dk-btn--bad { background: rgb(var(--dk-bad-tint)); color: rgb(var(--dk-bad)); }
+/* the orange-outline pill of a row's second action («إغلاق التذكرة», «إعادة فتح»: mps.js:447-449) */
+.dk-btn--line { border-color: rgb(var(--brand)); background: #fff; color: rgb(var(--brand-deep)); }
+.dk-btn--line:hover:not(:disabled) { background: rgb(var(--dk-tint)); }
+.dk-btn--sm { padding: 6px 12px; font-size: 12px; }
+/* the row size (34px, mps.js:447) */
+.dk-btn--row { height: 34px; padding: 0 14px; font-size: 12.5px; }
+
+/* a text link (html:99-105): brand-deep words, an underline that grows on hover, an arrow that slides */
+.dk-link { color: rgb(var(--brand-deep)); font: 600 13px/1.55 var(--font-sans), system-ui, sans-serif; display: inline-flex; gap: 6px; align-items: center; position: relative; cursor: pointer; }
+.dk-link::after { content: ""; position: absolute; inset-inline: 0; bottom: -3px; height: 2px; background: rgb(var(--brand)); transform: scaleX(0); transform-origin: left; transition: transform .45s var(--dk-ease); }
+[dir=rtl] .dk-link::after { transform-origin: right; }
+.dk-link:hover::after { transform: scaleX(1); }
+.dk-link .dk-ar { display: inline-block; transition: transform .3s var(--dk-ease); }
+.dk-link:hover .dk-ar { transform: translateX(4px); }
+[dir=rtl] .dk-link .dk-ar { transform: scaleX(-1); }
+[dir=rtl] .dk-link:hover .dk-ar { transform: scaleX(-1) translateX(4px); }
+
+/* a card (html:118): white, a thin warm line, 18px corners (28px large) and the soft espresso shadow when it lifts */
+.dk-card { background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; padding: 20px; transition: box-shadow .35s var(--dk-ease), transform .35s var(--dk-ease); }
+.dk-card--lg { border-radius: 28px; }
+.dk-card--hov:hover { box-shadow: var(--dk-shadow); transform: translateY(-3px); }
+
+/* the accent word of a title (html:27-29): Aref Ruqaa in Arabic, Amiri italic in English, in brand orange */
+.dk-accent { font-family: var(--font-ruqaa), var(--font-elegant-ar), serif; font-weight: 700; color: rgb(var(--brand)); font-size: 1.12em; font-style: normal; }
+[lang=en] .dk-accent { font-family: var(--font-lp-calli), var(--font-elegant-ar), Georgia, serif; font-style: italic; font-size: 1em; }
+
+/* the page header (html:108-114): the pale-orange eyebrow pill with the page's icon, then the 32px title and its line */
+.dk-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: rgb(var(--dk-tint)); color: rgb(var(--dk-brand-ink)); border-radius: 999px; padding: 7px 14px; font: 600 12.5px/1 var(--font-sans), system-ui, sans-serif; }
+.dk-eyebrow svg { width: 15px; height: 15px; flex: none; }
+.dk-phead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 10px 0 22px; flex-wrap: wrap; }
+.dk-phead h1 { font-size: 32px; font-weight: 700 !important; line-height: 1.2; margin: 0; letter-spacing: -.01em; color: rgb(var(--dk-ink)); }
+[dir=rtl] .dk-phead h1 { line-height: 1.35; letter-spacing: 0; }
+.dk-phead p { margin: 6px 0 0; color: rgb(var(--dk-muted)); max-width: 620px; font-size: 14px; line-height: 1.55; }
+
+/* two-tone icons (html:665-666): the outline in espresso, the one tinted shape in pale orange */
+.dk-i2 { stroke: var(--icon-line); flex: none; }
+.dk-i2 .dk-tn { fill: var(--icon-tint); }
+.dk-i2 [fill="currentColor"] { fill: var(--icon-line); }
+
+/* a page's entrance (html:194-195, :1344-1346): the header, cards and sections rise 14px and fade in, a little apart */
+@keyframes dk-rise { from { opacity: 0; transform: translateY(14px); } }
+.dk-reveal { animation: dk-rise .7s var(--dk-ease) both; }
+/* a changed row flashes pale orange and fades over 2.4s (mps.js:464) */
+@keyframes dk-flash { 0%, 30% { background-color: rgb(var(--dk-tint)); } 100% { background-color: transparent; } }
+.dk-flash { animation: dk-flash 2.4s var(--dk-ease) both; }
+
+/* the solid status tags (mps.js:462-463, html «st-d»): 7px corners, no dot, 12px */
+.dk-tag { display: inline-block; padding: 2px 9px; border-radius: 7px; font: 600 12px/18px var(--font-sans), system-ui, sans-serif; white-space: nowrap; }
+
+/* the side drawer and the blurred page behind it (html:220-228) */
+.dk-scrim { position: fixed; inset: 0; background: #1b120c66; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity .35s var(--dk-ease); z-index: 70; }
+.dk-scrim.on { opacity: 1; pointer-events: auto; }
+.dk-drawer { position: fixed; top: 0; bottom: 0; inset-inline-end: 0; width: min(520px, 94vw); background: #fff; z-index: 71; box-shadow: var(--dk-shadow-lg); transform: translateX(105%); transition: transform .5s var(--dk-ease); display: flex; flex-direction: column; color: rgb(var(--dk-ink)); }
+[dir=rtl] .dk-drawer { transform: translateX(-105%); }
+.dk-drawer.on, [dir=rtl] .dk-drawer.on { transform: none; }
+.dk-drawer > header { display: flex; align-items: center; gap: 10px; padding: 18px 22px; border-bottom: 1px solid rgb(var(--dk-line)); }
+.dk-drawer > .dk-drawer-body { padding: 20px 22px; overflow: auto; flex: 1; }
+.dk-drawer > footer { padding: 14px 22px; border-top: 1px solid rgb(var(--dk-line)); display: flex; gap: 8px; justify-content: flex-end; }
+
+/* the bottom-corner toasts (html:225-237): a white card with a rounded icon square that pops in on a spring */
+@keyframes dk-pop { from { opacity: 0; transform: translateY(16px) scale(.96); } }
+.dk-toasts { position: fixed; bottom: 22px; inset-inline-end: 22px; display: flex; flex-direction: column; gap: 10px; z-index: 80; }
+/* while a side drawer is open the toasts move to the other side, so they never cover its buttons (owner, 9 Dec) */
+body:has(.dk-drawer.on) .dk-toasts { inset-inline-end: auto; inset-inline-start: 22px; }
+.dk-toast { background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; box-shadow: var(--dk-shadow-lg); padding: 12px 16px; display: flex; gap: 12px; align-items: center; animation: dk-pop .6s var(--dk-spring) both; min-width: 260px; color: rgb(var(--dk-ink)); transition: opacity .4s, transform .4s; }
+.dk-toast.out { opacity: 0; transform: translateY(10px); }
+.dk-toast .dk-toast-ic { width: 36px; height: 36px; border-radius: 10px; background: rgb(var(--dk-good-tint)); color: rgb(var(--dk-good)); display: grid; place-items: center; font-weight: 700; flex: none; }
+.dk-toast b { font: 600 14px/1.4 var(--font-sans), system-ui, sans-serif; }
+.dk-toast .dk-toast-sub { color: rgb(var(--dk-muted)); font-size: 12px; }
+/* the new-order pop-up (html:199-210): slides in from the screen edge, the «D» bounces and rings twice, a thin orange bar
+   runs down its 5 seconds (held while the mouse is on it), × closes it, then it fades and sinks a little */
+.dk-toast--order { position: relative; overflow: hidden; --tx: 120%; animation: dk-toast-in .75s var(--dk-spring) both; }
+[dir=rtl] .dk-toast--order { --tx: -120%; }
+@keyframes dk-toast-in { from { opacity: 0; transform: translateX(var(--tx)) scale(.92); } 60% { opacity: 1; } }
+.dk-toast--order .dk-toast-ic { position: relative; background: rgb(var(--brand) / .14); color: rgb(var(--brand)); animation: dk-bounce .9s .55s var(--dk-spring) both; }
+.dk-toast--order .dk-toast-ic::after { content: ""; position: absolute; inset: -4px; border-radius: inherit; border: 2px solid rgb(var(--brand)); opacity: 0; animation: dk-ring2 1.3s .7s ease-out 2; }
+@keyframes dk-bounce { 0%, 100% { transform: none; } 30% { transform: scale(1.18) rotate(-8deg); } 55% { transform: scale(.95) rotate(4deg); } 75% { transform: scale(1.04); } }
+@keyframes dk-ring2 { 0% { opacity: .7; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.55); } }
+.dk-toast-bar { position: absolute; inset-inline: 0; bottom: 0; height: 3px; background: rgb(var(--brand)); transform-origin: left; animation: dk-toast-bar var(--ms, 5000ms) linear both; }
+[dir=rtl] .dk-toast-bar { transform-origin: right; }
+@keyframes dk-toast-bar { to { transform: scaleX(0); } }
+.dk-toast--order:hover .dk-toast-bar { animation-play-state: paused; }
+.dk-toast-x { flex: none; align-self: flex-start; margin-inline-start: auto; width: 24px; height: 24px; margin-top: -4px; margin-inline-end: -8px; border-radius: 8px; color: rgb(var(--dk-muted)); display: grid; place-items: center; transition: background .15s, color .15s; }
+.dk-toast-x:hover { background: rgb(var(--dk-ink) / .08); color: rgb(var(--dk-ink)); }
+.dk-toast--order.leaving { animation: dk-toast-out .26s cubic-bezier(.4, 0, .2, 1) both; pointer-events: none; }
+.dk-toast--order.leaving .dk-toast-ic, .dk-toast--order.leaving .dk-toast-ic::after { animation: none; }
+.dk-toast--order.leaving .dk-toast-bar { animation-play-state: paused; }
+@keyframes dk-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(.97); } }
+
+/* an empty list (mps.js:452-454): a two-tone 48px icon, a 16px bold title, a muted hint and the main pill button */
+.dk-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 40px 20px; }
+.dk-empty > svg { width: 48px; height: 48px; margin-bottom: 4px; }
+.dk-empty h3 { font: 700 16px/1.4 var(--font-sans), system-ui, sans-serif; margin: 0; color: rgb(var(--dk-ink)); }
+.dk-empty p { margin: 0 0 8px; max-width: 380px; color: rgb(var(--dk-muted)); font-size: 13.5px; line-height: 1.6; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-btn, .dk-link::after, .dk-reveal, .dk-flash, .dk-toast, .dk-toast--order, .dk-toast--order .dk-toast-ic, .dk-toast--order .dk-toast-ic::after, .dk-drawer, .dk-scrim { animation: none !important; transition: none !important; }
+}
+/* ---- the sidebar (mock-up renderSide html:1180-1188, html:43-69, sidebar-fold.js) ---- */
+.dk-side { background: #fff; border-inline-end: 1px solid rgb(var(--dk-line)); padding: 18px 14px; gap: 3px; overflow-x: hidden; transition: width .35s var(--dk-ease), padding .35s var(--dk-ease), transform .3s ease; }
+.dk-logo { display: flex; align-items: center; gap: 10px; padding: 8px 8px 18px; font: 700 19px/1 var(--font-sans), system-ui, sans-serif; position: relative; }
+.dk-logo-mark { width: 26px; height: 30px; display: block; overflow: visible; flex: none; }
+.dk-logo-cut { fill: #e67726; transform-box: fill-box; transform-origin: center; animation: dk-cut .7s var(--dk-spring) .25s both; transition: transform .35s var(--dk-spring); }
+.dk-logo:hover .dk-logo-cut { transform: translate(-2.5px, 2.5px) rotate(-8deg); }
+.dk-logo-body { transition: transform .35s var(--dk-spring); transform-box: fill-box; transform-origin: center; }
+.dk-logo:hover .dk-logo-body { transform: scale(1.04); }
+@keyframes dk-cut { from { transform: translate(-7px, 7px) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
+/* the name: a warm espresso gradient that slides out from the mark after the corner settles; an orange sheen crosses it on hover */
+.dk-logo-name { white-space: nowrap; overflow: hidden; max-width: 180px; padding: 2px 0; background: linear-gradient(100deg, #1b120c 0 38%, #e67726 50%, #5c3f2c 62% 100%); background-size: 260% 100%; background-position: 100% 0; -webkit-background-clip: text; background-clip: text; color: transparent; animation: dk-name .6s var(--dk-ease) .45s both; transition: background-position .9s var(--dk-ease), max-width .35s var(--dk-ease); }
+.dk-logo:hover .dk-logo-name { background-position: 0 0; }
+@keyframes dk-name { from { opacity: 0; transform: translateX(8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+[dir=ltr] .dk-logo-name { animation-name: dk-name-l; }
+@keyframes dk-name-l { from { opacity: 0; transform: translateX(-8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+/* the logo animates once per visit: moving between dashboard pages shows it in place (html:49) */
+html.dk-logo-done :is(.dk-logo-cut, .dk-logo-body, .dk-logo-name) { animation-duration: 1ms !important; animation-delay: 0s !important; }
+
+.dk-nav { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; color: rgb(var(--dk-ink-2)); position: relative; width: 100%; text-align: start; font-size: 14px; line-height: 1.55; transition: background-color .25s var(--dk-ease), color .25s, padding .35s var(--dk-ease); }
+.dk-nav:hover { background: rgb(var(--dk-soft)); }
+.dk-nav.on { background: rgb(var(--dk-tint)); color: rgb(var(--dk-brand-ink)); font-weight: 600; }
+/* the 3px orange bar on the sidebar's outer edge */
+.dk-nav.on::before { content: ""; position: absolute; inset-inline-start: -14px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: rgb(var(--brand)); }
+.dk-nav-label, .dk-nav .dk-chev { white-space: nowrap; transition: opacity .22s ease .14s; }
+.dk-nav .dk-chev { margin-inline-start: auto; width: 14px; height: 14px; flex: none; transition: transform .3s var(--dk-ease), opacity .22s ease .14s; }
+.dk-nav .dk-nav-badge + .dk-chev { margin-inline-start: 6px; }
+.dk-nav.open .dk-chev { transform: rotate(180deg); }
+/* sub-pages slide open and shut (html:61-65) */
+.dk-subs { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s var(--dk-ease); }
+.dk-subs.open { grid-template-rows: 1fr; }
+.dk-subs > ul { overflow: hidden; min-height: 0; }
+.dk-subs a, .dk-subs li > span { display: flex; align-items: center; gap: 6px; width: 100%; text-align: start; padding: 6px 10px; padding-inline-start: 38px; color: rgb(var(--dk-muted)); border-radius: 8px; font-size: 13px; line-height: 1.55; position: relative; transition: color .2s, background-color .2s; }
+.dk-subs a:hover { color: rgb(var(--dk-ink)); background: rgb(var(--dk-soft)); }
+/* the chosen sub-page: no fill, brand-ink words and a small orange diamond before the name (html:66-69) */
+.dk-subs a.on { color: rgb(var(--dk-brand-ink)); font-weight: 600; }
+.dk-subs a.on::before { content: ""; position: absolute; inset-inline-start: 22px; top: 50%; width: 6px; height: 6px; margin-top: -3px; background: rgb(var(--brand)); transform: rotate(45deg); }
+/* the bottom: Help above Settings, a line, the fold button on the far side of its own row */
+.dk-side-foot { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; gap: 3px; }
+.dk-sf-row { border-top: 1px solid rgb(var(--dk-line)); margin-top: 8px; padding-top: 10px; display: flex; justify-content: flex-end; gap: 6px; }
+.dk-sf-btn { margin-inline-end: 6px; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: rgb(var(--dk-muted)); border: 1px solid transparent; transition: background-color .2s, color .2s; flex: none; }
+.dk-sf-btn:hover { background: rgb(var(--dk-soft)); color: rgb(var(--dk-ink)); }
+.dk-sf-btn:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+/* the panel-left icon faces the sidebar's side, and turns when folded */
+.dk-sf-btn svg { transition: transform .35s var(--dk-spring); }
+[dir=ltr] .dk-sf-btn svg { transform: scaleX(-1); }
+html[data-side=collapsed] .dk-sf-btn svg { transform: scaleX(-1); }
+html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
+/* folded (large screens): the names fade out first, then the bar narrows around the icons; counts become a 9px red dot */
+@media (min-width: 1024px) {
+  html[data-side=collapsed] .dk-side .dk-nav { padding-inline: 14px; }
+  html[data-side=collapsed] .dk-side :is(.dk-nav-label, .dk-chev) { opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+  html[data-side=collapsed] .dk-logo-name { max-width: 0; }
+  html[data-side=collapsed] .dk-logo { gap: 0; padding-inline: 11px; }
+  html[data-side=collapsed] .dk-subs { grid-template-rows: 0fr !important; }
+  html[data-side=collapsed] .dk-sf-row { justify-content: center; }
+  html[data-side=collapsed] .dk-sf-btn { margin: 0; }
+  html[data-side=collapsed] .dk-nav .dk-nav-badge { position: absolute; top: 5px; inset-inline-end: 12px; min-width: 9px; width: 9px; height: 9px; padding: 0; font-size: 0; border: 2px solid #fff; box-sizing: content-box; }
+}
+
+/* ---- the top bar (mock-up renderTop, html:75-90) ---- */
+.dk-top { border-bottom: 1px solid rgb(var(--dk-line)); background: color-mix(in srgb, #fff 86%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.dk-crumbs { font-size: 13px; color: rgb(var(--dk-muted)); display: flex; gap: 6px; align-items: center; white-space: nowrap; min-width: 0; }
+.dk-crumbs b { color: rgb(var(--dk-ink)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+/* the round buttons: a 38px white circle with a line that lifts 1px on hover */
+.dk-ibtn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgb(var(--dk-line)); background: #fff; position: relative; transition: transform .2s var(--dk-ease), border-color .2s; flex: none; color: rgb(var(--dk-ink)); }
+.dk-ibtn:hover { transform: translateY(-1px); }
+.dk-ibtn[aria-expanded=true] { border-color: rgb(var(--brand)); }
+/* the bell rings when the cursor comes over it and its badge pops; pressing adds nothing (html:85-90) */
+.dk-bell svg { display: block; transform-origin: 50% 10%; will-change: transform; backface-visibility: hidden; }
+.dk-bell:hover svg { animation: dk-bell-ring .95s cubic-bezier(.37, 0, .63, 1) both; }
+.dk-bell:hover .dk-bell-badge { animation: dk-bell-dot .5s var(--dk-spring) both; }
+.dk-bell-badge { animation: dk-bell-in .5s var(--dk-spring); }
+@keyframes dk-bell-ring { 0% { transform: rotate(0); } 12% { transform: rotate(16deg); } 26% { transform: rotate(-13deg); } 40% { transform: rotate(9deg); } 54% { transform: rotate(-6deg); } 68% { transform: rotate(3.5deg); } 82% { transform: rotate(-1.5deg); } 100% { transform: rotate(0); } }
+@keyframes dk-bell-dot { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes dk-bell-in { from { transform: scale(.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .dk-side, .dk-nav, .dk-subs, .dk-logo-cut, .dk-logo-body, .dk-logo-name, .dk-nav-label, .dk-bell svg, .dk-bell-badge, .dk-ibtn { animation: none !important; transition: none !important; }
+}
+/* ---- the top bar's search pill (mock-up html:1646-1673, easyui IOSSearchBar, MIT, Suraj Maurya: licenses/easyui-LICENSE.txt) ---- */
+.dk-isb-pill { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-radius: 999px; background: #fff; border: 1px solid rgb(var(--dk-line)); transition: border-color .2s, box-shadow .2s; cursor: text; }
+.dk-isb-pill:hover { border-color: #d9cdbd; }
+.dk-isb.on .dk-isb-pill { border-color: rgb(var(--brand)); box-shadow: 0 0 0 3px rgba(230, 119, 38, .18), var(--dk-shadow); }
+.dk-isb-ic { flex: none; display: grid; place-items: center; color: rgb(var(--dk-muted)); }
+.dk-isb-pill input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none; font: inherit; font-size: 14px; line-height: normal !important; color: rgb(var(--dk-ink)); padding: 0; }
+.dk-isb-pill input::placeholder { color: rgb(var(--dk-muted)); opacity: 1; }
+.dk-isb-pill input::-webkit-search-cancel-button, .dk-isb-pill input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.dk-isb-x { flex: none; width: 22px; height: 22px; margin-inline-start: -4px; border-radius: 50%; background: rgb(var(--dk-soft)); color: rgb(var(--dk-muted)); display: grid; place-items: center; opacity: 0; transform: scale(.8); pointer-events: none; transition: opacity .15s, transform .15s, color .15s, background-color .15s; }
+.dk-isb-x svg { width: 12px; height: 12px; }
+.dk-isb-x:hover { color: rgb(var(--dk-ink)); background: rgb(var(--dk-line)); }
+.dk-isb.has .dk-isb-x { opacity: 1; transform: none; pointer-events: auto; }
+.dk-isb-k { flex: none; font: 500 11px/1 var(--font-plex), system-ui, sans-serif; border: 1px solid rgb(var(--dk-line)); border-radius: 6px; padding: 4px 6px; color: rgb(var(--dk-muted)); white-space: nowrap; }
+.dk-isb.on .dk-isb-k, .dk-isb.has .dk-isb-k { display: none; }
+.dk-isb-res { position: absolute; top: calc(100% + 8px); inset-inline: 0; z-index: 60; background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; box-shadow: var(--dk-shadow-lg); padding: 6px; max-height: min(380px, 60vh); overflow: auto; opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: 50% 0; pointer-events: none; transition: opacity .18s, transform .25s var(--dk-ease); }
+.dk-isb.on .dk-isb-res { opacity: 1; transform: none; pointer-events: auto; }
+@media (max-width: 760px) { .dk-isb-k { display: none; } }
+@media (prefers-reduced-motion: reduce) { .dk-isb-res, .dk-isb-x { transition: none; } }
+/* ---- the bell's panel (mock-up hpr.js section 1): it drops in 8px and grows from .98; its tabs on a 16px track ---- */
+@keyframes dk-pop-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+.dk-bellpop { box-shadow: var(--dk-shadow-lg); animation: dk-pop-in .35s var(--dk-ease) both; }
+.dk-bell-tabs.dk-pill--tabs { display: flex; border-radius: 16px; padding: 4px; gap: 3px; }
+.dk-bell-tabs.dk-pill--tabs .dk-pill-it { padding: 7px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1; }
+.dk-bell-tabs .dk-pill-ind { border-radius: 12px; box-shadow: 0 1px 3px rgba(27, 18, 12, .12); }
+.dk-bell-tabs .dk-pill-it.is-on { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .dk-bellpop { animation: none; } }
+/* ---- the account chip and its menu (mock-up hpr.js section 3, gooey.js:58-66): the chip is a beige pill (the gooey
+   colour) with the store's first letter on espresso; the menu is drawn on the liquid panel (components/dash/Select.tsx
+   GooeyMenu), its first and last parts with the panel's 22px corners ---- */
+.dk-acct { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 3px; padding-inline-end: 10px; border-radius: 999px; border: 1px solid transparent; background: var(--gx-bg, #f1ebe3); color: var(--gx-fg, #1b120c); font: 600 13px/1 var(--font-sans), system-ui, sans-serif; flex: none; transition: border-color .25s, transform .2s var(--dk-ease); }
+.dk-acct:hover { transform: translateY(-1px); }
+.dk-acct:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.dk-acct.is-face { width: 100%; height: 100%; pointer-events: none; transform: none; box-sizing: border-box; }
+.dk-an { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-ach { display: grid; color: inherit; }
+.dk-ach svg { width: 14px; height: 14px; stroke: currentColor; transition: transform .3s var(--dk-ease); }
+.dk-acct[aria-expanded=true] .dk-ach svg { transform: rotate(180deg); }
+.dk-av { width: 30px; height: 30px; border-radius: 50%; background: rgb(var(--dk-ink)); color: #f8f5ef; display: grid; place-items: center; font: 700 13px/1 var(--font-sans), system-ui, sans-serif; flex: none; }
+.dk-av.big { width: 52px; height: 52px; font-size: 20px; border-radius: 16px; }
+@media (max-width: 1100px) { .dk-an { display: none; } }
+@media (max-width: 640px) { .dk-acct { padding-inline-end: 3px; } .dk-ach { display: none; } }
+.dk-acm { font-family: var(--font-plex), var(--font-sans), system-ui, sans-serif; color: rgb(var(--dk-ink)); --soft: 246 242 236; --fg: 27 18 12; --muted: 110 95 82; }
+.dk-acm > :first-child { border-radius: 22px 22px 0 0; }
+.dk-acm > :last-child { border-radius: 0 0 22px 22px; }
+.dk-ah { display: flex; gap: 14px; align-items: center; padding: 18px 20px; }
+.dk-ahm { min-width: 0; display: grid; gap: 3px; }
+.dk-ahm b { font: 700 16px/1.2 var(--font-sans), system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.dk-url { all: unset; font-size: 12px; color: rgb(var(--dk-muted)); text-align: start; cursor: pointer; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color .2s, text-decoration-color .2s; }
+.dk-url:hover:not(:disabled) { color: rgb(var(--dk-ink)); text-decoration-color: currentColor; }
+.dk-url:disabled { cursor: default; }
+.dk-url:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; border-radius: 4px; }
+.dk-ahl { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.dk-ahl button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 0; color: rgb(var(--dk-brand-ink)); font: 600 12px/1.4 var(--font-sans), system-ui, sans-serif; }
+.dk-ahl button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.dk-ahl button:disabled { opacity: .55; cursor: not-allowed; }
+.dk-acm-sec { border-top: 1px solid rgb(var(--dk-line)); }
+.dk-rows { border-top: 1px solid rgb(var(--dk-line)); }
+.dk-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 20px; border: 0; background: none; color: rgb(var(--dk-ink)); font: 500 14px/1.3 var(--font-plex), var(--font-sans), system-ui, sans-serif; text-align: start; transition: background-color .2s; cursor: pointer; }
+.dk-row + .dk-row { border-top: 1px solid rgb(var(--dk-line)); }
+.dk-row:hover { background: rgb(var(--dk-soft)); }
+.dk-row.is-off { opacity: .4; cursor: not-allowed; }
+.dk-row.is-off:hover { background: none; }
+.dk-lang { justify-content: space-between; }
+.dk-lang > span { display: flex; align-items: center; gap: 12px; }
+.dk-lang em { font-style: normal; font: 600 12px/1 var(--font-sans), system-ui, sans-serif; border: 1px solid rgb(var(--dk-line)); border-radius: 999px; padding: 5px 10px; }
+.dk-abot { display: flex; align-items: center; gap: 10px; padding-block: 10px; padding-inline: 20px 14px; border-top: 1px solid rgb(var(--dk-line)); background: rgb(var(--dk-soft)); }
+.dk-out { flex: 1; display: flex; align-items: center; justify-content: flex-start; gap: 10px; padding: 9px 10px; margin-inline-start: -10px; border: 0; border-radius: 12px; background: none; color: rgb(var(--dk-bad)); font: 600 13.5px/1 var(--font-sans), system-ui, sans-serif; transition: background-color .2s; }
+.dk-out:hover { background: rgb(var(--dk-bad-tint)); }
+/* ---- end of the merchant dashboard's shared look ---- */
 /* ---- printing an order's A4 invoice (components/InvoiceSheet.tsx OrderInvoice): while html has .invoice-printing, only
    the invoice goes to paper, one A4 sheet edge to edge, without the window around it ---- */
 @page invoice { size: A4; margin: 0; }

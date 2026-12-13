@@ -55,6 +55,10 @@ export type PlatformSettings = {
   /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
      OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
   invoice_printing: { on: boolean };
+  /* whether a merchant's dashboard pops up «طلب جديد #n» in the corner when a customer's order arrives while it is open
+     (components/dash/Toast.tsx, mock-up html:199-210). Off: the order still reaches the bell and the Orders page, with no
+     pop-up. Owner's rule (13 Dec 2026): every new feature can be switched on and off in Diwan. Starts on. */
+  new_order_popup: { on: boolean };
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -63,13 +67,13 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
-   and whether merchants can print an order's invoice.
+   whether merchants can print an order's invoice, and whether a new order pops up on their dashboard.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
    signed in. */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "new_order_popup"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -138,6 +142,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   },
   /* SAMPLE starting value (owner, 13 Dec 2026): on */
   invoice_printing: { on: true },
+  /* SAMPLE starting value (13 Dec 2026): on, as in the mock-up */
+  new_order_popup: { on: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -338,6 +344,7 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
     }
 
     case "invoice_printing":
+    case "new_order_popup":
       return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
   }
   return null;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
+import { PageHead } from "./dash/PageHead";
 import { PageBody, type MerchantPage } from "./dukkanPages";
 import { merchantCall, onServer } from "./merchantApi";
 import { usePrefs } from "./Prefs";
@@ -14,11 +15,11 @@ import { usePageTitle } from "./pageTitle";
 
 export const fromDukkanWords = {
   en: {
-    title: "From Dukkan", sub: "Guides, news and rules from the Dukkan team.", empty: "Nothing from Dukkan yet. New guides and news will show here.",
+    title: "From Dukkan", h1: ["Guides and news ", "from our team"], sub: "Guides, news and rules from the Dukkan team.", empty: "Nothing from Dukkan yet. New guides and news will show here.",
     signedOut: "Sign in to your account to read Dukkan's pages.", pinned: "Pinned", unread: "New", back: "All pages", missing: "This page is not available.", failed: "Could not load. Check your connection and try again.", retry: "Try again",
   },
   ar: {
-    title: "من دكان", sub: "أدلة وأخبار وقواعد من فريق دكان.", empty: "لا يوجد شيء من دكان بعد. ستظهر هنا الأدلة والأخبار الجديدة.",
+    title: "من دكان", h1: ["أدلة وأخبار ", "من فريقنا"], sub: "أدلة وأخبار وقواعد من فريق دكان.", empty: "لا يوجد شيء من دكان بعد. ستظهر هنا الأدلة والأخبار الجديدة.",
     signedOut: "سجّل الدخول إلى حسابك لقراءة صفحات دكان.", pinned: "مثبّتة", unread: "جديد", back: "كل الصفحات", missing: "هذه الصفحة غير متاحة.", failed: "تعذّر التحميل. تحقق من الاتصال وحاول مجددًا.", retry: "حاول مجددًا",
   },
 };
@@ -120,10 +121,8 @@ export function FromDukkanList() {
   const s = useMerchant("/api/dukkan-pages", (d) => (Array.isArray(d.pages) ? (d.pages as MerchantPage[]) : []), again);
   return (
     <Frame>
-      <div>
-        <h1 className="text-xl font-extrabold">{w.title}</h1>
-        <p className="mt-1 text-sm text-muted">{w.sub}</p>
-      </div>
+      {/* the shared page header (mock-up hpr.js W.fromdukkan): eyebrow «من دكان», «أدلة وأخبار من فريقنا» */}
+      <PageHead icon="mega" eyebrow={w.title} title={w.h1[0]} accent={w.h1[1]} note={w.sub} className="-mb-6" />
       {s.kind === "loading" ? (
         <div className="space-y-3" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-card ring-1 ring-fg/10" />)}</div>
       ) : s.kind === "out" ? (

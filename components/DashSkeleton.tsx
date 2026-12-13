@@ -7,36 +7,53 @@ export type DashVariant = "home" | "reports" | "table" | "split" | "invoice" | "
 
 const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10";
 
+/* The frame is drawn with the real shell's own pieces (DashboardBar.tsx: .dk-side, .dk-top, .dk-ibtn and the search pill's
+   sizes in globals.css), so nothing jumps when the page arrives: the sidebar with the logo, the quick switch (kept, an
+   owner's choice), the menu rows and Help / Settings / fold at its foot; the top bar with the breadcrumb at the start and
+   the search pill, the support and bell buttons and the account chip at the end. `tabs` is how deep the page sits (the
+   breadcrumb has one more step: Dukkan). */
+/* menu labels are of different lengths */
+const ROW_W = ["w-14", "w-16", "w-20", "w-12", "w-24", "w-16", "w-20"];
+
 function Frame({ tabs = 1, children }: { tabs?: number; children: React.ReactNode }) {
   return (
     <div role="status" aria-label="Loading" className="dash min-h-screen bg-page">
       {/* Sidebar */}
-      <aside aria-hidden className="fixed inset-y-0 start-0 z-40 hidden w-[var(--side-w)] flex-col border-e border-fg/10 bg-card lg:flex">
-        <div className="flex h-16 items-center border-b border-fg/10 px-4">
-          <Skeleton className="h-8 w-28" />
+      <aside aria-hidden className="dk-side fixed inset-y-0 start-0 z-40 hidden w-[var(--side-w)] flex-col lg:flex">
+        <div className="flex items-center gap-[10px] px-2 pb-[18px] pt-2">
+          <Skeleton className="h-8 w-7 !rounded-lg" />
+          <Skeleton className="h-5 w-16 !rounded-md" />
         </div>
-        <Skeleton className="mx-4 mt-4 h-12" />
-        <div className="mt-6 space-y-2 px-3">
-          {Array.from({ length: 5 }, (_, i) => (
-            <Skeleton key={i} className="h-11 w-full" />
+        <Skeleton className="mb-2 h-[46px] w-full" />
+        <div className="space-y-[3px]">
+          {Array.from({ length: 7 }, (_, i) => (
+            <div key={i} className="flex h-[38px] items-center gap-[10px] px-[10px]">
+              <Skeleton className="h-5 w-5 !rounded-md" />
+              <Skeleton className={`h-3 !rounded-md ${ROW_W[i % ROW_W.length]}`} />
+            </div>
           ))}
+        </div>
+        <div className="dk-side-foot">
+          <Skeleton className="h-[38px] w-full !rounded-[10px]" />
+          <Skeleton className="h-[38px] w-full !rounded-[10px]" />
+          <div className="mt-2 border-t border-[rgb(var(--dk-line))] pt-3">
+            <Skeleton className="h-7 w-7 !rounded-lg" />
+          </div>
         </div>
       </aside>
 
-      {/* Header strip */}
-      <div className="sticky top-0 z-[35] border-b border-fg/10 bg-card/90">
-        <div className="flex min-h-16 items-center justify-between gap-4 px-5 md:px-10">
-          <div className="flex gap-6">
-            {Array.from({ length: tabs }, (_, i) => (
-              <Skeleton key={i} className="my-5 h-4 w-24 !rounded-md" />
+      {/* Top bar */}
+      <div className="dk-top sticky top-0 z-[35]">
+        <div className="flex min-h-[62px] items-center gap-3 px-5 py-3 md:px-7">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {Array.from({ length: tabs + 1 }, (_, i) => (
+              <Skeleton key={i} className={`h-3 !rounded-md ${i ? "w-24" : "w-12"}`} />
             ))}
           </div>
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-9 w-28" />
-            <Skeleton className="h-9 w-9" />
-            <Skeleton className="h-9 w-9" />
-            <Skeleton className="h-9 w-9 !rounded-full" />
-          </div>
+          <Skeleton className="hidden h-10 w-[260px] !rounded-full md:block" />
+          <Skeleton className="h-[38px] w-[38px] !rounded-full" />
+          <Skeleton className="h-[38px] w-[38px] !rounded-full" />
+          <Skeleton className="h-[38px] w-[130px] !rounded-full" />
         </div>
       </div>
 

@@ -34,8 +34,27 @@ const config: Config = {
         "brand-mist": channel("brand-mist"),
         "brand-ink": channel("brand-ink"),
         "brand-dark": channel("brand-dark"),
+        /* the merchant dashboard's espresso set (app/globals.css, redesign mock-up 13 Dec 2026) */
+        "dk-ink": channel("dk-ink"),
+        "dk-ink-2": channel("dk-ink-2"),
+        "dk-muted": channel("dk-muted"),
+        "dk-line": channel("dk-line"),
+        "dk-soft": channel("dk-soft"),
+        "dk-tint": channel("dk-tint"),
+        "dk-brand-ink": channel("dk-brand-ink"),
+        "dk-good": channel("dk-good"),
+        "dk-good-tint": channel("dk-good-tint"),
+        "dk-bad": channel("dk-bad"),
+        "dk-bad-tint": channel("dk-bad-tint"),
+        "dk-warn": channel("dk-warn"),
+        "dk-warn-tint": channel("dk-warn-tint"),
         "sf-text": mix("sf-text"),
         "sf-primary": mix("sf-primary"),
+      },
+      /* the dashboard's two faces (mock-up html:17-19): Readex Pro for titles and buttons, IBM Plex Sans Arabic for text */
+      fontFamily: {
+        display: ["var(--font-sans)", "var(--font-plex)", "system-ui", "sans-serif"],
+        body: ["var(--font-plex)", "var(--font-sans)", "system-ui", "sans-serif"],
       },
       /* "transition" also carries `scale`, so the press in globals.css eases on every button that already has a
          transition, without touching its hover lift (scale and transform add up) */
