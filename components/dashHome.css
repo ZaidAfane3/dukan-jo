@@ -106,6 +106,9 @@ html[lang=en] .dh-acc { font-family: var(--font-elegant-ar), Georgia, serif; fon
 [dir=rtl] .dh-link .dh-arw { transform: scaleX(-1); }
 [dir=rtl] .dh-link:hover .dh-arw { transform: scaleX(-1) translateX(4px); }
 
+/* a card rising in (the mock-up's "rise": 14px up, faded in, over 0.7 s); each card sets its own delay */
+.dh-rise { animation: dh-rise .7s var(--dh-ease) both; }
+@keyframes dh-rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes dh-grow { from { transform: scaleY(0); } }
 @keyframes dh-pulse { from { transform: scale(.75); opacity: .9; } to { transform: scale(1.35); opacity: 0; } }
 @keyframes dh-fill { from { width: 0; } }

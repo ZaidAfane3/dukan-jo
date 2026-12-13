@@ -51,7 +51,7 @@ const icon = {
 /* the mock-up's cards: white with a hairline, the abandoned carts on a soft one (no border). Each rises in on the page's
    first draw, one after another. PARITY: use the shared entrance animation (rise .7s) once it is merged. */
 const card = "min-w-0 rounded-[18px] border border-fg/10 bg-card p-5";
-const rise = "animate-[fadeIn_0.7s_cubic-bezier(.22,1,.36,1)_both]";
+const rise = "dh-rise";
 const head = "mb-3.5 flex items-center justify-between gap-2.5";
 
 /* A real store's home page: what Dukkan does not count yet says so, instead of showing a 0 that looks like a fact. A
