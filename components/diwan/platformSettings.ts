@@ -58,6 +58,9 @@ export type PlatformSettings = {
   commission: CommissionSettings;
   commission_payee: CommissionPayee;
   reports_features: ReportsFeatures;
+  /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
+     OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
+  invoice_printing: { on: boolean };
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -66,12 +69,13 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "reports_features"];
-/* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway.
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "reports_features"];
+/* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
+   whether merchants can print an order's invoice, and which parts of the reports page are switched on.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
    signed in. */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "reports_features"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "reports_features"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -140,6 +144,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   },
   /* SAMPLE: both on, as the mock-up draws the page (owner decides whether they stay) */
   reports_features: { activity: true, files: true },
+  /* SAMPLE starting value (owner, 13 Dec 2026): on */
+  invoice_printing: { on: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -343,6 +349,8 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       if (!isObj(v) || typeof v.activity !== "boolean" || typeof v.files !== "boolean") return null;
       return { activity: v.activity, files: v.files };
     }
+    case "invoice_printing":
+      return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
   }
   return null;
 }
