@@ -1,6 +1,6 @@
 import type { Lang } from "./content";
 
-/* Copy for the Orders and Invoice customization pages. */
+/* Copy for the Orders and Invoice customization pages, and the words printed on the A4 invoice. */
 
 export const STATUS_KEYS = ["pending", "review", "processing", "shipping", "delivered", "cancelled", "refunded"] as const;
 export type StatusKey = (typeof STATUS_KEYS)[number];
@@ -41,6 +41,8 @@ type OrdersCopy = {
   total: string;
   status: string;
   delete: string;
+  /* opens the order's A4 invoice (components/InvoiceSheet.tsx OrderInvoice), when Diwan has invoice printing on */
+  invoiceBtn: string;
   deleteAsk: string;
   deleteReason: string;
   deleteReasonPh: string;
@@ -169,6 +171,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     total: "Total",
     status: "Order status",
     delete: "Delete order",
+    invoiceBtn: "Invoice",
     deleteAsk: "Delete this order? This cannot be undone.",
     deleteReason: "Why are you deleting this order?",
     deleteReasonPh: "This reason will be sent to Dukkan in case anything goes wrong.",
@@ -278,6 +281,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     total: "الإجمالي",
     status: "حالة الطلب",
     delete: "حذف الطلب",
+    invoiceBtn: "الفاتورة",
     deleteAsk: "هل تريد حذف هذا الطلب؟ لا يمكن التراجع عن ذلك.",
     deleteReason: "لماذا تحذف هذا الطلب؟",
     deleteReasonPh: "سيتم إرسال هذا السبب إلى دكان في حال حدوث أي مشكلة.",
@@ -357,11 +361,21 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
 
 type Row = { key: keyof InvoiceSettings; label: string; hint?: string };
 
+/* The «تخصيص الفواتير» page (components/Invoices.tsx), as in the owner's mock-up of 13 Dec 2026 (redesign/wip/store-settings.js,
+   item 29): one A4 invoice for every store (no printer receipt and no choice between the two). */
 type InvoiceCopy = {
   title: string;
+  /* the page head: its small label, its title (the last words in the brand colour) and the line under it */
+  eyebrow: string;
+  headTitle: string;
+  headAccent: string;
+  headSub: string;
   reset: string;
   sampleNote: string;
+  preview: string;
+  /* the order rows' box first, then product, then store (owner, 9 Dec) */
   groups: { title: string; rows: Row[] }[];
+  shared: string;
   issueTitle: string;
   invoiceTitle: string;
   invoiceTitleHint: string;
@@ -369,17 +383,19 @@ type InvoiceCopy = {
   langs: [string, string];
   storeName: string;
   storeNameHint: string;
-  storeNamePh: string;
   taxNumber: string;
   taxNumberHint: string;
+  showLogo: string;
+  thanks: string;
+  thanksText: string;
+  thanksHint: string;
+  qr: string;
+  qrHint: string;
   saved: string;
-  titleDefault: string;
-  titleCustom: string;
   customPh: string;
   sendWhen: string;
   sendWhenHint: string;
   pickStatuses: string;
-  search: string;
   design: string;
   logoSize: string;
   logoPos: string;
@@ -397,24 +413,31 @@ type InvoiceCopy = {
   stampPos: string;
   drop: string;
   dropHint: string;
-  choose: string;
+  badImage: string;
   remove: string;
   save: string;
   unsaved: string;
+  /* an order's invoice, opened from the order (components/Orders.tsx) */
+  orderInvoice: string;
+  print: string;
+  close: string;
 };
 
 export type InvoiceSettings = {
-  titleMode: "default" | "custom";
+  /* the invoice's title: empty is «فاتورة» / "Invoice" in the invoice's language */
   customTitle: string;
   invoiceLang: Lang;
   storeName: string;
-  /* the seller's sales tax number, for stores registered for sales tax (digits only, may be empty) */
+  /* the seller's sales tax number, for stores registered for sales tax (digits only, may be empty); shown only with taxOn */
+  taxOn: boolean;
   taxNumber: string;
+  /* the store's logo, the thank-you note (its own words, or the default when empty) and the store's QR code */
+  logo: boolean;
+  thanks: boolean;
+  thanksText: string;
+  qr: boolean;
   image: boolean;
   description: boolean;
-  weight: boolean;
-  barcode: boolean;
-  orderBarcode: boolean;
   zeroTax: boolean;
   summary: boolean;
   notes: boolean;
@@ -422,6 +445,7 @@ export type InvoiceSettings = {
   receiver: boolean;
   address: boolean;
   contact: boolean;
+  /* the one status the invoice is sent at (processing, shipping or delivered), kept as a list of one */
   sendStatuses: StatusKey[];
   logoSize: number;
   logoPos: Pos;
@@ -429,24 +453,32 @@ export type InvoiceSettings = {
   primaryColor: string;
   secondaryBold: boolean;
   secondaryColor: string;
+  /* the watermark and the stamp: on or off is saved; the pictures themselves are only for the preview and are never
+     saved or uploaded (the page says so) */
+  watermarkOn: boolean;
   watermarkOpacity: number;
+  stampOn: boolean;
   stampOpacity: number;
   stampPos: Pos;
 };
 
 export type Pos = "right" | "center" | "left";
 
+/** The statuses an invoice can be sent at: one of these three (owner, 9 Dec: not awaiting payment or review, cancelled or refunded) */
+export const INVOICE_SEND_AT = ["processing", "shipping", "delivered"] as const satisfies readonly StatusKey[];
+
 export const defaultInvoice: InvoiceSettings = {
-  titleMode: "default",
   customTitle: "",
   invoiceLang: "ar",
   storeName: "",
+  taxOn: false,
   taxNumber: "",
+  logo: true,
+  thanks: true,
+  thanksText: "",
+  qr: true,
   image: true,
   description: true,
-  weight: false,
-  barcode: true,
-  orderBarcode: false,
   zeroTax: false,
   summary: true,
   notes: true,
@@ -461,7 +493,9 @@ export const defaultInvoice: InvoiceSettings = {
   primaryColor: "#000000",
   secondaryBold: false,
   secondaryColor: "#000000",
+  watermarkOn: false,
   watermarkOpacity: 69,
+  stampOn: false,
   stampOpacity: 30,
   stampPos: "left",
 };
@@ -469,26 +503,34 @@ export const defaultInvoice: InvoiceSettings = {
 export const invoiceCopy: Record<Lang, InvoiceCopy> = {
   en: {
     title: "Invoice customization",
+    eyebrow: "Invoices",
+    headTitle: "An invoice ",
+    headAccent: "in your brand",
+    headSub: "Every change shows on the invoice at once.",
     reset: "Restore defaults",
     sampleNote: "This is a sample invoice for preview only, not a real document.",
+    preview: "Preview",
+    shared: "Invoice settings",
     issueTitle: "How the invoice is issued",
     invoiceTitle: "Invoice title",
     invoiceTitleHint: "The title your customer sees on the invoice.",
     language: "Invoice language",
     langs: ["العربية", "English"],
     storeName: "Store name",
-    storeNameHint: "Customize the text shown before your store name in the \"Issued by\" section.",
-    storeNamePh: "Store name",
-    taxNumber: "Sales tax number (Optional)",
+    storeNameHint: "Customize the text shown before your store name in the “Issued by” section.",
+    taxNumber: "Sales tax number",
     taxNumberHint: "If your store is registered for sales tax, your tax number must show on every invoice.",
+    showLogo: "Show the logo",
+    thanks: "Thank-you note",
+    thanksText: "Thank-you note text",
+    thanksHint: "Leave it empty to use the default text.",
+    qr: "Store QR code on the invoice",
+    qrHint: "The same code as on the store link page, with “Scan to shop again”.",
     saved: "Saved",
-    titleDefault: "Dukkan default",
-    titleCustom: "Custom",
     customPh: "Invoice",
     sendWhen: "When is the invoice sent",
-    sendWhenHint: "Pick the order statuses at which the invoice is sent automatically.",
-    pickStatuses: "Choose statuses",
-    search: "Search",
+    sendWhenHint: "Pick the order status at which the invoice is sent automatically.",
+    pickStatuses: "Choose a status",
     design: "Design and branding",
     logoSize: "Logo size",
     logoPos: "Logo position",
@@ -505,29 +547,30 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     opacity: "Opacity",
     stampPos: "Stamp position",
     drop: "Drag the image here and drop it",
-    dropHint: "PNG, JPG or WebP, up to 3 MB. The image is only used for this preview: it is not uploaded or saved.",
-    choose: "Choose image",
+    dropHint: "PNG or JPG. The image is only used for this preview and is not uploaded.",
+    badImage: "Choose a PNG or JPG image.",
     remove: "Remove",
     save: "Save",
     unsaved: "You have unsaved changes",
+    orderInvoice: "Invoice for order #",
+    print: "Print",
+    close: "Close",
     groups: [
-      {
-        title: "Product information",
-        rows: [
-          { key: "image", label: "Show product image" },
-          { key: "description", label: "Show product description" },
-          { key: "barcode", label: "Show product barcode" },
-        ],
-      },
       {
         title: "Order and invoice information",
         rows: [
-          { key: "orderBarcode", label: "Show invoice barcode" },
           { key: "zeroTax", label: "Show tax fields when the value is zero", hint: "Applies to real invoices when the tax value is zero." },
           { key: "summary", label: "Show the order summary on the invoice" },
           { key: "notes", label: "Show order notes" },
           { key: "policy", label: "Show return and exchange policy" },
           { key: "receiver", label: "Show the receiver details when someone else collects the order", hint: "Applies when a receiver is named on the order." },
+        ],
+      },
+      {
+        title: "Product information",
+        rows: [
+          { key: "image", label: "Show product image" },
+          { key: "description", label: "Show product description" },
         ],
       },
       {
@@ -541,8 +584,14 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
   },
   ar: {
     title: "تخصيص الفواتير",
+    eyebrow: "الفواتير",
+    headTitle: "فاتورة ",
+    headAccent: "بهويتك",
+    headSub: "كل تغيير يظهر على الفاتورة فوراً.",
     reset: "استعادة الإعدادات الافتراضية",
     sampleNote: "هذه الفاتورة عينة مخصصة لغرض المعاينة فقط، وليست مستندًا حقيقيًا.",
+    preview: "معاينة",
+    shared: "إعدادات الفاتورة",
     issueTitle: "طريقة إصدار الفاتورة",
     invoiceTitle: "عنوان الفاتورة",
     invoiceTitleHint: "العنوان الذي يظهر للعميل في الفاتورة.",
@@ -550,17 +599,19 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     langs: ["العربية", "English"],
     storeName: "اسم المتجر",
     storeNameHint: "خصّص النص الظاهر قبل اسم المتجر في قسم «صادرة من».",
-    storeNamePh: "اسم المتجر",
-    taxNumber: "الرقم الضريبي (اختياري)",
+    taxNumber: "الرقم الضريبي",
     taxNumberHint: "إذا كان متجرك مسجّلًا في ضريبة المبيعات، يجب أن يظهر رقمك الضريبي على كل فاتورة.",
+    showLogo: "إظهار الشعار",
+    thanks: "ملاحظة شكر",
+    thanksText: "نص ملاحظة الشكر",
+    thanksHint: "اتركه فارغًا ليظهر النص الافتراضي.",
+    qr: "رمز QR لمتجرك على الفاتورة",
+    qrHint: "نفس رمز صفحة رابط المتجر، مع «امسح للتسوق مرة أخرى».",
     saved: "تم الحفظ",
-    titleDefault: "الافتراضي من دكان",
-    titleCustom: "مخصص",
     customPh: "فاتورة",
     sendWhen: "متى تُرسل الفاتورة",
-    sendWhenHint: "اختر حالات الطلب التي تُرسل فيها الفاتورة تلقائيًا.",
-    pickStatuses: "اختر الحالات",
-    search: "ابحث",
+    sendWhenHint: "اختر حالة الطلب التي تُرسل عندها الفاتورة تلقائيًا.",
+    pickStatuses: "اختر الحالة",
     design: "التصميم والعلامة التجارية",
     logoSize: "حجم الشعار",
     logoPos: "موضع الشعار",
@@ -577,29 +628,30 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     opacity: "الشفافية",
     stampPos: "موضع الختم",
     drop: "اسحب الصورة وأفلتها هنا",
-    dropHint: "PNG أو JPG أو WebP حتى 3 ميغابايت. تُستخدم الصورة للمعاينة فقط: لا تُرفع ولا تُحفظ.",
-    choose: "اختيار صورة",
+    dropHint: "PNG أو JPG. تُستخدم الصورة للمعاينة فقط ولا يتم رفعها.",
+    badImage: "اختر صورة PNG أو JPG.",
     remove: "إزالة",
     save: "حفظ",
     unsaved: "لديك تغييرات غير محفوظة",
+    orderInvoice: "فاتورة الطلب #",
+    print: "طباعة",
+    close: "إغلاق",
     groups: [
-      {
-        title: "معلومات المنتج",
-        rows: [
-          { key: "image", label: "إظهار صورة المنتج" },
-          { key: "description", label: "إظهار وصف المنتجات" },
-          { key: "barcode", label: "إظهار باركود المنتج" },
-        ],
-      },
       {
         title: "معلومات الطلب والفاتورة",
         rows: [
-          { key: "orderBarcode", label: "إظهار باركود الفاتورة" },
           { key: "zeroTax", label: "إظهار حقول الضريبة عند كون قيمتها صفرًا", hint: "ينطبق هذا الإعداد على الفواتير الفعلية عند كون قيمة الضريبة صفرًا." },
           { key: "summary", label: "إظهار ملخص الطلب في الفاتورة" },
           { key: "notes", label: "إظهار ملاحظة الطلب" },
           { key: "policy", label: "إظهار سياسة الاستبدال والاسترجاع" },
           { key: "receiver", label: "إظهار بيانات المستلم عند استلام الطلب شخص آخر", hint: "ينطبق هذا الإعداد عند وجود مستلم مذكور في الطلب." },
+        ],
+      },
+      {
+        title: "معلومات المنتج",
+        rows: [
+          { key: "image", label: "إظهار صورة المنتج" },
+          { key: "description", label: "إظهار وصف المنتجات" },
         ],
       },
       {
@@ -613,7 +665,8 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
   },
 };
 
-/* Words printed on the sample invoice itself, in the invoice's own language. */
+/* Words printed on the invoice itself, in the invoice's own language. The sample ones (customer, address, note...) are
+   only on the page's preview; an order's invoice prints the order's own. */
 export const invoiceWords: Record<Lang, Record<string, string>> = {
   en: {
     title: "Invoice",
@@ -636,7 +689,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     sum: "Total",
     sub: "Subtotal",
     ship: "Shipping fees",
-    tax: "Sales tax (16%)",
+    tax0: "Sales tax (0%)",
     taxNo: "Tax no.",
     grand: "Grand total",
     notes: "Order notes",
@@ -649,13 +702,23 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     customer: "Sample Customer",
     address: "Abdali Boulevard, Amman, Jordan",
     product1: "Sample product",
-    desc: "Soft cotton, medium size",
-    method1: "Card",
+    product2: "Second sample product",
+    desc: "The description you wrote on its page",
     carrier1: "Dukkan Ship",
-    wt: "Weight",
     storeAddress: "Store address",
     kg: "kg",
     cur: "JOD",
+    sampleDate: "Dec 4, 2026 · 10:42 AM",
+    thanks: "Thank you for shopping with us",
+    scan: "Scan to shop again",
+    /* an order's own invoice: the ways to pay, picking it up, and a coupon's discount (not on the sample) */
+    cash: "Cash on delivery",
+    cliq: "CliQ",
+    card: "Card",
+    pickup: "Pickup from the store",
+    ownCourier: "The store's courier",
+    discount: "Discount",
+    size: "Size",
   },
   ar: {
     title: "فاتورة",
@@ -668,8 +731,8 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     shipping: "تفاصيل الشحن",
     method: "طريقة الدفع",
     amount: "المبلغ",
-    carrier: "الشحن عبر",
-    weight: "إجمالي الوزن",
+    carrier: "شركة الشحن",
+    weight: "الوزن الإجمالي",
     eta: "المدة المتوقعة للتسليم",
     etaVal: "يومان عمل",
     product: "المنتج",
@@ -678,7 +741,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     sum: "المجموع",
     sub: "الإجمالي الفرعي",
     ship: "رسوم الشحن",
-    tax: "ضريبة المبيعات (16%)",
+    tax0: "ضريبة المبيعات (0%)",
     taxNo: "الرقم الضريبي",
     grand: "إجمالي الطلب",
     notes: "ملاحظات على الطلب",
@@ -691,12 +754,21 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     customer: "عميل تجريبي",
     address: "بوليفارد العبدلي، عمّان، الأردن",
     product1: "منتج تجريبي",
-    desc: "قطن ناعم، مقاس وسط",
-    method1: "بطاقة",
+    product2: "منتج تجريبي آخر",
+    desc: "وصف المنتج كما كتبته في صفحته",
     carrier1: "شحن دكان",
-    wt: "الوزن",
     storeAddress: "عنوان المتجر",
     kg: "كجم",
     cur: "د.أ",
+    sampleDate: "4 ديسمبر 2026 · 10:42 ص",
+    thanks: "شكراً لتسوقك معنا",
+    scan: "امسح للتسوق مرة أخرى",
+    cash: "الدفع عند الاستلام",
+    cliq: "كليك",
+    card: "بطاقة",
+    pickup: "استلام من المتجر",
+    ownCourier: "مندوب المتجر",
+    discount: "الخصم",
+    size: "المقاس",
   },
 };

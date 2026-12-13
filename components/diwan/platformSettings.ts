@@ -56,6 +56,9 @@ export type PlatformSettings = {
   support_reply_hours: number;
   commission: CommissionSettings;
   commission_payee: CommissionPayee;
+  /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
+     OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
+  invoice_printing: { on: boolean };
   cart_reminders: CartReminders;
 };
 export type SettingKey = keyof PlatformSettings;
@@ -65,12 +68,13 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "cart_reminders"];
-/* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway.
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "cart_reminders"];
+/* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
+   whether merchants can print an order's invoice, and whether they can send cart reminders.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
    signed in. */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "cart_reminders"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "cart_reminders"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -137,6 +141,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     accountName: "DUKAN LLC",
     iban: "JO00 0000 0000 0000 0000 0000 0000 00",
   },
+  /* SAMPLE starting value (owner, 13 Dec 2026): on */
+  invoice_printing: { on: true },
   /* SAMPLE starting values: both on, as the carts page had its reminder button before this switch existed */
   cart_reminders: { on: true, remindAll: true },
 };
@@ -338,6 +344,8 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
     }
 
+    case "invoice_printing":
+      return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
     case "cart_reminders": {
       if (!isObj(v) || typeof v.on !== "boolean" || typeof v.remindAll !== "boolean") return null;
       return { on: v.on, remindAll: v.remindAll };
