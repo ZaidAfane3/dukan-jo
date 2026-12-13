@@ -771,6 +771,8 @@ export function Dashboard() {
               <h2 className="text-base font-semibold">{h.summaryTitle.replace("{month}", monthYear)}</h2>
               <div className="flex items-center gap-2.5">
                 <span className="text-xs text-muted">{h.monthNote}</span>
+                {/* PARITY: the mock-up's refresh is a grey icon in a round outlined button (shared with Reports: reportBits
+                    RefreshButton), restyled with the shared widgets */}
                 <RefreshButton busy={!!busy.summary} onClick={() => refresh("summary")} label={r.refresh} title={refreshTitle("summary")} />
               </div>
             </div>
@@ -940,7 +942,7 @@ export function Dashboard() {
                         <small id="goal-color-hint" role={colorBad ? "alert" : undefined} className={`text-[11.5px] ${colorBad ? "text-rose-700" : "text-muted"}`}>{colorBad ? h.goalColorBad : h.goalColorHint}</small>
                       </div>
                     )}
-                    <StatefulButton type="submit" state={goalSaving.state} disabled={!(goalTyped > 0) || colorBad} className="rounded-full bg-ink px-3 py-1.5 text-xs font-semibold text-onink transition enabled:hover:bg-deep disabled:cursor-not-allowed disabled:opacity-45">{h.goalSave}</StatefulButton>
+                    <StatefulButton type="submit" state={goalSaving.state} disabled={!(goalTyped > 0) || colorBad} className="dh-ink rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45">{h.goalSave}</StatefulButton>
                     {/* changing a saved goal can be given up: the old one stays */}
                     {goal > 0 && (
                       <button type="button" onClick={closeGoal} className="rounded-full border border-fg/15 bg-card px-3 py-1.5 text-xs font-semibold transition hover:bg-soft">
@@ -1059,8 +1061,8 @@ export function Dashboard() {
                     <span className="text-[13px] text-muted">{h.cartsWaiting}</span>
                     <b dir="ltr" className="tabular-nums">{fmt(sample ? waiting : (carts.sums?.openValue ?? 0))} {cur}</b>
                   </div>
-                  {/* PARITY: the espresso ink button once the shared button style is merged */}
-                  <a href="/marketing/abandoned-carts" className="inline-flex items-center rounded-full bg-ink px-4 py-[9px] text-[13px] font-semibold text-onink transition hover:-translate-y-px hover:bg-deep">{h.cartsRemind}</a>
+                  {/* PARITY: the shared espresso ink button once merged (dashHome.css .dh-ink until then) */}
+                  <a href="/marketing/abandoned-carts" className="dh-ink inline-flex items-center rounded-full px-4 py-[9px] text-[13px] font-semibold transition hover:-translate-y-px">{h.cartsRemind}</a>
                 </div>
               )}
             </section>
