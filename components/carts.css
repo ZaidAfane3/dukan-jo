@@ -2,15 +2,17 @@
    (redesign/wip/carts-redesign.js), on the mock-up's own colours (the espresso palette). Everything is under .cz, so
    nothing here reaches another page; class names keep the mock-up's cz- start (never a bare Tailwind name like "ring"). */
 
+/* The colours the dashboard's tokens (app/globals.css) already have come from them; the rest are the mock-up's own
+   light values, which the tokens don't have yet (PARITY: use the shared colour tokens from build-shared once merged). */
 .cz {
   --cz-ink: #1b120c;
   --cz-muted: #6e5f52;
   --cz-line: #ebe4da;
   --cz-soft: #f6f2ec;
-  --cz-white: #fff;
-  --cz-page: #f8f5ef;
-  --cz-brand: #e67726;
-  --cz-brand-deep: #c4621c;
+  --cz-white: rgb(var(--card));
+  --cz-page: rgb(var(--page));
+  --cz-brand: rgb(var(--brand));
+  --cz-brand-deep: rgb(var(--brand-deep));
   --cz-brand-ink: #8f4512;
   --cz-brand-tint: #fdebdc;
   --cz-good: #1f7a4d;

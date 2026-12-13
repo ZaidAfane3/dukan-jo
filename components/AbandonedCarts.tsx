@@ -88,6 +88,8 @@ const words = {
     sentLine: "{name} · an email in your store's name",
     allTitle: "{n} reminders sent",
     allLine: "Each customer got an email in your store's name",
+    /* the bell's line after «remind all»: "A reminder was sent to {n} carts" */
+    allBell: "{n} carts",
     empty: "No abandoned carts",
     emptyHint: "Carts customers leave before finishing an order show up here.",
     noMatch: "No carts match.",
@@ -162,6 +164,7 @@ const words = {
     sentLine: "{name} · بريد إلكتروني باسم متجرك",
     allTitle: "أُرسلت {n} تذكيرات",
     allLine: "وصل كل عميل بريد باسم متجرك",
+    allBell: "{n} سلات",
     empty: "لا توجد سلات متروكة",
     emptyHint: "ستظهر هنا السلات التي يتركها العملاء قبل إكمال الطلب.",
     noMatch: "لا توجد سلات مطابقة.",
@@ -516,7 +519,7 @@ export function AbandonedCarts() {
       void read(range);
       if (res.data.stub === true) return say(t.stub, undefined, 6000);
       if (!sent) return say(missed ? fill(t.missed, { n: missed, why }) : t.why.none, undefined, 5000);
-      pushNotification("reminderSent", { name: fill(t.allTitle, { n: sent }) });
+      pushNotification("reminderSent", { name: fill(t.allBell, { n: sent }) });
       return say(fill(t.allTitle, { n: sent }), missed ? fill(t.missed, { n: missed, why }) : t.allLine, missed ? 6000 : 3200);
     }
     say(t.why[res ? String(res.data.result ?? "") : "offline"] ?? t.why.offline, undefined, 4000);
