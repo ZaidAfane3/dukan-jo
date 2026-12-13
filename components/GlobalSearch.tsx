@@ -6,11 +6,12 @@ import { animate, useMotionValue, motion, useReducedMotion } from "framer-motion
 import { DkIcon, type DkIconName } from "./dash/Icon";
 import { content } from "./content";
 import { latin } from "./digits";
+import { discountWords } from "./discountsContent";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, cleanProduct, couponName, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
+import { cleanOrder, cleanProduct, discountType, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
 import { findStoreOrder, loadStoreOrders, readCoupons, readInfoPages, SEARCH_OPEN, useStoreOrders, type SearchPage } from "./searchSources";
 
-/* The groups, in the order they are shown: products, orders, coupons, his own info pages, the dashboard's pages */
+/* The groups, in the order they are shown: products, orders, discounts, his own info pages, the dashboard's pages */
 const GROUPS = [0, 1, 2, 3, 4] as const;
 type Group = (typeof GROUPS)[number];
 const ORDERS: Group = 1;
@@ -28,7 +29,7 @@ const pages: { href: string; en: string; ar: string; kw: string; icon: DkIconNam
   { href: "/products", en: "Products", ar: "المنتجات", kw: "product items inventory stock price quantity مخزون سعر كمية أصناف", icon: "products" },
   { href: "/wallet", en: "Wallet", ar: "المحفظة", kw: "wallet money commission card payments balance محفظة عمولة بطاقة مدفوعات رصيد", icon: "card" },
   { href: "/marketing/abandoned-carts", en: "Abandoned carts", ar: "السلات المتروكة", kw: "cart marketing recover سلة تسويق", icon: "carts" },
-  { href: "/marketing/discounts", en: "Discounts", ar: "الخصومات", kw: "discount coupon coupons code free delivery shipping marketing خصم كوبون الكوبونات كود توصيل مجاني تسويق", icon: "discounts" },
+  { href: "/marketing/discounts", en: "Discounts", ar: "الخصومات", kw: "discounts coupon discount code automatic buy get free delivery shipping marketing خصومات خصم كوبون كود تلقائي اشتر توصيل مجاني تسويق", icon: "discounts" },
   { href: "/marketing/campaigns", en: "Campaigns", ar: "حملات تسويقية", kw: "campaign email newsletter send customers sms whatsapp marketing حملة حملات بريد رسائل إرسال عملاء واتساب تسويق", icon: "campaigns" },
   { href: "/marketing/repurchase", en: "Repurchase reminders", ar: "تذكيرات إعادة الشراء", kw: "repurchase buy again reminder marketing تسويق", icon: "repurchase" },
   { href: "/marketing/emails", en: "Customer notifications", ar: "إشعارات العملاء", kw: "notifications order emails confirmed delivery delivered refund newsletter subscribers email back in stock remind sold out marketing إشعارات تأكيد الطلب توصيل استرجاع إيميلات العملاء نشرة بريدية مشتركين إيميل تذكير توفر نفدت تسويق", icon: "emails" },
@@ -57,10 +58,10 @@ const copy = {
     go: "Go",
     clear: "Clear search",
     noResults: "No results",
-    groups: ["Products", "Orders", "Coupons", "Your pages", "Dashboard pages"],
+    groups: ["Products", "Orders", "Discounts", "Your pages", "Dashboard pages"],
     none: "Nothing found for",
     noneElse: "Nothing else found for",
-    hint: "Try an order number, a customer, a product, a coupon code or a page name.",
+    hint: "Try an order number, a customer, a product, a discount code or a page name.",
     label: "Search the dashboard",
     searching: "Searching…",
     ordersFailed: "Orders couldn't be searched right now.",
@@ -73,10 +74,10 @@ const copy = {
     go: "اذهب",
     clear: "مسح البحث",
     noResults: "لا نتائج",
-    groups: ["المنتجات", "الطلبات", "الكوبونات", "صفحاتك", "صفحات لوحة التحكم"],
+    groups: ["المنتجات", "الطلبات", "الخصومات", "صفحاتك", "صفحات لوحة التحكم"],
     none: "لا توجد نتائج لـ",
     noneElse: "لا توجد نتائج أخرى لـ",
-    hint: "جرّب رقم طلب أو اسم عميل أو منتج أو كود كوبون أو اسم صفحة.",
+    hint: "جرّب رقم طلب أو اسم عميل أو منتج أو كود خصم أو اسم صفحة.",
     label: "ابحث في لوحة التحكم",
     searching: "جارٍ البحث…",
     ordersFailed: "تعذّر البحث في الطلبات الآن.",
@@ -120,7 +121,7 @@ function Spinner() {
 export function GlobalSearch() {
   const { lang } = usePrefs();
   const c = copy[lang];
-  const couponTypes = content[lang].coupons.types;
+  const dw = discountWords[lang];
   const router = useRouter();
 
   const [q, setQ] = useState("");
@@ -205,8 +206,9 @@ export function GlobalSearch() {
 
     index.coupons.forEach(({ x, hay }) => {
       if (!hay.includes(t)) return;
-      const name = couponName(x);
-      out.push({ id: `c${x.id}`, group: 2, label: name, sub: name === x.code ? couponTypes[x.type]?.title : x.code, href: `/marketing/coupons?open=${encodeURIComponent(x.id)}` });
+      /* its code (or an automatic discount's name), with its kind under it (the Discounts page's words) */
+      const name = x.method === "auto" ? x.name : x.code;
+      out.push({ id: `c${x.id}`, group: 2, label: name, sub: dw.types[discountType(x)].t, href: `/marketing/discounts?open=${encodeURIComponent(x.id)}` });
     });
 
     /* his pages whose title matches come before those where only the text does */
@@ -225,7 +227,7 @@ export function GlobalSearch() {
 
     const seen: Record<Group, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
     return out.filter((r) => ++seen[r.group] <= PER_GROUP[r.group]);
-  }, [t, index, lang, c, couponTypes]);
+  }, [t, index, lang, c, dw]);
 
   /* The highlighted result is kept by what it is, so results arriving later (store orders) don't move it */
   const activeAt = Math.max(0, results.findIndex((r) => r.id === activeId));

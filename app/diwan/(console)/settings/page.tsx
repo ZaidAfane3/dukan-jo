@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LEGAL_PAGES, LIMITS, okIban, okLevels, okSupportEmail, rateBpOf, wholeIn, okSupportNumber, PAY_METHODS, THEME_CHECKOUT_CHARGES, type Bi, type PayMethod, type PlatformSettings, type SettingKey, type SupportContact } from "@/components/diwan/platformSettings";
+import { DISCOUNT_FEATURES, LEGAL_PAGES, LIMITS, okIban, okLevels, okSupportEmail, rateBpOf, wholeIn, okSupportNumber, PAY_METHODS, THEME_CHECKOUT_CHARGES, type Bi, type DiscountFeature, type PayMethod, type PlatformSettings, type SettingKey, type SupportContact } from "@/components/diwan/platformSettings";
 import { replyWithin, supportLinks } from "@/components/platformPublic";
 import { ARCHIVE_HOURS } from "@/components/orderArchive";
 import { boardCopy } from "@/components/ordersContent";
@@ -67,6 +67,10 @@ export default function SettingsPage() {
             <CampaignTracking e={d.settings.campaign_tracking} />
             {/* the merchant Reports page's newer parts, each on or off for every store */}
             <ReportsSwitches e={d.settings.reports_features} />
+            {/* the Discounts page's kinds and options, each on or off for every store */}
+            <div className="xl:col-span-2">
+              <DiscountSwitches e={d.settings.discount_features} />
+            </div>
             <div className="xl:col-span-2">
               <LegalTemplates e={d.settings.store_legal_templates} legal={d.legal} />
             </div>
@@ -678,6 +682,64 @@ function InfoPagesEditor({ e }: { e: Entry<"info_pages"> }) {
                 aria-checked={on}
                 aria-label={r.name}
                 onClick={() => s.setValue({ ...s.value, [r.k]: !on })}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+              >
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </Section>
+  );
+}
+
+/* The merchant's Discounts page («الخصومات»): its four kinds and its options, each one on or off for every store (owner's
+   rule, 13 Dec 2026: every option the merchant has can be switched on and off here). Off: merchants don't see it on the
+   page, and a discount that uses it is applied at no checkout, the server refusing it too (components/discounts.ts
+   discountAllowed). Every one starts on (a sample value). */
+const DISCOUNT_SWITCHES: Record<DiscountFeature, [en: string, ar: string, enSub: string, arSub: string]> = {
+  prod: ["Amount off products", "خصم على منتجات", "A discount on chosen products or categories.", "خصم على منتجات أو أقسام محددة."],
+  bxgy: ["Buy X get Y", "اشترِ X واحصل على Y", "Buy a set amount, get products at a discount or free.", "عند شراء كمية معيّنة، يحصل العميل على منتجات بخصم أو مجانًا."],
+  order: ["Amount off the order", "خصم على الطلب", "A discount on the order total (next-order coupons too).", "خصم من إجمالي الطلب (وكوبونات الطلب القادم)."],
+  ship: ["Free delivery", "توصيل مجاني", "Free delivery on the order (the old free delivery offer too).", "توصيل مجاني للطلب (وعرض التوصيل المجاني القديم)."],
+  auto: ["Automatic discounts", "الخصومات التلقائية", "Applied by themselves, with no code to type.", "تُطبَّق وحدها، بلا كود يكتبه العميل."],
+  who: ["Who can use it", "من يستطيع استخدامه", "Only new customers, or only returning ones.", "للعملاء الجدد فقط، أو للعائدين فقط."],
+  oneEach: ["Once per customer", "مرة واحدة لكل عميل", "Known by the mobile number or email used at checkout.", "يُعرف برقم الجوال أو البريد المستخدم عند الدفع."],
+  combine: ["Combining discounts", "الجمع مع خصومات أخرى", "Off: a cart gets one discount only (the code, or the best automatic one).", "متوقف: تحصل السلة على خصم واحد فقط (الكود، أو أفضل خصم تلقائي)."],
+  cities: ["Free delivery to chosen cities", "توصيل مجاني لمدن محددة", "Free delivery limited to some cities.", "توصيل مجاني محصور في مدن معيّنة."],
+  cap: ["Free delivery up to a fee", "توصيل مجاني حتى مبلغ معيّن", "Delivery fees over a set amount are not covered.", "لا يشمل رسوم التوصيل التي تزيد على مبلغ معيّن."],
+  minQty: ["Minimum number of pieces", "حد أدنى لعدد القطع", "A minimum quantity of items instead of an amount.", "حد أدنى لعدد القطع بدل المبلغ."],
+};
+function DiscountSwitches({ e }: { e: Entry<"discount_features"> }) {
+  const t = useT();
+  const s = useSaver("discount_features", e);
+  return (
+    <Section
+      title={t("Discounts", "الخصومات")}
+      sub={t("The kinds and options merchants have on their Discounts page. Off: they don't see it, and no checkout applies a discount that uses it.", "الأنواع والخيارات المتاحة للتاجر في صفحة الخصومات. متوقف: لا يراه التاجر، ولا يُطبَّق عند الدفع أي خصم يستخدمه.")}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save()}
+    >
+      <div className="grid gap-x-8 gap-y-3 md:grid-cols-2">
+        {DISCOUNT_FEATURES.map((k) => {
+          const on = s.value[k] !== false;
+          const [en, ar, enSub, arSub] = DISCOUNT_SWITCHES[k];
+          return (
+            <div key={k} className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">{t(en, ar)}</p>
+                <p className="text-xs text-muted">{t(enSub, arSub)}</p>
+              </div>
+              {/* a switch, read by screen readers as one */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={on}
+                aria-label={t(en, ar)}
+                onClick={() => s.setValue({ ...s.value, [k]: !on })}
                 className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
               >
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />

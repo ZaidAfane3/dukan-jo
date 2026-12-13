@@ -6,8 +6,11 @@ import type { FreeDelivery } from "../freeDeliveryStore";
 import { pushNotification } from "../notifications";
 import { payNote, shipCityLists, storePayKey, storePays, usePublicSettings } from "../platformPublic";
 import { jordanMobile } from "../phone";
-import { checkCheckout, freeDeliveryFor, orderPays, ORDER_LIMITS, savedPays, storeDelivery, storeFulfils, type Payment, priceCart, productSizes, sellableStock, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
-import { checkCoupon, cleanCoupon, countCouponUse, parseList, type Coupon, type CouponRefusal } from "../records";
+import { checkCheckout, orderPays, ORDER_LIMITS, savedPays, storeDelivery, storeFulfils, type Payment, priceCart, productSizes, sellableStock, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
+import { cleanCoupon, parseList, type Coupon, type CouponRefusal } from "../records";
+import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
+import { loadDiscounts } from "../freeDeliveryStore";
+import { phoneDigits } from "../records";
 import { nextOrderNumber } from "../orderNumbers";
 import type { CartStyle } from "./config";
 import { basketMost, currency, freeWord, icons, moneyIn, mostWords, priceOf, ProductImage } from "./parts";
@@ -138,6 +141,9 @@ const words = {
       ended: "Coupon is used or no longer available.",
       usedUp: "Coupon is used or no longer available.",
       min: "Your order is under this code's minimum amount.",
+      /* (Discounts: said only for a code that exists and runs, see server/storeOrders.ts publicRefusal) */
+      items: "This code isn't for the products in your cart.",
+      customer: "This code isn't available for you.",
     },
   },
   ar: {
@@ -243,6 +249,8 @@ const words = {
       ended: "الكوبون مستخدم أو لم يعد متاحًا.",
       usedUp: "الكوبون مستخدم أو لم يعد متاحًا.",
       min: "طلبك أقل من الحد الأدنى لهذا الكود.",
+      items: "هذا الكود لا يشمل المنتجات في سلتك.",
+      customer: "هذا الكود غير متاح لك.",
     },
   },
 };
@@ -282,17 +290,22 @@ function currentCatalog(products: StoreProduct[]): Sellable[] {
   });
 }
 
-/* The merchant's coupons as saved (checked before use, see records.ts) */
-const storeCoupons = (): Coupon[] => {
-  try {
-    return parseList(localStorage.getItem("seen-coupons"), cleanCoupon);
-  } catch {
-    return [];
-  }
-};
+/* The merchant's discounts as saved (checked before use, see records.ts), with the old free delivery offer if it
+   still counts (freeDeliveryStore.ts) */
+const storeCoupons = (): Coupon[] => loadDiscounts();
+
+/* The preview's customer, from the orders saved in this browser with his mobile or email (the server does the same with
+   the store's orders: server/storeOrders.ts customerHistory) */
+function previewCustomer(phone: string, email: string): DiscountCustomer {
+  const ph = phoneDigits(phone);
+  const em = email.trim().toLowerCase();
+  const mine = readList("seen-orders").filter((o) => o.status !== "cancelled" && o.status !== "refunded" && ((ph && typeof o.phone === "string" && phoneDigits(o.phone) === ph) || (em && typeof o.email === "string" && o.email.toLowerCase() === em)));
+  const used = mine.flatMap((o) => (Array.isArray(o.discounts) ? o.discounts.flatMap((d: unknown) => (typeof d === "string" ? [d] : d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" ? [(d as { id: string }).id] : [])) : []));
+  return { orders: mine.length, used };
+}
 
 /* The order saved for the merchant: the same shape as the orders of the dashboard (components/Orders.tsx) */
-function saveOrder(o: { customer: string; phone: string; total: number; items: (PricedLine & { image?: string })[]; fulfil: Fulfil; city: string; address: string; note: string; pay: Pay; coupon?: { code: string; discount: number }; /* the delivery fee inside the total, for his reports */ delivery: number; /* the store confirms the fee */ feeOpen?: boolean }): number | null {
+function saveOrder(o: { customer: string; phone: string; total: number; items: (PricedLine & { image?: string })[]; fulfil: Fulfil; city: string; address: string; note: string; pay: Pay; coupon?: { code: string; discount: number }; /* the discounts it got (the Discounts page) */ discounts?: AppliedDiscount[]; /* the delivery fee inside the total, for his reports */ delivery: number; /* the store confirms the fee */ feeOpen?: boolean }): number | null {
   try {
     const list = readList("seen-orders");
     /* the next number the store never gave (orderNumbers.ts), so it never meets another order's */
@@ -300,8 +313,9 @@ function saveOrder(o: { customer: string; phone: string; total: number; items: (
     /* no stock is taken yet, as for an order on the public store (server/storeOrders.ts): it is taken once he confirms it
        on the Orders page (`held`, safeOrder holdsStockAfter), and each line then keeps what it took */
     localStorage.setItem("seen-orders", JSON.stringify([{ id, ...o, status: "pending", channel: 1, held: false, created: Date.now() }, ...list]));
-    /* the coupon counts one more use (its limit is checked against this) */
-    if (o.coupon) localStorage.setItem("seen-coupons", JSON.stringify(countCouponUse(readList("seen-coupons"), o.coupon.code)));
+    /* each discount it got counts one more use, by its id (its limit is checked against this) */
+    const ids = (o.discounts ?? []).map((d) => d.id).filter((x) => x !== LEGACY_FD_ID);
+    if (ids.length) localStorage.setItem("seen-coupons", JSON.stringify(countDiscountUses(readList("seen-coupons"), ids)));
     return id;
   } catch {
     return null;
@@ -386,7 +400,7 @@ function keepAttempt(slug: string, v: { key: string; fp: string } | null, prev: 
    checkout says the store confirms it and charges none); null with Dukkan Ship (its price from Diwan) */
 /* `shipMode`: how he delivers; null: not chosen yet, home delivery is not offered (safeOrder storeDelivery).
    `chosenPays`: the ways to pay he chose (left out: every way Dukkan has on; safeOrder orderPays) */
-export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, chosenPays, look = "drawer", contained = false, orderTo, notice, onNoticeSeen, onDiscount }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void }) {
+export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, chosenPays, look = "drawer", contained = false, orderTo, notice, onNoticeSeen, onDiscount, autoDiscounts }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[] }) {
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
   const refreshStore = useVisitorRefresh();
@@ -418,6 +432,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const priceAt = (p: StoreProduct) => priceFix[p.id] ?? priceOf(p);
   /* the public store: the coupon's terms as the server gave them, the order being sent, why it was not, and what was placed */
   const [remoteCoupon, setRemoteCoupon] = useState<Coupon | null>(null);
+  /* the public store: the automatic discounts as the server last answered them (a "changed" answer), and the ones it said
+     this customer can't have (new or returning customers only, once per customer: components/discounts.ts) */
+  const [autosFix, setAutosFix] = useState<Coupon[] | null>(null);
+  const [notFor, setNotFor] = useState<string[]>([]);
   /* a code being checked by the server (its Apply button waits), and which ask is the newest */
   const [couponBusy, setCouponBusy] = useState(false);
   const couponAsk = useRef(0);
@@ -577,28 +595,49 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* kept to the fils like the server's (safeOrder priceCart), so the coupon's minimum, its percent and the free delivery
      amount are tested on the same number on both sides (3 x 5.35 adds up to 16.049999… unrounded) */
   const subtotal = toFils(lines.reduce((s, l) => s + l.qty * priceAt(l.p), 0));
-  /* the coupons: the merchant's own as saved in his browser, or on the public store only the one the server accepted */
-  const couponList = (): Coupon[] => (orderTo ? (remoteCoupon ? [remoteCoupon] : []) : storeCoupons());
-  /* the coupon taken is checked again whenever the basket changes (it may fall under its minimum) */
-  const cp = coupon ? checkCoupon(coupon, couponList(), subtotal) : null;
-  const discount = cp?.ok ? cp.discount : 0;
+  /* the discounts: the merchant's own as saved in his browser, or on the public store the automatic ones it sent and the
+     code the server accepted (components/discounts.ts works out which the cart gets, as the server does) */
+  const autos = (): Coupon[] => autosFix ?? (Array.isArray(autoDiscounts) ? autoDiscounts.flatMap((x) => (x && typeof x === "object" ? [cleanCoupon(x as Record<string, unknown>)].filter((c): c is Coupon => !!c) : [])) : []);
+  const couponList = (): Coupon[] => (orderTo ? [...(remoteCoupon ? [remoteCoupon] : []), ...autos()] : storeCoupons());
+  const discountInput = (list: Coupon[], code: string, sub: { id: number; qty: number; price: number }[]): DiscountInput => ({
+    list,
+    code: code || undefined,
+    lines: sub.map((l) => {
+      const p = products.find((x) => x.id === l.id);
+      return { id: l.id, qty: l.qty, price: l.price, cats: p ? p.categories ?? [p.category] : [] };
+    }),
+    delivery: ships && fulfil === "delivery",
+    city: form.city,
+    fee: feeAsk ? null : DELIVERY_FEE,
+    customer: null,
+    features: platform.discount_features,
+    skip: notFor,
+  });
+  /* the discounts taken are worked out again whenever the basket changes (a code may fall under its minimum) */
+  const dz = priceDiscounts(discountInput(couponList(), coupon, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))));
+  const cp = coupon ? (dz.coupon ? { ok: true as const, coupon: dz.coupon } : { ok: false as const, why: dz.refusal ?? "unknown" }) : null;
+  const discount = dz.discount;
   useEffect(() => onDiscount?.(discount), [discount, onDiscount]);
-  /* the free delivery amount counts what the products come to after the coupon, as the server does (freeDeliveryFor) */
+  /* (the free delivery line counts what the products come to after the discounts, as the server does) */
   const afterCoupon = toFils(subtotal - discount);
-  const freeNow = freeDeliveryFor(fd, subtotal, discount);
-  const delivery = !ships || freeNow || fulfil === "pickup" || (cp?.ok && cp.freeDelivery) ? 0 : DELIVERY_FEE;
-  /* a delivery that is not free by an offer, a coupon or pickup, with no fee set: the store confirms the fee */
-  const feeOpen = feeAsk && !(!ships || freeNow || fulfil === "pickup" || (cp?.ok && cp.freeDelivery));
+  const freeNow = dz.freeDelivery;
+  const delivery = !ships || freeNow || fulfil === "pickup" ? 0 : DELIVERY_FEE;
+  /* a delivery that is not free by a discount or pickup, with no fee set: the store confirms the fee */
+  const feeOpen = feeAsk && !(!ships || freeNow || fulfil === "pickup");
   const total = toFils(subtotal - discount + delivery);
+  /* a code as the discounts take it (refused: why) */
+  const tryCode = (list: Coupon[], code: string) => priceDiscounts(discountInput(list, code, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))));
+  /* the mobile or email changed: the server's "not for this customer" was about the one before */
+  useEffect(() => setNotFor([]), [form.phone, form.email]);
   const applyCoupon = () => {
     if (!couponText.trim()) return;
     if (orderTo) return void applyRemoteCoupon(couponText);
-    const r = checkCoupon(couponText, storeCoupons(), subtotal);
-    if (r.ok) {
+    const r = tryCode(storeCoupons(), couponText);
+    if (r.coupon) {
       setCoupon(r.coupon.code);
       setCouponText("");
       setCouponErr(null);
-    } else setCouponErr(r.why);
+    } else setCouponErr(r.refusal ?? "unknown");
   };
   /* The public store: the server checks the code against the store's coupons and answers its terms, so the cart can
      show the discount as the basket changes (placing the order checks it again) */
@@ -616,13 +655,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       const c = j.result === "ok" && j.coupon && typeof j.coupon === "object" ? cleanCoupon(j.coupon as Record<string, unknown>) : null;
       if (c) {
         /* its minimum is checked here, against this basket */
-        const r2 = checkCoupon(c.code, [c], subtotal);
+        const r2 = tryCode([c, ...autos()], c.code);
         setRemoteCoupon(c);
-        if (r2.ok || keep) {
+        if (r2.coupon || keep) {
           setCoupon(c.code);
           setCouponText("");
           setCouponErr(null);
-        } else setCouponErr(r2.why);
+        } else setCouponErr(r2.refusal ?? "unknown");
       } else if (j.result === "refused" && j.why) setCouponErr(j.why);
       else setCouponFail(true);
     } catch {
@@ -671,6 +710,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setLost([]);
     setCoupon("");
     setRemoteCoupon(null);
+    setNotFor([]);
     setCouponErr(null);
     setPriceFix({});
     if (whole) onCleared();
@@ -693,7 +733,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     placing.current = true;
     setSending(true);
     setSendErr("");
-    let j: { result?: string; order?: PlacedAnswer; items?: PricedLine[]; why?: CouponRefusal; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown }; choices?: unknown } = {};
+    let j: { result?: string; order?: PlacedAnswer; items?: PricedLine[]; why?: CouponRefusal; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown; discounts?: unknown; notFor?: unknown }; choices?: unknown } = {};
     let status = 0;
     /* the order itself (what he chose and typed): the same order keeps its key, any change gets a new one */
     const order = {
@@ -761,6 +801,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       if (t && (typeof t.fee === "number" || t.fee === null) && t.freeDelivery && typeof t.freeDelivery.min === "number") setTermsFix({ fee: t.fee, fd: { on: t.freeDelivery.on === true, min: t.freeDelivery.min } });
       const c = t?.coupon && typeof t.coupon === "object" ? cleanCoupon(t.coupon as Record<string, unknown>) : null;
       if (c) setRemoteCoupon(c);
+      /* the automatic discounts as they are now, and the ones this customer can't have */
+      const autosNow = Array.isArray(t?.discounts) ? t.discounts.flatMap((x) => (x && typeof x === "object" ? [cleanCoupon(x as Record<string, unknown>)].filter((d): d is Coupon => !!d) : [])) : null;
+      if (autosNow) setAutosFix(autosNow);
+      const notForNow = Array.isArray(t?.notFor) ? t.notFor.filter((x): x is string => typeof x === "string").slice(0, 100) : [];
+      setNotFor(notForNow);
       /* What changed, so he is told the right thing: a product (one gone, fewer in stock, or a new price) and/or the
          delivery price. The delivery is worked out for the new basket twice, with the terms the page had and with the
          store's terms now: only a difference between those two is the delivery price changing (a basket that falls
@@ -770,17 +815,21 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         const it = items.find((x) => x.id === l.p.id && (x.size ?? "") === (l.size ?? ""));
         return !it || it.qty !== l.qty || Math.abs(it.price - priceAt(l.p)) > 0.0005;
       });
-      const newSub = toFils(items.reduce((n, it) => n + it.qty * it.price, 0));
       /* (the new basket still has something delivered to an address) */
       const newShips = items.some((it) => !products.find((p) => p.id === it.id)?.noShip);
       const cNow = c ?? (cp?.ok ? cp.coupon : null);
-      const cpNew = cNow ? checkCoupon(cNow.code, [cNow], newSub) : null;
-      const deliveryWith = (fee: number, free: FreeDelivery) => (!newShips || freeDeliveryFor(free, newSub, cpNew?.ok ? cpNew.discount : 0) || fulfil === "pickup" || (cpNew?.ok && cpNew.freeDelivery) ? 0 : fee);
+      /* the delivery for the new basket with these discounts and this fee (null: the store confirms it): 0 when free */
+      const deliveryWith = (fee: number | null, list: Coupon[]) => {
+        if (!newShips || fulfil === "pickup") return 0;
+        const r = priceDiscounts({ ...discountInput([...(cNow ? [cNow] : []), ...list], cNow?.code ?? "", items), fee, skip: notForNow });
+        return r.freeDelivery ? 0 : fee ?? 1;
+      };
       const termsNow = t && (typeof t.fee === "number" || t.fee === null) && t.freeDelivery && typeof t.freeDelivery.min === "number" ? { fee: t.fee, fd: { on: t.freeDelivery.on === true, min: t.freeDelivery.min } } : null;
-      const feeNow = termsNow ? deliveryWith(termsNow.fee ?? 0, termsNow.fd) : null;
+      const listNow = autosNow ?? autos();
+      const feeNow = termsNow ? (termsNow.fee === null ? 0 : deliveryWith(termsNow.fee, listNow)) : null;
       /* the store now confirms the fee itself (none set any more), on a delivery that is not free anyway */
-      const askNow = !!termsNow && termsNow.fee === null && deliveryWith(1, termsNow.fd) > 0;
-      const shipping = feeNow !== null && (Math.abs(feeNow - deliveryWith(DELIVERY_FEE, fd)) > 0.0005 || askNow !== (feeAsk && deliveryWith(1, fd) > 0));
+      const askNow = !!termsNow && termsNow.fee === null && deliveryWith(null, listNow) > 0;
+      const shipping = feeNow !== null && (Math.abs(feeNow - (feeAsk ? 0 : deliveryWith(DELIVERY_FEE, autos()))) > 0.0005 || askNow !== (feeAsk && deliveryWith(null, autos()) > 0));
       setChanged(goods && shipping ? { why: "both" } : shipping ? { why: "delivery", fee: feeNow ?? 0, ask: askNow } : goods ? { why: "items" } : { why: "total" });
       setStep("cart");
       return;
@@ -890,16 +939,17 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     }
     /* worth more than one order can be (safeOrder ORDER_LIMITS.total), as the server refuses it */
     if (priced.subtotal > ORDER_LIMITS.total) return setSendErr(w.errTooBig);
-    /* The coupon is checked again with the catalog's subtotal and the coupons as saved now (it may have been used up) */
-    const used = coupon ? checkCoupon(coupon, storeCoupons(), priced.subtotal) : null;
-    if (used && !used.ok) {
+    /* The discounts are worked out again with the catalog's prices, the discounts as saved now (one may have been used
+       up) and this customer's earlier orders in this browser */
+    const used = priceDiscounts({ ...discountInput(storeCoupons(), coupon, priced.items), city: checked.value.city, delivery: ships && checked.value.fulfil === "delivery", customer: previewCustomer(checked.value.phone, checked.value.email) });
+    if (coupon && used.refusal) {
       setCoupon("");
-      setCouponErr(used.why);
+      setCouponErr(used.refusal);
       setStep("cart");
       return;
     }
-    const off = used?.ok ? used.discount : 0;
-    const fee = !ships || freeDeliveryFor(fd, priced.subtotal, off) || checked.value.fulfil === "pickup" || (used?.ok && used.freeDelivery) ? 0 : DELIVERY_FEE;
+    const off = used.discount;
+    const fee = !ships || used.freeDelivery || checked.value.fulfil === "pickup" ? 0 : DELIVERY_FEE;
     const sum = toFils(priced.subtotal - off + fee);
     if (sum > ORDER_LIMITS.total) return setSendErr(w.errTooBig);
     placing.current = true;
@@ -908,9 +958,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       total: sum,
       delivery: toFils(fee),
       /* the store confirms the fee (none set, not free): kept with the order, as on the server */
-      feeOpen: feeAsk && fee === 0 && !(!ships || freeDeliveryFor(fd, priced.subtotal, off) || checked.value.fulfil === "pickup" || (used?.ok && used.freeDelivery)),
+      feeOpen: feeAsk && fee === 0 && !(!ships || used.freeDelivery || checked.value.fulfil === "pickup"),
       items: priced.items.map((it) => ({ ...it, image: lines.find((l) => l.p.id === it.id)?.p.image })),
-      ...(used?.ok ? { coupon: { code: used.coupon.code, discount: off } } : {}),
+      ...(used.coupon ? { coupon: { code: used.coupon.code, discount: off } } : {}),
+      ...(used.applied.length ? { discounts: used.applied } : {}),
     });
     if (id === null) {
       placing.current = false;
@@ -942,7 +993,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const heading: CSSProperties = { fontFamily: "var(--sf-heading)" };
 
   /* free delivery is only promised when the order can be delivered and is not picked up */
-  const freeLine = fd.on && canDeliver && ships && fulfil === "delivery" && lines.length > 0 && (
+  const freeLine = fd.on && canDeliver && ships && fulfil === "delivery" && lines.length > 0 && (freeNow || afterCoupon < fd.min) && (
     <div className={s.free}>
       <p className="flex items-center gap-2">
         {look !== "editorial" && <span aria-hidden className="shrink-0">{truck}</span>}
@@ -1018,7 +1069,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const sums = (
     <div className={s.sums}>
       <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(subtotal)}</span></p>
-      {cp?.ok && discount > 0 && <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} <span dir="ltr" className="font-bold">{cp.coupon.code}</span></span><span dir="auto">−{amount(discount)}</span></p>}
+      {/* the discount, named: the code and the names of the automatic discounts that took something off */}
+      {discount > 0 && <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {dz.applied.filter((a) => a.dtype !== "ship" && a.amount > 0).map((a, i) => <span key={a.id}>{i > 0 && "، "}{a.code ? <span dir="ltr" className="font-bold">{a.code}</span> : <bdi className="font-bold">{appliedLabel(a)}</bdi>}</span>)}</span><span dir="auto">−{amount(discount)}</span></p>}
       {/* no way to get the order: no delivery line (never a false "Free"); picked up: it says so */}
       {noDelivery || !ships ? null : fulfil === "pickup" ? (
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span>{canDeliver ? w.pickupLine : w.pickupOnly}</span></p>

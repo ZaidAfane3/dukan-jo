@@ -350,80 +350,6 @@ export type Content = {
     noMatch: string;
     names: string[];
   };
-  coupons: {
-    tabs: string[];
-    newCoupon: string;
-    types: { title: string; desc: string }[];
-    title: string;
-    search: string;
-    export: string;
-    statuses: string[];
-    cols: string[];
-    noEnd: string;
-    startsNow: string;
-    freeShipping: string;
-    used: string;
-    copy: string;
-    copied: string;
-    edit: string;
-    del: string;
-    confirmDel: string;
-    empty: string;
-    emptyHint: string;
-    loadSample: string;
-    noMatch: string;
-    sampleNames: string[];
-    form: {
-      createTitle: string;
-      editTitle: string;
-      name: string;
-      namePh: string;
-      code: string;
-      prefix: string;
-      generate: string;
-      kind: string;
-      percent: string;
-      fixed: string;
-      value: string;
-      min: string;
-      minHint: string;
-      start: string;
-      end: string;
-      limit: string;
-      limitHint: string;
-      validDays: string;
-      nextNote: string;
-      shipNote: string;
-      save: string;
-      cancel: string;
-      saved: string;
-      nameHint: string;
-      description: string;
-      descriptionPh: string;
-      descriptionHint: string;
-      errCode: string;
-      errValue: string;
-      errPercent: string;
-      errDates: string;
-      errDays: string;
-      errDup: string;
-      errPast: string;
-      errOverMin: string;
-      errMin: string;
-      example: string;
-    };
-    turnOn: string;
-    turnOff: string;
-    expiredOff: string;
-    /* under "Scheduled": the day it starts working at checkout ({date}) */
-    startsOn: string;
-    /* the undo note at the bottom (UndoToast.tsx); {name} is the coupon's name or code */
-    undoAdded: string;
-    undoEdited: string;
-    undoDeleted: string;
-    undoOn: string;
-    undoOff: string;
-  };
   sidebar: {
     collapse: string;
     expand: string;
@@ -989,7 +915,7 @@ export const content: Record<Lang, Content> = {
       cartsRemind: "Send a reminder",
     },
     marketing: {
-      menu: ["Abandoned carts", "Coupons", "Campaigns", "Repurchase reminders", "Free delivery", "Customer notifications"],
+      menu: ["Abandoned carts", "Discounts", "Campaigns", "Repurchase reminders", "Customer notifications"],
       tabs: ["Abandoned carts", "Automatic reminders"],
       title: "Abandoned carts at a glance",
       sub: "Follow the key abandoned-cart numbers and how many you win back over the selected period.",
@@ -1011,83 +937,6 @@ export const content: Record<Lang, Content> = {
       emptyHint: "Carts that customers leave behind will show up here.",
       noMatch: "No carts match your search.",
       names: ["Layla A.", "Omar K.", "Noor S.", "Hala M.", "Sami R.", "Rania T.", "Yazan B.", "Dina K."],
-    },
-    coupons: {
-      tabs: ["Coupons"],
-      newCoupon: "New coupon",
-      types: [
-        { title: "Discount coupon", desc: "A code customers enter at checkout to get a discount." },
-        { title: "Free shipping coupon", desc: "A code that removes the shipping fee at checkout." },
-        { title: "Custom coupon", desc: "Design your own coupon to match your store's goals." },
-        { title: "Next-order coupon", desc: "Encourage customers to buy again with a discount on their next order." },
-      ],
-      title: "Discount coupons",
-      search: "Search by coupon name or code",
-      export: "Export coupons",
-      statuses: ["All", "Active", "Disabled", "Expired", "Used up", "Scheduled"],
-      cols: ["Coupon", "Discount", "Start date", "End date", "Status", "Actions"],
-      noEnd: "No end date",
-      startsNow: "Starts immediately",
-      freeShipping: "Free shipping",
-      used: "{n} used",
-      copy: "Copy code",
-      copied: "Code copied",
-      edit: "Edit",
-      del: "Delete",
-      confirmDel: "Confirm delete",
-      empty: "No coupons yet",
-      emptyHint: "Create a coupon to encourage customers to complete their purchase.",
-      loadSample: "Load sample coupons",
-      noMatch: "No coupons match your search.",
-      sampleNames: ["Welcome offer", "Free delivery weekend", "Summer sale", "Come back for more"],
-      form: {
-        createTitle: "Create: {type}",
-        editTitle: "Edit coupon",
-        name: "Coupon name",
-        namePh: "For example: Summer sale",
-        code: "Coupon code",
-        prefix: "Code prefix",
-        generate: "Generate",
-        kind: "Discount type",
-        percent: "Percentage",
-        fixed: "Fixed amount",
-        value: "Discount value",
-        min: "Minimum order amount",
-        minHint: "Optional. The coupon only works when the cart is at least this much.",
-        start: "Start date",
-        end: "End date",
-        limit: "Usage limit",
-        limitHint: "Optional. Leave empty for unlimited use.",
-        validDays: "Valid for (days after the order)",
-        nextNote: "After each order, a unique code for the customer's next order is created from this prefix.",
-        shipNote: "This coupon removes the shipping fee. No discount value is needed.",
-        save: "Save coupon",
-        cancel: "Cancel",
-        saved: "Coupon saved",
-        nameHint: "Optional. Leave empty to use the code.",
-        description: "Description",
-        descriptionPh: "For example: 10% off everything for our summer customers",
-        descriptionHint: "Optional. A note about the coupon, up to 300 characters.",
-        errCode: "Use 3 to 16 letters or numbers for the code.",
-        errValue: "Enter a valid discount value.",
-        errPercent: "A percentage must be between 1 and 100.",
-        errDates: "The end date must be after the start date.",
-        errDays: "Enter a number of days between 1 and 365.",
-        errDup: "You already have a coupon with this code.",
-        errPast: "The end date has already passed. Pick today or a later date.",
-        errOverMin: "The discount can't be more than the minimum order amount.",
-        errMin: "The minimum order can be at most 1,000,000 JOD.",
-        example: "e.g.",
-      },
-      turnOn: "Turn on coupon {code}",
-      turnOff: "Turn off coupon {code}",
-      expiredOff: "This coupon has expired. Change its end date to turn it on again.",
-      startsOn: "Starts {date}",
-      undoAdded: "Coupon “{name}” added",
-      undoEdited: "Changes to coupon “{name}” saved",
-      undoDeleted: "Coupon “{name}” deleted",
-      undoOn: "Coupon “{name}” turned on",
-      undoOff: "Coupon “{name}” turned off",
     },
     sidebar: {
       collapse: "Collapse menu",
@@ -1644,7 +1493,7 @@ export const content: Record<Lang, Content> = {
       cartsRemind: "أرسل تذكيراً",
     },
     marketing: {
-      menu: ["السلات المتروكة", "الكوبونات", "حملات تسويقية", "تذكيرات إعادة الشراء", "التوصيل المجاني", "إشعارات العملاء"],
+      menu: ["السلات المتروكة", "الخصومات", "حملات تسويقية", "تذكيرات إعادة الشراء", "إشعارات العملاء"],
       tabs: ["السلات المتروكة", "التذكيرات التلقائية"],
       title: "نظرة سريعة على أداء السلات المتروكة",
       sub: "تتبّع أهم مؤشرات السلات المتروكة ومعدل استعادتها خلال الفترة المحددة.",
@@ -1666,83 +1515,6 @@ export const content: Record<Lang, Content> = {
       emptyHint: "ستظهر هنا السلات التي يتركها العملاء.",
       noMatch: "لا توجد سلات مطابقة لبحثك.",
       names: ["ليلى أ.", "عمر ك.", "نور س.", "هالة م.", "سامي ر.", "رانيا ط.", "يزن ب.", "دينا ك."],
-    },
-    coupons: {
-      tabs: ["الكوبونات"],
-      newCoupon: "كوبون جديد",
-      types: [
-        { title: "كوبون خصم", desc: "رمز يُدخله العميل عند الدفع للحصول على خصم." },
-        { title: "كوبون شحن مجاني", desc: "رمز يُلغي رسوم الشحن عند الدفع." },
-        { title: "كوبون مخصص", desc: "صمّم كوبونك وخصّصه وفقًا لأهداف متجرك." },
-        { title: "كوبون الطلب القادم", desc: "حفّز العميل على تكرار الشراء بخصم على طلبه التالي." },
-      ],
-      title: "كوبونات الخصم",
-      search: "ابحث باسم أو رمز الكوبون",
-      export: "تصدير الكوبونات",
-      statuses: ["الكل", "مفعّل", "معطّل", "منتهي الصلاحية", "مكتمل الاستخدام", "مجدول"],
-      cols: ["الكوبون", "الخصم", "تاريخ البداية", "تاريخ الانتهاء", "حالة الكوبون", "إجراءات"],
-      noEnd: "بدون تاريخ انتهاء",
-      startsNow: "يبدأ فورًا",
-      freeShipping: "شحن مجاني",
-      used: "استُخدم {n} مرة",
-      copy: "نسخ الرمز",
-      copied: "تم نسخ الرمز",
-      edit: "تعديل",
-      del: "حذف",
-      confirmDel: "تأكيد الحذف",
-      empty: "لا توجد كوبونات بعد",
-      emptyHint: "أنشئ كوبونًا لتشجيع العملاء على إتمام عملية الشراء.",
-      loadSample: "تحميل كوبونات تجريبية",
-      noMatch: "لا توجد كوبونات مطابقة لبحثك.",
-      sampleNames: ["عرض الترحيب", "عطلة التوصيل المجاني", "تخفيضات الصيف", "عُد لتحصل على المزيد"],
-      form: {
-        createTitle: "إنشاء: {type}",
-        editTitle: "تعديل الكوبون",
-        name: "اسم الكوبون",
-        namePh: "مثال: تخفيضات الصيف",
-        code: "رمز الكوبون",
-        prefix: "بادئة الرمز",
-        generate: "توليد",
-        kind: "نوع الخصم",
-        percent: "نسبة مئوية",
-        fixed: "مبلغ ثابت",
-        value: "قيمة الخصم",
-        min: "الحد الأدنى للطلب",
-        minHint: "اختياري. لا يعمل الكوبون إلا إذا بلغت السلة هذا المبلغ على الأقل.",
-        start: "تاريخ البداية",
-        end: "تاريخ الانتهاء",
-        limit: "حد الاستخدام",
-        limitHint: "اختياري. اتركه فارغًا للاستخدام غير المحدود.",
-        validDays: "صالح لمدة (أيام بعد الطلب)",
-        nextNote: "بعد كل طلب، يُنشأ رمز فريد للعميل لطلبه القادم انطلاقًا من هذه البادئة.",
-        shipNote: "هذا الكوبون يلغي رسوم الشحن، ولا يحتاج إلى قيمة خصم.",
-        save: "حفظ الكوبون",
-        cancel: "إلغاء",
-        saved: "تم حفظ الكوبون",
-        nameHint: "اختياري. اتركه فارغًا لاستخدام الرمز.",
-        description: "الوصف",
-        descriptionPh: "مثال: خصم 10% على كل المنتجات لعملائنا في الصيف",
-        descriptionHint: "اختياري. ملاحظة عن الكوبون، حتى 300 حرف.",
-        errCode: "استخدم من 3 إلى 16 حرفًا أو رقمًا للرمز.",
-        errValue: "أدخل قيمة خصم صحيحة.",
-        errPercent: "يجب أن تكون النسبة بين 1 و100.",
-        errDates: "يجب أن يكون تاريخ الانتهاء بعد تاريخ البداية.",
-        errDays: "أدخل عدد أيام بين 1 و365.",
-        errDup: "لديك كوبون آخر بنفس الرمز.",
-        errPast: "تاريخ الانتهاء مضى. اختر اليوم أو تاريخًا لاحقًا.",
-        errOverMin: "لا يمكن أن يكون الخصم أكبر من الحد الأدنى للطلب.",
-        errMin: "يمكن أن يصل الحد الأدنى للطلب إلى 1,000,000 دينار كحد أقصى.",
-        example: "مثال:",
-      },
-      turnOn: "تفعيل الكوبون {code}",
-      turnOff: "إيقاف الكوبون {code}",
-      expiredOff: "انتهت صلاحية هذا الكوبون. غيّر تاريخ الانتهاء لتفعيله من جديد.",
-      startsOn: "يبدأ {date}",
-      undoAdded: "أُضيف الكوبون «{name}»",
-      undoEdited: "حُفظت تعديلات الكوبون «{name}»",
-      undoDeleted: "حُذف الكوبون «{name}»",
-      undoOn: "فُعّل الكوبون «{name}»",
-      undoOff: "أُوقف الكوبون «{name}»",
     },
     sidebar: {
       collapse: "طي القائمة",

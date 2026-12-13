@@ -74,6 +74,16 @@ export type CampaignTracking = { on: boolean };
    the server keeps no saved report list) */
 export type ReportsFeatures = { activity: boolean; files: boolean };
 
+/* The Discounts page's four kinds and its options (13 Dec 2026), each one Dukkan can switch off for every store (owner's
+   rule: every option has its switch in Diwan): amount off products, buy X get Y, amount off the order, free delivery;
+   automatic discounts (no code), who can use one (new or returning customers), once per customer, combining discounts,
+   free delivery to chosen cities, free delivery only up to a fee, and a minimum number of pieces.
+   Off: merchants don't see it on the Discounts page, and a discount that uses it is not applied at any checkout (the
+   cart and the server leave it out: components/discounts.ts discountAllowed). */
+export const DISCOUNT_FEATURES = ["prod", "bxgy", "order", "ship", "auto", "who", "oneEach", "combine", "cities", "cap", "minQty"] as const;
+export type DiscountFeature = (typeof DISCOUNT_FEATURES)[number];
+export type DiscountFeatures = Record<DiscountFeature, boolean>;
+
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
   dukkan_ship: DukkanShip;
@@ -91,6 +101,7 @@ export type PlatformSettings = {
   /* the merchant's order archive (components/orderArchive.ts): whether there is one, and the time a delivered order
      leaves the board by itself until the merchant chooses his own (hours; 0: only when he moves it) */
   order_archive: ArchiveSetting;
+  discount_features: DiscountFeatures;
   /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
      OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
   invoice_printing: { on: boolean };
@@ -115,16 +126,17 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
-   cart reminders, which parts of the info pages editor are on, and which parts of the reports page are switched on.
+   cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
+   merchant's Discounts page shows only the kinds and options that are on).
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
    signed in. The home page's switches (home_options) are only on/off for what a merchant's own home page shows. */
 /* The order archive's switch and starting time are no secret: the merchant pages read them (a store's own time comes with
    its orders, GET /api/orders). */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -200,6 +212,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   reports_features: { activity: true, files: true },
   /* SAMPLE values, not decided (owner, 13 Dec 2026): the archive on, delivered orders leave the board after 2 days */
   order_archive: ARCHIVE_DEFAULT,
+  /* SAMPLE starting value (not decided): every kind and option of the Discounts page on */
+  discount_features: { prod: true, bxgy: true, order: true, ship: true, auto: true, who: true, oneEach: true, combine: true, cities: true, cap: true, minQty: true },
   /* SAMPLE starting value (owner, 13 Dec 2026): on */
   invoice_printing: { on: true },
   /* SAMPLE starting value (13 Dec 2026): on, as in the mock-up */
@@ -455,6 +469,17 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
     }
 
+    case "discount_features": {
+      /* each switch on or off; one missing (a value saved before it existed) keeps its starting value */
+      if (!isObj(v)) return null;
+      const out = { ...SETTING_DEFAULTS.discount_features };
+      for (const k of DISCOUNT_FEATURES) {
+        if (v[k] === undefined) continue;
+        if (typeof v[k] !== "boolean") return null;
+        out[k] = v[k] as boolean;
+      }
+      return out;
+    }
     case "order_archive": {
       /* the switch and one of the times a merchant can choose (components/orderArchive.ts ARCHIVE_HOURS) */
       if (!isObj(v) || typeof v.on !== "boolean") return null;

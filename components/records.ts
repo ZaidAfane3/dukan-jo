@@ -8,7 +8,7 @@ import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, typ
 import { latin } from "./digits";
 import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
-import { isKnownCity, isUnlimited, kindHasSizes, productKind, productSizes, soldOnline, visitorEmail, type ProductKind, type SizeStock } from "./safeOrder";
+import { isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, productKind, productSizes, soldOnline, visitorEmail, type ProductKind, type SizeStock } from "./safeOrder";
 
 /* ============================== shared ============================== */
 
@@ -78,6 +78,15 @@ export function storeToday(now = new Date(), timeZone = "Asia/Amman"): string {
     return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   } catch {
     return now.toISOString().slice(0, 10);
+  }
+}
+
+/** The time of day in the store's time zone (HH:MM). A discount's start and end hours are compared with this. */
+export function storeTime(now = new Date(), timeZone = "Asia/Amman"): string {
+  try {
+    return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
+  } catch {
+    return now.toISOString().slice(11, 16);
   }
 }
 
@@ -242,6 +251,9 @@ export type Order = {
   pay?: "cliq" | "cash" | "card";
   /* The coupon used at checkout: its code and what it took off (the total is already after it) */
   coupon?: { code: string; discount: number };
+  /* Orders from his store preview (the Discounts page): the ids of the discounts it got, so a cancel gives each one's
+     use back. Older orders have none (their coupon code is used) */
+  discounts?: string[];
   /* Orders from the store: the delivery fee the customer paid (already in the total; 0 when delivery was free). Older
      orders and orders added by hand have none, so Reports leaves their delivery out instead of guessing it */
   delivery?: number;
@@ -298,6 +310,8 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(typeof x.note === "string" ? { note: cleanLines(x.note, 500) } : {}),
     ...(x.pay !== undefined ? { pay: oneOf(x.pay, ["cliq", "cash", "card"] as const, "cash") } : {}),
     ...(couponOf(x.coupon) ? { coupon: couponOf(x.coupon) } : {}),
+    /* saved as the discounts it got ({ id, ... }) or their ids: kept as ids */
+    ...(Array.isArray(x.discounts) ? { discounts: x.discounts.flatMap((d) => (typeof d === "string" ? [d] : d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" ? [(d as { id: string }).id] : [])).map((d) => cleanLine(d, 60)).filter(Boolean).slice(0, 20) } : {}),
     ...(money(x.delivery) !== null ? { delivery: money(x.delivery) as number } : {}),
     ...(typeof x.feeOpen === "boolean" ? { feeOpen: x.feeOpen } : {}),
     ...(typeof x.held === "boolean" ? { held: x.held } : {}),
@@ -360,10 +374,59 @@ export type Coupon = {
   /* When it was made (ms), kept when it is edited: two copies of it with the same id are the same coupon saved twice,
      not two (listMerge.ts sameMaking). Coupons made before it have none. */
   created?: number;
+
+  /* ---- The «الخصومات» / Discounts page (13 Dec 2026): coupons and the free delivery offer became one list of discounts.
+     Every field below is optional and left out when it has its starting value, so a coupon saved before them reads the
+     same as it always did (a code, the whole order, every customer, no other discount with it) and is never rewritten.
+     The checkout rules for them are in components/discounts.ts. ---- */
+  /* what it takes off: products, buy X get Y, the order, or the delivery. Left out: worked out from `kind` (discountType) */
+  dtype?: DiscountType;
+  /* "auto": applied by itself, with no code (its `name` is what customers see). Left out: a code the customer types */
+  method?: "auto";
+  /* amount off products: chosen categories ("cats") instead of chosen products (left out) */
+  applies?: "cats";
+  /* the chosen products (ids) or categories (names) */
+  picks?: number[];
+  cats?: string[];
+  /* buy X get Y: the customer buys `buyQty` pieces, or spends `buyAmt` JOD ("amt"), of `buyPicks`, and gets `getQty`
+     pieces of `getPicks` free, `getVal` percent off, or `getVal` JOD off each ("each"); at most `perOrder` times in one
+     order (left out: as many times as the cart allows) */
+  buyBy?: "amt";
+  buyQty?: number;
+  buyAmt?: number;
+  buyPicks?: number[];
+  getQty?: number;
+  getPicks?: number[];
+  getKind?: "pct" | "each";
+  getVal?: number;
+  perOrder?: number;
+  /* free delivery: only to these cities (KNOWN_CITIES English names; left out: every city), and only when the delivery
+     fee is at most `cap` JOD */
+  cities?: string[];
+  cap?: number;
+  /* who can use it: customers with no order at the store yet ("new") or with one ("back"); left out: everyone */
+  who?: "new" | "back";
+  /* a minimum number of pieces instead of `minOrder` (an amount) */
+  minQty?: number;
+  /* once per customer, known by the mobile number or email used at checkout */
+  oneEach?: boolean;
+  /* the other kinds of discount it can be used with in one cart; left out: none */
+  comb?: { prod?: boolean; order?: boolean; ship?: boolean };
+  /* the hour it starts and ends on its days (HH:MM, Jordan time). Left out: the whole day, as coupons always had */
+  startT?: string;
+  endT?: string;
 };
 
-/** A coupon code: 3 to 16 Latin capital letters and digits. */
-export const COUPON_CODE = /^[A-Z0-9]{3,16}$/;
+/** The four kinds of discount, in the order the type window lists them */
+export const DISCOUNT_TYPES = ["prod", "bxgy", "order", "ship"] as const;
+export type DiscountType = (typeof DISCOUNT_TYPES)[number];
+
+/** What a discount takes off. A coupon saved before discounts had types: a free shipping one is free delivery, any other
+    (discount, custom, next order) is an amount off the order. */
+export const discountType = (c: Pick<Coupon, "dtype" | "kind">): DiscountType => c.dtype ?? (c.kind === "shipping" ? "ship" : "order");
+
+/** A coupon code: 3 to 20 Latin capital letters and digits (16 before the Discounts page: those codes still pass). */
+export const COUPON_CODE = /^[A-Z0-9]{3,20}$/;
 
 /** The limits of the coupon's text fields. */
 export const COUPON_MAX = { name: 50, description: 300 };
@@ -411,9 +474,10 @@ export function couponProblems(c: Omit<Coupon, "id" | "used" | "active">, taken:
 /** Where a coupon is in its dates today, in Jordan time with both days counting: before its start day ("soon"), after
     its end day ("ended"), or inside them ("now"). The checkout (checkCoupon, here and on the server) and the merchant's
     coupons list (Coupons.tsx) both go by this. */
-export function couponDates(c: { start: string; end: string }, today = storeToday()): "soon" | "ended" | "now" {
-  if (c.start && today < c.start) return "soon";
-  if (c.end && today > c.end) return "ended";
+export function couponDates(c: { start: string; end: string; startT?: string; endT?: string }, today = storeToday(), now = storeTime()): "soon" | "ended" | "now" {
+  /* a discount with hours (the Discounts page) starts and ends at them on its first and last day */
+  if (c.start && (today < c.start || (today === c.start && !!c.startT && now < c.startT))) return "soon";
+  if (c.end && (today > c.end || (today === c.end && !!c.endT && now > c.endT))) return "ended";
   return "now";
 }
 
@@ -428,14 +492,17 @@ export function nextOrderEnded(c: { type?: CouponType; validDays?: number; start
 }
 
 /** Why a code typed at checkout is not taken */
-export type CouponRefusal = "unknown" | "off" | "soon" | "ended" | "usedUp" | "min";
+/* (Discounts, components/discounts.ts: "items": none of the products it is for is in the cart; "customer": this
+   customer can't use it, a new customers' code on a second order or a once-per-customer code used before) */
+export type CouponRefusal = "unknown" | "off" | "soon" | "ended" | "usedUp" | "min" | "items" | "customer";
 
 /** A coupon code typed at checkout, checked against the store's coupons. The server must do the same with its own list:
     found whatever its case and spaces, switched on, inside its dates (Jordan time, both days count), not used up, and the
     order reaching its minimum. The discount is worked out from the subtotal and never goes over it. */
 export function checkCoupon(code: unknown, coupons: Coupon[], subtotal: number, today = storeToday()): { ok: true; coupon: Coupon; discount: number; freeDelivery: boolean } | { ok: false; why: CouponRefusal } {
   const typed = typeof code === "string" ? latin(code).replace(/\s+/g, "").toUpperCase() : "";
-  const c = COUPON_CODE.test(typed) ? coupons.find((x) => x.code.toUpperCase() === typed) : undefined;
+  /* an automatic discount has no code to type */
+  const c = COUPON_CODE.test(typed) ? coupons.find((x) => x.method !== "auto" && x.code.toUpperCase() === typed) : undefined;
   if (!c) return { ok: false, why: "unknown" };
   if (!c.active) return { ok: false, why: "off" };
   const when = couponDates(c, today);
@@ -459,7 +526,8 @@ export function countCouponUse(list: unknown[], code: string, o: { online?: bool
   return list.map((c) => {
     if (!c || typeof c !== "object" || Array.isArray(c)) return c;
     const x = c as Record<string, unknown>;
-    if (typeof x.code !== "string" || x.code.toUpperCase() !== typed) return x;
+    /* an automatic discount has no code: never counted by one (countDiscountUses counts it by its id) */
+    if (!typed || x.method === "auto" || typeof x.code !== "string" || x.code.toUpperCase() !== typed) return x;
     const used = Math.max(0, (typeof x.used === "number" && x.used >= 0 ? x.used : 0) + by);
     if (!o.online) return { ...x, used };
     /* an order on the public store also counts as an online use (see mergeUsedOnline); none left: left out */
@@ -492,17 +560,29 @@ export function mergeUsedOnline(incoming: unknown[], stored: unknown[]): unknown
 
 const KINDS: readonly CouponKind[] = ["percent", "fixed", "shipping"];
 
+/* a list of product ids or of short names, each once, at most `max` */
+const idList = (v: unknown, max = 500): number[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is number => recordId(x) !== null))].slice(0, max) : []);
+const nameList = (v: unknown, max: number, len: number): string[] => (Array.isArray(v) ? [...new Set(v.map((x) => cleanLine(x, len)).filter(Boolean))].slice(0, max) : []);
+const cityList = (v: unknown): string[] => (Array.isArray(v) ? KNOWN_CITIES.en.filter((c) => v.includes(c)) : []);
+const hhmm = (v: unknown): string => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : "");
+
 export function cleanCoupon(x: Record<string, unknown>): Coupon | null {
+  const auto = x.method === "auto";
   const code = typeof x.code === "string" ? x.code.toUpperCase() : "";
-  if (typeof x.id !== "string" || !x.id || !COUPON_CODE.test(code)) return null;
+  /* a code discount needs its code; an automatic one needs the name customers see instead */
+  if (typeof x.id !== "string" || !x.id || (auto ? !cleanCouponName(x.name) : !COUPON_CODE.test(code))) return null;
   const type = oneOf(x.type, [0, 1, 2, 3] as const, 0);
   const kind = type === 1 ? "shipping" : oneOf(x.kind, KINDS, "percent");
   const value = kind === "shipping" ? 0 : money(x.value) ?? 0;
+  const dtype = x.dtype === undefined ? undefined : oneOf(x.dtype, DISCOUNT_TYPES, kind === "shipping" ? "ship" : "order");
+  const pos = (v: unknown) => count(v, 0);
+  const amt = (v: unknown) => money(v) ?? 0;
+  const comb = record(x.comb);
   return {
     id: cleanLine(x.id, 60),
     type,
     name: cleanCouponName(x.name),
-    code,
+    code: auto ? "" : code,
     description: cleanCouponDescription(x.description),
     kind,
     value: kind === "percent" ? Math.min(100, value) : value,
@@ -516,6 +596,29 @@ export function cleanCoupon(x: Record<string, unknown>): Coupon | null {
     ...(count(x.usedOnline) > 0 ? { usedOnline: count(x.usedOnline) } : {}),
     active: x.active !== false,
     ...(time(x.created, 0) ? { created: time(x.created, 0) } : {}),
+    /* the Discounts fields: each only when it is set (see the type above) */
+    ...(dtype ? { dtype } : {}),
+    ...(auto ? { method: "auto" as const } : {}),
+    ...(x.applies === "cats" ? { applies: "cats" as const } : {}),
+    ...(idList(x.picks).length ? { picks: idList(x.picks) } : {}),
+    ...(nameList(x.cats, 50, PRODUCT_MAX.category).length ? { cats: nameList(x.cats, 50, PRODUCT_MAX.category) } : {}),
+    ...(x.buyBy === "amt" ? { buyBy: "amt" as const } : {}),
+    ...(pos(x.buyQty) ? { buyQty: pos(x.buyQty) } : {}),
+    ...(amt(x.buyAmt) ? { buyAmt: amt(x.buyAmt) } : {}),
+    ...(idList(x.buyPicks).length ? { buyPicks: idList(x.buyPicks) } : {}),
+    ...(pos(x.getQty) ? { getQty: pos(x.getQty) } : {}),
+    ...(idList(x.getPicks).length ? { getPicks: idList(x.getPicks) } : {}),
+    ...(x.getKind === "pct" || x.getKind === "each" ? { getKind: x.getKind } : {}),
+    ...(amt(x.getVal) ? { getVal: x.getKind === "pct" ? Math.min(100, amt(x.getVal)) : amt(x.getVal) } : {}),
+    ...(pos(x.perOrder) ? { perOrder: pos(x.perOrder) } : {}),
+    ...(cityList(x.cities).length ? { cities: cityList(x.cities) } : {}),
+    ...(amt(x.cap) ? { cap: amt(x.cap) } : {}),
+    ...(x.who === "new" || x.who === "back" ? { who: x.who } : {}),
+    ...(pos(x.minQty) ? { minQty: pos(x.minQty) } : {}),
+    ...(x.oneEach === true ? { oneEach: true } : {}),
+    ...(comb && (comb.prod === true || comb.order === true || comb.ship === true) ? { comb: { ...(comb.prod === true ? { prod: true } : {}), ...(comb.order === true ? { order: true } : {}), ...(comb.ship === true ? { ship: true } : {}) } } : {}),
+    ...(hhmm(x.startT) ? { startT: hhmm(x.startT) } : {}),
+    ...(hhmm(x.endT) ? { endT: hhmm(x.endT) } : {}),
   };
 }
 

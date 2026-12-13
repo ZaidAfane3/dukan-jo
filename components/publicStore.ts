@@ -35,6 +35,8 @@ export type PublicStoreOpen = {
   /* the store's published pages, checked; null when it never saved its pages (then it has the starting ones) */
   pages: unknown[] | null;
   freeDelivery: { on: boolean; min: number };
+  /* the store's automatic discounts running now (the Discounts page), as the cart applies them; codes are never sent */
+  discounts?: unknown[];
 };
 
 /** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Dukkan suspended */

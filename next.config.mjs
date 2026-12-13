@@ -27,6 +27,10 @@ const nextConfig = {
       { source: "/domain", destination: "/store-link", permanent: false },
       { source: "/diwan/domains", destination: "/diwan/shops", permanent: false },
       { source: "/diwan/plans", destination: "/diwan/payments", permanent: false },
+      /* Coupons and Free delivery became one page, Discounts (13 Dec 2026): their old addresses open it (a coupon the
+         dashboard search links to keeps its ?open=, Next passes the query on) */
+      { source: "/marketing/coupons", destination: "/marketing/discounts", permanent: false },
+      { source: "/marketing/free-delivery", destination: "/marketing/discounts", permanent: false },
       /* Addresses people and old tools guess. Permanent (301): there is no /login page, sign-in is a tab of /signup, and
          /index.html is the home page. */
       { source: "/login", destination: "/signup?tab=login", statusCode: 301 },

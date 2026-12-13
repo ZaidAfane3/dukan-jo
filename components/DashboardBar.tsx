@@ -119,8 +119,8 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
       icon: tt("marketing"),
       section: "marketing",
       /* the mock-up's five (13 Dec): Discounts takes the place of Coupons and Free delivery, and Customer notifications
-         the place of Customer emails. Discounts lives at /marketing/discounts once its page is merged; until then the old
-         Coupons and Free delivery addresses keep working and show Discounts chosen. */
+         the place of Customer emails. Discounts lives at /marketing/discounts; the old Coupons and Free
+         delivery addresses forward there and show Discounts chosen. */
       sub: [
         { label: ar ? "السلات المتروكة" : "Abandoned carts", href: "/marketing/abandoned-carts", also: ["/marketing/reminders"] },
         { label: ar ? "الخصومات" : "Discounts", href: "/marketing/discounts", also: ["/marketing/coupons", "/marketing/free-delivery"] },
