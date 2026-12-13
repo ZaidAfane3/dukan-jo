@@ -196,7 +196,7 @@ function CardDefs() {
   );
 }
 
-function DukkanCard({ level, w, store, mini = false }: { level: number; w: W; store?: { name: string; number: string }; mini?: boolean }) {
+function DukkanCard({ level, w, store, mini = false, onOpen, expanded }: { level: number; w: W; store?: { name: string; number: string }; mini?: boolean; onOpen?: (btn: HTMLElement) => void; expanded?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   /* the shine follows the cursor while it moves over the card, and fades when it leaves (not with reduced motion) */
   const move = (e: React.PointerEvent) => {
@@ -220,7 +220,24 @@ function DukkanCard({ level, w, store, mini = false }: { level: number; w: W; st
         style={{ "--dc-brush": BRUSH } as React.CSSProperties}
         onPointerMove={move}
         onPointerLeave={leave}
-        {...(mini ? { "aria-hidden": true } : { role: "img", "aria-label": `${w.t("بطاقة دكان ", "Dukkan Card, ")}${w.level(level).sh} · ${store?.name ?? ""}` })}
+        {...(mini
+          ? { "aria-hidden": true }
+          : onOpen
+            ? {
+                /* the hero card opens the card's progress pop-up, as the ring button above does */
+                role: "button",
+                tabIndex: 0,
+                "aria-haspopup": "dialog" as const,
+                "aria-expanded": !!expanded,
+                "aria-label": `${w.t("بطاقة دكان ", "Dukkan Card, ")}${w.level(level).sh} · ${store?.name ?? ""}. ${w.t("اعرض تقدّم بطاقتك", "Show your card progress")}`,
+                onClick: (e: React.MouseEvent<HTMLDivElement>) => onOpen(e.currentTarget),
+                onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  e.preventDefault();
+                  onOpen(e.currentTarget);
+                },
+              }
+            : { role: "img", "aria-label": `${w.t("بطاقة دكان ", "Dukkan Card, ")}${w.level(level).sh} · ${store?.name ?? ""}` })}
       >
         <div className="dc-shine" />
         <div className="dc-edge" />
@@ -399,7 +416,7 @@ export function Wallet() {
             <section className="wl-panel wl-hero">
               <div className="wl-hero-top">
                 <div className="wl-own">
-                  <DukkanCard level={level} w={w} store={d.store} />
+                  <DukkanCard level={level} w={w} store={d.store} expanded={modal?.kind === "card"} onOpen={(btn) => open("card", btn)} />
                   <p className="wl-own-cap">
                     <b>{w.level(level).Card}</b>
                     <span> · {deliveredText(delivered, lang)}</span>
@@ -467,7 +484,7 @@ function RingButton({ pct, lang, tip, expanded, onClick }: { pct: number; lang: 
   const r = 15;
   const c = 2 * Math.PI * r;
   return (
-    <button type="button" className="wl-hb ring" aria-haspopup="dialog" aria-expanded={expanded} aria-label={tip} data-tip={tip} onClick={onClick}>
+    <button type="button" className="wl-hb is-ring" aria-haspopup="dialog" aria-expanded={expanded} aria-label={tip} data-tip={tip} onClick={onClick}>
       <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden>
         <circle cx="16" cy="16" r={r} fill="none" style={{ stroke: "rgb(var(--fg) / 0.1)" }} strokeWidth="2" />
         <circle
