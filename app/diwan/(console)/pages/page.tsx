@@ -4,15 +4,19 @@ import { useState, useEffect } from "react";
 import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceText, type Audience, type AudienceForm, type ShopNames } from "@/components/diwan/AudiencePicker";
 import { MockDashboard, PreviewPanel, PreviewTabs, Screens, type Look } from "@/components/diwan/MerchantPreview";
 import { fromDukkanWords, PageArticle, PageListCard } from "@/components/FromDukkan";
-import { area, Badge, Btn, SaveBtn, card, field, Loaded, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { PagesSkeleton } from "@/components/diwan/skeletons";
 import { PAGE_LIMITS, PAGE_NEXT, PAGE_SLUG, type PageStatus } from "@/components/dukkanPages";
 import { latin } from "@/components/digits";
+import { dateLocale } from "@/components/content";
+import { usePrefs } from "@/components/Prefs";
 
 /* Dukkan's pages for merchants (guides, news, rules), read in the merchant dashboard at /from-dukkan. Written here in
    English and Arabic, for every store, new stores or chosen stores; Draft → Live → Hidden. "In the menu" pins a page at the top
-   of their list. Every change is in the activity log. */
+   of their list. Every change is in the activity log.
+   The list is the redesign mock-up's table (V.dpages, html:1333): «الصفحة / الحالة / آخر تعديل», with a green «منشورة» or
+   a grey «مسودة» pill; the app's own columns (how many stores opened it) and buttons follow. */
 
 type Row = {
   id: string; slug: string; titleEn: string; titleAr: string; summaryEn: string; summaryAr: string; bodyEn: string; bodyAr: string;
@@ -89,7 +93,12 @@ export default function PagesPage() {
     <div>
       <PageHead
         title={t("Pages", "الصفحات")}
-        sub={t("Guides, news and rules merchants read inside their dashboard (From Dukkan).", "أدلة وأخبار وقواعد يقرؤها التجار داخل لوحة التحكم (من دكان).")}
+        headline={
+          <>
+            {t("Pages ", "صفحات ")}
+            <Accent>{t("from Dukkan", "دكان")}</Accent>
+          </>
+        }
         actions={!form && <Btn onClick={() => setForm(blank())}>{t("New page", "صفحة جديدة")}</Btn>}
       />
       <Loaded s={s} skeleton={<PagesSkeleton />}>
@@ -100,15 +109,16 @@ export default function PagesPage() {
               {form && <Editor form={form} setForm={setForm} onSaved={(id, b, row) => saved(d, id, b, row)} />}
               <div className="relative">
                 <SavedNote note={form ? null : js.note} />
-                <div className="space-y-3">
-                  {js.rows(d.pages).length === 0 && !form && (
-                    <div className={`${card} text-center`}>
-                      <p className="font-semibold">{t("No pages yet.", "لا توجد صفحات بعد.")}</p>
-                      <p className="mt-1 text-sm text-muted">{t("Write a guide or a piece of news for merchants. It starts as a draft.", "اكتب دليلًا أو خبرًا للتجار. تبدأ الصفحة كمسودة.")}</p>
-                    </div>
-                  )}
-                  {js.rows(d.pages, byListOrder).map((r) => <PageRow key={r.id} r={r} d={d} ring={js.ring(r.id)} onEdit={() => edit(r, d)} reload={s.reload} />)}
-                </div>
+                {js.rows(d.pages).length === 0 && !form ? (
+                  <div className={`${card} text-center`}>
+                    <p className="font-semibold">{t("No pages yet.", "لا توجد صفحات بعد.")}</p>
+                    <p className="mt-1 text-sm text-muted">{t("Write a guide or a piece of news for merchants. It starts as a draft.", "اكتب دليلًا أو خبرًا للتجار. تبدأ الصفحة كمسودة.")}</p>
+                  </div>
+                ) : (
+                  <DataTable head={[t("Page", "الصفحة"), t("Status", "الحالة"), t("Last edited", "آخر تعديل"), t("Opened by", "فتحها"), ""]}>
+                    {js.rows(d.pages, byListOrder).map((r) => <PageRow key={r.id} r={r} d={d} ring={js.note?.id === r.id ? "dk-flash" : ""} onEdit={() => edit(r, d)} reload={s.reload} />)}
+                  </DataTable>
+                )}
               </div>
             </>
           );
@@ -123,6 +133,7 @@ function PageRow({ r, d, ring, onEdit, reload }: { r: Row; d: Data; ring: string
   const f = useFmt();
   const w = useWords();
   const audienceOf = useAudienceText();
+  const edited = useEdited();
   const [asking, setAsking] = useState<PageStatus | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -144,54 +155,77 @@ function PageRow({ r, d, ring, onEdit, reload }: { r: Row; d: Data; ring: string
     );
   };
 
+  const cell = "px-5 py-3.5 align-top";
   return (
-    <article id={`row-${r.id}`} className={`${card} ${ring}`}>
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={STATUS_TONE[r.status]}>{w.status(r.status)}</Badge>
-            {r.inMenu && <Badge tone="primary">{t("Pinned", "مثبّتة")}</Badge>}
-            <span className="text-xs text-muted">{audienceOf(r.audience, d.shops)}</span>
-          </div>
-          <h2 dir="auto" className="mt-2 break-words font-bold ltr:text-left rtl:text-right">{t(r.titleEn, r.titleAr)}</h2>
-          {t(r.summaryEn, r.summaryAr) && <p dir="auto" className="mt-1 line-clamp-2 break-words text-sm text-muted ltr:text-left rtl:text-right">{t(r.summaryEn, r.summaryAr)}</p>}
-          <p className="mt-2 text-xs text-muted">
+    <>
+      <tr id={`row-${r.id}`} className={ring}>
+        {/* the page: its title, then its address, who it is for and whether it is pinned (app extras) */}
+        <td className={`${cell} max-w-[22rem]`}>
+          <b dir="auto" className="block break-words font-semibold ltr:text-left rtl:text-right">{t(r.titleEn, r.titleAr)}</b>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dk-muted">
             <code dir="ltr">/from-dukkan/{r.slug}</code>
-            {" · "}
-            {r.publishedAt ? t(`published ${f.date(r.publishedAt)}`, `نُشرت ${f.date(r.publishedAt)}`) : t("never published", "لم تُنشر بعد")}
-            {" · "}
-            {t(`changed ${f.ago(r.updatedAt)}`, `عُدّلت ${f.ago(r.updatedAt)}`)}
-            {r.by ? ` ${t("by", "بواسطة")} ${r.by}` : ""}
-          </p>
-        </div>
-        <div className="shrink-0 text-end">
-          <p className="whitespace-nowrap text-2xl font-bold tabular-nums">{f.num(r.views)}<span className="text-sm font-medium text-muted"> / {r.reach == null ? "—" : f.num(r.reach)}</span></p>
-          <p className="whitespace-nowrap text-xs text-muted">{t("stores opened it", "متجر فتحها")}</p>
-        </div>
-      </div>
-      <div className="mt-3 border-t border-fg/10 pt-3">
-        {asking ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-500/10 p-3 text-sm ring-1 ring-amber-500/30">
-            <p className="min-w-0 flex-1">
-              <span className="font-semibold">{asking === "delete" ? t("Delete this draft for good?", "حذف هذه المسودة نهائيًا؟") : `${w.move(r.status, asking)}?`}</span>{" "}
-              <span className="text-muted">{asking === "delete" ? "" : w.ask(asking)}</span>
-            </p>
-            <Btn kind={asking === "delete" || asking === "hidden" ? "danger" : "primary"} disabled={busy} onClick={() => void act()}>{t("Yes", "نعم")}</Btn>
-            <Btn kind="ghost" disabled={busy} onClick={() => setAsking(null)}>{t("Cancel", "إلغاء")}</Btn>
+            <span>{audienceOf(r.audience, d.shops)}</span>
+            {r.inMenu && <Badge tone="primary">{t("Pinned", "مثبّتة")}</Badge>}
           </div>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            <Btn kind="ghost" onClick={onEdit}>{t("Edit", "تعديل")}</Btn>
-            {PAGE_NEXT[r.status].map((to) => (
-              <Btn key={to} kind={to === "live" ? "primary" : "ghost"} onClick={() => setAsking(to)}>{w.move(r.status, to)}</Btn>
-            ))}
-            {r.status === "draft" && !r.publishedAt && <Btn kind="ghost" className="!text-red-600" onClick={() => setAsking("delete")}>{t("Delete", "حذف")}</Btn>}
-          </div>
-        )}
-        {err && <p role="alert" className="mt-2 text-sm font-semibold text-red-600">{err}</p>}
-      </div>
-    </article>
+        </td>
+        <td className={cell}>
+          <Badge tone={STATUS_TONE[r.status]}>{w.status(r.status)}</Badge>
+        </td>
+        {/* «آخر تعديل»: «اليوم», «أمس», «قبل أسبوع» (html:1333); the exact time and who in the tooltip */}
+        <td className={`${cell} whitespace-nowrap text-dk-muted`} title={`${f.dateTime(r.updatedAt)}${r.by ? ` · ${r.by}` : ""}`}>
+          {edited(r.updatedAt)}
+        </td>
+        <td className={`${cell} whitespace-nowrap tabular-nums`}>
+          {f.num(r.views)}
+          <span className="text-dk-muted"> / {r.reach == null ? "—" : f.num(r.reach)}</span>
+        </td>
+        <td className={`${cell} text-end`}>
+          {!asking && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <Btn kind="ghost" className="dk-btn--sm" onClick={onEdit}>{t("Edit", "تعديل")}</Btn>
+              {PAGE_NEXT[r.status].map((to) => (
+                <Btn key={to} kind={to === "live" ? "primary" : "ghost"} className="dk-btn--sm" onClick={() => setAsking(to)}>{w.move(r.status, to)}</Btn>
+              ))}
+              {r.status === "draft" && !r.publishedAt && <Btn kind="danger" className="dk-btn--sm" onClick={() => setAsking("delete")}>{t("Delete", "حذف")}</Btn>}
+            </div>
+          )}
+        </td>
+      </tr>
+      {/* the question before a move or a delete, and what went wrong, on a row of their own under the page */}
+      {(asking || err) && (
+        <tr>
+          <td colSpan={5} className="px-5 pb-4 pt-0">
+            {asking && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl bg-dk-warn-tint p-3 text-sm">
+                <p className="min-w-0 flex-1">
+                  <span className="font-semibold">{asking === "delete" ? t("Delete this draft for good?", "حذف هذه المسودة نهائيًا؟") : `${w.move(r.status, asking)}?`}</span>{" "}
+                  <span className="text-dk-muted">{asking === "delete" ? "" : w.ask(asking)}</span>
+                </p>
+                <Btn kind={asking === "delete" || asking === "hidden" ? "danger" : "primary"} disabled={busy} onClick={() => void act()}>{t("Yes", "نعم")}</Btn>
+                <Btn kind="ghost" disabled={busy} onClick={() => setAsking(null)}>{t("Cancel", "إلغاء")}</Btn>
+              </div>
+            )}
+            {err && <p role="alert" className="mt-2 text-sm font-semibold text-red-600">{err}</p>}
+          </td>
+        </tr>
+      )}
+    </>
   );
+}
+
+/** When a page was last changed, the way the mock-up writes it: «اليوم», «أمس», then «قبل 3 أيام», «قبل أسبوع», «قبل شهر» */
+function useEdited() {
+  const f = useFmt();
+  const { lang } = usePrefs();
+  return (v: string) => {
+    const days = (Date.now() - new Date(v).getTime()) / 86_400_000;
+    if (days < 2) return f.day(v);
+    const rtf = new Intl.RelativeTimeFormat(dateLocale(lang), { numeric: "auto" });
+    if (days < 7) return rtf.format(-Math.floor(days), "day");
+    if (days < 30) return rtf.format(-Math.floor(days / 7), "week");
+    if (days < 365) return rtf.format(-Math.floor(days / 30), "month");
+    return rtf.format(-Math.floor(days / 365), "year");
+  };
 }
 
 function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | null) => void; onSaved: (id: string | null, body: Body, row: Row | null) => void }) {

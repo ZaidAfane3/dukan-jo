@@ -166,6 +166,18 @@ export function useFmt() {
       const r = Math.abs(n) % 100;
       return `${num} ${n === 0 || (r >= 3 && r <= 10) ? ar.few : arManyAt(n, ar.many)}`;
     },
+    /** The day as the mock-up's short tables write it (html:1326): «اليوم» / «أمس» ("Today" / "Yesterday"), else the date */
+    day: (v: string | number | null | undefined) => {
+      if (!v) return "—";
+      const d = new Date(v);
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      if (d >= start) return lang === "ar" ? "اليوم" : "Today";
+      if (d.getTime() >= start.getTime() - 86_400_000) return lang === "ar" ? "أمس" : "Yesterday";
+      return d.toLocaleDateString(loc, { day: "numeric", month: "short", year: d.getFullYear() === start.getFullYear() ? undefined : "numeric" });
+    },
+    /** The clock time only, «10:42» (the mock-up's logs, html:1339); `day` goes with it on lines older than today */
+    time: (v: string | number | null | undefined) => (v ? new Date(v).toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" }) : "—"),
     ago: (v: string | number | null | undefined) => {
       if (!v) return "—";
       const s = (Date.now() - new Date(v).getTime()) / 1000;
@@ -326,6 +338,44 @@ export function Figures({ items }: { items: Figure[] }) {
 }
 
 /** Nothing to show yet: an empty arch (Diwan's doorway) and a line, instead of an empty box */
+/** A log as a timeline in one card (the mock-up's logs, html:1339, css html:412-413): each line the clock time, an orange
+    diamond and «<who> · <what>». The mock-up shows only the time, so the day is a small heading each time it changes
+    («اليوم», «أمس», then the date); the full date and time is in each time's tooltip. Used by the Staff log, the Merchant
+    log and a store's history. */
+export function Timeline({ rows, empty, className = "max-w-[820px]" }: { rows: { id: string; at: string; who?: React.ReactNode; what: React.ReactNode; more?: React.ReactNode }[]; empty?: string; className?: string }) {
+  const f = useFmt();
+  let lastDay = "";
+  return (
+    <div className={`${card} py-2 ${className}`}>
+      {rows.length === 0 && empty && <p className="py-6 text-center text-sm text-dk-muted">{empty}</p>}
+      {rows.map((r) => {
+        const day = f.day(r.at);
+        const head = day !== lastDay;
+        lastDay = day;
+        return (
+          <div key={r.id}>
+            {head && <p className="pb-1 pt-3 text-[11px] font-semibold text-dk-muted">{day}</p>}
+            <div className="grid grid-cols-[70px_18px_1fr] gap-2.5 border-b border-dk-line py-2.5 text-[13px] last:border-0">
+              <span className="text-dk-muted tabular-nums" title={f.dateTime(r.at)}>{f.time(r.at)}</span>
+              <i aria-hidden className="mt-[5px] h-2.5 w-2.5 rotate-45 bg-brand" />
+              <div className="min-w-0 break-words">
+                {r.who && (
+                  <>
+                    <b className="font-semibold">{r.who}</b>
+                    {" · "}
+                  </>
+                )}
+                {r.what}
+                {r.more && <div className="mt-0.5 text-[12px] text-dk-muted">{r.more}</div>}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Empty({ title, sub, action }: { icon?: IconName; title: string; sub?: string; action?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center px-4 py-12 text-center">

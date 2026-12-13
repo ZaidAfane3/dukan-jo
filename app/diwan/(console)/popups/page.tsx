@@ -5,7 +5,7 @@ import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceT
 import { HomeSketch, MockDashboard, PageSketch, PreviewPanel, type Look } from "@/components/diwan/MerchantPreview";
 import { THEME_CATALOG } from "@/components/diwan/themeCatalog";
 import { RunTabs, StartAgain, type RunView } from "@/components/diwan/pastRuns";
-import { area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { PopupsSkeleton } from "@/components/diwan/skeletons";
 import { content } from "@/components/content";
@@ -130,7 +130,13 @@ export default function PopupsPage() {
     <div>
       <PageHead
         title={t("Pop-ups", "النوافذ المنبثقة")}
-        sub={t("A box in the middle of the merchants' dashboard: an offer, a new feature, a gift. Each store sees it once.", "نافذة في وسط لوحة تحكم التجار: عرض، ميزة جديدة، هدية. يراها كل متجر مرة واحدة.")}
+        /* the redesign mock-up's heading (V.popups, html:1332): one accent phrase, no line under it */
+        headline={
+          <>
+            {t("A pop-up ", "نافذة ")}
+            <Accent>{t("at the right time", "في الوقت المناسب")}</Accent>
+          </>
+        }
         actions={!form && <Btn onClick={() => (setForm(blank()), setView("now"))}>{t("New pop-up", "نافذة جديدة")}</Btn>}
       />
 

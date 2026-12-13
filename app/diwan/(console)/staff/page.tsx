@@ -7,7 +7,7 @@ import { askOwnPassword, OwnPasswordField, passwordAgainWords } from "@/componen
 import { ChangeEmailDialog } from "@/components/diwan/StaffEmail";
 import { PasswordField, ShowPasswordOnce, usePasswordProblem } from "@/components/diwan/StaffPassword";
 import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules";
-import { Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { Accent, Badge, Btn, SaveBtn, card, cardHov, field, Loaded, PageHead, send, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { StaffSkeleton } from "@/components/diwan/skeletons";
 
@@ -87,10 +87,17 @@ export default function StaffPage() {
 
   return (
     <div>
+      {/* the mock-up's heading (html:1337): «فريق ديوان», no line, and the black «+ عضو جديد» */}
       <PageHead
         title={t("Staff", "الفريق")}
-        sub={t("Who can open Diwan.", "من يستطيع فتح الديوان.")}
-        actions={<Btn onClick={() => setAdding((v) => !v)}>{adding ? t("Close", "إغلاق") : t("Add staff", "إضافة عضو")}</Btn>}
+        headline={
+          <>
+            {t("The ", "فريق ")}
+            <Accent>{t("Diwan", "ديوان")}</Accent>
+            {t(" team", "")}
+          </>
+        }
+        actions={<Btn onClick={() => setAdding((v) => !v)}>{adding ? t("Close", "إغلاق") : `+ ${t("Add member", "عضو جديد")}`}</Btn>}
       />
       {msg && <p role="status" className={`mb-4 rounded-xl px-3 py-2 text-sm ${msg.ok ? "bg-emerald-500/15 text-emerald-800" : "bg-red-500/15 text-red-700"}`}>{msg.text}</p>}
       {adding && (
@@ -174,37 +181,37 @@ export default function StaffPage() {
       <Loaded s={s} skeleton={<StaffSkeleton />}>
         {(d) => (
           <>
-            <DataTable
-              head={[t("Name", "الاسم"), t("Access", "الدخول"), t("Email", "البريد"), t("Last sign-in", "آخر دخول"), ""]}
-              empty={d.staff.length ? false : t("No staff yet.", "لا يوجد فريق بعد.")}
-            >
+            {/* one card per member, four in a row (the mock-up, html:1337): the initial in a round circle, the name, then what
+                the app adds: the email, access, whether the email is confirmed, the last sign-in and the buttons. No role and
+                no 2-step pill: Diwan has no roles (19 Nov) and staff 2-step is off (23 Nov), so the owner decides those. */}
+            {d.staff.length === 0 && <p className={`${card} text-center text-sm text-muted`}>{t("No staff yet.", "لا يوجد فريق بعد.")}</p>}
+            <div className="diwan-stagger grid grid-cols-1 gap-[18px] sm:grid-cols-2 xl:grid-cols-4">
               {d.staff.map((m) => {
                 const self = m.id === d.me;
                 return (
-                  <tr key={m.id} className={m.active ? "" : "opacity-60"}>
-                    <td className={td}>
-                      <p className="font-semibold">{m.name}{self && <span className="ms-2 text-xs font-normal text-muted">{t("(you)", "(أنت)")}</span>}</p>
-                      <p dir="ltr" className="text-xs text-muted rtl:text-end">{m.email}</p>
-                    </td>
-                    <td className={td}>
+                  <section key={m.id} className={`${card} ${cardHov} flex flex-col items-center text-center ${m.active ? "" : "opacity-60"}`}>
+                    <span aria-hidden className="mb-2.5 grid h-14 w-14 place-items-center rounded-full bg-dk-soft text-[20px] font-bold">
+                      {(m.name || m.email || "?").trim().charAt(0).toUpperCase()}
+                    </span>
+                    <b className="font-display font-semibold">{m.name}{self && <span className="ms-1.5 text-xs font-normal text-muted">{t("(you)", "(أنت)")}</span>}</b>
+                    <p dir="ltr" className="max-w-full truncate text-[12.5px] text-dk-muted">{m.email}</p>
+                    <div className="mt-2.5 flex flex-wrap justify-center gap-1.5">
                       {m.active ? <Badge tone="green">{t("Active", "نشط")}</Badge> : <Badge tone="red">{t("No access", "بلا دخول")}</Badge>}
-                      {m.mustChange && <p className="mt-1 text-xs text-muted">{t("Temporary password", "كلمة مرور مؤقتة")}</p>}
-                    </td>
-                    <td className={td}>
                       {/* confirmed: a code sent to it was typed (at a sign-in, or when it was changed) */}
-                      {m.emailConfirmed ? <Badge tone="green">{t("Confirmed", "مؤكَّد")}</Badge> : <Badge tone="amber">{t("Not confirmed yet", "غير مؤكَّد بعد")}</Badge>}
-                      {!m.emailConfirmed && <p className="mt-1 text-xs text-muted">{t("Confirmed at their next sign-in", "يتأكّد عند دخوله القادم")}</p>}
-                    </td>
-                    <td className={td}>
-                      <span title={f.dateTime(m.lastLoginAt)}>{m.lastLoginAt ? f.ago(m.lastLoginAt) : t("Never", "أبدًا")}</span>
-                      {m.sessions > 0 && <p className="text-xs text-muted">{f.count(m.sessions, ["open session", "open sessions"], { one: "جلسة مفتوحة واحدة", two: "جلستان مفتوحتان", few: "جلسات مفتوحة", many: "جلسة مفتوحة" })}</p>}
-                    </td>
-                    <td className={`${td} text-end`}>
-                      <div className="flex flex-wrap justify-end gap-2">
+                      {m.emailConfirmed ? <Badge tone="green">{t("Email confirmed", "البريد مؤكَّد")}</Badge> : <Badge tone="amber">{t("Email not confirmed yet", "البريد غير مؤكَّد بعد")}</Badge>}
+                    </div>
+                    <p className="mt-2 text-xs text-muted">
+                      {m.mustChange && <>{t("Temporary password", "كلمة مرور مؤقتة")} · </>}
+                      {!m.emailConfirmed && <>{t("Confirmed at their next sign-in", "يتأكّد عند دخوله القادم")} · </>}
+                      {t("Last sign-in", "آخر دخول")}: <span title={f.dateTime(m.lastLoginAt)}>{m.lastLoginAt ? f.ago(m.lastLoginAt) : t("Never", "أبدًا")}</span>
+                      {m.sessions > 0 && <> · {f.count(m.sessions, ["open session", "open sessions"], { one: "جلسة مفتوحة واحدة", two: "جلستان مفتوحتان", few: "جلسات مفتوحة", many: "جلسة مفتوحة" })}</>}
+                    </p>
+                    <div className="mt-auto pt-3">
+                      <div className="flex flex-wrap justify-center gap-1.5">
                         {!self && (m.active ? (
                           <Btn
                             kind="ghost"
-                            className="h-8 px-3 text-xs"
+                            className="dk-btn--sm"
                             disabled={busy === m.id}
                             onClick={() =>
                               act(m, { action: "active", active: false }, {
@@ -218,7 +225,7 @@ export default function StaffPage() {
                             {t("Deactivate", "إيقاف")}
                           </Btn>
                         ) : (
-                          <Btn kind="ghost" className="h-8 px-3 text-xs" disabled={busy === m.id} onClick={() => act(m, { action: "active", active: true }, {
+                          <Btn kind="ghost" className="dk-btn--sm" disabled={busy === m.id} onClick={() => act(m, { action: "active", active: true }, {
                               title: t("Reactivate", "إعادة التفعيل"),
                               body: t(`Give ${m.name} access to Diwan again? They can sign in with their password. Type your own password to confirm.`, `إعادة دخول ${m.name} إلى الديوان؟ سيستطيع الدخول بكلمة مروره. اكتب كلمة مرورك للتأكيد.`),
                               confirm: t("Reactivate", "إعادة التفعيل"),
@@ -229,29 +236,29 @@ export default function StaffPage() {
                         ))}
                         {/* another member's email, only while they have not confirmed it (a typo when they were added) */}
                         {!self && !m.emailConfirmed && (
-                          <Btn kind="ghost" className="h-8 px-3 text-xs" disabled={busy === m.id} onClick={() => setFixFor(m)}>
+                          <Btn kind="ghost" className="dk-btn--sm" disabled={busy === m.id} onClick={() => setFixFor(m)}>
                             {t("Correct email", "تصحيح البريد")}
                           </Btn>
                         )}
                         {self && (
-                          <Btn kind="ghost" className="h-8 px-3 text-xs" onClick={() => setEmailFor(m)}>
+                          <Btn kind="ghost" className="dk-btn--sm" onClick={() => setEmailFor(m)}>
                             {t("Change my email", "تغيير بريدي")}
                           </Btn>
                         )}
                         {self && (
-                          <Btn kind="ghost" className="h-8 px-3 text-xs" disabled={busy === m.id} onClick={() => setForgetAsk(m)}>
+                          <Btn kind="ghost" className="dk-btn--sm" disabled={busy === m.id} onClick={() => setForgetAsk(m)}>
                             {t("Sign out my other browsers", "تسجيل خروج متصفحاتي الأخرى")}
                           </Btn>
                         )}
-                        <Btn kind="ghost" className="h-8 px-3 text-xs" disabled={busy === m.id} onClick={() => setPwFor(m)}>
+                        <Btn kind="ghost" className="dk-btn--sm" disabled={busy === m.id} onClick={() => setPwFor(m)}>
                           {t("New password", "كلمة مرور جديدة")}
                         </Btn>
                       </div>
-                    </td>
-                  </tr>
+                    </div>
+                  </section>
                 );
               })}
-            </DataTable>
+            </div>
             <p className="mt-3 text-xs text-muted">
               {t("Every staff member can do everything in Diwan, including payments, settings and adding or removing staff.", "كل عضو في الفريق يستطيع كل شيء في الديوان، بما فيه المدفوعات والإعدادات وإضافة الأعضاء أو إزالتهم.")}
             </p>

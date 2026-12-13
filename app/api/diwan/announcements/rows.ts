@@ -5,13 +5,14 @@ import { db } from "@/server/db";
 /* One announcement as Diwan's list shows it, for the list (route.ts) and for the answer to a save (route.ts, [id]/route.ts),
    so the row a save answers with is the row the list will show. */
 
-/** SQL true for an announcement of the past: ended by "End now" or by its own end (Diwan's "Past" list) */
-export const ANNOUNCEMENT_ENDED = `(a.ends_at IS NOT NULL AND a.ends_at <= now())`;
+/** SQL true for an announcement of the past: ended by "End now" or by its own end (Diwan's "Past" list). A draft is
+    never past: it stays in the current list until it is published or deleted. */
+export const ANNOUNCEMENT_ENDED = `(NOT a.draft AND a.ends_at IS NOT NULL AND a.ends_at <= now())`;
 
 /** The list's query, for the announcements `where` picks (none: all of them); the caller adds its order and limit */
 export const announcementRowsSql = (where = "") =>
   `SELECT a.*, st.name AS by,
-          CASE WHEN a.starts_at > now() THEN 'scheduled' WHEN ${ANNOUNCEMENT_ENDED} THEN 'ended' ELSE 'live' END AS status,
+          CASE WHEN a.draft THEN 'draft' WHEN a.starts_at > now() THEN 'scheduled' WHEN ${ANNOUNCEMENT_ENDED} THEN 'ended' ELSE 'live' END AS status,
           /* who pressed "End now": the column, or for one ended before it existed, the activity log's line for it (after its
              last "Start again" when it had one: restart keeps starts_at, so an "End now" from before that is not this run's) */
           COALESCE(eb.name, (SELECT s2.name FROM audit_log l JOIN staff s2 ON s2.id = l.staff_id

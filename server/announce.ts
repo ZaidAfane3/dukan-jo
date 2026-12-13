@@ -31,8 +31,9 @@ export const AUDIENCE_REACH = (since = "a.starts_at") => `(CASE
 /** When a page "goes out", for its new-stores audience: when it was first published (a draft: not yet) */
 export const PAGE_SINCE = "COALESCE(a.published_at, now())";
 
-/** SQL that is true when the announcement `a` is live now and meant for the account in parameter $n */
-export const FOR_ACCOUNT = (n: number) => `(a.starts_at <= now() AND (a.ends_at IS NULL OR a.ends_at > now()) AND ${AUDIENCE_HAS(`$${n}`)})`;
+/** SQL that is true when the announcement `a` is live now and meant for the account in parameter $n. A draft never is:
+    it waits in Diwan until it is published. */
+export const FOR_ACCOUNT = (n: number) => `(NOT a.draft AND a.starts_at <= now() AND (a.ends_at IS NULL OR a.ends_at > now()) AND ${AUDIENCE_HAS(`$${n}`)})`;
 
 /* ---------------- what Diwan sends ---------------- */
 
@@ -51,13 +52,19 @@ const date = (v: unknown): Date | null | undefined => {
 
 /** Checks an announcement from Diwan's form. Gives it cleaned, or the name of the first wrong field. Chosen shops are
     checked against the database (unknown ones are refused). */
-export async function cleanAnnouncement(b: Record<string, unknown>): Promise<AnnouncementInput | { bad: string }> {
+export async function cleanAnnouncement(b: Record<string, unknown>, draft = false): Promise<AnnouncementInput | { bad: string }> {
   const titleEn = cleanLine(b.titleEn, 120), titleAr = cleanLine(b.titleAr, 120);
   const bodyEn = cleanLines(b.bodyEn, 2000), bodyAr = cleanLines(b.bodyAr, 2000);
-  if (!titleEn) return { bad: "titleEn" };
-  if (!titleAr) return { bad: "titleAr" };
-  if (!bodyEn) return { bad: "bodyEn" };
-  if (!bodyAr) return { bad: "bodyAr" };
+  /* a draft is work in progress: it may miss a language or its text, but it needs a title in one of them so the list can
+     name it. Publishing checks everything. */
+  if (draft) {
+    if (!titleEn && !titleAr) return { bad: "titleEn" };
+  } else {
+    if (!titleEn) return { bad: "titleEn" };
+    if (!titleAr) return { bad: "titleAr" };
+    if (!bodyEn) return { bad: "bodyEn" };
+    if (!bodyAr) return { bad: "bodyAr" };
+  }
   const startsAt = date(b.startsAt);
   const endsAt = date(b.endsAt);
   if (startsAt === undefined) return { bad: "startsAt" };

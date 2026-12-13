@@ -46,6 +46,7 @@ export default function SettingsPage() {
               <Support e={d.settings.support_contact} />
               <ReplyTime e={d.settings.support_reply_hours} />
               <InvoicePrinting e={d.settings.invoice_printing} />
+              <CampaignOpens e={d.settings.merchant_campaign_opens} />
             </div>
             {/* Dukkan's commission and the Dukkan Card, and where merchants pay it (their Wallet's pay slip); a store can
                 have its own commission values on its page */}
@@ -415,6 +416,45 @@ function InvoicePrinting({ e }: { e: Entry<"invoice_printing"> }) {
       <div className="flex items-center gap-3">
         <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
         {/* a switch, read by screen readers as one */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={name}
+          onClick={() => s.setValue({ on: !on })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
+    </Section>
+  );
+}
+
+/* Whether Dukkan's campaigns to merchants count opens (Campaigns to merchants, the «فتح» column). On: each email of a
+   campaign started from now carries a tiny picture that counts one open per merchant (counts only, never who). Off: new
+   campaigns go without it and opens that come in are not counted (app/api/mc-open). Owner's rule (13 Dec 2026): every
+   feature can be switched on and off here. */
+function CampaignOpens({ e }: { e: Entry<"merchant_campaign_opens"> }) {
+  const t = useT();
+  const s = useSaver("merchant_campaign_opens", e);
+  const on = s.value.on;
+  const name = t("Count email opens", "عدّ فتح الإيميلات");
+  return (
+    <Section
+      title={name}
+      sub={t(
+        "Campaigns to merchants show how many opened them. Counts only: Diwan never sees who opened one. Some mail apps open every email by themselves, so the share is a rough guide.",
+        "تُظهر حملات التجار كم منهم فتحها. أعداد فقط: لا يرى الديوان من فتحها. بعض تطبيقات البريد تفتح كل رسالة وحدها، فالنسبة تقريبية.",
+      )}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save()}
+    >
+      <div className="flex items-center gap-3">
+        <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
+        {/* PARITY: use <GlassSwitch> */}
         <button
           type="button"
           role="switch"

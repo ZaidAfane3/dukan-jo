@@ -55,6 +55,10 @@ export type PlatformSettings = {
   /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
      OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
   invoice_printing: { on: boolean };
+  /* whether Dukkan's own campaigns to merchants count how many were opened (Diwan's «فتح» column, the redesign mock-up
+     html:1334): a tiny picture in each email reports one open per merchant, counted only, never shown as who. Off: no
+     new campaign carries the picture and opens that come in are not counted. Starts on. */
+  merchant_campaign_opens: { on: boolean };
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -63,7 +67,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "merchant_campaign_opens"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    and whether merchants can print an order's invoice.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
@@ -138,6 +142,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   },
   /* SAMPLE starting value (owner, 13 Dec 2026): on */
   invoice_printing: { on: true },
+  /* SAMPLE starting value (13 Dec 2026): on */
+  merchant_campaign_opens: { on: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -338,6 +344,7 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
     }
 
     case "invoice_printing":
+    case "merchant_campaign_opens":
       return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
   }
   return null;

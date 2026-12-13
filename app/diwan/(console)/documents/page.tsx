@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
-import { area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone, chip } from "@/components/diwan/ui";
+import { Accent, area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone, chip } from "@/components/diwan/ui";
 import { DocumentsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 
@@ -68,15 +68,21 @@ export default function DocumentsPage() {
   }, [s.data, jumped]);
 
   const statusName = (x: (typeof FILTERS)[number]) =>
-    ({ waiting: t("Waiting", "بانتظار المراجعة"), approved: t("Approved", "مقبول"), rejected: t("Rejected", "مرفوض"), removed: t("Removed", "محذوفة"), all: t("All", "الكل") })[x];
+    ({ waiting: t("To review", "بانتظار المراجعة"), approved: t("Approved", "مقبول"), rejected: t("Rejected", "مرفوض"), removed: t("Removed", "محذوفة"), all: t("All", "الكل") })[x];
   const kindName = (k: Kind) =>
-    ({ courier_proof: t("Proof of delivery", "إثبات التوصيل"), commercial_registration: t("Commercial registration", "السجل التجاري"), other: t("Other document", "مستند آخر") })[k];
+    ({ courier_proof: t("Proof of delivery", "إثبات التوصيل"), commercial_registration: t("Commercial registration", "سجل تجاري"), other: t("Other document", "مستند آخر") })[k];
 
   return (
     <div>
+      {/* the mock-up's heading (html:1327): «مستندات للمراجعة», no line under it */}
       <PageHead
         title={t("Documents", "المستندات")}
-        sub={t("Papers stores send for checking. Approve or reject each one; the merchant is told. A store can offer delivery with its own shipping only after one of its proofs of delivery is approved.", "الأوراق التي ترسلها المتاجر للمراجعة. اقبل كل مستند أو ارفضه، ويُبلَّغ التاجر. لا يستطيع المتجر عرض التوصيل بطريقة شحنه الخاصة إلا بعد قبول أحد إثباتات التوصيل الخاصة به.")}
+        headline={
+          <>
+            {t("Documents ", "مستندات ")}
+            <Accent>{t("to review", "للمراجعة")}</Accent>
+          </>
+        }
       />
 
       <ShopOnly id={shop} name={s.data?.shopName || (s.data?.documents[0] ? s.data.documents[0].shopName || s.data.documents[0].ownerName : null)} onClear={() => setShop("")} />
@@ -97,6 +103,7 @@ export default function DocumentsPage() {
           </button>
         ))}
       >
+        {/* PARITY: use <Gooey> (wip/gooey.js) */}
         <select className={`${field} sm:max-w-xs`} value={kind} onChange={(e) => setKind(e.target.value)} aria-label={t("Kind", "النوع")}>
           <option value="">{t("Every kind", "كل الأنواع")}</option>
           {(["courier_proof", "commercial_registration", "other"] as Kind[]).map((k) => (
@@ -119,18 +126,32 @@ export default function DocumentsPage() {
               <p className="mt-1 text-xs">{t("Stores send these when they add their own delivery partner.", "ترسلها المتاجر عند إضافة جهة التوصيل الخاصة بها.")}</p>
             </div>
           ) : (
-            <div className="grid gap-3">
-              {d.documents.map((row) => (
-                <DocCard
-                  key={row.id}
-                  row={row}
-                  picked={row.id === picked}
-                  statusName={statusName}
-                  kindName={kindName}
-                  onDone={() => { setGone(""); s.reload(); }}
-                  onGone={(m) => { setGone(m); s.reload(); }}
-                />
-              ))}
+            /* one table, as the mock-up (html:1327): «المتجر / المستند / الحالة / عرض →». A click on a row opens the
+               document's details and «قبول / رفض» under it; the link named in the address (#doc-<id>) starts open. */
+            <div className={`${card} overflow-x-auto p-0`}>
+              <table className="w-full min-w-[640px] text-[13px]">
+                <thead>
+                  <tr className="border-b border-dk-line">
+                    {[t("Store", "المتجر"), t("Document", "المستند"), t("Status", "الحالة"), ""].map((h, i) => (
+                      <th key={i} className="px-5 py-3.5 text-start text-[12px] font-medium text-dk-muted">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-dk-line">
+                  {d.documents.map((row) => (
+                    <DocRow
+                      key={row.id}
+                      row={row}
+                      picked={row.id === picked}
+                      onPick={() => setPicked(picked === row.id ? "" : row.id)}
+                      statusName={statusName}
+                      kindName={kindName}
+                      onDone={() => { setGone(""); s.reload(); }}
+                      onGone={(m) => { setGone(m); s.reload(); }}
+                    />
+                  ))}
+                </tbody>
+              </table>
             </div>
           )
         }
@@ -139,8 +160,59 @@ export default function DocumentsPage() {
   );
 }
 
-function DocCard({ row, picked, statusName, kindName, onDone, onGone }: {
-  row: Row; picked: boolean; statusName: (x: Status) => string; kindName: (k: Kind) => string; onDone: () => void; onGone: (message: string) => void;
+/* A document's row (store, what it is, status, «عرض →» to its file) and, when picked, its details under it */
+function DocRow({ row, picked, onPick, statusName, kindName, onDone, onGone }: {
+  row: Row; picked: boolean; onPick: () => void; statusName: (x: Status) => string; kindName: (k: Kind) => string; onDone: () => void; onGone: (message: string) => void;
+}) {
+  const t = useT();
+  const td = "px-5 py-[11px] align-middle";
+  return (
+    <>
+      <tr id={`doc-${row.id}`} onClick={onPick} aria-expanded={picked} className={`scroll-mt-24 cursor-pointer transition-colors hover:bg-dk-soft ${picked ? "bg-dk-soft" : ""}`}>
+        <td className={`${td} max-w-[16rem]`}>
+          <button type="button" onClick={(e) => { e.stopPropagation(); onPick(); }} dir="auto" className="block max-w-full truncate text-start font-bold">
+            {row.shopName || row.ownerName}
+          </button>
+          {row.shopSlug && <div dir="ltr" className="truncate text-[11.5px] text-dk-muted rtl:text-end">/{row.shopSlug}</div>}
+        </td>
+        <td className={td}>
+          {kindName(row.kind)} <span dir="ltr" className="text-dk-muted">#{String(row.seq).padStart(3, "0")}</span>
+        </td>
+        <td className={td}>
+          <span className="inline-flex flex-wrap gap-1.5">
+            <Badge tone={tone[row.status]}>{statusName(row.status)}</Badge>
+            {row.removedAt && <Badge tone="grey">{t("Removed by the merchant", "حذفه التاجر")}</Badge>}
+          </span>
+        </td>
+        <td className={`${td} text-end`}>
+          {!row.removedAt && row.hasFile && (
+            /* the mock-up's «عرض →»: a picture opens in a new tab, a PDF downloads (its title says which) */
+            <a
+              href={documentFile(row.id)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              title={row.mime === "application/pdf" ? t("Download file (PDF)", "تنزيل الملف (PDF)") : t("View file", "عرض الملف")}
+              className="dk-link"
+            >
+              {t("View", "عرض")} <span className="dk-ar" aria-hidden>→</span>
+            </a>
+          )}
+        </td>
+      </tr>
+      {picked && (
+        <tr>
+          <td colSpan={4} className="bg-dk-soft/60 px-5 pb-4 pt-1">
+            <DocCard row={row} statusName={statusName} kindName={kindName} onDone={onDone} onGone={onGone} />
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+function DocCard({ row, statusName, kindName, onDone, onGone }: {
+  row: Row; statusName: (x: Status) => string; kindName: (k: Kind) => string; onDone: () => void; onGone: (message: string) => void;
 }) {
   const t = useT();
   const f = useFmt();
@@ -179,7 +251,7 @@ function DocCard({ row, picked, statusName, kindName, onDone, onGone }: {
   };
 
   return (
-    <div id={`doc-${row.id}`} className={`${card} scroll-mt-24 target:ring-2 target:ring-primary ${picked ? "ring-2 ring-primary" : ""}`}>
+    <div className="rounded-xl border border-dk-line bg-white p-4">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1 basis-64">
           {/* what the document is for and its number among this store's documents of that kind, then the file's name */}
@@ -250,7 +322,7 @@ function DocCard({ row, picked, statusName, kindName, onDone, onGone }: {
 
       {/* a removed document has no file left to check: it stays only as a record */}
       {row.removedAt ? null : next ? (
-        <form onSubmit={save} className="mt-4 space-y-3 border-t border-fg/10 pt-4">
+        <form onSubmit={save} className="mt-4 space-y-3 border-t border-dk-line pt-4">
           <label htmlFor={`doc-note-${row.id}`} className="block text-sm font-medium">
             {next === "rejected" ? t("Why it is rejected (the merchant sees this)", "سبب الرفض (يراه التاجر)") : t("Note for the merchant (optional)", "ملاحظة للتاجر (اختيارية)")}
           </label>
@@ -258,16 +330,17 @@ function DocCard({ row, picked, statusName, kindName, onDone, onGone }: {
           <textarea id={`doc-note-${row.id}`} className={area} rows={2} maxLength={500} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} />
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
           <div className="flex flex-wrap gap-2">
-            <Btn type="submit" kind={next === "rejected" ? "danger" : "primary"} disabled={busy}>
+            <Btn type="submit" kind={next === "rejected" ? "danger" : "good"} disabled={busy}>
               {busy ? t("Saving…", "جارٍ الحفظ…") : next === "approved" ? t("Approve", "قبول") : t("Reject", "رفض")}
             </Btn>
             <Btn type="button" kind="ghost" onClick={() => setNext(null)}>{t("Cancel", "إلغاء")}</Btn>
           </div>
         </form>
       ) : (
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-fg/10 pt-4">
-          <Btn className="h-9 px-3" onClick={() => { setNext("approved"); setNote(""); setErr(""); }}>{t("Approve", "قبول")}</Btn>
-          <Btn kind="ghost" className="h-9 px-3" onClick={() => { setNext("rejected"); setNote(""); setErr(""); }}>{t("Reject", "رفض")}</Btn>
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-dk-line pt-4">
+          {/* approve is the mock-up's green pill, reject its pale-red one (html:94-97) */}
+          <Btn kind="good" onClick={() => { setNext("approved"); setNote(""); setErr(""); }}>{t("Approve", "قبول")}</Btn>
+          <Btn kind="danger" onClick={() => { setNext("rejected"); setNote(""); setErr(""); }}>{t("Reject", "رفض")}</Btn>
         </div>
       )}
     </div>
