@@ -7,7 +7,6 @@ import { merchantCall, onServer } from "./merchantApi";
 import { NOTIFY_CHANNELS, NOTIFY_EVENTS, OLD_LOCAL_KEY, fromOldLocal, fullNotifyPrefs, defaultNotifyPrefs, notifyLive, type NotifyChannel, type NotifyEvent, type NotifyPrefs } from "./notifyPrefs";
 import { usePrefs } from "./Prefs";
 import { bounceIfSuspended } from "./suspended";
-import { dropUndos, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
 import { SET_ICONS, SettingsTop, TwoTone } from "./Settings";
 
@@ -87,9 +86,6 @@ const copy = {
     retry: "Try again",
     hint: "Choose which events reach you, by WhatsApp, by email, or both.",
     soon: "Coming soon",
-    /* the undo note at the bottom (UndoToast.tsx) */
-    undoOn: (ch: string, row: string) => `${ch} turned on for “${row}”`,
-    undoOff: (ch: string, row: string) => `${ch} turned off for “${row}”`,
   },
   ar: {
     title: "تخصيص الإشعارات",
@@ -104,8 +100,6 @@ const copy = {
     retry: "حاول مجددًا",
     hint: "اختر الأحداث التي تصلك، عبر واتساب أو البريد الإلكتروني أو الاثنين.",
     soon: "قريبًا",
-    undoOn: (ch: string, row: string) => `فُعّل ${ch} لـ«${row}»`,
-    undoOff: (ch: string, row: string) => `أُوقف ${ch} لـ«${row}»`,
   },
 };
 
@@ -176,8 +170,6 @@ export function NotificationPrefs() {
 
   useEffect(() => () => {
     if (statusTimer.current) clearTimeout(statusTimer.current);
-    /* only this page can flip its switches back */
-    dropUndos("notify-prefs");
   }, []);
 
   useEffect(() => {
@@ -216,21 +208,12 @@ export function NotificationPrefs() {
     };
   }, [attempt]);
 
-  const toggle = (event: NotifyEvent, ch: NotifyChannel, undoing = false) => {
+  /* a flip shows only the green «تم الحفظ» pill, as the mock-up does (no undo note: flipping it again is the undo) */
+  const toggle = (event: NotifyEvent, ch: NotifyChannel) => {
     /* a "Coming soon" switch is never flipped: its saved value waits as it is */
     if (phase !== "ready" || !notifyLive(event, ch)) return;
     const was = current.current[event][ch];
     setPrefs((p) => ({ ...p, [event]: { ...p[event], [ch]: !was } }));
-    /* an Undo flips it back the same way (saved like any flip), unless it was flipped again since */
-    if (!undoing)
-      offerUndo({
-        scope: "notify-prefs",
-        label: (l) => (was ? copy[l].undoOff : copy[l].undoOn)(copy[l][ch], rows[l][event]),
-        undo: () => {
-          if (current.current[event][ch] !== !was) return false;
-          toggle(event, ch, true);
-        },
-      });
 
     if (!server.current) {
       writeLocal(current.current);

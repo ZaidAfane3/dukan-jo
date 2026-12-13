@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { content } from "./content";
-import { useDemo } from "./demoSandbox";
 import { latin } from "./digits";
 import { usePrefs } from "./Prefs";
 import { cleanOrder, cleanProduct, couponName, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
@@ -104,7 +103,6 @@ function Spinner() {
 
 export function GlobalSearch() {
   const { lang } = usePrefs();
-  const tour = useDemo();
   const c = copy[lang];
   const couponTypes = content[lang].coupons.types;
   const router = useRouter();
@@ -203,14 +201,14 @@ export function GlobalSearch() {
     });
 
     pages.forEach((p) => {
-      if (tour && p.href === "/settings/notifications") return;
+      /* Customize notifications opens in the tour too: it keeps its own copy of the switches (NotificationPrefs.tsx) */
       const label = lang === "ar" ? p.ar : p.en;
       if (norm(p.en).includes(t) || norm(p.ar).includes(t) || norm(p.kw).includes(t)) out.push({ id: p.href, group: 4, label, href: p.href });
     });
 
     const seen: Record<Group, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
     return out.filter((r) => ++seen[r.group] <= PER_GROUP[r.group]);
-  }, [t, index, lang, tour, c, couponTypes]);
+  }, [t, index, lang, c, couponTypes]);
 
   /* The highlighted result is kept by what it is, so results arriving later (store orders) don't move it */
   const activeAt = Math.max(0, results.findIndex((r) => r.id === activeId));
