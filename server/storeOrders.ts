@@ -1,11 +1,12 @@
 import type { PoolClient } from "pg";
 import { STATUS_KEYS, type StatusKey } from "@/components/ordersContent";
+import { SHIP_LEVELS, type ShipLevel } from "@/components/diwan/platformSettings";
 import { checkCoupon, cleanCoupon, countCouponUse, mergeUsedOnline, orderMatches, parseList, productCategories, PRODUCT_MAX, storeToday, type Coupon, type CouponRefusal } from "@/components/records";
 import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, LEGACY_FD_ID, legacyFreeDelivery, priceDiscounts, type AppliedDiscount, type DiscountCustomer } from "@/components/discounts";
 import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import {
-  checkCheckout, checkoutShipMode, holdsStockAfter, mergeSoldOnline, newSizeTwice, orderPays, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
+  checkCheckout, checkoutShipMode, shipSpeeds, type SpeedOffer, holdsStockAfter, mergeSoldOnline, newSizeTwice, orderPays, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
   type CheckoutField, type Payment, type PricedLine, type Sellable,
 } from "@/components/safeOrder";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
@@ -137,6 +138,8 @@ export type PlacedOrder = {
   feeOpen?: boolean;
   /* a big order (more than BIG_ORDER_ITEMS pieces): it waits for the store to confirm it ("review"), as any order without taking stock yet */
   review?: boolean;
+  /* the Dukkan Ship speed it is delivered at; only on an order Dukkan Ship delivers */
+  speed?: ShipLevel;
 };
 
 /** An order with more pieces than this waits for the merchant to confirm it: it is placed as "review" (Awaiting review).
@@ -147,8 +150,9 @@ export const BIG_ORDER_ITEMS = 7;
     answer, so a customer whose page has older ones (a new delivery fee, offer or coupon) sees the right total */
 /* `fee` null: his own courier and no fee was ever set: the checkout says the store confirms it, and the total has none */
 /* `discounts`: the store's automatic discounts as they are now; `notFor`: the ones this customer can't have (new or
-   returning customers only, once per customer), which the cart then leaves out (components/discounts.ts) */
-export type Terms = { fee: number | null; freeDelivery: { on: boolean; min: number }; coupon?: Coupon | null; discounts?: Coupon[]; notFor?: string[] };
+   returning customers only, once per customer), which the cart then leaves out (components/discounts.ts); `speed`: the
+   Dukkan Ship speed `fee` is the price of (left out: standard, or not Dukkan Ship) */
+export type Terms = { fee: number | null; freeDelivery: { on: boolean; min: number }; coupon?: Coupon | null; discounts?: Coupon[]; notFor?: string[]; speed?: ShipLevel };
 
 /* a coupon's terms for the cart: what it takes off and from what, never its note or how often it was used (its dates
    only matter to the server, which checks them) */
@@ -203,12 +207,14 @@ export const previousAttempts = (v: unknown, attempt: unknown): string[] =>
   [...new Set((Array.isArray(v) ? v : [v]).filter((k): k is string => typeof k === "string" && ATTEMPT.test(k) && k !== attempt))].slice(-5);
 
 /** The store's delivery cities (null: no home delivery), pickup and ways to pay now, sent with a refusal so the cart can offer them */
-export type StoreChoices = { cities: { en: readonly string[]; ar: readonly string[] } | null; pickup: boolean; pays: Payment[] };
+/* `speeds`: with Dukkan Ship, the speeds the customer's city can have now (safeOrder shipSpeeds), each priced: a refused
+   speed (same day past its cut-off, a speed taken off) shows what is left */
+export type StoreChoices = { cities: { en: readonly string[]; ar: readonly string[] } | null; pickup: boolean; pays: Payment[]; speeds?: SpeedOffer[] };
 
 export type PlaceResult =
   | { status: 404; body: { result: "none" } }
   | { status: 409; body: { result: "closed" } }
-  | { status: 400; body: { result: "invalid"; fields: (CheckoutField | "lines")[]; choices?: StoreChoices } }
+  | { status: 400; body: { result: "invalid"; fields: (CheckoutField | "lines" | "speed")[]; choices?: StoreChoices } }
   | { status: 409; body: { result: "no-delivery"; pickup: boolean; choices: StoreChoices } }
   | { status: 409; body: { result: "changed"; items: PricedLine[]; total?: number; terms: Terms } }
   | { status: 409; body: { result: "coupon"; why: CouponRefusal } }
@@ -219,14 +225,17 @@ export type PlaceResult =
 /** The order a checkout's key placed at this store, as the checkout shows it, or null */
 async function orderByAttempt(c: PoolClient, account: string, key: string): Promise<PlacedOrder | null> {
   const done = await c.query(
-    `SELECT number, items, subtotal, discount, delivery_fee, total, coupon, fulfil, payment_method, status FROM store_orders WHERE account_id = $1 AND attempt_key = $2`,
+    `SELECT number, items, subtotal, discount, delivery_fee, total, coupon, fulfil, payment_method, status, ship_by, ship_level FROM store_orders WHERE account_id = $1 AND attempt_key = $2`,
     [account, key],
   );
   const o = done.rows[0];
   if (!o) return null;
   const items = (Array.isArray(o.items) ? o.items : []).map((it: Record<string, unknown>) => ({ id: Number(it.id), name: String(it.name ?? ""), qty: Number(it.qty), price: Number(it.price), ...(typeof it.size === "string" && it.size ? { size: it.size } : {}) }));
-  return { number: Number(o.number), items, subtotal: Number(o.subtotal), discount: Number(o.discount), delivery: Number(o.delivery_fee), total: Number(o.total), coupon: o.coupon ?? null, fulfil: o.fulfil === "pickup" ? "pickup" : "delivery", pay: o.payment_method as Payment, ...(o.status === "review" ? { review: true } : {}) };
+  return { number: Number(o.number), items, subtotal: Number(o.subtotal), discount: Number(o.discount), delivery: Number(o.delivery_fee), total: Number(o.total), coupon: o.coupon ?? null, fulfil: o.fulfil === "pickup" ? "pickup" : "delivery", pay: o.payment_method as Payment, ...(o.status === "review" ? { review: true } : {}), ...(o.ship_by === "dukkan" ? { speed: levelOf(o.ship_level) } : {}) };
 }
+
+/** The speed kept on an order: an order from before speeds (NULL) was standard */
+export const levelOf = (v: unknown): ShipLevel => (SHIP_LEVELS.includes(v as ShipLevel) ? (v as ShipLevel) : "standard");
 
 /** Whether the order a checkout's key was sent with got in (a page reloaded while it was on its way: Cart keptAttempt).
     Only reads: nothing is placed. */
@@ -333,6 +342,16 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const checked = checkCheckout(customer, { pickup, delivery: !!offer, pays, cities: offer?.cities, ships });
     if (!checked.ok) return { status: 400, body: { result: "invalid", fields: checked.errors, ...(checked.errors.some((f) => f === "city" || f === "pay" || f === "fulfil") ? { choices } : {}) } };
 
+    /* Dukkan Ship's speed: the one the customer picked (none sent, an older page: standard), only when it is one this city
+       can have now: Diwan has it on (and the speed choice as a whole), the merchant offers it, it runs in the city and,
+       for same day, it is before the cut-off, Jordan time (safeOrder shipSpeeds). Anything else is refused with the
+       speeds there are, never quietly changed to another speed or price. Its price comes from Diwan's settings only. */
+    const dukkanDelivers = ships && checked.value.fulfil === "delivery" && checkoutShipMode(setup) === "seen";
+    const speeds = dukkanDelivers ? shipSpeeds(ship, setup?.shipping?.speeds, checked.value.city) : [];
+    const asked = customer.speed === undefined || customer.speed === null || customer.speed === "" ? "standard" : customer.speed;
+    const speed = dukkanDelivers ? speeds.find((x) => x.level === asked) : undefined;
+    if (dukkanDelivers && !speed) return { status: 400, body: { result: "invalid", fields: ["speed"], choices: { ...choices, speeds } } };
+
     /* delivery: free for pickup and with a free delivery discount (the Discounts page, or the old free delivery offer
        read as one: components/discounts.ts); otherwise the merchant's own fee (his own courier) or Dukkan Ship's price
        from Diwan */
@@ -343,8 +362,10 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* his own courier with no fee ever set (setup leaves it out): no fee is charged and the checkout says the store
        confirms it, never "Free"; a fee he set (0 included) is charged as set */
     /* (sent as the store has it also with a cart that is not delivered: the cart charges it only when something ships) */
-    const fee = offer ? offer.fee : 0;
-    const terms: Terms = { fee, freeDelivery, discounts: publicDiscounts(discountList, features) };
+    /* a faster Dukkan Ship speed is charged its own price (Diwan's levels), standard Dukkan Ship's price */
+    const fee = speed ? speed.fee : offer ? offer.fee : 0;
+    const fast = !!speed && speed.level !== "standard";
+    const terms: Terms = { fee, freeDelivery, discounts: publicDiscounts(discountList, features), ...(fast ? { speed: speed.level } : {}) };
 
     const priced = priceCart(lines as { id: unknown; qty: unknown; size?: unknown }[], catalog);
     if (priced.changed || priced.items.length === 0) return { status: 409, body: { result: "changed", items: priced.items, terms } };
@@ -361,7 +382,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       list: discountList,
       code: couponCode.trim() || undefined,
       lines: priced.items.map((it) => ({ id: it.id, qty: it.qty, price: it.price, cats: cats.get(it.id) ?? [] })),
-      delivery: ships && v.fulfil === "delivery",
+      /* free delivery covers standard delivery only: a faster speed is charged its price (spec 13 Dec 2026; an owner
+         decision still open), so its free delivery discounts don't apply and count no use */
+      delivery: ships && v.fulfil === "delivery" && !fast,
       city: v.city,
       fee,
       customer: history ?? { orders: 0, used: [] },
@@ -404,8 +427,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     await c.query(
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
                                  customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
-                                 commission_bp, commission_hours, lang, discounts, customer_phone_hash, customer_email_hash)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26)`,
+                                 commission_bp, commission_hours, lang, discounts, customer_phone_hash, customer_email_hash, ship_level)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26, $27)`,
       [
         /* the lines (product names, sizes) and the coupon code are the shop's own words, kept unsealed: made safe first */
         id, number, JSON.stringify(plainDeep(items)), priced.subtotal, discount, delivery, total, plainText(couponUsed), v.fulfil,
@@ -420,6 +443,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         /* the discounts it got (their codes and names are the shop's own words, made safe), and the customer's
            fingerprints for the next order's discounts */
         applied.length ? JSON.stringify(plainDeep(applied)) : null, v.phone ? customerHash(id, "phone", v.phone) : null, v.email ? customerHash(id, "email", v.email) : null,
+        /* the speed it is delivered at, kept with the order (only Dukkan Ship's orders have one) */
+        shipBy === "dukkan" && speed ? speed.level : null,
       ],
     );
 
@@ -448,7 +473,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     await notify(id, "orderPlaced", { number, total: total.toFixed(3), name: v.customer, ...how }, c);
     after.notice = () => emailNotice(id, "orderPlaced", { number, total: total.toFixed(3), ...how });
 
-    return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, fulfil: v.fulfil, pay: v.pay, feeOpen, ...(big ? { review: true } : {}) } } };
+    return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, fulfil: v.fulfil, pay: v.pay, feeOpen, ...(big ? { review: true } : {}), ...(shipBy === "dukkan" && speed ? { speed: speed.level } : {}) } } };
   });
   if (!client && placed.status === 200) after.notice?.();
   return placed;
@@ -521,8 +546,9 @@ export type MerchantStoreOrder = {
   /* "paid": a cash order marked delivered, or a card/CliQ order he marked "Payment received"; "test": nothing paid yet
      (cash still to come, or card/CliQ: nothing charged online and no payment marked received) */
   payment: "test" | "unpaid" | "paid";
-  /* only on an order Dukkan Ship delivers: where its delivery is (staff mark it in Diwan), why not delivered, and when */
-  ship?: { state: ShipState; note?: string; at?: number };
+  /* only on an order Dukkan Ship delivers: where its delivery is (staff mark it in Diwan), why not delivered, and when,
+     and the speed it is delivered at (an order from before speeds: standard) */
+  ship?: { state: ShipState; note?: string; at?: number; level: ShipLevel };
   /* who takes it to the customer, as kept when it was placed (the order panel's «الطريقة»); left out on older orders */
   shipBy?: "dukkan" | "own" | "pickup" | "none";
   /* the archive (components/orderArchive.ts): when it went there (by hand, or by the store's time: worked out here with
@@ -560,7 +586,7 @@ function merchantRow(r: Record<string, any>): MerchantStoreOrder {
     /* a card or CliQ order is paid once he marked its payment received (confirmStoreOrderPayment) */
     payment: (r.payment_method === "cash" ? r.status === "delivered" : r.payment_status === "paid") ? "paid" : r.payment_status === "unpaid" ? "unpaid" : "test",
     ...(r.ship_by === "dukkan"
-      ? { ship: { state: (SHIP_STATES.includes(r.ship_state) ? r.ship_state : "waiting") as ShipState, ...(r.ship_state === "failed" && r.ship_note ? { note: String(r.ship_note) } : {}), ...(r.ship_at ? { at: new Date(r.ship_at).getTime() } : {}) } }
+      ? { ship: { state: (SHIP_STATES.includes(r.ship_state) ? r.ship_state : "waiting") as ShipState, ...(r.ship_state === "failed" && r.ship_note ? { note: String(r.ship_note) } : {}), ...(r.ship_at ? { at: new Date(r.ship_at).getTime() } : {}), level: levelOf(r.ship_level) } }
       : {}),
     ...(r.ship_by === "dukkan" || r.ship_by === "own" || r.ship_by === "pickup" || r.ship_by === "none" ? { shipBy: r.ship_by } : {}),
     ...(r.archived_now ? { archived: ms(r.archived_now) } : {}),
@@ -634,7 +660,7 @@ export async function setStoreArchiveHours(accountId: string, hours: number | nu
 }
 
 const ROW = `id, number, created_at, status, items, subtotal, discount, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
-             customer_email, city, address, notes, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open,
+             customer_email, city, address, notes, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level,
              board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at`;
 
 /** How many store orders the Orders page asks for at a time */

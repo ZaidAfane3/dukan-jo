@@ -23,6 +23,8 @@ import { serverRows, type StoreOrderRow } from "./useStoreOrders";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
+import { SpeedBadge } from "./ShipSpeed";
+import { LEVEL_NAMES } from "./diwan/platformSettings";
 import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
 import { inArchive, type ArchiveSetting } from "./orderArchive";
@@ -1485,7 +1487,7 @@ export function Orders() {
         )}
         {row.ship && (
           <div className={`rounded-xl px-4 py-3 ${row.ship.state === "delivered" ? "bg-emerald-500/10" : row.ship.state === "failed" ? "bg-rose-500/10" : "ob-soft"}`}>
-            <p className="text-xs text-muted">{o.shipTitle}</p>
+            <p className="flex flex-wrap items-center gap-2 text-xs text-muted">{o.shipTitle}<SpeedBadge level={row.ship.level} lang={lang} /></p>
             <p className={`mt-1 text-sm font-semibold ${row.ship.state === "delivered" ? "text-emerald-700" : row.ship.state === "failed" ? "text-rose-700" : ""}`}>
               {o.shipStates[row.ship.state]}
               {row.ship.at ? <span className="ms-2 text-xs font-normal text-muted">{dateOf(row.ship.at, true)}</span> : null}

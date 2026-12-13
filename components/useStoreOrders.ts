@@ -6,6 +6,7 @@ import { serverMode } from "./notifications";
 import { cleanOrder, cleanProduct, parseList, type Product } from "./records";
 import type { CountedOrder } from "./storeNumbers";
 import { timeoutSignal } from "./timeoutSignal";
+import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 
 /* The orders and products the merchant's numbers are worked out from (the home page and Reports, storeNumbers.ts): the
    orders kept in his browser ("seen-orders": added by hand, or from his own store preview) and, for a signed-in store,
@@ -16,13 +17,14 @@ import { timeoutSignal } from "./timeoutSignal";
     was placed while payment is not open (nothing was charged). */
 export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship };
 
-/** Dukkan Ship's delivery of a store order, when Dukkan Ship delivers it (staff mark it in Diwan) */
-export type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number };
+/** Dukkan Ship's delivery of a store order, when Dukkan Ship delivers it (staff mark it in Diwan), and the speed it goes
+    at (an older order, or an answer without it: standard) */
+export type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number; level: ShipLevel };
 function shipOf(v: unknown): { ship?: Ship } {
   if (!v || typeof v !== "object") return {};
   const s = v as Record<string, unknown>;
   if (s.state !== "waiting" && s.state !== "delivered" && s.state !== "failed") return {};
-  return { ship: { state: s.state, ...(typeof s.note === "string" && s.note ? { note: s.note.slice(0, 300) } : {}), ...(typeof s.at === "number" ? { at: s.at } : {}) } };
+  return { ship: { state: s.state, ...(typeof s.note === "string" && s.note ? { note: s.note.slice(0, 300) } : {}), ...(typeof s.at === "number" ? { at: s.at } : {}), level: SHIP_LEVELS.includes(s.level as ShipLevel) ? (s.level as ShipLevel) : "standard" } };
 }
 
 /** The server's answer, checked like the orders read from storage (cleanOrder). Every one is a store order (channel 1). */

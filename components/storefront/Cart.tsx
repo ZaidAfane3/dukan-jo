@@ -4,9 +4,11 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { Lang } from "../content";
 import type { FreeDelivery } from "../freeDeliveryStore";
 import { pushNotification } from "../notifications";
-import { payNote, shipCityLists, storePayKey, storePays, usePublicSettings } from "../platformPublic";
+import { payNote, refreshPublicSettings, shipCityLists, storePayKey, storePays, usePublicSettings } from "../platformPublic";
+import { LEVEL_NAMES, SHIP_LEVELS, type ShipLevel } from "../diwan/platformSettings";
+import { CountUp, hourWords, SpeedArt, SpeedChoice } from "../ShipSpeed";
 import { jordanMobile } from "../phone";
-import { checkCheckout, orderPays, ORDER_LIMITS, savedPays, storeDelivery, storeFulfils, type Payment, priceCart, productSizes, sellableStock, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
+import { checkCheckout, orderPays, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productSizes, sellableStock, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
 import { cleanCoupon, parseList, type Coupon, type CouponRefusal } from "../records";
 import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
@@ -74,6 +76,12 @@ const words = {
     noDelivery: "This store hasn't set up delivery yet. Please try again later.",
     /* the server refused a city, delivery or a way to pay the store no longer offers: the cart now shows its choices as they are */
     optionsChanged: "Delivery options changed. Please choose again.",
+    /* Dukkan Ship's delivery speeds (safeOrder shipSpeeds) */
+    speed: "Delivery speed",
+    speedGone: "{name} isn't available for this city right now, so Standard is chosen.",
+    speedChanged: "Delivery speeds changed. Please choose again.",
+    freeStandard: "Free delivery is for Standard delivery only.",
+    sameLate: "«Same day» shows for orders before {hour} Jordan time, and is back tomorrow.",
     pay: "Payment",
     payCliq: "CliQ",
     payCash: "Cash on delivery",
@@ -188,6 +196,11 @@ const words = {
     pickupNote: "سيرسل لك المتجر مكان ووقت الاستلام.",
     noDelivery: "لم يجهّز هذا المتجر التوصيل بعد. حاول مرة أخرى لاحقًا.",
     optionsChanged: "تغيّرت خيارات التوصيل. اختر مرة أخرى.",
+    speed: "سرعة التوصيل",
+    speedGone: "«{name}» غير متاح لهذه المدينة الآن، فاخترنا التوصيل العادي.",
+    speedChanged: "تغيّرت سرعات التوصيل. اختر مرة أخرى.",
+    freeStandard: "التوصيل المجاني للتوصيل العادي فقط.",
+    sameLate: "«في نفس اليوم» يظهر للطلبات قبل {hour} بتوقيت الأردن، ويعود غدًا.",
     pay: "طريقة الدفع",
     payCliq: "كليك CliQ",
     payCash: "الدفع عند الاستلام",
@@ -358,7 +371,7 @@ function keepDetails(slug: string, form: Record<(typeof DETAIL_KEYS)[number], st
 }
 
 /* the server's answer for an order that is in (POST /api/public/store/<link>/orders) */
-type PlacedAnswer = { number: number; items: PricedLine[]; total: number; subtotal?: number; discount?: number; delivery?: number; coupon?: string | null; fulfil?: string; feeOpen?: boolean; review?: boolean };
+type PlacedAnswer = { number: number; items: PricedLine[]; total: number; subtotal?: number; discount?: number; delivery?: number; coupon?: string | null; fulfil?: string; feeOpen?: boolean; review?: boolean; speed?: string };
 
 /* how long one send of an order may take before it is given up (and sent once more with the same key) */
 const SEND_TIMEOUT = 20_000;
@@ -400,7 +413,8 @@ function keepAttempt(slug: string, v: { key: string; fp: string } | null, prev: 
    checkout says the store confirms it and charges none); null with Dukkan Ship (its price from Diwan) */
 /* `shipMode`: how he delivers; null: not chosen yet, home delivery is not offered (safeOrder storeDelivery).
    `chosenPays`: the ways to pay he chose (left out: every way Dukkan has on; safeOrder orderPays) */
-export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, chosenPays, look = "drawer", contained = false, orderTo, notice, onNoticeSeen, onDiscount, autoDiscounts }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[] }) {
+/* `shipSpeeds`: with Dukkan Ship, the faster speeds he offers (left out: standard only; safeOrder shipSpeeds) */
+export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, shipSpeeds: offeredSpeeds, chosenPays, look = "drawer", contained = false, orderTo, notice, onNoticeSeen, onDiscount, autoDiscounts }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[] }) {
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
   const refreshStore = useVisitorRefresh();
@@ -451,11 +465,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const [sendErr, setSendErr] = useState("");
   /* (the receipt's lines as the server worked them out: the subtotal, the coupon's discount and the delivery, so they add
      up to the total; `feeOpen`: his own courier with no fee set, the store confirms it) */
-  const [placed, setPlaced] = useState<{ number: number; items: PricedLine[]; subtotal: number; discount: number; coupon: string | null; delivery: number; fulfil: Fulfil; feeOpen: boolean; review: boolean; total: number; phone: string; email: string; pay: Pay | null; /* something in it is delivered (no delivery line otherwise) */ ships: boolean } | null>(null);
+  const [placed, setPlaced] = useState<{ number: number; items: PricedLine[]; subtotal: number; discount: number; coupon: string | null; delivery: number; fulfil: Fulfil; feeOpen: boolean; review: boolean; total: number; /* the Dukkan Ship speed it goes at (none: not Dukkan Ship) and how long it takes */ speed: ShipLevel | null; speedTime: string; phone: string; email: string; pay: Pay | null; /* something in it is delivered (no delivery line otherwise) */ ships: boolean } | null>(null);
   /* the public store: the delivery fee and free delivery offer as the server answered them, when they changed since the
      page opened (the cart then works its total out from these, as the server does) */
   /* (`fee` null: his own courier with no fee set, the store confirms it) */
-  const [termsFix, setTermsFix] = useState<{ fee: number | null; fd: FreeDelivery } | null>(null);
+  /* (`speed`: the faster Dukkan Ship speed `fee` is the price of; left out: the standard fee) */
+  const [termsFix, setTermsFix] = useState<{ fee: number | null; fd: FreeDelivery; speed?: ShipLevel } | null>(null);
   /* the public store: the store's delivery cities (null: no home delivery), pickup and ways to pay as the server sent
      them with a refusal, when the merchant changed them since the page opened */
   const [choicesFix, setChoicesFix] = useState<{ cities: { en: string[]; ar: string[] } | null; pickup: boolean; pays: Payment[] } | null>(null);
@@ -494,6 +509,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       setForm({ name: str(c.name, ORDER_LIMITS.name), phone: str(c.phone, 20), email: str(c.email, ORDER_LIMITS.email), city: str(c.city, 60), address: str(c.address, ORDER_LIMITS.address), note: str(c.note, ORDER_LIMITS.note) });
       if (c.fulfil === "pickup" || c.fulfil === "delivery") setFulfil(c.fulfil);
       if (c.pay === "cliq" || c.pay === "cash" || c.pay === "card") setPay(c.pay);
+      if (SHIP_LEVELS.includes(c.speed as ShipLevel)) setSpeedPicked(c.speed as ShipLevel);
       if (typeof o.coupon === "string" && o.coupon) void applyRemoteCoupon(o.coupon, true);
       const pay0 = c.pay === "cliq" || c.pay === "cash" || c.pay === "card" ? c.pay : null;
       /* each send that got no answer, the latest first: the first one that got in is the thank-you */
@@ -537,9 +553,6 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      his own courier's cities and fee; null when he has not chosen how he delivers (then only pickup, or no order) */
   const offer = storeDelivery(shipMode, { price: platform.dukkan_ship.price, cities: shipCityLists(platform) }, { fee: typeof ownFee === "number" ? ownFee : undefined, cities: ownCities });
   const canDeliver = choicesFix ? choicesFix.cities !== null : !!offer;
-  /* his own courier and no fee ever set: no fee is charged and the cart says the store confirms it (never a false "Free") */
-  const feeAsk = termsFix ? termsFix.fee === null : !!offer && offer.fee === null;
-  const DELIVERY_FEE = feeAsk ? 0 : termsFix?.fee ?? offer?.fee ?? 0;
   const cities = (choicesFix ? choicesFix.cities : offer?.cities) ?? { en: [], ar: [] };
   /* how the order can reach him here; none: the store hasn't set up delivery, no order can be placed */
   const fulfils = storeFulfils(canDeliver, pickup);
@@ -547,12 +560,37 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      fee, no city, address or delivery choice, and the store's delivery setup does not matter. One that ships: as usual. */
   const ships = lines.some((l) => !l.p.noShip);
   const noDelivery = ships && fulfils.length === 0;
-  const [payPicked, setPay] = useState<Pay>("cliq");
-  /* a way to pay switched off in Diwan while the page is open is never kept: the first one still on is chosen */
-  const pay: Pay | null = pays.includes(payPicked) ? payPicked : pays[0] ?? null;
+  /* Dukkan Ship's delivery speeds for the city he chose, as the server works them out (safeOrder shipSpeeds): standard,
+     and the faster ones Dukkan's team has on, the merchant offers and run in that city (same day only before its cut-off,
+     Jordan time). `now` moves on every minute while the cart is open, so same day goes at its cut-off without a reload.
+     After a refusal the server's own list for that city is used (speedFix), and the settings are asked for again. */
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!open) return;
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, [open]);
+  const [speedFix, setSpeedFix] = useState<{ city: string; speeds: SpeedOffer[] } | null>(null);
+  const [speedPicked, setSpeedPicked] = useState<ShipLevel>("standard");
   const [fulfilRaw, setFulfil] = useState<Fulfil>("delivery");
   /* only a way the store offers: if it stops offering pickup the order is delivered, with no delivery it is picked up */
   const fulfil: Fulfil = fulfils.includes(fulfilRaw) ? fulfilRaw : fulfils[0] ?? "delivery";
+  const dukkanDelivers = shipMode === "seen" && canDeliver && ships && fulfil === "delivery";
+  const cityOk = !!form.city && (cities.en.includes(form.city) || cities.ar.includes(form.city));
+  const speeds: SpeedOffer[] = !dukkanDelivers || !cityOk ? [] : speedFix && speedFix.city === form.city ? speedFix.speeds : shipSpeeds(platform.dukkan_ship, offeredSpeeds, form.city, now);
+  /* the speed he picked while this city has it; otherwise standard (said under the choice: speedGone) */
+  const speed = speeds.find((x) => x.level === speedPicked) ?? speeds[0] ?? null;
+  const fast = speed && speed.level !== "standard" ? speed : null;
+  const speedGone = !!speeds.length && speedPicked !== "standard" && !fast;
+  /* the delivery fee and free delivery offer the server answered with apply to the speed they were for */
+  const feeTerms = termsFix && (termsFix.speed ?? "standard") === (fast?.level ?? "standard") ? termsFix : null;
+  /* his own courier and no fee ever set: no fee is charged and the cart says the store confirms it (never a false "Free") */
+  const feeAsk = feeTerms ? feeTerms.fee === null : !fast && !!offer && offer.fee === null;
+  const DELIVERY_FEE = feeAsk ? 0 : feeTerms?.fee ?? fast?.fee ?? offer?.fee ?? 0;
+  const [payPicked, setPay] = useState<Pay>("cliq");
+  /* a way to pay switched off in Diwan while the page is open is never kept: the first one still on is chosen */
+  const pay: Pay | null = pays.includes(payPicked) ? payPicked : pays[0] ?? null;
   const [errors, setErrors] = useState<Partial<Record<"name" | "phone" | "email" | "city" | "address", string>>>({});
   const [doneId, setDoneId] = useState(0);
   /* the cart had to change at checkout: he sees what changed before ordering. "items": stock or a product's price,
@@ -606,7 +644,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       const p = products.find((x) => x.id === l.id);
       return { id: l.id, qty: l.qty, price: l.price, cats: p ? p.categories ?? [p.category] : [] };
     }),
-    delivery: ships && fulfil === "delivery",
+    /* free delivery covers standard delivery only: a faster Dukkan Ship speed is charged its price (spec 13 Dec 2026;
+       an owner decision still open), as the server does */
+    delivery: ships && fulfil === "delivery" && !fast,
     city: form.city,
     fee: feeAsk ? null : DELIVERY_FEE,
     customer: null,
@@ -621,8 +661,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* (the free delivery line counts what the products come to after the discounts, as the server does) */
   const afterCoupon = toFils(subtotal - discount);
   const freeNow = dz.freeDelivery;
+  /* whether standard delivery would be free (shown on the speed choice while a faster speed is picked): the discounts
+     worked out again for standard, at standard's fee */
+  const freeStd = !fast ? freeNow : priceDiscounts({ ...discountInput(couponList(), coupon, lines.map((l) => ({ id: l.p.id, qty: l.qty, price: priceAt(l.p) }))), delivery: ships && fulfil === "delivery", fee: offer?.fee ?? null }).freeDelivery;
   const delivery = !ships || freeNow || fulfil === "pickup" ? 0 : DELIVERY_FEE;
-  /* a delivery that is not free by a discount or pickup, with no fee set: the store confirms the fee */
+  /* (a faster Dukkan Ship speed gets no free delivery: discountInput leaves delivery out for it, as the server does)
+     a delivery that is not free by a discount or pickup, with no fee set: the store confirms the fee */
   const feeOpen = feeAsk && !(!ships || freeNow || fulfil === "pickup");
   const total = toFils(subtotal - discount + delivery);
   /* a code as the discounts take it (refused: why) */
@@ -698,6 +742,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       pay: payIn,
       /* something in it is delivered (the lines it holds, not this basket: a reloaded page's basket may differ) */
       ships: items.length ? items.some((it) => !products.find((p) => p.id === it.id)?.noShip) : ships,
+      speed: SHIP_LEVELS.includes(got.speed as ShipLevel) ? (got.speed as ShipLevel) : null,
+      /* the time the speed showed when it was picked (a reloaded page's order: the time offered now) */
+      speedTime: speeds.find((x) => x.level === got.speed)?.time[lang] ?? "",
     });
     attemptKey.current = null;
     previousKey.current = [];
@@ -733,12 +780,13 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     placing.current = true;
     setSending(true);
     setSendErr("");
-    let j: { result?: string; order?: PlacedAnswer; items?: PricedLine[]; why?: CouponRefusal; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown; discounts?: unknown; notFor?: unknown }; choices?: unknown } = {};
+    let j: { result?: string; order?: PlacedAnswer; items?: PricedLine[]; why?: CouponRefusal; fields?: string[]; terms?: { fee?: unknown; freeDelivery?: { on?: unknown; min?: unknown }; coupon?: unknown; discounts?: unknown; speed?: unknown; notFor?: unknown }; choices?: unknown } = {};
     let status = 0;
     /* the order itself (what he chose and typed): the same order keeps its key, any change gets a new one */
     const order = {
       lines: lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}) })),
-      customer: { ...form, fulfil, pay },
+      /* the Dukkan Ship speed only when Dukkan Ship takes it to him (the server prices it and checks it is his to have) */
+      customer: { ...form, fulfil, pay, ...(dukkanDelivers && speed ? { speed: speed.level } : {}) },
       ...(cp?.ok ? { coupon: cp.coupon.code } : {}),
     };
     const fp = JSON.stringify(order);
@@ -798,7 +846,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
          server charges and the next try goes through */
       const t = j.terms;
       /* (a fee of null: his own courier with no fee set) */
-      if (t && (typeof t.fee === "number" || t.fee === null) && t.freeDelivery && typeof t.freeDelivery.min === "number") setTermsFix({ fee: t.fee, fd: { on: t.freeDelivery.on === true, min: t.freeDelivery.min } });
+      const tSpeed = SHIP_LEVELS.includes(t?.speed as ShipLevel) && t?.speed !== "standard" ? (t?.speed as ShipLevel) : undefined;
+      if (t && (typeof t.fee === "number" || t.fee === null) && t.freeDelivery && typeof t.freeDelivery.min === "number") setTermsFix({ fee: t.fee, fd: { on: t.freeDelivery.on === true, min: t.freeDelivery.min }, ...(tSpeed ? { speed: tSpeed } : {}) });
+      /* a speed's price may have changed in Diwan: the page asks for Dukkan's settings again */
+      if (dukkanDelivers) void refreshPublicSettings(true);
       const c = t?.coupon && typeof t.coupon === "object" ? cleanCoupon(t.coupon as Record<string, unknown>) : null;
       if (c) setRemoteCoupon(c);
       /* the automatic discounts as they are now, and the ones this customer can't have */
@@ -851,6 +902,16 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     }
     if (j.result === "invalid") {
       const f = new Set(j.fields ?? []);
+      /* the speed he picked can't be had now (same day past its cut-off, a speed taken off): the server's speeds for his
+         city are offered instead, and the settings asked for again so the other cities are right too */
+      if (f.has("speed")) {
+        const raw = j.choices && typeof j.choices === "object" ? (j.choices as { speeds?: unknown }).speeds : null;
+        setSpeedFix({ city: form.city, speeds: takeSpeeds(raw) });
+        void refreshPublicSettings(true);
+        setSendErr(w.speedChanged);
+        document.getElementById("co-speed")?.focus();
+        return;
+      }
       if (storeNow) {
         setChoicesFix(storeNow);
         if (!storeNow.cities || !(storeNow.cities.en.includes(form.city) || storeNow.cities.ar.includes(form.city))) setForm((x) => ({ ...x, city: "" }));
@@ -887,6 +948,18 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       : status === 0 && timedOut ? w.errTimeout
       : w.errNet,
     );
+  };
+  /* the speeds a refusal carried (server/storeOrders.ts StoreChoices), checked: known speeds, a price, a time in both
+     languages; standard always first (none sent: standard alone, at the price this page knows) */
+  const takeSpeeds = (v: unknown): SpeedOffer[] => {
+    const out: SpeedOffer[] = [];
+    for (const x of Array.isArray(v) ? v.slice(0, 3) : []) {
+      const o = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+      const time = o.time && typeof o.time === "object" ? (o.time as Record<string, unknown>) : {};
+      if (SHIP_LEVELS.includes(o.level as ShipLevel) && typeof o.fee === "number" && Number.isFinite(o.fee) && typeof time.en === "string" && typeof time.ar === "string" && !out.some((y) => y.level === o.level))
+        out.push({ level: o.level as ShipLevel, fee: o.fee, time: { en: time.en.slice(0, 80), ar: time.ar.slice(0, 80) } });
+    }
+    return out.some((y) => y.level === "standard") ? out : [{ level: "standard", fee: toFils(platform.dukkan_ship.price), time: platform.dukkan_ship.levels.standard.time }, ...out];
   };
   /* the store's choices a refusal carried (server/storeOrders.ts), checked: cities as two lists of names or null, the ways to pay known ones only */
   const takeChoices = (v: unknown): { cities: { en: string[]; ar: string[] } | null; pickup: boolean; pays: Payment[] } | null => {
@@ -941,7 +1014,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (priced.subtotal > ORDER_LIMITS.total) return setSendErr(w.errTooBig);
     /* The discounts are worked out again with the catalog's prices, the discounts as saved now (one may have been used
        up) and this customer's earlier orders in this browser */
-    const used = priceDiscounts({ ...discountInput(storeCoupons(), coupon, priced.items), city: checked.value.city, delivery: ships && checked.value.fulfil === "delivery", customer: previewCustomer(checked.value.phone, checked.value.email) });
+    const used = priceDiscounts({ ...discountInput(storeCoupons(), coupon, priced.items), city: checked.value.city, delivery: ships && checked.value.fulfil === "delivery" && !fast, customer: previewCustomer(checked.value.phone, checked.value.email) });
     if (coupon && used.refusal) {
       setCoupon("");
       setCouponErr(used.refusal);
@@ -993,7 +1066,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const heading: CSSProperties = { fontFamily: "var(--sf-heading)" };
 
   /* free delivery is only promised when the order can be delivered and is not picked up */
-  const freeLine = fd.on && canDeliver && ships && fulfil === "delivery" && lines.length > 0 && (freeNow || afterCoupon < fd.min) && (
+  /* (not while a faster Dukkan Ship speed is chosen: free delivery is for standard only) */
+  const freeLine = fd.on && canDeliver && ships && fulfil === "delivery" && !fast && lines.length > 0 && (freeNow || afterCoupon < fd.min) && (
     <div className={s.free}>
       <p className="flex items-center gap-2">
         {look !== "editorial" && <span aria-hidden className="shrink-0">{truck}</span>}
@@ -1077,7 +1151,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       ) : feeOpen ? (
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.deliveryFee}</span><span>{w.feeByStore}</span></p>
       ) : (
-        <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span dir="auto">{delivery === 0 ? w.free : amount(delivery)}</span></p>
+        <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}{fast && <> · {LEVEL_NAMES[fast.level][lang]}</>}</span><span dir="auto">{delivery === 0 ? w.free : <CountUp value={delivery} format={amount} />}</span></p>
       )}
       <p className={s.totalRow}><span>{feeOpen ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(total)}</span></p>
     </div>
@@ -1203,6 +1277,30 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           </div>
         </div>
       )}
+      {/* Dukkan Ship's speeds for his city, once it has more than one: radio cards «عادي · 3.000 د.أ · خلال 2–3 أيام عمل»
+          with a highlight that slides to the one picked (components/ShipSpeed.tsx), in the store's colours */}
+      {speeds.length > 1 && (
+        <div>
+          <p className={s.label}>{w.speed}</p>
+          <SpeedChoice
+            id="co-speed"
+            store
+            options={speeds}
+            value={speed?.level ?? "standard"}
+            onChange={setSpeedPicked}
+            lang={lang}
+            label={w.speed}
+            /* standard is free when his offer or a coupon covers it; a faster speed always costs its price */
+            price={(x) => (x.fee === 0 || (x.level === "standard" && freeStd) ? w.free : amount(x.fee))}
+          />
+          {freeStd && <p className="mt-2 text-xs opacity-70">{w.freeStandard}</p>}
+        </div>
+      )}
+      {/* same day runs in his city but its last order time has passed: it is back tomorrow */}
+      {dukkanDelivers && cityOk && sameDayPast(platform.dukkan_ship, offeredSpeeds, form.city, now) && (
+        <p className="text-xs opacity-70">{w.sameLate.replace("{hour}", hourWords(platform.dukkan_ship.levels.sameDay.cutoff, lang))}</p>
+      )}
+      {speedGone && <p role="status" className="text-xs font-semibold text-amber-700">{w.speedGone.replace("{name}", LEVEL_NAMES[speedPicked][lang])}</p>}
       <div>
         <label htmlFor="co-note" className={s.label}>{w.note}</label>
         <textarea id="co-note" value={form.note} onChange={(e) => set("note", e.target.value)} rows={2} maxLength={ORDER_LIMITS.note} className={`${field()} h-auto resize-none py-2`} />
@@ -1271,8 +1369,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             {placed.fulfil === "delivery" && placed.ships && (placed.feeOpen ? (
               <p className="flex justify-between gap-3"><span className="opacity-70">{w.deliveryFee}</span><span>{w.feeByStore}</span></p>
             ) : (
-              <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span dir="auto">{placed.delivery === 0 ? w.free : amount(placed.delivery)}</span></p>
+              <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}{placed.speed && placed.speed !== "standard" && <> · {LEVEL_NAMES[placed.speed][lang]}</>}</span><span dir="auto">{placed.delivery === 0 ? w.free : amount(placed.delivery)}</span></p>
             ))}
+            {/* the speed it goes at and how long it takes */}
+            {placed.fulfil === "delivery" && placed.ships && placed.speed && placed.speed !== "standard" && (
+              <p className="flex items-center gap-1.5 text-xs font-semibold opacity-80"><SpeedArt level={placed.speed} width={30} store /><span>{LEVEL_NAMES[placed.speed][lang]}{placed.speedTime && ` · ${placed.speedTime}`}</span></p>
+            )}
           </div>
           <p className="mt-3 flex justify-between gap-3 border-t border-sf-text/10 pt-3 text-sm font-bold"><span>{placed.feeOpen ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(placed.total)}</span></p>
         </div>

@@ -21,8 +21,39 @@ export type ThemePay = (typeof THEME_PAYS)[number];
 export const THEME_CHECKOUT_CHARGES = false;
 export type Bi = { en: string; ar: string };
 /* Dukkan Ship, Dukkan's own delivery service: its flat price per order (also what a store's customer pays for delivery), the
-   cities it picks up from, the short line under the price and the points listed beside it */
-export type DukkanShip = { price: number; cities: Bi[]; policy: Bi; features: Bi[] };
+   cities it picks up from, the short line under the price, the points listed beside it and its delivery speeds (`levels`) */
+export type DukkanShip = { price: number; cities: Bi[]; policy: Bi; features: Bi[]; levels: ShipLevels };
+
+/* Dukkan Ship's delivery speeds (spec 13 Dec 2026, docs/ship-options-spec.md): standard (the price above, every city it
+   serves, always on), express and same day. Dukkan's team switches each faster one on or off and sets its price, the time
+   the customer reads and the cities it runs in (English names from `cities`; null: every city Dukkan Ship serves). Same
+   day also has a cut-off: the hour (Jordan time, 1-23) after which it is not offered that day. A merchant then picks
+   which of the ones that are on his customers can choose (his setup's shipping.speeds); the customer picks at checkout
+   and the server prices it from here (components/safeOrder.ts shipSpeeds). Not decided yet (owner): every value is a
+   sample staff change in Diwan. */
+export const SHIP_LEVELS = ["standard", "express", "sameDay"] as const;
+export type ShipLevel = (typeof SHIP_LEVELS)[number];
+/** The faster speeds, the ones Diwan switches on and a merchant chooses to offer */
+export const FAST_LEVELS = ["express", "sameDay"] as const satisfies readonly ShipLevel[];
+export type FastLevel = (typeof FAST_LEVELS)[number];
+export type ShipSpeed = { on: boolean; price: number; time: Bi; cities: string[] | null };
+/* `on`: the speed choice as a whole (owner rule, 13 Dec 2026: every option can be switched off in Diwan). Off: no
+   merchant sees the speeds and no customer can pick one; Dukkan Ship is its one standard price, exactly as before. */
+export type ShipLevels = { on: boolean; standard: { time: Bi }; express: ShipSpeed; sameDay: ShipSpeed & { cutoff: number } };
+/** Each speed's name, as the merchant, the customer and Diwan read it */
+export const LEVEL_NAMES: Record<ShipLevel, Bi> = {
+  standard: { en: "Standard", ar: "عادي" },
+  express: { en: "Express", ar: "سريع" },
+  sameDay: { en: "Same day", ar: "في نفس اليوم" },
+};
+/* SAMPLE values, not decided (owner, 13 Dec 2026): standard in 2-3 working days; express 4.000 JOD next day in every city
+   Dukkan Ship serves; same day 6.000 JOD in Amman for orders before 1 pm, off until staff turn it on */
+const LEVEL_DEFAULTS: ShipLevels = {
+  on: true,
+  standard: { time: { en: "in 2–3 working days", ar: "خلال 2–3 أيام عمل" } },
+  express: { on: true, price: 4, time: { en: "next day", ar: "في اليوم التالي" }, cities: null },
+  sameDay: { on: false, price: 6, time: { en: "today, for orders before 1 pm", ar: "اليوم، للطلبات قبل 1 ظهرًا" }, cities: ["Amman"], cutoff: 13 },
+};
 export type LegalTemplate = { title: Bi; body: Bi };
 /* The return, terms and privacy pages a new store starts with (the merchant edits his own copy) */
 export const LEGAL_PAGES = ["returns", "terms", "privacy"] as const;
@@ -197,6 +228,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
       { en: "Tracking for every order", ar: "تتبّع لكل طلب" },
       { en: "Flat price, no contracts", ar: "سعر ثابت بلا عقود" },
     ],
+    levels: LEVEL_DEFAULTS,
   },
   store_legal_templates: LEGAL_DEFAULTS,
   /* the email the website gave before; no phone or WhatsApp until staff write a real one (the old +962 6 000 0000 was a placeholder) */
@@ -308,7 +340,7 @@ export function pagesForShow<P extends ShownPage>(pages: P[], templates: StoreLe
 
 export const LIMITS = {
   city: 40, note: 200,
-  shipPrice: 100, shipCities: 30, shipPolicy: 200, shipFeatures: 8, shipFeature: 80, legalTitle: 80, legalBody: 6000,
+  shipPrice: 100, shipCities: 30, shipTime: 60, shipPolicy: 200, shipFeatures: 8, shipFeature: 80, legalTitle: 80, legalBody: 6000,
   supportNumber: 20, supportEmail: 120,
   replyHoursMin: 1, replyHoursMax: 168,
   /* the commission: at most 50% (5000 hundredths of a percent), 1 hour to 30 days to pay, up to 90 days' grace, and a
@@ -382,6 +414,33 @@ function biList(v: unknown, maxItems: number, max: number): Bi[] | null {
   return out;
 }
 
+/* One faster speed as saved: switched on or off, its price, its time in both languages, and its cities (English names of
+   Dukkan Ship's own `served` cities; null: all of them). A city Dukkan Ship no longer serves is dropped, never refused:
+   the Cities card saves the list on its own, and taking a city off must not stop that save. null: unusable. */
+function speedOf(v: unknown, served: Bi[]): ShipSpeed | null {
+  if (!isObj(v) || typeof v.on !== "boolean") return null;
+  const p = cleanMoney(typeof v.price === "number" ? String(v.price) : v.price, LIMITS.shipPrice);
+  const time = biLine(v.time, LIMITS.shipTime);
+  if (p === "" || !time) return null;
+  if (v.cities !== null && !Array.isArray(v.cities)) return null;
+  const cities = Array.isArray(v.cities) ? served.filter((c) => (v.cities as unknown[]).some((x) => x === c.en || x === c.ar)).map((c) => c.en) : null;
+  return { on: v.on, price: Number(p), time, cities };
+}
+
+/* The delivery speeds of a dukkan_ship value. Saved before speeds existed (no `levels`): the sample ones, so an older
+   setting still reads and nothing a store offers changes (a merchant offers only standard until he picks more). */
+function levelsOf(v: unknown, served: Bi[]): ShipLevels | null {
+  if (v === undefined) return { ...LEVEL_DEFAULTS, express: { ...LEVEL_DEFAULTS.express }, sameDay: { ...LEVEL_DEFAULTS.sameDay, cities: speedOf(LEVEL_DEFAULTS.sameDay, served)?.cities ?? [] } };
+  if (!isObj(v) || typeof v.on !== "boolean" || !isObj(v.standard) || !isObj(v.sameDay)) return null;
+  const time = biLine(v.standard.time, LIMITS.shipTime);
+  const express = speedOf(v.express, served);
+  const sameDay = speedOf(v.sameDay, served);
+  /* a whole hour from 1 am to 11 pm (0 would mean never) */
+  const cutoff = wholeIn(v.sameDay.cutoff, 1, 23);
+  if (!time || !express || !sameDay || cutoff === null) return null;
+  return { on: v.on, standard: { time }, express, sameDay: { ...sameDay, cutoff } };
+}
+
 /* A checkout note: { en, ar }, each one optional. Before 2026-11-17 it was one plain string; such a saved note still reads,
    put in the box of the language it is written in (Arabic letters: Arabic), so nothing staff wrote is lost and the page
    shows it in both languages until staff write the other one. */
@@ -415,7 +474,9 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       const features = biList(v.features, LIMITS.shipFeatures, LIMITS.shipFeature);
       /* a pickup city has to be offered, or no store could choose Dukkan Ship */
       if (p === "" || !cities?.length || !features || !isObj(v.policy)) return null;
-      return { price: Number(p), cities, features, policy: { en: cleanLine(v.policy.en, LIMITS.shipPolicy), ar: cleanLine(v.policy.ar, LIMITS.shipPolicy) } };
+      const levels = levelsOf(v.levels, cities);
+      if (!levels) return null;
+      return { price: Number(p), cities, features, policy: { en: cleanLine(v.policy.en, LIMITS.shipPolicy), ar: cleanLine(v.policy.ar, LIMITS.shipPolicy) }, levels };
     }
 
     case "store_legal_templates": {

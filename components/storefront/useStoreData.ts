@@ -85,6 +85,8 @@ export type StoreData = {
   /* How he delivers: his own courier, Dukkan Ship, or null when he has not chosen yet (then home delivery is not
      offered at checkout: safeOrder storeDelivery) */
   shipMode: "own" | "seen" | null;
+  /* With Dukkan Ship: the faster speeds he offers (safeOrder savedSpeeds/shipSpeeds; none: standard only) */
+  shipSpeeds?: string[];
   /* The ways to pay he chose (safeOrder orderPays); left out: an older store, every way Dukkan has on */
   pays?: Payment[];
   isDemo: boolean;
@@ -232,6 +234,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
       return ship?.mode === "own" ? ship.fee ?? "ask" : null;
     })(),
     ownCities: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.cities,
+    shipSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.speeds,
     /* his own preview of a live store goes by the same rule as its checkout: no choice saved, Dukkan Ship (checkoutShipMode) */
     shipMode: visitor ? visitor.setup.shipping?.mode ?? null : loadSetup()?.shipping?.mode ?? (storeIsLive() ? checkoutShipMode(loadSetup()) : null),
     ...(() => {
