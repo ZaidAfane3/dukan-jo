@@ -97,7 +97,7 @@ export default function OverviewPage() {
                 </div>
                 {funnel.data ? <FunnelBars d={funnel.data} /> : <div className="h-[240px] animate-pulse rounded-[10px] bg-dk-soft motion-reduce:animate-none" />}
                 {d.note && (
-                  <Link href={`/diwan/shops/${d.note.shop}`} className="sticky-note mt-[18px] block -rotate-[.6deg] rounded-[4px_14px_14px_14px] px-3.5 py-3 text-[13px]">
+                  <Link href={`/diwan/shops/${d.note.shop}`} className="diwan-note mt-[18px] block">
                     {t("Internal note: ", "ملاحظة داخلية: ")}
                     {d.note.store && <b dir="auto">«{d.note.store}» </b>}
                     <span dir="auto" className="whitespace-pre-line">{d.note.body}</span>
@@ -135,7 +135,7 @@ export default function OverviewPage() {
                             <td className="px-1.5 py-[11px] text-dk-muted">
                               <Link href={`/diwan/tickets/${x.number}`} onClick={(e) => e.stopPropagation()}>#{x.number}</Link>
                             </td>
-                            <td className="max-w-0 px-1.5 py-[11px]">
+                            <td className="w-full max-w-0 px-1.5 py-[11px]">
                               <span dir="auto" className="block truncate">{x.subject}</span>
                             </td>
                             <td className="px-1.5 py-[11px]">

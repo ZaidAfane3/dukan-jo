@@ -139,7 +139,7 @@ export function TicketDesk({ fixed }: { fixed?: string }) {
       </FilterBar>
 
       {/* the split box (css html:323): the list beside the conversation; one column under 1100px wide (html:423) */}
-      <div className="grid min-h-[560px] overflow-hidden rounded-[18px] border border-dk-line bg-white min-[1100px]:h-[min(760px,calc(100dvh-230px))] min-[1100px]:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid min-h-[560px] overflow-hidden rounded-[18px] border border-dk-line bg-white min-[1100px]:h-[max(560px,min(760px,calc(100dvh-300px)))] min-[1100px]:grid-cols-[320px_minmax(0,1fr)]">
         <div className="diwan-scroll min-h-0 overflow-y-auto border-dk-line max-[1099px]:max-h-[340px] max-[1099px]:border-b min-[1100px]:border-e" aria-label={t("Tickets", "التذاكر")}>
           <Loaded s={s} skeleton={<ListSkeleton />}>
             {(d) =>

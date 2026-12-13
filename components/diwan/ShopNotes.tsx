@@ -16,7 +16,7 @@ const MAX = 1000;
 /** One sticky note, the mock-up's .note (html:336): pale yellow paper, dark yellow words, a soft shadow, tilted a little */
 export function StickyNote({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={`-rotate-[.6deg] rounded-[4px_14px_14px_14px] bg-[#fff6c9] px-3.5 py-3 text-[13px] text-[#5c4a00] shadow-[0_8px_20px_-12px_rgba(0,0,0,.3)] motion-reduce:rotate-0 ${className}`}>
+    <div className={`diwan-note ${className}`}>
       {children}
     </div>
   );

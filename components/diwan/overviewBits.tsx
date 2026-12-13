@@ -54,12 +54,8 @@ export function StoresTable<R extends NewStore>({ rows, onOpen, more, empty }: {
                 )}
               </td>
               <td className={td}>
-                {/* the owner's name is the app's own (not in the mock-up): a quiet line above the hidden contact */}
-                {r.owner && (
-                  <div dir="auto" title={r.owner} className="max-w-[9rem] truncate text-[11.5px] text-dk-muted">
-                    {r.owner}
-                  </div>
-                )}
+                {/* only the hidden mobile, as the mock-up (html:1312); the owner's name is on the store's page and in the
+                    password box's title */}
                 <ContactCell shopId={r.id} owner={r.owner} />
               </td>
               <td className={`${td} text-dk-muted`}>{themeNameOf(t, r.theme_id, r.theme_name)}</td>

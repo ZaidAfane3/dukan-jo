@@ -532,10 +532,14 @@ label:has(> .sr-only) { position: relative; }
 /* the dark card's pattern (html:131 .pattern): the eight-point star of lines, faint, behind the words */
 .diwan-pattern { position: relative; isolation: isolate; overflow: hidden; }
 .diwan-pattern::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .09; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72' fill='none' stroke='%23fff' stroke-width='1'%3E%3Cg transform='translate(36 36)'%3E%3Crect x='-14' y='-14' width='28' height='28'/%3E%3Crect x='-14' y='-14' width='28' height='28' transform='rotate(45)'/%3E%3Ccircle r='5'/%3E%3C/g%3E%3Cpath d='M0 36h16M56 36h16M36 0v16M36 56v16M0 0l8 8M72 0l-8 8M0 72l8-8M72 72l-8-8'/%3E%3C/svg%3E") center/72px repeat; -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); }
+/* Diwan's internal note (html:336 .note): pale yellow paper, dark yellow words, a soft shadow, tilted a little; no tape
+   and no folded corner (those are the old .sticky-note's) */
+.diwan-note { background: #fff6c9; color: #5c4a00; border-radius: 4px 14px 14px 14px; padding: 12px 14px; font-size: 13px; box-shadow: 0 8px 20px -12px rgba(0, 0, 0, .3); transform: rotate(-.6deg); }
 /* a soft card's message bubbles pop in (html:330) */
 .diwan-pop { animation: dk-pop .45s var(--dk-spring) both; }
 @media (prefers-reduced-motion: reduce) {
   .diwan-page > *, .diwan-stagger > *, .diwan-fill, .diwan-grow, .diwan-pop, #diwan-bell:hover .diwan-bell-ic { animation: none; }
+  .diwan-note { transform: none; }
 }
 
 /* ---------------- The merchant dashboard's scrollbars (components/DashScrollbars.tsx) ---------------- */

@@ -300,7 +300,7 @@ function TicketView({ first, embedded }: { first: Data; embedded: boolean }) {
        merchant's name is in the conversation's header, so his bubbles carry only the time. An internal note is the
        yellow sticky note in the middle (html:336, app/globals.css), never a bubble. */
     const bubble = m.internal
-      ? "sticky-note self-center !rounded-[4px_14px_14px_14px] max-w-[80%] -rotate-[0.6deg] rtl:rotate-[0.6deg]"
+      ? "diwan-note self-center max-w-[80%] !px-3.5 !py-2.5"
       : staffSide
         ? "diwan-pop self-end max-w-[72%] rounded-[18px] border border-dk-ink bg-dk-ink text-[#f8f5ef]"
         : "diwan-pop self-start max-w-[72%] rounded-[18px] border border-dk-line bg-white";
