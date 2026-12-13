@@ -30,17 +30,51 @@
   --brand-mist: 255 241 228; /* #fff1e4 */
   --brand-ink: 20 20 20; /* #141414 */
   --brand-dark: 10 10 10; /* #0a0a0a */
+
+  /* The merchant dashboard's espresso set (the redesign mock-up, 13 Dec 2026: work-in-progress-dashboard-diwan.html
+     :root). Their own names (dk-*), so the older tokens above keep meaning what every other page expects: `ink` here is
+     still the orange of the website's buttons, while the mock-up's "ink" is espresso. Tailwind: bg-dk-ink, text-dk-muted,
+     border-dk-line, bg-dk-tint… */
+  --dk-ink: 27 18 12; /* espresso #1b120c: text, the main pill button */
+  --dk-ink-2: 52 37 26; /* #34251a: menu rows, softer text */
+  --dk-muted: 110 95 82; /* #6e5f52: quiet text */
+  --dk-line: 235 228 218; /* #ebe4da: card and box lines */
+  --dk-soft: 246 242 236; /* #f6f2ec: hovers, soft panels */
+  --dk-tint: 253 235 220; /* #fdebdc: the brand's pale tint (eyebrow pill, chosen menu row) */
+  --dk-brand-ink: 143 69 18; /* #8f4512: words on the pale tint */
+  --dk-good: 31 122 77; /* #1f7a4d */
+  --dk-good-tint: 227 242 234; /* #e3f2ea */
+  --dk-bad: 192 54 44; /* #c0362c */
+  --dk-bad-tint: 251 230 228; /* #fbe6e4 */
+  --dk-warn: 138 97 0; /* #8a6100 */
+  --dk-warn-tint: 255 244 214; /* #fff4d6 */
+  /* two-tone icons: an espresso outline over one pale-orange shape (owner's icon rule, 9 Dec) */
+  --icon-line: #1b120c;
+  --icon-tint: #fbd9bf;
+  --dk-shadow: 0 1px 2px rgba(27, 18, 12, .06), 0 12px 40px -12px rgba(27, 18, 12, .18);
+  --dk-shadow-lg: 0 2px 4px rgba(27, 18, 12, .06), 0 40px 80px -24px rgba(27, 18, 12, .28);
+  --dk-ease: cubic-bezier(.22, 1, .36, 1);
+  --dk-spring: cubic-bezier(.34, 1.56, .64, 1);
 }
 
 /* Dashboard: panels, headers and active rows are neutral gray, not the
    peach tint used on the marketing site. */
 /* .dash-mock: Diwan's small copy of the merchant dashboard (components/diwan/MerchantPreview.tsx) takes the same colors,
    without making the Diwan page around it denser (html:has(.dash) below) */
+/* The redesign (mock-up 13 Dec 2026, html:11-18) turns the dashboard warm: espresso text, warm muted words, a warm soft
+   grey for hovers and panels, and a white page under white cards with thin warm lines. The brand orange stays for links
+   and chosen items. */
 .dash, .dash-mock {
-  --soft: 244 244 245;
-  /* text inside the dashboard is near-black, so the brand orange stays for buttons, links and active items */
-  --fg: 24 24 27; /* #18181b */
+  --soft: 246 242 236; /* #f6f2ec */
+  --fg: 27 18 12; /* espresso #1b120c */
+  --muted: 110 95 82; /* #6e5f52 */
+  --page: 255 255 255;
   color: rgb(var(--fg));
+  /* body text in IBM Plex Sans Arabic, titles and buttons in Readex Pro (mock-up html:17-19) */
+  font-family: var(--font-plex), var(--font-sans), system-ui, sans-serif;
+}
+.dash :is(h1, h2, h3, button, .font-display):not(.store-preview *), .dash-mock :is(h1, h2, h3, button, .font-display) {
+  font-family: var(--font-sans), var(--font-plex), system-ui, sans-serif;
 }
 
 /* Dashboard pages: slightly denser, with lighter weights (a heavy bold
@@ -777,3 +811,119 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
   .sp-sl .sp-in, .sp-sl .sp-card, .sp-sl .sp-rise, .sp-nt { opacity: 1; transform: none; }
 }
 /* ---- end of the sign-up panel ---- */
+
+/* ================= The merchant dashboard's shared look (redesign mock-up, 13 Dec 2026) =================
+   One set for every merchant page, drawn by the shared pieces in components/dash/ (Button, PageHead, Drawer, toasts…).
+   Each rule names the mock-up line it follows (work-in-progress-dashboard-diwan.html). Light only. */
+
+/* buttons (html:91-98): a round pill in Readex Pro that lifts on hover and shrinks a little while pressed. The main one
+   is espresso; ghost is white with a line; good is green; bad is the soft red; sm is the small size */
+.dk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.55 var(--font-sans), system-ui, sans-serif; white-space: nowrap; transition: transform .2s var(--dk-ease), background-color .25s, color .25s, box-shadow .25s, border-color .25s; cursor: pointer; border: 1px solid transparent; }
+.dk-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.dk-btn:active:not(:disabled) { transform: scale(.97); }
+.dk-btn:disabled { opacity: .5; cursor: not-allowed; }
+.dk-btn:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.dk-btn svg { flex: none; }
+.dk-btn--ink { background: rgb(var(--dk-ink)); color: #fff; }
+.dk-btn--ghost { border-color: rgb(var(--dk-line)); background: #fff; color: rgb(var(--dk-ink)); }
+.dk-btn--good { background: rgb(var(--dk-good)); color: #fff; }
+.dk-btn--bad { background: rgb(var(--dk-bad-tint)); color: rgb(var(--dk-bad)); }
+/* the orange-outline pill of a row's second action («إغلاق التذكرة», «إعادة فتح»: mps.js:447-449) */
+.dk-btn--line { border-color: rgb(var(--brand)); background: #fff; color: rgb(var(--brand-deep)); }
+.dk-btn--line:hover:not(:disabled) { background: rgb(var(--dk-tint)); }
+.dk-btn--sm { padding: 6px 12px; font-size: 12px; }
+/* the row size (34px, mps.js:447) */
+.dk-btn--row { height: 34px; padding: 0 14px; font-size: 12.5px; }
+
+/* a text link (html:99-105): brand-deep words, an underline that grows on hover, an arrow that slides */
+.dk-link { color: rgb(var(--brand-deep)); font: 600 13px/1.55 var(--font-sans), system-ui, sans-serif; display: inline-flex; gap: 6px; align-items: center; position: relative; cursor: pointer; }
+.dk-link::after { content: ""; position: absolute; inset-inline: 0; bottom: -3px; height: 2px; background: rgb(var(--brand)); transform: scaleX(0); transform-origin: left; transition: transform .45s var(--dk-ease); }
+[dir=rtl] .dk-link::after { transform-origin: right; }
+.dk-link:hover::after { transform: scaleX(1); }
+.dk-link .dk-ar { display: inline-block; transition: transform .3s var(--dk-ease); }
+.dk-link:hover .dk-ar { transform: translateX(4px); }
+[dir=rtl] .dk-link .dk-ar { transform: scaleX(-1); }
+[dir=rtl] .dk-link:hover .dk-ar { transform: scaleX(-1) translateX(4px); }
+
+/* a card (html:118): white, a thin warm line, 18px corners (28px large) and the soft espresso shadow when it lifts */
+.dk-card { background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; padding: 20px; transition: box-shadow .35s var(--dk-ease), transform .35s var(--dk-ease); }
+.dk-card--lg { border-radius: 28px; }
+.dk-card--hov:hover { box-shadow: var(--dk-shadow); transform: translateY(-3px); }
+
+/* the accent word of a title (html:27-29): Aref Ruqaa in Arabic, Amiri italic in English, in brand orange */
+.dk-accent { font-family: var(--font-ruqaa), var(--font-elegant-ar), serif; font-weight: 700; color: rgb(var(--brand)); font-size: 1.12em; font-style: normal; }
+[lang=en] .dk-accent { font-family: var(--font-lp-calli), var(--font-elegant-ar), Georgia, serif; font-style: italic; font-size: 1em; }
+
+/* the page header (html:108-114): the pale-orange eyebrow pill with the page's icon, then the 32px title and its line */
+.dk-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: rgb(var(--dk-tint)); color: rgb(var(--dk-brand-ink)); border-radius: 999px; padding: 7px 14px; font: 600 12.5px/1 var(--font-sans), system-ui, sans-serif; }
+.dk-eyebrow svg { width: 15px; height: 15px; flex: none; }
+.dk-phead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 10px 0 22px; flex-wrap: wrap; }
+.dk-phead h1 { font-size: 32px; font-weight: 700 !important; line-height: 1.2; margin: 0; letter-spacing: -.01em; color: rgb(var(--dk-ink)); }
+[dir=rtl] .dk-phead h1 { line-height: 1.35; letter-spacing: 0; }
+.dk-phead p { margin: 6px 0 0; color: rgb(var(--dk-muted)); max-width: 620px; font-size: 14px; line-height: 1.55; }
+
+/* two-tone icons (html:665-666): the outline in espresso, the one tinted shape in pale orange */
+.dk-i2 { stroke: var(--icon-line); flex: none; }
+.dk-i2 .dk-tn { fill: var(--icon-tint); }
+.dk-i2 [fill="currentColor"] { fill: var(--icon-line); }
+
+/* a page's entrance (html:194-195, :1344-1346): the header, cards and sections rise 14px and fade in, a little apart */
+@keyframes dk-rise { from { opacity: 0; transform: translateY(14px); } }
+.dk-reveal { animation: dk-rise .7s var(--dk-ease) both; }
+/* a changed row flashes pale orange and fades over 2.4s (mps.js:464) */
+@keyframes dk-flash { 0%, 30% { background-color: rgb(var(--dk-tint)); } 100% { background-color: transparent; } }
+.dk-flash { animation: dk-flash 2.4s var(--dk-ease) both; }
+
+/* the solid status tags (mps.js:462-463, html «st-d»): 7px corners, no dot, 12px */
+.dk-tag { display: inline-block; padding: 2px 9px; border-radius: 7px; font: 600 12px/18px var(--font-sans), system-ui, sans-serif; white-space: nowrap; }
+
+/* the side drawer and the blurred page behind it (html:220-228) */
+.dk-scrim { position: fixed; inset: 0; background: #1b120c66; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity .35s var(--dk-ease); z-index: 70; }
+.dk-scrim.on { opacity: 1; pointer-events: auto; }
+.dk-drawer { position: fixed; top: 0; bottom: 0; inset-inline-end: 0; width: min(520px, 94vw); background: #fff; z-index: 71; box-shadow: var(--dk-shadow-lg); transform: translateX(105%); transition: transform .5s var(--dk-ease); display: flex; flex-direction: column; color: rgb(var(--dk-ink)); }
+[dir=rtl] .dk-drawer { transform: translateX(-105%); }
+.dk-drawer.on, [dir=rtl] .dk-drawer.on { transform: none; }
+.dk-drawer > header { display: flex; align-items: center; gap: 10px; padding: 18px 22px; border-bottom: 1px solid rgb(var(--dk-line)); }
+.dk-drawer > .dk-drawer-body { padding: 20px 22px; overflow: auto; flex: 1; }
+.dk-drawer > footer { padding: 14px 22px; border-top: 1px solid rgb(var(--dk-line)); display: flex; gap: 8px; justify-content: flex-end; }
+
+/* the bottom-corner toasts (html:225-237): a white card with a rounded icon square that pops in on a spring */
+@keyframes dk-pop { from { opacity: 0; transform: translateY(16px) scale(.96); } }
+.dk-toasts { position: fixed; bottom: 22px; inset-inline-end: 22px; display: flex; flex-direction: column; gap: 10px; z-index: 80; }
+/* while a side drawer is open the toasts move to the other side, so they never cover its buttons (owner, 9 Dec) */
+body:has(.dk-drawer.on) .dk-toasts { inset-inline-end: auto; inset-inline-start: 22px; }
+.dk-toast { background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; box-shadow: var(--dk-shadow-lg); padding: 12px 16px; display: flex; gap: 12px; align-items: center; animation: dk-pop .6s var(--dk-spring) both; min-width: 260px; color: rgb(var(--dk-ink)); transition: opacity .4s, transform .4s; }
+.dk-toast.out { opacity: 0; transform: translateY(10px); }
+.dk-toast .dk-toast-ic { width: 36px; height: 36px; border-radius: 10px; background: rgb(var(--dk-good-tint)); color: rgb(var(--dk-good)); display: grid; place-items: center; font-weight: 700; flex: none; }
+.dk-toast b { font: 600 14px/1.4 var(--font-sans), system-ui, sans-serif; }
+.dk-toast .dk-toast-sub { color: rgb(var(--dk-muted)); font-size: 12px; }
+/* the new-order pop-up (html:199-210): slides in from the screen edge, the «D» bounces and rings twice, a thin orange bar
+   runs down its 5 seconds (held while the mouse is on it), × closes it, then it fades and sinks a little */
+.dk-toast--order { position: relative; overflow: hidden; --tx: 120%; animation: dk-toast-in .75s var(--dk-spring) both; }
+[dir=rtl] .dk-toast--order { --tx: -120%; }
+@keyframes dk-toast-in { from { opacity: 0; transform: translateX(var(--tx)) scale(.92); } 60% { opacity: 1; } }
+.dk-toast--order .dk-toast-ic { position: relative; background: rgb(var(--brand) / .14); color: rgb(var(--brand)); animation: dk-bounce .9s .55s var(--dk-spring) both; }
+.dk-toast--order .dk-toast-ic::after { content: ""; position: absolute; inset: -4px; border-radius: inherit; border: 2px solid rgb(var(--brand)); opacity: 0; animation: dk-ring2 1.3s .7s ease-out 2; }
+@keyframes dk-bounce { 0%, 100% { transform: none; } 30% { transform: scale(1.18) rotate(-8deg); } 55% { transform: scale(.95) rotate(4deg); } 75% { transform: scale(1.04); } }
+@keyframes dk-ring2 { 0% { opacity: .7; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.55); } }
+.dk-toast-bar { position: absolute; inset-inline: 0; bottom: 0; height: 3px; background: rgb(var(--brand)); transform-origin: left; animation: dk-toast-bar var(--ms, 5000ms) linear both; }
+[dir=rtl] .dk-toast-bar { transform-origin: right; }
+@keyframes dk-toast-bar { to { transform: scaleX(0); } }
+.dk-toast--order:hover .dk-toast-bar { animation-play-state: paused; }
+.dk-toast-x { flex: none; align-self: flex-start; margin-inline-start: auto; width: 24px; height: 24px; margin-top: -4px; margin-inline-end: -8px; border-radius: 8px; color: rgb(var(--dk-muted)); display: grid; place-items: center; transition: background .15s, color .15s; }
+.dk-toast-x:hover { background: rgb(var(--dk-ink) / .08); color: rgb(var(--dk-ink)); }
+.dk-toast--order.leaving { animation: dk-toast-out .26s cubic-bezier(.4, 0, .2, 1) both; pointer-events: none; }
+.dk-toast--order.leaving .dk-toast-ic, .dk-toast--order.leaving .dk-toast-ic::after { animation: none; }
+.dk-toast--order.leaving .dk-toast-bar { animation-play-state: paused; }
+@keyframes dk-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(.97); } }
+
+/* an empty list (mps.js:452-454): a two-tone 48px icon, a 16px bold title, a muted hint and the main pill button */
+.dk-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 40px 20px; }
+.dk-empty > svg { width: 48px; height: 48px; margin-bottom: 4px; }
+.dk-empty h3 { font: 700 16px/1.4 var(--font-sans), system-ui, sans-serif; margin: 0; color: rgb(var(--dk-ink)); }
+.dk-empty p { margin: 0 0 8px; max-width: 380px; color: rgb(var(--dk-muted)); font-size: 13.5px; line-height: 1.6; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-btn, .dk-link::after, .dk-reveal, .dk-flash, .dk-toast, .dk-toast--order, .dk-toast--order .dk-toast-ic, .dk-toast--order .dk-toast-ic::after, .dk-drawer, .dk-scrim { animation: none !important; transition: none !important; }
+}
+/* ---- end of the merchant dashboard's shared look ---- */
