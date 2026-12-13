@@ -49,7 +49,7 @@ export function discountAllowed(c: Coupon, f: DiscountFeatures): boolean {
 }
 
 /** The free delivery offer the old Free delivery page saved ("seen-freedelivery"), as the automatic discount it is now.
-    null when it is off, was never saved, or was moved into the discounts list (`moved`, see Discounts.tsx). */
+    null when it is off, was never saved, or was moved into the discounts list (`moved`, see DiscountsPage.tsx). */
 export const LEGACY_FD_ID = "free-delivery";
 export function legacyFreeDelivery(raw: unknown): Coupon | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;

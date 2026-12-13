@@ -20,7 +20,7 @@
    The shared widgets (the page heading, the gliding pill, the gooey menus, the date picker, the Liquid Glass tick box
    and switch, the toasts) are being built on build-shared-2026-12-13: their places are marked "PARITY: use <Name>". */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { SEARCH_OPEN } from "./searchSources";
 import { brandName, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
@@ -808,6 +808,145 @@ function ProductsWindow({ w, products, chosen, onDone, onClose }: { w: DiscountW
    The form
    ==================================================================== */
 
+/* ---- the form's small parts (the mock-up's radio, check, money, count, chips, browse, panel) ----
+   Kept outside the form, reading it through FormCtx, so React keeps the same field between keystrokes (a part made
+   inside the form would be a new component on every render, and its field would lose the cursor). */
+type BrowseKey = "picks" | "buyPicks" | "getPicks";
+type Ctx = { d: Draft; set: <K extends keyof Draft>(k: K, v: Draft[K]) => void; err: Errors; w: DiscountWords; products: Product[]; browse: (k: BrowseKey) => void };
+const FormCtx = createContext<Ctx | null>(null);
+const useForm = () => useContext(FormCtx) as Ctx;
+const invOf = (err: Errors, k: string) => (err[k] ? { "aria-invalid": true as const, "aria-describedby": `dz-${k}-e` } : {});
+
+function Err({ k }: { k: string }) {
+  const { err } = useForm();
+  return err[k] ? <small id={`dz-${k}-e`} data-dz-err tabIndex={-1} className={`mt-[5px] block text-xs ${tone.bad}`}>{err[k]}</small> : null;
+}
+function L({ children, htmlFor, top = true }: { children: React.ReactNode; htmlFor?: string; top?: boolean }) {
+  const cls = `mb-1.5 block text-[12.5px] ${tone.muted} ${top ? "mt-3.5" : ""}`;
+  return htmlFor ? <label htmlFor={htmlFor} className={cls}>{children}</label> : <p className={cls}>{children}</p>;
+}
+const Hint = ({ children }: { children: React.ReactNode }) => <small className={`mt-1.5 block text-xs ${tone.muted}`}>{children}</small>;
+function Radio<K extends "buyBy" | "getKind" | "cities" | "min">({ k, v, label, children }: { k: K; v: Draft[K]; label: string; children?: React.ReactNode }) {
+  const { d, set } = useForm();
+  return (
+    <>
+      <label className="flex cursor-pointer items-start gap-2.5 py-[7px] text-sm">
+        <input type="radio" name={`dz-${k}`} checked={d[k] === v} onChange={() => set(k, v)} className="mt-[3px] accent-[#1b120c]" />
+        <span>{label}</span>
+      </label>
+      {d[k] === v && children && <div className="ms-[26px] pb-2 pt-0.5">{children}</div>}
+    </>
+  );
+}
+/* PARITY: use GlassCheck */
+function Check({ on, onChange, label, hint, children }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string; children?: React.ReactNode }) {
+  return (
+    <>
+      <label className="flex cursor-pointer items-start gap-2.5 py-[7px] text-sm">
+        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-[3px] accent-[#1b120c]" />
+        <span>
+          {label}
+          {hint && <small className={`mt-0.5 block text-xs ${tone.muted}`}>{hint}</small>}
+        </span>
+      </label>
+      {on && children && <div className="ms-[26px] pb-2 pt-0.5">{children}</div>}
+    </>
+  );
+}
+/* an amount in JOD, the unit box before the field (left to right, as the mock-up) */
+function Money({ k, unit, ph = "0.00", max = 9 }: { k: "buyAmt" | "getVal" | "cap" | "minAmt" | "value"; unit?: string; ph?: string; max?: number }) {
+  const { d, set, err, w } = useForm();
+  return (
+    <>
+      <div dir="ltr" className="flex items-center">
+        <span className={`grid h-[42px] place-items-center rounded-s-xl border border-e-0 ${tone.line} bg-white px-3 text-[13px] font-semibold ${tone.muted}`}>{unit ?? w.cur}</span>
+        <input id={`dz-${k}`} inputMode="decimal" maxLength={max} placeholder={ph} value={d[k]} onChange={(e) => set(k, typedMoney(e.target.value, 3))} {...invOf(err, k)} className={`${field} h-[42px] rounded-s-none`} />
+      </div>
+      <Err k={k} />
+    </>
+  );
+}
+/* a whole number with − and + (never under 1) */
+function Count({ k }: { k: "buyQty" | "getQty" | "perOrderN" | "minQty" | "lim" }) {
+  const { d, set, err, w } = useForm();
+  return (
+    <>
+      <div dir="ltr" className={`flex max-w-[180px] items-center rounded-xl border ${tone.line} bg-white`}>
+        <button type="button" aria-label={w.less} onClick={() => set(k, String(Math.max(1, (parseInt(d[k], 10) || 0) - 1)))} className="h-10 w-10 shrink-0 text-[17px]">−</button>
+        <input id={`dz-${k}`} inputMode="numeric" maxLength={4} value={d[k]} onChange={(e) => set(k, latin(e.target.value).replace(/\D/g, "").slice(0, 4))} {...invOf(err, k)} className="h-10 min-w-0 flex-1 bg-transparent px-1 text-center text-sm outline-none aria-[invalid=true]:text-[#c0362c]" />
+        <button type="button" aria-label={w.more} onClick={() => set(k, String((parseInt(d[k], 10) || 0) + 1))} className="h-10 w-10 shrink-0 text-[17px]">+</button>
+      </div>
+      <Err k={k} />
+    </>
+  );
+}
+/* chips that tick on and off (categories, cities) */
+function Chips({ k, items }: { k: "cats" | "cityPicks"; items: [string, string][] }) {
+  const { d, set } = useForm();
+  return (
+    <>
+      <div role="group" id={`dz-${k}`} className="mt-2 flex flex-wrap gap-2">
+        {items.map(([v, label]) => {
+          const on = d[k].includes(v);
+          return (
+            <button key={v} type="button" aria-pressed={on} onClick={() => set(k, on ? d[k].filter((x) => x !== v) : [...d[k], v])} className={`rounded-full border bg-white px-3 py-1.5 text-[12.5px] text-[#1b120c] transition-colors duration-200 ${on ? "border-[#1b120c] font-semibold shadow-[inset_0_0_0_1px_#1b120c]" : tone.line}`}>
+              {on ? "✓ " : ""}
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      <Err k={k} />
+    </>
+  );
+}
+/* «تصفّح»: the products window; the chosen ones as chips with ✕ */
+function Browse({ k }: { k: BrowseKey }) {
+  const { d, set, err, w, products, browse } = useForm();
+  const chosen = products.filter((p) => d[k].includes(p.id));
+  return (
+    <>
+      <div className="mt-2 flex flex-col items-start gap-2">
+        <button type="button" id={`dz-${k}`} onClick={() => browse(k)} {...invOf(err, k)} className={`${btnGhost} aria-[invalid=true]:border-[#c0362c]`}>{w.browse}</button>
+        {chosen.length ? (
+          <div className="flex flex-wrap gap-2">
+            {chosen.map((p) => {
+              const pic = safeStoredImage(p.images?.[0]);
+              return (
+                <span key={p.id} className={`inline-flex items-center gap-1.5 rounded-full border ${tone.line} bg-white py-[5px] pe-2 ps-3 text-[12.5px]`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {pic && <img src={pic} alt="" className="h-[22px] w-[22px] rounded-full object-cover" />}
+                  {p.name}
+                  <button type="button" aria-label={`${w.remove}${p.name}`} onClick={() => set(k, d[k].filter((x) => x !== p.id))} className={`rounded-full px-1 py-0.5 text-[11px] leading-none ${tone.muted} hover:bg-[#ebe4da] hover:text-[#1b120c]`}>✕</button>
+                </span>
+              );
+            })}
+          </div>
+        ) : (
+          <Hint>{w.noPicks}</Hint>
+        )}
+      </div>
+      <Err k={k} />
+    </>
+  );
+}
+const Panel = ({ title, children }: { title?: string; children: React.ReactNode }) => (
+  <section className={`rounded-[28px] ${tone.soft} px-[22px] py-5`}>
+    {title && <h3 className="mb-2.5 text-base font-semibold">{title}</h3>}
+    {children}
+  </section>
+);
+/* PARITY: use Gooey (the mock-up's menus open as the gooey menu) */
+function Select<V extends string>({ value, onChange, options, label }: { value: V; onChange: (v: V) => void; options: [V, string][]; label?: string }) {
+  return (
+    <select value={value} aria-label={label} onChange={(e) => onChange(e.target.value as V)} className={`${field} h-[42px]`}>
+      {options.map(([v, t]) => (
+        <option key={v} value={v}>{t}</option>
+      ))}
+    </select>
+  );
+}
+
 function DiscountForm({ initial, list, products, features, onSave, onDelete, onClose }: { initial: Draft; list: Coupon[]; products: Product[]; features: DiscountFeatures; onSave: (c: Coupon, d: Draft) => void; onDelete: (d: Draft) => void; onClose: () => void }) {
   const { lang } = usePrefs();
   const w = discountWords[lang];
@@ -831,7 +970,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
     setD((x) => ({ ...x, [k]: v }));
     if (err[k as string]) setErr((e) => ({ ...e, [k]: undefined }));
   };
-  const flip = (k: "picks" | "buyPicks" | "getPicks", id: number) => set(k, d[k].includes(id) ? d[k].filter((x) => x !== id) : [...d[k], id]);
+  const inv = (k: string) => invOf(err, k);
   /* a Dukkan switch that is off hides its option, unless this discount already uses it (he can then take it out) */
   const shows = (k: DiscountFeature, uses: boolean) => features[k] !== false || uses;
 
@@ -866,123 +1005,13 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
     void saving.run(async () => (await sendNow()) === "ok").then((ok) => ok && setTimeout(() => alive.current && onClose(), SAVED_CLOSE_MS));
   };
 
-  /* ---- small parts (the mock-up's radio, check, money, count, chips, browse, panel) ---- */
-  const Err = ({ k }: { k: string }) => (err[k] ? <small id={`dz-${k}-e`} data-dz-err tabIndex={-1} className={`mt-[5px] block text-xs ${tone.bad}`}>{err[k]}</small> : null);
-  const inv = (k: string) => (err[k] ? { "aria-invalid": true as const, "aria-describedby": `dz-${k}-e` } : {});
-  const L = ({ children, htmlFor, top = true }: { children: React.ReactNode; htmlFor?: string; top?: boolean }) =>
-    htmlFor ? <label htmlFor={htmlFor} className={`mb-1.5 block text-[12.5px] ${tone.muted} ${top ? "mt-3.5" : ""}`}>{children}</label> : <p className={`mb-1.5 block text-[12.5px] ${tone.muted} ${top ? "mt-3.5" : ""}`}>{children}</p>;
-  const Hint = ({ children }: { children: React.ReactNode }) => <small className={`mt-1.5 block text-xs ${tone.muted}`}>{children}</small>;
-  const Radio = <K extends "buyBy" | "getKind" | "cities" | "min">({ k, v, label, children }: { k: K; v: Draft[K]; label: string; children?: React.ReactNode }) => (
-    <>
-      <label className="flex cursor-pointer items-start gap-2.5 py-[7px] text-sm">
-        <input type="radio" name={`dz-${k}`} checked={d[k] === v} onChange={() => set(k, v)} className="mt-[3px] accent-[#1b120c]" />
-        <span>{label}</span>
-      </label>
-      {d[k] === v && children && <div className="ms-[26px] pb-2 pt-0.5">{children}</div>}
-    </>
-  );
-  /* PARITY: use GlassCheck */
-  const Check = ({ on, onChange, label, hint, children }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string; children?: React.ReactNode }) => (
-    <>
-      <label className="flex cursor-pointer items-start gap-2.5 py-[7px] text-sm">
-        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-[3px] accent-[#1b120c]" />
-        <span>
-          {label}
-          {hint && <small className={`mt-0.5 block text-xs ${tone.muted}`}>{hint}</small>}
-        </span>
-      </label>
-      {on && children && <div className="ms-[26px] pb-2 pt-0.5">{children}</div>}
-    </>
-  );
-  /* an amount in JOD, the unit box before the field (left to right, as the mock-up) */
-  const Money = ({ k, unit = w.cur, ph = "0.00", max = 9 }: { k: "buyAmt" | "getVal" | "cap" | "minAmt" | "value"; unit?: string; ph?: string; max?: number }) => (
-    <>
-      <div dir="ltr" className="flex items-center">
-        <span className={`grid h-[42px] place-items-center rounded-s-xl border border-e-0 ${tone.line} bg-white px-3 text-[13px] font-semibold ${tone.muted}`}>{unit}</span>
-        <input id={`dz-${k}`} inputMode="decimal" maxLength={max} placeholder={ph} value={d[k]} onChange={(e) => set(k, typedMoney(e.target.value, 3))} {...inv(k)} className={`${field} h-[42px] rounded-s-none`} />
-      </div>
-      <Err k={k} />
-    </>
-  );
-  /* a whole number with − and + (never under 1) */
-  const Count = ({ k }: { k: "buyQty" | "getQty" | "perOrderN" | "minQty" | "lim" }) => (
-    <>
-      <div dir="ltr" className={`flex max-w-[180px] items-center rounded-xl border ${tone.line} bg-white`}>
-        <button type="button" aria-label={w.less} onClick={() => set(k, String(Math.max(1, (parseInt(d[k], 10) || 0) - 1)))} className="h-10 w-10 shrink-0 text-[17px]">−</button>
-        <input id={`dz-${k}`} inputMode="numeric" maxLength={4} value={d[k]} onChange={(e) => set(k, latin(e.target.value).replace(/\D/g, "").slice(0, 4))} {...inv(k)} className="h-10 min-w-0 flex-1 bg-transparent px-1 text-center text-sm outline-none aria-[invalid=true]:text-[#c0362c]" />
-        <button type="button" aria-label={w.more} onClick={() => set(k, String((parseInt(d[k], 10) || 0) + 1))} className="h-10 w-10 shrink-0 text-[17px]">+</button>
-      </div>
-      <Err k={k} />
-    </>
-  );
-  /* chips that tick on and off (categories, cities) */
-  const Chips = ({ k, items }: { k: "cats" | "cityPicks"; items: [string, string][] }) => (
-    <>
-      <div role="group" id={`dz-${k}`} className="mt-2 flex flex-wrap gap-2">
-        {items.map(([v, label]) => {
-          const on = d[k].includes(v);
-          return (
-            <button key={v} type="button" aria-pressed={on} onClick={() => set(k, on ? d[k].filter((x) => x !== v) : [...d[k], v])} className={`rounded-full border bg-white px-3 py-1.5 text-[12.5px] text-[#1b120c] transition-colors duration-200 ${on ? "border-[#1b120c] font-semibold shadow-[inset_0_0_0_1px_#1b120c]" : tone.line}`}>
-              {on ? "✓ " : ""}
-              {label}
-            </button>
-          );
-        })}
-      </div>
-      <Err k={k} />
-    </>
-  );
-  /* «تصفّح»: the products window; the chosen ones as chips with ✕ */
-  const Browse = ({ k }: { k: "picks" | "buyPicks" | "getPicks" }) => {
-    const chosen = products.filter((p) => d[k].includes(p.id));
-    return (
-      <>
-        <div className="mt-2 flex flex-col items-start gap-2">
-          <button type="button" id={`dz-${k}`} onClick={() => setBrowsing(k)} {...inv(k)} className={btnGhost}>{w.browse}</button>
-          {chosen.length ? (
-            <div className="flex flex-wrap gap-2">
-              {chosen.map((p) => {
-                const pic = safeStoredImage(p.images?.[0]);
-                return (
-                  <span key={p.id} className={`inline-flex items-center gap-1.5 rounded-full border ${tone.line} bg-white py-[5px] pe-2 ps-3 text-[12.5px]`}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {pic && <img src={pic} alt="" className="h-[22px] w-[22px] rounded-full object-cover" />}
-                    {p.name}
-                    <button type="button" aria-label={`${w.remove}${p.name}`} onClick={() => flip(k, p.id)} className={`rounded-full px-1 py-0.5 text-[11px] leading-none ${tone.muted} hover:bg-[#ebe4da] hover:text-[#1b120c]`}>✕</button>
-                  </span>
-                );
-              })}
-            </div>
-          ) : (
-            <Hint>{w.noPicks}</Hint>
-          )}
-        </div>
-        <Err k={k} />
-      </>
-    );
-  };
-  const Panel = ({ title, children }: { title?: string; children: React.ReactNode }) => (
-    <section className={`rounded-[28px] ${tone.soft} px-[22px] py-5`}>
-      {title && <h3 className="mb-2.5 text-base font-semibold">{title}</h3>}
-      {children}
-    </section>
-  );
-  /* PARITY: use Gooey (the mock-up's menus open as the gooey menu) */
-  const Select = <V extends string>({ value, onChange, options, label }: { value: V; onChange: (v: V) => void; options: [V, string][]; label?: string }) => (
-    <select value={value} aria-label={label} onChange={(e) => onChange(e.target.value as V)} className={`${field} h-[42px]`}>
-      {options.map(([v, t]) => (
-        <option key={v} value={v}>{t}</option>
-      ))}
-    </select>
-  );
-
   const ty = w.types[d.type];
   const showAuto = !d.next && shows("auto", d.method === "auto");
   const cityItems: [string, string][] = KNOWN_CITIES.en.map((c, i) => [c, lang === "ar" ? KNOWN_CITIES.ar[i] : c]);
   const combOn = (["prod", "order", "ship"] as const).filter((k) => d.comb[k]);
 
   return (
-    <>
+    <FormCtx.Provider value={{ d, set, err, w, products, browse: setBrowsing }}>
       <div className="mb-3 flex items-center gap-2.5">
         <button type="button" onClick={onClose} aria-label={w.back} className={`grid h-[38px] w-[38px] place-items-center rounded-full border ${tone.line} bg-white`}>
           {lang === "ar" ? "→" : "←"}
@@ -1247,7 +1276,7 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
           </div>
         </div>
       )}
-    </>
+    </FormCtx.Provider>
   );
 }
 
