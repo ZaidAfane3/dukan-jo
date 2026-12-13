@@ -523,6 +523,11 @@ html.dsb-on::-webkit-scrollbar { display: none; width: 0; height: 0; }
 }
 .dsb:hover > i, .dsb.drag > i { width: 6px; left: 3px; border-radius: 3px; }
 @media (prefers-reduced-motion: reduce) { .dsb > i { transition: none; } }
+/* boxes that scroll sideways keep their native bar, see-through until the pointer comes near it or the box scrolls
+   (data-dsr, set by DashScrollbars.tsx useNearBars; mock-up scroll-reveal.js). The storefront preview and Diwan's copy of
+   the dashboard keep their own bars. */
+html.dsb-on body :not(.store-preview, .store-preview *, .dash-mock, .dash-mock *) { scrollbar-color: transparent transparent; }
+html.dsb-on body [data-dsr]:not(.store-preview *, .dash-mock *) { scrollbar-color: #cdbfb2 transparent; }
 
 /* ---- Dukkan's note under a wrong field (components/FieldCheck.tsx), in place of the browser's grey bubble ---- */
 .dk-field-check {

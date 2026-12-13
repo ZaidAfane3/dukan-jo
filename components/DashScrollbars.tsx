@@ -250,5 +250,94 @@ export function DashScrollbars() {
       html.classList.remove("dsb-on");
     };
   }, []);
+  useNearBars();
   return null;
+}
+
+/* Boxes that scroll sideways (and the few that scroll both ways) keep their native bar, but it stays see-through until it
+   is needed (owner, 10 Dec: "by default hidden unless the cursor is close"): it shows while the pointer is within NEAR px
+   of where the box draws it, while the box scrolls, and for HOLD ms after. A data attribute marks a shown box (not a class:
+   the watcher above rescans on every class change). The colours are in globals.css ([data-dsr]). Ported from the mock-up's
+   scroll-reveal.js. */
+const NEAR = 48;
+const HOLD = 900;
+
+function useNearBars() {
+  useEffect(() => {
+    const shown = new Set<HTMLElement>();
+    const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+    let frame = 0;
+    let at: { x: number; y: number } | null = null;
+
+    /* a box with a native bar left: one that scrolls sideways (DashScrollbars draws the up-down ones itself) */
+    const native = (el: Element | null): el is HTMLElement => {
+      if (!(el instanceof HTMLElement) || el === document.body || el === document.documentElement || el.closest(SKIP)) return false;
+      const cs = getComputedStyle(el);
+      return scrolls(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+    };
+    /* the pointer is near where this box draws a bar: its bottom edge, or for one that also scrolls up and down, its inline
+       end (the left side in a right-to-left box) */
+    const near = (el: HTMLElement, x: number, y: number) => {
+      const r = el.getBoundingClientRect();
+      if (x < r.left - 4 || x > r.right + 4 || y < r.top - 4 || y > r.bottom + 4) return false;
+      if (r.bottom - y <= NEAR) return true;
+      if (el.scrollHeight > el.clientHeight + 1 && scrolls(getComputedStyle(el).overflowY)) {
+        const rtl = getComputedStyle(el).direction === "rtl";
+        if ((rtl ? x - r.left : r.right - x) <= NEAR) return true;
+      }
+      return false;
+    };
+    const show = (el: HTMLElement) => {
+      el.setAttribute("data-dsr", "");
+      shown.add(el);
+    };
+    const hide = (el: HTMLElement) => {
+      el.removeAttribute("data-dsr");
+      shown.delete(el);
+    };
+
+    const check = () => {
+      frame = 0;
+      if (!at) return;
+      const { x, y } = at;
+      const hit = new Set<HTMLElement>();
+      for (let el = document.elementFromPoint(x, y); el; el = el.parentElement) if (native(el) && near(el, x, y)) hit.add(el);
+      hit.forEach(show);
+      /* a box the pointer left: its bar fades unless it is still scrolling */
+      shown.forEach((el) => {
+        if (!hit.has(el) && !timers.has(el)) hide(el);
+      });
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      at = { x: e.clientX, y: e.clientY };
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    const onLeave = () => {
+      at = null;
+      shown.forEach((el) => !timers.has(el) && hide(el));
+    };
+    const onScroll = (e: Event) => {
+      const el = e.target as Element;
+      if (!native(el)) return;
+      show(el);
+      /* shown while it scrolls and HOLD ms after; then the pointer decides */
+      clearTimeout(timers.get(el));
+      timers.set(el, setTimeout(() => {
+        timers.delete(el);
+        if (!(at && near(el, at.x, at.y))) hide(el);
+      }, HOLD));
+    };
+
+    document.addEventListener("pointermove", onMove, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onLeave);
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      document.removeEventListener("pointermove", onMove);
+      document.documentElement.removeEventListener("pointerleave", onLeave);
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      shown.forEach(hide);
+    };
+  }, []);
 }
