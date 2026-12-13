@@ -337,10 +337,10 @@ svg.wl-sic { width: 24px; }
 .wl-sr .v { font: 700 16.5px/1.45 ui-monospace, Consolas, monospace; letter-spacing: 0.02em; color: #1b120c; white-space: normal; word-spacing: -0.1em; }
 [dir="rtl"] .wl-sr .v:not([dir]) { font-family: var(--font-sans), system-ui, sans-serif; letter-spacing: 0; }
 .wl-sone .wl-sr { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-/* the small copy icon at the row's end (CopyButton.tsx CopyGlyph): faint at rest, full on hover/focus and once copied */
-.wl-cpi { position: absolute; inset-inline-end: 8px; top: 50%; transform: translateY(-50%); display: inline-grid; place-items: center; opacity: 0.45; transition: opacity 0.2s ease; pointer-events: none; }
+/* the small copy icon beside each label (CopyButton.tsx CopyGlyph): faint at rest, full on hover/focus and once copied */
+.wl-sr .k { display: inline-flex; align-items: center; gap: 6px; }
+.wl-cpi { display: inline-grid; place-items: center; opacity: 0.45; transition: opacity 0.2s ease; pointer-events: none; }
 .wl-sr:hover .wl-cpi, .wl-sr:focus-visible .wl-cpi, .wl-sr.done .wl-cpi { opacity: 1; }
-.wl-sr { padding-inline-end: 34px; }
 .wl-sr.done { background: rgba(230, 119, 38, 0.12); }
 .wl-stampw { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 

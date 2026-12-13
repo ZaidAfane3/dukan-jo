@@ -1195,12 +1195,15 @@ function SlipRow({ w, label, value, ltr = false }: { w: W; label: string; value:
       title={t("انقر للنسخ", "Click to copy")}
       onClick={() => void copy(value)}
     >
-      <span className="k">{label}</span>
+      {/* the small copy icon sits beside the label, never over the value (a long IBAN wraps under it freely) */}
+      <span className="k">
+        {label}
+        <span className="wl-cpi" aria-hidden>
+          <CopyGlyph state={state} pulse={pulse} size={14} />
+        </span>
+      </span>
       <span className="v" {...(ltr ? { dir: "ltr" } : {})}>
         <bdi>{value}</bdi>
-      </span>
-      <span className="wl-cpi" aria-hidden>
-        <CopyGlyph state={state} pulse={pulse} size={16} />
       </span>
       <CopyStatus state={state} copied={t("تم النسخ", "Copied")} failed={t("تعذّر النسخ", "Couldn't copy")} />
     </button>
