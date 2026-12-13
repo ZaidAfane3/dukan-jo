@@ -510,8 +510,8 @@ export function Loaded<T>({ s, children, skeleton, missing }: { s: ApiState<T>; 
    in place of the page's heading) while the route itself loads, so the page keeps one shape from the first frame. */
 
 /** One grey bar */
-export function Bone({ className = "" }: { className?: string }) {
-  return <span aria-hidden className={`block rounded-full bg-fg/10 ${className}`} />;
+export function Bone({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
+  return <span aria-hidden style={style} className={`block rounded-full bg-fg/10 ${className}`} />;
 }
 
 /** Marks a skeleton as loading for screen readers, and makes it pulse */

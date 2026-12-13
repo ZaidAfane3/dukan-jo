@@ -9,18 +9,42 @@ import { Bone, card, SkelBlock, SkelCards, SkelChat, SkelFigures, SkelForm, Skel
    here too. */
 
 /* ---------- tables ---------- */
-export const ActivitySkeleton = () => <SkelTable cols={5} rows={10} />;
+/** The two logs: the mock-up's timeline in one card (time, diamond, the line) */
+export const ActivitySkeleton = () => (
+  <div className={`${card} max-w-[820px] space-y-0 py-2`}>
+    {Array.from({ length: 9 }, (_, i) => (
+      <div key={i} className="grid grid-cols-[70px_18px_1fr] gap-2.5 border-b border-dk-line py-3 last:border-0">
+        <Bone className="h-3 w-10" />
+        <span aria-hidden className="mt-0.5 h-2.5 w-2.5 rotate-45 bg-fg/10" />
+        <Bone className={`h-3 ${i % 3 === 0 ? "w-2/3" : i % 3 === 1 ? "w-1/2" : "w-3/4"}`} />
+      </div>
+    ))}
+  </div>
+);
 export const CampaignsSkeleton = () => <SkelTable cols={7} />;
 export const TicketsSkeleton = () => <SkelTable cols={7} />;
-export const ShopsSkeleton = () => <SkelTable cols={7} dense />;
-export const StaffSkeleton = () => <SkelTable cols={6} rows={5} />;
+export const ShopsSkeleton = () => <SkelTable cols={9} dense />;
+/** Staff: one card per member, four in a row, the round initial on top */
+export const StaffSkeleton = () => (
+  <div className="grid grid-cols-1 gap-[18px] sm:grid-cols-2 xl:grid-cols-4">
+    {Array.from({ length: 4 }, (_, i) => (
+      <div key={i} className={`${card} flex flex-col items-center gap-2.5`}>
+        <Bone className="h-14 w-14 !rounded-full" />
+        <Bone className="h-4 w-24" />
+        <Bone className="h-3 w-32" />
+        <Bone className="h-5 w-28" />
+      </div>
+    ))}
+  </div>
+);
 
 /* ---------- lists of cards ---------- */
 export const AnnouncementsSkeleton = () => <SkelList n={4} lines={3} side />;
 export const PagesSkeleton = () => <SkelList n={4} lines={2} side />;
 export const PopupsSkeleton = () => <SkelList n={3} lines={2} side />;
-export const DocumentsSkeleton = () => <SkelList n={4} lines={2} side />;
-export const ComplaintsSkeleton = () => <SkelList n={3} lines={3} side />;
+/* Documents and Store reports: the mock-up's one table of four columns */
+export const DocumentsSkeleton = () => <SkelTable cols={4} rows={4} />;
+export const ComplaintsSkeleton = () => <SkelTable cols={4} rows={5} />;
 export const FeedbackSkeleton = () => <SkelCards n={6} lines={3} />;
 export const ThemesSkeleton = () => (
   <div className="space-y-4">
@@ -28,14 +52,23 @@ export const ThemesSkeleton = () => (
       <Bone className="h-9 w-24" />
       <Bone className="h-9 w-24" />
     </div>
-    <SkelCards n={6} lines={2} picture className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" />
+    <SkelCards n={6} lines={1} picture className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]" />
   </div>
 );
 
 /* ---------- pages of their own ---------- */
 
-/** The funnel: five small step cards in one row */
-export const FunnelSkeleton = () => <SkelCards n={5} lines={1} className="flex gap-2 overflow-hidden [&>*]:min-w-[9rem] [&>*]:flex-1" />;
+/** The funnel: one card of five bars, each shorter than the one before */
+export const FunnelSkeleton = () => (
+  <div className={`${card} grid max-w-[760px] gap-2.5`}>
+    {[62, 42, 32, 21, 13].map((w) => (
+      <div key={w} className="flex items-center gap-3">
+        <Bone className="h-10 !rounded-[10px]" style={{ width: `${w}%` }} />
+        <Bone className="h-3 w-20" />
+      </div>
+    ))}
+  </div>
+);
 
 /** The marketplace: the items' table, then the developers' table */
 export const MarketplaceSkeleton = () => (
@@ -105,17 +138,30 @@ export const ShopSkeleton = () => (
 );
 
 /** Diwan's home: the greeting, the stores in figures, then what waits for the team beside the newest stores */
+/** Overview (the mock-up's dhome): the four waiting tiles, then new stores beside the funnel, then sales beside the
+    latest tickets */
 export const HomeSkeleton = () => (
-  <div className="space-y-12">
-    <SkelFigures n={4} />
-    <div className="grid gap-10 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-      <div>
-        <Bone className="mb-3 h-5 w-40" />
-        <SkelBlock lines={3} />
+  <div className="space-y-[18px]">
+    <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      {Array.from({ length: 4 }, (_, i) => (
+        <div key={i} className={`${card} !p-4 space-y-2`}>
+          <Bone className="h-7 w-10" />
+          <Bone className="h-3 w-28" />
+        </div>
+      ))}
+    </div>
+    <div className="grid grid-cols-1 gap-[18px] xl:grid-cols-12">
+      <div className="min-w-0 xl:col-span-8">
+        <SkelTable cols={5} rows={4} />
       </div>
-      <div className="min-w-0">
-        <Bone className="mb-3 h-5 w-40" />
-        <SkelTable cols={5} rows={5} />
+      <div className={`${card} space-y-2.5 xl:col-span-4`}>
+        {[62, 42, 32, 21, 13].map((w) => (
+          <Bone key={w} className="h-10 !rounded-[10px]" style={{ width: `${w}%` }} />
+        ))}
+      </div>
+      <div className="h-[230px] rounded-[18px] bg-fg/10 xl:col-span-6" />
+      <div className="min-w-0 xl:col-span-6">
+        <SkelBlock lines={3} />
       </div>
     </div>
   </div>
