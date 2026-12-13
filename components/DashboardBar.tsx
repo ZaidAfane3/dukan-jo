@@ -144,16 +144,16 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
         ...(tour ? [] : [{ label: ar ? "خيارات التوصيل" : "Delivery options", href: "/delivery" }]),
       ],
     },
-    /* Info pages folds into Policies and Pages (mock-up html:1180). Both open the Info pages page; `view` tells it which
-       part to show (the Info pages page reads it once it is split). */
+    /* Info pages folds into its two screens, as the mock-up has them (html:1180): Dukkan's policies and his own (/pages),
+       and his other pages (/pages/mine) */
     {
       key: "pages",
       label: ar ? "الصفحات التعريفية" : "Info pages",
       icon: tt("pages"),
       section: "pages",
       sub: [
-        { label: ar ? "السياسات" : "Policies", href: "/pages?view=policies" },
-        { label: ar ? "الصفحات" : "Pages", href: "/pages?view=pages" },
+        { label: ar ? "السياسات" : "Policies", href: "/pages" },
+        { label: ar ? "الصفحات" : "Pages", href: "/pages/mine" },
       ],
     },
     /* Dukkan's guides and news (/from-dukkan) open from the bell's panel and the profile menu, not from here */

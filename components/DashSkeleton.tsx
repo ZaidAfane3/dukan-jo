@@ -3,7 +3,7 @@ import { Skeleton } from "./Skeleton";
 /* Loading placeholders that match the page being opened: the dashboard frame
    (sidebar and header) stays the same, and only the content area changes. */
 
-export type DashVariant = "home" | "reports" | "table" | "split" | "invoice" | "form" | "carts" | "cards" | "abandoned" | "settings" | "notifications" | "design" | "link";
+export type DashVariant = "home" | "reports" | "table" | "split" | "invoice" | "form" | "carts" | "cards" | "abandoned" | "settings" | "notifications" | "design" | "link" | "list";
 
 const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10";
 
@@ -316,6 +316,28 @@ function Form() {
   );
 }
 
+/** A page head (its group pill, title, line and main button) above one card of rows: the info pages' policies and
+    pages lists (components/InfoPages.tsx shows it too while it reads the pages) */
+export function ListBody({ rows = 3 }: { rows?: number }) {
+  return (
+    <div aria-busy="true">
+      <Skeleton className="h-7 w-36 !rounded-full" />
+      <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-2">
+          <Skeleton className="h-9 w-56 !rounded-md" />
+          <Skeleton className="h-4 w-80 max-w-full !rounded-md" />
+        </div>
+        <Skeleton className="h-10 w-36 !rounded-full" />
+      </div>
+      <div className="mt-6 rounded-2xl border border-fg/10 bg-card p-2">
+        {Array.from({ length: rows }, (_, i) => (
+          <Skeleton key={i} className="my-1 h-12 w-full" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* a grid of cards with a picture each (the theme store, my themes, Dukkan's guides) */
 function Cards() {
   return (
@@ -464,7 +486,7 @@ function LinkBody() {
   );
 }
 
-const bodies: Record<DashVariant, () => React.JSX.Element> = { home: Home, reports: Reports, table: Table, carts: Carts, abandoned: Abandoned, split: Split, invoice: Invoice, form: Form, cards: Cards, settings: SettingsBody, notifications: NotificationsBody, design: DesignBody, link: LinkBody };
+const bodies: Record<DashVariant, () => React.JSX.Element> = { home: Home, reports: Reports, table: Table, carts: Carts, abandoned: Abandoned, split: Split, invoice: Invoice, form: Form, cards: Cards, settings: SettingsBody, notifications: NotificationsBody, design: DesignBody, link: LinkBody, list: () => <ListBody /> };
 
 export function DashSkeleton({ variant, tabs = 1 }: { variant: DashVariant; tabs?: number }) {
   const Body = bodies[variant];
