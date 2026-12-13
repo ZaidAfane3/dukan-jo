@@ -1312,8 +1312,9 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   );
 
   const loading = data.state === "loading";
-  /* what a report's file is made from, read at the moment he makes it */
-  const inputs = (): ReportInputs => ({
+  /* what a report's file is made from, read at the moment he makes it; nothing while his orders (or, signed in, his
+     visits) are still loading, so a file is never made of numbers that aren't there yet */
+  const inputs = (): ReportInputs | null => (data.state !== "ready" || (visits.on && !visits.loaded) ? null : {
     lang,
     orders: data.orders,
     products: data.products,

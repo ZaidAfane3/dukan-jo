@@ -232,7 +232,7 @@ export function reportCsv(t: Table): string {
 
 /** Downloads the CSV file (with the BOM Excel needs to read UTF-8) */
 export function downloadCsv(t: Table, fileName: string) {
-  const blob = new Blob(["﻿" + reportCsv(t)], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob(["\uFEFF" + reportCsv(t)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

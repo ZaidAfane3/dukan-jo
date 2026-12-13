@@ -35,7 +35,8 @@ export const FileIcon = ({ size = 20 }: { size?: number }) => <TwoTone d={FILE_D
 type Toast = { id: number; title: string; line: string; bad?: boolean };
 export type PanelKind = "manage" | "create" | null;
 
-export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind; setOpen: (v: PanelKind) => void; lang: "ar" | "en"; inputs: () => ReportInputs }) {
+/** inputs: what a file is made from, now; null while the store's numbers are still loading (a file then would be empty) */
+export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind; setOpen: (v: PanelKind) => void; lang: "ar" | "en"; inputs: () => ReportInputs | null }) {
   const w = reportsCopy[lang].files;
   const [list, setList] = useState<SavedReport[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -60,6 +61,7 @@ export function ReportsPanels({ open, setOpen, lang, inputs }: { open: PanelKind
      the numbers could not be read (nothing is downloaded then) */
   const makeFile = async (r: SavedReport): Promise<boolean> => {
     const input = inputs();
+    if (!input) return false;
     const table = await reportTable(r, input);
     if (!table) return false;
     if (r.format === 1) printReport(table, w.types[r.section], lang);
