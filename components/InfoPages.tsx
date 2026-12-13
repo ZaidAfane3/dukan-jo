@@ -510,8 +510,9 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
       legal,
       pol: !legal && p.pol === true,
       type: p.type,
-      /* only this language's text: the other language's shows faded in the box (below) */
-      title: p.title[lang],
+      /* only this language's text: the other language's shows faded in the box (below); an automated policy's title is
+         the template's as it is now */
+      title: legal && sw.auto && p.auto === true ? publicSettings().store_legal_templates[legal].title[lang] || p.title[lang] : p.title[lang],
       published: p.published,
       footer: p.footer,
       auto: !!legal && sw.auto && p.auto === true,
@@ -587,7 +588,8 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
                       <button type="button" onClick={() => (p ? openPage(p) : openEmptyPolicy(k))} className={rowCls}>
                         {PIC[k]}
                         <span className={`${cells} ${i ? "border-t border-[#F1EBE2]" : ""}`}>
-                          <span className="truncate text-base font-medium leading-6 text-[#1B120C]">{p ? t(p.title) || c.untitled : tpl.title[lang] || tpl.title[other]}</span>
+                          {/* an automated policy is called what Dukkan's template calls it now (its saved title can be older) */}
+                          <span className="truncate text-base font-medium leading-6 text-[#1B120C]">{p && !(sw.auto && p.auto) ? t(p.title) || c.untitled : tpl.title[lang] || tpl.title[other]}</span>
                           <span className="hidden text-[15px] leading-6 text-[#6B5A4E] md:block">{p && sw.auto && p.auto ? c.auto : ""}</span>
                           <Badge on={!!p?.published}>{p ? (p.published ? c.visible : c.hidden) : c.empty}</Badge>
                           {CHEVRON}
