@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { dateLocale } from "@/components/content";
-import { ArchWindow } from "@/components/diwan/icons";
-import { StatusBadge, storeLink } from "@/components/diwan/shopBits";
-import { ATTENTION, card, DataTable, Figures, Loaded, tdDense, useApi, useFmt, useStaff, useT } from "@/components/diwan/ui";
+import { TextLink } from "@/components/dash/Button";
+import { FunnelBars, StoresTable, type Funnel, type NewStore } from "@/components/diwan/overviewBits";
+import { STATUS as TICKET_STATUS, type TStatus } from "@/components/diwan/ticketWords";
+import { Accent, Badge, card, Figures, Loaded, PageHead, Seg, useApi, useFmt, useStaff, useT } from "@/components/diwan/ui";
 import { HomeSkeleton } from "@/components/diwan/skeletons";
 import { usePrefs } from "@/components/Prefs";
 
+type Period = "7" | "30" | "all";
 type Overview = {
   total: number;
   newWeek: number;
@@ -16,139 +19,186 @@ type Overview = {
   inactive: number;
   suspended: number;
   published: number;
-  waiting: { tickets: number; feedback: number; reports: number; documents: number };
-  newest: { id: string; name: string; slug: string | null; owner: string; created_at: string; setup_done: number; status: string }[];
+  waiting: { tickets: number; feedback: number; reports: number; documents: number; proofs: number; payments: number };
+  newest: NewStore[];
+  sales: { total: string; unit: "day" | "month"; bars: { at: string; total: string }[] };
+  tickets: { number: string; subject: string; status: TStatus; updated_at: string; store: string | null }[];
+  note: { body: string; created_at: string; author: string | null; store: string | null; shop: string } | null;
 };
 
-const RUQAA = { fontFamily: "var(--font-ruqaa), var(--font-sans)" };
-
-/* Diwan's first page: a welcome, the shops in figures and what waits for the team. Everything comes live from the database
-   (counts and totals only: Diwan never looks at a merchant's products, orders or customers). */
+/* Diwan's first page, the redesign mock-up's dhome (html:1315-1318): the greeting with the date in the pill, the period
+   tabs, four tiles of what waits for the team, the newest stores beside the onboarding funnel (with the latest internal
+   note), then the sales across all stores beside the latest tickets. The figures row of before stays at the foot.
+   Everything is live from the database: counts and totals only (Diwan never looks at a merchant's products, orders or
+   customers). */
 export default function OverviewPage() {
-  return <ShopsOverview />;
-}
-
-function ShopsOverview() {
   const t = useT();
   const f = useFmt();
-  const s = useApi<Overview>("/api/diwan/overview");
+  const router = useRouter();
+  const [period, setPeriod] = useState<Period>("7");
+  const s = useApi<Overview>(`/api/diwan/overview?period=${period}`);
+  const funnel = useApi<Funnel>(`/api/diwan/funnel?period=${period}`);
+  const periodWord = period === "7" ? t("7 days", "7 أيام") : period === "30" ? t("30 days", "30 يوماً") : t("All", "الكل");
 
   return (
     <>
-      <Welcome />
+      <Welcome
+        tabs={
+          <Seg
+            label={t("Period", "الفترة")}
+            value={period}
+            onChange={setPeriod}
+            options={[
+              { value: "7", label: t("7 days", "7 أيام") },
+              { value: "30", label: t("30 days", "30 يوماً") },
+              { value: "all", label: t("All", "الكل") },
+            ]}
+          />
+        }
+      />
       <Loaded s={s} skeleton={<HomeSkeleton />}>
-        {(d) => {
-          const waiting = [
-            { href: "/diwan/tickets", n: d.waiting.tickets, one: t("open ticket", "تذكرة مفتوحة"), many: t("open tickets", "تذاكر مفتوحة") },
-            /* bug reports and ideas have their own board, so the Tickets line counts support tickets only (as that page does) */
-            { href: "/diwan/feedback", n: d.waiting.feedback, one: t("bug report or idea to look at", "خطأ أو فكرة بانتظار المراجعة"), many: t("bug reports and ideas to look at", "أخطاء وأفكار بانتظار المراجعة") },
-            { href: "/diwan/complaints", n: d.waiting.reports, one: t("new store report", "بلاغ متجر جديد"), many: t("new store reports", "بلاغات متاجر جديدة") },
-            { href: "/diwan/documents", n: d.waiting.documents, one: t("document to check", "مستند بانتظار المراجعة"), many: t("documents to check", "مستندات بانتظار المراجعة") },
-          ].filter((w) => w.n > 0);
-          return (
-            <div className="space-y-12">
-              <section aria-label={t("Stores in figures", "المتاجر بالأرقام")}>
-                <Figures
-                  items={[
-                    {
-                      label: t("Stores", "المتاجر"),
-                      value: f.num(d.total),
-                      note: d.suspended ? t(`${f.num(d.suspended)} suspended`, `${f.num(d.suspended)} موقوف`) : t("none suspended", "لا متجر موقوف"),
-                      /* how many can be visited: every store but the suspended ones (the Active box says who came in lately) */
-                      extra: <Share part={d.total - d.suspended} whole={d.total} label={t(`${f.num(d.total - d.suspended)} not suspended`, `${f.num(d.total - d.suspended)} غير موقوف`)} />,
-                    },
-                    { label: t("New this week", "جديدة هذا الأسبوع"), value: f.num(d.newWeek), note: t("signed up in the last 7 days", "سجّلت خلال آخر 7 أيام") },
-                    { label: t("Active", "النشطة"), value: f.num(d.active), note: t(`owner came in during the last 14 days · ${f.num(d.inactive)} quiet`, `دخلها صاحبها خلال آخر 14 يومًا · ${f.num(d.inactive)} بلا دخول`) },
-                    {
-                      label: t("Published", "منشورة"),
-                      value: f.num(d.published),
-                      note: `${t("of", "من")} ${f.count(d.total, ["store", "stores"], { one: "متجر واحد", two: "متجرين", few: "متاجر", many: "متجرًا" })}`,
-                      extra: <Share part={d.published} whole={d.total} />,
-                    },
-                  ]}
-                />
+        {(d) => (
+          <div className="space-y-[18px]">
+            {/* what waits for the team (html:1316, 414-419): four tiles in one row, the first dark, each opening its page */}
+            <div className="diwan-stagger grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+              {[
+                { n: d.waiting.payments, label: t("Payments to confirm", "مدفوعات بانتظار التأكيد"), href: "/diwan/payments", hot: true },
+                { n: d.waiting.proofs, label: t("Courier proofs to review", "إثباتات توصيل للمراجعة"), href: "/diwan/documents" },
+                { n: d.waiting.tickets, label: t("Open tickets", "تذاكر مفتوحة"), href: "/diwan/tickets" },
+                { n: d.waiting.reports, label: t("Store reports", "بلاغات متاجر"), href: "/diwan/complaints" },
+              ].map((q) => (
+                <Link
+                  key={q.href}
+                  href={q.href}
+                  className={`flex flex-col gap-1.5 rounded-[18px] border p-4 text-start transition-[transform,box-shadow] duration-300 [transition-timing-function:var(--dk-ease)] hover:-translate-y-0.5 hover:shadow-[var(--dk-shadow)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transform-none ${
+                    q.hot ? "border-dk-ink bg-dk-ink text-[#f8f5ef]" : "border-dk-line bg-white"
+                  }`}
+                >
+                  <span className={`font-display text-[30px] font-bold leading-none tabular-nums ${q.hot ? "text-brand" : ""}`}>{f.num(q.n)}</span>
+                  <span className={`text-[12px] ${q.hot ? "text-[#b5a595]" : "text-dk-muted"}`}>{q.label}</span>
+                </Link>
+              ))}
+            </div>
+
+            <div className="diwan-stagger grid grid-cols-1 gap-[18px] xl:grid-cols-12">
+              {/* the newest stores (html:1317): a click on a row opens the store */}
+              <section className={`${card} min-w-0 xl:col-span-8`}>
+                <div className="mb-3.5 flex items-center justify-between gap-2.5">
+                  <h2 className="text-[16px] font-semibold">{t("New stores", "متاجر جديدة")}</h2>
+                  <TextLink href="/diwan/shops">{t("All stores", "كل المتاجر")}</TextLink>
+                </div>
+                <StoresTable rows={d.newest} onOpen={(id) => router.push(`/diwan/shops/${id}`)} />
+              </section>
+              {/* the onboarding funnel (html:1313, 1317) and, under it, the team's latest internal note about a store */}
+              <section className={`${card} min-w-0 xl:col-span-4`}>
+                <div className="mb-3.5 flex items-center justify-between gap-2.5">
+                  <h2 className="text-[16px] font-semibold">{t("Onboarding funnel", "مراحل البدء")}</h2>
+                  <TextLink href="/diwan/funnel">{t("Details", "التفاصيل")}</TextLink>
+                </div>
+                {funnel.data ? <FunnelBars d={funnel.data} /> : <div className="h-[240px] animate-pulse rounded-[10px] bg-dk-soft motion-reduce:animate-none" />}
+                {d.note && (
+                  <Link href={`/diwan/shops/${d.note.shop}`} className="diwan-note mt-[18px] block">
+                    {t("Internal note: ", "ملاحظة داخلية: ")}
+                    {d.note.store && <b dir="auto">«{d.note.store}» </b>}
+                    <span dir="auto" className="whitespace-pre-line">{d.note.body}</span>
+                    {d.note.author && <span className="opacity-70"> — {d.note.author}</span>}
+                  </Link>
+                )}
               </section>
 
-              <div className="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-                <section>
-                  <h2 className="mb-3 text-lg font-extrabold tracking-tight">{t("Waiting for the team", "بانتظار الفريق")}</h2>
-                  {waiting.length ? (
-                    <ul className={`${card} divide-y divide-fg/[0.06] p-0`}>
-                      {waiting.map((w) => (
-                        <li key={w.href}>
-                          <Link href={w.href} className="group flex items-baseline gap-3 px-5 py-4 transition-colors hover:bg-fg/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
-                            <span className={`min-w-[2ch] text-2xl font-extrabold tabular-nums ${ATTENTION}`}>{f.num(w.n)}</span>
-                            {/* after the number: one, else the plural; in Arabic 11 and more take the singular too («11 تذكرة مفتوحة») */}
-                            <span className="text-[15px]">{w.n === 1 || (t("en", "ar") === "ar" && w.n % 100 >= 11) ? w.one : w.many}</span>
-                            <span aria-hidden className="ms-auto text-fg/30 transition group-hover:translate-x-0.5 group-hover:text-primary rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5 motion-reduce:transform-none">
-                              →
-                            </span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="border-t border-fg/10 pt-4 text-[15px] text-muted">{t("Nothing waiting. Enjoy the calm.", "لا شيء ينتظر. استمتع بالهدوء.")}</p>
-                  )}
-                </section>
+              {/* sales across all stores (html:1318): the dark patterned card, the total and one bar a day (a month for All) */}
+              <section className="diwan-pattern min-w-0 rounded-[18px] border border-dk-ink bg-dk-ink p-5 text-[#f8f5ef] xl:col-span-6">
+                <div className="mb-3.5 flex items-center justify-between gap-2.5">
+                  <h2 className="text-[16px] font-semibold">{t("Sales across all stores", "مبيعات كل المتاجر")}</h2>
+                  <span className="text-[12px] text-[#b5a595]">{periodWord}</span>
+                </div>
+                <b dir="ltr" className="font-display text-[40px] font-semibold text-white [unicode-bidi:isolate]">
+                  {Number(d.sales.total).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
+                  <small className="text-[14px] text-[#b5a595]">{t("JOD", "د.أ")}</small>
+                </b>
+                <SalesBars bars={d.sales.bars} unit={d.sales.unit} />
+              </section>
 
-                <section className="min-w-0">
-                  <div className="mb-3 flex items-baseline justify-between gap-3">
-                    <h2 className="text-lg font-extrabold tracking-tight">{t("Newest stores", "أحدث المتاجر")}</h2>
-                    <Link href="/diwan/shops" className="text-sm font-semibold text-primary hover:underline">
-                      {t("All stores", "كل المتاجر")}
-                    </Link>
-                  </div>
-                  {/* dense and fitted to its column: the store and owner names truncate (in full in their tooltip), so
-                      the table never scrolls sideways */}
-                  <DataTable
-                    dense
-                    fit
-                    head={[t("Store", "المتجر"), t("Owner", "المالك"), t("Status", "الحالة"), t("Setup", "الإعداد"), t("Signed up", "التسجيل")]}
-                    empty={!d.newest.length && t("No stores have signed up yet.", "لم يسجّل أي متجر بعد.")}
-                  >
-                    {d.newest.map((r) => (
-                      <tr key={r.id} className="transition-colors hover:bg-fg/[0.025]">
-                        {/* max-w-0 with a share of the width: the cell takes that share and truncates what is longer */}
-                        <td className={`${tdDense} w-[45%] max-w-0`}>
-                          <Link href={`/diwan/shops/${r.id}`} title={r.name || undefined} dir="auto" className="block truncate font-bold text-fg hover:text-primary hover:underline">
-                            {r.name || t("(no name yet)", "(بلا اسم بعد)")}
-                          </Link>
-                          {r.slug && (
-                            <p dir="ltr" title={storeLink(r.slug)} className="mt-0.5 truncate text-xs text-muted rtl:text-end">
-                              {storeLink(r.slug)}
-                            </p>
-                          )}
-                        </td>
-                        <td className={`${tdDense} w-[25%] max-w-0 text-muted`}>
-                          <span title={r.owner} dir="auto" className="block truncate">
-                            {r.owner}
-                          </span>
-                        </td>
-                        <td className={`${tdDense} whitespace-nowrap`}>
-                          <StatusBadge status={r.status} />
-                        </td>
-                        <td className={`${tdDense} whitespace-nowrap`}>
-                          <SetupMeter done={r.setup_done} />
-                        </td>
-                        <td className={`${tdDense} whitespace-nowrap text-muted`}>{f.date(r.created_at)}</td>
-                      </tr>
-                    ))}
-                  </DataTable>
-                </section>
-              </div>
+              {/* the latest tickets (html:1318): number, subject, status, time ago; a row opens the ticket */}
+              <section className={`${card} min-w-0 xl:col-span-6`}>
+                <div className="mb-3.5 flex items-center justify-between gap-2.5">
+                  <h2 className="text-[16px] font-semibold">{t("Latest tickets", "أحدث التذاكر")}</h2>
+                  <TextLink href="/diwan/tickets">{t("All tickets", "كل التذاكر")}</TextLink>
+                </div>
+                {d.tickets.length ? (
+                  <table className="w-full text-[13px]">
+                    <tbody>
+                      {d.tickets.map((x) => {
+                        const st = TICKET_STATUS[x.status] ?? TICKET_STATUS.open;
+                        return (
+                          <tr key={x.number} onClick={() => router.push(`/diwan/tickets/${x.number}`)} className="cursor-pointer border-b border-dk-line transition-colors last:border-0 hover:bg-dk-soft">
+                            <td className="px-1.5 py-[11px] text-dk-muted">
+                              <Link href={`/diwan/tickets/${x.number}`} onClick={(e) => e.stopPropagation()}>#{x.number}</Link>
+                            </td>
+                            <td className="w-full max-w-0 px-1.5 py-[11px]">
+                              <span dir="auto" className="block truncate">{x.subject}</span>
+                            </td>
+                            <td className="px-1.5 py-[11px]">
+                              <Badge tone={st.tone}>{t(st.en, st.ar)}</Badge>
+                            </td>
+                            <td className="whitespace-nowrap px-1.5 py-[11px] text-end text-dk-muted">{f.ago(x.updated_at)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p className="py-6 text-center text-[13px] text-dk-muted">{t("No tickets yet.", "لا تذاكر بعد.")}</p>
+                )}
+              </section>
             </div>
-          );
-        }}
+
+            {/* the stores in figures, kept from before (not in the mock-up) */}
+            <section aria-label={t("Stores in figures", "المتاجر بالأرقام")} className="pt-4">
+              <Figures
+                items={[
+                  { label: t("Stores", "المتاجر"), value: f.num(d.total), note: d.suspended ? t(`${f.num(d.suspended)} suspended`, `${f.num(d.suspended)} موقوف`) : t("none suspended", "لا متجر موقوف") },
+                  { label: t("New this week", "جديدة هذا الأسبوع"), value: f.num(d.newWeek), note: t("signed up in the last 7 days", "سجّلت خلال آخر 7 أيام") },
+                  { label: t("Active", "النشطة"), value: f.num(d.active), note: t(`owner came in during the last 14 days · ${f.num(d.inactive)} quiet`, `دخلها صاحبها خلال آخر 14 يومًا · ${f.num(d.inactive)} بلا دخول`) },
+                  { label: t("Published", "منشورة"), value: f.num(d.published), note: `${t("of", "من")} ${f.count(d.total, ["store", "stores"], { one: "متجر واحد", two: "متجرين", few: "متاجر", many: "متجرًا" })}` },
+                  { label: t("Bugs and ideas", "الأخطاء والأفكار"), value: f.num(d.waiting.feedback), note: t("still open", "ما زالت مفتوحة") },
+                ]}
+              />
+            </section>
+          </div>
+        )}
       </Loaded>
     </>
   );
 }
 
-/* The welcome: good morning or evening by the clock of whoever is looking, and today's date, framed by one arch, the
-   window of the diwan. It is a short, quiet strip: a soft warm tint with orange only for the name and the arch, so the
-   page's figures stay the first thing to read. In English the Arabic greeting sits on the far side, in Ruq'ah. */
-function Welcome({ line }: { line?: string }) {
+/* the sales bars (html:154-160, 1318): one a day (a month for All), the last one orange; they grow up one after another */
+function SalesBars({ bars, unit }: { bars: Overview["sales"]["bars"]; unit: "day" | "month" }) {
+  const t = useT();
+  const f = useFmt();
+  const { lang } = usePrefs();
+  const top = Math.max(0, ...bars.map((b) => Number(b.total)));
+  return (
+    <div className="mt-4 flex h-[110px] items-end gap-[5px]" dir="ltr" role="img" aria-label={t("Sales by day", "المبيعات حسب اليوم")}>
+      {bars.map((b, i) => {
+        const v = Number(b.total);
+        const day = new Date(b.at).toLocaleDateString(dateLocale(lang), unit === "day" ? { day: "numeric", month: "short" } : { month: "short", year: "numeric" });
+        return (
+          <span
+            key={b.at}
+            title={`${day}: ${f.jod(v)}`}
+            className={`diwan-grow flex-1 rounded-[6px_6px_2px_2px] transition-colors hover:bg-brand-deep ${i === bars.length - 1 ? "bg-brand" : "bg-[#f2c9a6]"}`}
+            style={{ height: `${top ? Math.max(4, (v / top) * 100) : 4}%`, animationDelay: `${i * 0.025}s` }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/* The greeting (html:1315): today's date in the pill, «صباح الخير، <name>» with the name as the accent word, and the
+   line «ما ينتظر الفريق اليوم، بالأرقام فقط.»; the period tabs at the end */
+function Welcome({ tabs }: { tabs: React.ReactNode }) {
   const t = useT();
   const { lang } = usePrefs();
   const staff = useStaff();
@@ -157,62 +207,21 @@ function Welcome({ line }: { line?: string }) {
   useEffect(() => setNow(new Date()), []);
   const h = now?.getHours() ?? 9;
   const morning = h >= 5 && h < 12;
-  const greetEn = morning ? "Good morning" : h >= 12 && h < 17 ? "Good afternoon" : "Good evening";
-  const greetAr = morning ? "صباح الخير" : "مساء الخير";
+  const greet = morning ? t("Good morning, ", "صباح الخير، ") : h >= 12 && h < 17 ? t("Good afternoon, ", "مساء الخير، ") : t("Good evening, ", "مساء الخير، ");
   const first = (staff?.name ?? "").split(/\s+/)[0];
   const today = now ? now.toLocaleDateString(dateLocale(lang), { weekday: "long", day: "numeric", month: "long" }) : " ";
   return (
-    <div className="relative mb-8 overflow-hidden rounded-2xl bg-soft/60 ring-1 ring-primary/15">
-      {/* the window: one small arch on the far side, faint */}
-      <ArchWindow className="pointer-events-none absolute bottom-0 end-4 h-[130%] w-auto text-primary opacity-30 sm:end-6" />
-      <div className="relative flex items-center gap-6 px-5 py-4 sm:px-7 sm:py-5">
-        <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-medium text-muted">{today}</p>
-          <h1 className="mt-0.5 text-[20px] font-bold leading-snug tracking-tight sm:text-[22px]">
-            {lang === "ar" ? greetAr : greetEn}
-            {first && (
-              <span className="text-primary">
-                {lang === "ar" ? "، " : ", "}
-                {first}
-              </span>
-            )}
-          </h1>
-          <p className="mt-0.5 text-[13.5px] leading-relaxed text-fg/65">{line ?? t("Here is Dukkan today.", "هذه دكان اليوم.")}</p>
-        </div>
-        {lang === "en" && (
-          <p lang="ar" dir="rtl" className="relative hidden shrink-0 pe-28 text-[24px] leading-none text-primary/80 sm:block" style={RUQAA}>
-            {greetAr}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* How much of a whole a part is, as one thin orange line (no colour for the rest) */
-function Share({ part, whole, label }: { part: number; whole: number; label?: string }) {
-  if (!whole) return null;
-  return (
-    <div className="mt-3 max-w-[10rem]">
-      <div className="h-[3px] overflow-hidden rounded-full bg-fg/10">
-        <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (part / whole) * 100)}%` }} />
-      </div>
-      {label && <p className="mt-1.5 text-xs text-muted">{label}</p>}
-    </div>
-  );
-}
-
-/* How far a new shop is with its 6 setup steps: six short strokes */
-function SetupMeter({ done }: { done: number }) {
-  const t = useT();
-  return (
-    <span className="inline-flex items-center gap-2" title={t(`${done} of 6 steps`, `${done} من 6 خطوات`)}>
-      <span className="flex gap-[3px]" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => (
-          <span key={i} className={`h-3 w-[3px] rounded-full ${i < done ? "bg-primary" : "bg-fg/15"}`} />
-        ))}
-      </span>
-      <span className="text-xs tabular-nums text-muted">{done}/6</span>
-    </span>
+    <PageHead
+      title={t("Overview", "نظرة عامة")}
+      eyebrow={today}
+      headline={
+        <>
+          {greet}
+          {first && <Accent>{first}</Accent>}
+        </>
+      }
+      sub={t("What is waiting for the team today, in counts only.", "ما ينتظر الفريق اليوم، بالأرقام فقط.")}
+      actions={tabs}
+    />
   );
 }

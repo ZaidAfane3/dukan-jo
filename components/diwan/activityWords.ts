@@ -34,6 +34,7 @@ const W: Record<string, [en: string, ar: string]> = {
   /* stores */
   "shop.suspend": ["Suspended a store", "أوقف متجرًا"],
   "shop.reactivate": ["Reopened a store", "أعاد تشغيل متجر"],
+  "shop.note": ["Added an internal note about a store", "أضاف ملاحظة داخلية عن متجر"],
   "shop.payment": ["Marked a payment as received", "سجّل دفعة"],
   /* testing D-5: a recorded payment corrected (the values before are in the line's details) */
   "shop.payment_edit": ["Corrected a recorded payment", "صحّح دفعة مسجّلة"],
@@ -149,6 +150,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   invoice_printing: ["Invoice printing", "طباعة الفاتورة"],
   new_order_popup: ["New order pop-up", "نافذة الطلب الجديد"],
   product_alerts: ["Product alerts", "إشعارات المنتجات"],
+  merchant_campaign_opens: ["Count email opens", "عدّ فتح الإيميلات"],
   starter_template: ["Starter store", "المتجر المبدئي"],
   domain_prices: ["Domain prices", "أسعار النطاقات"],
   trial_days: ["Free trial days", "أيام التجربة المجانية"],

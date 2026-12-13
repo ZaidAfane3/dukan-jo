@@ -118,6 +118,10 @@ export type PlatformSettings = {
   /* the QR code card on the merchant's Store link page (its logo switch, black or orange, PNG / SVG download). Off: the
      card is gone from the page, and the store's QR choices ("seen-store-qr") are refused by app/api/store */
   store_qr: { on: boolean };
+  /* whether Dukkan's own campaigns to merchants count how many were opened (Diwan's «فتح» column, the redesign mock-up
+     html:1334): a tiny picture in each email reports one open per merchant, counted only, never shown as who. Off: no
+     new campaign carries the picture and opens that come in are not counted. Starts on. */
+  merchant_campaign_opens: { on: boolean };
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -126,7 +130,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -226,6 +230,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   cart_reminders: { on: true, remindAll: true },
   /* SAMPLE default: on, as the mock-up shows it (13 Dec 2026) */
   store_qr: { on: true },
+  /* SAMPLE starting value (13 Dec 2026): on */
+  merchant_campaign_opens: { on: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -501,6 +507,7 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
 
     case "campaign_tracking":
     case "invoice_printing":
+    case "merchant_campaign_opens":
     case "new_order_popup":
     case "product_alerts":
     case "store_qr":

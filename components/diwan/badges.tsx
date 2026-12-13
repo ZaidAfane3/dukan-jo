@@ -126,7 +126,7 @@ export function NewBadge({ n, corner = false, quiet = false }: { n: number | und
       num={f.num}
       corner={corner}
       at="-top-1 end-0.5"
-      ring="ring-[#f6f2ea]"
+      ring="ring-white"
       label={quiet ? null : t(`, ${words(n)}`, `، ${words(n)}`)}
     />
   );

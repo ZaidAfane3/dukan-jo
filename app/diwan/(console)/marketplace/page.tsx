@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { askText } from "@/components/diwan/dialogs";
-import { Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { MarketplaceSkeleton } from "@/components/diwan/skeletons";
 
@@ -23,15 +23,16 @@ type Data = { developers: Dev[]; items: Item[] };
 const NEXT: Record<ItemStatus, ItemStatus[]> = {
   sent: ["checking", "rejected"], checking: ["approved", "rejected"], approved: ["live", "rejected"], rejected: ["checking"], live: ["removed"], removed: ["live"],
 };
-const itemTone: Record<ItemStatus, Tone> = { sent: "blue", checking: "amber", approved: "primary", rejected: "red", live: "green", removed: "grey" };
+/* the mock-up's pills (html:1336): pale yellow while it waits for review, pale green once live */
+const itemTone: Record<ItemStatus, Tone> = { sent: "amber", checking: "amber", approved: "primary", rejected: "red", live: "green", removed: "grey" };
 const devTone: Record<DevStatus, Tone> = { waiting: "amber", approved: "green", blocked: "red" };
 
 function useWords() {
   const t = useT();
   return {
-    item: (s: ItemStatus) => ({ sent: t("Sent", "مُرسل"), checking: t("Checking", "قيد الفحص"), approved: t("Approved", "مقبول"), rejected: t("Rejected", "مرفوض"), live: t("Live", "منشور"), removed: t("Removed", "مُزال") })[s],
+    item: (s: ItemStatus) => ({ sent: t("To review", "للمراجعة"), checking: t("Checking", "قيد الفحص"), approved: t("Approved", "مقبول"), rejected: t("Rejected", "مرفوض"), live: t("Live", "منشور"), removed: t("Removed", "مُزال") })[s],
     move: (s: ItemStatus) => ({ sent: "", checking: t("Start checking", "بدء الفحص"), approved: t("Approve", "قبول"), rejected: t("Reject", "رفض"), live: t("Put live", "نشر"), removed: t("Take down", "إزالة") })[s],
-    dev: (s: DevStatus) => ({ waiting: t("Waiting", "بانتظار الموافقة"), approved: t("Approved", "مقبول"), blocked: t("Blocked", "محظور") })[s],
+    dev: (s: DevStatus) => ({ waiting: t("To review", "للمراجعة"), approved: t("Approved", "مقبول"), blocked: t("Blocked", "محظور") })[s],
   };
 }
 
@@ -40,8 +41,17 @@ export default function MarketplacePage() {
   const s = useApi<Data>("/api/diwan/marketplace");
   return (
     <div>
-      <PageHead title={t("Developers", "المطورون")} sub={t("Themes and apps made by outside developers. Dukkan's own theme store is on the Themes page.", "ثيمات وتطبيقات من مطورين خارجيين. متجر ثيمات دكان في صفحة الثيمات.")} />
-      <p className="mb-6 rounded-xl bg-amber-500/15 px-3 py-2 text-sm text-amber-800">
+      {/* the mock-up's heading (html:1336): «أعمال المطورين», no line under it */}
+      <PageHead
+        title={t("Developers", "المطورون")}
+        headline={
+          <>
+            {t("Work from ", "أعمال ")}
+            <Accent>{t("developers", "المطورين")}</Accent>
+          </>
+        }
+      />
+      <p className="mb-6 rounded-xl bg-dk-warn-tint px-3 py-2 text-sm text-dk-warn">
         {t("There is no developer portal yet: developers send their work to Dukkan directly, and staff enter it here.", "لا توجد بوابة للمطورين بعد: يرسل المطورون أعمالهم إلى دكان مباشرة، ويدخلها الفريق هنا.")}
       </p>
       <Loaded s={s} skeleton={<MarketplaceSkeleton />}>
@@ -95,29 +105,31 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
       {form !== null && <ItemForm item={form === "new" ? null : form} devs={data.developers} onDone={() => { setForm(null); reload(); }} />}
       {err && <p role="alert" className="mb-3 text-sm text-red-600">{err}</p>}
       <DataTable
-        head={[t("Item", "العنصر"), t("Developer", "المطور"), t("Price", "السعر"), t("Step", "المرحلة"), t("Reviewer note", "ملاحظة المراجع"), ""]}
+        /* the mock-up's three columns first, «المطور / العمل / الحالة» (html:1336); price, the reviewer's note and the
+           steps after them */
+        head={[t("Developer", "المطور"), t("Work", "العمل"), t("Status", "الحالة"), t("Price", "السعر"), t("Reviewer note", "ملاحظة المراجع"), ""]}
         empty={data.items.length ? false : t("No items sent in yet.", "لم يُرسل أي عنصر بعد.")}
       >
         {data.items.map((it) => (
           <tr key={it.id}>
+            <td className={`${td} font-semibold`}>{it.developerName ?? t("Dukkan", "دكان")}</td>
             <td className={td}>
-              <p className="font-semibold">{it.name} <span className="text-xs font-normal text-muted">v{it.version}</span></p>
-              <p className="text-xs text-muted">{it.kind === "theme" ? t("Theme", "ثيم") : t("App", "تطبيق")} · <code dir="ltr">{it.key}</code></p>
+              <p className="font-semibold">{it.kind === "theme" ? t(`“${it.name}” theme`, `ثيم «${it.name}»`) : t(`“${it.name}” app`, `تطبيق «${it.name}»`)} <span className="text-xs font-normal text-muted">v{it.version}</span></p>
+              <p className="text-xs text-muted"><code dir="ltr">{it.key}</code></p>
               {it.description && <p className="mt-1 max-w-sm text-xs text-muted">{it.description}</p>}
             </td>
-            <td className={td}>{it.developerName ?? t("Dukkan", "دكان")}</td>
-            <td className={`${td} whitespace-nowrap`}>{it.price > 0 ? f.jod(it.price) : t("Free", "مجاني")}</td>
             <td className={td}>
               <Badge tone={itemTone[it.status]}>{w.item(it.status)}</Badge>
               <p className="mt-1 text-xs text-muted">{f.date(it.updatedAt)}{it.reviewedBy ? ` · ${it.reviewedBy}` : ""}</p>
             </td>
+            <td className={`${td} whitespace-nowrap`}>{it.price > 0 ? f.jod(it.price) : t("Free", "مجاني")}</td>
             <td className={`${td} max-w-xs break-words text-sm`}>{it.note || "—"}</td>
             <td className={`${td} text-end`}>
               <div className="flex flex-wrap justify-end gap-2">
                 {NEXT[it.status].map((to) => (
-                  <Btn key={to} kind={to === "rejected" || to === "removed" ? "ghost" : "primary"} className="h-8 px-3 text-xs" disabled={busy === it.id} onClick={() => move(it, to)}>{w.move(to)}</Btn>
+                  <Btn key={to} kind={to === "rejected" || to === "removed" ? "ghost" : "primary"} className="dk-btn--sm" disabled={busy === it.id} onClick={() => move(it, to)}>{w.move(to)}</Btn>
                 ))}
-                <Btn kind="ghost" className="h-8 px-3 text-xs" onClick={() => setForm(it)}>{t("Edit", "تعديل")}</Btn>
+                <Btn kind="ghost" className="dk-btn--sm" onClick={() => setForm(it)}>{t("Edit", "تعديل")}</Btn>
               </div>
             </td>
           </tr>
@@ -224,7 +236,7 @@ function Developers({ devs, reload }: { devs: Dev[]; reload: () => void }) {
             <td className={td}>{f.num(d.sharePct)}%</td>
             <td className={td}>{f.num(d.items)}</td>
             <td className={td}>{f.date(d.createdAt)}</td>
-            <td className={`${td} text-end`}><Btn kind="ghost" className="h-8 px-3 text-xs" onClick={() => setForm(d)}>{t("Edit", "تعديل")}</Btn></td>
+            <td className={`${td} text-end`}><Btn kind="ghost" className="dk-btn--sm" onClick={() => setForm(d)}>{t("Edit", "تعديل")}</Btn></td>
           </tr>
         ))}
       </DataTable>

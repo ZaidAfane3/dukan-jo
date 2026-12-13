@@ -392,6 +392,9 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
     search still finds an owner by the full email or mobile typed (their fingerprints, shopListSql). */
 export const SHOP_LIST_COLUMNS = `s.account_id AS id, s.name, s.slug, a.name AS owner,
   (${STATUS_SQL}) AS status, s.setup_done, s.published, s.paused, s.ship_mode, s.product_count, ${STORE_PAGE_SQL},
-  s.last_seen_at, s.created_at`;
+  s.last_seen_at, s.created_at,
+  /* the theme the store uses, for the list's «الثيم» column (the redesign mock-up, html:1312): its id, and the theme
+     store's name when it is a theme made in Diwan (Dukkan's built-in ones are named by the page) */
+  s.theme_id, (SELECT ct.name FROM catalog_themes ct WHERE ct.id = s.theme_id) AS theme_name`;
 /** The same with the owner's email and mobile, for the password-protected CSV export only */
 export const SHOP_EXPORT_COLUMNS = `${SHOP_LIST_COLUMNS}, a.email, a.phone`;

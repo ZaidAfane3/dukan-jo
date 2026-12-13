@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { askConfirm } from "@/components/diwan/dialogs";
-import { area, Badge, Btn, SaveBtn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, area, Badge, Btn, SaveBtn, card, chip, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { ThemesSkeleton } from "@/components/diwan/skeletons";
@@ -54,9 +54,11 @@ function entryOf(row: ListingRow): Entry | null {
   return code ? { row, theme: withListing(code, row) } : null;
 }
 
-type Filter = "live" | "hidden";
+/* all: every theme in one grid, the free designs too (the redesign mock-up, html:1335); live / hidden: the store's two
+   lists, with the free designs in their own section under them (kept from before) */
+type Filter = "all" | "live" | "hidden";
 /* the tab, kept in the address (?show=hidden) so Back brings the list back as it was */
-const LIST = { show: oneOf(["live", "hidden"]) };
+const LIST = { show: oneOf(["all", "live", "hidden"]) };
 
 export default function ThemesPage() {
   const t = useT();
@@ -69,43 +71,56 @@ export default function ThemesPage() {
   useListScroll(s);
   return (
     <div>
+      {/* the mock-up's heading (html:1335): «ثيمات دكان», no line, and the black «+ ثيم جديد» */}
       <PageHead
         title={t("Themes", "الثيمات")}
-        sub={t("The theme store merchants buy from: what is in it, its order and prices, and new themes made here.", "متجر الثيمات الذي يشتري منه التجار: ما فيه، وترتيبه وأسعاره، وثيمات جديدة تُصنع هنا.")}
-        actions={<Btn onClick={() => setMaking(true)}>{t("New theme", "ثيم جديد")}</Btn>}
+        headline={
+          <>
+            {t("Dukkan ", "ثيمات ")}
+            <Accent>{t("themes", "دكان")}</Accent>
+          </>
+        }
+        actions={<Btn onClick={() => setMaking(true)}>+ {t("New theme", "ثيم جديد")}</Btn>}
       />
       <Steps />
       <Loaded s={s} skeleton={<ThemesSkeleton />}>
         {(d) => {
           const all = d.themes.map(entryOf).filter((x): x is Entry => !!x);
-          const shown = all.filter((e) => inFilter(e.row.status, filter));
+          const shown = filter === "all" ? all : all.filter((e) => inFilter(e.row.status, filter));
           const open = openId ? all.find((e) => e.row.id === openId) : null;
           const openFree = openId ? FREE.find((x) => x.id === openId) : null;
           return (
             <div className="space-y-10">
               <section>
+                {/* PARITY: use <Pill> (wip/pill-nav.js) */}
                 <div className="mb-3 flex flex-wrap gap-2" role="tablist">
-                  {(["live", "hidden"] as Filter[]).map((f) => (
-                    <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)} className={`h-9 rounded-full px-4 text-sm font-semibold transition ${filter === f ? "bg-ink text-onink" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}>
-                      {{ live: t("Live", "منشورة"), hidden: t("Hidden", "مخفية") }[f]}
+                  {(["all", "live", "hidden"] as Filter[]).map((f) => (
+                    <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)} className={chip(filter === f)}>
+                      {{ all: t("All", "الكل"), live: t("Live", "منشورة"), hidden: t("Hidden", "مخفية") }[f]}
                     </button>
                   ))}
                 </div>
-                {shown.length === 0 ? (
+                {filter === "all" ? (
+                  /* one grid of every theme, at least 260px each (html:1335) */
+                  <div className="diwan-stagger grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
+                    {shown.map((e) => <ThemeCard key={e.row.id} theme={e.theme} row={e.row} nums={d.nums[e.row.id] ?? noNums} onOpen={() => setOpenId(e.row.id)} />)}
+                    {FREE.map((th) => <ThemeCard key={th.id} theme={th} nums={d.nums[th.id] ?? noNums} onOpen={() => setOpenId(th.id)} />)}
+                  </div>
+                ) : shown.length === 0 ? (
                   <p className={`${card} text-sm text-muted`}>{filter === "hidden" ? t("No hidden theme. A new theme starts here.", "لا يوجد ثيم مخفي. الثيم الجديد يبدأ هنا.") : t("No theme is in the store.", "لا يوجد ثيم في المتجر.")}</p>
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="diwan-stagger grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
                     {shown.map((e) => <ThemeCard key={e.row.id} theme={e.theme} row={e.row} nums={d.nums[e.row.id] ?? noNums} onOpen={() => setOpenId(e.row.id)} />)}
                   </div>
                 )}
               </section>
-              <section>
+              {filter !== "all" && <section>
                 <h2 className="mb-1 text-lg font-bold">{t("Free designs every store has", "التصاميم المجانية لكل متجر")}</h2>
                 <p className="mb-3 text-sm text-muted">{t("Not sold: every store has them. Their look is in Dukkan's code.", "لا تُباع: كل متجر يملكها. شكلها في كود دكان.")}</p>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="diwan-stagger grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
                   {FREE.map((th) => <ThemeCard key={th.id} theme={th} nums={d.nums[th.id] ?? noNums} onOpen={() => setOpenId(th.id)} />)}
                 </div>
-              </section>
+              </section>}
               {open && <ThemePanel entry={open} nums={d.nums[open.row.id] ?? noNums} reload={s.reload} onClose={() => setOpenId(null)} />}
               {openFree && <FreePanel theme={openFree} nums={d.nums[openFree.id] ?? noNums} onClose={() => setOpenId(null)} />}
               {making && (
@@ -153,38 +168,42 @@ function Steps() {
   );
 }
 
+/* A theme's card, the mock-up's theme card (html:318-322, 1297): a 4:3 picture with 18px corners that zooms a little under
+   the pointer, and a dark glass caption over its foot with the name, the price («19.99 د.أ» or «مجاني») and «→». The
+   picture is the theme's own live store (real, not a sketch). Under the card, what the app adds: its state, featured,
+   made in Diwan, and its numbers. */
 function ThemeCard({ theme: th, row, nums: n, onOpen }: { theme: ThemeInfo; row?: ListingRow; nums: Nums; onOpen: () => void }) {
   const t = useT();
   const f = useFmt();
   const w = useWords();
   return (
-    /* The card is a plain box: the preview holds a whole (inert) store with its own buttons, so the
-       one real button is the theme's name, stretched over the card so a click anywhere opens it */
-    <div className={`${card} relative !p-3 text-start transition hover:ring-primary/50 focus-within:ring-2 focus-within:ring-primary`}>
-      <div className="pointer-events-none" aria-hidden="true">
-        <ThemePreview theme={th} height={200} sample />
-      </div>
-      <div className="px-2 pb-1 pt-3">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="min-w-0 truncate font-bold">
-            <button type="button" onClick={onOpen} dir="auto" className="block w-full truncate font-bold after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none ltr:text-left rtl:text-right">
+    <div className="min-w-0">
+      {/* the preview holds a whole (inert) store with its own buttons, so the one real button is the caption's, stretched
+          over the picture so a click anywhere on it opens the theme */}
+      <div className="group relative aspect-[4/3] overflow-hidden rounded-[18px] border border-dk-line bg-dk-soft focus-within:ring-2 focus-within:ring-primary">
+        <div className="pointer-events-none absolute inset-0 transition-transform duration-[1200ms] [transition-timing-function:var(--dk-ease)] group-hover:scale-[1.04] motion-reduce:transform-none" aria-hidden="true">
+          <ThemePreview theme={th} height="100%" sample />
+        </div>
+        <div className="absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-2 rounded-[12px] bg-[#1b120cb3] px-3 py-2.5 text-white backdrop-blur-[10px]">
+          <div className="min-w-0">
+            <button type="button" onClick={onOpen} dir="auto" className="block max-w-full truncate font-display font-bold after:absolute after:inset-0 after:content-[''] focus-visible:outline-none ltr:text-left rtl:text-right">
               {t(th.name.en, th.name.ar)}
             </button>
-          </h3>
-          <PriceBadge price={th.price} />
+            <small className="block text-[12px] text-[#d9cdbd]">{th.price > 0 ? f.jod(th.price) : t("Free", "مجاني")}</small>
+          </div>
+          <span aria-hidden className="rtl:-scale-x-100">→</span>
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          {row ? <Badge tone={statusTone[row.status]}>{w.status(row.status)}</Badge> : <Badge tone="grey">{t("Free for every store", "مجاني لكل متجر")}</Badge>}
-          {row?.featured && <Badge tone="amber">★ {t("Featured", "مميّز")}</Badge>}
-          {row?.source === "design" && <Badge tone="blue">{t("Made in Diwan", "صُنع في الديوان")}</Badge>}
-        </div>
-        <p dir="auto" className="mt-2 line-clamp-2 text-sm text-muted ltr:text-left rtl:text-right">{t(th.tagline.en, th.tagline.ar) || "—"}</p>
-        <p className="mt-2 text-xs text-muted">
-          {f.count(n.stores, ["store uses it", "stores use it"], { one: "يستخدمه متجر واحد", two: "يستخدمه متجران", few: "متاجر تستخدمه", many: "متجرًا يستخدمه" })}
-          {row && ` · ${t(`${f.num(n.bought)} bought`, `اشتراه ${f.num(n.bought)}`)}`}
-          {row && ` · ${t("place", "الترتيب")} ${f.num(row.sort)}`}
-        </p>
       </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
+        {row ? <Badge tone={statusTone[row.status]}>{w.status(row.status)}</Badge> : <Badge tone="grey">{t("Free for every store", "مجاني لكل متجر")}</Badge>}
+        {row?.featured && <Badge tone="amber">★ {t("Featured", "مميّز")}</Badge>}
+        {row?.source === "design" && <Badge tone="blue">{t("Made in Diwan", "صُنع في الديوان")}</Badge>}
+      </div>
+      <p className="mt-1.5 px-1 text-xs text-muted">
+        {f.count(n.stores, ["store uses it", "stores use it"], { one: "يستخدمه متجر واحد", two: "يستخدمه متجران", few: "متاجر تستخدمه", many: "متجرًا يستخدمه" })}
+        {row && ` · ${t(`${f.num(n.bought)} bought`, `اشتراه ${f.num(n.bought)}`)}`}
+        {row && ` · ${t("place", "الترتيب")} ${f.num(row.sort)}`}
+      </p>
     </div>
   );
 }

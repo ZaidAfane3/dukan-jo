@@ -418,6 +418,18 @@ export const DIWAN_SCHEMA = `
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
   );
 
+  /* The team's internal notes about a store (Diwan's store page, «ملاحظات داخلية»: the redesign mock-up's yellow sticky
+     notes, html:1423). Only Diwan reads them; the merchant never sees them. The text is staff-written about the merchant,
+     so it is stored sealed (server/crypto.ts), like the suspend reasons. Added 13 Dec 2026. */
+  CREATE TABLE IF NOT EXISTS shop_notes (
+    id         BIGSERIAL PRIMARY KEY,
+    account_id BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    staff_id   BIGINT REFERENCES staff (id),
+    body       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS shop_notes_account ON shop_notes (account_id, created_at DESC);
+
   /* ---------- platform-wide settings and features ---------- */
   CREATE TABLE IF NOT EXISTS platform_settings (
     key        TEXT PRIMARY KEY,
@@ -755,6 +767,10 @@ export const DIWAN_SCHEMA = `
      stores" still means the stores made since it first went out); the bell dates it from this instead, so it is at the
      top again. Null: never started again. */
   ALTER TABLE announcements ADD COLUMN IF NOT EXISTS restarted_at TIMESTAMPTZ;
+  /* draft: an announcement saved with «حفظ كمسودة» ("Save draft", the redesign mock-up, 13 Dec 2026). It stays in
+     Diwan's list to be finished later and never reaches a merchant's bell or home page (server/announce.ts FOR_ACCOUNT)
+     until it is published. Rows from before are all published, so the default is false. */
+  ALTER TABLE announcements ADD COLUMN IF NOT EXISTS draft BOOLEAN NOT NULL DEFAULT false;
 
   /* ---------- store files: the platform's own, the way their bytes are kept, and files taken down ----------
      A file with no account (account_id NULL) is the platform's: a picture of a theme store design or of the starter
@@ -1184,6 +1200,13 @@ export const DIWAN_SCHEMA = `
   /* key_at: when the row's key (batch) was first handed to the email service; claimed_at moves with every try, so the
      key is given up after 23 hours by this one, as in store_campaign_recipients. Rows from before it: NULL (claimed_at counts). */
   ALTER TABLE merchant_campaign_recipients ADD COLUMN IF NOT EXISTS key_at TIMESTAMPTZ;
+  /* Opens of Dukkan's campaigns to merchants (Diwan's «فتح» column, the redesign mock-up html:1334; added 13 Dec 2026).
+     opens_counted: the campaign's emails carry the 1×1 picture that reports an open, decided once when it starts (from the
+     platform setting merchant_campaign_opens), so a batch sent again is still the very same email. opened: this
+     merchant's email of it was opened at least once (a yes/no only, no time and no count, so nobody is followed). Diwan
+     reads the number of yeses per campaign, never whose. Campaigns from before: not counted (Diwan shows «—»). */
+  ALTER TABLE merchant_campaigns ADD COLUMN IF NOT EXISTS opens_counted BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE merchant_campaign_recipients ADD COLUMN IF NOT EXISTS opened BOOLEAN NOT NULL DEFAULT false;
   /* merchant_marketing_reasons: why a merchant last paused ('pause') or stopped ('off') Dukkan's marketing emails, picked
      on the unsubscribe page (optional; reason NULL: none given). One row per merchant, the latest. Diwan shows counts per
      reason among the merchants who have them paused or stopped now, never who. */

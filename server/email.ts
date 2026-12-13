@@ -44,7 +44,7 @@ export type Email = {
   foot?: { lang: "ar" | "en"; text: string; link?: { label: string; url: string } };
   headers?: Record<string, string>;
   /* a store's campaign whose opens are counted: the address of its invisible 1×1 picture (an https address on Dukkan's
-     site, server/campaigns.ts) */
+     site, server/campaigns.ts; Dukkan's own campaigns to merchants too, server/merchantCampaigns.ts) */
   pixel?: string;
 };
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Btn, field, useT } from "./ui";
+import { Btn, field, useT, chip } from "./ui";
 
 /* What Announcements and Pop-ups share for the ones that ran: the two lists ("Live and scheduled" and "Past") and the
    "Start again" step, which asks for a new end (or none) before it goes out again. */
@@ -21,7 +21,7 @@ export function RunTabs({ view, setView, label }: { view: RunView; setView: (v: 
           role="tab"
           aria-selected={view === k}
           onClick={() => setView(k)}
-          className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${view === k ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
+          className={chip(view === k)}
         >
           {word}
         </button>

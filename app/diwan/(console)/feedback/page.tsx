@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { useMemo, useState } from "react";
-import { Badge, card, ListBar, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { Accent, Badge, card, cardHov, ListBar, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, chip } from "@/components/diwan/ui";
 import { FeedbackSkeleton } from "@/components/diwan/skeletons";
 import { ticketPicture, type TicketRow } from "@/components/diwan/TicketBits";
 import { KIND, STATUS, STATUS_ORDER } from "@/components/diwan/ticketWords";
@@ -46,15 +46,25 @@ export default function FeedbackPage() {
     s.reload();
   };
 
-  const chip = (on: boolean) => `inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${on ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`;
 
   return (
     <div>
-      <PageHead title={t("Bugs and ideas", "الأخطاء والأفكار")} sub={t("What merchants report or suggest from the theme designer, with where they were and their screenshots.", "ما يبلّغ عنه التجار أو يقترحونه من مصمم الثيم، مع مكانهم ولقطات الشاشة.")} />
+      {/* the mock-up's heading (html:1328): «ما يقوله التجار», the accent on «التجار», no line under it */}
+      <PageHead
+        title={t("Bugs and ideas", "الأخطاء والأفكار")}
+        headline={
+          <>
+            {t("What ", "ما يقوله ")}
+            <Accent>{t("merchants", "التجار")}</Accent>
+            {t(" say", "")}
+          </>
+        }
+      />
       <ShopOnly id={shop} name={s.data?.rows[0] ? s.data.rows[0].shop || s.data.rows[0].owner : null} onClear={() => setShop("")} />
 
       {/* one row: the status tabs at the start, the bug / idea filter at the end (ListBar). No numbers beside the status
           tabs (Diwan shows none beside tabs) */}
+      {/* PARITY: use <Pill> (the gliding pill) around both chip rows once build-shared-2026-12-13 has it */}
       <ListBar
         className="mb-5"
         tabs={
@@ -74,7 +84,7 @@ export default function FeedbackPage() {
         }
         filters={(["", "bug", "idea"] as const).map((k) => (
           <button key={k || "all"} aria-pressed={kind === k} onClick={() => { setKind(k); }} className={chip(kind === k)}>
-            {k ? t(KIND[k].en + "s", k === "bug" ? "الأخطاء" : "الاقتراحات") : t("Bugs and ideas", "الأخطاء والأفكار")}
+            {k ? t(KIND[k].en + "s", k === "bug" ? "الأخطاء" : "الأفكار") : t("Bugs and ideas", "الأخطاء والأفكار")}
           </button>
         ))}
       />
@@ -85,7 +95,8 @@ export default function FeedbackPage() {
             {d.rows.length === 0 && <p className={`${card} text-center text-sm text-muted`}>{t("Nothing here.", "لا يوجد شيء هنا.")}</p>}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {d.rows.map((r) => (
-                <article key={r.number} className={`${card} flex flex-col gap-3`}>
+                /* the mock-up's cards lift a little under the pointer (.card.hov, html:119, 1328) */
+                <article key={r.number} className={`${card} ${cardHov} flex flex-col gap-3`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={KIND[r.kind].tone}>{t(KIND[r.kind].en, KIND[r.kind].ar)}</Badge>
                     <Badge tone={STATUS[r.status].tone}>{t(STATUS[r.status].en, STATUS[r.status].ar)}</Badge>
@@ -106,11 +117,12 @@ export default function FeedbackPage() {
                       ))}
                     </div>
                   )}
-                  <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-fg/10 pt-3">
+                  <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-dk-line pt-3">
                     <ShopAndOwner id={r.accountId} shop={r.shop} owner={r.owner} truncate className="min-w-0 flex-1 text-xs" />
+                    {/* PARITY: use <Gooey> once build-shared-2026-12-13 has it */}
                     <select
                       aria-label={t("Status", "الحالة")}
-                      className="h-8 rounded-lg border border-fg/15 bg-card px-2 text-xs outline-none focus:border-primary"
+                      className="h-8 rounded-full border border-dk-line bg-white px-2.5 text-xs outline-none focus:border-brand"
                       value={r.status}
                       disabled={busy === r.number}
                       onChange={(e) => void setStatusOf(r.number, e.target.value)}
