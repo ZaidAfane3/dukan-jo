@@ -138,6 +138,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   support_contact: ["Support contact", "التواصل مع الدعم"],
   support_reply_hours: ["Support reply time", "مدة الرد على الدعم"],
   store_qr: ["Store QR code", "رمز QR للمتجر"],
+  invoice_printing: ["Invoice printing", "طباعة الفاتورة"],
   starter_template: ["Starter store", "المتجر المبدئي"],
   domain_prices: ["Domain prices", "أسعار النطاقات"],
   trial_days: ["Free trial days", "أيام التجربة المجانية"],
