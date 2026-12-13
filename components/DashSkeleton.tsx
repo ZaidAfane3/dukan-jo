@@ -362,7 +362,7 @@ function PageHeadShape() {
 }
 function DesignBody() {
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="mx-auto max-w-[1280px]">
       <PageHeadShape />
       <Skeleton className="mt-[22px] h-[310px] w-full !rounded-[28px]" />
       <div className="mt-[18px] flex gap-2.5">
@@ -375,7 +375,7 @@ function DesignBody() {
 /* The Store link page (components/StoreLink.tsx): the head, then the link card (7 of 12) beside the QR code card (5) */
 function LinkBody() {
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="mx-auto max-w-[1280px]">
       <PageHeadShape />
       <div className="mt-[22px] grid items-start gap-[18px] lg:grid-cols-12">
         <div className="rounded-[18px] border border-fg/10 bg-card p-5 lg:col-span-7">

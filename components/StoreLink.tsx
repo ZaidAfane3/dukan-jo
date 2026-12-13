@@ -288,7 +288,7 @@ export function StoreLink() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="store" subtabs={[c.title]} activeSub={0} />
 
-      <main data-lang-fade className="mx-auto max-w-[1100px] px-5 py-8 md:px-10">
+      <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
         {/* PARITY: use <PageHead> — the eyebrow chip with the page's icon, the title with its last words in the orange
             script, and the line under it (mock-up html:1293) */}
         <span className="inline-flex items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
@@ -303,7 +303,7 @@ export function StoreLink() {
           <p className="mt-1.5 max-w-[620px] text-muted">{c.headLine}</p>
         </div>
 
-        <div className="grid items-start gap-[18px] lg:grid-cols-12">
+        <div className="grid gap-[18px] lg:grid-cols-12">
           {/* the link card: 7 of 12 columns, the QR code card the other 5 (one under the other on narrow screens) */}
           <section className={`rounded-[18px] border border-[#ebe4da] bg-card p-5 animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_both] ${qrOn && slug ? "lg:col-span-7" : "lg:col-span-12"}`}>
             <h2 className="mb-3 text-base font-semibold">{c.current}</h2>
