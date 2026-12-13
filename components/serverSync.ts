@@ -483,6 +483,24 @@ export function flushSaves(o: { quick?: boolean } = {}): Promise<void> {
   return mine;
 }
 
+/** Sends the changes waiting to go now, and says how it went, for a Save button that shows it (StatefulButton.tsx):
+    "ok" when the server has them (or nobody is signed in here: only this browser keeps them), "refused" when the server
+    refused one for good (SaveNotice.tsx says why), "waiting" when they could not reach it and wait to be sent again on
+    their own (no connection, the server busy, the session gone: SaveNotice.tsx says so too). */
+export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
+  if (typeof window === "undefined") return "ok";
+  let no = false;
+  const hear = () => (no = true);
+  window.addEventListener(SAVE_REFUSED, hear);
+  try {
+    await flushSaves();
+  } finally {
+    window.removeEventListener(SAVE_REFUSED, hear);
+  }
+  if (no) return "refused";
+  return waitingNow || halted ? "waiting" : "ok";
+}
+
 /* A batch body above this goes key by key (the server reads at most 8 MB, and one key's problem must not stop the rest) */
 const SPLIT = 1_000_000;
 /* A key longer than this that still holds picture data is not sent as it is (the server would refuse it: it reads at most
