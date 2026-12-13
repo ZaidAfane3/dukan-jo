@@ -895,29 +895,30 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
         ))}
       </dl>
       {x.status === "sending" && <p className="mt-2 text-xs text-muted">{c.progress(x.sent, x.recipients)}</p>}
+      {/* the app's actions, under a line at the foot of the card */}
       <div className="mt-auto pt-3.5">
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#ebe4da] pt-3">
-        {x.channel === "mobile" && <span className="me-auto text-xs text-muted">{c.channel.mobile}</span>}
-        {asking ? (
-          <>
-            <span className="text-xs font-semibold">{c.delAsk}</span>
-            <button type="button" disabled={deleting} onClick={onDelete} className="h-9 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60">{c.del}</button>
-            <button type="button" disabled={deleting} onClick={onKeep} className="h-9 rounded-lg border border-fg/20 px-3 text-xs font-semibold transition hover:bg-soft">{c.keep}</button>
-          </>
-        ) : (
-          <>
-            <button type="button" onClick={onOpen} disabled={busy} aria-label={`${x.status === "draft" ? c.edit : c.view}: ${title}`} className="h-9 rounded-lg border border-fg/20 px-3 text-xs font-semibold transition hover:bg-soft disabled:opacity-60">
-              {x.status === "draft" ? c.edit : c.view}
-            </button>
-            {x.status === "draft" && (
-              <button type="button" onClick={onAsk} disabled={tour} title={tour ? demoOffText(lang) : undefined} aria-label={`${c.del}: ${title}`} className={`h-9 rounded-lg px-3 text-xs font-semibold text-rose-600 transition hover:bg-rose-600/10 ${demoOff}`}>
-                {c.del}
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#ebe4da] pt-3">
+          {x.channel === "mobile" && <span className="me-auto text-xs text-muted">{c.channel.mobile}</span>}
+          {asking ? (
+            <>
+              <span className="text-xs font-semibold">{c.delAsk}</span>
+              <button type="button" disabled={deleting} onClick={onDelete} className="h-9 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60">{c.del}</button>
+              <button type="button" disabled={deleting} onClick={onKeep} className="h-9 rounded-lg border border-fg/20 px-3 text-xs font-semibold transition hover:bg-soft">{c.keep}</button>
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={onOpen} disabled={busy} aria-label={`${x.status === "draft" ? c.edit : c.view}: ${title}`} className="h-9 rounded-lg border border-fg/20 px-3 text-xs font-semibold transition hover:bg-soft disabled:opacity-60">
+                {x.status === "draft" ? c.edit : c.view}
               </button>
-            )}
-          </>
-        )}
-        {delFailed && <p role="alert" className="w-full text-end text-xs text-rose-600">{delFailed}</p>}
-      </div>
+              {x.status === "draft" && (
+                <button type="button" onClick={onAsk} disabled={tour} title={tour ? demoOffText(lang) : undefined} aria-label={`${c.del}: ${title}`} className={`h-9 rounded-lg px-3 text-xs font-semibold text-rose-600 transition hover:bg-rose-600/10 ${demoOff}`}>
+                  {c.del}
+                </button>
+              )}
+            </>
+          )}
+          {delFailed && <p role="alert" className="w-full text-end text-xs text-rose-600">{delFailed}</p>}
+        </div>
       </div>
     </li>
   );
