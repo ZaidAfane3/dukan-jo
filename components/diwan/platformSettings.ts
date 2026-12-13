@@ -213,7 +213,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     /* the store checkout offers cash, CliQ and card, and the theme checkout card and CliQ */
     cod: { on: true, note: { en: "", ar: "" } },
     cliq: { on: true, note: { en: "", ar: "" } },
-    card: { on: true, note: { en: "", ar: "" } },
+    /* off until card payments are built (owner, 14 Dec 2026): checkout would offer a card that charges nothing */
+    card: { on: false, note: { en: "", ar: "" } },
   },
   dukkan_ship: {
     price: 3,
