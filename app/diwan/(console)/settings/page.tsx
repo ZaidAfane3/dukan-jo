@@ -46,6 +46,7 @@ export default function SettingsPage() {
               <Support e={d.settings.support_contact} />
               <ReplyTime e={d.settings.support_reply_hours} />
               <InvoicePrinting e={d.settings.invoice_printing} />
+              <StoreQr e={d.settings.store_qr} />
             </div>
             {/* Dukkan's commission and the Dukkan Card, and where merchants pay it (their Wallet's pay slip); a store can
                 have its own commission values on its page */}
@@ -414,6 +415,42 @@ function InvoicePrinting({ e }: { e: Entry<"invoice_printing"> }) {
     >
       <div className="flex items-center gap-3">
         <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
+        {/* a switch, read by screen readers as one */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={name}
+          onClick={() => s.setValue({ on: !on })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
+    </Section>
+  );
+}
+
+/* Whether merchants have the QR code card on their Store link page (their logo in the middle, black or orange, PNG or SVG
+   download: components/StoreQrCard.tsx). Off: the card is gone from every store's Store link page, and a save of the
+   card's choices is left out by the server (app/api/store, key "seen-store-qr"). Owner's rule (13 Dec 2026): every new
+   option can be switched on and off here. */
+function StoreQr({ e }: { e: Entry<"store_qr"> }) {
+  const t = useT();
+  const s = useSaver("store_qr", e);
+  const on = s.value.on;
+  const name = t("Store QR code", "رمز QR للمتجر");
+  return (
+    <Section
+      title={name}
+      sub={t("Merchants get their store link's QR code on the Store link page: their logo in the middle or not, black or orange, as PNG or SVG.", "يجد التاجر رمز QR لرابط متجره في صفحة «رابط المتجر»: بشعاره في الوسط أو بدونه، أسود أو برتقالي، بصيغة PNG أو SVG.")}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save()}
+    >
+      <div className="flex items-center gap-3">
+        <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
         {/* a switch, read by screen readers as one */}
         <button
           type="button"
