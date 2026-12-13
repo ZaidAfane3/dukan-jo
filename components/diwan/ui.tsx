@@ -5,8 +5,10 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { dateLocale } from "../content";
 import { usePrefs } from "../Prefs";
+import { DkIcon } from "../dash/Icon";
+import { dkBtn } from "../dash/Button";
 import { ArchOutline, type IconName } from "./icons";
-import { DIWAN_NAV, NAV_GROUPS } from "./nav";
+import { navItemFor } from "./nav";
 import type { Role } from "./perms";
 import { timeoutSignal } from "../timeoutSignal";
 import { arManyAt } from "../undo";
@@ -177,8 +179,11 @@ export function useFmt() {
 
 /* ---------------- pieces ---------------- */
 
-/* a surface on Diwan's paper: white (or the dark card colour), a hairline edge, no heavy shadow */
-export const card = "rounded-xl bg-card p-5 ring-1 ring-fg/[0.08] shadow-[0_1px_2px_rgba(60,40,10,0.04)]";
+/* a card (the mock-up's .card, html:118): white, a thin warm line, 18px corners. Written in Tailwind classes (not the
+   shared .dk-card) so a page can still change its padding (`${card} p-0`). `cardHov`: it lifts 3px with the soft
+   espresso shadow under the pointer (.card.hov, html:119), for cards in a grid. */
+export const card = "rounded-[18px] border border-dk-line bg-white p-5";
+export const cardHov = "transition-[box-shadow,transform] duration-[350ms] [transition-timing-function:var(--dk-ease)] hover:-translate-y-[3px] hover:shadow-[var(--dk-shadow)] motion-reduce:transform-none";
 export const field =
   "h-10 w-full rounded-xl border border-fg/15 bg-card px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 export const area =
@@ -187,28 +192,35 @@ export const area =
 /** The one warm colour: saffron, only for what needs someone (open tickets, new reports). Calm things have no colour. */
 export const ATTENTION = "text-amber-700";
 
-/* the section a page belongs to (Stores, Support, Marketing...), found by its address, for the line above its title */
-function groupOf(path: string) {
-  const item = DIWAN_NAV.filter((i) => i.href !== "/diwan").find((i) => path === i.href || path.startsWith(i.href + "/"));
-  return item?.group ? NAV_GROUPS[item.group] : null;
+/** The one accent word of a page's headline (the mock-up's acc(), html:1131): Ruq'ah in Arabic, Amiri italic in
+    English, in brand orange (app/globals.css .dk-accent) */
+export function Accent({ children }: { children: React.ReactNode }) {
+  return <span className="dk-accent">{children}</span>;
 }
 
-/** A page's title: the part of Diwan it is in (a quiet line above), the title itself, large and tight, a line about the
-    page, and its buttons. `icon` is kept for older callers; titles no longer carry pictures. */
-export function PageHead({ title, sub, actions, eyebrow }: { title: string; sub?: string; actions?: React.ReactNode; icon?: IconName; eyebrow?: string }) {
+/** A page's header (the mock-up's head(), html:1132): the pale-orange pill with the page's own menu icon and its name,
+    then the big headline with one accent word (`headline`, built with Accent; the plain `title` when there is none), an
+    optional short line, and the page's buttons at the end. `eyebrow` replaces the pill's words (Overview: the date).
+    `icon` is kept for older callers; the pill takes the menu's icon. */
+export function PageHead({ title, headline, sub, actions, eyebrow }: { title: string; headline?: React.ReactNode; sub?: string; actions?: React.ReactNode; icon?: IconName; eyebrow?: string }) {
   const t = useT();
   const path = usePathname() ?? "";
-  const g = groupOf(path);
-  const over = eyebrow ?? (g ? t(g.en, g.ar) : "");
+  const item = navItemFor(path);
+  const pill = eyebrow ?? (item ? t(item.en, item.ar) : title);
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0">
-        {over && <p className="mb-1 text-[13px] font-medium text-muted [font-variant-caps:all-small-caps] tracking-[0.05em]">{over}</p>}
-        <h1 className="break-words text-[28px] font-extrabold leading-tight tracking-tight sm:text-[32px]">{title}</h1>
-        {sub && <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted">{sub}</p>}
+    <>
+      <span className="dk-eyebrow">
+        {item && <DkIcon name={item.icon} size={15} />}
+        {pill}
+      </span>
+      <div className="dk-phead">
+        <div className="min-w-0">
+          <h1 className="break-words">{headline ?? title}</h1>
+          {sub && <p>{sub}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-    </div>
+    </>
   );
 }
 
@@ -246,6 +258,38 @@ export function ListBar({ tabs, filters, className = "mb-4", bottom = false }: {
         </div>
       )}
       {filters && <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:w-full xl:shrink-0 xl:flex-nowrap">{filters}</div>}
+    </div>
+  );
+}
+
+/** A filter chip (the mock-up's .chip, html:133-136): a white pill with a thin line, its border turning orange under the
+    pointer; the chosen one espresso with white words. */
+// PARITY: use <PillNav> (the gliding pill, wip/pill-nav.js) around every chip row once build-shared-2026-12-13 has it
+export const chip = (on: boolean) =>
+  `inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-[5px] text-[12.5px] transition-[background-color,border-color,color] duration-[250ms] [transition-timing-function:var(--dk-ease)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+    on ? "border-dk-ink bg-dk-ink text-white" : "border-dk-line bg-white text-dk-ink-2 hover:border-brand"
+  }`;
+
+/** Tabs in a soft pill (the mock-up's .tabs, html:130-132): the chosen one white with a small shadow. Overview's
+    period («7 أيام / 30 يوماً / الكل»). */
+// PARITY: use <PillNav> (the gliding pill, wip/pill-nav.js) once build-shared-2026-12-13 has it
+export function Seg<V extends string>({ value, options, onChange, label }: { value: V; options: { value: V; label: string }[]; onChange: (v: V) => void; label: string }) {
+  return (
+    <div role="tablist" aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-full bg-dk-soft p-[3px]">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="tab"
+          aria-selected={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={`rounded-full px-[13px] py-[5px] text-[12.5px] transition-[background-color,color,box-shadow] duration-[250ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            value === o.value ? "bg-white text-dk-ink shadow-[0_1px_2px_rgba(27,18,12,.1)]" : "text-dk-muted hover:text-dk-ink"
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -293,36 +337,26 @@ export function Empty({ title, sub, action }: { icon?: IconName; title: string; 
   );
 }
 
-/* a status is a word with a small mark before it (a tiny diamond, as in the geometry of the arch), not a pill */
+/* a status is a coloured pill (the mock-up's .pill, html:136-142): pale orange for new, pale yellow for waiting, pale
+   green for live / done, pale red for bad, pale blue for ideas, grey for drafts and the closed */
 const tones = {
-  grey: { text: "text-fg/75", mark: "bg-fg/35" },
-  green: { text: "text-emerald-800", mark: "bg-emerald-500" },
-  red: { text: "text-red-700", mark: "bg-red-500" },
-  amber: { text: "text-amber-800", mark: "bg-amber-500" },
-  blue: { text: "text-sky-800", mark: "bg-sky-500" },
-  primary: { text: "text-primary", mark: "bg-primary" },
+  grey: "bg-dk-soft text-dk-muted",
+  green: "bg-dk-good-tint text-dk-good",
+  red: "bg-dk-bad-tint text-dk-bad",
+  amber: "bg-dk-warn-tint text-dk-warn",
+  blue: "bg-[#e4eefa] text-[#1d5fa8]",
+  primary: "bg-dk-tint text-dk-brand-ink",
 };
 export type Tone = keyof typeof tones;
 export function Badge({ tone = "grey", children }: { tone?: Tone; children: React.ReactNode }) {
-  const c = tones[tone];
-  return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold ${c.text}`}>
-      <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] ${c.mark}`} />
-      {children}
-    </span>
-  );
+  return <span className={`inline-block whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold leading-[1.55] ${tones[tone]}`}>{children}</span>;
 }
 
-type BtnKind = "primary" | "ghost" | "danger";
-const btnClass = (kind: BtnKind, className: string) => {
-  const k =
-    kind === "primary"
-      ? "bg-primary text-white hover:bg-deep"
-      : kind === "danger"
-        ? "bg-red-600 text-white hover:bg-red-700"
-        : "bg-card ring-1 ring-fg/15 hover:bg-fg/[0.04]";
-  return `inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:cursor-not-allowed disabled:opacity-50 ${k} ${className}`;
-};
+/* Diwan's buttons are the mock-up's pills (html:91-98, the shared .dk-btn): the main action black, the second white with
+   a thin line, a removal or decline pale red, an approval green. They lift 1px on hover and shrink while pressed. */
+type BtnKind = "primary" | "ghost" | "danger" | "good";
+const btnClass = (kind: BtnKind, className: string) =>
+  dkBtn(kind === "primary" ? "ink" : kind === "danger" ? "bad" : kind === "good" ? "good" : "ghost", "md", className);
 
 export function Btn({ kind = "primary", className = "", ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { kind?: BtnKind }) {
   return <button {...p} className={btnClass(kind, className)} />;
@@ -343,7 +377,7 @@ export function DataTable({ head, children, empty, dense = false, fit = false }:
     <div className={`${card} overflow-x-auto p-0`}>
       <table className={`w-full text-sm ${fit ? "" : "min-w-[640px]"}`}>
         <thead>
-          <tr className="border-b border-fg/10 text-start text-[13px] text-muted [font-variant-caps:all-small-caps] tracking-[0.04em]">
+          <tr className="border-b border-dk-line text-start text-[12px] text-dk-muted">
             {head.map((h, i) => (
               <th key={i} className={`${dense ? "whitespace-nowrap px-3" : "px-5"} py-3.5 text-start font-medium`}>
                 {h}
@@ -351,7 +385,7 @@ export function DataTable({ head, children, empty, dense = false, fit = false }:
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-fg/[0.06]">{children}</tbody>
+        <tbody className="divide-y divide-dk-line [&>tr]:transition-colors [&>tr:hover]:bg-dk-soft">{children}</tbody>
       </table>
       {empty && <Empty title={empty} />}
     </div>
@@ -443,14 +477,16 @@ export function Busy({ children, className = "" }: { children: React.ReactNode; 
 /** The place of a page's heading (PageHead): its group, its title, the line under it, and a button's place (`actions`) */
 export function SkelHead({ actions = false }: { actions?: boolean }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0 flex-1">
-        <Bone className="mb-2 h-3 w-20" />
-        <Bone className="h-8 w-56 max-w-full" />
-        <Bone className="mt-3 h-3.5 w-80 max-w-full" />
+    <>
+      <Bone className="h-[27px] w-28" />
+      <div className="mb-[22px] mt-2.5 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <Bone className="h-9 w-72 max-w-full" />
+          <Bone className="mt-3 h-3.5 w-80 max-w-full" />
+        </div>
+        {actions && <Bone className="h-[38px] w-32" />}
       </div>
-      {actions && <Bone className="h-10 w-32 !rounded-lg" />}
-    </div>
+    </>
   );
 }
 
@@ -552,7 +588,7 @@ export function SkelTable({ cols, rows = 8, dense = false }: { cols: number | Re
     <div className={`${card} overflow-x-auto p-0`}>
       <table className="w-full min-w-[640px] text-sm">
         <thead>
-          <tr className="border-b border-fg/10 text-start text-[13px] text-muted [font-variant-caps:all-small-caps] tracking-[0.04em]">
+          <tr className="border-b border-dk-line text-start text-[12px] text-dk-muted">
             {Array.from({ length: n }, (_, i) => (
               <th key={i} className={`${dense ? "whitespace-nowrap px-3" : "px-5"} py-3.5 text-start font-medium`}>
                 {head ? head[i] : <Bone className="h-3 w-16" />}

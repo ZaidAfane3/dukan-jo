@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
-import { area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone, chip } from "@/components/diwan/ui";
 import { DocumentsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 
@@ -91,7 +91,7 @@ export default function DocumentsPage() {
             key={x}
             aria-pressed={status === x}
             onClick={() => { setStatus(x); setGone(""); }}
-            className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${status === x ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
+            className={chip(status === x)}
           >
             {statusName(x)}
           </button>

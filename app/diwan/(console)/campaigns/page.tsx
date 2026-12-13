@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { askConfirm, Dialog, tell } from "@/components/diwan/dialogs";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { CampaignsSkeleton } from "@/components/diwan/skeletons";
-import { Badge, Btn, DataTable, Loaded, LoadMore, PageHead, refusedWords, send, td, useFmt, useMore, useT, type Tone } from "@/components/diwan/ui";
+import { Badge, Btn, DataTable, Loaded, LoadMore, PageHead, refusedWords, send, td, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
 import { timeoutSignal } from "@/components/timeoutSignal";
 
@@ -123,7 +123,6 @@ export default function CampaignsPage() {
     }
   };
 
-  const chip = (on: boolean) => `inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${on ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`;
   const statusLabel = (r: Row) =>
     r.status === "stopped" && r.note === "dukkan" ? t("Stopped by Dukkan", "أوقفها دكان") : r.status === "stopped" && r.note === "suspended" ? t("Stopped: store suspended", "أُوقفت: المتجر موقوف") : t(STATUS[r.status].en, STATUS[r.status].ar);
   const channel = (c: Row["channel"]) => (c === "email" ? t("Email", "بريد إلكتروني") : t("SMS / WhatsApp", "رسالة نصية / واتساب"));

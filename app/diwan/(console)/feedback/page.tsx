@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { useMemo, useState } from "react";
-import { Badge, card, ListBar, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { Badge, card, ListBar, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, chip } from "@/components/diwan/ui";
 import { FeedbackSkeleton } from "@/components/diwan/skeletons";
 import { ticketPicture, type TicketRow } from "@/components/diwan/TicketBits";
 import { KIND, STATUS, STATUS_ORDER } from "@/components/diwan/ticketWords";
@@ -46,7 +46,6 @@ export default function FeedbackPage() {
     s.reload();
   };
 
-  const chip = (on: boolean) => `inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${on ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`;
 
   return (
     <div>

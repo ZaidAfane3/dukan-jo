@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
-import { Badge, Btn, card, DataTable, field, Loaded, PageHead, td, LoadMore, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { Badge, Btn, card, DataTable, field, Loaded, PageHead, td, LoadMore, useFmt, useMore, useT, chip } from "@/components/diwan/ui";
 import { TicketsSkeleton } from "@/components/diwan/skeletons";
 import { PRIORITY, PRIORITY_ORDER, STATUS, STATUS_ORDER } from "@/components/diwan/ticketWords";
 import type { TicketRow } from "@/components/diwan/TicketBits";
@@ -71,7 +71,7 @@ export default function TicketsPage() {
                 role="tab"
                 aria-selected={filters.status === x.key}
                 onClick={() => set("status", x.key)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${filters.status === x.key ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
+                className={chip(filters.status === x.key)}
               >
                 {x.label}
               </button>

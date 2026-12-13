@@ -2,7 +2,7 @@
 
 import { ShopAndOwner, ShopLink, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { useState } from "react";
-import { area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { ComplaintsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
@@ -81,7 +81,7 @@ export default function ComplaintsPage() {
             key={x}
             aria-pressed={status === x}
             onClick={() => setStatus(x)}
-            className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${status === x ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}
+            className={chip(status === x)}
           >
             {statusName(x)}
           </button>

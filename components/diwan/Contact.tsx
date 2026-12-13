@@ -123,3 +123,39 @@ export function ContactDialog({ info, onClose }: { info: ContactInfo; onClose: (
     </Dialog>
   );
 }
+
+/** The contact in a store row (the redesign mock-up's «التواصل» column, html:1312): the mobile hidden as «07••• ••••»
+    under a dashed line. A click asks for the staff member's own password (security F08: no list loads a merchant's
+    mobile), then shows the number in its place and copies it, the mock-up's click-to-copy. The row's own click (which
+    opens the store) is not triggered. */
+export function ContactCell({ shopId, owner }: { shopId: string; owner?: string | null }) {
+  const t = useT();
+  const copied = useCopyFeedback();
+  const [shown, setShown] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const press = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (shown) return void copied.copy(shown);
+    setBusy(true);
+    const got = await askShopContacts(t, shopId, { owner });
+    setBusy(false);
+    const value = (got?.phone || got?.email || "").trim();
+    if (!value) return;
+    setShown(value);
+    void copied.copy(value);
+  };
+  return (
+    <button
+      type="button"
+      onClick={(e) => void press(e)}
+      disabled={busy}
+      title={shown ? t("Click to copy", "انقر للنسخ") : t("Full number after your password", "يظهر الرقم كاملاً بعد كلمة المرور")}
+      className="inline-flex items-center gap-1.5 border-b border-dashed border-dk-muted text-start [cursor:copy] disabled:opacity-60"
+    >
+      <span dir="ltr">{shown ?? "07••• ••••"}</span>
+      {copied.state !== "idle" && (
+        <span className="text-[11px] font-semibold text-dk-good">{copied.state === "copied" ? t("Copied", "تم النسخ") : t(copyWords.en.failed, copyWords.ar.failed)}</span>
+      )}
+    </button>
+  );
+}

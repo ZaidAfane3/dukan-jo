@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { askConfirm, tell } from "@/components/diwan/dialogs";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
-import { area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, refusedWords, send, useApi, useCreateOnce, useFmt, useMore, useT, type ArForms, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, refusedWords, send, useApi, useCreateOnce, useFmt, useMore, useT, type ArForms, type Tone, chip } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import {
   AUDIENCE_JOINED, AUDIENCE_LANGS, AUDIENCE_ORDERS, AUDIENCE_STORES, EVERY_MERCHANT, MARKETING_PAUSE_DAYS, MERCHANT_CAMPAIGN_MAX,
@@ -170,7 +170,7 @@ export default function MerchantCampaignsPage() {
       <div role="tablist" aria-label={t("Which campaigns", "أي الحملات")} className="mb-4 flex flex-wrap gap-2">
         {tabs.map(([k, word]) => (
           <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
-            className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${view === k ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}>
+            className={chip(view === k)}>
             {word}
           </button>
         ))}
@@ -410,7 +410,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
       <div className="flex flex-wrap gap-2">
         {list.map((x) => (
           <button key={String(x)} type="button" aria-pressed={value === x} onClick={() => on(x)}
-            className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${value === x ? "bg-primary text-white" : "bg-card ring-1 ring-fg/15 hover:bg-soft"}`}>
+            className={chip(value === x)}>
             {words[String(x)]}
           </button>
         ))}

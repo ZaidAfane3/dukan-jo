@@ -34,6 +34,7 @@ const W: Record<string, [en: string, ar: string]> = {
   /* stores */
   "shop.suspend": ["Suspended a store", "أوقف متجرًا"],
   "shop.reactivate": ["Reopened a store", "أعاد تشغيل متجر"],
+  "shop.note": ["Added an internal note about a store", "أضاف ملاحظة داخلية عن متجر"],
   "shop.payment": ["Marked a payment as received", "سجّل دفعة"],
   /* testing D-5: a recorded payment corrected (the values before are in the line's details) */
   "shop.payment_edit": ["Corrected a recorded payment", "صحّح دفعة مسجّلة"],

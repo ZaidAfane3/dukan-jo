@@ -415,6 +415,18 @@ export const DIWAN_SCHEMA = `
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
   );
 
+  /* The team's internal notes about a store (Diwan's store page, «ملاحظات داخلية»: the redesign mock-up's yellow sticky
+     notes, html:1423). Only Diwan reads them; the merchant never sees them. The text is staff-written about the merchant,
+     so it is stored sealed (server/crypto.ts), like the suspend reasons. Added 13 Dec 2026. */
+  CREATE TABLE IF NOT EXISTS shop_notes (
+    id         BIGSERIAL PRIMARY KEY,
+    account_id BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    staff_id   BIGINT REFERENCES staff (id),
+    body       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS shop_notes_account ON shop_notes (account_id, created_at DESC);
+
   /* ---------- platform-wide settings and features ---------- */
   CREATE TABLE IF NOT EXISTS platform_settings (
     key        TEXT PRIMARY KEY,
