@@ -18,6 +18,8 @@ import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { sellCheck, sellWords, shipsByDefault, storeLiveNow } from "./ReadyToSell";
+import { sendNow } from "./serverSync";
+import { StatefulButton, useSaveState } from "./StatefulButton";
 
 /* The delivery options a merchant chose in setup. Until now there was no place to change them. With his own delivery
    partner he can also add or remove the partner's proof here, the same files as in the setup's shipping step: they go
@@ -106,7 +108,8 @@ export function Delivery() {
   const [cities, setCities] = useState<string[]>(KNOWN_CITIES.en);
   /* Each mistake shows under its own field */
   const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; proof?: string }>({});
-  const [flash, setFlash] = useState(false);
+  /* the Save button shows the save reaching the server (StatefulButton.tsx) */
+  const saving = useSaveState();
   /* the save was stopped: it would leave his live store without a way for customers to get their orders */
   const [liveBlock, setLiveBlock] = useState(false);
   const proof = usePartnerProofs([], s, lang);
@@ -223,8 +226,7 @@ export function Delivery() {
       },
     });
     if (undo) offerUndo({ scope: "delivery", label: savedLabel(before, after), undo });
-    setFlash(true);
-    setTimeout(() => setFlash(false), 2000);
+    void saving.run(async () => (await sendNow()) === "ok");
   };
 
   const radio = (on: boolean) => `flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition ${on ? "border-primary bg-primary/5" : "border-fg/15 hover:border-primary/60"}`;
@@ -375,8 +377,7 @@ export function Delivery() {
 
           {liveBlock && <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-400">{sellWords[lang].liveDelivery}</p>}
           <div className="flex items-center gap-3">
-            <button type="submit" className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{w.save}</button>
-            <span aria-live="polite" className="text-sm font-semibold text-primary">{flash ? w.saved : ""}</span>
+            <StatefulButton type="submit" state={saving.state} successText={w.saved} className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{w.save}</StatefulButton>
           </div>
         </form>
         {ready && <PaysCard />}
@@ -449,7 +450,7 @@ function PaysCard() {
   const platform = usePublicSettings();
   const savedPays = () => loadSetup()?.pays;
   const [pays, setPays] = useState<Payment[]>(() => savedPays() ?? storePays(platform));
-  const [flash, setFlash] = useState(false);
+  const saving = useSaveState();
   /* the save was stopped: it would leave his live store without a way to pay */
   const [liveBlock, setLiveBlock] = useState(false);
   const live = orderPays(storePays(platform), pays);
@@ -480,8 +481,7 @@ function PaysCard() {
       },
     });
     if (undo) offerUndo({ scope: "delivery", label: (l) => payWords[l].undo, undo });
-    setFlash(true);
-    setTimeout(() => setFlash(false), 2000);
+    void saving.run(async () => (await sendNow()) === "ok");
   };
   return (
     <form id="ways-to-pay" onSubmit={save} noValidate className={`${card} max-w-2xl scroll-mt-24 space-y-4 p-5 sm:p-7`}>
@@ -490,8 +490,7 @@ function PaysCard() {
         <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-400">{sellWords[lang].livePay}</p>
       ) : live.length === 0 && <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">{t.none}</p>}
       <div className="flex items-center gap-3">
-        <button type="submit" className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{t.save}</button>
-        <span aria-live="polite" className="text-sm font-semibold text-primary">{flash ? t.saved : ""}</span>
+        <StatefulButton type="submit" state={saving.state} successText={t.saved} className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{t.save}</StatefulButton>
       </div>
     </form>
   );

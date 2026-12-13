@@ -40,7 +40,8 @@ import { keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
 import { onServer } from "../merchantApi";
 import { onHandOver } from "../oneTab";
-import { DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, THEME_NOT_BOUGHT } from "../serverSync";
+import { DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, sendNow, THEME_NOT_BOUGHT } from "../serverSync";
+import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "../StatefulButton";
 import { usePageTitle } from "../pageTitle";
 
 /* The design as text for "is anything changed?": keys in one order, and what draws the same as nothing (a value taken away, an
@@ -319,6 +320,12 @@ export function Designer() {
   const [showErrors, setShowErrors] = useState(false);
   const [attn, setAttn] = useState<{ id: Problem; tab: Tab; n: number } | null>(null);
   const [flash, setFlash] = useState<"saved" | "savedExcept" | "errors" | "full" | "demo" | "theme" | "themeFail" | "empty" | null>(null);
+  /* the top bar's Save shows the design reaching the server (StatefulButton.tsx) */
+  const saving = useSaveState();
+  /* the More menu's "Save as a theme" box: its Save shows the theme reaching the server, and the box closes once it says
+     "Saved"; `themeKept`: already kept from this box, so Save again (after "Try again") only sends it again */
+  const themeSave = useSaveState();
+  const themeKept = useRef(false);
   /* whether customers can see the store yet (it opens with its first save) */
   const [isOpen, setIsOpen] = useState(false);
   useEffect(() => setIsOpen(storeIsLive()), []);
@@ -943,7 +950,9 @@ export function Designer() {
         const before = saved;
         setTemplateErr(false);
         /* not kept by the server (signed out, or no right to): the changes show as unsaved again */
+        saving.start();
         void (catalogTheme ? sendThemeDesign(catalogTheme.id, draft.config) : sendTemplate(draft.config)).then((ok) => {
+          saving.finish(ok);
           if (ok) return;
           setSaved(before);
           setFlash(null);
@@ -989,6 +998,7 @@ export function Designer() {
     /* Looks of themes he has not bought were left out: say so, so he does not think they were kept */
     const what = JSON.stringify(kept) !== JSON.stringify(draft) ? "savedExcept" : "saved";
     setFlash(what);
+    void saving.run(async () => (await sendNow()) === "ok");
     setTimeout(() => setFlash((f) => (f === what ? null : f)), what === "savedExcept" ? 6000 : 3000);
     return true;
   };
@@ -1013,23 +1023,12 @@ export function Designer() {
   /* leaving with the name or a contact number missing: the work is kept as a draft, and the store does not go live with it */
   const asDraft = (notReadyToOpen && !trying) || (!!problemNow && !templateMode && !trying && (problemNow.id === "name" || problemNow.id === "whatsapp" || problemNow.id === "phone" || problemNow.id === "contact" || problemNow.id === "email"));
   const attnNow = attn && problemNow?.id === attn.id ? attn : null;
-  /* The save button turns green and says "Saved" for a moment after a save */
-  const justSaved = !dirty && (flash === "saved" || flash === "savedExcept");
+  /* The save button turns green and says "Saved" for a moment once the server has the save */
+  const justSaved = !dirty && saving.state === "success";
   /* A save here goes straight to the store customers visit (not the starter template, a private template or the fake demo), so the bar says so */
   const live = !templateMode && !readOnly;
   /* a store that was never saved can be saved as it is: that first save opens it to customers */
   const canSave = (dirty || (live && !isOpen)) && !notReadyToOpen;
-  const saveLabel = justSaved ? (
-    <span className="inline-flex items-center justify-center gap-1.5">
-      {railIcons.check}
-      {t.saving}
-    </span>
-  ) : (
-    <span className="inline-flex items-center justify-center gap-1.5">
-      {railIcons.save}
-      {t.save}
-    </span>
-  );
 
   const colorOk = HEX.test(draft.identity.color) ? draft.identity.color : undefined;
   const railBtn = (key: Tab, label: string, ic: React.ReactNode) => (
@@ -1231,12 +1230,7 @@ export function Designer() {
         )}
 
         <span aria-live="polite" className="hidden min-w-0 shrink text-xs font-semibold leading-tight md:block">
-          {flash === "empty" ? emptyAsk : flash === "theme" ? <span className="text-primary">{t.themeSaved}</span> : flash === "themeFail" ? <span className="text-rose-600">{t.themeFail}</span> : flash === "demo" ? <span className="text-amber-700 dark:text-amber-300">{t.demoBlocked}</span> : flash === "saved" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-3 py-1.5 text-emerald-700 dark:text-emerald-400">
-              {railIcons.check}
-              {live ? <><span className="xl:hidden">{t.saving}</span><span className="hidden xl:inline">{t.savedLive}</span></> : t.saving}
-            </span>
-          ) : flash === "savedExcept" ? (
+          {flash === "empty" ? emptyAsk : flash === "theme" ? <span className="text-primary">{t.themeSaved}</span> : flash === "themeFail" ? <span className="text-rose-600">{t.themeFail}</span> : flash === "demo" ? <span className="text-amber-700 dark:text-amber-300">{t.demoBlocked}</span> : flash === "saved" ? null : flash === "savedExcept" ? (
             <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800 dark:text-amber-300">
               {railIcons.check}
               {tb.savedExcept}
@@ -1291,11 +1285,22 @@ export function Designer() {
             <span className="rtl:-scale-x-100">{railIcons.redo}</span>
           </button>
         </div>
-        <button type="button" onClick={save} disabled={!canSave} className={`h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition disabled:cursor-not-allowed sm:px-5 ${justSaved ? "bg-emerald-600 text-white" : "bg-ink text-onink hover:bg-deep disabled:opacity-40"}`} aria-label={justSaved ? t.saving : t.save}>
+        {/* it keeps its colour while the save goes (not faded as "nothing to save"); "Try again" can be pressed again */}
+        <StatefulButton
+          type="button"
+          onClick={() => save()}
+          state={saving.state}
+          successText={t.saving}
+          disabled={!canSave && saving.state !== "error"}
+          className={`h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition disabled:cursor-not-allowed sm:px-5 ${justSaved ? "bg-emerald-600 text-white" : saving.state === "idle" ? "bg-ink text-onink hover:bg-deep disabled:opacity-40" : "bg-ink text-onink"}`}
+        >
           {/* the only save button, so even on a phone it says what it does (a short word) */}
-          <span className="inline-flex items-center gap-1.5 sm:hidden">{justSaved ? railIcons.check : railIcons.save}{justSaved ? t.saving : t.saveShort}</span>
-          <span className="hidden sm:inline">{saveLabel}</span>
-        </button>
+          <span className="inline-flex items-center justify-center gap-1.5">
+            {railIcons.save}
+            <span className="sm:hidden">{t.saveShort}</span>
+            <span className="hidden sm:inline">{t.save}</span>
+          </span>
+        </StatefulButton>
 
         <div className="relative">
           <button type="button" onClick={() => { setMoreMenu((o) => !o); setPagesMenu(false); setThemeName(null); }} aria-label={t.more} aria-expanded={moreMenu} className="grid h-9 w-9 place-items-center rounded-lg border border-fg/15 transition hover:bg-soft">
@@ -1345,12 +1350,12 @@ export function Designer() {
                 <a href="/store?starter=1" target="_blank" rel="noreferrer" className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.templatePreview}</a>
               )}
               {themeName === null ? (
-                <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => setThemeName(t.themeDefaultName)} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{railIcons.bookmark}{t.saveAsTheme}</button>
+                <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => { themeKept.current = false; themeSave.reset(); setThemeName(t.themeDefaultName); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{railIcons.bookmark}{t.saveAsTheme}</button>
               ) : (
                 <div className="rounded-xl bg-soft p-3">
                   <input autoFocus value={themeName} onChange={(e) => setThemeName(e.target.value)} placeholder={t.themeNamePh} aria-label={t.themeNamePh} maxLength={40} className={`${input} h-10`} />
                   <div className="mt-2 flex gap-2">
-                    <button
+                    <StatefulButton
                       type="button"
                       onClick={() => {
                         /* a paid theme he has not bought can be tried, not kept as a design of his own (that would be using it) */
@@ -1361,16 +1366,24 @@ export function Designer() {
                           tellNotBought(held);
                           return;
                         }
-                        const r = saveDesignAsTheme(themeName.trim() || t.themeDefaultName, draft.config);
-                        setThemeName(null);
-                        setMoreMenu(false);
-                        setFlash(r === "ok" ? "theme" : "themeFail");
-                        setTimeout(() => setFlash(null), 3500);
+                        if (themeSave.state === "success") return;
+                        const said = (what: "theme" | "themeFail") => {
+                          setThemeName(null);
+                          setMoreMenu(false);
+                          setFlash(what);
+                          setTimeout(() => setFlash(null), 3500);
+                        };
+                        if (!themeKept.current) {
+                          if (saveDesignAsTheme(themeName.trim() || t.themeDefaultName, draft.config) !== "ok") return said("themeFail");
+                          themeKept.current = true;
+                        }
+                        void themeSave.run(async () => (await sendNow()) === "ok").then((ok) => ok && setTimeout(() => said("theme"), SAVED_CLOSE_MS));
                       }}
+                      state={themeSave.state}
                       className="rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-onink"
                     >
                       {t.save}
-                    </button>
+                    </StatefulButton>
                     <button type="button" onClick={() => setThemeName(null)} className="rounded-md border border-fg/20 px-3 py-1.5 text-xs font-semibold">{t.cancel}</button>
                   </div>
                 </div>

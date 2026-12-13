@@ -8,7 +8,8 @@ import { usePrefs } from "./Prefs";
 import { isNewSlug, isPlatformPage, isSlug, reservedForNew, slugDropped, slugDroppedText, SLUG_RULE, typedSlug } from "./safe";
 import { reservedSlugError } from "./safeAccount";
 import { loadSetup, saveSetup, SETUP_KEY } from "./setup";
-import { SAVE_REFUSED, saveNow } from "./serverSync";
+import { SAVE_REFUSED, saveNow, sendNow } from "./serverSync";
+import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantCall, onServer } from "./merchantApi";
 import { STORE_PREFIX, storeUrl } from "./siteAddress";
 import { ShareMenu } from "./ShareMenu";
@@ -42,7 +43,6 @@ const copy = {
     invalid: "Use 3 to 30 letters (a to z), numbers or hyphens. It can't start or end with a hyphen.",
     taken: "This link is taken by another store. Choose another one.",
     failed: "Couldn't save your store link. Check your connection and try again.",
-    saved: "Store link updated",
     noSlug: "You haven't chosen a store link yet. Finish setting up your store to pick one.",
     setup: "Choose link",
     lost: "Your store has no link right now, so visitors can't reach it. Choose a new one.",
@@ -68,7 +68,6 @@ const copy = {
     invalid: "استخدم من 3 إلى 30 حرفًا لاتينيًا (a-z) أو أرقامًا أو شرطات، ولا يبدأ أو ينتهي بشرطة.",
     taken: "هذا الرابط مستخدم لمتجر آخر. اختر رابطًا غيره.",
     failed: "تعذّر حفظ رابط متجرك. تحقق من اتصالك وحاول مرة أخرى.",
-    saved: "تم تحديث رابط المتجر",
     noSlug: "لم تختر رابط متجرك بعد. أكمل إعداد متجرك لاختياره.",
     setup: "اختيار الرابط",
     lost: "ليس لمتجرك رابط الآن، لذلك لا يستطيع الزوار الوصول إليه. اختر رابطًا جديدًا.",
@@ -134,8 +133,11 @@ export function StoreLink() {
   useEffect(() => () => dropUndos("store-link"), []);
   /* a save on its way: a second press (Enter, then Save) waits for it */
   const busy = useRef(false);
+  /* Save (and "change it" after the warning) show the link reaching the server (StatefulButton.tsx); the form closes
+     once it says "Saved" */
+  const saving = useSaveState();
   const saveSlug = async (confirmed = false) => {
-    if (busy.current) return;
+    if (busy.current || saving.state === "success") return;
     busy.current = true;
     try {
       await trySaveSlug(confirmed);
@@ -153,16 +155,20 @@ export function StoreLink() {
     }
     /* a store link belongs to one store: a signed-in account asks Dukkan first (the save is refused anyway if taken) */
     const server = onServer() && v !== slug;
+    saving.start();
     if (server) {
       const r = await merchantCall(`/api/shop/slug?slug=${encodeURIComponent(v)}`, "GET");
       const why = r?.data.result;
       if (why === "taken" || why === "reserved" || why === "invalid") {
+        /* not saved: the field says why */
+        saving.reset();
         setSlugError(why === "taken" ? c.taken : why === "reserved" ? (r?.data.held ? c.held : reservedSlugError[lang]) : c.invalid);
         return;
       }
     }
     /* a live store's link people already have: he is told what changing it does, and confirms first */
     if (server && slug && storeIsLive() && !(confirmed && confirming === v)) {
+      saving.reset();
       setConfirming(v);
       return;
     }
@@ -185,17 +191,23 @@ export function StoreLink() {
         window.addEventListener(SAVE_REFUSED, hear);
         const kept = await saveNow(SETUP_KEY, before).finally(() => window.removeEventListener(SAVE_REFUSED, hear));
         if (!kept) {
+          saving.finish(false);
           setSlug(loadSetup()?.slug ?? was);
           setSlugError(refusedWhy === "slug-taken" ? c.taken : refusedWhy === "slug-reserved" ? reservedSlugError[lang] : c.failed);
           return;
         }
+      } else if ((await sendNow()) !== "ok") {
+        /* kept in this browser, not on the server yet (it goes on its own: SaveNotice.tsx says so) */
+        saving.finish(false);
+        return;
       }
     }
+    saving.finish(true);
     setSlug(v);
-    setEditing(false);
     setSlugError("");
     setDropped(false);
-    flashMsg(c.saved);
+    /* the form closes once the button has said "Saved" */
+    setTimeout(() => setEditing(false), SAVED_CLOSE_MS);
     /* an Undo gives the store its link before back, unless the link changed again since or another store took the old one */
     if (!s || !was || was === v) return;
     offerUndo({
@@ -306,13 +318,13 @@ export function StoreLink() {
                     {c.warn(`${PREFIX}${slug}`, `${PREFIX}${confirming}`)}
                   </p>
                   <div className="mt-4 flex flex-wrap gap-3">
-                    <button type="button" autoFocus onClick={() => saveSlug(true)} className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{c.warnYes}</button>
+                    <StatefulButton type="button" autoFocus state={saving.state} onClick={() => saveSlug(true)} className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{c.warnYes}</StatefulButton>
                     <button type="button" onClick={() => setConfirming("")} className="h-11 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{c.cancel}</button>
                   </div>
                 </div>
               ) : (
                 <div className="mt-4 flex gap-3">
-                  <button type="button" onClick={() => saveSlug()} className="h-11 rounded-xl bg-ink px-8 text-sm font-semibold text-onink transition hover:bg-deep">{c.save}</button>
+                  <StatefulButton type="button" state={saving.state} onClick={() => saveSlug()} className="h-11 rounded-xl bg-ink px-8 text-sm font-semibold text-onink transition hover:bg-deep">{c.save}</StatefulButton>
                   <button type="button" onClick={() => { setEditing(false); setDropped(false); setConfirming(""); }} className="h-11 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{c.cancel}</button>
                 </div>
               )}
@@ -338,7 +350,6 @@ export function StoreLink() {
               </div>
             </div>
           )}
-          {flash === c.saved && <p role="status" className="mt-3 text-sm font-semibold text-primary">{c.saved}</p>}
         </section>
       </main>
     </div>

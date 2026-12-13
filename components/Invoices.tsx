@@ -27,6 +27,8 @@ import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { merchantMoney } from "./moneyText";
+import { sendNow } from "./serverSync";
+import { StatefulButton, useSaveState } from "./StatefulButton";
 
 const KEY = "seen-invoice";
 /* the undo note at the bottom (UndoToast.tsx) */
@@ -400,7 +402,8 @@ export function Invoices() {
   const [s, setS] = useState<InvoiceSettings>(defaultInvoice);
   const [store, setStore] = useState("");
   const [ready, setReady] = useState(false);
-  const [flash, setFlash] = useState(false);
+  /* Save shows the settings reaching the server (StatefulButton.tsx) */
+  const saving = useSaveState();
   /* Images are only used in this preview. They are never stored or sent. */
   const [watermark, setWatermark] = useState("");
   const [stamp, setStamp] = useState("");
@@ -422,18 +425,21 @@ export function Invoices() {
   useEffect(() => () => dropUndos("invoices"), []);
 
   const save = () => {
+    /* nothing changed since the last save (the button still says "Saved") */
+    if (!dirty) return;
     /* saved the way it is read back: cleaned, so what he sees is what was kept */
     const kept = cleanInvoice(s);
     const before = load();
     try {
       localStorage.setItem(KEY, JSON.stringify(kept));
     } catch {
-      /* storage unavailable */
+      /* storage unavailable: not kept, the button says so */
+      saving.finish(false);
+      return;
     }
     setS(kept);
     setSaved(kept);
-    setFlash(true);
-    setTimeout(() => setFlash(false), 1800);
+    void saving.run(async () => (await sendNow()) === "ok");
     /* an Undo puts the settings saved before back, unless they were saved again since; changes typed since stay */
     const after = load();
     const undo = valueUndo({
@@ -542,8 +548,9 @@ export function Invoices() {
             </section>
 
             <section className={`${card} flex flex-wrap items-center gap-4`}>
-              <button type="button" onClick={save} disabled={!dirty} className="h-11 rounded-xl bg-ink px-8 text-sm font-semibold text-onink transition hover:bg-deep disabled:cursor-not-allowed disabled:opacity-40">{c.save}</button>
-              {flash ? <p role="status" className="text-sm font-semibold text-primary">{c.saved}</p> : dirty ? <p className="text-sm text-muted">{c.unsaved}</p> : null}
+              {/* not greyed out while it says "Saved" or "Try again" */}
+              <StatefulButton type="button" onClick={save} state={saving.state} successText={c.saved} disabled={!dirty && saving.state === "idle"} className="h-11 rounded-xl bg-ink px-8 text-sm font-semibold text-onink transition hover:bg-deep disabled:cursor-not-allowed disabled:opacity-40">{c.save}</StatefulButton>
+              {dirty && saving.state !== "loading" ? <p className="text-sm text-muted">{c.unsaved}</p> : null}
             </section>
           </div>
 

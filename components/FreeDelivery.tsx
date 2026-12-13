@@ -11,6 +11,8 @@ import { RequiredMark } from "./Required";
 import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { FreeDelivery as Offer } from "./freeDeliveryStore";
 import { usePageTitle } from "./pageTitle";
+import { sendNow } from "./serverSync";
+import { StatefulButton, useSaveState } from "./StatefulButton";
 
 const copy = {
   en: {
@@ -64,7 +66,8 @@ export function FreeDelivery() {
   const ship = usePublicSettings().dukkan_ship;
   const [on, setOn] = useState(false);
   const [min, setMin] = useState("25");
-  const [flash, setFlash] = useState(false);
+  /* the Save button shows the save reaching the server (StatefulButton.tsx) */
+  const saving = useSaveState();
   const [error, setError] = useState(false);
 
   usePageTitle(`${brandName(lang)} | ${c.title}`);
@@ -86,9 +89,10 @@ export function FreeDelivery() {
     setError(false);
     const before = loadFreeDelivery();
     const after: Offer = { on, min: good ? n : before.min };
-    if (saveFreeDelivery(after)) {
-      setFlash(true);
-      setTimeout(() => setFlash(false), 2000);
+    /* not even kept in this browser (its storage is full): the button says so */
+    if (!saveFreeDelivery(after)) saving.finish(false);
+    else {
+      void saving.run(async () => (await sendNow()) === "ok");
       /* an Undo puts the offer back as it was, unless it was saved again since (another tab) */
       const undo = valueUndo({
         before,
@@ -132,8 +136,7 @@ export function FreeDelivery() {
           <p className="mt-3 rounded-xl border border-fg/10 px-4 py-3 text-xs leading-relaxed text-muted">{ship.price > 0 ? c.shipNote(jod(ship.price, lang)) : c.shipFreeNote}</p>
 
           <div className="mt-6 flex items-center gap-3">
-            <button type="submit" className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{c.save}</button>
-            <span aria-live="polite" className="text-sm font-semibold text-primary">{flash ? c.saved : ""}</span>
+            <StatefulButton type="submit" state={saving.state} successText={c.saved} className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{c.save}</StatefulButton>
           </div>
         </form>
       </main>

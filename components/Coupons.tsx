@@ -12,7 +12,8 @@ import { cleanCoupon, cleanCouponDescription, cleanCouponName, type Coupon, COUP
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { LengthCounter, lineLength, nameTooLong } from "./LengthCounter";
 import { usePageTitle } from "./pageTitle";
-import { leaveUnasked, pullOnlineKeys } from "./serverSync";
+import { leaveUnasked, pullOnlineKeys, sendNow } from "./serverSync";
+import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
 
 /* ====================================================================
@@ -142,6 +143,10 @@ function CouponDialog({
   const [validDays, setValidDays] = useState(initial?.validDays ? String(initial.validDays) : "30");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const first = useRef<HTMLInputElement>(null);
+  /* Save shows the coupon reaching the server (StatefulButton.tsx); the dialog closes once it says "Saved" */
+  const saving = useSaveState();
+  const alive = useRef(true);
+  useEffect(() => () => void (alive.current = false), []);
 
   /* Something typed since the dialog opened: Escape, a click outside and Cancel ask before throwing it away, and the
      browser asks when the tab closes or reloads */
@@ -181,6 +186,8 @@ function CouponDialog({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    /* already saved and about to close */
+    if (saving.state === "success") return;
     const next: Record<string, string> = {};
     const cleanCode = latin(code).trim().toUpperCase();
     const amount = Number(value);
@@ -202,6 +209,8 @@ function CouponDialog({
       return;
     }
 
+    /* kept in this browser now (the list shows it): what was typed is no longer unsaved */
+    opened.current = now;
     onSave({
       id: initial?.id ?? `${Date.now()}-${cleanCode}`,
       type,
@@ -226,6 +235,7 @@ function CouponDialog({
          (listMerge.ts), not kept as a second one. A coupon made before this has none, and is not given one. */
       ...(initial ? (initial.created ? { created: initial.created } : {}) : { created: Date.now() }),
     });
+    void saving.run(async () => (await sendNow()) === "ok").then((ok) => ok && setTimeout(() => alive.current && onClose(), SAVED_CLOSE_MS));
   };
 
   const err = (key: string) => (errors[key] ? <p className="mt-1.5 text-xs text-rose-600">{errors[key]}</p> : null);
@@ -334,7 +344,7 @@ function CouponDialog({
         </div>
 
         <div className="mt-7 flex gap-3">
-          <button type="submit" className="h-12 flex-1 rounded-xl bg-ink text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{f.save}</button>
+          <StatefulButton type="submit" state={saving.state} successText={f.saved} className="h-12 flex-1 rounded-xl bg-ink text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{f.save}</StatefulButton>
           <button type="button" onClick={tryClose} className="h-12 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{f.cancel}</button>
         </div>
       </form>
@@ -485,7 +495,9 @@ export function Coupons() {
     const known = list.some((x) => x.id === c.id);
     if (!known) pushNotification("couponCreated", { code: c.code });
     change(known ? list.map((x) => (x.id === c.id ? c : x)) : [c, ...list], said(known ? "undoEdited" : "undoAdded", c));
-    setDialog(null);
+    /* the dialog stays open while the save reaches the server (it closes itself once it says "Saved"); from now on it
+       edits this coupon, so pressing Save again (after "Try again") never makes a second one */
+    setDialog((d) => (d ? { ...d, coupon: c } : d));
   };
   const toggle = (c: Coupon) => change(couponsNow.current.map((x) => (x.id === c.id ? { ...x, active: !x.active } : x)), said(c.active ? "undoOff" : "undoOn", c));
   /* deleting a coupon is for good, so it still asks first; the Undo after it puts it back for a moment */

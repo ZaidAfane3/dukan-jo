@@ -14,6 +14,7 @@ import { LengthCounter, lineLength, nameTooLong } from "./LengthCounter";
 import { accountData, replaceAccountData, signedInAs, signInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { flushSaves, pauseSaves, renameAccount } from "./serverSync";
+import { StatefulButton, useSaveState } from "./StatefulButton";
 import { TwoStepSettings } from "./TwoStepSettings";
 import { CloseAccount } from "./CloseAccount";
 import { EmailCodeStep } from "./EmailCodeStep";
@@ -30,7 +31,6 @@ const undoSaved: Record<Lang, string> = { en: "Account details saved", ar: "حُ
    the page keeps the profile in this tab only, as before. */
 const live = {
   en: {
-    saved: "Settings saved.",
     savedPassword: "Settings saved. Your password was changed and your other devices were signed out.",
     note: "Changing your password signs you out on your other devices.",
     takenEmail: "This email is already in use.",
@@ -40,7 +40,6 @@ const live = {
     noteIdentity: "Changing your email or mobile number needs your current password.",
     slow: "Too many tries. Wait a few minutes and try again.",
     failed: "Couldn't save. Check your connection and try again.",
-    saving: "Saving…",
     emailWaiting: "Saved. Your new email takes effect once you type the code we sent to it.",
     emailNotSent: "Saved, but we couldn't send a code to your new email yet. Send a new code below.",
     oldWaiting: "Saved. To change your email, first type the code we sent to your current email.",
@@ -60,7 +59,6 @@ const live = {
     stillOld: (e: string) => `Until then you keep signing in with ${e}.`,
   },
   ar: {
-    saved: "تم حفظ الإعدادات.",
     savedPassword: "تم حفظ الإعدادات. تغيّرت كلمة المرور وتم تسجيل خروجك من أجهزتك الأخرى.",
     note: "تغيير كلمة المرور يسجّل خروجك من أجهزتك الأخرى.",
     takenEmail: "هذا البريد مستخدم بالفعل.",
@@ -70,7 +68,6 @@ const live = {
     noteIdentity: "تغيير البريد أو رقم الجوال يحتاج إلى كلمة المرور الحالية.",
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.",
     failed: "تعذّر الحفظ. تحقق من اتصالك وحاول مجددًا.",
-    saving: "جارٍ الحفظ…",
     emailWaiting: "تم الحفظ. يُعتمد بريدك الجديد بعد كتابة الرمز الذي أرسلناه إليه.",
     emailNotSent: "تم الحفظ، لكن لم نتمكّن من إرسال رمز إلى بريدك الجديد بعد. أرسل رمزًا جديدًا أدناه.",
     oldWaiting: "تم الحفظ. لتغيير بريدك، اكتب أولًا الرمز الذي أرسلناه إلى بريدك الحالي.",
@@ -174,7 +171,8 @@ export function Settings() {
   const [toast, setToast] = useState("");
   /* signed in (not the tour): the profile is Dukkan's, saved on the server */
   const [server, setServer] = useState(false);
-  const [saving, setSaving] = useState(false);
+  /* Save shows the settings reaching the server (StatefulButton.tsx) */
+  const saving = useSaveState();
   /* a new email waiting for its code (the account keeps its email until it is typed: app/api/account/email). step "old":
      2-step sign-in is on, and the current email (`to`) approves the change first; "new": the code went to the new email. */
   const [emailWait, setEmailWait] = useState<EmailWait | null>(null);
@@ -251,7 +249,7 @@ export function Settings() {
   useEffect(() => () => dropUndos("settings"), []);
 
   const save = async () => {
-    if (saving) return;
+    if (saving.state === "loading") return;
     const e: Record<string, string> = {};
     if (visibleLength(p.name) < 2) e.name = s.errors.name;
     /* a name over the limit is refused, never cut */
@@ -298,7 +296,10 @@ export function Settings() {
     /* signed in: the server checks it all again and keeps it. The password first, so a wrong current password
        changes nothing; then the profile. */
     if (server) {
-      setSaving(true);
+      saving.start();
+      /* every answer that stops the save before the end below is a save the server did not keep: the button says "Try
+         again", and the field or the note says why */
+      let reached = false;
       /* a refusal after the password was changed says the password did change (the fields are empty by then) */
       const stop = (found: Record<string, string>) => {
         showErrors(found);
@@ -360,10 +361,12 @@ export function Settings() {
         } finally {
           resume();
         }
+        reached = true;
       } finally {
-        setSaving(false);
+        if (!reached) saving.finish(false);
       }
     }
+    saving.finish(true);
 
     keepProfile(clean);
     setP(forFields(clean));
@@ -381,7 +384,8 @@ export function Settings() {
       return;
     }
     if (refused) return flash(withPw(refused === "locked" ? l.emailLocked : l.emailSlow), 9000);
-    flash(server ? (changing ? l.savedPassword : l.saved) : s.saved, server && changing ? 5000 : 3000);
+    /* a plain save is said by the button ("Saved"); a new password, or a save kept on this device only, is told here */
+    if (!server || changing) flash(server ? l.savedPassword : s.saved, server && changing ? 5000 : 3000);
     /* An Undo puts the details kept before back, the same way (the server first, for a signed-in account), unless they
        changed since. Not after a new password, email or mobile: those need the password again and sign other devices
        out, so they are changed back by hand. */
@@ -485,9 +489,9 @@ export function Settings() {
             </a>
             <h1 className="text-2xl font-extrabold">{s.tab}</h1>
           </div>
-          <button type="button" onClick={() => void save()} disabled={saving} className="h-12 rounded-full bg-ink px-10 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep disabled:opacity-60">
-            {saving ? l.saving : s.save}
-          </button>
+          <StatefulButton type="button" onClick={() => void save()} state={saving.state} className="h-12 rounded-full bg-ink px-10 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep disabled:opacity-60">
+            {s.save}
+          </StatefulButton>
         </div>
 
         {/* Account details */}

@@ -23,6 +23,8 @@ import { storeIsLive } from "./storefront/storage";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { onServer } from "./merchantApi";
+import { sendNow } from "./serverSync";
+import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { storeAddress, storeUrl } from "./siteAddress";
 import { ShareMenu } from "./ShareMenu";
 import { usePageTitle } from "./pageTitle";
@@ -181,6 +183,8 @@ export function Dashboard() {
   const shipDefault = liveNow && sell.read && sell.shipDefault;
   const [goal, setGoal] = useState(0);
   const [goalOpen, setGoalOpen] = useState(false);
+  /* "Save goal" shows the goal reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
+  const goalSaving = useSaveState();
   const [goalText, setGoalText] = useState("");
   const [now, setNow] = useState<Date | null>(null);
   /* A signed-in store's visitors, from Dukkan's server (read again every minute); the tour keeps its made-up ones */
@@ -578,17 +582,24 @@ export function Dashboard() {
                 className="flex flex-wrap items-center gap-3"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  /* already saved and about to close */
+                  if (goalSaving.state === "success") return;
                   const v = money(goalText) ?? 0;
                   if (v > 0) {
                     keepGoal(v);
-                    setGoalOpen(false);
-                    setGoalText("");
+                    void goalSaving.run(async () => (await sendNow()) === "ok").then((ok) => {
+                      if (!ok) return;
+                      setTimeout(() => {
+                        setGoalOpen(false);
+                        setGoalText("");
+                      }, SAVED_CLOSE_MS);
+                    });
                   }
                 }}
               >
                 <label className="text-sm font-bold" htmlFor="goal">{h.goalLabel}</label>
                 <input id="goal" value={goalText} onChange={(e) => setGoalText(typedMoney(e.target.value))} inputMode="decimal" placeholder={cur} dir="ltr" className="h-11 w-40 rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/25" />
-                <button type="submit" disabled={!((money(goalText) ?? 0) > 0)} className="h-11 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition enabled:hover:bg-deep disabled:cursor-not-allowed disabled:opacity-50">{h.goalSave}</button>
+                <StatefulButton type="submit" state={goalSaving.state} disabled={!((money(goalText) ?? 0) > 0)} className="h-11 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition enabled:hover:bg-deep disabled:cursor-not-allowed disabled:opacity-50">{h.goalSave}</StatefulButton>
                 {/* changing a saved goal can be given up: the old one stays */}
                 {goal > 0 && (
                   <button type="button" onClick={() => { setGoalOpen(false); setGoalText(""); }} className="h-11 rounded-xl border border-fg/20 px-5 text-sm font-semibold transition hover:bg-soft">
