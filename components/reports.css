@@ -44,7 +44,7 @@
 .rp-head h1 em { font-family: var(--font-lp-calli), var(--font-elegant-ar), Georgia, serif; font-style: italic; font-weight: 700; color: var(--r-brand); }
 .rp[dir="rtl"] .rp-head h1 em { font-family: var(--font-ruqaa), var(--font-elegant-ar), serif; font-style: normal; font-size: 1.12em; }
 .rp-head p { margin: 6px 0 0; color: var(--r-muted); max-width: 620px; }
-.rp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* the period: PARITY: use Pill (the gliding pill) */
 .rp-tabs { display: inline-flex; background: var(--r-soft); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
@@ -53,12 +53,13 @@
 .rp-tabs button:focus-visible { outline: 2px solid var(--r-brand); outline-offset: 1px; }
 
 /* buttons: PARITY: the shared espresso button style */
-.rp-btn { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px; border-radius: 12px; font: 600 14px/1 var(--font-sans); white-space: nowrap; transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.2s; }
+.rp-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.4 var(--font-sans); white-space: nowrap; transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.2s; }
 .rp-btn--ghost { background: var(--r-white); border: 1px solid var(--r-line); color: var(--r-ink); }
 .rp-btn--ghost:hover { border-color: var(--r-ink); }
 .rp-btn--ink { background: var(--r-ink); color: #f8f5ef; }
 .rp-btn--ink:hover { background: var(--r-ink-2); transform: translateY(-1px); }
-.rp-btn--soon { background: var(--r-white); border: 1px dashed var(--r-line); color: var(--r-muted); cursor: not-allowed; }
+/* «أقسام التقارير · قريبًا»: not open yet, so quieter and a little smaller than the two report buttons */
+.rp-btn--soon { background: transparent; border: 1px dashed var(--r-line); color: var(--r-muted); cursor: not-allowed; padding: 8px 12px; gap: 6px; }
 .rp-btn--soon small { font-size: 11px; background: var(--r-soft); border-radius: 999px; padding: 3px 8px; }
 .rp-btn:focus-visible { outline: 2px solid var(--r-brand); outline-offset: 2px; }
 
@@ -74,7 +75,10 @@
 .rp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
 .rp-kpi { display: flex; align-items: center; gap: 12px; }
 .rp-kpi p { margin: 0; color: var(--r-muted); font-size: 12px; }
-.rp-kpi b { display: inline-flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rp-kpi > div { min-width: 0; }
+/* the amount and its currency stay on one line; the change badge goes under them only when the card is too narrow */
+.rp-kpi b { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rp-kpi b > span:first-child { white-space: nowrap; }
 .rp-kpi b small { font-size: 12px; color: var(--r-muted); font-weight: 500; }
 .rp-kpi .rp-ph { display: inline-block; width: 90px; height: 22px; border-radius: 8px; background: var(--r-soft); animation: rpPulse 1.4s ease-in-out infinite; }
 @keyframes rpPulse { 50% { opacity: 0.5; } }
@@ -101,13 +105,14 @@
 .rp-ctip span { display: block; color: var(--r-muted); font-variant-numeric: tabular-nums; }
 
 /* payment methods ring */
-.rp-pay { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-.rp-ring { width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; flex: none; }
-.rp-ring > div { width: 96px; height: 96px; border-radius: 50%; background: var(--r-white); display: grid; place-items: center; text-align: center; }
+.rp-pay { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+/* 140 px (the mock-up draws 150): the app's wider side menu leaves this card a little narrower, and the legend must fit beside it */
+.rp-ring { width: 140px; height: 140px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.rp-ring > div { width: 90px; height: 90px; border-radius: 50%; background: var(--r-white); display: grid; place-items: center; text-align: center; }
 .rp-ring b { font-size: 22px; font-weight: 700; }
 .rp-ring small { display: block; color: var(--r-muted); font-size: 11px; }
-.rp-paylist { display: grid; gap: 8px; font-size: 13px; flex: 1; min-width: 150px; }
-.rp-paylist div { display: flex; gap: 8px; align-items: center; }
+.rp-paylist { display: grid; gap: 8px; font-size: 13px; flex: 1; min-width: 0; }
+.rp-paylist div { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
 .rp-paylist i { width: 10px; height: 10px; border-radius: 3px; outline: 1px solid var(--r-line); flex: none; }
 .rp-paylist b { margin-inline-start: auto; }
 
@@ -159,17 +164,17 @@
 .rp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- side panels (manage, create) ---------- */
-.rp-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(27, 18, 12, 0.35); animation: rpFade 0.3s ease both; }
+.rp-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(27, 18, 12, 0.4); backdrop-filter: blur(2px); animation: rpFade 0.3s ease both; }
 @keyframes rpFade { from { opacity: 0; } }
 .rp-drawer { position: fixed; top: 0; bottom: 0; inset-inline-end: 0; width: min(520px, 94vw); background: var(--r-white); z-index: 71; box-shadow: 0 30px 80px -20px rgba(27, 18, 12, 0.45); display: flex; flex-direction: column; animation: rpSlide 0.5s var(--r-ease) both; }
 @keyframes rpSlide { from { transform: translateX(105%); } }
 [dir="rtl"] .rp-drawer { animation-name: rpSlideRtl; }
 @keyframes rpSlideRtl { from { transform: translateX(-105%); } }
 .rp-drawer header { display: flex; align-items: center; gap: 10px; padding: 18px 22px; border-bottom: 1px solid var(--r-line); }
-.rp-drawer header b { font-size: 17px; font-weight: 700; }
+.rp-drawer header b { font-size: 15px; font-weight: 700; }
 .rp-drawer .body { padding: 20px 22px; overflow: auto; flex: 1; }
 .rp-drawer footer { padding: 14px 22px; border-top: 1px solid var(--r-line); display: flex; gap: 8px; justify-content: flex-end; }
-.rp-x { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--r-ink-2); transition: background 0.2s; }
+.rp-x { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; border: 1px solid var(--r-line); background: var(--r-white); color: var(--r-ink-2); transition: background 0.2s; }
 .rp-x:hover { background: var(--r-soft); }
 .rp-x:focus-visible { outline: 2px solid var(--r-brand); }
 @media (prefers-reduced-motion: reduce) {
@@ -179,13 +184,12 @@
 }
 
 /* the create form */
-.rp-label { display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
-.rp-label:first-child { margin-top: 0; }
+.rp-label { display: block; margin: 12px 0 6px; font-size: 12.5px; color: var(--r-muted); }
 .rp-field { width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--r-line); background: var(--r-white); padding: 0 14px; font-size: 14px; outline: none; transition: border-color 0.2s, box-shadow 0.2s; }
 .rp-field:focus { border-color: var(--r-brand); box-shadow: 0 0 0 3px rgba(230, 119, 38, 0.2); }
 .rp-field.bad { border-color: var(--r-bad); }
 .rp-err { margin: 6px 0 0; color: var(--r-bad); font-size: 12.5px; font-weight: 600; }
-.rp-r2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rp-r2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
 @media (max-width: 520px) { .rp-r2 { grid-template-columns: 1fr; } }
 .rp-fmt { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .rp-fmt button { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: start; padding: 12px; border-radius: var(--r-radius); border: 1px solid var(--r-line); background: var(--r-white); color: var(--r-ink); transition: border-color 0.25s, box-shadow 0.25s; }
