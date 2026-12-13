@@ -1,0 +1,301 @@
+"use client";
+
+/* «الأرشيف»: the delivered orders the merchant is done with (/orders/archive). The owner's mock-up of 13 Dec 2026
+   (redesign/work-in-progress-dashboard-diwan.html V.archive): the time delivered orders leave the board by themselves
+   (his own, or Diwan's default until he chooses), a search, the archived orders as cards, each opening its panel or going
+   back to the board. Archiving only hides an order from the board: it stays a delivered order for the home page, Reports
+   and Dukkan's commission, and nothing here is deleted (components/orderArchive.ts, server/storeOrders.ts). Diwan can
+   switch the archive off (platform setting order_archive): then the page says so and the server refuses every change. */
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { brandName } from "./content";
+import { DashboardBar } from "./DashboardBar";
+import { usePrefs } from "./Prefs";
+import { usePageTitle } from "./pageTitle";
+import { boardCopy, ordersCopy, piecesText } from "./ordersContent";
+import { ARCHIVE_HOURS, inArchive, type ArchiveSetting } from "./orderArchive";
+import { cleanOrder, orderMatches, parseList, type Order } from "./records";
+import { serverMode } from "./notifications";
+import { serverRows } from "./useStoreOrders";
+import { usePublicSettings } from "./platformPublic";
+import { OrderInvoice } from "./InvoiceSheet";
+import { Skeleton } from "./Skeleton";
+import { ConfirmMove, IC, Money, OrderPanel, Toasts, TwoTone, keyOf, payLine, piecesOf, placeOf, useToasts, type ConfirmAsk, type Row } from "./OrderBoard";
+import "./orders.css";
+
+const KEY = "seen-orders";
+type Setting = ArchiveSetting & { chosen?: number | null };
+
+/* the orders he added himself (kept in this browser), checked again as they are read */
+function readLocal(): Order[] {
+  try {
+    return parseList(localStorage.getItem(KEY), cleanOrder);
+  } catch {
+    return [];
+  }
+}
+
+export function OrdersArchive() {
+  const { lang } = usePrefs();
+  const o = ordersCopy[lang];
+  const b = boardCopy[lang];
+  const platform = usePublicSettings();
+  usePageTitle(`${brandName(lang)} | ${b.archiveTitle}`);
+
+  /* the store's archive as the server has it (GET /api/orders?view=archive); in the tour, Diwan's default */
+  const [server, setServer] = useState<Setting | null>(null);
+  const setting: Setting = server ?? platform.order_archive;
+  const [rows, setRows] = useState<Row[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [more, setMore] = useState(false);
+  const [local, setLocal] = useState<Order[]>([]);
+  const [q, setQ] = useState("");
+  /* the server's matches for the search among every archived store order (not only the pages loaded) */
+  const [found, setFound] = useState<Row[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [ask, setAsk] = useState<ConfirmAsk | null>(null);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [toasts, toast] = useToasts();
+
+  const load = async (before: string | null = null) => {
+    if (!serverMode()) {
+      setState("ready");
+      return;
+    }
+    const r = await fetch(`/api/orders?view=archive${before ? `&before=${encodeURIComponent(before)}` : ""}`, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
+    const j = r?.ok ? ((await r.json().catch(() => null)) as { orders?: unknown; next?: unknown; archive?: Setting } | null) : null;
+    if (!j) {
+      if (!before) setState((s) => (s === "ready" ? s : "failed"));
+      return;
+    }
+    const got = serverRows(j.orders);
+    setRows((list) => (before ? [...list, ...got.filter((x) => !list.some((y) => y.serverId === x.serverId))] : got));
+    setNext(typeof j.next === "string" ? j.next : null);
+    if (j.archive && typeof j.archive.on === "boolean") setServer(j.archive);
+    setState("ready");
+  };
+  useEffect(() => {
+    setLocal(readLocal());
+    void load();
+    const onStorage = (e: StorageEvent) => e.key === KEY && setLocal(readLocal());
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* a search while not every archived store order is loaded: the server finds them (a moment after the last key) */
+  useEffect(() => {
+    const text = q.trim();
+    if (!text || !next || !serverMode()) return setFound(null);
+    const req = new AbortController();
+    const t = window.setTimeout(() => {
+      fetch(`/api/orders?view=archive&q=${encodeURIComponent(text.slice(0, 60))}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { orders?: unknown } | null) => j && setFound(serverRows(j.orders)))
+        .catch(() => {
+          /* offline: the search covers the orders loaded */
+        });
+    }, 350);
+    return () => {
+      window.clearTimeout(t);
+      req.abort();
+    };
+  }, [q, next]);
+
+  const archivedLocal = useMemo(() => local.filter((x) => inArchive(x, setting)), [local, setting]);
+  const all: Row[] = useMemo(() => [...archivedLocal, ...rows].sort((a, z) => z.created - a.created), [archivedLocal, rows]);
+  const text = q.trim();
+  const list = text ? [...archivedLocal.filter((x) => orderMatches(x, text)), ...(found ?? rows.filter((x) => orderMatches(x, text)))].sort((a, z) => z.created - a.created) : all;
+  const current = [...all, ...(found ?? [])].find((x) => keyOf(x) === selected) ?? null;
+
+  const when = (h: number) => (lang === "en" ? b.archiveWhen(h).replace(/^After/, "after") : b.archiveWhen(h));
+  /* «حُفظ الاختيار»: the time he chose is kept on the server (PUT /api/orders/archive); the list follows it */
+  const choose = async (hours: number) => {
+    if (saving) return;
+    if (!serverMode()) return setServer({ ...setting, hours });
+    setSaving(true);
+    const r = await fetch("/api/orders/archive", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hours }) }).catch(() => null);
+    const j = r?.ok ? ((await r.json().catch(() => null)) as Setting | null) : null;
+    setSaving(false);
+    if (!j || typeof j.on !== "boolean") return toast(o.statusFailed, "", true);
+    setServer(j);
+    toast(b.archiveSaved, hours > 0 ? b.savedRule(when(hours)) : b.archiveSavedOff);
+    void load();
+  };
+
+  /* «إعادة إلى اللوحة»: back in Delivered on the board; nothing else in the order changes, and the customer is told
+     nothing. His archive time counts again from now, so it does not leave again at once. */
+  const putBack = async (row: Row) => {
+    if (row.serverId) {
+      const r = await fetch("/api/orders/archive", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [row.serverId], archived: false }) }).catch(() => null);
+      if (!r?.ok) return toast(o.statusFailed, "", true);
+      setRows((l) => l.filter((x) => x.serverId !== row.serverId));
+      setFound((l) => l && l.filter((x) => x.serverId !== row.serverId));
+    } else {
+      const now = Date.now();
+      const nextList = readLocal().map((x) => (x.id === row.id ? { ...x, archived: undefined, boardAt: now } : x));
+      try {
+        localStorage.setItem(KEY, JSON.stringify(nextList));
+      } catch {
+        return toast(o.statusFailed, "", true);
+      }
+      setLocal(nextList);
+    }
+    if (selected === keyOf(row)) setSelected(null);
+    toast(b.backDone.replace("{n}", String(row.id)), b.backDoneHint);
+  };
+  const askBack = (row: Row) =>
+    setAsk({
+      title: b.backTitle,
+      number: row.id,
+      customer: row.customer,
+      from: { status: "archive", label: b.archive },
+      to: { status: "delivered", label: o.statuses.delivered },
+      note: b.backNote,
+      mail: false,
+      yes: b.backYes,
+      onYes: () => void putBack(row),
+    });
+
+  /* how long ago it was delivered: «سُلِّم قبل N أيام» from two days on, «سُلِّم قبل قليل» before */
+  const days = (x: Row) => Math.floor((Date.now() - (x.doneAt ?? x.archived ?? x.created)) / 86_400_000);
+
+  return (
+    <div className="dash min-h-screen bg-page">
+      {/* PARITY: the shared top bar's trail reads «الأرشيف» with «الطلبات» kept open (build-shared) */}
+      <DashboardBar active="orders" subtabs={[...o.tabs, b.archiveTitle]} subHrefs={["/orders", "/orders/invoices", null]} activeSub={2} />
+      <main data-lang-fade className="ob mx-auto max-w-[1720px] px-5 py-8 md:px-10">
+        {/* PARITY: use <PageHead> */}
+        <span className="ob-eyebrow ob-reveal">
+          <TwoTone {...IC.orders} size={15} />
+          {b.eyebrow}
+        </span>
+        <div className="ob-head ob-reveal">
+          <div>
+            <h1>{b.archiveTitle}</h1>
+            <p>{b.archiveSub}</p>
+          </div>
+          <Link href="/orders" className="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold transition hover:opacity-70">
+            <span aria-hidden>{lang === "ar" ? "→" : "←"}</span> {b.backToOrders}
+          </Link>
+        </div>
+
+        <div className="ob-reveal">
+          {!setting.on ? (
+            <p className="ob-archset text-sm">{b.archiveOff}</p>
+          ) : (
+            <label className="ob-archset">
+              <span>
+                <b>{b.archiveSetTitle}</b>
+                <small>{b.archiveSetText}</small>
+              </span>
+              {/* PARITY: use <Gooey> (the shared gooey dropdown) */}
+              <select className="ob-field" value={setting.hours} disabled={saving} onChange={(e) => void choose(Number(e.target.value))}>
+                {ARCHIVE_HOURS.map((h) => <option key={h} value={h}>{b.archiveWhen(h)}</option>)}
+              </select>
+            </label>
+          )}
+
+          {state === "failed" && (
+            <p role="alert" className="mb-3 text-sm text-rose-600">
+              {o.loadFailed}{" "}
+              <button type="button" onClick={() => { setState("loading"); void load(); }} className="font-semibold underline">{o.retry}</button>
+            </p>
+          )}
+
+          {state === "loading" ? (
+            <div className="ob-archgrid">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[112px] w-full !rounded-[14px]" />)}</div>
+          ) : (
+            <>
+              {all.length > 0 && <input className="ob-field ob-archq" type="search" placeholder={b.archiveSearch} aria-label={b.archiveSearch} value={q} onChange={(e) => setQ(e.target.value)} />}
+              {list.length ? (
+                <div className="ob-archgrid">
+                  {list.map((x) => (
+                    <div
+                      key={keyOf(x)}
+                      role="button"
+                      tabIndex={0}
+                      className="ob-card"
+                      onClick={() => setSelected(keyOf(x))}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+                        e.preventDefault();
+                        setSelected(keyOf(x));
+                      }}
+                    >
+                      <div className="row1">
+                        <span><bdi dir="ltr">#{x.id}</bdi></span>
+                        <span>{b.deliveredAgo(days(x))}</span>
+                      </div>
+                      <b dir="auto" className="nm">{x.customer}</b>
+                      <div className="mb-2 text-xs text-[var(--o-muted)]">{[placeOf(x, lang), piecesText(piecesOf(x), lang)].filter(Boolean).join(" · ")}</div>
+                      <div className="row2">
+                        {setting.on && (
+                          <button
+                            type="button"
+                            className="ob-back"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              askBack(x);
+                            }}
+                          >
+                            {b.backBtn}
+                          </button>
+                        )}
+                        <Money n={x.total} lang={lang} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : all.length ? (
+                <p className="py-6 text-center text-sm text-[var(--o-muted)]">{b.noResults}</p>
+              ) : (
+                <div className="ob-cardbox ob-archempty">
+                  <TwoTone {...IC.archive} size={48} />
+                  <b>{b.archiveEmpty}</b>
+                  <small>{setting.hours > 0 ? b.archiveEmptyWait(b.archiveWhen(setting.hours).replace(/^بعد |^After /, "")) : b.archiveEmptyManual}</small>
+                </div>
+              )}
+              {next && !text && (
+                <div className="mt-4 text-center">
+                  <button type="button" className="ob-btn ob-btn--ghost ob-btn--sm" disabled={more} onClick={() => { setMore(true); void load(next).finally(() => setMore(false)); }}>
+                    {more ? o.loadingMore : o.loadMore}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </main>
+
+      {current && (
+        <OrderPanel
+          row={current}
+          lang={lang}
+          onClose={() => setSelected(null)}
+          invoice={
+            platform.invoice_printing.on && (
+              <button type="button" onClick={() => setInvoiceOpen(true)} aria-haspopup="dialog" className="ob-btn ob-btn--ghost">
+                {o.invoiceBtn}
+              </button>
+            )
+          }
+          extras={(() => {
+            const p = payLine(current, o);
+            return p ? (
+              <div className="ob-soft mt-5 px-4 py-3">
+                <p className={`text-sm font-bold ${p.tone === "paid" ? "text-emerald-700" : ""}`}>{p.text}</p>
+              </div>
+            ) : null;
+          })()}
+        />
+      )}
+      {invoiceOpen && current && <OrderInvoice order={current} lang={lang} onClose={() => setInvoiceOpen(false)} />}
+      {ask && <ConfirmMove ask={ask} lang={lang} onClose={() => setAsk(null)} />}
+      <Toasts list={toasts} />
+    </div>
+  );
+}
