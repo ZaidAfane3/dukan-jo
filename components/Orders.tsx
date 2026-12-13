@@ -26,6 +26,7 @@ import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
 import { SpeedBadge } from "./ShipSpeed";
 import { LEVEL_NAMES } from "./diwan/platformSettings";
+import { OrderInvoice } from "./InvoiceSheet";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { merchantMoney } from "./moneyText";
 
@@ -263,6 +264,8 @@ export function Orders() {
   /* "Payment received" is asked first (it takes the stock); `paying`: the order (its server id) on its way */
   const [askPaid, setAskPaid] = useState(false);
   const [paying, setPaying] = useState<string | null>(null);
+  /* the order's A4 invoice open in front of the page (components/InvoiceSheet.tsx OrderInvoice) */
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -494,6 +497,7 @@ export function Orders() {
     setConfirmDelete(false);
     setAskStatus(null);
     setAskPaid(false);
+    setInvoiceOpen(false);
   }, [selected]);
 
   useEffect(() => {
@@ -1173,6 +1177,23 @@ export function Orders() {
                   </p>
                 </div>
 
+                {/* «الفاتورة»: the order's A4 invoice, to print (owner's mock-up, 13 Dec 2026). Diwan can switch invoice
+                    printing off for every store (platform setting invoice_printing): then there is no button. */}
+                {platform.invoice_printing.on && (
+                  <div className="mt-4">
+                    <button type="button" onClick={() => setInvoiceOpen(true)} aria-haspopup="dialog" className="inline-flex items-center gap-2 rounded-full border border-fg/10 bg-card px-4 py-[9px] text-[13px] font-semibold transition hover:bg-soft">
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                        <path d="M7 3.5h7l4.5 4.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" fill="#FBD9BF" stroke="none" />
+                        <g stroke="#1B120C">
+                          <path d="M7 3.5h7l4.5 4.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" />
+                          <path d="M14 3.5V8h4.5M9 12.5h6M9 16h4" />
+                        </g>
+                      </svg>
+                      {o.invoiceBtn}
+                    </button>
+                  </div>
+                )}
+
                 {/* a card or CliQ order from his store: he marks it paid once the customer paid him (it takes the stock then) */}
                 {canMarkPaid(current) && (
                   <div className="mt-4">
@@ -1228,6 +1249,8 @@ export function Orders() {
           </section>
         </div>
       </main>
+
+      {invoiceOpen && current && <OrderInvoice order={current} lang={lang} onClose={() => setInvoiceOpen(false)} />}
 
       {confirmDelete && current && (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setConfirmDelete(false)}>
