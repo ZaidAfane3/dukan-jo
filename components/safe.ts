@@ -243,8 +243,8 @@ export const imageRules = {
   picture: designerPicture,
   background: { ...designerPicture, kinds: [...PICTURE_KINDS, "mp4", "webm"], maxByKind: { gif: PICTURE_GIF_MAX, mp4: PICTURE_VIDEO_MAX, webm: PICTURE_VIDEO_MAX } },
   productPhoto: { kinds: ["png", "jpeg", "webp", "gif"], max: 8 * MB, maxByKind: { gif: 1.2 * MB } },
-  /* a WebP watermark or stamp is redrawn as a PNG */
-  invoice: { ...rules.invoice, kinds: ["png", "jpeg", "webp"] },
+  /* the invoice's watermark and stamp: a PNG or JPG, as the page says (owner's mock-up, 13 Dec 2026) */
+  invoice: rules.invoice,
   proof: rules.proof,
   /* A store's picture kept on Dukkan's server (server/media.ts, POST /api/media): what any picker above can end up sending,
      after the browser shrank it. Never an SVG here: the browser has already drawn an SVG into a PNG or WebP. The page
