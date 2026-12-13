@@ -53,7 +53,7 @@ export function ThemesHead({ icon, chip, title, sub, lang, children }: { icon: K
             {title[0]}
             <span className={`sp-calli !text-brand ${lang === "ar" ? "!text-[1.12em]" : ""}`}>{title[1]}</span>
           </h1>
-          <p className="mt-1.5 max-w-[620px] text-muted">{sub}</p>
+          <p className="mt-1.5 max-w-[620px] text-[14px] leading-[1.55] text-muted">{sub}</p>
         </div>
         {children}
       </div>

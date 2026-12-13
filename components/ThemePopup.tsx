@@ -84,9 +84,41 @@ export function PreviewWindow({ theme, onClose }: { theme: ThemeInfo; onClose: (
             <Glyph name="x" size={18} />
           </button>
         </div>
-        <iframe src={`${previewUrl(theme)}&look=1`} title={theme.name[lang]} className="w-full flex-1 overscroll-contain bg-white" />
+        <ScaledStore src={`${previewUrl(theme)}&look=1`} title={theme.name[lang]} />
       </motion.div>
     </motion.div>
+  );
+}
+
+/* the width the store is laid out at in the window: a desktop screen, as the mock-up's whole-page screenshots are taken */
+const DESK = 1440;
+
+/** The store inside the preview window: laid out as on a 1440px desktop and shrunk to the window's width, so he sees the
+    whole desktop page as the mock-up's screenshot shows it, not the narrower tablet layout a 1080px window would give.
+    It still scrolls inside the window. */
+function ScaledStore({ src, title }: { src: string; title: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: DESK, h: 800 });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, []);
+  /* never larger than it is: a window wider than a desktop shows it at its own size */
+  const k = Math.min(1, size.w / DESK);
+  return (
+    <div ref={box} className="relative flex-1 overflow-hidden bg-white">
+      <iframe
+        src={src}
+        title={title}
+        className="absolute left-0 top-0 origin-top-left overscroll-contain border-0 bg-white"
+        style={{ width: size.w / k, height: size.h / k, transform: `scale(${k})` }}
+      />
+    </div>
   );
 }
 

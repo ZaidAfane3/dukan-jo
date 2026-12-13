@@ -5,7 +5,7 @@ export const themeWords = {
     store: {
       title: "Theme store",
       /* the page head's big title; its last words are in the orange script style */
-      head: ["Ready designs ", "that become yours"],
+      head: ["Ready designs that ", "become yours"],
       sub: "Ready-made designs for your store. Buy one, use it, then make it yours in the store designer.",
       featured: "Featured",
       inside: "What is inside",

@@ -16,10 +16,14 @@ import { payNote, themePays, usePublicSettings, type ThemePay } from "./platform
 import { buyTheme, catalogKnown, findTheme, isFeatured, isFreeTheme, loadThemeState, storeThemes, type ThemeInfo, type ThemeState } from "./themes";
 import { usePageTitle } from "./pageTitle";
 
-/** A theme's price as Diwan shows it (components/diwan/ui.tsx useFmt().jod): JOD has 3 decimals (fils), so up to 3 decimals and
-    no trailing zeros (12.345, 12.5, 12), in the dates' locale (Western digits in Arabic too). A free theme says so. */
-export const priceText = (n: number, lang: "en" | "ar", free: string) =>
-  n === 0 ? free : `${Number(n).toLocaleString(dateLocale(lang), { minimumFractionDigits: 0, maximumFractionDigits: 3 })} ${lang === "ar" ? "د.أ" : "JOD"}`;
+/** A theme's price: JOD has 3 decimals (fils), so up to 3 decimals and no trailing zeros (12.345, 12.5, 12), in the dates'
+    locale (Western digits in Arabic too). As the mock-up writes it (themes-account.js TA.price): «39 د.أ» in Arabic,
+    "JOD 39" in English. A free theme says so. */
+export const priceText = (n: number, lang: "en" | "ar", free: string) => {
+  if (n === 0) return free;
+  const num = Number(n).toLocaleString(dateLocale(lang), { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+  return lang === "ar" ? `${num} د.أ` : `JOD ${num}`;
+};
 
 /* The theme checkout's ways to pay, each with its two-tone icon (a card, CliQ's paper plane); only the ones Dukkan's staff
    have on in Diwan (platform settings) are offered */
