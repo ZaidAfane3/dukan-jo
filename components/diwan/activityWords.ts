@@ -137,6 +137,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   store_legal_templates: ["Store legal pages", "الصفحات القانونية للمتاجر"],
   support_contact: ["Support contact", "التواصل مع الدعم"],
   support_reply_hours: ["Support reply time", "مدة الرد على الدعم"],
+  home_options: ["Merchant home page", "الصفحة الرئيسية للتاجر"],
   invoice_printing: ["Invoice printing", "طباعة الفاتورة"],
   new_order_popup: ["New order pop-up", "نافذة الطلب الجديد"],
   starter_template: ["Starter store", "المتجر المبدئي"],

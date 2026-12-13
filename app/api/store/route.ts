@@ -17,6 +17,8 @@ import { keepLegalPages } from "@/server/legalPages";
 import { slugHeld } from "@/server/slugHolds";
 import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "@/components/orderNumbers";
+import { cleanGoalColor, GOAL_COLOR_KEY } from "@/components/goalColor";
+import { readSetting } from "@/server/settings";
 
 /* the keys whose save may name the version it was made from (see PUT "base") */
 const VERSIONED = (k: string) => LIST_KEYS.has(k) || VERSION_KEYS.has(k);
@@ -175,6 +177,17 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   /* each key the server changed from what the browser sent, sent back for it to keep */
   const rewritten: Record<string, string> = {};
   const refused: Record<string, { result: "theme-not-bought"; theme: string; value: string | null } | { result: "not-ready"; missing: SellNeed[]; why: SellWhy; value: string | null }> = {};
+  /* the colour of his monthly goal's bar (components/Dashboard.tsx): kept only while Diwan lets merchants choose one
+     (platform setting home_options.goalColor) and only as a hex code; otherwise it is kept empty (espresso brown) and
+     comes back in "rewritten", so his page shows the bar as Dukkan keeps it */
+  const goalColor = set.find(([k]) => k === GOAL_COLOR_KEY);
+  if (goalColor) {
+    const kept = (await readSetting("home_options")).goalColor ? cleanGoalColor(goalColor[1]) : "";
+    if (kept !== goalColor[1]) {
+      goalColor[1] = kept;
+      rewritten[GOAL_COLOR_KEY] = kept;
+    }
+  }
   const themeState = set.find(([k]) => k === "seen-themes");
   const designSave = set.find(([k]) => k === "seen-storefront");
   const owns = themeState || designSave ? await themeOwner(await db(), a.id) : null;

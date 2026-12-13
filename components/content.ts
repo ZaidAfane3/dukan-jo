@@ -279,36 +279,52 @@ export type Content = {
     welcome: string;
     welcomeNoName: string;
     welcomeSub: string;
+    /** the setup card: its pill, its title ({name}: the store's name, drawn in the script font) and «{done}/{total}» */
+    setupEyebrow: string;
     setupTitle: string;
     setupProgress: string;
     setupCta: string;
     summaryTitle: string;
+    /** beside the summary's title */
+    monthNote: string;
     daily: string;
     monthly: string;
     visits: string;
     netSales: string;
     orders: string;
     totalOrders: string;
+    avgOrder: string;
     chartLabel: string;
     viewReports: string;
+    /** a figure's change badge, read aloud: "Up 12%" / "Down 4%" */
+    up: string;
+    down: string;
+    /** the refresh button's tooltip after a refresh: "Updated at 14:05" */
+    updatedAt: string;
     goalTitle: string;
     goalHint: string;
     goalBtn: string;
     goalLabel: string;
     goalSave: string;
     goalChange: string;
+    goalColor: string;
+    goalColorHint: string;
+    goalColorBad: string;
     lastHourTitle: string;
     empty: string;
     emptyVisits: string;
     latestTitle: string;
+    allOrders: string;
+    /** the latest orders' table: #, customer, payment, status, total */
+    cols: [string, string, string, string, string];
     emptyOrders: string;
-    latestSample: { name: string; total: string; status: string }[];
+    /** the tour's sample orders (no store of his own to read): the mock-up's five */
+    latestSample: { n: number; name: string; city: string; pay: "cliq" | "cash" | "card"; status: "pending" | "review" | "processing" | "shipping" | "delivered"; total: string }[];
     cartsTitle: string;
-    cartsCount: string;
-    /** a signed-in store's figure: only the carts no order has ended yet (Marketing and Reports count them all) */
-    cartsStillOpen: string;
-    cartsLost: string;
-    cartsLink: string;
+    /** the carts no order has ended yet, which he can still remind (Marketing and Reports count every abandoned cart) */
+    cartsToday: string;
+    cartsWaiting: string;
+    cartsRemind: string;
   };
   marketing: {
     menu: string[];
@@ -921,44 +937,56 @@ export const content: Record<Lang, Content> = {
       },
     },
     home: {
-      pageTitle: "Store summary",
+      pageTitle: "Home",
       summaryTab: "Store summary",
       welcome: "Welcome back, {name}",
       welcomeNoName: "Welcome back",
       welcomeSub: "Here is how your store is doing today.",
-      setupTitle: "Finish setting up your store",
-      setupProgress: "{done} of {total} tasks done",
-      setupCta: "Continue setup",
+      setupEyebrow: "Store setup",
+      setupTitle: "Launching {name}",
+      setupProgress: "{done}/{total}",
+      setupCta: "Start",
       summaryTitle: "{month} summary",
+      monthNote: "This month",
       daily: "Daily",
       monthly: "Monthly",
       visits: "Visits",
       netSales: "Net sales",
       orders: "Orders",
       totalOrders: "Total orders",
+      avgOrder: "Average order",
       chartLabel: "Sales chart",
-      viewReports: "View all reports",
+      viewReports: "See all reports",
+      up: "Up ",
+      down: "Down ",
+      updatedAt: "Updated at",
       goalTitle: "Add a goal that motivates you",
       goalHint: "Clear goals help you focus and follow your store's growth more easily.",
       goalBtn: "Add monthly goal",
       goalLabel: "Monthly sales goal",
       goalSave: "Save goal",
       goalChange: "Change goal",
-      lastHourTitle: "Visits in the last hour",
+      goalColor: "Bar colour",
+      goalColorHint: "Type a hex colour code. Leave it empty for espresso brown.",
+      goalColorBad: "Not a valid code: 3 or 6 characters, like E67726.",
+      lastHourTitle: "Visitors in the last hour",
       empty: "No data yet",
       emptyVisits: "You'll see more data here as your store grows.",
       latestTitle: "Latest orders",
+      allOrders: "All orders",
+      cols: ["#", "Customer", "Payment", "Status", "Total"],
       emptyOrders: "Data will appear here once it's available.",
       latestSample: [
-        { name: "Layla A.", total: "128", status: "Paid" },
-        { name: "Omar K.", total: "245", status: "Pending" },
-        { name: "Noor S.", total: "96", status: "Shipped" },
+        { n: 1049, name: "Mariam Haddad", city: "Amman · Jubeiha", pay: "cliq", status: "pending", total: "64" },
+        { n: 1048, name: "Ahmad Zoubi", city: "Irbid", pay: "cash", status: "pending", total: "23.5" },
+        { n: 1047, name: "Heba Qasem", city: "Amman · Shmeisani", pay: "cliq", status: "processing", total: "41" },
+        { n: 1046, name: "Lina Abdullah", city: "Amman · Abdoun", pay: "cliq", status: "pending", total: "50" },
+        { n: 1045, name: "Hamza Khalil", city: "Irbid", pay: "cash", status: "pending", total: "30.5" },
       ],
       cartsTitle: "Abandoned carts",
-      cartsCount: "Abandoned carts",
-      cartsStillOpen: "Still open",
-      cartsLost: "Potential lost revenue",
-      cartsLink: "View the full report",
+      cartsToday: "carts you can remind today",
+      cartsWaiting: "Sales waiting in carts",
+      cartsRemind: "Send a reminder",
     },
     marketing: {
       menu: ["Abandoned carts", "Coupons", "Campaigns", "Repurchase reminders", "Free delivery", "Customer emails"],
@@ -1564,44 +1592,56 @@ export const content: Record<Lang, Content> = {
       },
     },
     home: {
-      pageTitle: "ملخص المتجر",
+      pageTitle: "الرئيسية",
       summaryTab: "ملخص المتجر",
       welcome: "حيّاك الله، {name}",
       welcomeNoName: "حيّاك الله",
       welcomeSub: "هذا ملخص أداء متجرك اليوم.",
-      setupTitle: "أكمل إعداد متجرك",
-      setupProgress: "{done} من {total} مهام مكتملة",
-      setupCta: "متابعة الإعداد",
+      setupEyebrow: "تجهيز المتجر",
+      setupTitle: "رحلة إطلاق {name}",
+      setupProgress: "{done}/{total}",
+      setupCta: "ابدأ",
       summaryTitle: "ملخص {month}",
+      monthNote: "هذا الشهر",
       daily: "يومي",
       monthly: "شهري",
       visits: "الزيارات",
       netSales: "صافي المبيعات",
       orders: "الطلبات",
       totalOrders: "إجمالي الطلبات",
+      avgOrder: "متوسط الطلب",
       chartLabel: "مخطط المبيعات",
       viewReports: "استعرض كل التقارير",
+      up: "ارتفاع ",
+      down: "انخفاض ",
+      updatedAt: "آخر تحديث",
       goalTitle: "أضف هدفًا يحفّزك",
       goalHint: "الأهداف الواضحة تساعدك على التركيز وتتبّع نمو متجرك بسهولة.",
       goalBtn: "أضف هدف الشهر",
       goalLabel: "هدف المبيعات الشهري",
       goalSave: "حفظ الهدف",
       goalChange: "تغيير الهدف",
-      lastHourTitle: "الزيارات في آخر ساعة",
+      goalColor: "لون الشريط",
+      goalColorHint: "اكتب رمز اللون (Hex). اتركه فارغًا للون الإسبريسو.",
+      goalColorBad: "رمز غير صحيح: 3 أو 6 خانات مثل E67726.",
+      lastHourTitle: "الزوار في آخر ساعة",
       empty: "لا توجد بيانات بعد",
       emptyVisits: "سترى مزيدًا من البيانات هنا مع نمو متجرك.",
       latestTitle: "أحدث الطلبات",
+      allOrders: "كل الطلبات",
+      cols: ["#", "العميل", "الدفع", "الحالة", "المجموع"],
       emptyOrders: "ستظهر البيانات هنا عند توفّرها.",
       latestSample: [
-        { name: "ليلى أ.", total: "128", status: "مدفوع" },
-        { name: "عمر ك.", total: "245", status: "قيد الانتظار" },
-        { name: "نور س.", total: "96", status: "تم الشحن" },
+        { n: 1049, name: "مريم حداد", city: "عمّان · الجبيهة", pay: "cliq", status: "pending", total: "64" },
+        { n: 1048, name: "أحمد الزعبي", city: "إربد", pay: "cash", status: "pending", total: "23.5" },
+        { n: 1047, name: "هبة قاسم", city: "عمّان · الشميساني", pay: "cliq", status: "processing", total: "41" },
+        { n: 1046, name: "لينا عبدالله", city: "عمّان · عبدون", pay: "cliq", status: "pending", total: "50" },
+        { n: 1045, name: "حمزة خليل", city: "إربد", pay: "cash", status: "pending", total: "30.5" },
       ],
       cartsTitle: "السلات المتروكة",
-      cartsCount: "عدد السلات المتروكة",
-      cartsStillOpen: "ما زالت مفتوحة",
-      cartsLost: "الدخل المحتمل فقدانه",
-      cartsLink: "عرض التقرير الكامل",
+      cartsToday: "سلة يمكنك تذكير أصحابها اليوم",
+      cartsWaiting: "مبيعات تنتظر في السلات",
+      cartsRemind: "أرسل تذكيراً",
     },
     marketing: {
       menu: ["السلات المتروكة", "الكوبونات", "حملات تسويقية", "تذكيرات إعادة الشراء", "التوصيل المجاني", "إيميلات العملاء"],
