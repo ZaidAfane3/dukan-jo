@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { qrMatrix, qrPath } from "./qr";
+import { CopyGlyph, CopyStatus, CopyWords, copyWords, useCopyFeedback } from "./CopyButton";
 
 /* "Share" for a store's link. On a phone it opens the phone's own share sheet (it already lists WhatsApp, Instagram and
    the rest). On a computer, where that sheet is missing or does nothing useful, it opens a small menu instead: WhatsApp,
@@ -30,7 +31,6 @@ const icons = {
   x: <svg {...ic}><path d="M4 4l16 16M20 4 4 20" /></svg>,
   plane: <svg {...ic}><path d="M21 4 3 11l6 2 2 6 3-4 4 3 3-14Z" /><path d="m9 13 8-6" /></svg>,
   mail: <svg {...ic}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>,
-  copy: <svg {...ic}><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h8" /></svg>,
   qr: <svg {...ic}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3" /></svg>,
   camera: <svg {...ic}><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><path d="M17.5 6.5h.01" /></svg>,
   back: <svg {...ic} className="h-4 w-4 shrink-0 rtl:rotate-180"><path d="m15 6-6 6 6 6" /></svg>,
@@ -58,7 +58,6 @@ export function ShareMenu({ url, title, lang, fileName = "store-qr", label, disa
   const w = words[lang];
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"list" | "qr">("list");
-  const [copied, setCopied] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
   /* a phone with its own share sheet: Share opens that sheet, so the QR code gets its own button beside it */
   const [phoneSheet, setPhoneSheet] = useState(false);
@@ -114,15 +113,8 @@ export function ShareMenu({ url, title, lang, fileName = "store-qr", label, disa
     setOpen(true);
   };
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      return; /* clipboard blocked: do not claim it was copied */
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
-  };
+  /* the menu's copy row: the row is the button, with the big copy look inside it (components/CopyButton.tsx) */
+  const copied = useCopyFeedback();
 
   const matrix = open && view === "qr" ? qrMatrix(url) : null;
   const download = async () => {
@@ -194,10 +186,11 @@ export function ShareMenu({ url, title, lang, fileName = "store-qr", label, disa
                   </li>
                 ))}
                 <li>
-                  <button type="button" onClick={() => void copy()} className={row}>
-                    <span className="text-primary">{icons.copy}</span>
-                    <span aria-live="polite">{copied ? w.copied : w.copy}</span>
+                  <button type="button" onClick={() => void copied.copy(url)} aria-label={w.copy} className={row}>
+                    <CopyGlyph state={copied.state} pulse={copied.pulse} size={16} />
+                    <CopyWords state={copied.state} idle={w.copy} copied={w.copied} failed={copyWords[lang].failed} className="justify-items-start" />
                   </button>
+                  <CopyStatus state={copied.state} copied={w.copied} failed={copyWords[lang].couldNot} />
                 </li>
                 <li>
                   <button type="button" onClick={() => setView("qr")} className={row}>

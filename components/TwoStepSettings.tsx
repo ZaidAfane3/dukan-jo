@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CopyButton } from "./CopyButton";
 import { secondsText } from "./EmailCodeStep";
 import { merchantCall, onServer } from "./merchantApi";
 import { usePrefs } from "./Prefs";
@@ -188,7 +189,6 @@ export function TwoStepSettings({ email }: { email?: string }) {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [byRecovery, setByRecovery] = useState(false);
   /* turning it off: whether the last code asked for really went (if not, the form still opens for a recovery code) */
   const [offSent, setOffSent] = useState(false);
@@ -332,17 +332,6 @@ export function TwoStepSettings({ email }: { email?: string }) {
     if (!turnedOn) setLeft(null);
   };
 
-  const copyCodes = async () => {
-    if (!codes) return;
-    try {
-      await navigator.clipboard.writeText(codes.join("\n"));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard blocked: the codes can still be selected */
-    }
-  };
-
   const ready6 = step === "on" || (byRecovery ? recoveryReady(code) : code.length === 6);
 
   return (
@@ -432,9 +421,9 @@ export function TwoStepSettings({ email }: { email?: string }) {
             ))}
           </ul>
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={() => void copyCodes()} className={ghost}>
-              {copied ? w.copied : w.copyAll}
-            </button>
+            {/* the big copy button (components/CopyButton.tsx), one code per line; when the browser refuses, the codes
+                can still be selected (the list is select-all) */}
+            <CopyButton value={codes.join("\n")} label={w.copyAll} copiedLabel={w.copied} frame={ghost} />
             <button type="button" onClick={() => setCodes(null)} className={primary}>
               {w.saved}
             </button>

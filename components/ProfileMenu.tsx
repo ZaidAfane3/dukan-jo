@@ -14,6 +14,7 @@ import { storeAddress, storeUrl } from "./siteAddress";
 import { onServer } from "./merchantApi";
 import { StoreStatus } from "./StoreStatus";
 import { useLogOut } from "./LogOut";
+import { CopyButton } from "./CopyButton";
 
 const ico = {
   viewBox: "0 0 24 24",
@@ -28,7 +29,6 @@ const ico = {
 
 const i = {
   link: <svg {...ico} className="h-4 w-4"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>,
-  copy: <svg {...ico} className="h-4 w-4"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>,
   chevron: <svg {...ico} className="h-4 w-4"><path d="m6 9 6 6 6-6" /></svg>,
   book: <svg {...ico}><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5ZM4 19a2 2 0 0 1 2-2h13" /></svg>,
   headset: <svg {...ico}><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v5H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1ZM20 14h-3v5h3a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1Z" /></svg>,
@@ -104,7 +104,6 @@ export function ProfileMenu() {
   const [open, setOpen] = useState(false);
   const [store, setStore] = useState<{ name: string; slug: string; color: string }>({ name: "", slug: "", color: "#e67726" });
   const [logo, setLogo] = useState<LogoConfig>({ kind: "letter", sample: "shop", image: "" });
-  const [copied, setCopied] = useState(false);
   /* the same answer as the designer's badge: the store opens to customers with its first save */
   const [live, setLive] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
@@ -148,16 +147,6 @@ export function ProfileMenu() {
   const atAddress = live && !!store.slug && signedIn;
 
   const tour = useDemo();
-  const copy = async () => {
-    if (!link || tour) return;
-    try {
-      await navigator.clipboard.writeText(storeUrl(store.slug));
-    } catch {
-      return; /* clipboard blocked: do not claim it was copied */
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
-  };
 
   const row = "flex w-full items-center gap-3 px-5 py-3.5 text-sm font-medium transition-colors hover:bg-fg/[0.05]";
   const head = "flex w-full items-center justify-between px-5 py-3.5 text-sm font-bold";
@@ -187,11 +176,18 @@ export function ProfileMenu() {
             <div className="min-w-0">
               <p dir="auto" className="truncate text-base font-bold ltr:text-left rtl:text-right">{name}</p>
               {/* the store's address, written out: pressing it opens the store as visitors see it */}
-              {link && (atAddress ? (
-                <a href={storeUrl(store.slug)} target="_blank" rel="noopener noreferrer" onClick={go} dir="ltr" className="mt-0.5 block truncate text-xs font-medium text-muted hover:text-primary hover:underline">{link}</a>
-              ) : (
-                <p dir="ltr" className="mt-0.5 truncate text-xs font-medium text-muted">{link}</p>
-              ))}
+              {/* the small copy button beside it (components/CopyButton.tsx): a menu has no room for the big one. The
+                  tour's link is made up, so it is off there */}
+              {link && (
+                <div className="mt-0.5 flex min-w-0 items-center gap-1">
+                  {atAddress ? (
+                    <a href={storeUrl(store.slug)} target="_blank" rel="noopener noreferrer" onClick={go} dir="ltr" className="block min-w-0 truncate text-xs font-medium text-muted hover:text-primary hover:underline">{link}</a>
+                  ) : (
+                    <p dir="ltr" className="min-w-0 truncate text-xs font-medium text-muted">{link}</p>
+                  )}
+                  <CopyButton size="icon" value={storeUrl(store.slug)} label={t.copy} copiedLabel={t.copied} disabled={tour} title={tour ? demoOffText(lang) : undefined} className="-my-2" />
+                </div>
+              )}
               <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-primary">
                 {atAddress ? (
                   <a href={storeUrl(store.slug)} target="_blank" rel="noopener noreferrer" onClick={go} className="inline-flex items-center gap-1.5 hover:underline">
@@ -208,12 +204,6 @@ export function ProfileMenu() {
                     {t.visit}
                     {i.link}
                   </span>
-                )}
-                {link && (
-                  <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 hover:underline">
-                    {copied ? t.copied : t.copy}
-                    {i.copy}
-                  </button>
                 )}
               </div>
             </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { brandName } from "./content";
+import { CopyButton } from "./CopyButton";
 import { DashboardBar } from "./DashboardBar";
 import { demoOff, demoOffText, useDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
@@ -118,16 +119,6 @@ export function StoreLink() {
   const flashMsg = (m: string) => {
     setFlash(m);
     setTimeout(() => setFlash(""), 1600);
-  };
-
-  const copyUrl = async () => {
-    if (tour) return;
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      return; /* clipboard blocked: do not claim it was copied */
-    }
-    flashMsg(c.copied);
   };
 
   /* only this page shows the link: its undo goes when it closes */
@@ -326,7 +317,9 @@ export function StoreLink() {
                 <p dir="ltr" className="break-all text-lg font-bold">{url}</p>
               )}
               <div className="flex items-center gap-4 text-sm font-semibold text-primary">
-                <button type="button" onClick={copyUrl} className="hover:underline">{flash === c.copied ? c.copied : c.copy}</button>
+                {/* the big copy button: this panel has room (components/CopyButton.tsx). The tour's link is made up, so
+                    it is off there, as Share is */}
+                <CopyButton value={url} label={c.copy} copiedLabel={c.copied} disabled={tour} title={tour ? demoOffText(lang) : undefined} />
                 {/* the phone's share sheet, or on a computer a menu: WhatsApp, Facebook, X, Telegram, email, copy, QR code */}
                 <ShareMenu url={storeUrl(slug)} title={loadSetup()?.name || c.shareTitle} lang={lang} fileName={`${slug}-qr`} disabled={tour} disabledTitle={demoOffText(lang)} className={`hover:underline ${demoOff}`} />
                 {/* the store as his visitors see it, at its address (app/[slug]) */}
