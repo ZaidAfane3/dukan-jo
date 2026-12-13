@@ -29,7 +29,10 @@
 .cz-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 4px 0 22px; flex-wrap: wrap; }
 .cz-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: var(--cz-brand-tint); color: var(--cz-brand-ink); border-radius: 999px; padding: 7px 14px; font-size: 12.5px; line-height: 1; font-weight: 600; margin-bottom: 14px; }
 .cz-head h1 { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
-.cz-head h1 em { font-style: italic; font-weight: 700; color: var(--cz-brand); }
+/* the accent words in the mock-up's calligraphy: Aref Ruqaa in Arabic (upright, a little larger), Amiri italic in English
+   (the same fonts as the Reminders page's heading) */
+.cz-head h1 em { font-style: italic; font-weight: 700; color: var(--cz-brand); font-family: var(--font-lp-calli), Georgia, serif; }
+html[lang="ar"] .cz-head h1 em { font-style: normal; font-size: 1.12em; font-family: var(--font-ruqaa), var(--font-sans); }
 .cz-head p { margin: 6px 0 0; color: var(--cz-muted); max-width: 620px; font-size: 14px; }
 
 /* the period, the chips' row and the sort: pill switches (PARITY: the shared gliding Pill) */

@@ -429,11 +429,13 @@ export function AbandonedCarts() {
     return ar ? (d === 1 ? "أمس" : d === 2 ? "قبل يومين" : `قبل ${d}${d <= 10 ? " أيام" : " يومًا"}`) : d === 1 ? "Yesterday" : `${d} days ago`;
   };
   const pieces = (n: number) => (ar ? (n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : `${n} منتجات`) : `${n} ${n === 1 ? "product" : "products"}`);
-  const firstOf = (c: Cart) => {
+  /* the first product's name, and how many more ("" when it is the only one). Apart, so the name (typed by the merchant,
+     in either language) is isolated from the words around it and never swaps places with them */
+  const firstOf = (c: Cart): [string, string] => {
     const names = c.lines.length ? c.lines.map((x) => x.name) : c.products;
     const o = names.length - 1;
-    if (o <= 0) return names[0] ?? "";
-    return names[0] + (ar ? (o === 1 ? " ومنتج آخر" : o === 2 ? " ومنتجان آخران" : ` و${o} منتجات أخرى`) : ` + ${o} more`);
+    if (o <= 0) return [names[0] ?? "", ""];
+    return [names[0], ar ? (o === 1 ? " ومنتج آخر" : o === 2 ? " ومنتجان آخران" : ` و${o} منتجات أخرى`) : ` + ${o} more`];
   };
   const nameOf = (c: Cart) => c.name || c.contact;
 
@@ -718,7 +720,15 @@ export function AbandonedCarts() {
                           <div>
                             {/* a cart with no name shows its email or mobile, written left to right */}
                             <b dir={c.name ? undefined : "ltr"} className={c.name ? undefined : "rtl:text-right"} title={c.name && c.contact ? c.contact : undefined}>{name}</b>
-                            <small>{c.city ? `${c.city} · ${ago(h)}` : ago(h)}</small>
+                            {/* the city is what the customer picked, maybe in the other language: isolated, as the name is */}
+                            <small>
+                              {c.city && (
+                                <>
+                                  <bdi>{c.city}</bdi> ·{" "}
+                                </>
+                              )}
+                              {ago(h)}
+                            </small>
                           </div>
                           <span className={`cz-heat ${heat}`} title={heatTip}>
                             {heat === "hot" && <Ico d={P.flame} size={13} />}
@@ -734,7 +744,10 @@ export function AbandonedCarts() {
                             {extra > 0 && <span className="cz-more">+{extra}</span>}
                           </div>
                           <div className="cz-pn">
-                            <span>{firstOf(c)}</span>
+                            <span>
+                              <bdi>{firstOf(c)[0]}</bdi>
+                              {firstOf(c)[1]}
+                            </span>
                             <small>{pieces(c.items)}</small>
                           </div>
                         </div>
