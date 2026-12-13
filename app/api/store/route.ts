@@ -14,6 +14,8 @@ import { cleanThemeState, themeInUse, themeOwner } from "@/server/themeOwnership
 import { stripPaidLooks } from "@/components/themeLooks";
 import { valueVersion } from "@/server/storeVersion";
 import { keepLegalPages } from "@/server/legalPages";
+import { enforcePagesSave } from "@/server/infoPages";
+import { readSetting } from "@/server/settings";
 import { slugHeld } from "@/server/slugHolds";
 import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "@/components/orderNumbers";
@@ -258,6 +260,16 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     if (next !== null) {
       entry[1] = next;
       rewritten[entry[0]] = next;
+    }
+  }
+  /* his info pages: formatted text cleaned again here, and the editor's parts Diwan switched off not kept
+     (server/infoPages.ts); the browser gets back what was kept */
+  const pagesEntry = set.find(([k]) => k === "seen-pages");
+  if (pagesEntry) {
+    const kept = enforcePagesSave(pagesEntry[1] as string, await readSetting("info_pages"));
+    if (kept !== null) {
+      pagesEntry[1] = kept;
+      rewritten["seen-pages"] = kept;
     }
   }
   const tooLong = set.find(([, v]) => (v as string).length > MAX_VALUE);

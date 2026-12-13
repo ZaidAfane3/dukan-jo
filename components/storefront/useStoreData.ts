@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
-import { usePublicSettings } from "../platformPublic";
-import { starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
+import { publicSettings, usePublicSettings } from "../platformPublic";
+import { pagesForShow, starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
+import type { RichBi, RichDoc } from "../richDoc";
 import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import type { SectionConfig } from "./config";
@@ -71,7 +72,8 @@ export type StoreData = {
   categories: string[];
   links: { id: number; title: string }[];
   /* Every published page of the store, with its text: buttons can lead to any of them, and the footer shows the ones that asked to be there */
-  pages: { id: number; title: string; content: string; sections: SectionConfig[] }[];
+  /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
+  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[] }[];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
   pickup: boolean;
   /* With his own courier: his delivery fee per order (0 is free, his choice), or "ask" when he never set one (the
@@ -89,6 +91,8 @@ export type StoreData = {
 };
 
 type Bi = { en: string; ar: string };
+/* a page as the store reads it (InfoPages.tsx InfoPage, or what the server sent a visitor) */
+type ShowPage = { id: number; type: number; created: number; published: boolean; footer: boolean; title: Bi; content: Bi; rich?: RichBi; legal?: unknown; auto?: unknown; sections?: SectionConfig[] };
 
 const demo: { name: Bi; category: Bi; price: number; sale: number | null; featured: boolean; hue: number; qty?: number }[] = [
   { name: { en: "Everyday backpack", ar: "حقيبة ظهر يومية" }, category: { en: "Bags", ar: "حقائب" }, price: 34, sale: null, featured: true, hue: 190 },
@@ -190,9 +194,19 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
 
   const other = lang === "ar" ? "en" : "ar";
   /* the same list the Info pages dashboard and the designer's page menu show: a store that never saved its pages has the starting ones */
-  const allPages = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : loadPages()) as { id: number; published: boolean; footer: boolean; title: Bi; content?: Bi; sections?: SectionConfig[] }[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
+  /* his own preview shows the pages as the store will (the server does the same for visitors): an automated policy with
+     Diwan's template, plain text where Diwan switched the formatting off (platformSettings.ts pagesForShow) */
+  const own = (): ShowPage[] => {
+    const ps = publicSettings();
+    return pagesForShow(loadPages() as ShowPage[], ps.store_legal_templates, ps.info_pages);
+  };
+  const allPages = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
   const pages = allPages.filter((p) => p.footer).map((p) => ({ id: p.id, title: p.title[lang] || p.title[other] }));
-  const pageList = allPages.map((p) => ({ id: p.id, title: p.title[lang] || p.title[other], content: p.content?.[lang] || p.content?.[other] || "", sections: Array.isArray(p.sections) ? p.sections : [] }));
+  const pageList = allPages.map((p) => {
+    /* the formatted text of the language shown, else of the other language when this one has no text at all */
+    const rich = p.content?.[lang] ? p.rich?.[lang] : p.rich?.[lang] ?? p.rich?.[other];
+    return { id: p.id, title: p.title[lang] || p.title[other], content: p.content?.[lang] || p.content?.[other] || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [] };
+  });
 
   return {
     name: setup?.name?.trim() || defaultStoreName(lang),

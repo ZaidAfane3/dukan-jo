@@ -121,7 +121,17 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
         ...(tour ? [] : [{ label: lang === "ar" ? "خيارات التوصيل" : "Delivery options", href: "/delivery" }]),
       ],
     },
-    { key: "pages", label: lang === "ar" ? "الصفحات التعريفية" : "Info pages", icon: icons.doc, href: "/pages", section: "pages" },
+    /* two screens, as the mock-up has them: Dukkan's policies and his own (/pages), and his other pages (/pages/mine) */
+    {
+      key: "pages",
+      label: lang === "ar" ? "الصفحات التعريفية" : "Info pages",
+      icon: icons.doc,
+      section: "pages",
+      sub: [
+        { label: lang === "ar" ? "السياسات" : "Policies", href: "/pages" },
+        { label: lang === "ar" ? "الصفحات" : "Pages", href: "/pages/mine" },
+      ],
+    },
     /* Dukkan's guides and news (/from-dukkan) open from the bell's panel and the profile menu, not from here */
     {
       key: "reports",

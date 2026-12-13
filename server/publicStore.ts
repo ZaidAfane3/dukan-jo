@@ -11,6 +11,8 @@ import { db } from "./db";
 import { cliqOpenFor } from "./commission";
 import { courierApproved } from "./courierProof";
 import { keepLegalPages } from "./legalPages";
+import { readSettings } from "./settings";
+import { pagesForShow } from "@/components/diwan/platformSettings";
 import { themeInUse, themeOwner } from "./themeOwnership";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
@@ -97,7 +99,7 @@ export async function publicStore(slug: string): Promise<PublicStore | null> {
     const kept = await keepLegalPages(pool, shop.account_id).catch((e) => (console.error("[pages] keeping legal pages", shop.account_id, e), null));
     if (kept !== null) data.set("seen-pages", kept);
   }
-  return shapePublicStore(
+  const shaped = await shapePublicStore(
     shop,
     data,
     async () => {
@@ -110,6 +112,13 @@ export async function publicStore(slug: string): Promise<PublicStore | null> {
     (phone) => courierApproved(pool, shop.account_id, phone),
     () => cliqOpenFor(shop.account_id, pool as never),
   );
+  /* a policy with «استخدم السياسة التلقائية» on shows Diwan's template as it is now, and with the formatting switched
+     off in Diwan every page shows its plain text (platformSettings.ts pagesForShow) */
+  if (shaped.status === "open" && shaped.pages) {
+    const s = await readSettings(["store_legal_templates", "info_pages"]);
+    shaped.pages = pagesForShow(shaped.pages as Parameters<typeof pagesForShow>[0], s.store_legal_templates, s.info_pages);
+  }
+  return shaped;
 }
 
 /** What a visitor may see of a shop, from its shops row and its saved data (only READ_KEYS are looked at). `starter`

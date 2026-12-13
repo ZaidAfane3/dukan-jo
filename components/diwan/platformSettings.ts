@@ -41,6 +41,15 @@ export type CommissionSettings = { rateBp: number; payHours: number; graceDays: 
 /* Where merchants pay Dukkan its commission, shown on the Wallet's pay slip: the CliQ alias and the name on it, the bank
    (both languages), the account name and the IBAN */
 export type CommissionPayee = { cliqAlias: string; cliqName: string; bank: Bi; accountName: string; iban: string };
+/* The info pages' full-page editor (components/InfoPages.tsx), each part with its own switch in Diwan (rule: every new
+   option has one, enforced by the server):
+   - rich: the formatting bar (headings, bold, links, lists...). Off: merchants write plain text, a store shows every
+     page as plain text and the server keeps no formatting from a save.
+   - auto: «استخدم السياسة التلقائية» on the return, terms and privacy policies (their text follows Diwan's templates
+     above). Off: the switch is not shown, every policy shows the text it has saved, and a save keeps no switch on.
+   - ownPolicies: «+ سياسة جديدة», policies of his own listed with Dukkan's three. Off: the button is not shown and
+     such a policy is listed (and saved) as an ordinary page. */
+export type InfoPagesSwitches = { rich: boolean; auto: boolean; ownPolicies: boolean };
 
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
@@ -52,6 +61,7 @@ export type PlatformSettings = {
   support_reply_hours: number;
   commission: CommissionSettings;
   commission_payee: CommissionPayee;
+  info_pages: InfoPagesSwitches;
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -60,12 +70,12 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "info_pages"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
    signed in. */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "info_pages"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -132,6 +142,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     accountName: "DUKAN LLC",
     iban: "JO00 0000 0000 0000 0000 0000 0000 00",
   },
+  /* SAMPLE default: the editor as the mock-up has it, every part on; staff can switch each off */
+  info_pages: { rich: true, auto: true, ownPolicies: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -159,6 +171,43 @@ export function legalTemplateOf(page: { id: number; type: number; created: numbe
   const k = (["returns", "terms", "privacy"] as const)[i];
   if (!k || page.type !== (k === "returns" ? 1 : 2)) return null;
   return page.created === STARTER_MADE - i * 1000 || page.created < FIXED_STARTERS_SINCE ? k : null;
+}
+
+/** Which of Dukkan's three policies a page is: the one it was made as from its empty row (its "legal" field, since
+    13 Dec 2026), or a starting page of an older store (legalTemplateOf). Null for any other page. */
+export function legalOf(page: { id: number; type: number; created: number; legal?: unknown }): LegalPage | null {
+  if (typeof page.legal === "string" && (LEGAL_PAGES as readonly string[]).includes(page.legal)) return page.legal as LegalPage;
+  return legalTemplateOf(page);
+}
+
+/** The id, type and "created" time a policy made from its empty row gets: those of the starting page it would have been
+    (so older pages and lists still know it as that policy, legalTemplateOf), unless that id is taken by another page */
+export function legalStarter(k: LegalPage): { id: number; type: 1 | 2; created: number } {
+  const i = LEGAL_PAGES.indexOf(k);
+  return { id: i + 1, type: k === "returns" ? 1 : 2, created: STARTER_MADE - i * 1000 };
+}
+
+/* Since 13 Dec 2026 a new store's policies start empty (owner, 9 Dec; the mock-up): he fills one with «استخدم السياسة
+   التلقائية» or writes it. A store that went live before then keeps the filled copy it was given (server/legalPages.ts). */
+export const EMPTY_POLICIES_SINCE = Date.UTC(2026, 11, 13, 21, 0);
+
+type ShownPage = { id: number; type: number; created: number; legal?: unknown; auto?: unknown; rich?: unknown; title: Bi; content: Bi };
+/** The pages as the store shows them, by Diwan's switches: a policy with «استخدم السياسة التلقائية» on shows Diwan's
+    template as it is now (its text "updates with it"), and with the formatting switched off a page shows its plain
+    text. The same on the server (server/publicStore.ts) and in his own preview (storefront/useStoreData.ts). */
+export function pagesForShow<P extends ShownPage>(pages: P[], templates: StoreLegalTemplates, sw: InfoPagesSwitches): P[] {
+  return pages.map((p) => {
+    const k = sw.auto && p.auto === true ? legalOf(p) : null;
+    if (k) {
+      const { rich: _r, ...rest } = p;
+      return { ...rest, title: { ...templates[k].title }, content: { ...templates[k].body } } as P;
+    }
+    if (!sw.rich && p.rich !== undefined) {
+      const { rich: _r, ...rest } = p;
+      return rest as P;
+    }
+    return p;
+  });
 }
 
 export const LIMITS = {
@@ -315,6 +364,11 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       if (rateBp === null || payHours === null || graceDays === null || silver === null || gold === null || black === null) return null;
       if (!okLevels(silver, gold, black)) return null;
       return { rateBp, payHours, graceDays, silver, gold, black };
+    }
+
+    case "info_pages": {
+      if (!isObj(v) || typeof v.rich !== "boolean" || typeof v.auto !== "boolean" || typeof v.ownPolicies !== "boolean") return null;
+      return { rich: v.rich, auto: v.auto, ownPolicies: v.ownPolicies };
     }
 
     case "commission_payee": {

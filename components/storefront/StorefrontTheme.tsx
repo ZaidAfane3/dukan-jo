@@ -27,6 +27,7 @@ import { useVisitorStore } from "./visitorStore";
 import { sendVisit } from "../storeVisits";
 import { usePageTitle } from "../pageTitle";
 import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visitorBasket";
+import { RichBody } from "../richText";
 
 /* The public store gives each product, each page and each category of the store its own address: /<store>?p=<product
    id>, ?page=<page id> or ?category=<category name>, and a search on the home page /<store>?q=<words>. A reload or a
@@ -1400,7 +1401,11 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
                   {lang === "ar" ? "العودة إلى المتجر" : "Back to the store"}
                 </button>
                 <h1 className={`mt-6 font-extrabold leading-tight text-[var(--sf-title)] ${compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>{shownPage.title}</h1>
-                {shownPage.content.trim() && (
+                {/* a page written with the formatting bar shows its formatting (drawn with React elements only: richText.tsx);
+                    one saved before shows its plain text, a paragraph per line */}
+                {shownPage.rich ? (
+                  <RichBody doc={shownPage.rich} className={`mt-8 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`} />
+                ) : shownPage.content.trim() && (
                   <div className={`mt-8 space-y-5 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`}>
                     {shownPage.content.split("\n").map((l) => l.trim()).filter((l, i) => l && !(i === 0 && l === shownPage.title)).map((l, i) => (
                       <p key={i}>{l}</p>
