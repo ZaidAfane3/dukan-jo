@@ -540,7 +540,8 @@ function RenameForm({ name, taken, onSave, onCancel }: { name: string; taken: st
       )}
       <div id={`${id}-help`} className="flex justify-between gap-2.5 text-[11.5px] text-muted">
         <span aria-live="polite" className={value.length >= NAME_MAX ? "font-bold text-amber-700" : ""}>
-          <span dir="ltr" className="tabular-nums">{value.length} / {NAME_MAX}</span> {w.chars}
+          {/* no forced left-to-right: in Arabic the count reads «0 / 40» from the right, as in the mock-up */}
+          <span className="tabular-nums">{value.length} / {NAME_MAX}</span> {w.chars}
         </span>
         <span className="hidden sm:inline">{w.renameKeys}</span>
       </div>
