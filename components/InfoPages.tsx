@@ -964,6 +964,8 @@ function Editor({
         </button>
         <span className="text-[#6e5f52]">{policy ? c.pathPol : c.pathPages}</span>
       </div>
+      {/* PARITY: use the shared top bar's crumb (build-shared-2026-12-13): the mock-up puts the policy's title there while
+          its editor is open (mps.js pgEditor); the app's top bar has no crumb yet */}
       <Head
         eyebrow={c.policies}
         title={heading}

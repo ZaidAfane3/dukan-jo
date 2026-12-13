@@ -15,7 +15,8 @@ import { merchantMoney } from "./moneyText";
 import { qrMatrix, qrPath } from "./qr";
 import { storeUrl } from "./siteAddress";
 import { load as loadPages } from "./InfoPages";
-import { usePublicSettings } from "./platformPublic";
+import { publicSettings, usePublicSettings } from "./platformPublic";
+import { pagesForShow } from "./diwan/platformSettings";
 
 /* The A4 invoice, the merchant's only invoice (owner, 13 Dec 2026: the printer receipt is gone). One sheet, drawn two
    ways: on «تخصيص الفواتير» (components/Invoices.tsx) with sample data, so every setting shows at once, and from an
@@ -72,7 +73,9 @@ function products() {
 /* the store's own return policy (its published return page), in the invoice's language, without the title line the
    page's text starts with; "" when there is none */
 function returnPolicy(L: Lang): string {
-  const page = loadPages().find((p) => p.type === 1 && p.published);
+  /* as the store shows it: with «استخدم السياسة التلقائية» on, Diwan's template as it is now (platformSettings.ts) */
+  const ps = publicSettings();
+  const page = pagesForShow(loadPages(), ps.store_legal_templates, ps.info_pages).find((p) => p.type === 1 && p.published);
   if (!page) return "";
   const text = (page.content[L] || page.content[L === "ar" ? "en" : "ar"] || "").trim();
   const lines = text.split(/\n+/).map((x) => x.trim()).filter(Boolean);
