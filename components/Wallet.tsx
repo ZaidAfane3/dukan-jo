@@ -14,6 +14,7 @@ import { sendNow } from "./serverSync";
 import { storeToday } from "./records";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
 import { DUKKAN_MARK_PATH } from "./DukkanMark";
+import { DateRangePicker } from "./dash/DatePicker";
 import { CLIQ_LEVEL, commissionOf, daysText, deliveredText, hoursText, ordersText, rateText, thresholdsOf, type WalletData, type WalletPay, type WalletRow } from "./commission";
 import { Bank, FILE_MAX, growIn, Icon, IC, Line, money, payByText, reduced, shrinkOut, TICK, TT, wait, WalletGlyph, WalletToast, X_PATH, ZIG_POINTS, type Lang, type WalletToastMsg } from "./walletBits";
 import Link from "next/link";
@@ -541,8 +542,8 @@ function RingButton({ pct, lang, tip, expanded, onClick }: { pct: number; lang: 
 }
 
 /* ---------- «شهري / يومي» and the calendar button ---------- */
-/* TODO(date picker): the owner picked the easyui Date Picker for every date picker Dukkan builds; until it is built,
-   the calendar button opens two of the browser's own date fields (a day: the same date in both) */
+/* the calendar button opens the shared easyui-style date picker's start / end pair (components/dash/DatePicker.tsx;
+   a day: the start alone, the same date in both) */
 function PeriodControls({ w, per, range, today, open, setOpen, pick, pickRange }: {
   w: W; per: Per; range: Range; today: string; open: boolean; setOpen: (v: boolean) => void; pick: (p: Per) => void; pickRange: (r: Range) => void;
 }) {
@@ -553,7 +554,8 @@ function PeriodControls({ w, per, range, today, open, setOpen, pick, pickRange }
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    /* the date picker's calendar sits outside this box (on the page's body): a press in it keeps the popover open */
+    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && !(e.target as Element).closest?.(".dk-dp-pop") && setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", esc);
@@ -593,32 +595,20 @@ function PeriodControls({ w, per, range, today, open, setOpen, pick, pickRange }
       {open && (
         <div className="wl-range" role="dialog" aria-label={tip}>
           <p>{tip}</p>
-          <label>
-            {t("الفترة", "Period")}
-            <input
-              type="date"
-              min="2025-01-01"
-              max={today}
-              value={from}
-              onChange={(e) => {
-                setFrom(e.target.value);
-                apply(e.target.value, to);
-              }}
-            />
-          </label>
-          <label>
-            {t("نهاية الفترة", "End of the range")}
-            <input
-              type="date"
-              min={from || "2025-01-01"}
-              max={today}
-              value={to}
-              onChange={(e) => {
-                setTo(e.target.value);
-                apply(from, e.target.value);
-              }}
-            />
-          </label>
+          {/* the shared date picker's pair (as the mock-up's data-dp-range on this pair): the start alone is one day */}
+          <DateRangePicker
+            start={from}
+            end={to}
+            min="2025-01-01"
+            max={today}
+            labels={{ start: t("بداية الفترة", "Start of the range"), end: t("نهاية الفترة", "End of the range") }}
+            className="wl-dr"
+            onChange={(r) => {
+              setFrom(r.start);
+              setTo(r.end);
+              apply(r.start, r.end);
+            }}
+          />
         </div>
       )}
     </div>

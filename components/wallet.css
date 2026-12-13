@@ -91,8 +91,9 @@ html[lang="en"] .wl-title em { font-family: var(--font-lp-calli), Georgia, serif
 .wl-hb.on { color: var(--w-ink); border-color: var(--w-ink); }
 .wl-range { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 8; width: 260px; padding: 14px; background: var(--w-white); border: 1px solid var(--w-line); border-radius: 16px; box-shadow: 0 18px 40px -16px rgba(27, 18, 12, 0.35); display: grid; gap: 10px; }
 .wl-range p { margin: 0; font-size: 13px; font-weight: 600; }
-.wl-range label { display: grid; gap: 4px; font-size: 12px; color: var(--w-muted); }
-.wl-range input { height: 36px; border-radius: 10px; border: 1px solid rgb(var(--fg) / 0.15); background: var(--w-white); color: var(--w-ink); padding: 0 10px; font: inherit; font-size: 14px; }
+/* the date picker's start / end pair, one above the other in the narrow popover, at the old date boxes' size */
+.wl-range .wl-dr { flex-direction: column; align-items: stretch; gap: 8px; }
+.wl-range .wl-dr > .dk-dp-field { flex: none; height: 36px; min-height: 36px; border-radius: 10px; background: var(--w-white); color: var(--w-ink); padding: 0 10px; font-size: 14px; }
 
 .wl-figs { display: grid; grid-template-columns: minmax(max-content, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: end; }
 .wl-fig { min-width: 0; }

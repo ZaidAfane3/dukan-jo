@@ -17,6 +17,7 @@ import { merchantCall, onServer } from "./merchantApi";
 import { flushSaves, pauseSaves, renameAccount } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { TwoStepSettings } from "./TwoStepSettings";
+import { DatePicker } from "./dash/DatePicker";
 import { CloseAccount } from "./CloseAccount";
 import { EmailCodeStep } from "./EmailCodeStep";
 import type { CodeAnswer } from "./accounts";
@@ -665,8 +666,8 @@ export function Settings() {
                 </div>
                 <div className="grid gap-3.5 sm:grid-cols-2">
                   <Field label={s.account.dob} error={err("dob")} id="set-dob">
-                    {/* PARITY: use <DatePicker> (the shared easyui date picker) once merged */}
-                    <input id="set-dob" aria-invalid={!!errors.dob} type="date" value={p.dob} min={DOB_MIN} max={today} onChange={(e) => set("dob", e.target.value)} className={`${field} ${errors.dob ? bad : ""}`} />
+                    {/* the shared easyui-style date picker (components/dash/DatePicker.tsx); "birth" opens on the years */}
+                    <DatePicker id="set-dob" mode="birth" aria-invalid={!!errors.dob} aria-describedby={errors.dob ? "set-dob-err" : undefined} value={p.dob} min={DOB_MIN} max={today} onChange={(v) => set("dob", v)} className={`${field} ${errors.dob ? bad : ""}`} />
                   </Field>
                   <div className="grid min-w-0 gap-[7px]">
                     <span id="set-gender" className="text-[13px] font-semibold">{s.account.gender}</span>
