@@ -8,6 +8,7 @@ import {
 } from "./campaignRules";
 import { brandName, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
+import { DashModal as Modal } from "./DashModal";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
 import { LengthCounter } from "./LengthCounter";
 import { onServer } from "./merchantApi";
@@ -39,6 +40,10 @@ type Row = {
   sent: number;
   failed: number;
   skipped: number;
+  /* readers who opened it and who pressed its button, each counted once (null: it carries no counting: started before
+     the counting, by SMS / WhatsApp, or while Diwan's campaign_tracking was off) */
+  opened: number | null;
+  clicked: number | null;
   note: string | null;
   createdAt: string;
   updatedAt: string;
@@ -48,7 +53,8 @@ type Row = {
 type Full = Row & Omit<CampaignContent, "channel">;
 /* unsubscribed: for good; paused: now, until their pause ends; reasons: how many times each was given. Counts only. */
 type Stats = { total: number; drafts: number; sent: number; lastAt: string | null; unsubscribed: number; paused: number; reasons: Record<UnsubReason, number> };
-type Info = { stats: Stats; today: { used: number; max: number }; emailOn: boolean; mobileOn: boolean; slug: string; unsubPage: UnsubMessage };
+/* tracking: Diwan's campaign_tracking; off, the page shows no Opened / Clicked */
+type Info = { stats: Stats; today: { used: number; max: number }; emailOn: boolean; mobileOn: boolean; tracking: boolean; slug: string; unsubPage: UnsubMessage };
 
 const arCustomers = (n: number) => (n === 1 ? "عميل واحد" : n === 2 ? "عميلان" : n % 100 >= 3 && n % 100 <= 10 ? `${n} عملاء` : n === 0 ? "0 عملاء" : `${n} عميلًا`);
 const enCustomers = (n: number) => (n === 1 ? "1 customer" : `${n.toLocaleString("en")} customers`);
@@ -56,8 +62,12 @@ const enCustomers = (n: number) => (n === 1 ? "1 customer" : `${n.toLocaleString
 const copy = {
   en: {
     title: "Campaigns",
-    sub: "Write one message and send it to your store's customers: everyone who ordered and everyone on your newsletter.",
-    create: "Create a campaign",
+    /* the page head, the mock-up's words */
+    eyebrow: "Campaigns",
+    head: { title: "One message, ", accent: "to every customer", sub: "Write it, pick who gets it, send." },
+    create: "New campaign",
+    /* the three numbers on each campaign's card */
+    nums: { to: "Sent to", opened: "Opened", clicked: "Clicked" },
     cards: { total: "Total campaigns", sent: "Messages sent", drafts: "Drafts" },
     today: (u: number, m: number) => `Sent today: ${u} of ${m}`,
     last: (d: string) => `Last sent ${d}`,
@@ -211,8 +221,10 @@ const copy = {
   },
   ar: {
     title: "حملات تسويقية",
-    sub: "اكتب رسالة واحدة وأرسلها إلى عملاء متجرك: كل من طلب منك وكل المشتركين في نشرتك البريدية.",
-    create: "إنشاء حملة",
+    eyebrow: "الحملات",
+    head: { title: "رسالة واحدة، ", accent: "لكل عملائك", sub: "اكتب، اختر الجمهور، وأرسل." },
+    create: "حملة جديدة",
+    nums: { to: "مستلم", opened: "فتح", clicked: "نقر" },
     cards: { total: "إجمالي الحملات", sent: "الرسائل المرسلة", drafts: "المسودات" },
     today: (u: number, m: number) => `أُرسل اليوم: ${u} من ${m}`,
     last: (d: string) => `آخر إرسال ${d}`,
@@ -238,7 +250,7 @@ const copy = {
     list: "جميع الحملات",
     empty: "لا توجد حملات بعد. أنشئ حملة لتخبر عملاءك بالمنتجات الجديدة أو العروض أو الأخبار.",
     tour: "حملات تجريبية: لا يُحفظ أو يُرسل شيء في الجولة.",
-    status: { draft: "مسودة", sending: "جارٍ الإرسال", sent: "أُرسلت", failed: "فشلت", stopped: "أُوقفت" } as Record<Status, string>,
+    status: { draft: "مسودة", sending: "قيد الإرسال", sent: "أُرسلت", failed: "فشلت", stopped: "أُوقفت" } as Record<Status, string>,
     stoppedDukkan: "أوقفها دكان",
     stoppedSuspended: "أُوقفت (المتجر موقوف)",
     channel: { email: "بريد إلكتروني", mobile: "رسالة نصية / واتساب" } as Record<CampaignChannel, string>,
@@ -410,6 +422,7 @@ const infoOf = (d: Record<string, any>): Info => ({
   today: d.today,
   emailOn: !!d.emailOn,
   mobileOn: !!d.mobileOn,
+  tracking: d.tracking === true,
   slug: String(d.slug ?? ""),
   unsubPage: { ar: String(d.unsubPage?.ar ?? ""), en: String(d.unsubPage?.en ?? "") },
 });
@@ -431,13 +444,14 @@ async function countOf(channel: CampaignChannel, a: CampaignAudience, signal?: A
 function samples(lang: Lang): { rows: Row[]; info: Info } {
   const ar = lang === "ar";
   const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
-  const base = { audience: EVERYONE, note: null, skipped: 0 };
+  const base = { audience: EVERYONE, note: null, skipped: 0, failed: 0 };
+  /* the mock-up's three campaigns of the perfume store, with its numbers (38% / 4.1% opened and clicked, and so on) */
   const rows: Row[] = [
-    { ...base, id: "s1", channel: "email", status: "sending", subject: ar ? "عروض نهاية الموسم" : "End of season offers", preview: ar ? "خصومات تصل إلى 40% على منتجات مختارة…" : "Up to 40% off selected products…", recipients: 248, sent: 150, failed: 1, createdAt: at(0.2), updatedAt: at(0.01), startedAt: at(0.02), finishedAt: null },
-    { ...base, id: "s2", channel: "email", status: "sent", subject: ar ? "وصلت تشكيلتنا الجديدة" : "Our new collection is here", preview: ar ? "اكتشف أحدث المنتجات في متجرنا…" : "Discover the newest products in our store…", recipients: 231, sent: 229, failed: 2, createdAt: at(8), updatedAt: at(8), startedAt: at(8), finishedAt: at(7.9) },
-    { ...base, id: "s3", channel: "email", status: "draft", subject: ar ? "أفكار هدايا العيد" : "Eid gift ideas", preview: ar ? "هدايا مميزة لكل من تحب…" : "Special gifts for everyone you love…", recipients: 0, sent: 0, failed: 0, createdAt: at(1), updatedAt: at(1), startedAt: null, finishedAt: null },
+    { ...base, id: "s1", channel: "email", status: "sent", subject: ar ? "عروض الجمعة البيضاء" : "White Friday offers", preview: ar ? "خصومات على عطورنا المختارة…" : "Offers on our chosen perfumes…", recipients: 1240, sent: 1240, opened: 471, clicked: 51, createdAt: at(9), updatedAt: at(8), startedAt: at(8), finishedAt: at(7.9) },
+    { ...base, id: "s2", channel: "email", status: "sending", subject: ar ? "وصل العود الجديد" : "New oud arrived", preview: ar ? "اكتشف عودنا الجديد…" : "Discover our new oud…", recipients: 860, sent: 412, opened: 0, clicked: 0, createdAt: at(0.2), updatedAt: at(0.01), startedAt: at(0.02), finishedAt: null },
+    { ...base, id: "s3", channel: "email", status: "sent", subject: ar ? "شكراً لعملائنا" : "Thank you customers", preview: ar ? "شكرًا لأنكم معنا…" : "Thank you for being with us…", recipients: 1102, sent: 1102, opened: 485, clicked: 29, createdAt: at(20), updatedAt: at(19), startedAt: at(19), finishedAt: at(18.9) },
   ];
-  return { rows, info: { stats: { total: 3, drafts: 1, sent: 379, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 3, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, today: { used: 1, max: CAMPAIGNS_PER_DAY }, emailOn: true, mobileOn: false, slug: "your-store", unsubPage: { ar: "", en: "" } } };
+  return { rows, info: { stats: { total: 3, drafts: 0, sent: 2754, lastAt: at(0.02), unsubscribed: 4, paused: 2, reasons: { "too-many": 3, "not-relevant": 1, "never-signed-up": 0, other: 1 } }, today: { used: 1, max: CAMPAIGNS_PER_DAY }, emailOn: true, mobileOn: false, tracking: true, slug: "your-store", unsubPage: { ar: "", en: "" } } };
 }
 
 /* ---------------- the page ---------------- */
@@ -590,65 +604,62 @@ export function Campaigns() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="marketing" subtabs={[c.title]} activeSub={0} />
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
-        <section className={`${card} flex flex-wrap items-start justify-between gap-4`}>
-          <div className="flex min-w-0 flex-1 items-start gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">{icons.megaphone}</span>
-            <div className="min-w-0">
-              <h1 className="text-lg font-extrabold">{c.title}</h1>
-              <p className="mt-1 text-sm text-muted">{c.sub}</p>
-            </div>
+        {/* The mock-up's head: the chip with the page's icon, the title with its orange words, the line, and the dark
+            «+ حملة جديدة» at its end. PARITY: use PageHead (the shared page head being built on build-shared-2026-12-13) */}
+        <header className="flex flex-wrap items-end justify-between gap-4 motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
+              {megaphoneIcon}
+              {c.eyebrow}
+            </span>
+            <h1 className="mt-2.5 text-[32px] font-bold leading-[1.2] tracking-[-0.01em] text-[#1b120c]">
+              {c.head.title}
+              <span className={accent(lang)}>{c.head.accent}</span>
+            </h1>
+            <p className="mt-1.5 max-w-[620px] text-muted">{c.head.sub}</p>
           </div>
-          <button type="button" onClick={() => setForm({ draft: null })} disabled={!info} className={`${btn} bg-primary text-white hover:bg-deep max-sm:w-full`}>
-            <span aria-hidden className="text-lg leading-none">+</span>
-            {c.create}
+          {/* PARITY: use the shared espresso pill button once build-shared-2026-12-13 is merged */}
+          <button
+            type="button"
+            onClick={() => setForm({ draft: null })}
+            disabled={!info}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-[#1b120c] px-4 py-[9px] text-[13px] font-semibold text-white transition duration-200 ease-[cubic-bezier(.22,1,.36,1)] enabled:hover:-translate-y-px enabled:active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50 max-sm:w-full max-sm:justify-center"
+          >
+            + {c.create}
           </button>
-        </section>
+        </header>
 
         {live === false && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-deep">{c.tour}</p>}
         {live && info && !info.emailOn && <p role="status" className="rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-800">{c.noSender}</p>}
+        {openFail && <p role="alert" className="text-sm text-rose-600">{openFail}</p>}
 
-        <section className="grid gap-4 sm:grid-cols-3" aria-live="polite">
-          {[
-            { k: c.cards.total, v: stats?.total, hint: info ? c.today(info.today.used, info.today.max) : "" },
-            { k: c.cards.sent, v: stats?.sent, hint: stats ? (stats.lastAt ? c.last(dateOf(stats.lastAt, lang)) : c.never) : "" },
-            { k: c.cards.drafts, v: stats?.drafts, hint: "" },
-          ].map((s) => (
-            <div key={s.k} className={card}>
-              <p className="text-sm text-muted">{s.k}</p>
-              <p className="mt-2 text-3xl font-extrabold tabular-nums">{shown && s.v !== undefined ? s.v.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en") : <span className="inline-block h-8 w-16 animate-pulse rounded-lg bg-fg/10 align-middle" />}</p>
-              {s.hint && <p className="mt-1 text-xs text-muted">{s.hint}</p>}
-            </div>
-          ))}
-        </section>
-        {shown && stats && (!!stats.unsubscribed || !!stats.paused || UNSUB_REASONS.some((x) => stats.reasons?.[x])) && <LeftCard stats={stats} c={c} lang={lang} />}
-
-        <section className={card}>
-          <h2 className="text-base font-bold">{c.list}</h2>
-          {openFail && <p role="alert" className="mt-2 text-sm text-rose-600">{openFail}</p>}
+        {/* every campaign as a card, three in a row (one under the other below 1100px, as the mock-up) */}
+        <section aria-label={c.list}>
           {live === null || (live && loading) ? (
-            <div className="mt-4 space-y-3" role="status" aria-label={c.loading}>
-              {[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-fg/[0.06]" />)}
+            <div className="grid gap-[18px] min-[1100px]:grid-cols-3" role="status" aria-label={c.loading}>
+              {[0, 1, 2].map((i) => <div key={i} className="h-[270px] animate-pulse rounded-[18px] bg-fg/[0.06] motion-reduce:animate-none" />)}
             </div>
           ) : live && failed ? (
-            <div className="mt-5 py-6 text-center">
+            <div className="py-6 text-center">
               <p role="alert" className="text-sm text-rose-600">{c.loadFail}</p>
               <button type="button" onClick={() => void read()} className={`${btn} mt-3 h-10 border border-fg/20 hover:bg-soft`}>{c.retry}</button>
             </div>
           ) : rows.length === 0 ? (
-            <div className="mt-5 flex flex-col items-center rounded-xl border border-dashed border-fg/20 px-4 py-10 text-center">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-primary">{icons.megaphone}</span>
+            <div className="flex flex-col items-center rounded-[18px] border border-dashed border-[#ebe4da] bg-white px-4 py-10 text-center">
+              {megaphoneBig}
               <p className="mt-3 max-w-md text-sm text-muted">{c.empty}</p>
-              <button type="button" onClick={() => setForm({ draft: null })} className={`${btn} mt-4 bg-primary text-white hover:bg-deep`}>{c.create}</button>
             </div>
           ) : (
             <>
-              <ul className="mt-4 divide-y divide-fg/10 rounded-xl border border-fg/10">
-                {rows.map((x) => (
-                  <CampaignItem
+              <ul className="grid gap-[18px] min-[1100px]:grid-cols-3">
+                {rows.map((x, i) => (
+                  <CampaignCard
                     key={x.id}
                     x={x}
+                    i={i}
                     c={c}
                     lang={lang}
+                    tracking={!!info?.tracking}
                     busy={opening === x.id}
                     asking={asking === x.id}
                     deleting={deleting === x.id}
@@ -673,6 +684,23 @@ export function Campaigns() {
           )}
         </section>
 
+        {/* Below the mock-up's cards, what the app does that the mock-up doesn't draw (kept until the owner decides): his
+            numbers with today's sending limit, who stopped his emails, and his unsubscribe page */}
+        <section className="grid gap-4 sm:grid-cols-3" aria-live="polite">
+          {[
+            { k: c.cards.total, v: stats?.total, hint: info ? c.today(info.today.used, info.today.max) : "" },
+            { k: c.cards.sent, v: stats?.sent, hint: stats ? (stats.lastAt ? c.last(dateOf(stats.lastAt, lang)) : c.never) : "" },
+            { k: c.cards.drafts, v: stats?.drafts, hint: "" },
+          ].map((s) => (
+            <div key={s.k} className={card}>
+              <p className="text-sm text-muted">{s.k}</p>
+              <p className="mt-2 text-3xl font-extrabold tabular-nums">{shown && s.v !== undefined ? s.v.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en") : <span className="inline-block h-8 w-16 animate-pulse rounded-lg bg-fg/10 align-middle" />}</p>
+              {s.hint && <p className="mt-1 text-xs text-muted">{s.hint}</p>}
+            </div>
+          ))}
+        </section>
+        {shown && stats && (!!stats.unsubscribed || !!stats.paused || UNSUB_REASONS.some((x) => stats.reasons?.[x])) && <LeftCard stats={stats} c={c} lang={lang} />}
+
         {shown && info && <UnsubPageBox key={live ? "live" : "tour"} c={c} lang={lang} saved={info.unsubPage} tour={live === false} />}
       </main>
 
@@ -695,7 +723,7 @@ export function Campaigns() {
           }}
         />
       )}
-      {viewing && <CampaignDetails x={viewing} c={c} lang={lang} onClose={() => setViewing(null)} />}
+      {viewing && <CampaignDetails x={viewing} c={c} lang={lang} tracking={!!info?.tracking} onClose={() => setViewing(null)} />}
     </div>
   );
 }
@@ -801,111 +829,120 @@ function UnsubPageBox({ c, lang, saved, tour }: { c: Copy; lang: Lang; saved: Un
 
 /* ---------------- one campaign in the list ---------------- */
 
+/* The status pill, in the mock-up's tones: sent green, sending amber; the app's other states (draft, failed, stopped)
+   in the same family (soft for a draft, red for failed or stopped) */
 function statusOf(x: Row, c: Copy): { text: string; tone: string } {
-  if (x.status === "stopped") return { text: x.note === "dukkan" ? c.stoppedDukkan : x.note === "suspended" ? c.stoppedSuspended : c.status.stopped, tone: "bg-rose-500/10 text-rose-700" };
+  const bad = "bg-[#fbe6e4] text-[#c0362c]";
+  if (x.status === "stopped") return { text: x.note === "dukkan" ? c.stoppedDukkan : x.note === "suspended" ? c.stoppedSuspended : c.status.stopped, tone: bad };
   const tone: Record<Status, string> = {
-    draft: "bg-fg/[0.07] text-fg/80",
-    sending: "bg-sky-500/10 text-sky-700",
-    sent: "bg-emerald-500/10 text-emerald-700",
-    failed: "bg-rose-500/10 text-rose-700",
-    stopped: "",
+    draft: "bg-[#f6f2ec] text-[#6e5f52]",
+    sending: "bg-[#fff4d6] text-[#8a6100]",
+    sent: "bg-[#e3f2ea] text-[#1f7a4d]",
+    failed: bad,
+    stopped: bad,
   };
   return { text: c.status[x.status], tone: tone[x.status] };
 }
 
-function CampaignItem({ x, c, lang, busy, asking, deleting, delFailed, tour, onOpen, onAsk, onKeep, onDelete }: {
-  x: Row; c: Copy; lang: Lang; busy: boolean; asking: boolean; deleting: boolean; delFailed: string; tour: boolean;
+/* a share of the readers as the mock-up writes it: whole above 10% ("38%"), one decimal below ("4.1%") */
+const pctOf = (part: number, whole: number) => {
+  const p = (part / whole) * 100;
+  return `${p >= 10 ? Math.round(p) : Math.round(p * 10) / 10}%`;
+};
+
+/* One campaign as the mock-up's card: a small picture of an email (orange title bar, two grey lines, a dark button),
+   the name with its status pill, then three numbers: «مستلم» (how many it goes to), «فتح» and «نقر» (the share of
+   those it reached who opened it and who pressed its button; "—" while it is sending or when it carries no counting).
+   With Diwan's campaign_tracking off, only the first number shows. Under them, what the app adds (the mock-up's cards
+   have no buttons): Edit / View / Delete, and the progress while it sends. */
+function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFailed, tour, onOpen, onAsk, onKeep, onDelete }: {
+  x: Row; i: number; c: Copy; lang: Lang; tracking: boolean; busy: boolean; asking: boolean; deleting: boolean; delFailed: string; tour: boolean;
   onOpen: () => void; onAsk: () => void; onKeep: () => void; onDelete: () => void;
 }) {
   const st = statusOf(x, c);
   const title = x.channel === "email" ? x.subject || c.noSubject : x.preview || c.noSubject;
-  const done = x.sent + x.failed + x.skipped;
-  const pct = x.recipients ? Math.min(100, Math.round((done / x.recipients) * 100)) : 0;
+  const counted = x.status !== "sending" && x.status !== "draft" && x.opened !== null && x.sent > 0;
+  const nums: [string, string][] = [
+    [x.status === "draft" ? "—" : num(x.recipients, lang), c.nums.to],
+    ...(tracking
+      ? ([
+          [counted ? pctOf(x.opened ?? 0, x.sent) : "—", c.nums.opened],
+          [counted ? pctOf(x.clicked ?? 0, x.sent) : "—", c.nums.clicked],
+        ] as [string, string][])
+      : []),
+  ];
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-soft text-primary" title={c.channel[x.channel]}>
-        {icons[x.channel]}
-        <span className="sr-only">{c.channel[x.channel]}</span>
-      </span>
-      <div className="min-w-0 flex-1 basis-56">
-        <p className="truncate font-semibold" dir="auto">{title}</p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-          <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-semibold ${st.tone}`}>{st.text}</span>
-          <span>{x.startedAt ? c.started(dateOf(x.startedAt, lang)) : c.created(dateOf(x.createdAt, lang))}</span>
-        </p>
+    <li
+      style={{ animationDelay: `${i * 0.06}s` }}
+      className="flex flex-col rounded-[18px] border border-[#ebe4da] bg-white p-5 transition-[box-shadow,transform] duration-[350ms] ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-[3px] hover:shadow-[0_1px_2px_rgba(27,18,12,.06),0_12px_40px_-12px_rgba(27,18,12,.18)] motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]"
+    >
+      <div aria-hidden className="relative mb-3.5 h-[130px] overflow-hidden rounded-xl bg-[#f6f2ec] p-3.5">
+        <div className="h-2.5 w-[60%] rounded-[5px] bg-[#e67726] opacity-80" />
+        <div className="mt-3 h-2 w-[85%] rounded bg-[#ebe4da]" />
+        <div className="mt-2 h-2 w-[70%] rounded bg-[#ebe4da]" />
+        <div className="absolute bottom-3.5 start-3.5 h-[26px] w-[90px] rounded-full bg-[#1b120c]" />
       </div>
-      {x.status !== "draft" && (
-        <div className="w-full text-sm sm:w-56">
-          <p className="font-medium">{c.recipients(x.recipients)}</p>
-          {x.status === "sending" ? (
+      <div className="flex items-center justify-between gap-3">
+        <b className="min-w-0 truncate font-bold text-[#1b120c]" dir="auto" title={title}>{title}</b>
+        <span className={`shrink-0 whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.text}</span>
+      </div>
+      <dl className={`mt-3 grid gap-2 text-xs text-muted ${tracking ? "grid-cols-3" : "grid-cols-1"}`}>
+        {nums.map(([v, k]) => (
+          <div key={k} className="flex flex-col-reverse">
+            <dt>{k}</dt>
+            <dd className="text-base font-bold tabular-nums text-[#1b120c]">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {x.status === "sending" && <p className="mt-2 text-xs text-muted">{c.progress(x.sent, x.recipients)}</p>}
+      {/* the app's actions, under a line at the foot of the card */}
+      <div className="mt-auto pt-3.5">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#ebe4da] pt-3">
+          {x.channel === "mobile" && <span className="me-auto text-xs text-muted">{c.channel.mobile}</span>}
+          {asking ? (
             <>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={c.progress(x.sent, x.recipients)}>
-                <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${pct}%` }} />
-              </div>
-              <p className="mt-1 text-xs text-muted">{c.progress(x.sent, x.recipients)}</p>
+              <span className="text-xs font-semibold">{c.delAsk}</span>
+              <button type="button" disabled={deleting} onClick={onDelete} className="h-9 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60">{c.del}</button>
+              <button type="button" disabled={deleting} onClick={onKeep} className="h-9 rounded-lg border border-fg/20 px-3 text-xs font-semibold transition hover:bg-soft">{c.keep}</button>
             </>
           ) : (
-            <p className="mt-0.5 text-xs text-muted">{c.sentFailed(x.sent, x.failed)}</p>
-          )}
-        </div>
-      )}
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 max-sm:w-full">
-        {asking ? (
-          <>
-            <span className="text-xs font-semibold">{c.delAsk}</span>
-            <button type="button" disabled={deleting} onClick={onDelete} className="h-9 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60">{c.del}</button>
-            <button type="button" disabled={deleting} onClick={onKeep} className="h-9 rounded-lg border border-fg/20 px-3 text-xs font-semibold transition hover:bg-soft">{c.keep}</button>
-          </>
-        ) : (
-          <>
-            <button type="button" onClick={onOpen} disabled={busy} className="h-9 rounded-lg border border-fg/20 px-3 text-xs font-semibold transition hover:bg-soft disabled:opacity-60">
-              {x.status === "draft" ? c.edit : c.view}
-            </button>
-            {x.status === "draft" && (
-              <button type="button" onClick={onAsk} disabled={tour} title={tour ? demoOffText(lang) : undefined} aria-label={`${c.del}: ${x.subject || c.noSubject}`} className={`h-9 rounded-lg px-3 text-xs font-semibold text-rose-600 transition hover:bg-rose-600/10 ${demoOff}`}>
-                {c.del}
+            <>
+              <button type="button" onClick={onOpen} disabled={busy} aria-label={`${x.status === "draft" ? c.edit : c.view}: ${title}`} className="h-9 rounded-lg border border-fg/20 px-3 text-xs font-semibold transition hover:bg-soft disabled:opacity-60">
+                {x.status === "draft" ? c.edit : c.view}
               </button>
-            )}
-          </>
-        )}
-        {delFailed && <p role="alert" className="w-full text-end text-xs text-rose-600">{delFailed}</p>}
+              {x.status === "draft" && (
+                <button type="button" onClick={onAsk} disabled={tour} title={tour ? demoOffText(lang) : undefined} aria-label={`${c.del}: ${title}`} className={`h-9 rounded-lg px-3 text-xs font-semibold text-rose-600 transition hover:bg-rose-600/10 ${demoOff}`}>
+                  {c.del}
+                </button>
+              )}
+            </>
+          )}
+          {delFailed && <p role="alert" className="w-full text-end text-xs text-rose-600">{delFailed}</p>}
+        </div>
       </div>
     </li>
   );
 }
 
-/* ---------------- the frame of the form and of the details ---------------- */
+/* ---------------- the head's pieces ---------------- */
 
-function Modal({ title, onClose, children, footer, labelId, closeLabel }: { title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode; labelId: string; closeLabel: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const live = useRef(onClose);
-  live.current = onClose;
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    box.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && live.current();
-    document.addEventListener("keydown", onKey);
-    const was = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = was;
-      if (opener?.isConnected) opener.focus();
-    };
-  }, []);
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-3 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} role="dialog" aria-modal="true" aria-labelledby={labelId} className="dash my-6 flex max-h-[calc(100dvh-3rem)] w-full max-w-xl flex-col rounded-3xl bg-card text-fg shadow-2xl ring-1 ring-fg/10">
-        <div className="flex items-center justify-between gap-3 border-b border-fg/10 px-6 py-4">
-          <h2 id={labelId} className="text-lg font-bold">{title}</h2>
-          <button type="button" onClick={onClose} aria-label={closeLabel} className="grid h-9 w-9 place-items-center rounded-lg text-muted transition hover:bg-soft hover:text-fg">{icons.close}</button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-fg/10 px-6 py-4">{footer}</div>
-      </div>
-    </div>
-  );
-}
+/* the orange script words at the end of the title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
+   PARITY: use PageHead, which carries this */
+const accent = (lang: Lang) =>
+  lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-[#e67726]" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-[#e67726]";
+
+/* the menu's two-tone megaphone (#1B120C line, its body in #FBD9BF, no tile): small in the chip, big on the empty list */
+const MEGAPHONE_BODY = "M16 5.5C17.42 4.886 18.788 4.02 20 3.214C20.186 3.095 20.407 3.022 20.638 3.004C20.869 2.986 21.101 3.024 21.309 3.113C21.517 3.202 21.691 3.339 21.813 3.508C21.935 3.677 22 3.872 22 4.071V17.429C22 17.628 21.935 17.823 21.813 17.992C21.691 18.161 21.517 18.298 21.309 18.387C21.101 18.476 20.869 18.516 20.638 18.496C20.407 18.478 20.186 18.405 20 18.286C18.788 17.48 17.42 16.614 16 16C14.849 15.4 13.664 15 12.5 15H5C3.34315 15 2 13.6569 2 12V9.5C2 7.84315 3.34315 6.5 5 6.5H12.5C13.664 6.5 14.849 6.1 16 5.5Z";
+const megaphone = (size: number) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="#1B120C" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+    <path d={MEGAPHONE_BODY} fill="#FBD9BF" stroke="none" />
+    <path d={`${MEGAPHONE_BODY}M10 15V19C10 20.1046 9.10457 21 8 21C6.2 21 5.5 18.5 5.5 15M16 5.5V16`} />
+  </svg>
+);
+const megaphoneIcon = megaphone(15);
+const megaphoneBig = megaphone(48);
+
+/* ---------------- the frame of the form and of the details ---------------- */
 
 function Fold({ open, onToggle, children, label: text, id }: { open: boolean; onToggle: () => void; children: React.ReactNode; label: string; id: string }) {
   return (
@@ -1285,7 +1322,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
 
 /* ---------------- a campaign that started: what it said and how it went ---------------- */
 
-function CampaignDetails({ x, c, lang, onClose }: { x: Full; c: Copy; lang: Lang; onClose: () => void }) {
+function CampaignDetails({ x, c, lang, tracking, onClose }: { x: Full; c: Copy; lang: Lang; tracking: boolean; onClose: () => void }) {
   const d = c.details;
   const f = c.form;
   const st = statusOf(x, c);
@@ -1314,6 +1351,8 @@ function CampaignDetails({ x, c, lang, onClose }: { x: Full; c: Copy; lang: Lang
             [d.sent, x.sent],
             [d.failed, x.failed],
             [d.skipped, x.skipped],
+            /* opened and clicked, as on its card, while Diwan counts them and this campaign carries the counting */
+            ...(tracking && x.opened !== null ? [[c.nums.opened, x.sent && x.status !== "sending" ? pctOf(x.opened, x.sent) : "—"], [c.nums.clicked, x.sent && x.status !== "sending" ? pctOf(x.clicked ?? 0, x.sent) : "—"]] : []),
           ].map(([k, v]) => (
             <div key={k as string} className="rounded-xl bg-soft/70 px-3 py-2.5">
               <dt className="text-xs text-muted">{k}</dt>

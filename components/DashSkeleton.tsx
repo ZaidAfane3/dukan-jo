@@ -3,7 +3,7 @@ import { Skeleton } from "./Skeleton";
 /* Loading placeholders that match the page being opened: the dashboard frame
    (sidebar and header) stays the same, and only the content area changes. */
 
-export type DashVariant = "home" | "reports" | "table" | "split" | "invoice" | "form" | "carts" | "cards" | "abandoned" | "settings" | "notifications" | "design" | "link" | "list";
+export type DashVariant = "home" | "reports" | "table" | "split" | "invoice" | "form" | "carts" | "cards" | "abandoned" | "settings" | "notifications" | "design" | "link" | "list" | "notices" | "campaigns";
 
 const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10";
 
@@ -486,7 +486,63 @@ function LinkBody() {
   );
 }
 
-const bodies: Record<DashVariant, () => React.JSX.Element> = { home: Home, reports: Reports, table: Table, carts: Carts, abandoned: Abandoned, split: Split, invoice: Invoice, form: Form, cards: Cards, settings: SettingsBody, notifications: NotificationsBody, design: DesignBody, link: LinkBody, list: () => <ListBody /> };
+/* the mock-up's page head: the chip, the big title and its line (PARITY: follow PageHead once it is shared) */
+function Head() {
+  return (
+    <div>
+      <Skeleton className="h-7 w-36 !rounded-full" />
+      <Skeleton className="mt-3 h-9 w-80 max-w-full !rounded-lg" />
+      <Skeleton className="mt-2.5 h-4 w-64 max-w-full !rounded-md" />
+    </div>
+  );
+}
+
+/* Customer notifications: the head, then the four step cards in one row (icon, name, Edit and the switch) */
+function Notices() {
+  return (
+    <>
+      <Head />
+      <div className="grid gap-[18px] min-[1100px]:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="rounded-[18px] border border-[#ebe4da] bg-white p-5">
+            <Skeleton className="h-12 w-12" />
+            <Skeleton className="mt-3 h-5 w-32 !rounded-md" />
+            <div className="mt-3 flex items-center justify-between">
+              <Skeleton className="h-4 w-14 !rounded-md" />
+              <Skeleton className="h-[22px] w-[38px] !rounded-full" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/* Campaigns: the head with its button, then the grid of campaign cards (the email's picture, name and three numbers) */
+function Campaigns() {
+  return (
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <Head />
+        <Skeleton className="h-11 w-36" />
+      </div>
+      <div className="grid gap-[18px] min-[1100px]:grid-cols-3">
+        {Array.from({ length: 3 }, (_, i) => (
+          <div key={i} className="rounded-[18px] border border-[#ebe4da] bg-white p-5">
+            <Skeleton className="h-[130px] w-full !rounded-xl" />
+            <Skeleton className="mt-4 h-5 w-2/3 !rounded-md" />
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {Array.from({ length: 3 }, (_, j) => <Skeleton key={j} className="h-9 w-16 !rounded-md" />)}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+
+const bodies: Record<DashVariant, () => React.JSX.Element> = { home: Home, reports: Reports, table: Table, carts: Carts, abandoned: Abandoned, split: Split, invoice: Invoice, form: Form, cards: Cards, settings: SettingsBody, notifications: NotificationsBody, design: DesignBody, link: LinkBody, list: () => <ListBody />, notices: Notices, campaigns: Campaigns };
 
 export function DashSkeleton({ variant, tabs = 1 }: { variant: DashVariant; tabs?: number }) {
   const Body = bodies[variant];

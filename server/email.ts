@@ -10,7 +10,8 @@ import { emailKey } from "./crypto";
 
    Every email has one look (htmlOf): Dukkan's name in its orange on top, a white card, the heading, a code shown large
    when there is one, the text, one button when there is somewhere to go, and the site's address at the bottom. Arabic
-   reads right to left. No pictures, no tracking, and a plain-text copy for mail apps that don't show HTML.
+   reads right to left. No pictures and a plain-text copy for mail apps that don't show HTML. The one exception is a
+   store's campaign while Diwan counts opens (server/campaigns.ts): it carries one invisible 1×1 picture (`pixel`).
 
    What is sent never goes to the log: a failure is logged with Resend's status only, never the address or the text. */
 
@@ -42,6 +43,9 @@ export type Email = {
   sender?: string;
   foot?: { lang: "ar" | "en"; text: string; link?: { label: string; url: string } };
   headers?: Record<string, string>;
+  /* a store's campaign whose opens are counted: the address of its invisible 1×1 picture (an https address on Dukkan's
+     site, server/campaigns.ts) */
+  pixel?: string;
 };
 
 export type EmailPart = { lang: "ar" | "en"; heading: string; text: string; button?: { label: string; url: string } };
@@ -108,6 +112,8 @@ export function htmlOf(e: Omit<Email, "to">): string {
     ? footP(own.lang, escapeHtml(own.text)) + (own.link && ownUrl ? footP(own.lang, `<a href="${escapeHtml(ownUrl)}" style="color:${MUTED};text-decoration:underline">${escapeHtml(own.link.label)}</a>`) : "")
     : langs.map((l) => footP(l, escapeHtml(footLine(l, e.help)))).join("");
   const preview = (parts ? parts[0].text : e.text).split("\n")[0] ?? "";
+  const pixelUrl = e.pixel ? safeUrl(e.pixel) : null;
+  const pixel = pixelUrl ? `<img src="${escapeHtml(pixelUrl)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;margin:0;padding:0">` : "";
   return `<!doctype html><html lang="${first}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(e.subject)}</title></head>
 <body style="margin:0;padding:0;background:#f5f5f4">
 <div style="display:none;max-height:0;overflow:hidden">${escapeHtml(preview)}</div>
@@ -116,7 +122,7 @@ export function htmlOf(e: Omit<Email, "to">): string {
 <tr><td dir="${rtl ? "rtl" : "ltr"}" style="padding:0 6px 14px;font-family:${FONT[first]};font-size:20px;font-weight:800;color:${ORANGE};text-align:${rtl ? "right" : "left"}">${brand}</td></tr>
 <tr><td style="background:#ffffff;border-radius:16px;border:1px solid #e7e5e4;padding:28px 26px">${body}</td></tr>
 <tr><td style="padding:16px 6px 0;font-size:12px;line-height:1.6;color:${MUTED}">${foot}<p dir="ltr" style="margin:0;text-align:${rtl ? "right" : "left"}">${escapeHtml(SITE_HOST)}</p></td></tr>
-</table></td></tr></table></body></html>`;
+</table></td></tr></table>${pixel}</body></html>`;
 }
 
 /** The plain-text copy: per language its heading, the code, its text and its button's address; then the footer */

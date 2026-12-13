@@ -60,6 +60,13 @@ export type CartReminders = { on: boolean; remindAll: boolean };
    - ownPolicies: «+ سياسة جديدة», policies of his own listed with Dukkan's three. Off: the button is not shown and
      such a policy is listed as an ordinary page. */
 export type InfoPagesSwitches = { rich: boolean; auto: boolean; ownPolicies: boolean };
+/* The emails a store's customer gets after each step of his order (components/orderNoticeRules.ts, server/orderNotices.ts):
+   each step on or off for every store (off: merchants don't see it and nothing is sent), and the most of them one store
+   can send in a day (a sample value, not decided: a guard against a store emailing addresses that never ordered) */
+export type OrderNotices = { confirmed: boolean; shipping: boolean; delivered: boolean; refund: boolean; perDay: number };
+/* Whether a store's campaign emails count who opened them and who pressed their button (server/campaigns.ts). Off: new
+   campaigns carry no counting, the merchant sees no Opened / Clicked numbers, and the counting links record nothing. */
+export type CampaignTracking = { on: boolean };
 
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
@@ -72,6 +79,8 @@ export type PlatformSettings = {
   commission: CommissionSettings;
   commission_payee: CommissionPayee;
   info_pages: InfoPagesSwitches;
+  order_notices: OrderNotices;
+  campaign_tracking: CampaignTracking;
   /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
      OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
   invoice_printing: { on: boolean };
@@ -96,7 +105,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, and which parts of the info pages editor are on.
@@ -172,6 +181,9 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   },
   /* SAMPLE default: the editor as the mock-up has it, every part on; staff can switch each off */
   info_pages: { rich: true, auto: true, ownPolicies: true },
+  /* every step on (each store still chooses its own; the refund email starts off there); SAMPLE limit of 200 a day */
+  order_notices: { confirmed: true, shipping: true, delivered: true, refund: true, perDay: 200 },
+  campaign_tracking: { on: true },
   /* SAMPLE starting value (owner, 13 Dec 2026): on */
   invoice_printing: { on: true },
   /* SAMPLE starting value (13 Dec 2026): on, as in the mock-up */
@@ -259,6 +271,8 @@ export const LIMITS = {
      card at most 100,000 delivered orders away */
   rateBpMax: 5000, payHoursMin: 1, payHoursMax: 720, graceDaysMax: 90, levelMax: 100_000,
   payeeLine: 80, cliqAlias: 40, iban: 42,
+  /* a store's order emails in a day: 1 to 100,000 */
+  noticesPerDayMax: 100_000,
 };
 
 /** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
@@ -425,6 +439,16 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
     }
 
+    case "order_notices": {
+      /* four switches and a whole number; anything else is refused, never guessed */
+      if (!isObj(v)) return null;
+      const perDay = wholeIn(v.perDay, 1, LIMITS.noticesPerDayMax);
+      const steps = [v.confirmed, v.shipping, v.delivered, v.refund];
+      if (perDay === null || steps.some((x) => typeof x !== "boolean")) return null;
+      return { confirmed: v.confirmed as boolean, shipping: v.shipping as boolean, delivered: v.delivered as boolean, refund: v.refund as boolean, perDay };
+    }
+
+    case "campaign_tracking":
     case "invoice_printing":
     case "new_order_popup":
     case "product_alerts":

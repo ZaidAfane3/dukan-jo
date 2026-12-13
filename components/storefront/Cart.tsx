@@ -716,8 +716,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          /* `cart`: the key of the basket kept on the server (visitorCart.ts), so the order marks it recovered */
-          body: JSON.stringify({ ...order, expect: shown, attempt: attemptKey.current?.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo ? { cart: cartKey(orderTo) } : {}) }),
+          /* `cart`: the key of the basket kept on the server (visitorCart.ts), so the order marks it recovered; `lang`: the
+             language he shops in, which his order emails come in (server/orderNotices.ts) */
+          body: JSON.stringify({ ...order, expect: shown, attempt: attemptKey.current?.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo ? { cart: cartKey(orderTo) } : {}), lang }),
           signal: stop.signal,
         });
         status = r.status;

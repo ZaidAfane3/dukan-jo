@@ -141,6 +141,8 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   cart_reminders: ["Abandoned cart reminders", "تذكيرات السلات المتروكة"],
   store_qr: ["Store QR code", "رمز QR للمتجر"],
   info_pages: ["Info pages editor", "محرر الصفحات التعريفية"],
+  order_notices: ["Customer notifications", "إشعارات العملاء"],
+  campaign_tracking: ["Campaign opens and clicks", "فتح الحملات والنقر عليها"],
   invoice_printing: ["Invoice printing", "طباعة الفاتورة"],
   new_order_popup: ["New order pop-up", "نافذة الطلب الجديد"],
   product_alerts: ["Product alerts", "إشعارات المنتجات"],

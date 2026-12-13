@@ -13,6 +13,7 @@ import { courierApproved } from "./courierProof";
 import { plainDeep, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailNotice, emailStockNotices, notify } from "./notify";
+import { orderNoticeSoon } from "./orderNotices";
 import { cartsRecovered } from "./storeCarts";
 import { readSettings } from "./settings";
 import { cardOf, cliqOpenFor, gatePays, storeCommission } from "./commission";
@@ -213,9 +214,9 @@ async function inTransaction<T>(client: PoolClient | undefined, fn: (c: PoolClie
 }
 
 /** Places a customer's order on the store at `slug`. `body`: { lines: [{ id, qty, size }], customer: { name, phone,
-    city, address, note, fulfil, pay }, coupon?, expect?, attempt?, cart? } where `expect` is the total the customer was shown:
+    city, address, note, fulfil, pay }, coupon?, expect?, attempt?, cart?, lang? } where `expect` is the total the customer was shown:
     when the store's prices or terms changed since, nothing is placed and the cart is answered again; `attempt` is the
-    checkout's own key (see above); `cart` is the key of the basket the cart keeps on the server (server/storeCarts.ts). `client`: run inside that open transaction (for tests); otherwise the order has its
+    checkout's own key (see above); `cart` is the key of the basket the cart keeps on the server (server/storeCarts.ts); `lang` the language the customer shops in ("ar" / "en", his order emails' language). `client`: run inside that open transaction (for tests); otherwise the order has its
     own. */
 export async function placeStoreOrder(slug: unknown, body: Record<string, unknown>, client?: PoolClient): Promise<PlaceResult> {
   const lines = Array.isArray(body.lines) ? body.lines : null;
@@ -345,8 +346,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     await c.query(
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
                                  customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
-                                 commission_bp, commission_hours)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22)`,
+                                 commission_bp, commission_hours, lang)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23)`,
       [
         /* the lines (product names, sizes) and the coupon code are the shop's own words, kept unsealed: made safe first */
         id, number, JSON.stringify(plainDeep(items)), priced.subtotal, discount, delivery, total, plainText(couponUsed), v.fulfil,
@@ -356,6 +357,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         /* Dukkan's commission rate and hours to pay as they are for this store now: a later change applies to orders
            placed after it (the terms), never to this one */
         card.rateBp, card.payHours,
+        /* the language the customer ordered in: his order emails come in it (server/orderNotices.ts) */
+        body.lang === "en" ? "en" : body.lang === "ar" ? "ar" : null,
       ],
     );
 
@@ -654,12 +657,15 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
   if (from !== undefined && (typeof from !== "string" || !STATUS_KEYS.includes(from as StatusKey))) return { result: "invalid" };
   /* the products this confirmation took down to their low-stock number or to none: emailed once it is committed */
   const alerts: StockAlert[] = [];
+  /* the status the order had: a step's email goes to the customer only when the status really changed */
+  let before = "";
   const done = await inTransaction(undefined, async (c): Promise<StatusResult> => {
     await shopLock(c, accountId);
     const cur = await c.query(`SELECT status, items, coupon, payment_method, payment_status, stock_taken FROM store_orders WHERE id = $1 AND account_id = $2 FOR UPDATE`, [serverId, accountId]);
     const o = cur.rows[0] as { status: string; items: unknown; coupon: string | null; payment_method: string; payment_status: string; stock_taken: boolean } | undefined;
     if (!o) return { result: "none" };
     if (from !== undefined && o.status !== from) return { result: "changed" };
+    before = o.status;
     const held = holdsStockNow(o);
     const holds = holdsStockAfter({ pay: o.payment_method, paid: o.payment_method !== "cash" && o.payment_status === "paid" }, held, o.status, status);
     let notBack: StockLine[] = [];
@@ -687,7 +693,11 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     );
     return { result: "ok", notBack, moved: held !== holds };
   });
-  if (done.result === "ok") emailStockNotices(accountId, alerts);
+  if (done.result === "ok") {
+    emailStockNotices(accountId, alerts);
+    /* the customer's email for the step this status starts (server/orderNotices.ts), once it is committed */
+    if (before !== status) orderNoticeSoon(accountId, serverId, status as string);
+  }
   return done;
 }
 

@@ -31,7 +31,7 @@ const pages: { href: string; en: string; ar: string; kw: string; icon: DkIconNam
   { href: "/marketing/discounts", en: "Discounts", ar: "الخصومات", kw: "discount coupon coupons code free delivery shipping marketing خصم كوبون الكوبونات كود توصيل مجاني تسويق", icon: "discounts" },
   { href: "/marketing/campaigns", en: "Campaigns", ar: "حملات تسويقية", kw: "campaign email newsletter send customers sms whatsapp marketing حملة حملات بريد رسائل إرسال عملاء واتساب تسويق", icon: "campaigns" },
   { href: "/marketing/repurchase", en: "Repurchase reminders", ar: "تذكيرات إعادة الشراء", kw: "repurchase buy again reminder marketing تسويق", icon: "repurchase" },
-  { href: "/marketing/emails", en: "Customer notifications", ar: "إشعارات العملاء", kw: "customer emails newsletter subscribers email back in stock remind sold out marketing إيميلات العملاء نشرة بريدية مشتركين إيميل تذكير توفر نفدت تسويق", icon: "emails" },
+  { href: "/marketing/emails", en: "Customer notifications", ar: "إشعارات العملاء", kw: "notifications order emails confirmed delivery delivered refund newsletter subscribers email back in stock remind sold out marketing إشعارات تأكيد الطلب توصيل استرجاع إيميلات العملاء نشرة بريدية مشتركين إيميل تذكير توفر نفدت تسويق", icon: "emails" },
   { href: "/store-design", en: "Store design", ar: "تصميم المتجر", kw: "design theme storefront colors header footer sections editor تصميم ثيم ألوان واجهة المتجر", icon: "design" },
   { href: "/store-link", en: "Store link", ar: "رابط المتجر", kw: "link address url domain رابط عنوان المتجر", icon: "storeLink" },
   { href: "/themes/mine", en: "My themes", ar: "ثيماتي", kw: "my themes bought owned ثيماتي ثيمات مشتريات", icon: "mythemes" },

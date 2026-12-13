@@ -57,6 +57,10 @@ export default function SettingsPage() {
             <Payee e={d.settings.commission_payee} />
             {/* what the merchant's home page offers on top of its figures: his own goal colour, the change badges */}
             <HomeOptions e={d.settings.home_options} />
+            {/* the emails a store's customer gets after each step of his order, and whether campaigns count opens and
+                clicks: each its own switch, for every store (merchants see only what is on here) */}
+            <OrderNotices e={d.settings.order_notices} />
+            <CampaignTracking e={d.settings.campaign_tracking} />
             <div className="xl:col-span-2">
               <LegalTemplates e={d.settings.store_legal_templates} legal={d.legal} />
             </div>
@@ -1124,6 +1128,115 @@ function Payee({ e }: { e: Entry<"commission_payee"> }) {
           {ibanBad && <p className="mt-1 text-xs text-red-600">{t("Two letters, two digits, then 11 to 30 letters or digits.", "حرفان ثم رقمان ثم 11 إلى 30 حرفًا أو رقمًا.")}</p>}
         </div>
       </div>
+    </Section>
+  );
+}
+
+/* ---------------- what stores send their customers ---------------- */
+
+/* one on/off switch with its name and a line under it, read by screen readers as a switch */
+// PARITY: use GlassSwitch (the shared switch being built on build-shared-2026-12-13); this is the page's current switch
+function SwitchRow({ id, on, onChange, title, sub }: { id: string; on: boolean; onChange: (v: boolean) => void; title: string; sub: string }) {
+  const t = useT();
+  return (
+    <div className="flex items-start gap-3 rounded-xl bg-soft/60 p-3">
+      <div className="min-w-0 flex-1">
+        <p id={`${id}-name`} className="text-sm font-semibold">{title}</p>
+        <p className="mt-0.5 text-xs text-muted">{sub}</p>
+      </div>
+      <span className={`mt-0.5 text-xs font-semibold ${on ? "text-emerald-700" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-labelledby={`${id}-name`}
+        onClick={() => onChange(!on)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+      >
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+      </button>
+    </div>
+  );
+}
+
+/* The four order emails (components/orderNoticeRules.ts): a step switched off here disappears from every merchant's
+   Customer notifications page and is never sent, whatever the store chose. perDay: the most one store sends in a day. */
+const NOTICE_NAMES = {
+  confirmed: ["Order confirmed", "تأكيد الطلب", "Sent when the merchant confirms an order (Processing).", "يُرسل حين يؤكّد التاجر الطلب (قيد التنفيذ)."],
+  shipping: ["Out for delivery", "خرج للتوصيل", "Sent when an order goes out for delivery (not for pickup).", "يُرسل حين يخرج الطلب للتوصيل (ليس للاستلام من المتجر)."],
+  delivered: ["Delivered + review", "تم التوصيل + تقييم", "Sent when an order is delivered, by the merchant or by Dukkan Ship; asks how it went.", "يُرسل حين يُسلَّم الطلب، من التاجر أو من شحن دكان، ويسأل العميل عن تجربته."],
+  refund: ["Refund", "استرجاع المبلغ", "Sent when the merchant marks an order refunded.", "يُرسل حين يجعل التاجر الطلب مسترجعًا."],
+} as const;
+
+function OrderNotices({ e }: { e: Entry<"order_notices"> }) {
+  const t = useT();
+  const s = useSaver("order_notices", e);
+  /* the box keeps what is typed; the saved value changes only on Save */
+  const [text, setText] = useState(String(e.value.perDay));
+  useEffect(() => setText(String(s.value.perDay)), [s.value.perDay]);
+  const typed = latin(text).trim();
+  const n = /^\d{1,6}$/.test(typed) ? Number(typed) : NaN;
+  const ok = Number.isInteger(n) && n >= 1 && n <= LIMITS.noticesPerDayMax;
+  return (
+    <Section
+      title={t("Customer notifications", "إشعارات العملاء")}
+      sub={t(
+        "The emails a store's customers get after each step of their order. Off here: merchants don't see it and it is never sent. On: each merchant still chooses for his own store.",
+        "الرسائل التي تصل عملاء المتجر بعد كل خطوة في طلبهم. إن أوقفتها هنا: لا يراها التجار ولا تُرسل أبدًا. وإن فعّلتها: يختار كل تاجر لمتجره.",
+      )}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
+      onSave={() => void s.save({ ...s.value, perDay: ok ? n : NaN })}
+    >
+      {(Object.keys(NOTICE_NAMES) as (keyof typeof NOTICE_NAMES)[]).map((k) => (
+        <SwitchRow key={k} id={`notice-${k}`} on={s.value[k]} onChange={(v) => s.setValue({ ...s.value, [k]: v })} title={t(NOTICE_NAMES[k][0], NOTICE_NAMES[k][1])} sub={t(NOTICE_NAMES[k][2], NOTICE_NAMES[k][3])} />
+      ))}
+      <div>
+        <label htmlFor="notices-per-day" className="mb-1 block text-xs font-semibold text-muted">{t("Most emails one store sends in a day", "أكثر عدد من هذه الرسائل يرسله متجر واحد في اليوم")}</label>
+        <input
+          id="notices-per-day"
+          dir="ltr"
+          type="text"
+          inputMode="numeric"
+          maxLength={6}
+          className={`${field} w-32`}
+          value={text}
+          aria-invalid={!ok}
+          aria-describedby={ok ? undefined : "notices-per-day-bad"}
+          onChange={(x) => setText(x.target.value)}
+        />
+        {!ok && <p id="notices-per-day-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${LIMITS.noticesPerDayMax.toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${LIMITS.noticesPerDayMax.toLocaleString("en")}.`)}</p>}
+        <p className="mt-1 text-xs text-muted">{t("A sample value: past it, that day's order emails of the store aren't sent.", "قيمة مبدئية: بعدها لا تُرسل رسائل الطلبات لذلك المتجر في ذلك اليوم.")}</p>
+      </div>
+    </Section>
+  );
+}
+
+/* Whether store campaigns count who opened them and who pressed their button (server/campaigns.ts) */
+function CampaignTracking({ e }: { e: Entry<"campaign_tracking"> }) {
+  const t = useT();
+  const s = useSaver("campaign_tracking", e);
+  return (
+    <Section
+      title={t("Campaign opens and clicks", "فتح الحملات والنقر عليها")}
+      sub={t(
+        "Store campaigns show how many readers opened them and pressed their button (counts only, never who). Off: campaigns started from now carry no counting, and merchants see no Opened / Clicked numbers.",
+        "تُظهر حملات المتاجر كم قارئًا فتحها وضغط زرّها (أعداد فقط، دون أسماء). إن أوقفته: لا تحمل الحملات التي تبدأ بعدها أي عدّ، ولا يرى التجار أرقام الفتح والنقر.",
+      )}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save()}
+    >
+      <SwitchRow
+        id="campaign-tracking"
+        on={s.value.on}
+        onChange={(v) => s.setValue({ on: v })}
+        title={t("Count opens and clicks", "عدّ الفتح والنقر")}
+        sub={t("Each campaign email carries an invisible picture and sends its button through Dukkan.", "تحمل كل رسالة حملة صورة غير مرئية، ويمرّ زرّها عبر دكان.")}
+      />
     </Section>
   );
 }

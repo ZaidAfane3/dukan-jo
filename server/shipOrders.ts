@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { cleanLine, visibleLength } from "@/components/safe";
 import { seal } from "./crypto";
 import { db } from "./db";
+import { orderNoticeSoon } from "./orderNotices";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { audit, type Staff } from "./staff";
 import { holdsStockAfter } from "@/components/safeOrder";
@@ -198,6 +199,8 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
     await c.query("COMMIT");
     if (state === "failed") emailNotice(o.account_id, "shipFailed", { number: o.number, note });
     emailStockNotices(o.account_id, alerts);
+    /* Dukkan delivered it: the customer's "delivered" email (server/orderNotices.ts), as when the merchant marks it */
+    if (status === "delivered" && o.status !== "delivered") orderNoticeSoon(o.account_id, id, status);
     done = { account: o.account_id, number: Number(o.number), from: o.ship_state };
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});
