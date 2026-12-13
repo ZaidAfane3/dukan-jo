@@ -642,7 +642,7 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={c.searchPh} aria-label={c.searchPh} autoComplete="off" className={`${field} h-10 ps-[42px]`} />
             </label>
             {/* PARITY: use <GooeyDropdown> (the mock-up's sort list; built on build-shared-2026-12-13) */}
-            <select value={sort} onChange={(e) => setSort(Number(e.target.value))} aria-label={c.sort} className={`${field} h-10 w-auto shrink-0 cursor-pointer px-3 text-[13px]`}>
+            <select value={sort} onChange={(e) => setSort(Number(e.target.value))} aria-label={c.sort} className={`${field.replace("w-full ", "")} h-10 w-auto shrink-0 cursor-pointer px-3 text-[13px]`}>
               {c.sorts.map((s, i) => <option key={s} value={i}>{s}</option>)}
             </select>
           </div>
@@ -716,6 +716,7 @@ function Editor({
   const rich = sw.rich;
 
   const box = useRef<HTMLDivElement>(null);
+  const startDoc = useRef("");
   const titleRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
   /* the text being edited, as last read from the box */
@@ -747,6 +748,8 @@ function Editor({
     else if (page) start = page.content[lang] || page.rich?.[lang]?.length ? richOf(page.rich, page.content[lang], lang, page.title[lang]) : [];
     fillEditor(el, start);
     setDoc(start);
+    /* as the box reads it back, to tell later whether he changed the text */
+    startDoc.current = JSON.stringify(readEditor(el));
     if (isNew && !draft.legal) setTimeout(() => titleRef.current?.focus({ preventScroll: true }), 60);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -883,6 +886,9 @@ function Editor({
       if (tp) return { title: { ...tp.title }, content: { ...tp.body } };
       if (byOther && p) return { title: p.title, content: p.content, ...(p.rich ? { rich: p.rich } : {}) };
       const title = { ...(p?.title ?? { en: "", ar: "" }), [lang]: cleanLine(draft.title, 80) };
+      /* with the formatting switched off in Diwan, text he did not touch stays exactly as saved, formatted copy and all
+         (it shows again once the formatting is back on) */
+      if (!rich && p && JSON.stringify(now) === startDoc.current) return { title, content: p.content, ...(p.rich ? { rich: p.rich } : {}) };
       const content = { ...(p?.content ?? { en: "", ar: "" }), [lang]: plain };
       const r: RichBi = { ...(p?.rich ?? {}) };
       if (rich && now.length) r[lang] = now;
@@ -1039,7 +1045,8 @@ function Editor({
                 {rich && (
                   <>
                     <div role="toolbar" aria-label={c.tools} className={`flex flex-wrap items-center gap-0.5 border-b border-[#ebe4da] bg-[#f8f5ef] px-2 py-1.5 ${lock ? "opacity-45" : ""}`}>
-                      {/* PARITY: use <GooeyDropdown> for «نوع النص» (built on build-shared-2026-12-13) */}
+                      {/* PARITY: use <GooeyDropdown> for «نوع النص» (built on build-shared-2026-12-13): in the mock-up it is a
+                          full-width pill on its own row above the buttons */}
                       <select
                         disabled={lock}
                         value={marks.block}
@@ -1160,7 +1167,8 @@ function Editor({
           <div className="rounded-[28px] border border-[#ebe4da] bg-white px-5 pb-[18px] pt-1 shadow-[0_10px_30px_-12px_rgba(27,18,12,.18)]">
             <section className="border-b border-[#ebe4da] py-4">
               <h4 className="mb-2.5 text-sm font-semibold">{c.vis}</h4>
-              <div role="radiogroup" aria-label={c.vis}>
+              {/* the radios in the mock-up's ink, not the store colour the app's radios take (globals.css) */}
+              <div role="radiogroup" aria-label={c.vis} className="[--sf-primary:#1B120C]">
                 {([[true, c.visible], [false, c.hidden]] as const).map(([v, label]) => (
                   <label key={label} className="flex cursor-pointer items-center gap-2.5 py-1.5 text-sm">
                     <input type="radio" name="pg-vis" checked={draft.published === v} onChange={() => setDraft({ ...draft, published: v })} className="h-[17px] w-[17px] accent-[#1B120C]" />
