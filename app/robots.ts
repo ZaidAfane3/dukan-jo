@@ -21,6 +21,7 @@ const PAGES = [
   "/diwan",
   "/dashboard",
   "/onboarding",
+  /* with its pages under it: /orders/invoices and the order archive, /orders/archive */
   "/orders",
   "/products",
   "/reports",

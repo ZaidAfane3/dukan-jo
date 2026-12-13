@@ -252,6 +252,15 @@ export type Order = {
      2026-11-22 it takes it only once he confirms it (safeOrder holdsStockAfter), and is saved with false until then;
      left out on older ones, which took it when they were placed (they hold it unless cancelled or refunded). */
   held?: boolean;
+  /* The order archive (components/orderArchive.ts): when it went to the archive (by hand; on a store order the server
+     also sends the time the store's rule took it there), when he put it back on the board, and when it was delivered (an
+     order he added himself keeps its own, set when he marks it delivered). Left out while there is none. */
+  archived?: number;
+  boardAt?: number;
+  doneAt?: number;
+  /* who takes it to the customer (the order panel's «الطريقة»): Dukkan Ship, the store's own courier, or pickup. Store
+     orders have it from the server; one added by hand keeps the way he chose. */
+  shipBy?: "dukkan" | "own" | "pickup" | "none";
   created: number;
 };
 
@@ -292,6 +301,10 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(money(x.delivery) !== null ? { delivery: money(x.delivery) as number } : {}),
     ...(typeof x.feeOpen === "boolean" ? { feeOpen: x.feeOpen } : {}),
     ...(typeof x.held === "boolean" ? { held: x.held } : {}),
+    ...(time(x.archived, 0) ? { archived: time(x.archived, 0) } : {}),
+    ...(time(x.boardAt, 0) ? { boardAt: time(x.boardAt, 0) } : {}),
+    ...(time(x.doneAt, 0) ? { doneAt: time(x.doneAt, 0) } : {}),
+    ...(x.shipBy === "dukkan" || x.shipBy === "own" || x.shipBy === "pickup" || x.shipBy === "none" ? { shipBy: x.shipBy } : {}),
     created: time(x.created, 0),
   };
 }

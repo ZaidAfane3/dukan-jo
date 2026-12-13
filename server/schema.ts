@@ -1339,4 +1339,17 @@ export const DIWAN_SCHEMA = `
   ALTER TABLE store_campaigns ADD COLUMN IF NOT EXISTS clicked INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE store_campaign_recipients ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ;
   ALTER TABLE store_campaign_recipients ADD COLUMN IF NOT EXISTS clicked_at TIMESTAMPTZ;
+
+  /* ---------- the order archive (components/orderArchive.ts, server/storeOrders.ts) ----------
+     Added 2026-12-13. Only new columns: no existing row is changed. Archiving only takes a delivered order off the
+     merchant's board: it stays a delivered order everywhere else (the home page, Reports, Dukkan's commission).
+     archived_at: when he moved it to the archive himself (dragged onto «الأرشيف», or the selection bar); NULL: not by hand.
+     board_at: when he put it back on the board from the archive; the archive time he chose counts again from then, so an
+     order put back does not leave again at once. A delivered order with neither is archived once his chosen time has
+     passed since it was delivered. Both are cleared when the order's status changes.
+     shops.archive_hours: the time he chose on the Archive page (48, 72, 168, 336, 720, or 0: only when he moves them);
+     NULL takes Diwan's default (platform_settings 'order_archive'). */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS board_at TIMESTAMPTZ;
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS archive_hours INTEGER CHECK (archive_hours IS NULL OR archive_hours BETWEEN 0 AND 8760);
 `;

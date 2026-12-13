@@ -8,7 +8,10 @@
    Scrolling stays native (wheel, keys, touch); the bar only follows it. Boxes that scroll sideways keep their native bar.
    A box covered by something else (a dialog, a drawer) has its bar hidden, and a bar is cut where its box is (under the
    sticky header, or a panel it scrolls inside). Mounted once by DashboardBar, so it lives only on dashboard pages.
-   Ported from the mock-up's gradient-scroll.js. */
+   Ported from the mock-up's gradient-scroll.js.
+   A box marked data-dsb-gap (the order board's columns, components/Orders.tsx; the mock-up's wip/board-scroll.js) gets
+   its bar OUTSIDE it instead: centred in the gap on its right side (the grid's gap), beside its cards only (under its
+   sticky title, its first child), with 8px free at the top and bottom. */
 
 import { useEffect } from "react";
 
@@ -161,10 +164,14 @@ export function DashScrollbars() {
         if (rec.bar.parentNode !== layer) layer.appendChild(rec.bar);
         const page = el === root();
         const r = page ? new DOMRect(0, 0, vw, vh) : el.getBoundingClientRect();
+        /* a board column: its bar sits in the gap beside it and runs along its cards only, not its sticky title */
+        const gapBar = !page && el.hasAttribute("data-dsb-gap");
+        const head = gapBar ? ((el.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0) : 0;
+        const pad = gapBar ? 8 : PAD;
         const vis = page ? vh : el.clientHeight;
         const max = el.scrollHeight - vis;
         const scrollTop = page ? window.scrollY : el.scrollTop;
-        const travel = vis - PAD * 2;
+        const travel = vis - head - pad * 2;
         /* what part of it is on screen, cut by the boxes around it and the sticky header */
         let ct = 0;
         let cb = vh;
@@ -190,10 +197,11 @@ export function DashScrollbars() {
           const hit = document.elementFromPoint(x, y);
           if (hit && !el.contains(hit) && !hit.closest(".dsb-layer")) return hide();
         }
-        const x = page || !rec.rtl ? r.right - (page ? 0 : el.clientLeft) - EDGE - BAR / 2 : r.left + el.clientLeft + EDGE + BAR / 2;
-        const thumb = Math.min(travel, Math.max(MIN, (travel * vis) / el.scrollHeight));
+        const gap = gapBar && el.parentElement ? parseFloat(getComputedStyle(el.parentElement).columnGap) || 14 : 0;
+        const x = gapBar ? r.right + gap / 2 : page || !rec.rtl ? r.right - (page ? 0 : el.clientLeft) - EDGE - BAR / 2 : r.left + el.clientLeft + EDGE + BAR / 2;
+        const thumb = Math.min(travel, Math.max(MIN, (travel * (vis - head)) / (el.scrollHeight - head)));
         const off = (travel - thumb) * Math.min(1, Math.max(0, scrollTop / max));
-        const top = r.top + (page ? 0 : el.clientTop) + PAD + off;
+        const top = r.top + (page ? 0 : el.clientTop) + head + pad + off;
         const cutTop = Math.max(0, ct - top);
         const cutBottom = Math.max(0, top + thumb - cb);
         if (cutTop + cutBottom >= thumb) return hide();

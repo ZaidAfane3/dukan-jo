@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { LEGAL_PAGES, LIMITS, okIban, okLevels, okSupportEmail, rateBpOf, wholeIn, okSupportNumber, PAY_METHODS, THEME_CHECKOUT_CHARGES, type Bi, type PayMethod, type PlatformSettings, type SettingKey, type SupportContact } from "@/components/diwan/platformSettings";
 import { replyWithin, supportLinks } from "@/components/platformPublic";
+import { ARCHIVE_HOURS } from "@/components/orderArchive";
+import { boardCopy } from "@/components/ordersContent";
 import { latin } from "@/components/digits";
 import { rateText } from "@/components/commission";
 import { askConfirm, Dialog } from "@/components/diwan/dialogs";
@@ -45,6 +47,8 @@ export default function SettingsPage() {
             <div className="grid items-start gap-6">
               <Support e={d.settings.support_contact} />
               <ReplyTime e={d.settings.support_reply_hours} />
+              {/* the merchants' order archive: on or off, and the time delivered orders leave the board by default */}
+              <OrderArchive e={d.settings.order_archive} />
               <InvoicePrinting e={d.settings.invoice_printing} />
               <NewOrderPopup e={d.settings.new_order_popup} />
               <ProductAlerts e={d.settings.product_alerts} />
@@ -452,6 +456,53 @@ function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
           </div>
         );
       })}
+    </Section>
+  );
+}
+
+/* The merchants' order archive (components/orderArchive.ts): whether the Orders page has one (off: every order stays on
+   the board, the Archive page and its drop box go away and the server refuses to archive), and the time a delivered order
+   leaves the board by itself until a merchant chooses his own on his Archive page. The time is a sample (owner, 13 Dec
+   2026: not decided). Orders already archived come back to the board while it is off; nothing is deleted. */
+function OrderArchive({ e }: { e: Entry<"order_archive"> }) {
+  const t = useT();
+  const s = useSaver("order_archive", e);
+  const on = s.value.on;
+  /* the same words the merchant reads on his Archive page */
+  const when = (h: number) => t(boardCopy.en.archiveWhen(h), boardCopy.ar.archiveWhen(h));
+  return (
+    <Section
+      title={t("Order archive", "أرشيف الطلبات")}
+      sub={t("Delivered orders leave the merchant's order board for the archive: when he drags them there, or by themselves after a time. Off: there is no archive and every order stays on the board.", "تنتقل الطلبات المسلَّمة من لوحة طلبات التاجر إلى الأرشيف: عندما يسحبها إليه، أو وحدها بعد مدة. عند الإيقاف: لا يوجد أرشيف وتبقى كل الطلبات على اللوحة.")}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => s.save()}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold">{t("The archive", "الأرشيف")}</p>
+          <p className={`text-xs font-semibold ${on ? "text-emerald-700" : "text-muted"}`}>{on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
+        </div>
+        {/* PARITY: use <GlassSwitch> (the shared glass switch, build-shared branch) */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={t("The archive", "الأرشيف")}
+          onClick={() => s.setValue({ ...s.value, on: !on })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
+      <div>
+        <label htmlFor="order-archive-hours" className="mb-1 block text-xs font-semibold text-muted">{t("A store starts with (sample)", "يبدأ المتجر بـ (قيمة مبدئية)")}</label>
+        <select id="order-archive-hours" className={`${field} w-auto`} disabled={!on} value={s.value.hours} onChange={(x) => s.setValue({ ...s.value, hours: Number(x.target.value) })}>
+          {ARCHIVE_HOURS.map((h) => <option key={h} value={h}>{when(h)}</option>)}
+        </select>
+        <p className="mt-1 text-xs text-muted">{t("A merchant can choose his own time on his Archive page; this is used until he does.", "يستطيع التاجر اختيار مدته من صفحة الأرشيف؛ وتُستخدم هذه حتى يختار.")}</p>
+      </div>
     </Section>
   );
 }

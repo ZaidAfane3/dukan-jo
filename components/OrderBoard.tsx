@@ -1,0 +1,799 @@
+"use client";
+
+/* The pieces of the merchant's order board (components/Orders.tsx) and its Archive page (components/OrdersArchive.tsx):
+   an order card, the payment logo, the stage pills, the confirm box every move asks first, the order panel that slides in,
+   the manual order panel and the corner toasts. The owner's mock-up of 13 Dec 2026
+   (redesign/work-in-progress-dashboard-diwan.html V.orders / V.archive / orderDrawer / ord-confirm-js,
+   wip/manual-order.js), rebuilt on the page's own data and words (ordersContent.ts boardCopy). Its look is orders.css. */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Lang } from "./content";
+import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
+import { jordanMobile, jordanNumber } from "./phone";
+import { latin } from "./digits";
+import { KNOWN_CITIES, inLang, isCity, lineMost, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
+import type { Order, OrderItem, Product } from "./records";
+import type { StoreOrderRow } from "./useStoreOrders";
+import { merchantMoney } from "./moneyText";
+import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
+import { CopyButton } from "./CopyButton";
+
+export type Row = StoreOrderRow;
+type Copy = (typeof ordersCopy)[Lang];
+type Board = (typeof boardCopy)[Lang];
+
+export const keyOf = (x: Row) => (x.serverId ? `s:${x.serverId}` : `l:${x.id}`);
+/* a store order (from his public store or his own preview of it) is paid the way the customer chose at checkout */
+export const fromStore = (x: Row) => !!x.pay && (x.channel === 1 || x.payment === "test");
+
+/** How a store order is paid, worked out from its way to pay and its status (nothing is kept for it in the browser):
+    cash is "Cash on delivery" (or on pickup) until it is delivered, then "Paid (cash)", the same rule the home page and
+    Reports count a sale by (storeNumbers.ts saleState); card and CliQ take no money online, so they say nothing was
+    charged until he marks the payment received ("Payment received": `payment` "paid"), then "Paid (card)" / "Paid (CliQ)".
+    Null for an order he added himself. */
+export function payLine(x: Row, o: Copy): { text: string; hint?: string; tone: "paid" | "due" | "test" | "off" } | null {
+  if (!fromStore(x)) return null;
+  if ((x.pay === "card" || x.pay === "cliq") && x.payment === "paid") {
+    if (x.status === "cancelled") return { text: o.cancelledPaid, tone: "off" };
+    if (x.status === "refunded") return { text: o.refundedPay, tone: "off" };
+    return { text: x.pay === "card" ? o.paidCard : o.paidCliq, tone: "paid" };
+  }
+  /* a store order on the server can be marked paid (canMarkPaid); one from his own preview stays a test */
+  if (x.pay === "card" || x.pay === "cliq") return { text: x.pay === "card" ? o.testCard : o.testCliq, hint: canMarkPaid(x) ? o.payDueHint : o.testOrderHint, tone: "test" };
+  if (x.status === "delivered") return { text: o.paidCash, tone: "paid" };
+  if (x.status === "cancelled") return { text: o.cancelledPay, tone: "off" };
+  if (x.status === "refunded") return { text: o.refundedPay, tone: "off" };
+  const pickup = x.fulfil === "pickup";
+  return { text: pickup ? o.cashPickup : o.payNames.cash, hint: pickup ? o.cashPickupHint : o.cashHint, tone: "due" };
+}
+
+/** A card or CliQ order from his public store whose payment he can mark received: not paid yet, not cancelled or refunded */
+export function canMarkPaid(x: Row) {
+  return !!x.serverId && (x.pay === "card" || x.pay === "cliq") && x.payment !== "paid" && x.status !== "cancelled" && x.status !== "refunded";
+}
+
+/* the customer's phone as links: a call (any Jordan number, or an international one) and WhatsApp (a mobile, as
+   international digits: 9627XXXXXXXX). Null when it is not a number that can be dialled. */
+export function dialOf(phone: string): { tel: string; wa: string } | null {
+  const mobile = jordanMobile(phone);
+  if (mobile) return { tel: `+962${mobile}`, wa: `962${mobile}` };
+  const jo = jordanNumber(phone);
+  if (jo) return { tel: `+962${jo}`, wa: "" };
+  const d = latin(phone).replace(/[^\d+]/g, "");
+  const intl = d.startsWith("+") ? d.slice(1) : d.startsWith("00") ? d.slice(2) : "";
+  if (/^[1-9]\d{7,14}$/.test(intl)) return { tel: `+${intl}`, wa: intl };
+  return /^\d{6,15}$/.test(d) ? { tel: d, wa: "" } : null;
+}
+export const EMAIL_LINK = /^[^\s@?&#<>"]+@[^\s@?&#<>"]+\.[^\s@?&#<>"]+$/;
+
+/** The phone as the panel shows it: "079 123 4567" for a Jordan mobile, otherwise as it was typed */
+export const phoneShown = (phone: string) => {
+  const m = jordanMobile(phone);
+  return m ? `0${m.slice(0, 2)} ${m.slice(2, 5)} ${m.slice(5)}` : phone;
+};
+
+/** The pieces in an order (its lines' quantities; an older order he added by hand has no lines: one) */
+export const piecesOf = (x: Pick<Order, "items">) => Math.max(1, (x.items ?? []).reduce((n, it) => n + it.qty, 0));
+
+/** Where the order goes, as the card's last line says it: the city in his language, or the pickup */
+export const placeOf = (x: Row, lang: Lang) =>
+  x.fulfil === "pickup" ? boardCopy[lang].ways.pickup : x.city ? inLang(x.city, KNOWN_CITIES, lang) : "";
+
+/** The stage one step on (null once delivered, or for a cancelled or refunded order) */
+export const nextStage = (s: StatusKey): StatusKey | null => {
+  const i = (BOARD_STAGES as readonly StatusKey[]).indexOf(s);
+  return i >= 0 && i < BOARD_STAGES.length - 1 ? BOARD_STAGES[i + 1] : null;
+};
+/** An order moves one stage at a time, on or back (owner, 9 Dec 2026): no skipping */
+export const canMove = (from: StatusKey, to: StatusKey) => {
+  const a = (BOARD_STAGES as readonly StatusKey[]).indexOf(from);
+  const b = (BOARD_STAGES as readonly StatusKey[]).indexOf(to);
+  return a >= 0 && b >= 0 && Math.abs(a - b) === 1;
+};
+
+/* ---------------- icons: two-tone (espresso line, one cream-orange shape: the icon rule) ---------------- */
+
+export function TwoTone({ d, tint, size = 22, className = "" }: { d: string[]; tint?: string; size?: number; className?: string }) {
+  return (
+    <svg className={`i2 ${className}`} viewBox="0 0 24 24" width={size} height={size} aria-hidden>
+      {tint && <path className="tn" d={tint} />}
+      {d.map((p, i) => <path key={i} d={p} />)}
+    </svg>
+  );
+}
+export const IC = {
+  orders: {
+    d: ["M4.0572 7H19.9428M15 11C15 12.6569 13.6569 14 12 14C10.3431 14 9 12.6569 9 11M6.1 4.2C6.66656 3.44458 7.55573 3 8.5 3H15.5C16.4443 3 17.3334 3.44458 17.9 4.2L19.8 6.73333C19.9298 6.90643 20 7.11696 20 7.33333V18C20 19.6569 18.6569 21 17 21H7C5.34315 21 4 19.6569 4 18V7.33333C4 7.11696 4.07018 6.90643 4.2 6.73333L6.1 4.2Z"],
+    tint: "M4.0572 7H19.9428V18C19.9428 19.6569 18.6 21 17 21H7C5.4 21 4.0572 19.6569 4.0572 18Z",
+  },
+  archive: {
+    d: ["M6 15L7.4472 12.1056C7.786 11.428 8.4785 11 9.2361 11L19.9978 11C21.4451 11 22.4132 12.4897 21.8254 13.8123L19.6032 18.8123C19.2822 19.5345 18.5659 20 17.7756 20L4 20C2.8954 20 2 19.1046 2 18L2 6C2 4.8954 2.8954 4 4 4L7.3787 4C7.7765 4 8.158 4.158 8.4393 4.4393L9.5607 5.5607C9.842 5.842 10.2235 6 10.6213 6L17 6C18.1046 6 19 6.8954 19 8L19 11"],
+    tint: "M7.4472 12.1056C7.786 11.428 8.4785 11 9.2361 11L19.9978 11C21.4451 11 22.4132 12.4897 21.8254 13.8123L19.6032 18.8123C19.2822 19.5345 18.5659 20 17.7756 20L4 20L6 15Z",
+  },
+  help: {
+    d: ["M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z", "M9.6 9.4C9.6 8.0745 10.6745 7 12 7C13.3255 7 14.4 8.0745 14.4 9.4C14.4 10.3689 13.8174 11.2427 12.9231 11.6154C12.3641 11.8483 12 12.3944 12 13", "M12 17h.01"],
+    tint: "M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z",
+  },
+  filter: { d: ["M3.5 4.5h17a.5.5 0 0 1 .38.82L14 13.5V19l-4 2v-7.5L3.12 5.32A.5.5 0 0 1 3.5 4.5Z"], tint: "M3.5 4.5h17a.5.5 0 0 1 .38.82L14 13.5h-4L3.12 5.32A.5.5 0 0 1 3.5 4.5Z" },
+  arrow: { d: ["M19 12H5.94129M11.8771 5L5.17385 11.5875C4.94205 11.8153 4.94205 12.1847 5.17385 12.4125L11.8771 19"], tint: "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18Z" },
+  mail: { d: ["M5 4H19C20.6569 4 22 5.34315 22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17V7C2 5.34315 3.34315 4 5 4ZM2 7L11.2929 11C11.7154 11.2817 12.2846 11.2817 12.7071 11L22 7"], tint: "M2 7L11.2929 11C11.7154 11.2817 12.2846 11.2817 12.7071 11L22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17Z" },
+};
+
+const xIcon = (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </svg>
+);
+
+/** The payment's logo on a card or a table row (CliQ / cash / card), named for screen readers */
+export function PayLogo({ pay, lang }: { pay?: Order["pay"]; lang: Lang }) {
+  if (!pay) return null;
+  const name = ordersCopy[lang].payNames[pay];
+  return (
+    <span className="ob-pay" role="img" aria-label={name} title={name}>
+      {pay === "cash" ? (
+        /* a banknote: the Wallet's cash on delivery mark */
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M22 17L22 7C22 5.8954 21.1046 5 20 5L4 5C2.8954 5 2 5.8954 2 7L2 17C2 18.1046 2.8954 19 4 19L20 19C21.1046 19 22 18.1046 22 17ZM14 12C14 13.1046 13.1046 14 12 14C10.8954 14 10 13.1046 10 12C10 10.8954 10.8954 10 12 10C13.1046 10 14 10.8954 14 12ZM17 9L18 9M7 15L6 15" />
+        </svg>
+      ) : (
+        <img src={pay === "cliq" ? "/logos/cliq-tight.png" : "/logos/visa.png"} alt="" />
+      )}
+    </span>
+  );
+}
+
+/** A status's solid pill (the mock-up's stage colours) */
+export function StagePill({ status, label, className = "" }: { status: StatusKey | "archive"; label: string; className?: string }) {
+  return <span className={`ob-pill ${status === "archive" ? "ob-arch-pill" : STATUS_PILL[status]} ${className}`}>{label}</span>;
+}
+
+/** Money with the currency, as the board writes it (64.00 د.أ / 64.00 JOD) */
+export const Money = ({ n, lang }: { n: number; lang: Lang }) => (
+  <span dir="ltr" className="whitespace-nowrap font-semibold">
+    {lang === "ar" ? `${merchantMoney(n)} د.أ` : `${merchantMoney(n)} JOD`}
+  </span>
+);
+
+/* ---------------- an order card (the board, the Archive page) ---------------- */
+
+export function OrderCard({
+  row,
+  lang,
+  index,
+  selecting,
+  on,
+  dragging,
+  draggable,
+  onOpen,
+  onDragStart,
+  onDragEnd,
+}: {
+  row: Row;
+  lang: Lang;
+  index: number;
+  selecting: boolean;
+  on: boolean;
+  dragging: boolean;
+  draggable: boolean;
+  onOpen: (e: React.MouseEvent | React.KeyboardEvent) => void;
+  onDragStart?: (e: React.DragEvent) => void;
+  onDragEnd?: () => void;
+}) {
+  const place = placeOf(row, lang);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      data-order-key={keyOf(row)}
+      draggable={draggable}
+      aria-pressed={selecting ? on : undefined}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen(e);
+        }
+      }}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      className={`ob-card${on ? " on" : ""}${dragging ? " drag" : ""}`}
+      /* the cards pop in one after another */
+      style={{ animationDelay: `${Math.min(index, 12) * 0.05}s` }}
+    >
+      <div className="row1">
+        <span>
+          {selecting && <span className="ob-ck" aria-hidden />}
+          <bdi dir="ltr">#{row.id}</bdi>
+        </span>
+        <span>{agoText(row.created, lang)}</span>
+      </div>
+      <div className="mid">
+        <b dir="auto">{row.customer}</b>
+        <Money n={row.total} lang={lang} />
+      </div>
+      <div className="meta">
+        <span>{[place, piecesText(piecesOf(row), lang)].filter(Boolean).join(" · ")}</span>
+        <PayLogo pay={row.pay} lang={lang} />
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- the confirm box every move asks first (ord-confirm-js) ---------------- */
+
+export type ConfirmAsk = {
+  title: string;
+  number: number;
+  customer: string;
+  from: { status: StatusKey | "archive"; label: string };
+  to: { status: StatusKey; label: string };
+  /* a line under the pills (putting an order back on the board) */
+  note?: string;
+  /* the line about the customer's email (left out when nothing is sent: an order he added himself, a put-back) */
+  mail: boolean;
+  yes: string;
+  onYes: () => void;
+};
+
+export function ConfirmMove({ ask, lang, onClose }: { ask: ConfirmAsk; lang: Lang; onClose: () => void }) {
+  const b = boardCopy[lang];
+  const box = useRef<HTMLDivElement>(null);
+  const yes = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    yes.current?.focus();
+    /* Esc closes; Tab stays between its two buttons */
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      } else if (e.key === "Tab") {
+        const list = [...(box.current?.querySelectorAll("button") ?? [])];
+        if (!list.length) return;
+        e.preventDefault();
+        const i = list.indexOf(document.activeElement as HTMLButtonElement);
+        list[(i + (e.shiftKey ? list.length - 1 : 1)) % list.length].focus();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      prev?.focus?.({ preventScroll: true });
+    };
+  }, [onClose]);
+  return (
+    <div className="ob ob-dlg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={box} className="box" role="alertdialog" aria-modal="true" aria-labelledby="ob-dlg-t">
+        <h3 id="ob-dlg-t">
+          {ask.title} <bdi dir="ltr">#{ask.number}</bdi>
+        </h3>
+        <p dir="auto">{ask.customer}</p>
+        <div className="ft" aria-label={`${b.from} ${ask.from.label} ${b.to} ${ask.to.label}`}>
+          <StagePill status={ask.from.status} label={ask.from.label} />
+          <span className="ar" aria-hidden>
+            <TwoTone {...IC.arrow} size={22} />
+          </span>
+          <StagePill status={ask.to.status} label={ask.to.label} />
+        </div>
+        {ask.note && <p className="note">{ask.note}</p>}
+        {ask.mail && (
+          <p className="mail">
+            <TwoTone {...IC.mail} size={20} />
+            {b.mailNote}
+          </p>
+        )}
+        <div className="acts">
+          <button type="button" className="ob-btn ob-btn--ghost ob-btn--sm" onClick={onClose}>{b.discard}</button>
+          <button
+            ref={yes}
+            type="button"
+            className="ob-btn ob-btn--ink ob-btn--sm"
+            onClick={() => {
+              onClose();
+              ask.onYes();
+            }}
+          >
+            {ask.yes}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- the corner toasts (PARITY: use the shared <Toast> from the build-shared branch) ---------------- */
+
+export type Toast = { id: number; title: string; sub?: string; warn?: boolean };
+export function useToasts(): [Toast[], (title: string, sub?: string, warn?: boolean) => void] {
+  const [list, setList] = useState<Toast[]>([]);
+  const seq = useRef(0);
+  const show = (title: string, sub?: string, warn?: boolean) => {
+    const id = ++seq.current;
+    setList((l) => [...l.slice(-2), { id, title, sub, warn }]);
+    window.setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), 4200);
+  };
+  return [list, show];
+}
+export function Toasts({ list }: { list: Toast[] }) {
+  return (
+    <div className="ob ob-toasts" role="status" aria-live="polite">
+      {list.map((x) => (
+        <div key={x.id} className={`ob-toast${x.warn ? " warn" : ""}`}>
+          <span className="ic" aria-hidden>{x.warn ? "!" : "✓"}</span>
+          <div>
+            <b>{x.title}</b>
+            {x.sub && <small>{x.sub}</small>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------------- the side panel (an order, the manual order) ---------------- */
+
+export function Drawer({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus() ?? ref.current?.querySelector<HTMLElement>("button")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      /* a box opened over the panel (the confirm box, the invoice) closes first */
+      if (e.key === "Escape" && !document.querySelector(".ob-dlg, .invoice-print")) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      prev?.focus?.({ preventScroll: true });
+    };
+  }, [onClose]);
+  return (
+    <div className="ob">
+      <div className="ob-scrim" onMouseDown={onClose} aria-hidden />
+      <div ref={ref} className="ob-drawer" role="dialog" aria-modal="true" aria-label={label}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The order panel: number, time and status, the customer, the products and totals, the delivery, the journey through the
+    five stages, and the footer's invoice and one-step move. `extras`: what the page keeps that the mock-up has no place
+    for (the payment line, «تم استلام الدفع», the Dukkan Ship state, the customer's note, cancelling, deleting). */
+export function OrderPanel({
+  row,
+  lang,
+  onClose,
+  onMove,
+  invoice,
+  extras,
+}: {
+  row: Row;
+  lang: Lang;
+  onClose: () => void;
+  /* «نقل إلى: X» (one stage on); left out once delivered, cancelled or refunded, or on the Archive page */
+  onMove?: (to: StatusKey) => void;
+  /* «الفاتورة» (components/InvoiceSheet.tsx OrderInvoice): left out when Diwan switched invoice printing off */
+  invoice?: React.ReactNode;
+  extras?: React.ReactNode;
+}) {
+  const b = boardCopy[lang];
+  const o = ordersCopy[lang];
+  const at = (BOARD_STAGES as readonly StatusKey[]).indexOf(row.status);
+  const next = nextStage(row.status);
+  const items = row.items ?? [];
+  const sub = items.reduce((n, it) => n + it.qty * it.price, 0);
+  const pickup = row.fulfil === "pickup";
+  const way = pickup ? "pickup" : row.shipBy === "dukkan" || row.shipBy === "own" ? row.shipBy : row.ship ? "dukkan" : null;
+  const fee = row.delivery;
+  const feeOpen = row.delivery === 0 && row.feeOpen === true;
+  const feeText = pickup ? b.noCharge : fee === undefined ? null : fee > 0 ? <Money n={fee} lang={lang} /> : feeOpen ? b.feeByStore : <span className="ob-free">{b.free}</span>;
+  const place = [row.city && inLang(row.city, KNOWN_CITIES, lang), row.address].filter(Boolean).join(lang === "ar" ? "، " : ", ");
+  const shown = row.phone ? phoneShown(row.phone) : "";
+  return (
+    <Drawer label={`${b.order} #${row.id}`} onClose={onClose}>
+      <header>
+        <span className="ob-av" aria-hidden>#</span>
+        <div>
+          <b>
+            {b.order} <bdi dir="ltr">#{row.id}</bdi>
+          </b>
+          <div className="text-xs text-[var(--o-muted)]">{agoText(row.created, lang)}</div>
+        </div>
+        <span className="flex-1" />
+        <StagePill status={row.status} label={o.statuses[row.status]} />
+        <button type="button" className="ob-x" onClick={onClose} aria-label={b.close} data-autofocus>{xIcon}</button>
+      </header>
+      <div className="body">
+        {/* the customer: an initial, the name, the city and the phone (click to copy) */}
+        <div className="ob-soft flex items-center gap-3 p-3.5">
+          <span className="ob-me" aria-hidden>{[...row.customer.trim()][0] ?? "؟"}</span>
+          <div className="min-w-0">
+            <b dir="auto" className="block truncate">{row.customer}</b>
+            <div className="flex flex-wrap items-center gap-1 text-[12.5px] text-[var(--o-muted)]">
+              {(pickup ? b.ways.pickup : row.city ? inLang(row.city, KNOWN_CITIES, lang) : "") && <span>{pickup ? b.ways.pickup : inLang(row.city ?? "", KNOWN_CITIES, lang)}</span>}
+              {shown && (
+                <>
+                  <span aria-hidden>·</span>
+                  <bdi dir="ltr">{shown}</bdi>
+                  {/* PARITY: the mock-up copies by clicking the number itself; the codebase's copy control is CopyButton */}
+                  <CopyButton value={row.phone} label={o.phone} size="icon" />
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <h3 className="ob-h3" style={{ marginTop: 18 }}>{b.items}</h3>
+        {items.map((it, n) => (
+          <div key={n} className="mb-2.5 flex items-center gap-3 text-[13px]">
+            <ProductPhoto src={it.image} hue={noPhotoHue(it.id)} className="h-11 w-11 shrink-0 rounded-[10px]" />
+            <span dir="auto" className="min-w-0 flex-1">
+              {it.name} <span dir="ltr">× {it.qty}</span>
+              {it.size && <span className="block text-xs text-[var(--o-muted)]">{o.size}: <bdi>{it.size}</bdi></span>}
+            </span>
+            <Money n={it.price * it.qty} lang={lang} />
+          </div>
+        ))}
+        <div className="ob-sum">
+          {items.length > 0 && (
+            <div className="ob-row">
+              <span>{b.subtotal}</span>
+              <Money n={sub} lang={lang} />
+            </div>
+          )}
+          {/* the coupon the customer used at checkout (the total is already after it) */}
+          {row.coupon && (
+            <div className="ob-row text-[var(--o-good)]">
+              <span>{lang === "ar" ? "كود الخصم" : "Coupon"} <bdi dir="ltr">{row.coupon.code}</bdi></span>
+              <span dir="ltr">−{merchantMoney(row.coupon.discount)}</span>
+            </div>
+          )}
+          {feeText !== null && (
+            <div className="ob-row">
+              <span>{b.delivery}</span>
+              <span>{feeText}</span>
+            </div>
+          )}
+          <div className="ob-row ob-tot">
+            <b>{b.total}</b>
+            <b><Money n={row.total} lang={lang} /></b>
+          </div>
+          {row.pay && (
+            <div className="ob-row">
+              <span>{b.payment}</span>
+              <span>{o.payNames[row.pay]}</span>
+            </div>
+          )}
+        </div>
+
+        {/* «التوصيل»: how it reaches the customer, where, and its fee. The mock-up's «المدة المتوقعة» and «رقم الشحنة»
+            are left out: orders keep neither. */}
+        {(way || place) && (
+          <>
+            <h3 className="ob-h3">{b.delivery}</h3>
+            <div className="ob-soft ob-box">
+              {way && (
+                <div className="ob-row">
+                  <span>{b.method}</span>
+                  <b>{b.ways[way]}</b>
+                </div>
+              )}
+              {pickup ? (
+                <div className="ob-row">
+                  <span>{b.pickup}</span>
+                  <b>{b.pickupNote}</b>
+                </div>
+              ) : (
+                place && (
+                  <div className="ob-row">
+                    <span>{b.address}</span>
+                    <b dir="auto">{place}</b>
+                  </div>
+                )
+              )}
+              {feeText !== null && (
+                <div className="ob-row">
+                  <span>{b.fee}</span>
+                  <b>{feeText}</b>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {extras}
+
+        {/* «مسار الطلب»: the five stages, ticked up to where the order is */}
+        <h3 className="ob-h3" style={{ marginBottom: 12 }}>{b.journey}</h3>
+        <ul className="ob-timeline">
+          {BOARD_STAGES.map((s, i) => (
+            <li key={s} className={at >= 0 && i <= at ? "done" : ""}>
+              <span className="dot" aria-hidden>{at >= 0 && i <= at ? "✓" : ""}</span>
+              <div>
+                <b className="text-[13px] font-semibold">{o.statuses[s]}</b>
+                <div className="text-xs text-[var(--o-muted)]">{at >= 0 && i <= at ? (i === at ? agoText(row.created, lang) : b.stepDone) : "—"}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {(invoice || (onMove && next)) && (
+        <footer>
+          {invoice}
+          {onMove && next && (
+            <button type="button" className="ob-btn ob-btn--ink" onClick={() => onMove(next)}>
+              {b.moveTo}
+              {o.statuses[next]}
+            </button>
+          )}
+        </footer>
+      )}
+    </Drawer>
+  );
+}
+
+/* ---------------- the manual order (wip/manual-order.js) ---------------- */
+
+type Way = "dukkan" | "own" | "pickup";
+export type ManualOrder = Pick<Order, "customer" | "phone" | "total" | "items" | "fulfil" | "city" | "address" | "delivery" | "pay" | "note" | "shipBy">;
+
+/** «طلب يدوي»: an order that came by phone or a message. The customer (name, mobile), the products from his own list
+    (sold-out ones can't be picked; the quantity stops at the stock), the delivery (Dukkan Ship / his own courier /
+    pickup, with the city, the fee and the address), the way to pay (CliQ or cash on delivery; Apple Pay and card are
+    «قريبًا!»), a note, and the totals as he types. */
+export function ManualOrderPanel({
+  lang,
+  products,
+  cities,
+  fees,
+  way: startWay,
+  onClose,
+  onCreate,
+}: {
+  lang: Lang;
+  products: Product[];
+  /* the cities each way delivers to (his checkout's own lists) */
+  cities: Record<"dukkan" | "own", { en: readonly string[]; ar: readonly string[] }>;
+  /* each way's fee to start from (Dukkan Ship's price from Diwan, his courier's fee when he set one) */
+  fees: Record<"dukkan" | "own", number | null>;
+  way: Way;
+  onClose: () => void;
+  onCreate: (o: ManualOrder) => void;
+}) {
+  const b = boardCopy[lang];
+  const o = ordersCopy[lang];
+  const sellable = useMemo(() => products.filter((p) => !p.deletedAt && unitPrice(p) !== null), [products]);
+  const stockOf = (p: Product, size?: string) => lineMost(size ? productSizes(p).find((s) => s.name === size)?.quantity ?? 0 : sellableStock(p));
+  const firstSize = (p: Product) => productSizes(p).find((s) => s.quantity > 0)?.name;
+  const firstFree = (used: number[]) => sellable.find((p) => stockOf(p, firstSize(p)) > 0 && !used.includes(p.id)) ?? sellable.find((p) => stockOf(p, firstSize(p)) > 0);
+  const [lines, setLines] = useState<{ id: number; qty: number; size?: string }[]>(() => {
+    const p = firstFree([]);
+    return p ? [{ id: p.id, qty: 1, size: firstSize(p) }] : [];
+  });
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [way, setWay] = useState<Way>(startWay);
+  const listFor = (w: Way) => (w === "pickup" ? cities.dukkan : cities[w].en.length ? cities[w] : KNOWN_CITIES);
+  const [city, setCity] = useState(() => listFor(startWay)[lang][0] ?? "");
+  const feeFor = (w: Way) => (w === "pickup" ? "" : fees[w] !== null ? (fees[w] as number).toFixed(2) : "");
+  const [fee, setFee] = useState(() => feeFor(startWay));
+  const [address, setAddress] = useState("");
+  const [pay, setPay] = useState<"cliq" | "cash">("cliq");
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState<Partial<Record<"name" | "phone" | "address" | "fee" | "products", string>>>({});
+
+  const priced = lines.flatMap((l) => {
+    const p = sellable.find((x) => x.id === l.id);
+    return p ? [{ p, l, price: unitPrice(p) as number }] : [];
+  });
+  const subtotal = priced.reduce((n, x) => n + x.price * x.l.qty, 0);
+  const feeNow = way === "pickup" ? 0 : Number(fee) || 0;
+  const cityList = listFor(way)[lang];
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const next: typeof err = {};
+    if (name.trim().length < 2) next.name = o.errName;
+    const mobile = jordanMobile(`0${latin(phone).replace(/\D/g, "")}`) || jordanMobile(phone);
+    if (!mobile) next.phone = b.errPhone;
+    if (way !== "pickup") {
+      if (address.trim().length < 4) next.address = o.errAddress;
+      if (!/^\d{1,3}(\.\d{1,2})?$/.test(latin(fee).trim())) next.fee = b.errFee;
+    }
+    if (!priced.length) next.products = b.errProducts;
+    setErr(next);
+    const first = (["name", "phone", "fee", "address"] as const).find((k) => next[k]);
+    if (first) return document.getElementById(`mo-${first}`)?.focus();
+    if (next.products) return;
+    const items: OrderItem[] = priced.map(({ p, l, price }) => ({ id: p.id, name: p.name, qty: l.qty, price, ...(p.images?.[0] ? { image: p.images[0] } : {}), ...(l.size ? { size: l.size } : {}) }));
+    const fulfil: Fulfil = way === "pickup" ? "pickup" : "delivery";
+    onCreate({
+      customer: name.trim(),
+      phone: `0${mobile}`,
+      total: Math.round((subtotal + feeNow) * 1000) / 1000,
+      items,
+      fulfil,
+      shipBy: way,
+      ...(fulfil === "delivery" && isCity(city, listFor(way)) ? { city } : {}),
+      ...(fulfil === "delivery" ? { address: address.trim(), delivery: feeNow } : { delivery: 0 }),
+      pay,
+      ...(note.trim() ? { note: note.trim() } : {}),
+    });
+  };
+  const inv = (k: keyof typeof err) => (err[k] ? { "aria-invalid": true as const, "aria-describedby": `mo-${k}-e` } : {});
+  const errLine = (k: keyof typeof err) => err[k] && <small className="ob-mo-err" id={`mo-${k}-e`}>{err[k]}</small>;
+  const WAYS: [Way, string][] = [["dukkan", b.ways.dukkan], ["own", b.ways.own], ["pickup", b.ways.pickup]];
+
+  return (
+    <Drawer label={b.manual} onClose={onClose}>
+      <header>
+        <span className="grid flex-none place-items-center"><TwoTone {...IC.orders} /></span>
+        <div>
+          <b>{b.manual}</b>
+          <div className="text-xs text-[var(--o-muted)]">{b.manualSub}</div>
+        </div>
+        <span className="flex-1" />
+        <button type="button" className="ob-x" onClick={onClose} aria-label={b.close}>{xIcon}</button>
+      </header>
+      <form id="mo-form" className="body ob-mo" noValidate onSubmit={submit}>
+        <div className="ob-mo-g" role="group" aria-labelledby="mo-g1">
+          <h3 id="mo-g1">{o.customer}</h3>
+          <label className="f" htmlFor="mo-name">{b.name}</label>
+          <input id="mo-name" data-autofocus className="ob-field" autoComplete="off" maxLength={60} placeholder={o.namePh} value={name} onChange={(e) => setName(e.target.value)} {...inv("name")} />
+          {errLine("name")}
+          <label className="f" htmlFor="mo-phone">{o.phone}</label>
+          <div className="ob-mo-ph">
+            <span dir="ltr">+962</span>
+            <input id="mo-phone" className="ob-field" dir="ltr" inputMode="tel" maxLength={12} placeholder="7X XXX XXXX" value={phone} onChange={(e) => setPhone(latin(e.target.value).replace(/[^\d ]/g, ""))} {...inv("phone")} />
+          </div>
+          {errLine("phone")}
+        </div>
+
+        <div className="ob-mo-g" role="group" aria-labelledby="mo-g4">
+          <h3 id="mo-g4">{b.products}</h3>
+          {!sellable.length && <p className="ob-mo-note">{b.noProducts}</p>}
+          {lines.map((l, k) => {
+            const p = sellable.find((x) => x.id === l.id);
+            const sizes = p ? productSizes(p) : [];
+            const most = p ? stockOf(p, l.size) : 0;
+            return (
+              <div key={k} className="ob-mo-line">
+                <div className="flex min-w-0 gap-2">
+                  {/* PARITY: use <Gooey> (the shared gooey dropdown) for the product and the city */}
+                  <select
+                    className="ob-field min-w-0"
+                    aria-label={b.productLabel}
+                    value={l.id}
+                    onChange={(e) => {
+                      const np = sellable.find((x) => x.id === Number(e.target.value));
+                      setLines((ls) => ls.map((x, i) => (i === k ? { id: Number(e.target.value), qty: 1, size: np ? firstSize(np) : undefined } : x)));
+                    }}
+                  >
+                    {sellable.map((x) => {
+                      const out = stockOf(x, firstSize(x)) <= 0;
+                      return (
+                        <option key={x.id} value={x.id} disabled={out}>
+                          {x.name} · {merchantMoney(unitPrice(x) as number)}{out ? ` · ${b.soldOut}` : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {/* clothing and shoes are sold in sizes: the line names one */}
+                  {sizes.length > 0 && (
+                    <select className="ob-field w-auto" aria-label={o.size} value={l.size} onChange={(e) => setLines((ls) => ls.map((x, i) => (i === k ? { ...x, size: e.target.value, qty: 1 } : x)))}>
+                      {sizes.map((s) => <option key={s.name} value={s.name} disabled={s.quantity <= 0}>{s.name}</option>)}
+                    </select>
+                  )}
+                </div>
+                <div className="ob-mo-qty" role="group" aria-label={b.quantity}>
+                  <button type="button" aria-label={b.less} disabled={l.qty <= 1} onClick={() => setLines((ls) => ls.map((x, i) => (i === k ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}>−</button>
+                  <b dir="ltr">{l.qty}</b>
+                  <button type="button" aria-label={b.more} disabled={l.qty >= most} onClick={() => setLines((ls) => ls.map((x, i) => (i === k ? { ...x, qty: Math.min(most, x.qty + 1) } : x)))}>+</button>
+                </div>
+                {lines.length > 1 ? (
+                  <button type="button" className="ob-mo-x" aria-label={b.removeProduct} onClick={() => setLines((ls) => ls.filter((_, i) => i !== k))}>✕</button>
+                ) : (
+                  <span className="ob-mo-x" />
+                )}
+              </div>
+            );
+          })}
+          {sellable.length > 0 && (
+            <button
+              type="button"
+              className="ob-mo-add"
+              onClick={() => {
+                const p = firstFree(lines.map((l) => l.id));
+                if (p) setLines((ls) => [...ls, { id: p.id, qty: 1, size: firstSize(p) }]);
+              }}
+            >
+              + {b.addProduct}
+            </button>
+          )}
+          {errLine("products")}
+        </div>
+
+        <div className="ob-mo-g" role="group" aria-labelledby="mo-g2">
+          <h3 id="mo-g2">{b.delivery}</h3>
+          {/* PARITY: use <GlidingPill> for the chips */}
+          <div className="ob-mo-chips" role="radiogroup" aria-labelledby="mo-g2">
+            {WAYS.map(([k, l]) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={way === k}
+                onClick={() => {
+                  setWay(k);
+                  if (k !== "pickup") {
+                    setFee(feeFor(k));
+                    const list = listFor(k)[lang];
+                    if (!list.includes(city)) setCity(list[0] ?? "");
+                  }
+                  setErr((x) => ({ ...x, fee: undefined, address: undefined }));
+                }}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+          {way === "pickup" ? (
+            <p className="ob-mo-note">{b.pickupNoFee}</p>
+          ) : (
+            <>
+              <div className="ob-mo-two">
+                <div>
+                  <label className="f" htmlFor="mo-city">{o.city}</label>
+                  <select id="mo-city" className="ob-field" value={city} onChange={(e) => setCity(e.target.value)}>
+                    {cityList.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="f" htmlFor="mo-fee">{b.feeLabel}</label>
+                  <input id="mo-fee" className="ob-field" dir="ltr" inputMode="decimal" maxLength={6} value={fee} onChange={(e) => setFee(latin(e.target.value).replace(/[^\d.]/g, ""))} {...inv("fee")} />
+                  {errLine("fee")}
+                </div>
+              </div>
+              <label className="f" htmlFor="mo-address">{o.address}</label>
+              <input id="mo-address" className="ob-field" maxLength={120} placeholder={o.addressPh} value={address} onChange={(e) => setAddress(e.target.value)} {...inv("address")} />
+              {errLine("address")}
+            </>
+          )}
+        </div>
+
+        <div className="ob-mo-g" role="group" aria-labelledby="mo-g3">
+          <h3 id="mo-g3">{b.payment}</h3>
+          <div className="ob-mo-chips" role="radiogroup" aria-labelledby="mo-g3">
+            {(["cliq", "cash"] as const).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={pay === k} onClick={() => setPay(k)}>{o.payNames[k]}</button>
+            ))}
+            {/* Apple Pay and cards are not open yet (as on the Wallet's ways to pay) */}
+            {["Apple Pay", o.payNames.card].map((l) => (
+              <button key={l} type="button" role="radio" aria-checked={false} disabled aria-disabled>
+                {l} <small>{b.soon}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="ob-mo-g">
+          <label className="ob-mo-lbl" htmlFor="mo-note">{b.note}</label>
+          <input id="mo-note" className="ob-field" maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+
+        <div className="ob-mo-sum" aria-live="polite">
+          <div className="ob-row"><span>{b.subtotal}</span><Money n={subtotal} lang={lang} /></div>
+          <div className="ob-row"><span>{b.delivery}</span>{way === "pickup" ? <span>{b.noCharge}</span> : <Money n={feeNow} lang={lang} />}</div>
+          <div className="ob-row ob-tot"><b>{b.total}</b><b><Money n={subtotal + feeNow} lang={lang} /></b></div>
+        </div>
+      </form>
+      <footer>
+        <button type="button" className="ob-btn ob-btn--ghost" onClick={onClose}>{o.cancel}</button>
+        <button type="submit" form="mo-form" className="ob-btn ob-btn--ink">{o.create}</button>
+      </footer>
+    </Drawer>
+  );
+}

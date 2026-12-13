@@ -1,5 +1,6 @@
 import { latin } from "../digits";
 import { cleanEmail, cleanLine, cleanLines, cleanMoney, visibleLength } from "../safe";
+import { ARCHIVE_DEFAULT, archiveHoursOf, type ArchiveSetting } from "../orderArchive";
 
 /* The platform settings Diwan can change (platform_settings rows), their starting values and the rules each value must pass.
    Plain TypeScript with no browser APIs: the settings route runs the same clean functions on every value it is sent, and the
@@ -87,6 +88,9 @@ export type PlatformSettings = {
   order_notices: OrderNotices;
   campaign_tracking: CampaignTracking;
   reports_features: ReportsFeatures;
+  /* the merchant's order archive (components/orderArchive.ts): whether there is one, and the time a delivered order
+     leaves the board by itself until the merchant chooses his own (hours; 0: only when he moves it) */
+  order_archive: ArchiveSetting;
   /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
      OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
   invoice_printing: { on: boolean };
@@ -111,14 +115,16 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor are on, and which parts of the reports page are switched on.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
    signed in. The home page's switches (home_options) are only on/off for what a merchant's own home page shows. */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features"] as const satisfies readonly SettingKey[];
+/* The order archive's switch and starting time are no secret: the merchant pages read them (a store's own time comes with
+   its orders, GET /api/orders). */
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -192,6 +198,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   campaign_tracking: { on: true },
   /* SAMPLE: both on, as the mock-up draws the page (owner decides whether they stay) */
   reports_features: { activity: true, files: true },
+  /* SAMPLE values, not decided (owner, 13 Dec 2026): the archive on, delivered orders leave the board after 2 days */
+  order_archive: ARCHIVE_DEFAULT,
   /* SAMPLE starting value (owner, 13 Dec 2026): on */
   invoice_printing: { on: true },
   /* SAMPLE starting value (13 Dec 2026): on, as in the mock-up */
@@ -447,6 +455,12 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
     }
 
+    case "order_archive": {
+      /* the switch and one of the times a merchant can choose (components/orderArchive.ts ARCHIVE_HOURS) */
+      if (!isObj(v) || typeof v.on !== "boolean") return null;
+      const hours = archiveHoursOf(v.hours);
+      return hours === null ? null : { on: v.on, hours };
+    }
     case "reports_features": {
       if (!isObj(v) || typeof v.activity !== "boolean" || typeof v.files !== "boolean") return null;
       return { activity: v.activity, files: v.files };
