@@ -5,7 +5,7 @@ import { serverMode } from "./notifications";
 import { timeoutSignal } from "./timeoutSignal";
 
 /* The red numbers of the merchant dashboard (server/merchantBadges.ts says what counts): beside Orders, Abandoned carts
-   and Customer emails in the side menu, and the bell's (DashboardBar.tsx). Kept on the server per account, so his phone
+   and Customer notifications in the side menu, and the bell's (DashboardBar.tsx). Kept on the server per account, so his phone
    and his computer agree. Every page draws its own DashboardBar, so the numbers live here, outside it: a page that opens
    starts from the numbers already known (no badge blinking away and back on every page change). Asked for every minute
    while the page is in view, when it comes back to view, and on every page change; opening a page clears its number.

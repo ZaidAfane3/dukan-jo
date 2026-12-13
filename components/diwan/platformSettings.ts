@@ -41,6 +41,13 @@ export type CommissionSettings = { rateBp: number; payHours: number; graceDays: 
 /* Where merchants pay Dukkan its commission, shown on the Wallet's pay slip: the CliQ alias and the name on it, the bank
    (both languages), the account name and the IBAN */
 export type CommissionPayee = { cliqAlias: string; cliqName: string; bank: Bi; accountName: string; iban: string };
+/* The emails a store's customer gets after each step of his order (components/orderNoticeRules.ts, server/orderNotices.ts):
+   each step on or off for every store (off: merchants don't see it and nothing is sent), and the most of them one store
+   can send in a day (a sample value, not decided: a guard against a store emailing addresses that never ordered) */
+export type OrderNotices = { confirmed: boolean; shipping: boolean; delivered: boolean; refund: boolean; perDay: number };
+/* Whether a store's campaign emails count who opened them and who pressed their button (server/campaigns.ts). Off: new
+   campaigns carry no counting, the merchant sees no Opened / Clicked numbers, and the counting links record nothing. */
+export type CampaignTracking = { on: boolean };
 
 export type PlatformSettings = {
   payment_methods: PaymentMethods;
@@ -52,6 +59,8 @@ export type PlatformSettings = {
   support_reply_hours: number;
   commission: CommissionSettings;
   commission_payee: CommissionPayee;
+  order_notices: OrderNotices;
+  campaign_tracking: CampaignTracking;
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -60,7 +69,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "order_notices", "campaign_tracking"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway.
    The commission and where it is paid are not: a signed-in merchant reads his own on his Wallet (GET /api/wallet), with
    his store's own values. Dukkan's support contact is public on purpose: a suspended merchant reads it without being
@@ -132,6 +141,9 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     accountName: "DUKAN LLC",
     iban: "JO00 0000 0000 0000 0000 0000 0000 00",
   },
+  /* every step on (each store still chooses its own; the refund email starts off there); SAMPLE limit of 200 a day */
+  order_notices: { confirmed: true, shipping: true, delivered: true, refund: true, perDay: 200 },
+  campaign_tracking: { on: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -170,6 +182,8 @@ export const LIMITS = {
      card at most 100,000 delivered orders away */
   rateBpMax: 5000, payHoursMin: 1, payHoursMax: 720, graceDaysMax: 90, levelMax: 100_000,
   payeeLine: 80, cliqAlias: 40, iban: 42,
+  /* a store's order emails in a day: 1 to 100,000 */
+  noticesPerDayMax: 100_000,
 };
 
 /** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
@@ -330,6 +344,18 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       if (!cliqAlias || !cliqName || !accountName || !bankEn || !bankAr || !iban || !okIban(iban)) return null;
       return { cliqAlias, cliqName, bank: { en: bankEn, ar: bankAr }, accountName, iban };
     }
+
+    case "order_notices": {
+      /* four switches and a whole number; anything else is refused, never guessed */
+      if (!isObj(v)) return null;
+      const perDay = wholeIn(v.perDay, 1, LIMITS.noticesPerDayMax);
+      const steps = [v.confirmed, v.shipping, v.delivered, v.refund];
+      if (perDay === null || steps.some((x) => typeof x !== "boolean")) return null;
+      return { confirmed: v.confirmed as boolean, shipping: v.shipping as boolean, delivered: v.delivered as boolean, refund: v.refund as boolean, perDay };
+    }
+
+    case "campaign_tracking":
+      return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
   }
   return null;
 }

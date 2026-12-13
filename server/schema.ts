@@ -849,7 +849,7 @@ export const DIWAN_SCHEMA = `
      kind 'newsletter': an email left in the store's newsletter block; source: where the block was ('home', 'page': an
      info page, page_id its id, 'product'). kind 'back_in_stock': "Remind me when it's back" on a sold-out product;
      product_id, size (the sold-out size, '' for the whole product) and product_name (its name then, for when it is
-     gone). Only the store's own merchant sees them (Marketing > Customer emails). email: sealed. email_hash: a keyed
+     gone). Only the store's own merchant sees them (Marketing > Customer notifications). email: sealed. email_hash: a keyed
      fingerprint of the email for this shop only (the same email in two shops gives two different ones): an email is
      kept once per shop in the newsletter, and once per product and size for back in stock. The merchant sees numbers
      only, never the addresses (owner decision 2026-11-24). Back in stock: when he says a product is back, Dukkan emails
@@ -1294,4 +1294,43 @@ export const DIWAN_SCHEMA = `
       INSERT INTO start_seeds (key) VALUES ('cliq-kept');
     END IF;
   END $$;
+
+  /* ---------- the emails a store's customer gets after each step of his order (server/orderNotices.ts) ----------
+     Added 2026-12-13. Only new tables and columns: no existing row is changed. */
+  /* lang: the language the customer ordered in (the checkout's), so his order emails come in it alone. NULL on orders
+     placed before: Arabic, the site's default. */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS lang TEXT CHECK (lang IN ('ar', 'en'));
+  /* store_order_notices: one store's choice for one step (components/orderNoticeRules.ts NOTICE_STEPS): on or off, and his
+     own subject and message per language (plain text, sealed; NULL: the starting words). No row: the step's starting
+     choice (NOTICE_ON_DEFAULT) and words. Kept in a table of its own, not in store_data, so the browser's saving of the
+     store's data can never write it without the server's cleaning. */
+  CREATE TABLE IF NOT EXISTS store_order_notices (
+    account_id BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    step       TEXT NOT NULL CHECK (step IN ('confirmed', 'shipping', 'delivered', 'refund')),
+    enabled    BOOLEAN NOT NULL,
+    subject_ar TEXT,
+    body_ar    TEXT,
+    subject_en TEXT,
+    body_en    TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, step)
+  );
+  /* store_order_notices_sent: which step's email an order already got (claimed before it is sent, given back when it
+     could not go), so moving an order back and forth never emails the customer twice for one step */
+  CREATE TABLE IF NOT EXISTS store_order_notices_sent (
+    order_id BIGINT NOT NULL REFERENCES store_orders (id) ON DELETE CASCADE,
+    step     TEXT NOT NULL,
+    sent_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (order_id, step)
+  );
+
+  /* ---------- who opened a store's campaign and who pressed its button (server/campaigns.ts) ----------
+     Added 2026-12-13, only new columns. tracked: the campaign's emails carry the counting (Diwan's campaign_tracking
+     was on when it started; fixed then, so a batch sent again is the very same email). opened / clicked: how many of
+     its readers did, each counted once (opened_at / clicked_at on their row). Campaigns from before count nothing. */
+  ALTER TABLE store_campaigns ADD COLUMN IF NOT EXISTS tracked BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE store_campaigns ADD COLUMN IF NOT EXISTS opened INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE store_campaigns ADD COLUMN IF NOT EXISTS clicked INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE store_campaign_recipients ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ;
+  ALTER TABLE store_campaign_recipients ADD COLUMN IF NOT EXISTS clicked_at TIMESTAMPTZ;
 `;

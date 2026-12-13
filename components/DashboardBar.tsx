@@ -582,7 +582,7 @@ export function DashboardBar({
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  /* the red numbers: what is new on Orders, Abandoned carts and Customer emails since he last opened them, and the bell's
+  /* the red numbers: what is new on Orders, Abandoned carts and Customer notifications since he last opened them, and the bell's
      moment (merchantBadges.ts). Opening one of those pages clears its number. */
   const { counts, bellSeen: seenAt, seen } = useMerchantBadges(pathname);
   const allNew = Object.values(counts).reduce((a, b) => a + (b || 0), 0);

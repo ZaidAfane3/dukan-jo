@@ -15,6 +15,7 @@ import { moneyText } from "@/components/moneyText";
    - cartReminderEmail     server/storeCarts.ts, to a store's customer: the cart he left, when the merchant reminds him
    - backInStockEmail      server/storeSignups.ts, to a store's customer: the product he asked about is back, when the merchant says so
    - campaignFoot          server/campaigns.ts, the line under a store's campaign email (the rest is the merchant's words)
+   - orderNoticeFrame      server/orderNotices.ts, the parts of a store's order-step email the merchant doesn't write
 
    Notices go out in the language the reader uses Dukkan in (accounts.lang / staff.lang, server/lang.ts): wordsIn. Someone
    whose language isn't saved yet gets the site's default, Arabic: an email is never in both languages (owner decision
@@ -483,7 +484,7 @@ export function cartReminderEmail(lang: EmailLang, p: { store: string; count: nu
 }
 
 /** "It's back": to a store's customer who pressed "Remind me when it's back" on a sold-out product (or a size of it),
-    sent when the store's merchant says it is back (Marketing > Customer emails, server/storeSignups.ts
+    sent when the store's merchant says it is back (Marketing > Customer notifications, server/storeSignups.ts
     notifyBackInStock), in the language the customer asked in. `url`: the product's page on the store. The store's and
     the product's names are the merchant's words, each kept apart on one short line (line). `foot`: the line under the
     email (why it came: it is the one reminder they asked for, nothing more follows). */
@@ -531,3 +532,21 @@ export function campaignFoot(lang: EmailLang, store: string): { text: string; un
 
 /** A campaign's subject on the test the merchant sends himself */
 export const campaignTestSubject = (lang: EmailLang, subject: string) => (lang === "ar" ? `[تجربة] ${subject}` : `[Test] ${subject}`);
+
+/** The parts around a store's order email (server/orderNotices.ts) that the merchant doesn't write, in the customer's
+    language: the order's line under his message (its number and total), the button to the store, and the line under the
+    email (why it came). His own subject and message are components/orderNoticeRules.ts. */
+export function orderNoticeFrame(lang: EmailLang, p: { store: string; number: number | string; total: string | number }): { summary: string; button: string; foot: string } {
+  const s = line(p.store, 80);
+  return lang === "ar"
+    ? {
+        summary: `الطلب #${p.number} · المجموع ${jod(p.total, "ar")}`,
+        button: "زر المتجر",
+        foot: `وصلتك هذه الرسالة من متجر ${s} لأنك طلبت منه. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.`,
+      }
+    : {
+        summary: `Order #${p.number} · Total ${jod(p.total, "en")}`,
+        button: "Visit the store",
+        foot: `You got this email from ${s} because you ordered from it. Sent with Dukkan; replies to it aren't read.`,
+      };
+}

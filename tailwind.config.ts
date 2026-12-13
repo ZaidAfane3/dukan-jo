@@ -45,6 +45,8 @@ const config: Config = {
       keyframes: {
         pop: { from: { opacity: "0", transform: "scale(0.6)" }, to: { opacity: "1", transform: "scale(1)" } },
         fadeIn: { from: { opacity: "0", transform: "translateY(8px)" }, to: { opacity: "1", transform: "none" } },
+        /* the mock-up's entrance (.reveal): a card rises 14px into place while it fades in */
+        rise: { from: { opacity: "0", transform: "translateY(14px)" }, to: { opacity: "1", transform: "none" } },
       },
     },
   },

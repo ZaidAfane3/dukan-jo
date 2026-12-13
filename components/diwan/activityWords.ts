@@ -137,6 +137,8 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   store_legal_templates: ["Store legal pages", "الصفحات القانونية للمتاجر"],
   support_contact: ["Support contact", "التواصل مع الدعم"],
   support_reply_hours: ["Support reply time", "مدة الرد على الدعم"],
+  order_notices: ["Customer notifications", "إشعارات العملاء"],
+  campaign_tracking: ["Campaign opens and clicks", "فتح الحملات والنقر عليها"],
   starter_template: ["Starter store", "المتجر المبدئي"],
   domain_prices: ["Domain prices", "أسعار النطاقات"],
   trial_days: ["Free trial days", "أيام التجربة المجانية"],

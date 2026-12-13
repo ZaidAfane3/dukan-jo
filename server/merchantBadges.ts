@@ -7,7 +7,7 @@ import { CART_IDLE_MINUTES } from "./storeCarts";
      orders:  orders customers placed on his store (Orders > Orders)
      carts:   carts that became abandoned (an hour with no change and no order, as the Abandoned carts page counts them)
               and still have no order
-     signups: emails visitors left on his store, for the newsletter or "tell me when it is back" (Marketing > Customer emails)
+     signups: emails visitors left on his store, for the newsletter or "tell me when it is back" (Marketing > Customer notifications)
    Only what arrived after he opened the page counts: what arrives while it is open counts as new too, until he opens it
    again. The bell has its own moment ("bell"): the newest notification its open panel showed, given back as bellSeen so
    the page counts the unread notifications after it (components/DashboardBar.tsx NotificationBell). */

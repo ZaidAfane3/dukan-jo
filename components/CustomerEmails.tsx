@@ -4,18 +4,34 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { brandName, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
+import { DashModal } from "./DashModal";
+import { demoOff, demoOffText } from "./demoSandbox";
+import { LengthCounter } from "./LengthCounter";
 import { merchantCall, onServer } from "./merchantApi";
+import {
+  cleanNoticeText, NOTICE_DEFAULTS, NOTICE_MAX, NOTICE_ON_DEFAULT, NOTICE_STEPS, NOTICE_TOKENS, noticeStep, noticeTooLong,
+  type NoticeLong, type NoticeStep, type NoticeText, type NoticeToken,
+} from "./orderNoticeRules";
 import { usePageTitle } from "./pageTitle";
 import { usePrefs } from "./Prefs";
+import { accountHeader } from "./serverSync";
+import { StatefulButton, useSaveState } from "./StatefulButton";
 
-/* What visitors left on the merchant's live store (server/storeSignups.ts, GET /api/store-signups), in two tabs, as
-   numbers only: never an address (owner decisions 2026-11-24: the shoppers' privacy):
+/* Marketing > Customer notifications (the mock-up's «إشعارات العملاء»). On top, the emails each customer gets after each
+   step of his order (components/orderNoticeRules.ts, server/orderNotices.ts, GET/PUT /api/order-notices): one card per
+   step Dukkan's team has on in Diwan, with its switch (flipped and saved at once) and «تعديل» / "Edit", which opens his
+   own subject and message in Arabic and English.
+
+   Under them, what visitors left on the merchant's live store (server/storeSignups.ts, GET /api/store-signups), in two
+   tabs, as numbers only: never an address (owner decisions 2026-11-24: the shoppers' privacy). The mock-up has no such
+   tabs; they stay here until the owner decides where they go:
    - the newsletter block: how many, how many are new, by language and by where they signed up. He writes to them with a
      campaign (Marketing > Campaigns, components/Campaigns.tsx), which reaches them without showing him who they are;
    - "Remind me when it's back" on sold-out products: how many wait, per product and size, and how many were told so
      far. Once a product is back in stock he presses "Tell them it's back" and Dukkan emails them (POST
      /api/store-signups/back-in-stock); he may also clear a product's waiting list. Neither shows him who they are.
-   Signed out or in the tour there is nothing to read (nothing is saved there): the tour shows the same page, empty. */
+   Signed out or in the tour there is nothing to read (nothing is saved there): the tour shows the same page, with the
+   steps' starting choices and words, and nothing can be switched or saved. */
 
 type Kind = "newsletter" | "back_in_stock";
 type Stats = { total: number; thisMonth: number; lastWeek: number; byLang: { ar: number; en: number }; bySource: { home: number; page: number; product: number } };
@@ -28,9 +44,9 @@ type Said = { tone: "ok" | "bad"; text: string };
 
 const copy = {
   en: {
-    title: "Customer emails",
-    sub: "What visitors left on your store.",
-    noSend: "Nothing is sent to these people automatically. To write to your newsletter subscribers and buyers, create a campaign in Marketing > Campaigns. To tell customers a sold-out product is back, use the Back-in-stock requests tab.",
+    title: "Customer notifications",
+    head: { title: "Notifications ", accent: "from your store", sub: "What your customers get after each step." },
+    visitors: "What visitors left on your store",
     tabs: { newsletter: "Newsletter", back_in_stock: "Back-in-stock requests" } as Record<Kind, string>,
     tabHint: {
       newsletter: "People who signed up in the newsletter block of your store.",
@@ -76,9 +92,9 @@ const copy = {
     tour: "Nothing is saved in the tour. On your own store, what visitors leave is counted here.",
   },
   ar: {
-    title: "إيميلات العملاء",
-    sub: "ما تركه الزوّار في متجرك.",
-    noSend: "لا يُرسل أي شيء إلى هؤلاء تلقائيًا. لمراسلة المشتركين في نشرتك والمشترين منك، أنشئ حملة من التسويق > حملات تسويقية. ولإخبار العملاء بعودة منتج نفدت كميته، استخدم تبويب طلبات التذكير عند التوفّر.",
+    title: "إشعارات العملاء",
+    head: { title: "إشعارات ", accent: "باسم متجرك", sub: "ما يصل لعملائك بعد كل خطوة." },
+    visitors: "ما تركه الزوّار في متجرك",
     tabs: { newsletter: "النشرة البريدية", back_in_stock: "طلبات التذكير عند التوفّر" } as Record<Kind, string>,
     tabHint: {
       newsletter: "من اشتركوا من قسم النشرة البريدية في متجرك.",
@@ -377,14 +393,24 @@ export function CustomerEmails() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="marketing" subtabs={[c.title]} activeSub={0} />
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
-        <section className={card}>
-          <h1 className="text-lg font-extrabold">{c.title}</h1>
-          <p className="mt-1 text-sm text-muted">{c.sub}</p>
-          <p className="mt-3 rounded-xl bg-primary/10 px-4 py-3 text-sm leading-relaxed text-deep">{c.noSend}</p>
-        </section>
+        {/* PARITY: use PageHead (the shared page head being built on build-shared-2026-12-13); the head drawn here for now */}
+        <header className="motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]">
+          <span className="inline-flex items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
+            {mailIcon}
+            {c.title}
+          </span>
+          <h1 className="mt-2.5 text-[32px] font-bold leading-[1.2] tracking-[-0.01em] text-[#1b120c]">
+            {c.head.title}
+            <span className={accent(lang)}>{c.head.accent}</span>
+          </h1>
+          <p className="mt-1.5 max-w-[620px] text-muted">{c.head.sub}</p>
+        </header>
+
+        <OrderNotices lang={lang} live={live} />
 
         <section className={card}>
-          <div role="tablist" aria-label={c.title} className="flex flex-wrap gap-2">
+          <h2 className="mb-3 text-base font-bold">{c.visitors}</h2>
+          <div role="tablist" aria-label={c.visitors} className="flex flex-wrap gap-2">
             {KINDS.map((k) => (
               <button
                 key={k}
@@ -423,5 +449,363 @@ export function CustomerEmails() {
         </section>
       </main>
     </div>
+  );
+}
+
+/* ---------------- the head's pieces ---------------- */
+
+/* the orange script words at the end of a page title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
+   PARITY: use PageHead, which carries this */
+const accent = (lang: Lang) =>
+  lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-[#e67726]" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-[#e67726]";
+
+/* two-tone icons (#1B120C line, one #FBD9BF shape, no tile): the page's envelope in its chip, a document on each card */
+const mailIcon = (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#1B120C" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+    <path d="M5 4H19C20.6569 4 22 5.34315 22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17V7C2 5.34315 3.34315 4 5 4Z" fill="#FBD9BF" stroke="none" />
+    <path d="M5 4H19C20.6569 4 22 5.34315 22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17V7C2 5.34315 3.34315 4 5 4ZM2 7L11.2929 11C11.7154 11.2817 12.2846 11.2817 12.7071 11L22 7" />
+  </svg>
+);
+const docIcon = (
+  <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="#1B120C" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="block">
+    <path d="M4 5C4 3.34315 5.34315 2 7 2H17C18.6569 2 20 3.34315 20 5V20L16 22L12 20L8 22L4 20V5Z" fill="#FBD9BF" stroke="none" />
+    <path d="M8 9H12M8 13H16M4 5C4 3.34315 5.34315 2 7 2H17C18.6569 2 20 3.34315 20 5V20L16 22L12 20L8 22L4 20V5Z" />
+  </svg>
+);
+
+/* ---------------- the order emails ---------------- */
+
+type Notice = { step: NoticeStep; on: boolean; text: NoticeText };
+const EMPTY_TEXT: NoticeText = { ar: { subject: "", body: "" }, en: { subject: "", body: "" } };
+
+const noticeCopy = {
+  en: {
+    names: { confirmed: "Order confirmed", shipping: "Out for delivery", delivered: "Delivered + review", refund: "Refund" } as Record<NoticeStep, string>,
+    list: "Emails after each step of an order",
+    edit: "Edit",
+    on: (n: string) => `${n}: send this email`,
+    loading: "Loading…",
+    loadFail: "The notifications couldn't load. Check your connection and try again.",
+    retry: "Try again",
+    flipFail: (n: string) => `“${n}” couldn't be changed. Check your connection and try again.`,
+    off: "Dukkan turned this email off for now, so it can't be changed.",
+    editor: {
+      title: (n: string) => `Edit: ${n}`,
+      intro: "Each customer gets this email in the language they ordered in. Leave a box empty to send the starting words.",
+      ar: "In Arabic",
+      en: "In English",
+      subject: "Subject",
+      body: "Message",
+      tokens: "Filled in for each order:",
+      token: { name: "Customer's name", order: "Order number", store: "Store name" } as Record<NoticeToken, string>,
+      frame: "Under your message the email adds the order's number and total, and a button to your store.",
+      reset: "Use the starting words",
+      save: "Save",
+      cancel: "Cancel",
+      close: "Close",
+      long: (n: number) => `Up to ${n} characters.`,
+      fail: "It couldn't be saved. Check your connection and try again.",
+      tour: "Nothing is saved in the tour.",
+    },
+  },
+  ar: {
+    names: { confirmed: "تأكيد الطلب", shipping: "خرج للتوصيل", delivered: "تم التوصيل + تقييم", refund: "استرجاع المبلغ" } as Record<NoticeStep, string>,
+    list: "الإيميلات بعد كل خطوة في الطلب",
+    edit: "تعديل",
+    on: (n: string) => `${n}: أرسل هذا الإيميل`,
+    loading: "جارٍ التحميل…",
+    loadFail: "تعذّر تحميل الإشعارات. تأكّد من اتصالك وحاول مرة أخرى.",
+    retry: "حاول مرة أخرى",
+    flipFail: (n: string) => `تعذّر تغيير «${n}». تأكّد من اتصالك وحاول مرة أخرى.`,
+    off: "أوقف دكان هذا الإيميل حاليًا، لذلك لا يمكن تغييره.",
+    editor: {
+      title: (n: string) => `تعديل: ${n}`,
+      intro: "يصل هذا الإيميل لكل عميل باللغة التي طلب بها. اترك الخانة فارغة لتُرسل الكلمات المبدئية.",
+      ar: "بالعربية",
+      en: "بالإنجليزية",
+      subject: "عنوان الإيميل",
+      body: "الرسالة",
+      tokens: "تُملأ لكل طلب:",
+      token: { name: "اسم العميل", order: "رقم الطلب", store: "اسم المتجر" } as Record<NoticeToken, string>,
+      frame: "تحت رسالتك يضيف الإيميل رقم الطلب ومجموعه، وزرًّا إلى متجرك.",
+      reset: "استخدم الكلمات المبدئية",
+      save: "حفظ",
+      cancel: "إلغاء",
+      close: "إغلاق",
+      long: (n: number) => `حتى ${n} حرف.`,
+      fail: "تعذّر الحفظ. تأكّد من اتصالك وحاول مرة أخرى.",
+      tour: "لا يُحفظ شيء في الجولة.",
+    },
+  },
+};
+type NoticeCopy = (typeof noticeCopy)["en"];
+
+/* the tour (and signed out): every step with its starting choice and words; nothing is saved */
+const TOUR_NOTICES: Notice[] = NOTICE_STEPS.map((step) => ({ step, on: NOTICE_ON_DEFAULT[step], text: EMPTY_TEXT }));
+
+const noticesOf = (v: unknown): Notice[] | null =>
+  Array.isArray(v)
+    ? v.flatMap((x) => {
+        const step = noticeStep(x?.step);
+        return step ? [{ step, on: x.on === true, text: cleanNoticeText(x.text) }] : [];
+      })
+    : null;
+
+/* The four cards in one row (one under the other below 1100px, as the mock-up): the document icon, the step's name,
+   «تعديل →» and its switch. A switch saves at once; when the save fails it goes back and the line under the cards says
+   so. A step Dukkan's team has off in Diwan isn't sent by the server, so it has no card. */
+function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
+  const c = noticeCopy[lang];
+  const [list, setList] = useState<Notice[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [flipping, setFlipping] = useState<NoticeStep | null>(null);
+  const [problem, setProblem] = useState("");
+  const [editing, setEditing] = useState<Notice | null>(null);
+
+  const read = useCallback(async () => {
+    setFailed(false);
+    const r = await merchantCall("/api/order-notices", "GET");
+    const got = r?.status === 200 ? noticesOf(r.data.notices) : null;
+    if (got) setList(got);
+    else setFailed(true);
+  }, []);
+  useEffect(() => {
+    if (live === false) setList(TOUR_NOTICES);
+    else if (live) void read();
+  }, [live, read]);
+
+  const flip = async (n: Notice) => {
+    if (!live || flipping) return;
+    const on = !n.on;
+    setProblem("");
+    setFlipping(n.step);
+    setList((l) => l && l.map((x) => (x.step === n.step ? { ...x, on } : x)));
+    const r = await merchantCall("/api/order-notices", "PUT", { step: n.step, on }, accountHeader());
+    setFlipping(null);
+    if (r?.status === 200 && r.data.notice) return;
+    /* not kept: back as it was, and why */
+    setList((l) => l && l.map((x) => (x.step === n.step ? { ...x, on: n.on } : x)));
+    if (r?.status === 403 && r.data.result === "off") {
+      setProblem(c.off);
+      void read();
+    } else setProblem(c.flipFail(c.names[n.step]));
+  };
+
+  if (live && failed && !list)
+    return (
+      <div className="py-6 text-center">
+        <p role="alert" className="text-sm text-rose-600">{c.loadFail}</p>
+        <button type="button" onClick={() => void read()} className="mt-3 h-10 rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft">{c.retry}</button>
+      </div>
+    );
+  if (!list)
+    return (
+      <div className="grid gap-[18px] min-[1100px]:grid-cols-4" role="status" aria-label={c.loading}>
+        {NOTICE_STEPS.map((k) => <div key={k} className="h-[148px] animate-pulse rounded-[18px] bg-fg/[0.06] motion-reduce:animate-none" />)}
+      </div>
+    );
+  if (!list.length) return null;
+  return (
+    <section aria-label={c.list}>
+      <div className="grid gap-[18px] min-[1100px]:grid-cols-4">
+        {list.map((n, i) => (
+          <article
+            key={n.step}
+            style={{ animationDelay: `${i * 0.05}s` }}
+            className="rounded-[18px] border border-[#ebe4da] bg-white p-5 transition-[box-shadow,transform] duration-[350ms] ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-[3px] hover:shadow-[0_1px_2px_rgba(27,18,12,.06),0_12px_40px_-12px_rgba(27,18,12,.18)] motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]"
+          >
+            {docIcon}
+            <h3 className="mb-2 mt-3 font-bold text-[#1b120c]">{c.names[n.step]}</h3>
+            <div className="flex items-center justify-between gap-3">
+              {/* the mock-up's link: its underline grows from the reading start and its arrow nudges forward on hover */}
+              <button
+                type="button"
+                onClick={() => setEditing(n)}
+                className="group relative inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#c4621c] after:absolute after:inset-x-0 after:-bottom-[3px] after:h-0.5 after:origin-left after:scale-x-0 after:bg-[#e67726] after:transition-transform after:duration-[450ms] after:ease-[cubic-bezier(.22,1,.36,1)] hover:after:scale-x-100 rtl:after:origin-right"
+              >
+                <span>{c.edit}</span>
+                <span aria-hidden className="inline-block transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1">→</span>
+              </button>
+              {/* PARITY: use GlassSwitch (the shared switch being built on build-shared-2026-12-13); the dashboard's
+                  current switch for now, in the mock-up's green and size with its springy knob */}
+              <label className={`relative inline-flex ${live ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`} title={live ? undefined : demoOffText(lang)}>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={n.on}
+                  disabled={!live || flipping === n.step}
+                  onChange={() => void flip(n)}
+                  className="peer sr-only"
+                  aria-label={c.on(c.names[n.step])}
+                />
+                <span aria-hidden className="relative h-[22px] w-[38px] rounded-full bg-[#ebe4da] transition-colors duration-300 peer-checked:bg-[#1f7a4d] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#e67726] peer-checked:[&>span]:translate-x-4 rtl:peer-checked:[&>span]:-translate-x-4">
+                  <span className="absolute start-[3px] top-[3px] h-4 w-4 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-transform duration-[350ms] ease-[cubic-bezier(.34,1.56,.64,1)]" />
+                </span>
+              </label>
+            </div>
+          </article>
+        ))}
+      </div>
+      {/* PARITY: use Toast (the shared toasts being built on build-shared-2026-12-13) */}
+      {problem && <p role="alert" className="mt-3 text-sm text-rose-600">{problem}</p>}
+      {editing && (
+        <NoticeEditor
+          c={c}
+          lang={lang}
+          notice={editing}
+          tour={!live}
+          onClose={() => setEditing(null)}
+          onSaved={(x) => setList((l) => l && l.map((y) => (y.step === x.step ? x : y)))}
+          onOff={() => {
+            setEditing(null);
+            setProblem(c.off);
+            void read();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+/* «تعديل»: his own subject and message for one step, in Arabic and in English side by side (each box shows the starting
+   words until he writes his own). The words filled in for each order are added at the cursor of the box last used. Save
+   shows the save reaching the server (StatefulButton.tsx) and closes once it says Saved. */
+function NoticeEditor({ c, lang, notice, tour, onClose, onSaved, onOff }: {
+  c: NoticeCopy; lang: Lang; notice: Notice; tour: boolean; onClose: () => void; onSaved: (n: Notice) => void; onOff: () => void;
+}) {
+  const e = c.editor;
+  const [text, setText] = useState<NoticeText>(notice.text);
+  const [long, setLong] = useState<NoticeLong[]>([]);
+  const [problem, setProblem] = useState("");
+  const saving = useSaveState();
+  /* the box a word goes into, and where its cursor was */
+  const last = useRef<{ lang: "ar" | "en"; field: "subject" | "body"; at: number } | null>(null);
+  const boxes = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({});
+  const isLong = (l: "ar" | "en", f: "subject" | "body") => long.some((x) => x.lang === l && x.field === f);
+
+  const set = (l: "ar" | "en", f: "subject" | "body", v: string) => {
+    setText((t) => ({ ...t, [l]: { ...t[l], [f]: v } }));
+    setLong((x) => x.filter((y) => !(y.lang === l && y.field === f)));
+    saving.reset();
+  };
+  const note = (l: "ar" | "en", f: "subject" | "body", el: HTMLInputElement | HTMLTextAreaElement) => {
+    last.current = { lang: l, field: f, at: el.selectionStart ?? el.value.length };
+  };
+  const addWord = (k: NoticeToken) => {
+    const at = last.current ?? { lang, field: "body" as const, at: text[lang].body.length };
+    const word = NOTICE_TOKENS[k][at.lang];
+    const cur = text[at.lang][at.field] || NOTICE_DEFAULTS[notice.step][at.lang][at.field];
+    const pos = Math.min(at.at, cur.length);
+    set(at.lang, at.field, cur.slice(0, pos) + word + cur.slice(pos));
+    last.current = { ...at, at: pos + word.length };
+    const box = boxes.current[`${at.lang}-${at.field}`];
+    requestAnimationFrame(() => {
+      box?.focus();
+      box?.setSelectionRange(pos + word.length, pos + word.length);
+    });
+  };
+
+  const save = async () => {
+    const t = cleanNoticeText(text);
+    const over = noticeTooLong(t);
+    setLong(over);
+    setProblem("");
+    if (over.length || tour) return;
+    saving.start();
+    const r = await merchantCall("/api/order-notices", "PUT", { step: notice.step, text: t }, accountHeader());
+    if (r?.status === 200 && r.data.notice) {
+      const saved: Notice = { step: notice.step, on: r.data.notice.on === true, text: cleanNoticeText(r.data.notice.text) };
+      setText(saved.text);
+      onSaved(saved);
+      saving.finish(true);
+      return saving.afterSaved(onClose);
+    }
+    saving.finish(false);
+    if (r?.status === 403 && r.data.result === "off") return onOff();
+    if (r?.status === 400 && Array.isArray(r.data.long)) return setLong(r.data.long as NoticeLong[]);
+    setProblem(e.fail);
+  };
+
+  const field = "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  const bad = "!border-rose-500 focus:!ring-rose-500/25";
+  const footer = (
+    <>
+      <StatefulButton type="button" onClick={() => void save()} state={saving.state} disabled={tour} title={tour ? demoOffText(lang) : undefined} className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white transition hover:bg-deep ${demoOff}`}>
+        {e.save}
+      </StatefulButton>
+      <button type="button" onClick={onClose} className="inline-flex h-11 items-center rounded-xl border border-fg/20 px-4 text-sm font-semibold transition hover:bg-soft">{e.cancel}</button>
+      <button
+        type="button"
+        onClick={() => {
+          setText(EMPTY_TEXT);
+          setLong([]);
+          saving.reset();
+        }}
+        disabled={tour}
+        className={`ms-auto px-2 text-sm font-semibold text-primary hover:underline max-sm:ms-0 ${demoOff}`}
+      >
+        {e.reset}
+      </button>
+    </>
+  );
+  return (
+    <DashModal title={e.title(c.names[notice.step])} onClose={onClose} footer={footer} labelId="notice-editor-title" closeLabel={e.close} wide>
+      <div className="space-y-4">
+        <p className="text-sm text-muted">{e.intro}</p>
+        {tour && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-deep">{e.tour}</p>}
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-semibold">{e.tokens}</span>
+          {(Object.keys(NOTICE_TOKENS) as NoticeToken[]).map((k) => (
+            <button key={k} type="button" disabled={tour} onClick={() => addWord(k)} className={`rounded-full border border-[#ebe4da] bg-white px-3 py-1 text-[12.5px] transition hover:border-[#e67726] ${demoOff}`}>
+              {e.token[k]}
+            </button>
+          ))}
+        </div>
+        <div className="grid gap-5 md:grid-cols-2">
+          {(["ar", "en"] as const).map((l) => (
+            <fieldset key={l} dir={l === "ar" ? "rtl" : "ltr"} lang={l} className="space-y-3">
+              <legend className="mb-1 text-sm font-bold">{e[l]}</legend>
+              <div>
+                <label htmlFor={`notice-${l}-subject`} className="mb-1.5 block text-xs font-semibold text-muted">{e.subject}</label>
+                <input
+                  id={`notice-${l}-subject`}
+                  ref={(el) => void (boxes.current[`${l}-subject`] = el)}
+                  value={text[l].subject}
+                  placeholder={NOTICE_DEFAULTS[notice.step][l].subject}
+                  maxLength={NOTICE_MAX.subject * 2}
+                  disabled={tour}
+                  onChange={(x) => set(l, "subject", x.target.value)}
+                  onSelect={(x) => note(l, "subject", x.currentTarget)}
+                  onFocus={(x) => note(l, "subject", x.currentTarget)}
+                  aria-invalid={isLong(l, "subject")}
+                  className={`${field} h-11 ${isLong(l, "subject") ? bad : ""}`}
+                />
+                {isLong(l, "subject") ? <p className="mt-1 text-xs text-rose-600">{e.long(NOTICE_MAX.subject)}</p> : <LengthCounter value={text[l].subject} max={NOTICE_MAX.subject} lang={lang} hideMessage />}
+              </div>
+              <div>
+                <label htmlFor={`notice-${l}-body`} className="mb-1.5 block text-xs font-semibold text-muted">{e.body}</label>
+                <textarea
+                  id={`notice-${l}-body`}
+                  ref={(el) => void (boxes.current[`${l}-body`] = el)}
+                  rows={6}
+                  value={text[l].body}
+                  placeholder={NOTICE_DEFAULTS[notice.step][l].body}
+                  maxLength={NOTICE_MAX.body * 2}
+                  disabled={tour}
+                  onChange={(x) => set(l, "body", x.target.value)}
+                  onSelect={(x) => note(l, "body", x.currentTarget)}
+                  onFocus={(x) => note(l, "body", x.currentTarget)}
+                  aria-invalid={isLong(l, "body")}
+                  className={`${field} h-auto resize-y py-3 leading-relaxed ${isLong(l, "body") ? bad : ""}`}
+                />
+                {isLong(l, "body") ? <p className="mt-1 text-xs text-rose-600">{e.long(NOTICE_MAX.body)}</p> : <LengthCounter value={text[l].body} max={NOTICE_MAX.body} lang={lang} hideMessage />}
+              </div>
+            </fieldset>
+          ))}
+        </div>
+        <p className="text-xs text-muted">{e.frame}</p>
+        {problem && <p role="alert" className="text-sm text-rose-600">{problem}</p>}
+      </div>
+    </DashModal>
   );
 }

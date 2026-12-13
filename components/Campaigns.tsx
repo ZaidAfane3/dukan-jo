@@ -8,6 +8,7 @@ import {
 } from "./campaignRules";
 import { brandName, dateLocale, type Lang } from "./content";
 import { DashboardBar } from "./DashboardBar";
+import { DashModal as Modal } from "./DashModal";
 import { demoActive, demoOff, demoOffText } from "./demoSandbox";
 import { LengthCounter } from "./LengthCounter";
 import { onServer } from "./merchantApi";
@@ -875,37 +876,6 @@ function CampaignItem({ x, c, lang, busy, asking, deleting, delFailed, tour, onO
 }
 
 /* ---------------- the frame of the form and of the details ---------------- */
-
-function Modal({ title, onClose, children, footer, labelId, closeLabel }: { title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode; labelId: string; closeLabel: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const live = useRef(onClose);
-  live.current = onClose;
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    box.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && live.current();
-    document.addEventListener("keydown", onKey);
-    const was = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = was;
-      if (opener?.isConnected) opener.focus();
-    };
-  }, []);
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-3 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} role="dialog" aria-modal="true" aria-labelledby={labelId} className="dash my-6 flex max-h-[calc(100dvh-3rem)] w-full max-w-xl flex-col rounded-3xl bg-card text-fg shadow-2xl ring-1 ring-fg/10">
-        <div className="flex items-center justify-between gap-3 border-b border-fg/10 px-6 py-4">
-          <h2 id={labelId} className="text-lg font-bold">{title}</h2>
-          <button type="button" onClick={onClose} aria-label={closeLabel} className="grid h-9 w-9 place-items-center rounded-lg text-muted transition hover:bg-soft hover:text-fg">{icons.close}</button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-fg/10 px-6 py-4">{footer}</div>
-      </div>
-    </div>
-  );
-}
 
 function Fold({ open, onToggle, children, label: text, id }: { open: boolean; onToggle: () => void; children: React.ReactNode; label: string; id: string }) {
   return (
