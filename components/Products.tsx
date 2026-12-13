@@ -353,7 +353,7 @@ export function Products() {
   const { lang } = usePrefs();
   const p = productsCopy[lang];
   /* Diwan's switch for the editor's Alerts section (platform setting product_alerts) */
-  const alertsOn = usePublicSettings().product_alerts;
+  const alertsOn = usePublicSettings().product_alerts.on;
 
   const [items, setItems] = useState<Product[]>([]);
   const [ready, setReady] = useState(false);

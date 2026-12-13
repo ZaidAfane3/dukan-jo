@@ -4,7 +4,7 @@
 
    No React and no browser APIs here: once Dukkan has a backend, the server runs the same rules on what it receives. */
 
-import { STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
+import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
 import { latin } from "./digits";
 import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
@@ -542,14 +542,21 @@ export function cleanInvoice(raw: unknown): InvoiceSettings {
   const out = { ...d } as Record<string, unknown>;
   for (const [k, def] of Object.entries(d)) if (typeof def === "boolean") out[k] = typeof x[k] === "boolean" ? x[k] : def;
   const pct = (v: unknown, def: number) => count(typeof v === "number" ? Math.round(v) : v, def, 100);
+  /* the one status it is sent at: the last of the three allowed ones saved (settings saved before 13 Dec 2026 could
+     have several, or none), else "delivered" */
+  const sendAt = Array.isArray(x.sendStatuses) ? x.sendStatuses.filter((s): s is (typeof INVOICE_SEND_AT)[number] => (INVOICE_SEND_AT as readonly unknown[]).includes(s)).pop() : undefined;
+  const tax = taxNumber(x.taxNumber);
   return {
     ...(out as InvoiceSettings),
-    titleMode: oneOf(x.titleMode, ["default", "custom"] as const, d.titleMode),
-    customTitle: cleanLine(x.customTitle, 30),
+    /* before 13 Dec 2026 a title was used only with titleMode "custom": a saved "default" keeps the default title */
+    customTitle: x.titleMode === "default" ? "" : cleanLine(x.customTitle, 40),
     invoiceLang: oneOf(x.invoiceLang, ["ar", "en"] as const, d.invoiceLang),
     storeName: cleanLine(x.storeName, 50),
-    taxNumber: taxNumber(x.taxNumber),
-    sendStatuses: Array.isArray(x.sendStatuses) ? Array.from(new Set(x.sendStatuses.filter((s): s is StatusKey => STATUS_KEYS.includes(s)))) : d.sendStatuses,
+    taxNumber: tax,
+    /* a tax number saved before it had its own on/off (13 Dec 2026) was always shown: it stays on */
+    taxOn: typeof x.taxOn === "boolean" ? x.taxOn : !!tax,
+    thanksText: cleanLine(x.thanksText, 60),
+    sendStatuses: [sendAt ?? "delivered"],
     logoSize: pct(x.logoSize, d.logoSize),
     logoPos: oneOf(x.logoPos, POS, d.logoPos),
     primaryColor: safeColor(x.primaryColor, d.primaryColor),

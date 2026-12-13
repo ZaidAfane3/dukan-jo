@@ -45,6 +45,7 @@ export default function SettingsPage() {
             <div className="grid items-start gap-6">
               <Support e={d.settings.support_contact} />
               <ReplyTime e={d.settings.support_reply_hours} />
+              <InvoicePrinting e={d.settings.invoice_printing} />
               <ProductAlerts e={d.settings.product_alerts} />
             </div>
             {/* Dukkan's commission and the Dukkan Card, and where merchants pay it (their Wallet's pay slip); a store can
@@ -395,25 +396,72 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
   );
 }
 
+/* Whether merchants can open and print an order's A4 invoice («الفاتورة» on an order). Off: the button is gone from every
+   store's Orders page and an invoice already open closes without printing (components/InvoiceSheet.tsx OrderInvoice).
+   Owner's rule (13 Dec 2026): every option the merchant has can be switched on and off here. */
+function InvoicePrinting({ e }: { e: Entry<"invoice_printing"> }) {
+  const t = useT();
+  const s = useSaver("invoice_printing", e);
+  const on = s.value.on;
+  const name = t("Invoice printing", "طباعة الفاتورة");
+  return (
+    <Section
+      title={name}
+      sub={t("Merchants open an order's A4 invoice from the order and print it, drawn with their invoice settings.", "يفتح التاجر فاتورة الطلب بحجم A4 من صفحة الطلب ويطبعها، بإعدادات فاتورته.")}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save()}
+    >
+      <div className="flex items-center gap-3">
+        <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
+        {/* a switch, read by screen readers as one */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={name}
+          onClick={() => s.setValue({ on: !on })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
+    </Section>
+  );
+}
+
 /* The product editor's Alerts section (Products.tsx): on, merchants set when they are warned of low stock and how
-   customers hear it is back; off, the section is gone and the server keeps the alert values each product already has */
+   customers hear it is back; off, the section is gone and the server keeps the alert values each product already has
+   (server/productAlerts.ts). Owner's rule (13 Dec 2026): every new option has a switch here. */
 function ProductAlerts({ e }: { e: Entry<"product_alerts"> }) {
   const t = useT();
   const s = useSaver("product_alerts", e);
+  const on = s.value.on;
+  const name = t("Product alerts", "إشعارات المنتجات");
   return (
     <Section
-      title={t("Product alerts", "إشعارات المنتجات")}
+      title={name}
       sub={t("The «Alerts» section of the merchant's product editor: the low-stock warning and the back-in-stock notice to customers.", "قسم «الإشعارات» في محرّر المنتج لدى التاجر: تنبيه قرب نفاد الكمية وإشعار العملاء عند توفرها.")}
       info={s.info}
       state={s.state}
       button={s.button}
       onSave={() => void s.save()}
     >
-      {/* PARITY: use GlassSwitch */}
-      <label className="flex cursor-pointer items-center justify-between gap-4">
-        <span className="text-sm font-semibold">{t("Show the Alerts section to merchants", "إظهار قسم الإشعارات للتجار")}</span>
-        <input type="checkbox" role="switch" checked={s.value} onChange={(x) => s.setValue(x.target.checked)} className="h-5 w-5 accent-[rgb(var(--primary))]" />
-      </label>
+      <div className="flex items-center gap-3">
+        <p className="flex-1 text-sm font-semibold">{on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
+        {/* PARITY: use GlassSwitch. A switch, read by screen readers as one */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={name}
+          onClick={() => s.setValue({ on: !on })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
     </Section>
   );
 }
