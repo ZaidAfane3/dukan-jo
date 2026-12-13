@@ -218,6 +218,8 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
           <span dir="ltr" className="rounded-lg bg-primary/10 px-2.5 py-1 font-mono text-[13px] font-bold text-primary ring-1 ring-primary/20">#{o.number}</span>
           <Badge tone={st.tone}>{t(st.en, st.ar)}</Badge>
           <SpeedBadge level={o.level} lang={lang} />
+          {/* the speed's delivery fee beside its badge, as the mock-up's list has it (the details below keep it too) */}
+          <span className="text-xs font-semibold tabular-nums text-muted"><bdi>{f.jod(o.delivery)}</bdi></span>
           {o.payment === "test" && <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-500/25">{t("Test order", "طلب تجريبي")}</span>}
           <span className="text-xs text-muted">{f.dateTime(o.createdAt)}</span>
           <button
