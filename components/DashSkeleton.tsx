@@ -3,7 +3,7 @@ import { Skeleton } from "./Skeleton";
 /* Loading placeholders that match the page being opened: the dashboard frame
    (sidebar and header) stays the same, and only the content area changes. */
 
-export type DashVariant = "home" | "reports" | "table" | "split" | "invoice" | "form" | "carts" | "cards";
+export type DashVariant = "home" | "reports" | "table" | "split" | "invoice" | "form" | "carts" | "cards" | "abandoned";
 
 const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10";
 
@@ -195,6 +195,40 @@ function Carts() {
   );
 }
 
+/* Marketing > Abandoned carts (components/AbandonedCarts.tsx): the heading with the period, the dark card, the cart's
+   road, then the box with its tools and the cards */
+function Abandoned() {
+  return (
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-3">
+          <Skeleton className="h-7 w-28 !rounded-full" />
+          <Skeleton className="h-9 w-80 !rounded-md" />
+          <Skeleton className="h-4 w-96 max-w-full !rounded-md" />
+        </div>
+        <Skeleton className="h-10 w-72 !rounded-full" />
+      </div>
+      <Skeleton className="h-[210px] w-full !rounded-[18px]" />
+      <Skeleton className="h-[132px] w-full !rounded-[22px]" />
+      <div className={`${card} space-y-4`}>
+        <div className="flex flex-wrap gap-3">
+          <Skeleton className="h-10 min-w-[220px] flex-1 !rounded-full" />
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-9 w-24 !rounded-full" />
+          ))}
+          <Skeleton className="h-9 w-40 !rounded-full" />
+          <Skeleton className="h-9 w-24 !rounded-full" />
+        </div>
+        <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-[190px] w-full !rounded-[18px]" />
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
 function Split() {
   return (
     <>
@@ -301,7 +335,7 @@ function Cards() {
   );
 }
 
-const bodies: Record<DashVariant, () => React.JSX.Element> = { home: Home, reports: Reports, table: Table, carts: Carts, split: Split, invoice: Invoice, form: Form, cards: Cards };
+const bodies: Record<DashVariant, () => React.JSX.Element> = { home: Home, reports: Reports, table: Table, carts: Carts, abandoned: Abandoned, split: Split, invoice: Invoice, form: Form, cards: Cards };
 
 export function DashSkeleton({ variant, tabs = 1 }: { variant: DashVariant; tabs?: number }) {
   const Body = bodies[variant];

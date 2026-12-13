@@ -9,7 +9,7 @@ import { visitorEmail } from "../safeOrder";
    Marketing > Abandoned carts). The checkout says so under the email field (Cart.tsx cartHint).
 
    The basket is sent a few seconds after each change, or at once when he leaves or hides the page (its lines, his
-   email, mobile and name, and the language he shops in), under a random key this browser keeps for this store; never
+   email, mobile, name and the city he picked, and the language he shops in), under a random key this browser keeps for this store; never
    a price: the server prices it from the store's own products. Emptying the basket (or clearing both email and mobile) deletes it there. Placing the order
    sends the key with the order, so the server marks this cart recovered, and the next basket gets a new key. If the
    server says this key's cart was already ended by an order (placed on another device, from a reminder's link), the
@@ -64,7 +64,7 @@ export type CartLine = { id: number; qty: number; size?: string };
 
 /** Keeps the basket on the server while `slug` is set (the public store), as above. `hold`: an order is on its way or
     just placed, so nothing is sent meanwhile. Gives `restart`, for after an order: the next basket is a new cart. */
-export function useServerCart(slug: string | undefined, lines: CartLine[], who: { email: string; phone: string; name: string }, lang: "ar" | "en", hold: boolean): { restart: () => void } {
+export function useServerCart(slug: string | undefined, lines: CartLine[], who: { email: string; phone: string; name: string; city?: string }, lang: "ar" | "en", hold: boolean): { restart: () => void } {
   /* what was last kept for which key, so the same basket is not sent again */
   const sent = useRef("");
   /* a new key was taken because the server ended the old one's cart: the basket is sent again under it */
@@ -75,6 +75,8 @@ export function useServerCart(slug: string | undefined, lines: CartLine[], who: 
   const email = visitorEmail(who.email);
   const mobile = jordanMobile(who.phone.trim());
   const name = who.name.replace(/\s+/g, " ").trim();
+  /* the merchant's cart card says which city a cart is from (the checkout's list, as he picked it) */
+  const city = (who.city ?? "").replace(/\s+/g, " ").trim();
   const cleared = !who.email.trim() && !who.phone.trim();
   /* what a save says of each contact: the valid one, "" when the field is empty (cleared), or left out while it is
      half typed, so the server keeps the one the cart has rather than losing it */
@@ -90,7 +92,7 @@ export function useServerCart(slug: string | undefined, lines: CartLine[], who: 
     /* nothing to keep: the open cart goes only when the basket was emptied or both contacts cleared (an email half
        typed again keeps it as it was) */
     if (!keep && !(k.kept && (list.length === 0 || cleared))) return;
-    const body = keep ? { key: k.key, lines: list, email: emailSent, phone: phoneSent, name, lang } : { key: k.key, lines: [] };
+    const body = keep ? { key: k.key, lines: list, email: emailSent, phone: phoneSent, name, city, lang } : { key: k.key, lines: [] };
     const fp = JSON.stringify(body);
     if (sent.current === fp) return;
     /* the basket and contact an order ended (bought, maybe on another device): not sent again under the new key, or it
@@ -140,7 +142,7 @@ export function useServerCart(slug: string | undefined, lines: CartLine[], who: 
       window.clearTimeout(timer);
       if (pending.current === send) pending.current = null;
     };
-  }, [slug, hold, linesFp, email, mobile, emailSent, phoneSent, name, lang, cleared, round]);
+  }, [slug, hold, linesFp, email, mobile, emailSent, phoneSent, name, city, lang, cleared, round]);
 
   /* He closes the tab, goes to another site or hides the page (a phone switching apps) within those few seconds: the
      change waiting is sent now, so the last thing he did (an email just typed, a product just taken out) is what the

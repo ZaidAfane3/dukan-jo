@@ -58,6 +58,8 @@ export default function SettingsPage() {
             <div className="xl:col-span-2">
               <LegalTemplates e={d.settings.store_legal_templates} legal={d.legal} />
             </div>
+            {/* whether merchants can email reminders of abandoned carts, and the page's «remind all» button */}
+            <CartReminders e={d.settings.cart_reminders} />
             {/* one store file taken down for good (an ID card uploaded by mistake): components/diwan/MediaTakedown.tsx */}
             <MediaTakedown />
           </div>
@@ -395,6 +397,53 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
         <p className="mt-1 text-sm" dir="ltr">{replyWithin(ok ? n : s.value, "en")}</p>
         <p className="mt-0.5 text-sm" dir="rtl">{replyWithin(ok ? n : s.value, "ar")}</p>
       </div>
+    </Section>
+  );
+}
+
+/* Reminders of abandoned carts (Marketing > Abandoned carts): whether a merchant can email a customer a reminder of the
+   cart he left, and whether the page has «ذكّر الكل», one press that reminds every cart not reminded yet. The server
+   refuses a reminder while its switch is off (server/storeCarts.ts), and the page hides the buttons. */
+function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
+  const t = useT();
+  const s = useSaver("cart_reminders", e);
+  const rows: { k: "on" | "remindAll"; name: string; sub: string; off?: boolean }[] = [
+    { k: "on", name: t("Cart reminders", "تذكير السلات"), sub: t("The «Remind» button on each cart: an email in the store's name with a link back to the cart.", "زر «ذكّر» على كل سلة: بريد باسم المتجر فيه رابط يعيد العميل إلى سلته.") },
+    { k: "remindAll", name: t("Remind all", "ذكّر الكل"), sub: t("One button that reminds every cart of the period not reminded yet.", "زر واحد يذكّر كل سلات الفترة التي لم يصلها تذكير بعد."), off: !s.value.on },
+  ];
+  return (
+    <Section
+      title={t("Abandoned cart reminders", "تذكيرات السلات المتروكة")}
+      sub={t("What merchants can send from Marketing > Abandoned carts. Off: the button is gone and the server refuses it.", "ما يستطيع التاجر إرساله من التسويق > السلات المتروكة. عند الإيقاف يختفي الزر ويرفضه الخادم.")}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={() => void s.save()}
+    >
+      {rows.map((r) => {
+        const on = s.value[r.k] && !r.off;
+        return (
+          <div key={r.k} className={`flex items-center gap-3 rounded-2xl p-4 ring-1 transition ${on ? "bg-card ring-primary/40" : "bg-soft/60 ring-fg/10"}`}>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{r.name}</p>
+              <p className="mt-0.5 text-xs text-muted">{r.sub}</p>
+              {/* «remind all» sends cart reminders: with those off it can't work, whatever its own switch says */}
+              {r.off && <p className="mt-1 text-xs font-semibold text-amber-700">{t("Needs cart reminders on.", "يحتاج تذكير السلات مفعّلًا.")}</p>}
+            </div>
+            {/* PARITY: use <GlassSwitch> (the same switch as the ways to pay above, until the shared one lands) */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={s.value[r.k]}
+              aria-label={r.name}
+              onClick={() => s.setValue({ ...s.value, [r.k]: !s.value[r.k] })}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${s.value[r.k] ? "bg-primary" : "bg-fg/20"}`}
+            >
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${s.value[r.k] ? "start-[1.375rem]" : "start-0.5"}`} />
+            </button>
+          </div>
+        );
+      })}
     </Section>
   );
 }
