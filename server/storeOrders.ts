@@ -6,7 +6,7 @@ import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, L
 import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import {
-  checkCheckout, checkoutShipMode, shipSpeeds, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
+  checkCheckout, checkoutShipMode, freeCovers, freeKeys, shipSpeeds, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
   type CheckoutField, type Payment, type PricedLine, type Sellable,
 } from "@/components/safeOrder";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
@@ -382,9 +382,10 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       list: discountList,
       code: couponCode.trim() || undefined,
       lines: priced.items.map((it) => ({ id: it.id, qty: it.qty, price: it.price, cats: cats.get(it.id) ?? [] })),
-      /* free delivery covers standard delivery only: a faster speed is charged its price (spec 13 Dec 2026; an owner
-         decision still open), so its free delivery discounts don't apply and count no use */
-      delivery: ships && v.fulfil === "delivery" && !fast,
+      /* free delivery covers standard and the faster speeds the store chose (Diwan's default while he has not chosen, or
+         while Diwan doesn't let merchants choose: safeOrder freeKeys); another speed is charged its price, so its free
+         delivery discounts don't apply and count no use */
+      delivery: ships && v.fulfil === "delivery" && freeCovers(freeKeys(checkoutShipMode(setup), setup?.shipping, ship.rules), speed),
       city: v.city,
       fee,
       customer: history ?? { orders: 0, used: [] },

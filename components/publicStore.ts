@@ -17,8 +17,9 @@ export type PublicSetup = {
   logo: string;
   pickup: boolean;
   /* only how the store delivers and, with its own courier, its fee per order and the cities it delivers to (left out: all);
-     with Dukkan Ship, the faster speeds it offers (left out: standard only) */
-  shipping: { mode: "own" | "seen"; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[] } | null;
+     with Dukkan Ship, the faster speeds it offers (left out: standard only) and the ones its free delivery covers (left
+     out: Diwan's default, safeOrder freeKeys) */
+  shipping: { mode: "own" | "seen"; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[]; free?: ("express" | "sameDay")[] } | null;
   /* the ways to pay the merchant chose (left out: an older store, every way Dukkan has on) */
   pays?: ("cliq" | "cash" | "card")[];
 };

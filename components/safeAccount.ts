@@ -10,7 +10,7 @@ import { jordanMobile, savedMobile, typedPhone } from "./phone";
 import { cleanDate, cleanLine, cleanLines, cleanMoney, emailOf, isSlug, safeColor, safeImage, safeStoredImage } from "./safe";
 import type { SavedSetup } from "./setup";
 import { PRODUCT_MAX } from "./records";
-import { PRODUCT_KINDS, productKind, productSizes, savedCities, savedPays, savedSpeeds, type ProductKind } from "./safeOrder";
+import { PRODUCT_KINDS, productKind, productSizes, savedCities, savedFree, savedPays, savedSpeeds, type ProductKind } from "./safeOrder";
 
 /** The longest each field may be. The form fields use the same numbers. */
 export const ACCOUNT_LIMITS = {
@@ -119,6 +119,8 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
           ...(sh.mode !== "seen" && savedCities(sh.cities).length ? { cities: savedCities(sh.cities) } : {}),
           /* the faster Dukkan Ship speeds he offers: only with Dukkan Ship, known ones only; none: standard only */
           ...(sh.mode === "seen" && savedSpeeds(sh.speeds).length ? { speeds: savedSpeeds(sh.speeds) } : {}),
+          /* the faster speeds his free delivery covers: only with Dukkan Ship, known ones only; left out: Diwan's default */
+          ...(sh.mode === "seen" && savedFree(sh.free) ? { free: savedFree(sh.free) } : {}),
         }
       : null,
     /* the ways to pay he chose: known ways only; left out (an older store) means every way Dukkan has on */

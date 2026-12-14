@@ -8,7 +8,7 @@
 import { isJordanMobile, jordanMobile } from "./phone";
 import { cleanParagraph, cleanText, visibleLength } from "./safe";
 import { roundFils } from "./moneyText";
-import { FAST_LEVELS, type Bi, type DukkanShip, type FastLevel, type ShipLevel } from "./diwan/platformSettings";
+import { FAST_LEVELS, type Bi, type DeliveryRules, type DukkanShip, type FastLevel, type ShipLevel } from "./diwan/platformSettings";
 
 export const ORDER_LIMITS = {
   name: 80,
@@ -96,6 +96,24 @@ export function storeDelivery(
 /** The faster Dukkan Ship speeds a merchant chose to offer, as saved in his setup (shipping.speeds): known ones only, each
     once, in order. Nothing saved (every store before speeds existed): none, so his customers get standard only. */
 export const savedSpeeds = (v: unknown): FastLevel[] => (Array.isArray(v) ? FAST_LEVELS.filter((k) => v.includes(k)) : []);
+
+/** The faster speeds a merchant chose for his free delivery to cover besides standard, as saved (shipping.free): with
+    Dukkan Ship known speeds only, each once. Not saved (undefined): he has not chosen, Diwan's default holds (freeKeys).
+    An empty list is a choice: standard only. */
+export const savedFree = (v: unknown): FastLevel[] | undefined => (Array.isArray(v) ? FAST_LEVELS.filter((k) => v.includes(k)) : undefined);
+
+/** The speeds a store's free delivery covers besides standard (standard always is), the same on the page (Cart.tsx, the
+    Delivery page) and on the server (server/storeOrders.ts): the merchant's own choice (savedFree) while Diwan lets
+    merchants choose (rules.freeChoice), else Diwan's default (rules.freeDefault). Only Dukkan Ship has faster speeds. */
+export function freeKeys(mode: "own" | "seen" | null | undefined, shipping: { free?: unknown } | null | undefined, rules: DeliveryRules): string[] {
+  if (mode !== "seen") return [];
+  const chosen = rules.freeChoice ? savedFree(shipping?.free) : undefined;
+  return chosen ?? FAST_LEVELS.filter((k) => rules.freeDefault[k]);
+}
+
+/** Whether free delivery (a free delivery discount the cart reaches) covers this speed: standard always, a faster one
+    when it is among `keys` (freeKeys). No speed (pickup, nothing to choose): yes, as before speeds. */
+export const freeCovers = (keys: readonly string[], speed: { level: ShipLevel } | null | undefined): boolean => !speed || speed.level === "standard" || keys.includes(speed.level);
 
 /** The hour it is now in Jordan (Asia/Amman, 0-23): same day delivery stops at its cut-off hour there, wherever the
     server or the customer's phone is */

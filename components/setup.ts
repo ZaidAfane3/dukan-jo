@@ -30,7 +30,9 @@ export type SavedSetup = {
   /* `cities`: with his own courier, the cities he delivers to (English names of safeOrder KNOWN_CITIES); left out: all */
   /* speeds: with Dukkan Ship, the faster speeds he offers his customers besides standard ("express", "sameDay"; left
      out: standard only). Each is offered only while Dukkan's team has it on in Diwan (safeOrder shipSpeeds). */
-  shipping: { mode: "own" | "seen"; kind: number; name: string; phone: string; city: string; address: string; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[] } | null;
+  /* free: the faster speeds his free delivery covers besides standard (safeOrder savedFree/freeKeys); left out: he has
+     not chosen, Diwan's default holds; [] is his choice of standard only */
+  shipping: { mode: "own" | "seen"; kind: number; name: string; phone: string; city: string; address: string; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[]; free?: ("express" | "sameDay")[] } | null;
   /* The ways to pay he takes (safeOrder savedPays/orderPays). Left out: a store from before he could choose, every way
      Dukkan has on. A new store starts with [] (no orders until he turns one on). */
   pays?: ("cliq" | "cash" | "card")[];

@@ -24,7 +24,8 @@ data migration that rewrites saved values; read old shape, default the new field
   customers. Saved with the store's delivery settings (same save path, the shared StatefulButton save).
 - **Checkout (public store, components/Cart.tsx)**: when the address city has more than one level, the customer picks:
   radio cards «عادي · 3.000 د.أ · خلال 2–3 أيام عمل» etc. Same day shows only before the cut-off (Jordan time) and in its
-  cities; express/same day only in their cities. Free-delivery threshold: applies to standard only (park as decision).
+  cities; express/same day only in their cities. Free delivery: covers standard and the faster speeds the store chose
+  (decided 14 Dec 2026, below).
   The server re-checks everything (level on, offered by the store, city allowed, cut-off) and prices from settings, never
   from the browser; refused with `choices` like the other checkout refusals.
 - **Order**: keep `ship_level` and the fee on the order; the merchant's order page and the customer's confirmation show
@@ -34,6 +35,10 @@ data migration that rewrites saved values; read old shape, default the new field
 
 ## Owner decisions to park
 1. Sample prices/times above.
-2. Free delivery: standard only, or also discounts the faster levels?
+2. Free delivery: standard only, or also discounts the faster levels? **Decided 14 Dec 2026** (owner: "all those
+   details should be changeable"): a setting. The merchant ticks on the Delivery page which speeds his free delivery
+   covers (standard always; express and same day when he ticks them). Diwan > Dukkan Ship > Settings > «التوصيل المجاني
+   والسرعات» sets the default (standard only) and a switch "Merchants choose" (off: Diwan's default for every store).
+   Saved as `dukkan_ship.rules` and the store's `shipping.free`; checkout and server use safeOrder freeKeys/freeCovers.
 3. Own courier: speed options too?
 4. Same day off by default.

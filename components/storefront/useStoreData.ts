@@ -87,6 +87,8 @@ export type StoreData = {
   shipMode: "own" | "seen" | null;
   /* With Dukkan Ship: the faster speeds he offers (safeOrder savedSpeeds/shipSpeeds; none: standard only) */
   shipSpeeds?: string[];
+  /* With Dukkan Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default; safeOrder freeKeys) */
+  freeSpeeds?: string[];
   /* The ways to pay he chose (safeOrder orderPays); left out: an older store, every way Dukkan has on */
   pays?: Payment[];
   isDemo: boolean;
@@ -235,6 +237,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     })(),
     ownCities: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.cities,
     shipSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.speeds,
+    freeSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.free,
     /* his own preview of a live store goes by the same rule as its checkout: no choice saved, Dukkan Ship (checkoutShipMode) */
     shipMode: visitor ? visitor.setup.shipping?.mode ?? null : loadSetup()?.shipping?.mode ?? (storeIsLive() ? checkoutShipMode(loadSetup()) : null),
     ...(() => {

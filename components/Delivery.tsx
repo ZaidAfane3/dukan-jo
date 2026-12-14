@@ -6,7 +6,7 @@ import { DashboardBar } from "./DashboardBar";
 import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
 import { cleanLine, isPickupAddress, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
-import { inLang, KNOWN_CITIES, orderPays, ownCities, PAYMENTS, sameDayPast, savedCities, savedSpeeds, shipSpeeds, type Payment } from "./safeOrder";
+import { inLang, KNOWN_CITIES, orderPays, ownCities, PAYMENTS, freeKeys, sameDayPast, savedCities, savedFree, savedSpeeds, shipSpeeds, type Payment } from "./safeOrder";
 import { FAST_LEVELS, LEVEL_NAMES, SHIP_LEVELS, type FastLevel, type PublicSettings, type ShipLevel } from "./diwan/platformSettings";
 import { ClockMark, CountUp, hourWords, LockMark, SpeedArt, SpeedChoice } from "./ShipSpeed";
 import { usePrefs } from "./Prefs";
@@ -44,7 +44,7 @@ type Mode = "own" | "seen";
 type Saved = Pick<SavedSetup, "pickup" | "shipping">;
 
 /* the undo note at the bottom (UndoToast.tsx): the one thing a save changed, or "saved" when it changed several */
-const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pickupOn: string; pickupOff: string; fee: (n: number) => string; city: (c: string) => string; partner: (n: string) => string; cities: string; speeds: string }> = {
+const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pickupOn: string; pickupOff: string; fee: (n: number) => string; city: (c: string) => string; partner: (n: string) => string; cities: string; speeds: string; free: string }> = {
   en: {
     saved: "Delivery options saved",
     mode: (m) => `Delivery changed to: ${m}`,
@@ -55,6 +55,7 @@ const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pick
     partner: (n) => `Delivery partner changed: ${n}`,
     cities: "Delivery cities changed",
     speeds: "Delivery speeds changed",
+    free: "Free delivery speeds changed",
   },
   ar: {
     saved: "حُفظت خيارات التوصيل",
@@ -66,6 +67,7 @@ const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pick
     partner: (n) => `تغيّر شريك التوصيل: ${n}`,
     cities: "تغيّرت مدن التوصيل",
     speeds: "تغيّرت سرعات التوصيل",
+    free: "تغيّرت السرعات التي يشملها التوصيل المجاني",
   },
 };
 const allCities = { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities };
@@ -82,6 +84,7 @@ function savedLabel(a: Saved, b: Saved): (l: Lang) => string {
     if ((x.fee ?? 0) !== (y.fee ?? 0)) changes.push((l) => undoWords[l].fee(y.fee ?? 0));
     if (ownCities(x.cities).en.join() !== ownCities(y.cities).en.join()) changes.push((l) => undoWords[l].cities);
     if (savedSpeeds(x.speeds).join() !== savedSpeeds(y.speeds).join()) changes.push((l) => undoWords[l].speeds);
+    if (String(savedFree(x.free)) !== String(savedFree(y.free))) changes.push((l) => undoWords[l].free);
   }
   return changes.length === 1 ? changes[0] : (l) => undoWords[l].saved;
 }
@@ -115,6 +118,8 @@ export function Delivery() {
   /* with Dukkan Ship: the faster speeds he offers (standard always). A speed Dukkan's team switched off is kept as he
      chose it (not shown), so it comes back offered when they switch it on again */
   const [speeds, setSpeeds] = useState<FastLevel[]>([]);
+  /* with Dukkan Ship: the faster speeds his free delivery covers; undefined until he chooses (Diwan's default holds) */
+  const [free, setFree] = useState<FastLevel[] | undefined>(undefined);
   /* Each mistake shows under its own field */
   const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; proof?: string }>({});
   /* the Save button shows the save reaching the server (StatefulButton.tsx) */
@@ -140,6 +145,7 @@ export function Delivery() {
       setCity(inLang(v.shipping.city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang));
       setAddress(v.shipping.address);
       setSpeeds(savedSpeeds(v.shipping.speeds));
+      setFree(savedFree(v.shipping.free));
       if (v.shipping.mode === "own") {
         setKind(v.shipping.kind);
         setName(v.shipping.name);
@@ -175,7 +181,7 @@ export function Delivery() {
       /* a city Dukkan Ship no longer serves is never saved again: he chooses one it serves */
       if (!city || !shipServes(platform, city)) next.city = s.errCity;
       if (!isPickupAddress(address)) next.address = s.errAddress;
-      shipping = { mode: "seen", kind: 0, name: s.seenName, phone: "", city, address: cleanLine(address, 120), ...(speeds.length ? { speeds } : {}) };
+      shipping = { mode: "seen", kind: 0, name: s.seenName, phone: "", city, address: cleanLine(address, 120), ...(speeds.length ? { speeds } : {}), ...(free ? { free } : {}) };
     } else if (mode === "own") {
       if (visibleLength(name) < 2) next.name = s.errName;
       if (!isJordanMobile(phone)) next.phone = s.phoneInvalid;
@@ -312,6 +318,7 @@ export function Delivery() {
                 {errors.address && <p className="mt-1.5 text-xs text-rose-600">{errors.address}</p>}
               </div>
               <SpeedPicker lang={lang} platform={platform} value={speeds} onChange={setSpeeds} />
+              <FreeSpeeds lang={lang} platform={platform} offered={speeds} value={free} onChange={setFree} />
             </div>
           )}
 
@@ -669,6 +676,55 @@ export function CheckoutPreview({ lang, platform, value }: { lang: Lang; platfor
       </p>
       {late && <p className="mt-2.5 text-[11.5px] leading-normal text-muted">{t.sameLate.replace("{hour}", hourWords(ship.levels.sameDay.cutoff, lang))}</p>}
     </aside>
+  );
+}
+
+const freeWords = {
+  en: {
+    title: "Free delivery covers",
+    hint: "When an order gets your free delivery, these speeds become free. Any other speed is charged its price.",
+    always: "Always",
+    fixed: "Set by Dukkan for every store right now.",
+  },
+  ar: {
+    title: "التوصيل المجاني يشمل",
+    hint: "عندما يحصل الطلب على التوصيل المجاني تصبح هذه السرعات مجانية، وتُحتسب أي سرعة أخرى بسعرها.",
+    always: "دائمًا",
+    fixed: "يحدّده فريق دكان لكل المتاجر حاليًا.",
+  },
+};
+
+/** With Dukkan Ship: «التوصيل المجاني يشمل», which speeds a free delivery discount makes free (owner, 14 Dec 2026: "all
+    those details should be changeable"). Standard always, ticked and locked; the faster speeds he offers that Dukkan has
+    on, each ticked when he chose it (saved as shipping.free; until he chooses, Diwan's default is shown ticked). While
+    Diwan doesn't let merchants choose (rules.freeChoice off) the boxes show Diwan's choice and can't be changed. The
+    checkout and the server take the same list (safeOrder freeKeys). Nothing while no faster speed is offered. */
+export function FreeSpeeds({ lang, platform, offered, value, onChange }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship">; offered: FastLevel[]; value: FastLevel[] | undefined; onChange: (v: FastLevel[]) => void }) {
+  const t = freeWords[lang];
+  const ship = platform.dukkan_ship;
+  const fast = FAST_LEVELS.filter((k) => offered.includes(k) && ship.levels[k].on);
+  if (!ship.levels.on || !fast.length) return null;
+  const can = ship.rules.freeChoice;
+  const on = freeKeys("seen", { free: value }, ship.rules);
+  const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";
+  return (
+    <fieldset aria-describedby="d-free-note">
+      <legend className="mb-1 text-sm font-semibold">{t.title}</legend>
+      <p id="d-free-note" className="mb-3 text-xs text-muted">{t.hint}{!can && ` ${t.fixed}`}</p>
+      <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-fg/15 p-3">
+        <label className="flex cursor-not-allowed items-center gap-2.5 text-sm">
+          <input type="checkbox" checked disabled className={box} />
+          {LEVEL_NAMES.standard[lang]}
+          <span className="inline-flex items-center gap-1 rounded-full border border-fg/10 bg-soft px-2 py-0.5 text-[11px] font-semibold text-muted"><LockMark />{t.always}</span>
+        </label>
+        {fast.map((k) => (
+          <label key={k} className={`flex items-center gap-2.5 text-sm ${can ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`}>
+            <input type="checkbox" checked={on.includes(k)} disabled={!can} onChange={(e) => onChange(FAST_LEVELS.filter((x) => (x === k ? e.target.checked : on.includes(x))))} className={box} />
+            {LEVEL_NAMES[k][lang]}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

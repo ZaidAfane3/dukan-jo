@@ -18,7 +18,7 @@ import { CopyButton } from "./CopyButton";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
-import { loadSetup, saveSetup, SETUP_KEY, setupProductNow, syncSetupProduct } from "./setup";
+import { loadSetup, saveSetup, SETUP_KEY, setupProductNow, syncSetupProduct, type SavedSetup } from "./setup";
 import { SAVE_REFUSED, sendNow } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { Tilt } from "./ui";
@@ -1762,6 +1762,15 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
    Page: task list that opens each step
    ==================================================================== */
 
+/* What the Delivery page saved that the setup's shipping step doesn't ask about (the Dukkan Ship speeds he offers, the
+   speeds his free delivery covers): kept as saved while the way he delivers stays the same, so finishing a setup step
+   never drops them */
+function keptShipChoices(mode: "own" | "seen"): Partial<NonNullable<SavedSetup["shipping"]>> {
+  const was = loadSetup()?.shipping;
+  if (!was || was.mode !== mode) return {};
+  return { ...(was.speeds?.length ? { speeds: was.speeds } : {}), ...(was.free ? { free: was.free } : {}) };
+}
+
 export function Onboarding() {
   const router = useRouter();
   const { lang } = usePrefs();
@@ -1847,7 +1856,7 @@ export function Onboarding() {
       logo: store.logoData,
       product: store.product ? { kind: store.product.kind, ...(store.product.sizes?.length ? { sizes: store.product.sizes } : {}), ...(store.product.shipping === false ? { shipping: false } : {}), name: store.product.name, price: store.product.price, ...(store.product.quantity !== undefined ? { quantity: store.product.quantity } : {}), ...(store.product.description ? { description: store.product.description } : {}), ...(store.product.image && (store.product.image.startsWith("data:") || isMediaUrl(store.product.image)) ? { image: store.product.image } : {}), ...(store.product.id ? { id: store.product.id } : {}) } : null,
       ...(store.pays ? { pays: store.pays } : {}),
-      shipping: store.shipping ? { mode: store.shipping.mode, kind: store.shipping.kind, name: store.shipping.name, phone: store.shipping.phone, city: store.shipping.city, address: store.shipping.address, ...(store.shipping.fee !== undefined ? { fee: store.shipping.fee } : {}), ...(store.shipping.cities ? { cities: store.shipping.cities } : {}) } : null,
+      shipping: store.shipping ? { mode: store.shipping.mode, kind: store.shipping.kind, name: store.shipping.name, phone: store.shipping.phone, city: store.shipping.city, address: store.shipping.address, ...(store.shipping.fee !== undefined ? { fee: store.shipping.fee } : {}), ...(store.shipping.cities ? { cities: store.shipping.cities } : {}), ...keptShipChoices(store.shipping.mode) } : null,
     });
     /* a task was saved: kept here now, so it goes to the server, and its form closes once its button says "Saved" */
     const i = sendAfter.current;
