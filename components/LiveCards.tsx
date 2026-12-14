@@ -19,11 +19,11 @@ const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 /* ---------- the receipt printer ---------- */
 
 /* EasyUI's PaymentReceiptPrinter (MIT licence, (c) 2026 Suraj Maurya, licenses/easyui-LICENSE.txt), as React here: the
-   status card, the POS printer that shakes while its light blinks, the receipt sliding out of the slot, and the Replay
-   Print / Copy Order buttons; its paper is dark when the page is. */
+   status card, the POS printer that shakes while its light blinks and the receipt sliding out of the slot; its paper is
+   dark when the page is. EasyUI's Replay Print / Copy Order buttons are left out: this is a demo, nothing to copy. */
 const RECEIPT = {
-  ar: { st: "تم الطلب", sub: "صدرت الفاتورة", printing: "طباعة", ready: "جاهزة", idle: "بانتظار", printer: "طابعة متجرك", region: "طابعة الفواتير", merchant: "اسم متجرك", merchantSub: "فاتورة", no: "رقم الطلب:", date: "التاريخ:", dateV: "5 ديسمبر 2026 · 10:42 ص", pay: "الدفع:", payV: "عند الاستلام", item: "الصنف", price: "السعر", itemN: "طقم بلوزة وتنورة", itemD: "المقاس M", itemP: "20.00 د.أ", subT: "المجموع:", subV: "20.00 د.أ", del: "التوصيل:", delV: "مجاني", tot: "الإجمالي:", totV: "20.00 د.أ", msg: "شكرًا لطلبك!", replay: "إعادة الطباعة", copy: "نسخ رقم الطلب", copied: "تم النسخ" },
-  en: { st: "Order placed", sub: "Receipt has been issued", printing: "Printing", ready: "Ready", idle: "Idle", printer: "Your store printer", region: "Payment Receipt Printer", merchant: "Your store", merchantSub: "Invoice", no: "ORDER NO:", date: "DATE:", dateV: "Dec 5, 2026 · 10:42 AM", pay: "PAYMENT:", payV: "Cash on delivery", item: "ITEM", price: "PRICE", itemN: "Top and skirt set", itemD: "Size M", itemP: "20.00 JOD", subT: "SUBTOTAL:", subV: "20.00 JOD", del: "DELIVERY:", delV: "Free", tot: "TOTAL:", totV: "20.00 JOD", msg: "Thank you for your order!", replay: "Replay Print", copy: "Copy Order", copied: "Copied" },
+  ar: { st: "تم الطلب", sub: "صدرت الفاتورة", printing: "طباعة", ready: "جاهزة", idle: "بانتظار", printer: "طابعة متجرك", region: "طابعة الفواتير", merchant: "اسم متجرك", merchantSub: "فاتورة", no: "رقم الطلب:", date: "التاريخ:", dateV: "5 ديسمبر 2026 · 10:42 ص", pay: "الدفع:", payV: "عند الاستلام", item: "الصنف", price: "السعر", itemN: "طقم بلوزة وتنورة", itemD: "المقاس M", itemP: "20.00 د.أ", subT: "المجموع:", subV: "20.00 د.أ", del: "التوصيل:", delV: "مجاني", tot: "الإجمالي:", totV: "20.00 د.أ", msg: "شكرًا لطلبك!" },
+  en: { st: "Order placed", sub: "Receipt has been issued", printing: "Printing", ready: "Ready", idle: "Idle", printer: "Your store printer", region: "Payment Receipt Printer", merchant: "Your store", merchantSub: "Invoice", no: "ORDER NO:", date: "DATE:", dateV: "Dec 5, 2026 · 10:42 AM", pay: "PAYMENT:", payV: "Cash on delivery", item: "ITEM", price: "PRICE", itemN: "Top and skirt set", itemD: "Size M", itemP: "20.00 JOD", subT: "SUBTOTAL:", subV: "20.00 JOD", del: "DELIVERY:", delV: "Free", tot: "TOTAL:", totV: "20.00 JOD", msg: "Thank you for your order!" },
 };
 const BAR_W = [3, 1.5, 4, 2, 1, 3, 1.5, 5, 2, 1, 4, 2, 1.5, 3, 5, 1.5, 3, 2, 4, 1.5, 3, 1, 4, 2, 3, 1.5, 5, 2, 1, 4, 2, 1.5, 3, 2, 4, 1];
 const BAR_X = [0, 5, 9, 15, 19, 22, 27, 31, 38, 42, 45, 51, 55, 58, 63, 70, 73, 78, 82, 88, 92, 97, 100, 106, 110, 115, 118, 125, 129, 132, 138, 142, 145, 150, 154, 159];
@@ -34,7 +34,6 @@ const RpIcon = ({ children }: { children: React.ReactNode }) => (
     {children}
   </svg>
 );
-const COPY_ICON = <><rect x="8" y="8" width="14" height="14" rx="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></>;
 
 /** `start`: "view" prints once the card comes into view (the features tile); "now" prints at once (the buying phone's
     thank-you screen) */
@@ -45,9 +44,6 @@ export function ReceiptPrinter({ lang, start = "view" }: { lang: Lang; start?: "
   const timer = useRef(0);
   const [state, setState] = useState<"idle" | "printing" | "done">("idle");
   const [shown, setShown] = useState(false);
-  const [copied, setCopied] = useState(false);
-  /* motion off or an old browser: printed from the start, no replay (set after load: the server can't know) */
-  const [noMotion, setNoMotion] = useState(false);
 
   const hide = () => paper.current?.animate([{ transform: "translateY(-100%)", opacity: 0.4 }], { fill: "forwards" });
   const print = useCallback(() => {
@@ -68,7 +64,6 @@ export function ReceiptPrinter({ lang, start = "view" }: { lang: Lang; start?: "
     const el = box.current;
     if (!el) return;
     if (still()) {
-      setNoMotion(true);
       setState("done");
       setShown(true);
       return;
@@ -99,12 +94,6 @@ export function ReceiptPrinter({ lang, start = "view" }: { lang: Lang; start?: "
       window.clearTimeout(timer.current);
     };
   }, [print, start]);
-
-  useEffect(() => {
-    if (!copied) return;
-    const c = window.setTimeout(() => setCopied(false), 2000);
-    return () => window.clearTimeout(c);
-  }, [copied]);
 
   const row = (k: string, v: React.ReactNode) => (
     <div>
@@ -211,34 +200,6 @@ export function ReceiptPrinter({ lang, start = "view" }: { lang: Lang; start?: "
             </div>
           </div>
         </div>
-      </div>
-      <div className="rp-actions">
-        {!noMotion && (
-        <button
-          type="button"
-          className="rp-btn rp-replay"
-          disabled={state === "printing"}
-          onClick={() => {
-            setState("idle");
-            hide();
-            window.setTimeout(print, 150);
-          }}
-        >
-          <RpIcon><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></RpIcon>
-          <span>{t.replay}</span>
-        </button>
-        )}
-        <button
-          type="button"
-          className={`rp-btn rp-copy${copied ? " is-copied" : ""}`}
-          onClick={() => {
-            if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText("#1024").catch(() => {});
-            setCopied(true);
-          }}
-        >
-          <RpIcon>{copied ? <><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></> : COPY_ICON}</RpIcon>
-          <span>{copied ? t.copied : t.copy}</span>
-        </button>
       </div>
     </div>
   );

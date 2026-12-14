@@ -1,7 +1,7 @@
 "use client";
 
 import { rowIcons, type TwoToneIcon } from "./setupIcons";
-import { QTY_DIGITS, StockChoice, stockNeedsAnswer, stockOverMax } from "./StockChoice";
+import { QTY_DIGITS, StockChoice } from "./StockChoice";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
@@ -965,8 +965,6 @@ function ProductStep({ store, onSave }: StepProps) {
   const [needsShipping, setNeedsShipping] = useState(saved?.shipping !== false);
   const [unlimited, setUnlimited] = useState(saved?.quantity === undefined);
   const [quantity, setQuantity] = useState(saved?.quantity !== undefined ? String(saved.quantity) : "");
-  /* a big quantity (999 or more) he said is right; one he saved before already was */
-  const [stockOk, setStockOk] = useState(saved?.quantity !== undefined ? String(saved.quantity) : "");
   const [device, setDevice] = useState<"mobile" | "desktop">("desktop");
   const [errors, setErrors] = useState<{ name?: string; price?: string; quantity?: string; sizes?: string }>({});
   const fileInput = useRef<HTMLInputElement>(null);
@@ -1049,9 +1047,6 @@ function ProductStep({ store, onSave }: StepProps) {
       /* two sizes with the same name would leave one of them without its stock */
       else if (sizeTwice(savedSizes)) next.sizes = kw.errSizesTwice(sizeTwice(savedSizes));
     } else if (!unlimited && quantity === "") next.quantity = p.errQuantity;
-    /* above the most that can be saved: the stock box says so itself (with "Make it unlimited"); this only stops the save */
-    else if (stockOverMax(unlimited, quantity)) next.quantity = p.errQuantity;
-    else if (stockNeedsAnswer(unlimited, quantity, stockOk)) next.quantity = lang === "ar" ? "أكّد هذه الكمية الكبيرة، أو اجعلها غير محدودة." : "Confirm this big quantity, or make it unlimited.";
     /* a photo still in the cropper counts as it looks there now: no need to press Done first */
     const photo = imagePending ? imageLive ?? imagePending : image;
     if (imagePending) { setImage(photo); setImagePending(""); setImageLive(null); }
@@ -1221,10 +1216,8 @@ function ProductStep({ store, onSave }: StepProps) {
               lang={lang}
               unlimited={unlimited}
               quantity={quantity}
-              okFor={stockOk}
               onUnlimited={(v) => { setUnlimited(v); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
               onQuantity={(v) => { setQuantity(latin(v).replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, QTY_DIGITS)); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
-              onConfirm={(q) => { setStockOk(q); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
               inputId="ob-product-quantity"
               inputClass={`${inputClass} ${errors.quantity ? bad : ""}`}
               error={errors.quantity}

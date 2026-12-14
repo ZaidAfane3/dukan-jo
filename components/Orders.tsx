@@ -27,7 +27,7 @@ import { SpeedBadge } from "./ShipSpeed";
 import { LEVEL_NAMES } from "./diwan/platformSettings";
 import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
-import { inArchive, type ArchiveSetting } from "./orderArchive";
+import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
 import { ConfirmMove, EMAIL_LINK, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, payLine, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
 import "./orders.css";
 
@@ -497,7 +497,9 @@ export function Orders() {
   /* the status and search picked now, as the server is asked for them (none: every order) */
   const viewQuery = (): URLSearchParams | null => {
     const q = query.trim().slice(0, 60);
-    return q || filter !== "all" ? new URLSearchParams({ ...(q ? { q } : {}), ...(filter !== "all" ? { status: filter } : {}), view: "board" }) : null;
+    /* cancelled and refunded orders are in the archive (components/orderArchive.ts): their chip asks for all of them */
+    const closed = filter !== "all" && archivedAtOnce(filter);
+    return q || filter !== "all" ? new URLSearchParams({ ...(q ? { q } : {}), ...(filter !== "all" ? { status: filter } : {}), view: closed ? "all" : "board" }) : null;
   };
   const viewKey = viewQuery()?.toString() ?? "";
   /* the server's pages for the status and search picked now, once they came (see `found`) */
@@ -576,7 +578,8 @@ export function Orders() {
         /* a status alone: the count of its tab (serverCounts, which every list check brings again), so an order moved
            by Dukkan Ship, another tab or another device leaves it right too; with a search, the server's count of it.
            An order he just moved into this status counts too, so the total is never below what is shown */
-        const counted = !query.trim() && filter !== "all" && serverCounts ? serverCounts[filter] : view.total;
+        /* (the tab counts are the board's: cancelled and refunded, in the archive, take the server's count of them) */
+        const counted = !query.trim() && filter !== "all" && !archivedAtOnce(filter) && serverCounts ? serverCounts[filter] : view.total;
         return { n, total: Math.max(counted, n), more: view.next, words };
       })()
     : { n: serverOrders.length, total: serverTotal, more: cursor, words: o.storeShown };
@@ -649,12 +652,15 @@ export function Orders() {
     const put = (st: StatusKey) => {
       const was = serverNow.current.find((x) => x.serverId === serverId);
       const from = was?.status;
-      /* a status change takes it off the archive (the server clears the marks too: storeOrders.ts archiveSet) */
-      const moved = (x: Row): Row => (x.serverId === serverId ? { ...x, status: st, ...(x.status !== st ? { archived: undefined, boardAt: undefined } : {}) } : x);
+      /* a status change takes it off the archive (the server clears the marks too: storeOrders.ts archiveSet); cancelled
+         or refunded, it goes into the archive at once (components/orderArchive.ts), as the server's next list says too */
+      const closes = setting.on && archivedAtOnce(st);
+      const moved = (x: Row): Row => (x.serverId === serverId ? { ...x, status: st, ...(x.status !== st ? { archived: closes ? Date.now() : undefined, boardAt: undefined } : {}) } : x);
       serverNow.current = serverNow.current.map(moved);
       setServerOrders((list) => list.map(moved));
       /* the counts follow at once (the next list brings the server's own) */
-      if (from && from !== st) setServerCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - 1), [st]: c[st] + 1 } : c));
+      /* (the counts are the board's: one that went into the archive is not counted in its new status) */
+      if (from && from !== st) setServerCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - 1), [st]: c[st] + (closes ? 0 : 1) } : c));
       /* and so does the count of the status picked (the server's, fetched once): an order moved out of it no longer
          counts, one moved into it does, so "Showing 147 of 150" can't promise orders "Load more" will never bring */
       if (was && from && from !== st)
@@ -856,15 +862,23 @@ export function Orders() {
     };
   }, [ofAt]);
 
-  /* the table: every order on the board (with the cancelled and refunded ones), one status, or the archived ones */
+  /* the table: every order on the board, one status, or the archived ones. Cancelled and refunded orders are in the
+     archive (components/orderArchive.ts), so their chips show them from there, with any he put back on the board */
   const archivedList = useMemo(
     () => [...orders.filter((x) => !onBoard(x)), ...(archRows ?? [])].sort(byNew),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [orders, archRows, setting.on, setting.hours],
   );
-  const tableRows = (chip === "arch" ? archivedList : all.filter((x) => onBoard(x) && (chip === "all" || x.status === chip)).sort(byNew)).filter(ofMatch);
+  const closedChip = chip !== "all" && chip !== "arch" && archivedAtOnce(chip);
+  const tableRows = (
+    chip === "arch"
+      ? archivedList
+      : closedChip
+        ? [...all.filter((x) => x.status === chip), ...(archRows ?? []).filter((x) => x.status === chip && !all.some((y) => keyOf(y) === keyOf(x)))].sort(byNew)
+        : all.filter((x) => onBoard(x) && (chip === "all" || x.status === chip)).sort(byNew)
+  ).filter(ofMatch);
   useEffect(() => {
-    if (layout !== "table" || chip !== "arch" || !serverMode()) return;
+    if (layout !== "table" || (chip !== "arch" && !closedChip) || !serverMode()) return;
     const req = new AbortController();
     fetch("/api/orders?view=archive", { credentials: "same-origin", cache: "no-store", signal: req.signal })
       .then((r) => (r.ok ? r.json() : null))

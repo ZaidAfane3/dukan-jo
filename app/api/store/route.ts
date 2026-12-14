@@ -9,7 +9,7 @@ import { db } from "@/server/db";
 import { readSetting } from "@/server/settings";
 import { keepMediaInUse, movePicturesOut, sweepSoon } from "@/server/media";
 import { SHOP_KEYS, slugTaken, syncShop, touchShop } from "@/server/shops";
-import { mergeOnlineSales, ONLINE_KEYS, onlineRev, renumberHandOrders, sellPlatform, shopLock, sizesNamedTwice, type OnlineKey } from "@/server/storeOrders";
+import { bigStockUnlimited, mergeOnlineSales, ONLINE_KEYS, onlineRev, renumberHandOrders, sellPlatform, shopLock, sizesNamedTwice, type OnlineKey } from "@/server/storeOrders";
 import { liveMissing, readyToSell, shipsByDefaultFor, type SellNeed } from "@/components/safeOrder";
 import { cleanThemeState, themeInUse, themeOwner } from "@/server/themeOwnership";
 import { stripPaidLooks } from "@/components/themeLooks";
@@ -421,6 +421,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         /* the product Alerts switched off in Diwan: each product keeps the alert values the server has */
         const sent = entry[1];
         if (entry[0] === "seen-products") entry[1] = await keepAlertsWhenOff(client, a.id, entry[1] as string);
+        /* a set number above 999 pieces is kept as unlimited (only for products not already saved that way) */
+        if (entry[0] === "seen-products") entry[1] = await bigStockUnlimited(client, a.id, entry[1] as string);
         const kept = await mergeOnlineSales(client, a.id, entry[0] as OnlineKey, entry[1] as string);
         if (kept !== sent) {
           entry[1] = kept;

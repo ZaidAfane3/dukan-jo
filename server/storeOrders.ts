@@ -6,7 +6,7 @@ import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, L
 import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import {
-  checkCheckout, checkoutShipMode, shipSpeeds, type SpeedOffer, holdsStockAfter, mergeSoldOnline, newSizeTwice, orderPays, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
+  checkCheckout, checkoutShipMode, shipSpeeds, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
   type CheckoutField, type Payment, type PricedLine, type Sellable,
 } from "@/components/safeOrder";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
@@ -20,7 +20,7 @@ import { cartsRecovered } from "./storeCarts";
 import { readSetting, readSettings } from "./settings";
 import { cardOf, cliqOpenFor, gatePays, storeCommission } from "./commission";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
-import { ARCHIVE_HOURS, type ArchiveSetting } from "@/components/orderArchive";
+import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
    store_orders so they reach the merchant (GET /api/orders) wherever he signs in.
@@ -614,7 +614,10 @@ export function archivedAtSql(a: ArchiveSetting, t = ""): string {
   if (!a.on) return "NULL::timestamptz";
   const hours = Math.max(0, Math.floor(Number(a.hours) || 0));
   const auto = hours > 0 ? `WHEN COALESCE(${p}board_at, ${p}delivered_at, ${p}ship_at, ${p}updated_at) <= now() - interval '${hours} hours' THEN COALESCE(${p}board_at, ${p}delivered_at, ${p}ship_at, ${p}updated_at) + interval '${hours} hours'` : "";
-  return `(CASE WHEN ${p}status <> 'delivered' THEN NULL WHEN ${p}archived_at IS NOT NULL THEN ${p}archived_at ${auto} ELSE NULL END)`;
+  const atOnce = ARCHIVED_AT_ONCE.map((s) => `'${s}'`).join(", ");
+  /* a cancelled or refunded order not put back since is archived from when it got that status (the status change sets
+     updated_at; archiveSet clears board_at with it) */
+  return `(CASE WHEN ${p}status NOT IN ('delivered', ${atOnce}) THEN NULL WHEN ${p}archived_at IS NOT NULL THEN ${p}archived_at WHEN ${p}status IN (${atOnce}) AND ${p}board_at IS NULL THEN ${p}updated_at ${auto} ELSE NULL END)`;
 }
 
 /** Which orders a list keeps: every one (the home page, Reports, the search), only those on the board, or only those in
@@ -633,10 +636,10 @@ export const archiveSet = (p: string) =>
 
 export type ArchiveResult = { result: "ok"; moved: number } | { result: "off" | "invalid" | "not-delivered" };
 
-/** Moves some of the shop's store orders to the archive (`archive` true) or back onto the board. Only delivered orders
-    (refused whole, "not-delivered", when one of them is not: nothing changes); the archive switched off in Diwan
-    refuses ("off"). Putting one back starts the store's time again from now (board_at), so it does not leave again at
-    once. Nothing else in the order changes: it stays a delivered order everywhere. */
+/** Moves some of the shop's store orders to the archive (`archive` true) or back onto the board. Only delivered,
+    cancelled or refunded orders (refused whole, "not-delivered", when one of them is not: nothing changes); the archive
+    switched off in Diwan refuses ("off"). Putting one back starts the store's time again from now (board_at), so it does
+    not leave again at once. Nothing else in the order changes: it keeps its status everywhere. */
 export async function archiveStoreOrders(accountId: string, ids: unknown, archive: unknown): Promise<ArchiveResult> {
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || typeof archive !== "boolean") return { result: "invalid" };
   const list = [...new Set(ids.map((x) => String(x)))];
@@ -646,7 +649,7 @@ export async function archiveStoreOrders(accountId: string, ids: unknown, archiv
   return inTransaction(undefined, async (c): Promise<ArchiveResult> => {
     const { rows } = await c.query(`SELECT id, status FROM store_orders WHERE account_id = $1 AND id = ANY($2::bigint[]) FOR UPDATE`, [accountId, list]);
     if (rows.length !== list.length) return { result: "invalid" };
-    if (rows.some((r: { status: string }) => r.status !== "delivered")) return { result: "not-delivered" };
+    if (rows.some((r: { status: string }) => !archivable(r.status))) return { result: "not-delivered" };
     const up = archive
       ? await c.query(`UPDATE store_orders SET archived_at = now(), board_at = NULL WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, list])
       : await c.query(`UPDATE store_orders SET archived_at = NULL, board_at = now() WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, list]);
@@ -933,6 +936,29 @@ export async function sizesNamedTwice(c: { query: PoolClient["query"] }, account
   const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
   const stored = parse(rows[0]?.value as string | undefined);
   return newSizeTwice(incoming, Array.isArray(stored) ? stored : []);
+}
+
+/** A product with a set number of pieces above LIMITED_STOCK_MAX (999): it counts as unlimited (owner, 14 Dec 2026).
+    The product form already turns it as he types; this keeps the rule for any save that still sends one (an old tab,
+    a hand-made request). A product the server already keeps as a set number above 999 (saved before the rule) is left
+    as it is, so no existing product changes by itself; one that is new, was 999 or less, or was unlimited becomes
+    unlimited. Clothing and shoes count their sizes and are never unlimited, so they are not touched. Run inside the
+    save's transaction. Gives the value to keep (the same text when nothing changed). */
+export async function bigStockUnlimited(c: { query: PoolClient["query"] }, accountId: string, value: string): Promise<string> {
+  const incoming = parse(value);
+  if (!Array.isArray(incoming)) return value;
+  const big = (p: Record<string, unknown>) => !kindHasSizes(productKind(p.kind)) && !isUnlimited(p) && Number(p.quantity) > LIMITED_STOCK_MAX;
+  if (!incoming.some((p) => isObj(p) && big(p))) return value;
+  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
+  const stored = parse(rows[0]?.value as string | undefined);
+  const bigBefore = new Set((Array.isArray(stored) ? stored : []).filter((p): p is Record<string, unknown> => isObj(p) && big(p)).map((p) => p.id));
+  let turned = false;
+  const out = incoming.map((p) => {
+    if (!isObj(p) || !big(p) || bigBefore.has(p.id)) return p;
+    turned = true;
+    return { ...p, unlimited: true, quantity: 0 };
+  });
+  return turned ? JSON.stringify(out) : value;
 }
 
 /** A merchant's save of his own orders ("seen-orders"): an order he added (by hand, or from his store preview) takes its

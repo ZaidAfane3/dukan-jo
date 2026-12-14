@@ -126,8 +126,9 @@ export function OrdersArchive() {
     void load();
   };
 
-  /* «إعادة إلى اللوحة»: back in Delivered on the board; nothing else in the order changes, and the customer is told
-     nothing. His archive time counts again from now, so it does not leave again at once. */
+  /* «إعادة إلى اللوحة»: back on the board in its own status (Delivered, or the orders list under Cancelled or
+     Refunded); nothing else in the order changes, and the customer is told nothing. His archive time counts again from
+     now, so it does not leave again at once. */
   const putBack = async (row: Row) => {
     if (row.serverId) {
       const r = await fetch("/api/orders/archive", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [row.serverId], archived: false }) }).catch(() => null);
@@ -145,7 +146,7 @@ export function OrdersArchive() {
       setLocal(nextList);
     }
     if (selected === keyOf(row)) setSelected(null);
-    toast(b.backDone.replace("{n}", String(row.id)), b.backDoneHint);
+    toast(b.backDone.replace("{n}", String(row.id)), row.status === "delivered" ? b.backDoneHint : b.backDoneHintIn(o.statuses[row.status]));
   };
   const askBack = (row: Row) =>
     setAsk({
@@ -153,8 +154,8 @@ export function OrdersArchive() {
       number: row.id,
       customer: row.customer,
       from: { status: "archive", label: b.archive },
-      to: { status: "delivered", label: o.statuses.delivered },
-      note: b.backNote,
+      to: { status: row.status, label: o.statuses[row.status] },
+      note: row.status === "delivered" ? b.backNote : b.backNoteIn(o.statuses[row.status]),
       mail: false,
       yes: b.backYes,
       onYes: () => void putBack(row),
@@ -228,7 +229,8 @@ export function OrdersArchive() {
                     >
                       <div className="row1">
                         <span><bdi dir="ltr">#{x.id}</bdi></span>
-                        <span>{b.deliveredAgo(days(x))}</span>
+                        {/* a cancelled or refunded order (archived at once) says its status, not when it was delivered */}
+                        <span>{x.status === "delivered" ? b.deliveredAgo(days(x)) : o.statuses[x.status]}</span>
                       </div>
                       <b dir="auto" className="nm">{x.customer}</b>
                       <div className="mb-2 text-xs text-[var(--o-muted)]">{[placeOf(x, lang), piecesText(piecesOf(x), lang)].filter(Boolean).join(" · ")}</div>
