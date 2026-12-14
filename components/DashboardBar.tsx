@@ -870,7 +870,7 @@ export function DashboardBar({
               aria-label={support.title}
               className={`dk-ibtn group ${active === "support" ? "border-[rgb(var(--brand))]" : ""}`}
             >
-              {tt("ticket")}
+              {tt("tickets")}
               <TopTip>{support.title}</TopTip>
             </Link>
             <NotificationBell seenAt={seenAt} />
