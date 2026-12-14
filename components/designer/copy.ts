@@ -158,7 +158,7 @@ export const dc = {
       },
       upload: "Upload your own picture", uploadHint: "PNG, JPG, WebP, GIF or SVG, up to 10 MB. You can also drop a file here.", changePicture: "Change the picture", uploadBad: "Use a PNG, JPG, WebP or SVG picture under 2 MB.", removeImage: "Remove picture",
     },
-    identity: { favicon: "Tab icon (favicon)", faviconHint: "The small icon in the browser tab and in bookmarks. A square picture of at least 32 × 32 works best.", tabPreview: "How the tab looks", logo: "Store logo", logoAuto: "My logo from store setup", logoLetter: "First letter", title: "Store identity", name: "Store name", nameHint: "Choose a name your customers will remember.", errName: "Enter at least 2 letters.", description: "Store description", descriptionPh: "A short description of your store. It shows at the bottom of the page.", color: "Store color", hex: "Color code", hexBad: "This is not a color code. Write one like #1A6B5C or #abc.", phone: "Customer service number" },
+    identity: { favicon: "Tab icon (favicon)", faviconHint: "The small icon in the browser tab and in bookmarks. A square picture of at least 32 × 32 works best.", tabPreview: "How the tab looks", logo: "Store logo", logoAuto: "My logo from store setup", logoLetter: "First letter", title: "Store identity", name: "Store name", nameHint: "Choose a name your customers will remember.", errName: "Enter at least 2 letters.", description: "Store description", descriptionPh: "A short description of your store. It shows at the bottom of the page.", color: "Store color", hex: "Color code", hexBad: "This is not a color code. Write one like #E67726 or #abc.", phone: "Customer service number" },
     pageBg: {
       title: "Website background",
       hint: "A picture, a GIF or a short looping video behind the whole page: behind the products, banners and everything else.",
@@ -336,7 +336,7 @@ export const dc = {
       },
       upload: "ارفع صورتك الخاصة", uploadHint: "PNG أو JPG أو WebP أو GIF أو SVG، حتى 10 ميغابايت. ويمكنك أيضًا سحب الملف وإفلاته هنا.", changePicture: "تغيير الصورة", uploadBad: "استخدم صورة PNG أو JPG أو WebP أو SVG أقل من 2 ميغابايت.", removeImage: "إزالة الصورة",
     },
-    identity: { favicon: "أيقونة تبويب المتصفح (Favicon)", faviconHint: "الأيقونة الصغيرة التي تظهر في تبويب المتصفح وفي المفضلة. الأفضل صورة مربعة بمقاس 32 × 32 أو أكبر.", tabPreview: "شكل التبويب", logo: "شعار المتجر", logoAuto: "شعاري من إعداد المتجر", logoLetter: "الحرف الأول", title: "هوية المتجر", name: "اسم المتجر", nameHint: "اختر اسمًا يتذكره عملاؤك.", errName: "أدخل حرفين على الأقل.", description: "وصف المتجر", descriptionPh: "وصف قصير لمتجرك، يظهر في قاع الصفحة", color: "لون المتجر", hex: "رمز اللون", hexBad: "هذا ليس رمز لون. اكتبه مثل ‎#1A6B5C أو ‎#abc.", phone: "رقم خدمة العملاء" },
+    identity: { favicon: "أيقونة تبويب المتصفح (Favicon)", faviconHint: "الأيقونة الصغيرة التي تظهر في تبويب المتصفح وفي المفضلة. الأفضل صورة مربعة بمقاس 32 × 32 أو أكبر.", tabPreview: "شكل التبويب", logo: "شعار المتجر", logoAuto: "شعاري من إعداد المتجر", logoLetter: "الحرف الأول", title: "هوية المتجر", name: "اسم المتجر", nameHint: "اختر اسمًا يتذكره عملاؤك.", errName: "أدخل حرفين على الأقل.", description: "وصف المتجر", descriptionPh: "وصف قصير لمتجرك، يظهر في قاع الصفحة", color: "لون المتجر", hex: "رمز اللون", hexBad: "هذا ليس رمز لون. اكتبه مثل ‎#E67726 أو ‎#abc.", phone: "رقم خدمة العملاء" },
     pageBg: {
       title: "خلفية الموقع",
       hint: "صورة أو GIF أو فيديو قصير متكرر خلف الصفحة كلها: خلف المنتجات والبنرات وكل شيء.",
