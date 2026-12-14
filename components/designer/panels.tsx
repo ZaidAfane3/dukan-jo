@@ -734,13 +734,14 @@ function FillPicker({ lang, value, fallback, onChange, label, list }: { lang: La
   const w = popT[lang];
   const bad = dc[lang].identity.hexBad;
   const grad = isGradient(value);
-  const [a, b] = grad ? [fillColors(value)[0] ?? fallback, fillColors(value)[1] ?? "#6fe3cf"] : [value || fallback, ""];
+  const [a, b] = grad ? [fillColors(value)[0] ?? fallback, fillColors(value)[1] ?? "#fbd9bf"] : [value || fallback, ""];
+  /* switching to a gradient starts it fading into the pale orange tint #fbd9bf (it was mint) */
   /* a moving gradient stays moving when its colors change */
   const flow = isFlowing(value);
   const make = (x: string, y: string) => (flow ? flowingOf(x, y) : gradientOf(x, y));
   return (
     <div className="space-y-3">
-      <Seg value={grad ? "gradient" : "solid"} onChange={(k) => onChange(k === "gradient" ? gradientOf(a, "#6fe3cf") : a)} options={[{ key: "solid", label: w.fillSolid }, { key: "gradient", label: w.fillGradient }]} />
+      <Seg value={grad ? "gradient" : "solid"} onChange={(k) => onChange(k === "gradient" ? gradientOf(a, "#fbd9bf") : a)} options={[{ key: "solid", label: w.fillSolid }, { key: "gradient", label: w.fillGradient }]} />
       {grad ? (
         <>
           {/* how the gradient looks */}
