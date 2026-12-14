@@ -268,6 +268,12 @@ export function isUnlimited(p: { unlimited?: unknown; quantity?: unknown }): boo
   return p.unlimited === undefined && Number(p.quantity) === 9999;
 }
 
+/** The most pieces a product can be given as a set number (owner, 14 Dec 2026). A merchant who types more than this is
+    selling something he doesn't run out of, so the product becomes unlimited: the stock box does it as he types
+    (StockChoice.tsx) and the server does it again when it keeps a save (server/storeOrders.ts bigStockUnlimited).
+    Products saved with more before this rule keep their number. */
+export const LIMITED_STOCK_MAX = 999;
+
 /** What kind of product it is. It decides what the product form asks: clothing and shoes have sizes (with a stock for
     each size), digital codes / gift cards and services are not shipped. Old products have none: "standard". */
 export const PRODUCT_KINDS = ["standard", "clothing", "shoes", "digital", "service"] as const;

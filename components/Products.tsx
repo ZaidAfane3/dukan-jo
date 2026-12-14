@@ -23,7 +23,7 @@ import { onServer } from "./merchantApi";
 import { MAX_COUNT, NEW_CATEGORY_MAX, PRODUCT_MAX, cleanCategory, cleanProduct, productCategories, money, parseList, productProblems, typedCount, typedMoney, type Product, type SendBy } from "./records";
 import { cleanLine, cleanLines, imageRules } from "./safe";
 import { RudeNote } from "./RudeNote";
-import { StockChoice, stockNeedsAnswer, stockOverMax } from "./StockChoice";
+import { StockChoice } from "./StockChoice";
 import { CardPreview } from "./CardPeek";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { PRODUCT_KINDS, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
@@ -366,8 +366,6 @@ export function Products() {
   const [sort, setSort] = useState(0);
   const [editing, setEditing] = useState<number | "new" | null>(null);
   const [draft, setDraft] = useState<Draft>(blank);
-  /* a big quantity (999 or more) he said is right */
-  const [stockOk, setStockOk] = useState("");
   const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; images?: string; quantity?: string; sizes?: string }>({});
   const [picked, setPicked] = useState<number[]>([]);
   /* the product just saved: its row flashes and comes into view */
@@ -553,8 +551,6 @@ export function Products() {
     photoRound.current++;
     setPending([]);
     setDraft(d);
-    /* a quantity he saved before was already right */
-    setStockOk(d.quantity);
     setErrors({});
     setPhotos(x.images ?? []);
     setCropAt(null);
@@ -572,7 +568,6 @@ export function Products() {
     photoRound.current++;
     setPending([]);
     setDraft(blank);
-    setStockOk("");
     setErrors({});
     setPhotos([]);
     setCropAt(null);
@@ -716,10 +711,8 @@ export function Products() {
     /* two sizes with the same name would leave one of them without its stock: each size needs its own name */
     else if (sized && sizeTwice(sizes)) next.sizes = kw.errSizesTwice(sizeTwice(sizes));
     else if (sized && chartBusy) next.sizes = p.imagesUploading;
-    /* above the limit the stock box says so itself (with "Make it unlimited"); the error only stops the save */
-    if (!sized && stockOverMax(draft.unlimited, draft.quantity)) next.quantity = p.errQuantity;
-    else if (bad.includes("quantity")) next.quantity = p.errQuantity;
-    else if (!sized && stockNeedsAnswer(draft.unlimited, draft.quantity, stockOk)) next.quantity = p.errStockAsk;
+    /* (a number above 999 never gets here: the stock box turns it unlimited as he types) */
+    if (bad.includes("quantity")) next.quantity = p.errQuantity;
     setErrors(next);
     /* the first field with a mistake comes into view with the cursor in it */
     const first = (["name", "images", "price", "sale", "sizes", "quantity"] as const).find((k) => next[k]);
@@ -1232,10 +1225,8 @@ export function Products() {
                           lang={lang}
                           unlimited={draft.unlimited}
                           quantity={draft.quantity}
-                          okFor={stockOk}
                           onUnlimited={(v) => { set("unlimited", v); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); if (!v) requestAnimationFrame(() => document.getElementById("p-qty")?.focus()); }}
                           onQuantity={(v) => { set("quantity", whole(v)); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
-                          onConfirm={(q) => { setStockOk(q); if (errors.quantity) setErrors((x) => ({ ...x, quantity: undefined })); }}
                           inputId="p-qty"
                           inputClass={`pp-field ${errors.quantity ? "bad" : ""}`}
                           error={errors.quantity}

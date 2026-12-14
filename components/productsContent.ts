@@ -135,7 +135,6 @@ type Copy = {
   imagesUploading: string;
   imageBroken: string;
   errQuantity: string;
-  errStockAsk: string;
   unlimited: string;
   unlimitedHint: string;
   unlimitedShort: string;
@@ -283,8 +282,7 @@ export const productsCopy: Record<Lang, Copy> = {
     errImages: "Add at least one product photo. Customers need to see what they are buying.",
     imagesUploading: "Wait for the photo to finish uploading, then save.",
     imageBroken: "This photo could not be loaded. Remove it and upload it again.",
-    errQuantity: "Enter how many you have (up to 1,000,000), or choose Unlimited quantity.",
-    errStockAsk: "Confirm this big quantity, or make it unlimited.",
+    errQuantity: "Enter how many you have (up to 999), or choose Unlimited quantity.",
     unlimited: "Unlimited quantity",
     unlimitedHint: "For products you can always make or order again. They never sell out in your store.",
     unlimitedShort: "Unlimited",
@@ -426,8 +424,7 @@ export const productsCopy: Record<Lang, Copy> = {
     errImages: "أضف صورة واحدة للمنتج على الأقل، ليرى العملاء ما يشترونه.",
     imagesUploading: "انتظر حتى ينتهي رفع الصورة، ثم احفظ.",
     imageBroken: "تعذّر تحميل هذه الصورة. احذفها وارفعها من جديد.",
-    errQuantity: "أدخل الكمية المتوفرة لديك (حتى 1,000,000)، أو اختر «كمية غير محدودة».",
-    errStockAsk: "أكّد هذه الكمية الكبيرة، أو اجعلها غير محدودة.",
+    errQuantity: "أدخل الكمية المتوفرة لديك (حتى 999)، أو اختر «كمية غير محدودة».",
     unlimited: "كمية غير محدودة",
     unlimitedHint: "للمنتجات التي يمكنك دائمًا صنعها أو طلبها من جديد. لا تنفد أبدًا في متجرك.",
     unlimitedShort: "غير محدود",

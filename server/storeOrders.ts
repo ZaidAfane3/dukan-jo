@@ -6,7 +6,7 @@ import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, L
 import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import {
-  checkCheckout, checkoutShipMode, shipSpeeds, type SpeedOffer, holdsStockAfter, mergeSoldOnline, newSizeTwice, orderPays, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
+  checkCheckout, checkoutShipMode, shipSpeeds, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
   type CheckoutField, type Payment, type PricedLine, type Sellable,
 } from "@/components/safeOrder";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
@@ -933,6 +933,29 @@ export async function sizesNamedTwice(c: { query: PoolClient["query"] }, account
   const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
   const stored = parse(rows[0]?.value as string | undefined);
   return newSizeTwice(incoming, Array.isArray(stored) ? stored : []);
+}
+
+/** A product with a set number of pieces above LIMITED_STOCK_MAX (999): it counts as unlimited (owner, 14 Dec 2026).
+    The product form already turns it as he types; this keeps the rule for any save that still sends one (an old tab,
+    a hand-made request). A product the server already keeps as a set number above 999 (saved before the rule) is left
+    as it is, so no existing product changes by itself; one that is new, was 999 or less, or was unlimited becomes
+    unlimited. Clothing and shoes count their sizes and are never unlimited, so they are not touched. Run inside the
+    save's transaction. Gives the value to keep (the same text when nothing changed). */
+export async function bigStockUnlimited(c: { query: PoolClient["query"] }, accountId: string, value: string): Promise<string> {
+  const incoming = parse(value);
+  if (!Array.isArray(incoming)) return value;
+  const big = (p: Record<string, unknown>) => !kindHasSizes(productKind(p.kind)) && !isUnlimited(p) && Number(p.quantity) > LIMITED_STOCK_MAX;
+  if (!incoming.some((p) => isObj(p) && big(p))) return value;
+  const { rows } = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
+  const stored = parse(rows[0]?.value as string | undefined);
+  const bigBefore = new Set((Array.isArray(stored) ? stored : []).filter((p): p is Record<string, unknown> => isObj(p) && big(p)).map((p) => p.id));
+  let turned = false;
+  const out = incoming.map((p) => {
+    if (!isObj(p) || !big(p) || bigBefore.has(p.id)) return p;
+    turned = true;
+    return { ...p, unlimited: true, quantity: 0 };
+  });
+  return turned ? JSON.stringify(out) : value;
 }
 
 /** A merchant's save of his own orders ("seen-orders"): an order he added (by hand, or from his store preview) takes its
