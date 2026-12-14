@@ -9,9 +9,10 @@ export const dynamic = "force-dynamic";
    (merchantRoute). Diwan's switch off (platform setting 'order_archive'): every change answers 403 "off".
      GET                              the store's setting: { on, hours, chosen, fallback }
      POST { ids: [serverId…], archived: true | false }
-                                      moves delivered orders to the archive, or back onto the board: { moved }; 409
-                                      "not-delivered" when one of them is not delivered (nothing changes), 404 when one is
-                                      not his
+                                      moves delivered, cancelled or refunded orders to the archive, or back onto the
+                                      board: { moved }; 409 "not-delivered" when one of them is none of these (nothing
+                                      changes), 404 when one is not his. Cancelled and refunded orders go to the archive
+                                      by themselves (components/orderArchive.ts); this puts one back.
      PUT { hours }                    the time delivered orders leave the board by themselves (one of ARCHIVE_HOURS;
                                       null: Diwan's default): the setting as it is now */
 export const GET = merchantRoute(async (_req, me) => answer({ result: "ok", ...(await storeArchive(me.id)) }));

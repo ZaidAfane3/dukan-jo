@@ -20,7 +20,7 @@ import { cartsRecovered } from "./storeCarts";
 import { readSetting, readSettings } from "./settings";
 import { cardOf, cliqOpenFor, gatePays, storeCommission } from "./commission";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
-import { ARCHIVE_HOURS, type ArchiveSetting } from "@/components/orderArchive";
+import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
 
 /* Orders customers place on a store's public page (app/[slug], POST /api/public/store/<slug>/orders), kept in
    store_orders so they reach the merchant (GET /api/orders) wherever he signs in.
@@ -614,7 +614,10 @@ export function archivedAtSql(a: ArchiveSetting, t = ""): string {
   if (!a.on) return "NULL::timestamptz";
   const hours = Math.max(0, Math.floor(Number(a.hours) || 0));
   const auto = hours > 0 ? `WHEN COALESCE(${p}board_at, ${p}delivered_at, ${p}ship_at, ${p}updated_at) <= now() - interval '${hours} hours' THEN COALESCE(${p}board_at, ${p}delivered_at, ${p}ship_at, ${p}updated_at) + interval '${hours} hours'` : "";
-  return `(CASE WHEN ${p}status <> 'delivered' THEN NULL WHEN ${p}archived_at IS NOT NULL THEN ${p}archived_at ${auto} ELSE NULL END)`;
+  const atOnce = ARCHIVED_AT_ONCE.map((s) => `'${s}'`).join(", ");
+  /* a cancelled or refunded order not put back since is archived from when it got that status (the status change sets
+     updated_at; archiveSet clears board_at with it) */
+  return `(CASE WHEN ${p}status NOT IN ('delivered', ${atOnce}) THEN NULL WHEN ${p}archived_at IS NOT NULL THEN ${p}archived_at WHEN ${p}status IN (${atOnce}) AND ${p}board_at IS NULL THEN ${p}updated_at ${auto} ELSE NULL END)`;
 }
 
 /** Which orders a list keeps: every one (the home page, Reports, the search), only those on the board, or only those in
@@ -633,10 +636,10 @@ export const archiveSet = (p: string) =>
 
 export type ArchiveResult = { result: "ok"; moved: number } | { result: "off" | "invalid" | "not-delivered" };
 
-/** Moves some of the shop's store orders to the archive (`archive` true) or back onto the board. Only delivered orders
-    (refused whole, "not-delivered", when one of them is not: nothing changes); the archive switched off in Diwan
-    refuses ("off"). Putting one back starts the store's time again from now (board_at), so it does not leave again at
-    once. Nothing else in the order changes: it stays a delivered order everywhere. */
+/** Moves some of the shop's store orders to the archive (`archive` true) or back onto the board. Only delivered,
+    cancelled or refunded orders (refused whole, "not-delivered", when one of them is not: nothing changes); the archive
+    switched off in Diwan refuses ("off"). Putting one back starts the store's time again from now (board_at), so it does
+    not leave again at once. Nothing else in the order changes: it keeps its status everywhere. */
 export async function archiveStoreOrders(accountId: string, ids: unknown, archive: unknown): Promise<ArchiveResult> {
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || typeof archive !== "boolean") return { result: "invalid" };
   const list = [...new Set(ids.map((x) => String(x)))];
@@ -646,7 +649,7 @@ export async function archiveStoreOrders(accountId: string, ids: unknown, archiv
   return inTransaction(undefined, async (c): Promise<ArchiveResult> => {
     const { rows } = await c.query(`SELECT id, status FROM store_orders WHERE account_id = $1 AND id = ANY($2::bigint[]) FOR UPDATE`, [accountId, list]);
     if (rows.length !== list.length) return { result: "invalid" };
-    if (rows.some((r: { status: string }) => r.status !== "delivered")) return { result: "not-delivered" };
+    if (rows.some((r: { status: string }) => !archivable(r.status))) return { result: "not-delivered" };
     const up = archive
       ? await c.query(`UPDATE store_orders SET archived_at = now(), board_at = NULL WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, list])
       : await c.query(`UPDATE store_orders SET archived_at = NULL, board_at = now() WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, list]);
