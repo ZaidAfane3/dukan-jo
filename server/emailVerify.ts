@@ -5,6 +5,7 @@ import { countTry, limitReached, tooMany, visitorIp } from "./auth";
 import { blind, emailKey, seal } from "./crypto";
 import { db } from "./db";
 import { codeMailLimited, type EmailPart, emailOn, freshCodeMail, noteCodeMail, sendEmail } from "./email";
+import { codeEmail } from "./emailWords";
 import { cookieLang } from "./lang";
 
 /* 6-digit codes sent by email, for three things (while Dukkan can send email, server/email.ts emailOn):
@@ -67,37 +68,10 @@ export function verifyLang(req: NextRequest, asked?: unknown): CodeLang {
   return first === "en" ? "en" : "ar";
 }
 
-/** The words of each email */
+/** The words of each email (server/emailWords.ts codeEmail, with every other email's words) */
 export function codeWords(purpose: MerchantCodePurpose, lang: CodeLang, approves = "") {
-  const m = CODE_MINUTES;
   /* an approval names the address it approves (partly hidden), so the owner sees at once a change to an address not his */
-  const to = approves ? maskEmail(approves) : "";
-  if (lang === "ar") {
-    const w = {
-      signup: ["رمز إنشاء حسابك في دكان", "أكّد بريدك الإلكتروني", `أهلًا بك في دكان! هذا رمز إنشاء حسابك.\nاكتبه في صفحة التسجيل، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
-      login: ["رمز تسجيل الدخول إلى دكان", "رمز تسجيل الدخول", `هذا رمز تسجيل دخولك إلى دكان.\nاكتبه في صفحة تسجيل الدخول، وينتهي خلال ${m} دقائق.\nإذا لم تحاول تسجيل الدخول فغيّر كلمة المرور الآن.`],
-      twostep: ["رمز التحقق بخطوتين في دكان", "رمز التحقق بخطوتين", `هذا رمزك لتغيير إعداد التحقق بخطوتين في دكان.
-اكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.
-إذا لم تطلبه فغيّر كلمة المرور الآن.`],
-      "change-old": ["رمز الموافقة على تغيير بريدك في دكان", "الموافقة على تغيير البريد", `طُلب تغيير بريد حسابك في دكان${to ? ` إلى ⁨${to}⁩` : ""}. هذا رمز الموافقة على التغيير، وهو لهذا البريد وحده.
-اكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.
-إذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
-      change: ["أكّد بريدك الجديد في دكان", "تأكيد البريد الإلكتروني الجديد", `هذا رمز تأكيد بريدك الإلكتروني الجديد في دكان.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
-    }[purpose];
-    return { subject: w[0], heading: w[1], text: w[2] };
-  }
-  const w = {
-    signup: ["Your Dukkan sign-up code", "Confirm your email", `Welcome to Dukkan! Here is the code to create your account.\nType it on the sign-up page. It expires in ${m} minutes.\nIf you didn't ask for it, you can ignore this email.`],
-    login: ["Your Dukkan sign-in code", "Sign-in code", `Here is your code to sign in to Dukkan.\nType it on the sign-in page. It expires in ${m} minutes.\nIf you didn't try to sign in, change your password now.`],
-    twostep: ["Your Dukkan 2-step code", "2-step sign-in code", `Here is your code to change 2-step sign-in on Dukkan.
-Type it in Settings. It expires in ${m} minutes.
-If you didn't ask for it, change your password now.`],
-    "change-old": ["Approve the change of your Dukkan email", "Approve the email change", `Someone asked to change the email of your Dukkan account${to ? ` to ${to}` : ""}. Here is the code to approve it, for that address only.
-Type it in Settings. It expires in ${m} minutes.
-If it wasn't you, don't share this code, and change your password now.`],
-    change: ["Confirm your new Dukkan email", "Confirm your new email", `Here is the code to confirm your new Dukkan email address.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, you can ignore this email.`],
-  }[purpose];
-  return { subject: w[0], heading: w[1], text: w[2] };
+  return codeEmail(purpose, lang, CODE_MINUTES, approves ? maskEmail(approves) : "");
 }
 
 /* a "change-old" code also covers the new address it approves (`approves`: its emailKey), so it approves that one only */
