@@ -100,8 +100,13 @@ html:has(.dash) {
 .dash .font-bold:not(.store-preview *), .dash-mock .font-bold { font-weight: 550; }
 .dash .font-semibold:not(.store-preview *), .dash-mock .font-semibold { font-weight: 500; }
 .dash .font-medium:not(.store-preview *), .dash-mock .font-medium { font-weight: 450; }
-/* The big numbers read best light */
+/* Other big bold text reads best light (the headline numbers are .dk-kpi below) */
 .dash .font-bold:is(.text-3xl, .text-4xl, .text-5xl, .text-6xl):not(.store-preview *) { font-weight: 450; }
+/* Headline numbers (the few big figures a merchant reads at a glance: visitors, sales, orders, carts, the reports' totals)
+   are Readex Pro at its real weight, as in the mock-up (html .display: 600, the largest 700). They don't take the
+   thinning above: that is for words and table data, which stay IBM Plex (owner, 14 Dec 2026: each font for its own job) */
+.dash .dk-kpi:not(.store-preview *), .dash-mock .dk-kpi { font-family: var(--font-sans), var(--font-plex), system-ui, sans-serif; font-weight: 600; }
+.dash .dk-kpi.dk-kpi-lg:not(.store-preview *), .dash-mock .dk-kpi.dk-kpi-lg { font-weight: 700; }
 
 html {
   scroll-behavior: smooth;

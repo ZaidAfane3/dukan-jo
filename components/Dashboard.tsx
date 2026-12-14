@@ -863,13 +863,13 @@ export function Dashboard() {
                         <Skeleton className="mt-1 h-7 w-24" />
                       ) : m.failed ? (
                         /* not a 0: the number is not known */
-                        <p className="text-[22px] font-semibold text-muted">—</p>
+                        <p className="dk-kpi text-[22px] text-muted">—</p>
                       ) : m.text ? (
                         <p className="mt-1 text-sm font-semibold text-muted">{m.text}</p>
                       ) : (
                         <div className="flex items-center gap-1.5 whitespace-nowrap">
                           {m.money && lang === "ar" && <small className="text-xs font-medium text-muted">{cur}</small>}
-                          <b dir="ltr" className="text-[22px] font-semibold tabular-nums">
+                          <b dir="ltr" className="dk-kpi text-[22px] tabular-nums">
                             <AnimatedNumber value={m.value} decimals={m.money ? moneyDecimals(m.value, MERCHANT_MONEY) : 0} />
                           </b>
                           {m.money && lang === "en" && <small className="text-xs font-medium text-muted">{cur}</small>}
@@ -991,7 +991,7 @@ export function Dashboard() {
                     const vv = sample ? { visits: Math.round(lastHourSum * 1.32), views: Math.round(lastHourSum * 3.5) } : { visits: realVisits?.lastHour.visits ?? 0, views: realVisits?.lastHour.views ?? 0 };
                     return (
                       <>
-                        <b className="mt-0.5 block text-[30px] font-semibold leading-[1.1]"><AnimatedNumber value={count} /></b>
+                        <b className="dk-kpi dk-kpi-lg mt-0.5 block text-[30px] leading-[1.1]"><AnimatedNumber value={count} /></b>
                         <p dir="auto" className="mt-0.5 text-xs text-muted">
                           {w.visitsViews.replace("{visits}", vv.visits.toLocaleString("en-US")).replace("{views}", vv.views.toLocaleString("en-US"))}
                         </p>
@@ -1055,7 +1055,7 @@ export function Dashboard() {
                 </div>
               ) : (
                 <div className={`transition-opacity duration-300 ${busy.carts ? "opacity-40" : ""}`}>
-                  <b className="block text-[34px] font-semibold leading-tight text-brand"><AnimatedNumber value={sample ? abandoned : (carts.sums?.open ?? 0)} /></b>
+                  <b className="dk-kpi dk-kpi-lg block text-[34px] leading-tight text-brand"><AnimatedNumber value={sample ? abandoned : (carts.sums?.open ?? 0)} /></b>
                   <p className="mb-2.5 mt-0.5 text-muted">{h.cartsToday}</p>
                   <div className="mb-3.5 flex items-baseline justify-between gap-2 border-t border-fg/10 py-2.5">
                     <span className="text-[13px] text-muted">{h.cartsWaiting}</span>

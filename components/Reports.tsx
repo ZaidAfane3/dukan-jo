@@ -326,7 +326,7 @@ function GenericReport({
               {w.kind === "stat" && (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3">
                   <Delta value={change(seed, slot, sample)} />
-                  <p className={`text-4xl font-bold ${tone}`}>
+                  <p className={`dk-kpi dk-kpi-lg text-4xl ${tone}`}>
                     {w.unit === "money" ? <Money value={d.value} currency={r.currency} /> : <span dir="ltr"><AnimatedNumber value={d.value} decimals={w.unit === "decimal" ? 1 : 0} /></span>}
                   </p>
                 </div>
@@ -336,7 +336,7 @@ function GenericReport({
                 <div className="flex flex-1 flex-col justify-center">
                   <div className="flex items-center justify-between gap-3">
                     <Delta value={change(seed, slot, sample)} />
-                    <p className={`text-4xl font-bold ${tone}`}><span dir="ltr"><AnimatedNumber value={d.value} decimals={pctDecimals(d.value)} />%</span></p>
+                    <p className={`dk-kpi dk-kpi-lg text-4xl ${tone}`}><span dir="ltr"><AnimatedNumber value={d.value} decimals={pctDecimals(d.value)} />%</span></p>
                   </div>
                   <div className="mt-4 h-3 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuenow={d.value} aria-valuemin={0} aria-valuemax={100}>
                     <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${Math.min(d.value * 4, 100)}%` }} />
@@ -530,7 +530,7 @@ function Stat({ delta, tone = "text-primary", children, note }: { delta?: number
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
       {delta !== undefined && <Delta value={delta} />}
-      <p className={`text-4xl font-bold ${tone}`}>{children}</p>
+      <p className={`dk-kpi dk-kpi-lg text-4xl ${tone}`}>{children}</p>
       {note && <p className="text-xs text-muted">{note}</p>}
     </div>
   );
@@ -540,7 +540,7 @@ function Stat({ delta, tone = "text-primary", children, note }: { delta?: number
 function Rate({ value, tone, labels, a, b }: { value: number; tone: string; labels: string[]; a: number; b: number }) {
   return (
     <div className="flex flex-1 flex-col justify-center">
-      <p className={`text-end text-4xl font-bold ${tone}`}><span dir="ltr"><AnimatedNumber value={value} decimals={pctDecimals(value)} />%</span></p>
+      <p className={`dk-kpi dk-kpi-lg text-end text-4xl ${tone}`}><span dir="ltr"><AnimatedNumber value={value} decimals={pctDecimals(value)} />%</span></p>
       <div className="mt-4 h-3 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${Math.min(value, 100)}%` }} />
       </div>
@@ -796,7 +796,7 @@ function VisitorsReport({ productNames }: { productNames: Map<number, string> })
               </div>
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center gap-1 text-center">
-                <p className="text-4xl font-bold text-primary"><span dir="ltr"><AnimatedNumber value={t.visitors} /></span></p>
+                <p className="dk-kpi dk-kpi-lg text-4xl text-primary"><span dir="ltr"><AnimatedNumber value={t.visitors} /></span></p>
                 <p className="text-xs font-semibold text-muted">{v.visitors}</p>
                 <p className="mt-2 text-xs text-muted">{v.visits(t.visits)} · {v.views(t.views)}</p>
               </div>
@@ -1631,7 +1631,7 @@ function SectionReports() {
             </div>
             <div className={`flex flex-1 flex-col items-center justify-center gap-3 transition-opacity duration-300 ${busy[card.id] ? "opacity-40" : ""}`}>
               <Delta value={change(seed, card.slot, sample)} />
-              <p className={`text-4xl font-bold ${card.color}`}>{card.node}</p>
+              <p className={`dk-kpi dk-kpi-lg text-4xl ${card.color}`}>{card.node}</p>
             </div>
           </section>
         ))}
@@ -1677,7 +1677,7 @@ function SectionReports() {
           <div className={`mt-5 transition-opacity duration-300 ${busy.ab5 ? "opacity-40" : ""}`}>
             <div className="flex items-center justify-between gap-3">
               <Delta value={change(seed, 24, sample)} />
-              <p className="text-4xl font-bold text-emerald-600"><span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span></p>
+              <p className="dk-kpi dk-kpi-lg text-4xl text-emerald-600"><span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span></p>
             </div>
             <div className="mt-4 h-3 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuenow={ab.rate} aria-valuemin={0} aria-valuemax={100}>
               <div className="h-full rounded-full bg-primary transition-all duration-700" style={{ width: `${Math.min(ab.rate * 4, 100)}%` }} />
