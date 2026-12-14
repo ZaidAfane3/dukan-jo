@@ -5,17 +5,18 @@ import { readSetting } from "@/server/settings";
 import { body, notFound, shopId, shopNameOf } from "@/server/shopActions";
 import { audit, staffRoute } from "@/server/staff";
 import { passwordAgain } from "@/server/staffConfirm";
-import { LIMITS, okLevels, rateBpOf, wholeIn, type CommissionSettings } from "@/components/diwan/platformSettings";
+import { LIMITS, rateBpOf, wholeIn, type CommissionSettings } from "@/components/diwan/platformSettings";
 
 export const dynamic = "force-dynamic";
 
 /* One store's commission on its Diwan page: its own values (empty: Diwan's default, Settings), its Dukkan Card, what it
    owes Dukkan (all time), its payment notices and its objections to the commission from the Wallet. PUT changes its own
-   values. */
+   values: the commission, the hours to pay and the grace days. The Dukkan Card thresholds are the same for every store
+   (owner, 14 Dec 2026), set only in Diwan's Settings, so a store has none of its own here. */
 
-const FIELDS = ["rateBp", "payHours", "graceDays", "silver", "gold", "black"] as const;
+const FIELDS = ["rateBp", "payHours", "graceDays"] as const;
 type Field = (typeof FIELDS)[number];
-const COLUMN: Record<Field, string> = { rateBp: "rate_bp", payHours: "pay_hours", graceDays: "grace_days", silver: "level_silver", gold: "level_gold", black: "level_black" };
+const COLUMN: Record<Field, string> = { rateBp: "rate_bp", payHours: "pay_hours", graceDays: "grace_days" };
 
 export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
   const id = await shopId(ctx);
@@ -110,15 +111,17 @@ export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
   });
 });
 
-/** { rate ("2.5": a percent, or "" for the default), payHours, graceDays, silver, gold, black (each a whole number, or
-    "" / null for the default), myPassword }. The cards, with the defaults filling the empty ones, must go up
-    (Silver < Gold < Black). A new rate or hours to pay applies to orders placed from now on. */
+/** { rate ("2.5": a percent, or "" for the default), payHours, graceDays (each a whole number, or "" / null for the
+    default), myPassword }. A new rate or hours to pay applies to orders placed from now on. Card thresholds (silver,
+    gold, black) are refused: every store has the same ones (owner, 14 Dec 2026), so an old page or a hand-made request
+    that still sends one is told no instead of having it quietly dropped. */
 export const PUT = staffRoute("billing", async (req, staff, ctx) => {
   const id = await shopId(ctx);
   if (!id) return notFound();
   const b = await body(req);
   if (!b) return answer({ result: "invalid" }, 400);
   const empty = (v: unknown) => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+  if (!empty(b.silver) || !empty(b.gold) || !empty(b.black)) return answer({ result: "invalid", fields: ["levels"] }, 400);
   const next: Partial<Record<Field, number | null>> = {};
   const bad: string[] = [];
   const read = (f: Field, raw: unknown, check: (v: unknown) => number | null) => {
@@ -132,30 +135,25 @@ export const PUT = staffRoute("billing", async (req, staff, ctx) => {
   read("rateBp", b.rate, rateBpOf);
   read("payHours", b.payHours, (v) => wholeIn(v, LIMITS.payHoursMin, LIMITS.payHoursMax));
   read("graceDays", b.graceDays, (v) => wholeIn(v, 0, LIMITS.graceDaysMax));
-  read("silver", b.silver, (v) => wholeIn(v, 1, LIMITS.levelMax));
-  read("gold", b.gold, (v) => wholeIn(v, 1, LIMITS.levelMax));
-  read("black", b.black, (v) => wholeIn(v, 1, LIMITS.levelMax));
   if (bad.length) return answer({ result: "invalid", fields: bad }, 400);
   const d: CommissionSettings = await readSetting("commission");
-  const lv = (f: "silver" | "gold" | "black") => next[f] ?? d[f];
-  if (!okLevels(lv("silver"), lv("gold"), lv("black"))) return answer({ result: "invalid", fields: ["levels"] }, 400);
   const refused = await passwordAgain(req, staff, b.myPassword, "shop.commission");
   if (refused) return refused;
 
   const c = await (await db()).connect();
   try {
     await c.query("BEGIN");
-    const was = await c.query(`SELECT rate_bp, pay_hours, grace_days, level_silver, level_gold, level_black FROM shop_commission WHERE account_id = $1 FOR UPDATE`, [id]);
+    const was = await c.query(`SELECT rate_bp, pay_hours, grace_days FROM shop_commission WHERE account_id = $1 FOR UPDATE`, [id]);
     const before = Object.fromEntries(FIELDS.map((f) => [f, was.rows[0]?.[COLUMN[f]] ?? null]));
     const after = Object.fromEntries(FIELDS.map((f) => [f, next[f] ?? null]));
     /* his orders placed before keep the rate and hours they had (the store's own then, else the default) */
     if (before.rateBp !== after.rateBp || before.payHours !== after.payHours) await keepOrderTerms(c, d, id);
+    /* the level_* columns are left as they are: no longer read (server/commission.ts storeCommission), never rewritten */
     await c.query(
-      `INSERT INTO shop_commission (account_id, rate_bp, pay_hours, grace_days, level_silver, level_gold, level_black, updated_by, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
-       ON CONFLICT (account_id) DO UPDATE SET rate_bp = $2, pay_hours = $3, grace_days = $4, level_silver = $5, level_gold = $6, level_black = $7,
-                                              updated_by = $8, updated_at = now()`,
-      [id, after.rateBp, after.payHours, after.graceDays, after.silver, after.gold, after.black, staff.id],
+      `INSERT INTO shop_commission (account_id, rate_bp, pay_hours, grace_days, updated_by, updated_at)
+       VALUES ($1, $2, $3, $4, $5, now())
+       ON CONFLICT (account_id) DO UPDATE SET rate_bp = $2, pay_hours = $3, grace_days = $4, updated_by = $5, updated_at = now()`,
+      [id, after.rateBp, after.payHours, after.graceDays, staff.id],
     );
     await audit(req, staff.id, "shop.commission", { type: "shop", id }, null, { before, after, store: await shopNameOf(id) }, c);
     await c.query("COMMIT");

@@ -62,7 +62,7 @@ database (see "Not verified").
 - `app/api/diwan/commission-notices/[id]/file/route.ts`: GET, the proof file for staff (`fileResponse`).
 - `components/diwan/ShopCommission.tsx`:
   - `ShopCommission`: the store-page section with card, delivered count, owed/paid/due/late/pay-by, an overrides
-    form, and the notices with confirm/reject forms.
+    form (commission, hours to pay, grace days; not the card thresholds), and the notices with confirm/reject forms.
   - `WaitingCommissionNotices`: the card at the top of Diwan's Payments page.
 
 ### Changed files
@@ -195,7 +195,8 @@ database (see "Not verified").
 9. **"Mark a payment as received"** has the commission checkbox off by default. Should it default to on?
 10. **Confirm flow:** staff can change the confirmed amount (it defaults to the notice amount) and pick the method:
     CliQ or bank.
-11. **Card thresholds:** when a store's own thresholds no longer fit around new defaults, the defaults are used.
+11. **Card thresholds:** decided (owner, 14 Dec 2026): every store has the same thresholds, set in Diwan's Settings;
+    a store's page no longer sets its own, and any saved before are ignored.
 12. **Menu icon:** it is single-tone like the bar's other icons, not two-tone. The page's own icons follow the
     two-tone rule.
 

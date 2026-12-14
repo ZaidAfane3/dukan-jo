@@ -37,7 +37,6 @@ export const COUNTED = `NOT (o.payment_method IN ('card', 'cliq') AND o.payment_
     (ship_at) or the order's last change (updated_at) stands for it. */
 export const DELIVERED_AT = `COALESCE(o.delivered_at, o.ship_at, o.updated_at)`;
 
-/** The commission values for one store: its own (set on its Diwan page) where it has them, Diwan's default for the rest */
 /** Before Diwan changes a commission rate or hours to pay (Dukkan's default, or one store's own), every order still
     without its own (placed before orders kept theirs: store_orders.commission_bp / commission_hours NULL) is given the
     values it has now, so the change only ever reaches orders placed after it (owner, 14 Dec 2026: an order keeps the
@@ -53,25 +52,22 @@ export async function keepOrderTerms(c: Q, def: CommissionSettings, accountId?: 
   );
 }
 
+/** The commission values for one store: its own commission, hours to pay and grace days (set on its Diwan page) where
+    it has them, Diwan's default for the rest. The Dukkan Card thresholds are always Diwan's, the same for every store
+    (owner, 14 Dec 2026: "no specific store will get its own specific number"). A store's own thresholds saved before
+    that (shop_commission.level_*) stay in the table but are no longer read, so nothing anywhere can still use them. */
 export async function storeCommission(accountId: string | number, q?: Q): Promise<CommissionSettings & { own: Partial<CommissionSettings> }> {
   const c = await pool(q);
   const [{ commission }, own] = await Promise.all([
     readSettings(["commission"] as const),
-    c.query(`SELECT rate_bp, pay_hours, grace_days, level_silver, level_gold, level_black FROM shop_commission WHERE account_id = $1`, [accountId]),
+    c.query(`SELECT rate_bp, pay_hours, grace_days FROM shop_commission WHERE account_id = $1`, [accountId]),
   ]);
   const r = own.rows[0] ?? {};
   const mine: Partial<CommissionSettings> = {};
   if (r.rate_bp != null) mine.rateBp = Number(r.rate_bp);
   if (r.pay_hours != null) mine.payHours = Number(r.pay_hours);
   if (r.grace_days != null) mine.graceDays = Number(r.grace_days);
-  if (r.level_silver != null) mine.silver = Number(r.level_silver);
-  if (r.level_gold != null) mine.gold = Number(r.level_gold);
-  if (r.level_black != null) mine.black = Number(r.level_black);
-  const all = { ...(commission ?? SETTING_DEFAULTS.commission), ...mine };
-  /* a store's own cards that no longer fit around a new default (its Silver above the default's Gold...): the default's
-     cards, so the four cards always go up */
-  const levels = all.silver < all.gold && all.gold < all.black ? all : { ...all, silver: commission.silver, gold: commission.gold, black: commission.black };
-  return { ...levels, own: mine };
+  return { ...(commission ?? SETTING_DEFAULTS.commission), ...mine, own: mine };
 }
 
 /** How many delivered orders a store has (its card's count) */
