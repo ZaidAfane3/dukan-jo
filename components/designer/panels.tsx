@@ -2593,7 +2593,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       </div>
       <div data-attn="text" className={attn === "text" ? "attention" : ""}>
       <Part lang={lang} force={attn === "text"} label={t.text}>
-        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#12262b", "#1f2937", "#111111", "#2b2118", "#1b2a41", "#3b1f2b"]} />
+        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#1b120c", "#1f2937", "#111111", "#2b2118", "#1b2a41", "#3b1f2b"]} />
       </Part>
       {/* outside the boxes, so it shows while he changes the background too */}
       <Bad show={!readsOn(th.text, th.background)} text={popT[lang].lowContrastText} />
