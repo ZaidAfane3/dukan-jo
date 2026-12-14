@@ -39,7 +39,8 @@ function useFormLock(on: boolean, lang: "en" | "ar") {
       if (window.location.pathname.startsWith("/signup")) return;
       document.querySelectorAll<HTMLFormElement>("form").forEach((form) => {
         form.dataset.demoLock = "1";
-        form.setAttribute("data-demo-note", note);
+        /* a form marked data-demo-quiet says it itself (a one-row form the note would squeeze into: StoreLink.tsx) */
+        if (!form.hasAttribute("data-demo-quiet")) form.setAttribute("data-demo-note", note);
         form.querySelectorAll<HTMLElement>("input, textarea, select, button[type=submit]").forEach(lockField);
       });
       /* The settings page keeps its fields outside of form tags */

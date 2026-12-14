@@ -187,8 +187,10 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
       <div className="grid grid-cols-1 items-start justify-items-center gap-[18px] min-[1100px]:grid-cols-[auto_minmax(0,1fr)] min-[1100px]:justify-items-stretch">
         {/* the code as it prints: always on white, whatever is around it */}
         <div className="flex w-[190px] flex-col items-center gap-0.5 rounded-[18px] border border-[#ebe4da] bg-white px-3.5 pb-3 pt-3.5 text-center text-[#1b120c] shadow-[0_10px_30px_-18px_rgba(0,0,0,.35)]">
+          {/* the tour's code is blurred: its link is made up, so it isn't offered to scan (owner, 14 Dec); the switches and
+              Download stay on show, greyed */}
           {code && (
-            <svg viewBox={`0 0 ${side} ${side}`} role="img" aria-label={`${w.code}: ${url}`} className="mb-2 block aspect-square w-40" shapeRendering="crispEdges">
+            <svg viewBox={`0 0 ${side} ${side}`} role="img" aria-label={`${w.code}: ${url}`} className={`mb-2 block aspect-square w-40 ${tour ? "select-none blur-[5px]" : ""}`} shapeRendering="crispEdges">
               <rect width={side} height={side} fill="#fff" />
               <path d={storeQrPath(code)} fill={color} />
               {code.plate && <g dangerouslySetInnerHTML={{ __html: storeQrPlate(code, color, logo) }} />}

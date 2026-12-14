@@ -308,8 +308,8 @@ export function StoreLink() {
           <section className={`rounded-[18px] border border-[#ebe4da] bg-card p-5 animate-[sp-up_.7s_cubic-bezier(.22,1,.36,1)_both] ${qrOn && slug ? "lg:col-span-7" : "lg:col-span-12"}`}>
             <h2 className="mb-3 text-base font-semibold">{c.current}</h2>
             {/* a link taken before it became a page of the platform (safe.ts PAGES_ADDED_LATER): kept, but it can't be reached */}
-            {ready && slug && !changed && isPlatformPage(slug) && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.pageNow}</p>}
-            {lost && !changed && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.lost}</p>}
+            {!tour && ready && slug && !changed && isPlatformPage(slug) && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.pageNow}</p>}
+            {!tour && lost && !changed && <p className="mb-3 rounded-xl bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700">{c.lost}</p>}
             {!ready ? (
               /* the link is read from this browser in a moment: its box's shape meanwhile, not a blank card */
               <Skeleton className="h-12 w-full rounded-[14px]" />
@@ -320,13 +320,16 @@ export function StoreLink() {
               </div>
             ) : (
               <>
+                {/* in the tour the form is greyed and quiet: the tour's usual note on top of forms (DemoBoot.tsx) would squeeze
+                    into this one-row form, so the page says it under the box instead (owner, 14 Dec) */}
                 <form
+                  data-demo-quiet={tour ? "" : undefined}
                   onSubmit={(e) => {
                     e.preventDefault();
                     void saveSlug(!!confirming);
                   }}
                   dir="ltr"
-                  className={`flex items-center overflow-hidden rounded-[14px] border bg-card transition focus-within:shadow-[0_0_0_3px_rgba(230,119,38,.15)] ${status.ok === false && changed ? "border-[#c0362c]/60" : "border-[#ebe4da] focus-within:border-brand"}`}
+                  className={`flex items-center overflow-hidden rounded-[14px] border transition ${tour ? "bg-[#f6f2ec]" : "bg-card"} focus-within:shadow-[0_0_0_3px_rgba(230,119,38,.15)] ${status.ok === false && changed ? "border-[#c0362c]/60" : "border-[#ebe4da] focus-within:border-brand"}`}
                 >
                   <span className="flex-none bg-[#f6f2ec] px-3.5 py-3 text-sm text-muted">{PREFIX}</span>
                   <input
@@ -357,12 +360,13 @@ export function StoreLink() {
                     {status.ok === null ? "…" : status.ok ? "✓" : "✕"}
                   </span>
                   {/* «حفظ» shows only once the link is changed, and works only when the new link is acceptable (owner, 8 Dec) */}
-                  {changed && !confirming && (
+                  {(changed || tour) && !confirming && (
                     /* PARITY: use <Button variant="ink" size="sm"> (the espresso pill) */
                     <StatefulButton
                       type="submit"
                       state={saving.state}
                       disabled={!canSave}
+                      title={tour ? demoOffText(lang) : undefined}
                       className="me-2 flex-none whitespace-nowrap rounded-full bg-[#1b120c] px-3 py-1.5 text-xs font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {c.save}
@@ -372,6 +376,7 @@ export function StoreLink() {
                 <p id="slug-msg" role="status" className={changed && !saveError ? (status.ok === true ? "mt-2 text-[13.5px] font-bold text-[#1f7a4d]" : status.ok === false ? "mt-2 text-[13.5px] font-bold text-[#c0362c]" : "mt-2 text-[12.5px] text-muted") : saveError ? "mt-2 text-[13.5px] font-bold text-[#c0362c]" : "mt-2 text-[12.5px] text-muted"}>
                   {saveError || status.text}
                 </p>
+                {tour && <p className="mt-1 text-[12.5px] text-muted">{demoOffText(lang)}</p>}
                 {!saveError && dropped && <p role="status" className="mt-1 text-xs text-amber-700">{slugDroppedText[lang]}</p>}
                 {/* while he types, or with a change not saved: his printed QR code would stop matching */}
                 {(focused || changed) && <p className="mt-2 text-[12.5px] text-muted">{c.qrNote}</p>}

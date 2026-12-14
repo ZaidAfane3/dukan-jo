@@ -240,7 +240,7 @@ html[lang="ar"] textarea::placeholder {
 html[data-demo-strip] .demo-pill { display: none; }
 
 /* The tour's forms: shown, but locked, with a note on top */
-form[data-demo-lock]::before {
+form[data-demo-lock][data-demo-note]::before {
   content: attr(data-demo-note);
   display: block;
   margin-bottom: 1rem;
