@@ -5,7 +5,8 @@ import { fillColors, gradientOf, isGradient, onColor } from "./parts";
 
 const DEFAULT_PRIMARY = "#e67726";
 const SOFT_LIGHT = "#f4efe6";
-const SOFT_DARK = "#10242a";
+/* the dark words on a light or mid color: espresso, the same dark as onColor in parts.tsx (it was a teal-black) */
+const SOFT_DARK = "#1b120c";
 
 /** "#abc" / "#aabbcc" as "#aabbcc", anything else "" */
 export const hex = (v?: string): string => {

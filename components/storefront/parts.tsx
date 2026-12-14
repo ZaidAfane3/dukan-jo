@@ -197,11 +197,13 @@ function lightness(hex: string): number | null {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/* White or dark text, whichever reads better on the color (mid greens and oranges get dark text) */
+/* White or dark text, whichever reads better on the color (mid greens and oranges get dark text). The dark is Dukkan's
+   espresso #1b120c (it was a teal-black); 0.0569 is its lightness + 0.05, so the two contrasts compared are the real ones.
+   On the orange store color #e67726 espresso reads at about 6.2:1, white at 3:1. */
 export function onColor(hex: string): string {
   const lum = lightness(hex);
   if (lum === null) return "#ffffff";
-  return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.066 ? "#ffffff" : "#10242a";
+  return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.0569 ? "#ffffff" : "#1b120c";
 }
 
 /** A color used for words (a sale price, a small label) that stays readable on the page: a color too close to the background
