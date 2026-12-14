@@ -557,8 +557,10 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
               onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, 1)}
               aria-label={out ? c.soldOut : `${c.add}: ${p.name}`}
               className="absolute bottom-2 end-1.5 grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--sf-text)] text-xl font-extrabold leading-none text-[var(--sf-text)] transition hover:scale-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-              /* a dark button color gets a white + so it stays visible (mid tones keep the dark +, which reads better on them) */
-              style={{ background: k.addColor || "#b9f3d0", ...(k.addColor && luminance(k.addColor) < 0.18 ? { color: "#ffffff" } : {}) }}
+              /* a dark button color gets a white + so it stays visible (mid tones keep the dark +, which reads better on them).
+                 With no color chosen it is Dukkan's espresso (so with a white +): the old mint default made every design look
+                 like Lamma, and Lamma keeps its mint because its theme sets addColor itself. */
+              style={{ background: k.addColor || "#1b120c", ...(luminance(k.addColor || "#1b120c") < 0.18 ? { color: "#ffffff" } : {}) }}
             >
               +
             </button>
