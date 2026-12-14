@@ -10,6 +10,7 @@ import { reserveTry, tooManyFor } from "./auth";
 import { blind, emailKey, plainParams } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
+import { dukkanCampaignFoot } from "./emailWords";
 import { readSetting } from "./settings";
 import { STORE_ORDERS_SQL } from "./shops";
 
@@ -467,10 +468,6 @@ export async function stopMerchantCampaign(id: string, staffId: string): Promise
 
 /* ---------------- the email ---------------- */
 
-const FOOT = {
-  ar: { text: "وصلتك هذه الرسالة لأن لديك متجرًا على دكان. لا يُستقبل الرد عليها.", link: "إيقاف رسائل دكان التسويقية" },
-  en: { text: "You got this email because you have a store on Dukkan. Replies to it aren't read.", link: "Stop Dukkan's marketing emails" },
-};
 const TEST = { ar: "[تجربة]", en: "[Test]" };
 
 /** One merchant's email of a campaign, in his one language. The same campaign and merchant always give the very same
@@ -481,6 +478,7 @@ function emailOf(c: MerchantCampaignContent & { id?: string }, to: string, accou
   const token = tokenOf(accountId ?? "0", lang);
   const url = dukkanLink(c.buttonUrl);
   const heading = lang === "ar" ? c.headingAr : c.headingEn;
+  const foot = dukkanCampaignFoot(lang);
   /* the page only (a link a mail app may offer): no List-Unsubscribe-Post, so nothing is turned off in one click */
   const headers = accountId ? { "List-Unsubscribe": `<${unsubPage(token)}>` } : undefined;
   return {
@@ -490,7 +488,7 @@ function emailOf(c: MerchantCampaignContent & { id?: string }, to: string, accou
     ...(heading ? { heading } : {}),
     text: lang === "ar" ? c.bodyAr : c.bodyEn,
     ...(url ? { button: { label: lang === "ar" ? c.buttonLabelAr : c.buttonLabelEn, url } } : {}),
-    foot: { lang, text: FOOT[lang].text, link: { label: FOOT[lang].link, url: unsubPage(token) } },
+    foot: { lang, text: foot.text, link: { label: foot.link, url: unsubPage(token) } },
     ...(headers ? { headers } : {}),
     ...(opens && accountId && c.id ? { pixel: openPixel(c.id, accountId) } : {}),
   };

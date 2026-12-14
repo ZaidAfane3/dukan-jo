@@ -480,7 +480,7 @@ async function sendReminder(accountId: string, cartId: string): Promise<RemindRe
     let stub = false;
     try {
       if (emailOn()) {
-        await sendEmail({ to: row.email, lang, subject: words.subject, heading: words.heading, text: words.text, button: words.button });
+        await sendEmail({ to: row.email, lang, subject: words.subject, heading: words.heading, text: words.text, button: words.button, sender: store, foot: { lang, text: words.foot } });
         sent = true;
       } else {
         stub = true;

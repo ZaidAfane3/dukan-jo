@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { emailKey } from "@/server/crypto";
 import { db } from "@/server/db";
 import { sendEmailSoon } from "@/server/email";
+import { emailChangedEmail } from "@/server/emailWords";
 import { type CodeLang, maskEmail, sendCodeEmail, type SendResult } from "@/server/emailVerify";
 
 /* A new email asked for in Settings, in its steps (app/api/account PUT starts it, app/api/account/email goes on):
@@ -72,29 +73,12 @@ export function sentState(sent: SendResult, stillWaiting: boolean): { sent: "sen
   return { sent: s, waiting: s === "sent" || s === "failed" || (s === "slow-down" && stillWaiting) };
 }
 
-/* FSI … PDI: an address keeps its own left-to-right order inside an Arabic sentence */
-const isolate = (s: string) => `⁨${s}⁩`;
-
 /** After the email changed: a notice to the OLD address, in the language of the page, so the owner hears of a change he
-    did not make (the new address is partly hidden: whoever reads the old mailbox only needs to know it moved) */
+    did not make (the new address is partly hidden: whoever reads the old mailbox only needs to know it moved). Its words:
+    server/emailWords.ts emailChangedEmail. */
 export function noticeOldEmail(oldEmail: string, newEmail: string, lang: CodeLang): void {
   if (!oldEmail.includes("@")) return;
   const masked = maskEmail(newEmail);
-  const e =
-    lang === "ar"
-      ? {
-          subject: "تغيّر البريد الإلكتروني لحسابك في دكان",
-          heading: "تغيّر بريد حسابك",
-          text: `تغيّر البريد الإلكتروني لحسابك في دكان إلى ${isolate(masked)}.
-من الآن تصل رسائل دكان ورموز تسجيل الدخول إلى البريد الجديد، لا إلى هذا البريد.
-إذا لم تكن أنت من غيّره، فغيّر كلمة المرور فورًا وتواصل مع دعم دكان.`,
-        }
-      : {
-          subject: "Your Dukkan email was changed",
-          heading: "Your account's email was changed",
-          text: `The email of your Dukkan account was changed to ${masked}.
-From now on, Dukkan's emails and sign-in codes go to the new address, not to this one.
-If it wasn't you, change your password right away and contact Dukkan support.`,
-        };
+  const e = emailChangedEmail(lang, masked);
   sendEmailSoon({ to: oldEmail, ...e, lang }, "the email-changed notice");
 }
