@@ -857,7 +857,7 @@ export function Support() {
           {/* no tickets yet: the two-tone ticket, the words and the espresso «+ تذكرة جديدة» (mock-up mps.js:1494) */}
           {ready && count === 0 && (!server || remote !== null) && (
             <EmptyState
-              icon="ticket"
+              icon="tickets"
               title={s.empty}
               hint={s.emptyHint}
               action={
@@ -877,7 +877,7 @@ export function Support() {
         open={creating}
         onClose={closeDrawer}
         className="dash"
-        icon="ticket"
+        icon="tickets"
         title={s.newTicket}
         note={server ? sv.note : s.note}
         footer={

@@ -10,7 +10,7 @@ import { DkIcon, type DkIconName } from "./Icon";
     title, the note under it, × close), a scrolling body and a footer for the buttons. Escape and the scrim close it.
     While it is open the toasts move to the other side (globals.css body:has(.dk-drawer.on)).
 
-    <Drawer open={open} onClose={close} icon="ticket" title="تذكرة جديدة" note="…" footer={<>…</>}>…</Drawer>
+    <Drawer open={open} onClose={close} icon="tickets" title="تذكرة جديدة" note="…" footer={<>…</>}>…</Drawer>
 
     `head` replaces the title block with your own (the conversation's subject, status and actions). */
 export function Drawer({
