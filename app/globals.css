@@ -41,8 +41,8 @@
      text (owner, 14 Dec 2026), going to the full espresso on hover. One place for every dark button: .dk-btn--ink, the
      Tailwind bg-btn-ink / hover:bg-btn-ink-hover, and each page's own dark pill (orders, products, reports, carts, home,
      wallet .css) read these two. */
-  --dk-btn-ink: 52 37 26; /* #34251a */
-  --dk-btn-ink-hover: 27 18 12; /* #1b120c */
+  --dk-btn-ink: 74 54 39; /* #4a3627: the main buttons (owner picked it, 14 Dec 2026) */
+  --dk-btn-ink-hover: 52 37 26; /* #34251a: a step darker under the mouse */
   --dk-muted: 110 95 82; /* #6e5f52: quiet text */
   --dk-line: 235 228 218; /* #ebe4da: card and box lines */
   --dk-soft: 246 242 236; /* #f6f2ec: hovers, soft panels */
