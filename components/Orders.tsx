@@ -28,7 +28,7 @@ import { LEVEL_NAMES } from "./diwan/platformSettings";
 import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
 import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
-import { ConfirmMove, EMAIL_LINK, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, payLine, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
+import { ConfirmMove, EMAIL_LINK, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
 import "./orders.css";
 
 
@@ -1418,6 +1418,7 @@ export function Orders() {
               </button>
             )
           }
+          payAction={payAction(current)}
           extras={panelExtras(current)}
         />
       )}
@@ -1476,14 +1477,38 @@ export function Orders() {
     </div>
   );
 
+  /* «تم استلام الدفع» in the order summary, under the payment's status (OrderBoard.tsx OrderPanel): card and CliQ take
+     nothing yet, so he marks the payment received once the customer paid him (it takes the stock then); moved on before
+     that, the order says it takes no stock yet */
+  function payAction(row: Row) {
+    if (!canMarkPaid(row)) return null;
+    return (
+      <div className="mt-1 grid gap-2">
+        {!askPaid ? (
+          <div>
+            <button type="button" onClick={() => setAskPaid(true)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700">{o.payReceived}</button>
+          </div>
+        ) : (
+          <div role="alert" className="flex flex-wrap items-center gap-3">
+            <p className="text-sm font-semibold">{o.payReceivedAsk}</p>
+            <button type="button" disabled={!!paying} onClick={() => void markPaid(row)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60">
+              {paying === row.serverId ? o.paySaving : o.payReceivedYes}
+            </button>
+            <button type="button" disabled={!!paying} onClick={() => setAskPaid(false)} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">{o.payReceivedNo}</button>
+          </div>
+        )}
+        {CONFIRMED_STATUSES.includes(row.status) && row.ship?.state !== "delivered" && <p role="status" className="text-sm font-semibold text-amber-700">{o.payNotYet}</p>}
+      </div>
+    );
+  }
+
   /* What the order panel keeps that the mock-up has no place for (owner, 13 Dec 2026: they stay): reaching the customer,
-     how a store order is paid and «تم استلام الدفع», the Dukkan Ship state, the customer's note, where a manual order
-     came from, cancelling or refunding (and bringing one back), and deleting an order he added himself. */
+     the Dukkan Ship state, the customer's note, where a manual order came from, cancelling or refunding (and bringing one
+     back), and deleting an order he added himself. How it is paid sits in the panel's order summary. */
   function panelExtras(row: Row) {
     const dial = row.phone ? dialOf(row.phone) : null;
     const store = loadSetup()?.name?.trim() ?? "";
     const waText = (store ? o.waText.replace("{store}", store) : o.waTextNoStore).replace("{n}", String(row.id));
-    const p = payLine(row, o);
     const offNow = off(row.status);
     /* cancelling and refunding stay statuses of their own, off the board; a cancelled or refunded order can go back */
     const choices = STATUS_KEYS.filter((k) => k === row.status || k === "cancelled" || k === "refunded" || offNow);
@@ -1515,31 +1540,6 @@ export function Orders() {
             <p dir="auto" className="mt-1 whitespace-pre-line text-sm">{row.note}</p>
           </div>
         )}
-        {/* how a store order is paid: cash on delivery or pickup, "Paid (cash)" once delivered; card and CliQ take
-            nothing yet, so he marks the payment received once the customer paid him (it takes the stock then) */}
-        {(p || row.payment === "test") && (
-          <div className="ob-soft px-4 py-3">
-            <p className={`text-sm font-bold ${p?.tone === "paid" ? "text-emerald-700" : ""}`}>{p ? p.text : o.testOrder}</p>
-            {(p ? p.hint : o.testOrderHint) && <p className="mt-0.5 text-xs text-muted">{p ? p.hint : o.testOrderHint}</p>}
-            {canMarkPaid(row) && (
-              <div className="mt-3">
-                {!askPaid ? (
-                  <button type="button" onClick={() => setAskPaid(true)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700">{o.payReceived}</button>
-                ) : (
-                  <div role="alert" className="flex flex-wrap items-center gap-3">
-                    <p className="text-sm font-semibold">{o.payReceivedAsk}</p>
-                    <button type="button" disabled={!!paying} onClick={() => void markPaid(row)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60">
-                      {paying === row.serverId ? o.paySaving : o.payReceivedYes}
-                    </button>
-                    <button type="button" disabled={!!paying} onClick={() => setAskPaid(false)} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">{o.payReceivedNo}</button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-        {/* moved on before its payment was marked received: it takes no stock until then */}
-        {canMarkPaid(row) && CONFIRMED_STATUSES.includes(row.status) && row.ship?.state !== "delivered" && <p role="status" className="text-sm font-semibold text-amber-700">{o.payNotYet}</p>}
         <div className="max-w-xs">
           <label htmlFor="o-status" className="mb-1.5 block text-xs font-semibold text-[var(--o-muted)]">{o.changeStatus}</label>
           <select id="o-status" value={row.status} onChange={(e) => askMove(row, e.target.value as StatusKey)} className="ob-field">

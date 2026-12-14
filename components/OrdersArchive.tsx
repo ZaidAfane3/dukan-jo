@@ -21,7 +21,7 @@ import { serverRows } from "./useStoreOrders";
 import { usePublicSettings } from "./platformPublic";
 import { OrderInvoice } from "./InvoiceSheet";
 import { Skeleton } from "./Skeleton";
-import { ConfirmMove, IC, Money, OrderPanel, Toasts, TwoTone, keyOf, payLine, piecesOf, placeOf, useToasts, type ConfirmAsk, type Row } from "./OrderBoard";
+import { ConfirmMove, IC, Money, OrderPanel, Toasts, TwoTone, keyOf, piecesOf, placeOf, useToasts, type ConfirmAsk, type Row } from "./OrderBoard";
 import "./orders.css";
 
 const KEY = "seen-orders";
@@ -285,14 +285,6 @@ export function OrdersArchive() {
               </button>
             )
           }
-          extras={(() => {
-            const p = payLine(current, o);
-            return p ? (
-              <div className="ob-soft mt-5 px-4 py-3">
-                <p className={`text-sm font-bold ${p.tone === "paid" ? "text-emerald-700" : ""}`}>{p.text}</p>
-              </div>
-            ) : null;
-          })()}
         />
       )}
       {invoiceOpen && current && <OrderInvoice order={current} lang={lang} onClose={() => setInvoiceOpen(false)} />}

@@ -14,7 +14,7 @@ import {
   hoursText, OBJECTION_NOTE_MAX, OBJECTION_REASONS, rateText,
   type ObjectionCase, type ObjectionData, type ObjectionReason, type TapeLine,
 } from "./commission";
-import { Drawer, Money, OrderPanel, xIcon } from "./OrderBoard";
+import { Drawer, Money, OrderPanel, SumRow, xIcon } from "./OrderBoard";
 import { boardCopy } from "./ordersContent";
 import { serverRows, type StoreOrderRow } from "./useStoreOrders";
 import { Skeleton } from "./Skeleton";
@@ -37,7 +37,7 @@ import "./orders.css";
    (app/api/wallet/objection).
    Owner, 14 Dec 2026: a click on an order (its number or its row, in any of the tables) opens that order's contents and
    details in the Orders page's own side panel (OrderBoard.tsx OrderPanel), read-only: no move, no invoice, nothing to
-   change, with the order's commission under its delivery. The steps on top are big numbered circles joined by a line
+   change, with the order's commission as a fee line of its summary (15 Dec). The steps on top are big numbered circles joined by a line
    that fills in as he goes, the current one in brand orange; «مستحق» under the sum has no "=", the "−" lines stay. */
 
 type T = (ar: string, en: string) => string;
@@ -310,26 +310,34 @@ export function ObjectionPage() {
     </button>
   );
 
-  /* in the order's panel, under its delivery: when it was placed and delivered, and Dukkan's commission on it, as the
-     statement counts it (the panel's own rows and money) */
-  const feeBox = (n: number, row: StoreOrderRow) => {
+  /* in the order's panel: Dukkan's commission on it, as the statement counts it, is a fee line of the order summary
+     (owner, 15 Dec 2026: every money line under the summary), with its rate */
+  const feeRow = (n: number) => {
     const x = lines.find((l) => l.n === n);
     const c = latest?.lines.find((l) => l.n === n);
+    if (!x && !c) return null;
+    return (
+      <SumRow label={<>{t("عمولة دكان", "Dukkan's commission")}{x && <> (<bdi dir="ltr">{rateText(x.bp)}%</bdi>)</>}</>}>
+        <Money n={x ? x.fee : (c as NonNullable<typeof c>).fee} lang={lang} />
+      </SumRow>
+    );
+  };
+  /* and under its delivery: when it was placed and delivered, and the commission's status (the panel's own rows) */
+  const feeBox = (n: number, row: StoreOrderRow) => {
+    const x = lines.find((l) => l.n === n);
     const fact = (k: React.ReactNode, v: React.ReactNode) => (
       <div className="ob-row">
         <span>{k}</span>
         <b>{v}</b>
       </div>
     );
+    if (!(row.created > 0) && !x) return null;
     return (
       <>
         <h3 className="ob-h3">{t("عمولة دكان على هذا الطلب", "Dukkan's commission on this order")}</h3>
         <div className="ob-soft ob-box">
           {row.created > 0 && fact(t("تاريخ الطلب", "Ordered"), long(row.created))}
           {x && fact(t("تاريخ التسليم", "Delivered"), long(x.at))}
-          {x && fact(t("المنتجات بعد الخصم", "Products after discount"), <Money n={x.base} lang={lang} />)}
-          {x && fact(t("النسبة", "Rate"), <bdi dir="ltr">{rateText(x.bp)}%</bdi>)}
-          {(x || c) && fact(t("العمولة", "Commission"), <Money n={x ? x.fee : (c as NonNullable<typeof c>).fee} lang={lang} />)}
           {x && fact(t("الحالة", "Status"), <span className={`wl-pill ${x.state}`}>{stateWords(t, lang, x, now)}</span>)}
         </div>
       </>
@@ -831,7 +839,7 @@ export function ObjectionPage() {
         <div className="wl">
           {peek.state === "ready" && seen.current.get(peek.n) ? (
             /* the Orders page's own panel, read-only (no move, no invoice), with this order's commission under its delivery */
-            <OrderPanel row={seen.current.get(peek.n) as StoreOrderRow} lang={lang} onClose={closeOrder} extras={feeBox(peek.n, seen.current.get(peek.n) as StoreOrderRow)} />
+            <OrderPanel row={seen.current.get(peek.n) as StoreOrderRow} lang={lang} onClose={closeOrder} fees={feeRow(peek.n)} extras={feeBox(peek.n, seen.current.get(peek.n) as StoreOrderRow)} />
           ) : (
             <Drawer label={`${boardCopy[lang].order} #${peek.n}`} onClose={closeOrder}>
               <header>
