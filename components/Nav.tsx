@@ -9,7 +9,7 @@ import { linkAttrs, withSupport, type MenuIcon, type SiteView } from "./siteCont
 import { supportLinks, useSupportContact } from "./platformPublic";
 import { useHomeLink, useSite, useSiteLang } from "./useSiteContent";
 import { twinPath } from "./site/sitePages";
-import { DukkanMark } from "./DukkanMark";
+import { DukkanLogoMark, DukkanMark } from "./DukkanMark";
 
 /** Dukkan's logo as the dashboard, the sign-up page and the suspended-store notice show it (the landing page's header
     and footer draw their own, SiteLogo below) */
@@ -140,14 +140,15 @@ function useLangLink() {
   return { href, onClick, hrefLang: other, lang: other };
 }
 
-/** The landing page's own logo: the orange shop mark and the name */
+/** The website's logo: the orange «D» on its own (no square) and the name. The touch (components/home.css, .lp .logo):
+    the cut corner settles in and the name slides out from the mark on load; on hover the corner lifts, the «D» grows a
+    little and an orange sheen crosses the name. */
 export function SiteLogo({ navItem = false, label }: { navItem?: boolean; label?: string }) {
   const lang = useSiteLang();
   return (
     <a className="logo" href={lang === "en" ? "/en" : "/"} aria-label={label} {...(navItem ? { "data-nav-item": "" } : {})}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/landing/dukkan-icon.svg" alt="" width={36} height={36} />
-      <span>{brandName(lang)}</span>
+      <DukkanLogoMark className="logo__mark" />
+      <span className="logo__name">{brandName(lang)}</span>
     </a>
   );
 }
