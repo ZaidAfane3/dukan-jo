@@ -22,7 +22,9 @@ import { SITE_HOST } from "@/components/siteAddress";
      store's own page for a store's email when the sender gave it (`contact`), and no link for Diwan's team (they ask an
      owner);
    - under the card: who sent it and why the reader got it, a way to stop them only on campaigns (a store's, or Dukkan's
-     own to merchants: the caller passes `foot.link`), and the site's address.
+     own to merchants: the caller passes `foot.link`), and the site's address;
+   - at the very bottom, centred: a small «D» and «مدعوم من دكان» / "Powered by Dukkan" in muted text, linking to Dukkan's
+     website (owner, 15 Dec 2026). On every email, a store's own emails to its customers too.
 
    Mail apps are old-fashioned: the layout is tables with every style inline, 600px wide at most, and it shrinks on a
    phone. Arabic reads right to left (dir="rtl"), English left to right. Gmail and Outlook don't show SVG, so the logo
@@ -133,6 +135,12 @@ const FOOT = {
     why: "You got it because you have a store on Dukkan.",
   },
 };
+/* the centred line at the very bottom of every email (owner, 15 Dec 2026), stores' own emails too */
+const POWERED = { ar: "مدعوم من دكان", en: "Powered by Dukkan" };
+/* Dukkan's website in the email's language (the English pages are under /en); both languages: the main page */
+const poweredUrl = (langs: EmailLang[]) => `https://${SITE_HOST}${langs.length === 1 && langs[0] === "en" ? "/en" : ""}`;
+const poweredWords = (langs: EmailLang[]) => langs.map((l) => POWERED[l]).filter((x, i, a) => a.indexOf(x) === i).join(" · ");
+
 /* a merchant's notice says why it came; a code says only who sent it (where to get help is the help line's job) */
 const footLine = (lang: EmailLang, help: Email["help"]) => (help === "dashboard" ? `${FOOT[lang].sent} ${FOOT[lang].why}` : FOOT[lang].sent);
 
@@ -402,6 +410,8 @@ export function htmlOf(e: Omit<Email, "to">): string {
       (own.link && ownUrl ? footP(own.lang, `<a href="${escapeHtml(ownUrl)}" target="_blank" style="color:${MUTED};text-decoration:underline">${escapeHtml(own.link.label)}</a>`) : "")
     : langs.map((l) => footP(l, escapeHtml(footLine(l, e.help)))).join("");
   const site = `<p dir="ltr" style="margin:6px 0 0;font-family:${FONT};font-size:12px;line-height:1.6;color:${MUTED};text-align:${startOf(first)}"><a href="https://${escapeHtml(SITE_HOST)}" target="_blank" style="color:${MUTED};text-decoration:none">${escapeHtml(SITE_HOST)}</a></p>`;
+  /* «D» + "Powered by Dukkan", centred under everything; the logo is 120×138, drawn 12×14 */
+  const powered = `<p dir="${dir}" style="margin:0;font-family:${FONT};font-size:12px;line-height:14px;color:${MUTED};text-align:center"><a href="${escapeHtml(poweredUrl(langs))}" target="_blank" style="color:${MUTED};text-decoration:none"><img src="${escapeHtml(EMAIL_LOGO_URL)}" width="12" height="14" alt="" style="display:inline-block;width:12px;height:14px;border:0;vertical-align:middle;margin:0 0 2px">&nbsp;&nbsp;<span style="vertical-align:middle;color:${MUTED}">${escapeHtml(poweredWords(langs))}</span></a></p>`;
 
   /* the line mail apps show next to the subject in the inbox: the text's first paragraph */
   const preview = (parts ? parts[0].text : e.text).split("\n").find((l) => l.trim()) ?? "";
@@ -423,6 +433,7 @@ export function htmlOf(e: Omit<Email, "to">): string {
 ${top}${middle}${help}
 </td></tr>
 <tr><td style="padding:20px 6px 0">${foot}${site}</td></tr>
+<tr><td align="center" style="padding:22px 6px 0;text-align:center">${powered}</td></tr>
 </table></td></tr></table>${pixel}</body></html>`;
 }
 
@@ -451,5 +462,6 @@ export function textOf(e: Omit<Email, "to">): string {
   const own = e.foot;
   const ownUrl = own?.link ? safeUrl(own.link.url) : null;
   const foot = own ? [own.text, own.link && ownUrl ? `${own.link.label}: ${ownUrl}` : null].filter(Boolean).join("\n") : parts.map((x) => footLine(x.lang, e.help)).join("\n");
-  return [...blocks, help, foot, SITE_HOST].join("\n\n—\n\n");
+  const langs = parts.map((x) => x.lang);
+  return [...blocks, help, foot, `${SITE_HOST}\n${poweredWords(langs)}: ${poweredUrl(langs)}`].join("\n\n—\n\n");
 }
