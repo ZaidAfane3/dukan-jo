@@ -8,7 +8,7 @@ import { SITE_HOST } from "@/components/siteAddress";
    owner's preview page.
 
    What an email looks like, top to bottom, on Dukkan's Espresso palette (light only: there is no dark mode):
-   - the header: Dukkan's logo (the chamfered «D», public/brand/dukkan-email-logo.png) and its name; a store's own
+   - the header: Dukkan's logo (the chamfered «D» on its own, as in the dashboard: public/brand/dukkan-email-logo.png) and its name; a store's own
      email to its customers (a campaign, an order step, a cart reminder, back in stock) shows the store's name instead;
    - a white card with a big cropped piece of the «D» in two opposite corners (public/brand/dukkan-email-corner-*.png,
      drawn by scripts/email-corners.mjs): the D's bottom-left part in the top corner at the end of the reading line, its
@@ -91,7 +91,7 @@ const MONO = "'SFMono-Regular',Menlo,Consolas,'Courier New',monospace";
 
 /** Where the email's pictures live: Dukkan's own site (public/brand/). The preview swaps this for its local copies. */
 export const EMAIL_BRAND_URL = `https://${SITE_HOST}/brand/`;
-/** The logo's address: a 96px PNG drawn at 36px, sharp on phone screens */
+/** The logo's address: the dashboard's «D» on its own (scripts/email-logo.mjs), a 120×138 PNG drawn at 26×30, sharp on phone screens */
 export const EMAIL_LOGO_URL = `${EMAIL_BRAND_URL}dukkan-email-logo.png`;
 /* the corner pieces: 240px PNGs drawn at 120px (76px on a phone); "-rtl" is the mirrored pair for Arabic */
 const CORNER = 120;
@@ -233,7 +233,7 @@ function headerOf(lang: EmailLang, sender: string | undefined, both: boolean): s
   const name = both ? `${NAME.ar} · ${NAME.en}` : NAME[lang];
   return `<td dir="${dir}" style="padding:0 4px 18px;text-align:${startOf(lang)}">
 <table role="presentation" dir="${dir}" cellpadding="0" cellspacing="0" align="${startOf(lang)}"><tr>
-<td style="padding:0;vertical-align:middle"><img src="${escapeHtml(EMAIL_LOGO_URL)}" width="36" height="36" alt="${escapeHtml(name)}" style="display:block;width:36px;height:36px;border:0;border-radius:9px"></td>
+<td style="padding:0;vertical-align:middle"><img src="${escapeHtml(EMAIL_LOGO_URL)}" width="26" height="30" alt="${escapeHtml(name)}" style="display:block;width:26px;height:30px;border:0"></td>
 <td dir="${dir}" style="padding:0 10px;vertical-align:middle;font-family:${DISPLAY};font-size:19px;font-weight:700;line-height:1;color:${INK}">${escapeHtml(name)}</td>
 </tr></table></td>`;
 }
