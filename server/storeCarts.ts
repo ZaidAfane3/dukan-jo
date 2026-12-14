@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
+import { storeHome } from "@/components/campaignRules";
 import { jordanMobile } from "@/components/phone";
 import { cleanText } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
@@ -480,7 +481,7 @@ async function sendReminder(accountId: string, cartId: string): Promise<RemindRe
     let stub = false;
     try {
       if (emailOn()) {
-        await sendEmail({ to: row.email, lang, subject: words.subject, heading: words.heading, text: words.text, button: words.button, sender: store, foot: { lang, text: words.foot } });
+        await sendEmail({ to: row.email, lang, subject: words.subject, heading: words.heading, text: words.text, button: words.button, sender: store, contact: storeHome(s.slug), foot: { lang, text: words.foot } });
         sent = true;
       } else {
         stub = true;

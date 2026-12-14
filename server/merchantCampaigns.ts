@@ -489,6 +489,8 @@ function emailOf(c: MerchantCampaignContent & { id?: string }, to: string, accou
     text: lang === "ar" ? c.bodyAr : c.bodyEn,
     ...(url ? { button: { label: lang === "ar" ? c.buttonLabelAr : c.buttonLabelEn, url } } : {}),
     foot: { lang, text: foot.text, link: { label: foot.link, url: unsubPage(token) } },
+    /* the help line points merchants to Support, as their notices do */
+    help: "dashboard",
     ...(headers ? { headers } : {}),
     ...(opens && accountId && c.id ? { pixel: openPixel(c.id, accountId) } : {}),
   };

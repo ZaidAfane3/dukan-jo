@@ -9,8 +9,8 @@ import { type Email, htmlOf, textOf } from "./emailLayout";
    production, the console shows the code in development).
 
    Every email has one look, drawn by server/emailLayout.ts (htmlOf, and textOf for the plain-text copy mail apps
-   without HTML show): Dukkan's logo on top, a white card with the heading, a code shown large when there is one, the
-   text, a small details box, one button, then who sent it and why. The owner's preview of every email is made from the
+   without HTML show): Dukkan's logo on top, a white card with pieces of the «D» in two corners, the heading, a code
+   shown large when there is one, the text, a small details box, one button and a help line, then who sent it and why. The owner's preview of every email is made from the
    same code: node scripts/email-samples.mjs. A store's campaign while Diwan counts opens (server/campaigns.ts) also
    carries one invisible 1×1 picture (`pixel`).
 
