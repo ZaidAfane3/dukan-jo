@@ -850,19 +850,8 @@ html[lang=en] .lp .h2{line-height:1.12}
 .lp .rp-msg{padding-top:8px;text-align:center;font-size:9px;opacity:.7}
 .lp .rp-msg p{margin:0;font-weight:500}
 .lp .rp-msg small{display:block;margin-top:2px;font-size:8px;opacity:.5}
-.lp .rp-actions{margin-top:12px;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;opacity:0;transform:translateY(10px)}
-.lp .rp.is-in .rp-actions{animation:rpIn .45s .1s cubic-bezier(.34,1.4,.64,1) forwards}
-.lp .rp-btn{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:#0e0e0e;border:1px solid #1f1f1f;color:#a1a1a1;font:500 12px/1.3 var(--body,system-ui),sans-serif;cursor:pointer;transition:all .15s}
-.lp .rp-btn:hover{background:#141414;border-color:#4a4a4a;color:#fafafa}
-.lp .rp-btn:disabled{opacity:.4;cursor:not-allowed}
-.lp .rp-btn svg{width:14px;height:14px}
-.lp .rp-copy svg{color:#525252}
-.lp .rp-btn.is-copied,.lp .rp-btn.is-copied svg{color:#34d399}
-.lp .rp.is-printing .rp-replay svg{animation:rpSpin 1s linear infinite}
-@keyframes rpSpin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.lp .rp-status,.lp .rp-actions{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.lp .rp-status{opacity:1;transform:none}}
 .lp .rp-paper{transition:background-color .3s,color .3s,border-color .3s}
-.lp .rp-actions{flex-wrap:wrap}
 .lp .rp-notch{background:var(--soft);border:0!important}
 .lp .rp-notch--l{box-shadow:inset -1px 0 0 #e2e2e0}
 .lp .rp-notch--r{box-shadow:inset 1px 0 0 #e2e2e0}
@@ -956,7 +945,6 @@ html[lang=ar] .lp .rp-model b,html[lang=ar] .lp .rp-led span{font-family:var(--d
 .lp .buy__dim--rp{display:block;padding:0}
 .lp .buy__rpw{position:absolute;left:50%;top:6%;width:390px;padding:0 18px;box-sizing:border-box;transform:translateX(-50%) scale(var(--k,1));transform-origin:50% 0}
 .lp .buy__rpw .rp{margin:0 auto;padding-top:0}
-.lp .buy__rpw .rp-actions{pointer-events:none}
 .lp .buy__dim--rp .buy__wa{position:absolute;left:50%;bottom:4%;translate:-50% 0;white-space:nowrap}
 .lp .buy__side{max-width:34%;padding:9px 11px}
 .lp .buy__side--a{inset-inline-start:3%}
