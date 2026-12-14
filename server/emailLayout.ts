@@ -154,6 +154,8 @@ const HELP = {
     support: "افتح صفحة الدعم",
     contact: "تواصل معنا",
     storeLink: "تواصل مع المتجر",
+    report: "تريد الإبلاغ عن هذا المتجر؟",
+    reportLink: "تواصل مع دعم دكان",
   },
   en: {
     title: "Need any help?",
@@ -163,15 +165,19 @@ const HELP = {
     support: "Open Support",
     contact: "Contact us",
     storeLink: "Contact the store",
+    report: "Want to report this store?",
+    reportLink: "Contact Dukkan support",
   },
 };
 /* the help line's words and link for this email in one language (see `help` and `contact` on Email) */
-function helpOf(lang: EmailLang, e: Pick<Email, "help" | "contact" | "sender">): { title: string; text: string; link: Button | null } {
+function helpOf(lang: EmailLang, e: Pick<Email, "help" | "contact" | "sender">): { title: string; text: string; link: Button | null; report?: { text: string; link: Button } } {
   const w = HELP[lang];
   const site = (p: string) => `https://${SITE_HOST}${p}`;
   if (e.sender) {
     const url = e.contact ? safeUrl(e.contact) : null;
-    return { title: w.title, text: w.store(e.sender), link: url ? { label: w.storeLink, url } : null };
+    /* a store's own email also says where to report the store to Dukkan (owner, 15 Dec 2026) */
+    const report = { text: w.report, link: { label: w.reportLink, url: site(lang === "en" ? "/en/contact" : "/contact") } };
+    return { title: w.title, text: w.store(e.sender), link: url ? { label: w.storeLink, url } : null, report };
   }
   if (e.help === "staff") return { title: w.title, text: w.staff, link: null };
   if (e.help === "dashboard") return { title: w.title, text: w.us, link: { label: w.support, url: site("/support") } };
@@ -370,7 +376,11 @@ function helpBlock(lang: EmailLang, e: Pick<Email, "help" | "contact" | "sender"
   const link = h.link
     ? ` <a href="${escapeHtml(h.link.url)}" target="_blank" style="color:${ORANGE};font-weight:700;text-decoration:underline;white-space:nowrap">${escapeHtml(h.link.label)}</a>`
     : "";
-  return `<p dir="${dirOf(lang)}" lang="${lang}" style="margin:0 0 10px;font-family:${DISPLAY};font-size:14px;line-height:1.7;color:${INK};text-align:${startOf(lang)}"><b style="font-weight:700">${escapeHtml(h.title)}</b><br><span style="font-family:${FONT};color:${MUTED}">${escapeHtml(h.text)}</span>${link}</p>`;
+  /* the store's emails: a quieter second line, "want to report this store? contact Dukkan support" */
+  const report = h.report
+    ? `<p dir="${dirOf(lang)}" lang="${lang}" style="margin:0 0 10px;font-family:${FONT};font-size:12.5px;line-height:1.7;color:${MUTED};text-align:${startOf(lang)}">${escapeHtml(h.report.text)} <a href="${escapeHtml(h.report.link.url)}" target="_blank" style="color:${MUTED};font-weight:700;text-decoration:underline;white-space:nowrap">${escapeHtml(h.report.link.label)}</a></p>`
+    : "";
+  return `<p dir="${dirOf(lang)}" lang="${lang}" style="margin:0 0 10px;font-family:${DISPLAY};font-size:14px;line-height:1.7;color:${INK};text-align:${startOf(lang)}"><b style="font-weight:700">${escapeHtml(h.title)}</b><br><span style="font-family:${FONT};color:${MUTED}">${escapeHtml(h.text)}</span>${link}</p>${report}`;
 }
 
 /** The email's HTML (see the top of this file). A two-language email shows each language in its own block. */
@@ -452,7 +462,7 @@ export function textOf(e: Omit<Email, "to">): string {
   const help = parts
     .map((x) => {
       const h = helpOf(x.lang, e);
-      return [`${h.title} ${h.text}`, h.link ? `${h.link.label}: ${h.link.url}` : null].filter(Boolean).join("\n");
+      return [`${h.title} ${h.text}`, h.link ? `${h.link.label}: ${h.link.url}` : null, h.report ? `${h.report.text} ${h.report.link.label}: ${h.report.link.url}` : null].filter(Boolean).join("\n");
     })
     .join("\n\n");
   const own = e.foot;
