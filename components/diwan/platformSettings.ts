@@ -165,8 +165,10 @@ export type PlatformSettings = {
   /* whether a store's invoice is emailed to its customer at the order status the merchant chose («متى تُرسل الفاتورة»,
      components/Invoices.tsx; server/invoiceEmails.ts), as a link to the invoice's page. Off: the page hides that choice,
      no invoice email is sent, and the invoice links already sent open no invoice. Owner's rule: every new feature has
-     its switch in Diwan. Starts on. */
-  invoice_emails: { on: boolean };
+     its switch in Diwan. Starts on. days: how long a link opens its invoice from when the email was sent (1 to 365;
+     the link carries its sending time under its signature, server/invoiceEmails.ts), read when the link is opened, so a
+     change here also applies to the links already sent. */
+  invoice_emails: { on: boolean; days: number };
   /* whether a merchant's dashboard pops up «طلب جديد #n» in the corner when a customer's order arrives while it is open
      (components/dash/Toast.tsx, mock-up html:199-210). Off: the order still reaches the bell and the Orders page, with no
      pop-up. Owner's rule (13 Dec 2026): every new feature can be switched on and off in Diwan. Starts on. */
@@ -289,8 +291,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   invoice_printing: { on: true },
   /* SAMPLE starting value (14 Dec 2026): on */
   invoice_marks: { on: true },
-  /* SAMPLE starting value (14 Dec 2026): on */
-  invoice_emails: { on: true },
+  /* SAMPLE starting values (14 Dec 2026): on; a link opens its invoice for 90 days (owner, 14 Dec 2026) */
+  invoice_emails: { on: true, days: 90 },
   /* SAMPLE starting value (13 Dec 2026): on, as in the mock-up */
   new_order_popup: { on: true },
   /* SAMPLE values (13 Dec 2026): both on, as the owner's mock-up shows the home page */
@@ -384,6 +386,8 @@ export const LIMITS = {
   noticesPerDayMax: 100_000,
   /* the working days an objection usually takes to answer: 1 to 30 */
   reviewDaysMax: 30,
+  /* the days an emailed invoice link keeps opening its invoice: 1 to 365 */
+  invoiceLinkDaysMax: 365,
 };
 
 /** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
@@ -637,9 +641,15 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
     }
 
     case "campaign_tracking":
+    case "invoice_emails": {
+      /* the switch and a whole number of days; a row saved before the days existed (only the switch) keeps its switch
+         and gets the starting days, anything else wrong is refused */
+      if (!isObj(v) || typeof v.on !== "boolean") return null;
+      const days = v.days === undefined ? SETTING_DEFAULTS.invoice_emails.days : wholeIn(v.days, 1, LIMITS.invoiceLinkDaysMax);
+      return days === null ? null : { on: v.on, days };
+    }
     case "invoice_printing":
     case "invoice_marks":
-    case "invoice_emails":
     case "merchant_campaign_opens":
     case "new_order_popup":
     case "product_alerts":

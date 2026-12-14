@@ -315,8 +315,8 @@ export function sameOrigin(req: NextRequest): boolean {
 
 /** The visitor's address, as the limits and the activity log count it. Cloudflare's own header first (the tunnel sets
     it); an x-forwarded-for comes second. An IPv6 address counts by its /64: one machine is usually given a whole /64,
-    so counting each address apart would give it endless tries. */
-export function visitorIp(req: NextRequest): string {
+    so counting each address apart would give it endless tries. A page's request headers (next/headers) work too. */
+export function visitorIp(req: { headers: Pick<Headers, "get"> }): string {
   const raw = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "").trim().slice(0, 64);
   if (!raw) return "local";
   return raw.includes(":") ? ipv6Block(raw) : raw;

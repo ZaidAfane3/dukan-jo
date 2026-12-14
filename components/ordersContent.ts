@@ -1106,4 +1106,22 @@ export const invoicePageCopy = {
     ar: "عرض الفواتير من البريد غير متاح الآن. تواصل مع المتجر لتحصل على فاتورتك.",
     en: "Invoices can't be opened from email right now. Contact the store to get your invoice.",
   },
+  /* older than Diwan's days (invoice_emails.days) */
+  expired: {
+    ar: "انتهت صلاحية هذا الرابط. اطلب الفاتورة من المتجر.",
+    en: "This link has expired. Ask the store for your invoice.",
+  },
+  /* its order was cancelled or deleted */
+  gone: {
+    ar: "هذه الفاتورة لم تعد متاحة. اطلبها من المتجر إن احتجت إليها.",
+    en: "This invoice is no longer available. Ask the store for it if you need it.",
+  },
+  /* opened too many times from one place in a short while */
+  slow: {
+    ar: "فُتحت هذه الصفحة مرات كثيرة. حاول مرة أخرى بعد دقائق.",
+    en: "This page was opened too many times. Try again in a few minutes.",
+  },
+  /* the store's name and a way to reach it, under "expired" and "gone" */
+  store: { ar: "المتجر", en: "Store" },
+  contact: { ar: "تواصل مع المتجر", en: "Contact the store" },
 } as const;
