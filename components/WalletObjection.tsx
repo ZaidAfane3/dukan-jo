@@ -37,7 +37,7 @@ import "./orders.css";
    (app/api/wallet/objection).
    Owner, 14 Dec 2026: a click on an order (its number or its row, in any of the tables) opens that order's contents and
    details in the Orders page's own side panel (OrderBoard.tsx OrderPanel), read-only: no move, no invoice, nothing to
-   change, with the order's commission as a fee line of its summary (15 Dec). The steps on top are big numbered circles joined by a line
+   change, with the order's commission and rate in a block under its summary's total (15 Dec). The steps on top are big numbered circles joined by a line
    that fills in as he goes, the current one in brand orange; «مستحق» under the sum has no "=", the "−" lines stay. */
 
 type T = (ar: string, en: string) => string;
@@ -310,16 +310,18 @@ export function ObjectionPage() {
     </button>
   );
 
-  /* in the order's panel: Dukkan's commission on it, as the statement counts it, is a fee line of the order summary
-     (owner, 15 Dec 2026: every money line under the summary), with its rate */
+  /* in the order's panel: Dukkan's commission on it, as the statement counts it, and its rate, as their own block under
+     the order summary's total (owner, 15 Dec 2026): it is not in the total, so the receipt lines above still add up */
   const feeRow = (n: number) => {
     const x = lines.find((l) => l.n === n);
     const c = latest?.lines.find((l) => l.n === n);
     if (!x && !c) return null;
     return (
-      <SumRow label={<>{t("عمولة دكان", "Dukkan's commission")}{x && <> (<bdi dir="ltr">{rateText(x.bp)}%</bdi>)</>}</>}>
-        <Money n={x ? x.fee : (c as NonNullable<typeof c>).fee} lang={lang} />
-      </SumRow>
+      <>
+        <b className="text-[13px] font-semibold">{t("عمولة دكان", "Dukkan's commission")}</b>
+        {x && <SumRow label={t("النسبة", "Rate")}><bdi dir="ltr">{rateText(x.bp)}%</bdi></SumRow>}
+        <SumRow label={t("العمولة", "Commission")}><Money n={x ? x.fee : (c as NonNullable<typeof c>).fee} lang={lang} /></SumRow>
+      </>
     );
   };
   /* and under its delivery: when it was placed and delivered, and the commission's status (the panel's own rows) */
@@ -839,7 +841,7 @@ export function ObjectionPage() {
         <div className="wl">
           {peek.state === "ready" && seen.current.get(peek.n) ? (
             /* the Orders page's own panel, read-only (no move, no invoice), with this order's commission under its delivery */
-            <OrderPanel row={seen.current.get(peek.n) as StoreOrderRow} lang={lang} onClose={closeOrder} fees={feeRow(peek.n)} extras={feeBox(peek.n, seen.current.get(peek.n) as StoreOrderRow)} />
+            <OrderPanel row={seen.current.get(peek.n) as StoreOrderRow} lang={lang} onClose={closeOrder} below={feeRow(peek.n)} extras={feeBox(peek.n, seen.current.get(peek.n) as StoreOrderRow)} />
           ) : (
             <Drawer label={`${boardCopy[lang].order} #${peek.n}`} onClose={closeOrder}>
               <header>

@@ -371,7 +371,9 @@ export const SumRow = ({ label, children }: { label: React.ReactNode; children: 
     one receipt (owner, 15 Dec 2026: "everything should be under the summary of order"): the products' subtotal, the
     coupon, the delivery fee, any fees, the total, then how it is paid and whether it is paid. Then the delivery, the
     page's extras, the journey through the five stages, and the footer's invoice and one-step move. No money line lives
-    anywhere else in the panel. `fees`: fee lines the page adds (SumRow), before the total. `payAction`: what the page
+    anywhere else in the panel. `fees`: fee lines in the total the page adds (SumRow), before the total. `below`: money
+    that is not in the total (Dukkan's commission on the objection page), as its own block under a divider at the end
+    of the summary, so the lines above still add up to the total. `payAction`: what the page
     does with the payment («تم استلام الدفع»), under its status. `extras`: what the page keeps that the mock-up has no
     place for (reaching the customer, the Dukkan Ship state, the customer's note, cancelling, deleting). */
 export function OrderPanel({
@@ -381,6 +383,7 @@ export function OrderPanel({
   onMove,
   invoice,
   fees,
+  below,
   payAction,
   extras,
 }: {
@@ -392,6 +395,7 @@ export function OrderPanel({
   /* «الفاتورة» (components/InvoiceSheet.tsx OrderInvoice): left out when Diwan switched invoice printing off */
   invoice?: React.ReactNode;
   fees?: React.ReactNode;
+  below?: React.ReactNode;
   payAction?: React.ReactNode;
   extras?: React.ReactNode;
 }) {
@@ -501,6 +505,7 @@ export function OrderPanel({
               {payAction}
             </div>
           )}
+          {below && <div className="ob-sum-pay">{below}</div>}
         </div>
 
         {/* «التوصيل»: how it reaches the customer and where (its fee is in the summary above). The mock-up's
