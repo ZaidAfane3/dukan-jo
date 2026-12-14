@@ -466,21 +466,43 @@ svg.wl-sic { width: 24px; }
 .wl-back:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; border-radius: 6px; }
 .wl-sub { margin: 6px 0 0; font-size: 14px; color: var(--w-muted); }
 .wl-ob { padding: 28px 30px; display: grid; gap: 22px; }
-.wl-ob h2 { margin: 0; font-size: 19px; line-height: 1.35; font-weight: 700; }
+.wl-ob h2 { margin: 0; font-size: 20px; line-height: 1.35; font-weight: 700; letter-spacing: -0.005em; }
 .wl-ob .sub { margin: 0; font-size: 14px; line-height: 1.7; color: var(--w-muted); }
 .wl-obfade { animation: wlObFade 0.24s ease-out; }
 @keyframes wlObFade { from { opacity: 0; } to { opacity: 1; } }
-/* the steps (and the case's track): a numbered circle, a tick once done */
-.wl-osteps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; margin: 0; padding: 0; list-style: none; }
-.wl-osteps li { display: flex; align-items: center; gap: 10px; font-size: 14.5px; line-height: 1.4; font-weight: 500; color: var(--w-muted); }
-.wl-osteps .n { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #ebe4da; background: var(--w-white); font-size: 12.5px; line-height: 1; font-weight: 600; color: var(--w-muted); }
-.wl-osteps li.cur { color: var(--w-dark); font-weight: 700; }
-.wl-osteps li.cur .n { border-color: var(--w-dark); color: var(--w-dark); }
-.wl-osteps li.done { color: var(--w-dark); }
-.wl-osteps li.done .n { background: var(--w-dark); border-color: var(--w-dark); color: #fff; }
-.wl-osteps.track { gap: 12px; }
-.wl-osteps.track li + li::before { content: ""; width: 28px; height: 1.5px; background: #ebe4da; margin-inline-end: 2px; }
-.wl-osteps.track li.done + li::before { background: var(--w-dark); }
+/* the steps on top (and the case's track), owner 14 Dec 2026: "make them bigger and let it have a line in the middle".
+   A big numbered circle each, the name under it, joined by a line that fills in (a gentle sweep from the step before)
+   up to where he is. Done: espresso with a tick; now: brand orange with a soft ring; still to come: soft. */
+.wl-ostepw { padding: 26px 24px 22px; }
+.wl-steps { --sz: 46px; --gap: 12px; display: grid; grid-template-columns: repeat(var(--k, 3), minmax(0, 1fr)); max-width: 880px; margin: 0 auto; padding: 0; list-style: none; }
+.wl-steps.sm { --sz: 36px; --gap: 8px; max-width: none; }
+.wl-steps li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 6px; text-align: center; }
+.wl-steps li + li::before, .wl-steps li + li::after { content: ""; position: absolute; top: calc(var(--sz) / 2 - 1.5px); height: 3px; border-radius: 3px; inset-inline-start: calc(-50% + var(--sz) / 2 + var(--gap)); inset-inline-end: calc(50% + var(--sz) / 2 + var(--gap)); background: #ebe4da; }
+.wl-steps li + li::after { background: var(--w-dark); transform: scaleX(0); transform-origin: left center; transition: transform 0.7s var(--w-ease) 0.05s; }
+html[dir="rtl"] .wl-steps li + li::after { transform-origin: right center; }
+.wl-steps li.done::after, .wl-steps li.cur::after { transform: scaleX(1); animation: wlStepFill 0.7s var(--w-ease) both; }
+@keyframes wlStepFill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.wl-steps li.cur::after { background: linear-gradient(to right, var(--w-dark), #e67726); }
+html[dir="rtl"] .wl-steps li.cur::after { background: linear-gradient(to left, var(--w-dark), #e67726); }
+.wl-steps .n { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: var(--sz); height: var(--sz); border-radius: 50%; border: 2px solid #ebe4da; background: var(--w-soft); color: var(--w-muted); font-size: 17px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease, box-shadow 0.35s ease; }
+.wl-steps.sm .n { font-size: 14px; }
+.wl-steps li.cur .n { background: #e67726; border-color: #e67726; color: #fff; box-shadow: 0 0 0 6px #fdebdc; }
+.wl-steps li.done .n { background: var(--w-dark); border-color: var(--w-dark); color: #fff; }
+.wl-steps .l { display: grid; gap: 3px; }
+.wl-steps .l small { font-size: 12px; line-height: 1.3; font-weight: 500; color: var(--w-muted); }
+.wl-steps .l b { font-size: 15px; line-height: 1.4; font-weight: 500; color: var(--w-muted); }
+.wl-steps.sm .l b { font-size: 13.5px; }
+.wl-steps li.cur .l b { font-weight: 700; color: var(--w-dark); }
+.wl-steps li.cur .l small { color: #b85c17; }
+.wl-steps li.done .l b { color: var(--w-dark); }
+@media (max-width: 560px) {
+  .wl-steps { --sz: 38px; --gap: 8px; }
+  .wl-steps .l small { display: none; }
+  .wl-steps .l b { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wl-steps li + li::after, .wl-steps .n { transition: none; animation: none; }
+}
 /* the statement */
 .wl-otw { overflow-x: auto; }
 .wl-ot { width: 100%; min-width: 820px; border-collapse: collapse; font-size: 15px; }
@@ -490,10 +512,14 @@ svg.wl-sic { width: 24px; }
 .wl-ot td.b { font-weight: 700; }
 .wl-ot .end { text-align: end; }
 .wl-ot td.st .wl-otag { margin-inline-start: 6px; }
+.wl-ot button.on { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .wl-ot .on { font-weight: 700; color: var(--w-link); text-decoration: underline; text-decoration-color: rgba(138, 74, 18, 0.3); text-underline-offset: 3px; }
 .wl-ot .on:hover { text-decoration-color: currentColor; }
 .wl-ot .on:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; border-radius: 4px; }
-.wl-ot tr.sel td { background: #fdf6ec; }
+.wl-ot tbody tr.clk { cursor: pointer; }
+.wl-ot tbody tr.clk td { transition: background-color 0.15s ease; }
+.wl-ot tbody tr.clk:hover td { background: #fcfaf7; }
+.wl-ot tr.sel td, .wl-ot tbody tr.sel.clk:hover td { background: #fdf6ec; }
 .wl-ot .ck { width: 44px; }
 .wl-ot tfoot td { padding: 12px; border-top: 1.5px solid var(--w-dark); border-bottom: 0; font-weight: 700; }
 .wl-ot.sm td { height: 54px; padding-block: 8px; }
@@ -504,17 +530,18 @@ svg.wl-sic { width: 24px; }
 .wl-ounder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 32px; align-items: start; }
 .wl-orate h3 { margin: 0 0 8px; font-size: 14.5px; line-height: 1.4; font-weight: 700; }
 .wl-orate p { margin: 0 0 8px; font-size: 14px; line-height: 1.75; color: var(--w-ink2); }
-.wl-osum { margin: 0; padding: 14px 18px; border-radius: 14px; background: var(--w-soft); display: grid; gap: 8px; }
+.wl-osum { margin: 0; padding: 18px 20px; border-radius: 16px; background: var(--w-soft); display: grid; gap: 10px; }
 .wl-osum > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; color: var(--w-muted); }
-.wl-osum dd { margin: 0; font-weight: 700; color: var(--w-dark); }
-.wl-osum .due { border-top: 1px solid var(--w-div); padding-top: 8px; font-size: 16px; font-weight: 700; color: var(--w-dark); }
+.wl-osum dd { margin: 0; font-weight: 700; color: var(--w-dark); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wl-osum .due { border-top: 1.5px solid var(--w-dark); margin-top: 2px; padding-top: 12px; font-size: 17px; font-weight: 700; color: var(--w-dark); }
+.wl-osum .due dd { font-size: 19px; }
 /* «أرقامك»: five figures in a row */
 .wl-okpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; }
 .wl-okpis > div { padding: 0 20px; border-inline-start: 1px solid var(--w-line); }
 .wl-okpis > div:first-child { padding-inline-start: 0; border-inline-start: 0; }
 .wl-okpis > div { padding-block: 4px; }
 .wl-okpis dt { font-size: 13.5px; line-height: 1.4; color: var(--w-muted); }
-.wl-okpis dd { margin: 6px 0 0; font-size: 22px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--w-dark); }
+.wl-okpis dd { margin: 8px 0 0; font-family: var(--font-sans), var(--font-plex), system-ui, sans-serif; font-size: 24px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--w-dark); }
 /* the buttons under a card: «رجوع» at the start, the step's own at the end */
 .wl-oacts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .wl-oacts .two, .wl-confirm .two { display: flex; flex-wrap: wrap; gap: 10px; }

@@ -14,7 +14,13 @@ import {
   hoursText, OBJECTION_NOTE_MAX, OBJECTION_REASONS, rateText,
   type ObjectionCase, type ObjectionData, type ObjectionReason, type TapeLine,
 } from "./commission";
+import { Drawer, Money, OrderPanel, xIcon } from "./OrderBoard";
+import { boardCopy } from "./ordersContent";
+import { serverRows, type StoreOrderRow } from "./useStoreOrders";
+import { Skeleton } from "./Skeleton";
 import "./wallet.css";
+/* the order panel's look (the Orders page's own side panel, shown here read-only) */
+import "./orders.css";
 
 /* «اعترض على العمولة»: the merchant questions Dukkan's commission (the owner's process, 13 Dec 2026:
    docs/commission-objection-spec.md, its words word for word; laid out as the mock-up's objection page,
@@ -28,7 +34,11 @@ import "./wallet.css";
    3 «قبل أن ترفع اعتراضك»: what is being raised, four acknowledgments, «ارفع الاعتراض» and a confirmation in place.
    The case page «اعتراض #N»: date, orders, amount, the status track and the outcome per order. «تابع اعتراضك» on the
    Wallet and the bell's "your objection was answered" both lead here. The server checks everything again
-   (app/api/wallet/objection). */
+   (app/api/wallet/objection).
+   Owner, 14 Dec 2026: a click on an order (its number or its row, in any of the tables) opens that order's contents and
+   details in the Orders page's own side panel (OrderBoard.tsx OrderPanel), read-only: no move, no invoice, nothing to
+   change, with the order's commission under its delivery. The steps on top are big numbered circles joined by a line
+   that fills in as he goes, the current one in brand orange; «مستحق» under the sum has no "=", the "−" lines stay. */
 
 type T = (ar: string, en: string) => string;
 type Step = 1 | 2 | 3;
@@ -110,6 +120,32 @@ export function ObjectionPage() {
   /* one key per objection: a resend after a lost answer is the same case (the server's idempotency) */
   const key = useRef("");
   const head = useRef<HTMLHeadingElement>(null);
+  /* the order whose details are open (its number), and the orders already read once (GET /api/orders?number=: the
+     same order the Orders page opens from a link) */
+  const [peek, setPeek] = useState<{ n: number; state: "loading" | "ready" | "failed" } | null>(null);
+  const seen = useRef(new Map<number, StoreOrderRow>());
+  const peekN = useRef(0);
+  const openOrder = useCallback(async (n: number) => {
+    peekN.current = n;
+    if (seen.current.has(n)) return setPeek({ n, state: "ready" });
+    /* the panel opens once the order is in; only a slow answer shows it loading first (so it doesn't slide in twice) */
+    const slow = window.setTimeout(() => peekN.current === n && setPeek({ n, state: "loading" }), 250);
+    const r = onServer() ? await merchantCall(`/api/orders?number=${n}`, "GET") : null;
+    window.clearTimeout(slow);
+    const row = r?.status === 200 ? serverRows(r.data.orders)[0] : undefined;
+    if (row) seen.current.set(n, row);
+    /* closed, or another order opened meanwhile: this answer is kept for later, not shown */
+    if (peekN.current === n) setPeek({ n, state: row ? "ready" : "failed" });
+  }, []);
+  const closeOrder = useCallback(() => {
+    peekN.current = 0;
+    setPeek(null);
+  }, []);
+  /* a row opens its order, unless the click was on its own control (the checkbox and its cell, the number's button) */
+  const rowOpen = (n: number) => (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("input, button, a, label, select, .ck")) return;
+    void openOrder(n);
+  };
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -265,6 +301,39 @@ export function ObjectionPage() {
   const canObject = !!data?.on && lines.some(flaggable);
   const allAcked = acks.every(Boolean);
 
+  /* an order's number: opens its details (the row around it does too, for the mouse) */
+  const orderBtn = (n: number) => (
+    <button type="button" className="on" aria-haspopup="dialog" title={t("اعرض تفاصيل الطلب", "See the order's details")} onClick={() => void openOrder(n)}>
+      <bdi dir="ltr">#{n}</bdi>
+    </button>
+  );
+
+  /* in the order's panel, under its delivery: when it was placed and delivered, and Dukkan's commission on it, as the
+     statement counts it (the panel's own rows and money) */
+  const feeBox = (n: number, row: StoreOrderRow) => {
+    const x = lines.find((l) => l.n === n);
+    const c = latest?.lines.find((l) => l.n === n);
+    const fact = (k: React.ReactNode, v: React.ReactNode) => (
+      <div className="ob-row">
+        <span>{k}</span>
+        <b>{v}</b>
+      </div>
+    );
+    return (
+      <>
+        <h3 className="ob-h3">{t("عمولة دكان على هذا الطلب", "Dukkan's commission on this order")}</h3>
+        <div className="ob-soft ob-box">
+          {row.created > 0 && fact(t("تاريخ الطلب", "Ordered"), long(row.created))}
+          {x && fact(t("تاريخ التسليم", "Delivered"), long(x.at))}
+          {x && fact(t("المنتجات بعد الخصم", "Products after discount"), <Money n={x.base} lang={lang} />)}
+          {x && fact(t("النسبة", "Rate"), <bdi dir="ltr">{rateText(x.bp)}%</bdi>)}
+          {(x || c) && fact(t("العمولة", "Commission"), <Money n={x ? x.fee : (c as NonNullable<typeof c>).fee} lang={lang} />)}
+          {x && fact(t("الحالة", "Status"), <span className={`wl-pill ${x.state}`}>{stateWords(t, lang, x, now)}</span>)}
+        </div>
+      </>
+    );
+  };
+
   /* the statement: the same table in step 1 (to read) and step 2 (a checkbox per order) */
   const statement = (pick: boolean) => (
     <div className="wl-otw">
@@ -290,7 +359,7 @@ export function ObjectionPage() {
           {lines.map((x) => {
             const on = pick && picks.has(x.n);
             return (
-              <tr key={x.n} className={on ? "sel" : undefined}>
+              <tr key={x.n} className={on ? "sel clk" : "clk"} onClick={rowOpen(x.n)}>
                 {pick && (
                   <td className="ck">
                     <input
@@ -303,11 +372,7 @@ export function ObjectionPage() {
                     />
                   </td>
                 )}
-                <td>
-                  <a className="on" href={`/orders?open=${x.n}`} target="_blank" rel="noopener noreferrer" title={t("افتح الطلب", "Open the order")}>
-                    <bdi dir="ltr">#{x.n}</bdi>
-                  </a>
-                </td>
+                <td>{orderBtn(x.n)}</td>
                 <td>{short(x.at)}</td>
                 <td className="b end">{jod(x.base)}</td>
                 <td className="end">
@@ -399,7 +464,7 @@ export function ObjectionPage() {
                 </>
               ) : undefined,
             )}
-            <CaseView t={t} c={latest} reviewDays={data.reviewDays} long={long} jod={jod} />
+            <CaseView t={t} c={latest} reviewDays={data.reviewDays} long={long} jod={jod} orderBtn={orderBtn} rowOpen={rowOpen} />
             {data.on && latest.status === "answered" && lines.some(flaggable) && (
               <div className="wl-oacts">
                 <span />
@@ -417,19 +482,9 @@ export function ObjectionPage() {
         ) : (
           <>
             {pageHead(t("اعترض على العمولة", "Question this commission"))}
-            <ol className="wl-osteps" aria-label={t("الخطوات", "Steps")}>
-              {stepNames.map((name, i) => {
-                const st = i + 1 < step ? "done" : i + 1 === step ? "cur" : "";
-                return (
-                  <li key={name} className={st} aria-current={st === "cur" ? "step" : undefined}>
-                    <span className="n" aria-hidden>
-                      {st === "done" ? <Tick /> : i + 1}
-                    </span>
-                    <span>{name}</span>
-                  </li>
-                );
-              })}
-            </ol>
+            <div className="wl-panel wl-ostepw">
+              <Steps label={t("الخطوات", "Steps")} names={stepNames} at={step} word={(k) => t(`الخطوة ${k}`, `Step ${k}`)} />
+            </div>
 
             {step === 1 && (
               <Fragment key="s1">
@@ -472,7 +527,7 @@ export function ObjectionPage() {
                         </div>
                       )}
                       <div className="due">
-                        <dt>{t("= مستحق", "= Due")}</dt>
+                        <dt>{t("مستحق", "Due")}</dt>
                         <dd>{jod(totals.due)}</dd>
                       </div>
                     </dl>
@@ -669,10 +724,8 @@ export function ObjectionPage() {
                         {flagged.map((x) => {
                           const p = picks.get(x.n) as Pick;
                           return (
-                            <tr key={x.n}>
-                              <td className="b">
-                                <bdi dir="ltr">#{x.n}</bdi>
-                              </td>
+                            <tr key={x.n} className="clk" onClick={rowOpen(x.n)}>
+                              <td className="b">{orderBtn(x.n)}</td>
                               <td>{p.reason ? reasonWords(t, p.reason) : ""}</td>
                               <td className="b end">{p.reason === "wrong_amount" ? jod(claimNum(p.claimed)) : "—"}</td>
                               <td className="b end">{jod(x.fee)}</td>
@@ -771,21 +824,92 @@ export function ObjectionPage() {
           </>
         )}
       </main>
+      {/* in .wl for the Wallet's colours (its status pills), as the toast below */}
+      {peek && (
+        <div className="wl">
+          {peek.state === "ready" && seen.current.get(peek.n) ? (
+            /* the Orders page's own panel, read-only (no move, no invoice), with this order's commission under its delivery */
+            <OrderPanel row={seen.current.get(peek.n) as StoreOrderRow} lang={lang} onClose={closeOrder} extras={feeBox(peek.n, seen.current.get(peek.n) as StoreOrderRow)} />
+          ) : (
+            <Drawer label={`${boardCopy[lang].order} #${peek.n}`} onClose={closeOrder}>
+              <header>
+                <span className="ob-av" aria-hidden>
+                  #
+                </span>
+                <b>
+                  {boardCopy[lang].order} <bdi dir="ltr">#{peek.n}</bdi>
+                </b>
+                <span className="flex-1" />
+                <button type="button" className="ob-x" onClick={closeOrder} aria-label={boardCopy[lang].close} data-autofocus>
+                  {xIcon}
+                </button>
+              </header>
+              <div className="body">
+                {peek.state === "failed" ? (
+                  <p role="alert" className="rounded-xl bg-amber-500/15 px-4 py-3 text-sm font-medium text-amber-900">
+                    {t("تعذّر فتح الطلب الآن.", "The order couldn't open right now.")}{" "}
+                    {onServer() && (
+                      <button type="button" className="font-bold underline underline-offset-2" onClick={() => void openOrder(peek.n)}>
+                        {t("حاول مجددًا", "Try again")}
+                      </button>
+                    )}
+                  </p>
+                ) : (
+                  <div className="grid gap-3" aria-busy="true">
+                    <Skeleton className="h-16" />
+                    <Skeleton className="h-11" />
+                    <Skeleton className="h-11" />
+                    <Skeleton className="h-28" />
+                  </div>
+                )}
+              </div>
+            </Drawer>
+          )}
+        </div>
+      )}
       {/* PARITY: use Toast */}
       <WalletToast msg={toast} />
     </div>
   );
 }
 
-const Tick = () => (
-  <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden>
+const Tick = ({ size = 13 }: { size?: number }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden>
     <path d="M5 12.5l4.2 4L19 7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
+/** The steps (and the case's track): a big numbered circle each, joined by a line that fills in up to where he is (a
+    gentle sweep when he moves on), the name under it. Done: espresso with a tick; now: brand orange with a soft ring;
+    still to come: soft. `at` is the current step (1-based); past the last one, every step is done and the last is the
+    current. `word`: the small "Step 1" over each name (the steps on top; the case's track has none). */
+function Steps({ label, names, at, word, small = false }: { label: string; names: string[]; at: number; word?: (k: number) => string; small?: boolean }) {
+  const last = Math.min(at, names.length);
+  return (
+    <ol className={`wl-steps${small ? " sm" : ""}`} aria-label={label} style={{ "--k": names.length } as React.CSSProperties}>
+      {names.map((name, i) => {
+        const st = i + 1 < at ? "done" : i + 1 === at ? "cur" : "";
+        return (
+          <li key={name} className={st} aria-current={i + 1 === last ? "step" : undefined}>
+            <span className="n" aria-hidden>
+              {st === "done" ? <Tick size={small ? 15 : 18} /> : i + 1}
+            </span>
+            <span className="l">
+              {word && <small>{word(i + 1)}</small>}
+              <b>{name}</b>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /* ---------- «اعتراض #N»: the case page ---------- */
-function CaseView({ t, c, reviewDays, long, jod }: {
+function CaseView({ t, c, reviewDays, long, jod, orderBtn, rowOpen }: {
   t: T; c: ObjectionCase; reviewDays: number; long: (ms: number) => string; jod: (n: number) => React.ReactNode;
+  /* an order's number and its row: both open its details */
+  orderBtn: (n: number) => React.ReactNode; rowOpen: (n: number) => (e: React.MouseEvent) => void;
 }) {
   const answered = c.status === "answered";
   const steps = [t("استلمنا اعتراضك", "We got your objection"), t("قيد المراجعة", "Under review"), t("الرد", "Answer")];
@@ -808,19 +932,8 @@ function CaseView({ t, c, reviewDays, long, jod }: {
             <dd>{jod(c.amount)}</dd>
           </div>
         </dl>
-        <ol className="wl-osteps track" aria-label={t("حالة الاعتراض", "Where your objection stands")}>
-          {steps.map((s, i) => {
-            const st = answered || i === 0 ? "done" : i === 1 ? "cur" : "";
-            return (
-              <li key={s} className={st} aria-current={(answered ? i === 2 : i === 1) ? "step" : undefined}>
-                <span className="n" aria-hidden>
-                  {st === "done" ? <Tick /> : i + 1}
-                </span>
-                <span>{s}</span>
-              </li>
-            );
-          })}
-        </ol>
+        {/* answered: every step done, «الرد» the current one; open: received done, «قيد المراجعة» now */}
+        <Steps small label={t("حالة الاعتراض", "Where your objection stands")} names={steps} at={answered ? steps.length + 1 : 2} />
       </div>
       {answered ? (
         c.answer && (
@@ -851,10 +964,8 @@ function CaseView({ t, c, reviewDays, long, jod }: {
           </thead>
           <tbody>
             {c.lines.map((l) => (
-              <tr key={l.n}>
-                <td className="b">
-                  <bdi dir="ltr">#{l.n}</bdi>
-                </td>
+              <tr key={l.n} className="clk" onClick={rowOpen(l.n)}>
+                <td className="b">{orderBtn(l.n)}</td>
                 <td>{reasonWords(t, l.reason)}</td>
                 <td className="b end">{l.reason === "wrong_amount" && l.claimed !== null ? jod(l.claimed) : "—"}</td>
                 <td className="b end">{jod(l.fee)}</td>

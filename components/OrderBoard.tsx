@@ -119,7 +119,7 @@ export const IC = {
   mail: { d: ["M5 4H19C20.6569 4 22 5.34315 22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17V7C2 5.34315 3.34315 4 5 4ZM2 7L11.2929 11C11.7154 11.2817 12.2846 11.2817 12.7071 11L22 7"], tint: "M2 7L11.2929 11C11.7154 11.2817 12.2846 11.2817 12.7071 11L22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17Z" },
 };
 
-const xIcon = (
+export const xIcon = (
   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
     <path d="M6 6l12 12M18 6 6 18" />
   </svg>
