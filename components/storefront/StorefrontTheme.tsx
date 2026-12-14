@@ -68,10 +68,11 @@ function addressOf(v: View): string {
 }
 
 /* In the designer: the open settings point at a part of the store that is empty or hidden. It gets a dashed place with what
-   will show there, so he sees where his change goes (customers never see it). */
+   will show there, so he sees where his change goes (customers never see it). Dukkan's orange edge on the pale orange
+   tint, with espresso words (about 14:1 on the tint), like the designer's editing frame (it was teal). */
 function SpotHole({ spot, text, className = "" }: { spot: string; text: string; className?: string }) {
   return (
-    <span data-spot={spot} className={`inline-flex items-center justify-center rounded-lg border-2 border-dashed border-[#e67726] bg-[#e67726]/10 px-3 py-1.5 text-xs font-bold text-[#b85c17] ${className}`}>
+    <span data-spot={spot} className={`inline-flex items-center justify-center rounded-lg border-2 border-dashed border-[#e67726] bg-[#fbd9bf] px-3 py-1.5 text-xs font-bold text-[#1b120c] ${className}`}>
       {text}
     </span>
   );
