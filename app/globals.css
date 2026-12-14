@@ -29,7 +29,7 @@
   --brand-pale: 255 227 196; /* #ffe3c4 */
   --brand-mist: 255 241 228; /* #fff1e4 */
   --brand-ink: 20 20 20; /* #141414 */
-  --brand-dark: 10 10 10; /* #0a0a0a */
+  --brand-dark: 27 18 12; /* espresso #1b120c (was neutral #0a0a0a; owner, 14 Dec: the dark strips are espresso, never neutral black) */
 
   /* The merchant dashboard's espresso set (the redesign mock-up, 13 Dec 2026: work-in-progress-dashboard-diwan.html
      :root). Their own names (dk-*), so the older tokens above keep meaning what every other page expects: `ink` here is
