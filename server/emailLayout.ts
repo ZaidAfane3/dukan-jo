@@ -46,7 +46,7 @@ export type ReceiptRow = { label: string; note?: string; value: string };
 export type ReceiptItem = { name: string; note?: string; qty: number; price?: string; image?: string; initial: string };
 /** An order written out as a paper receipt (an order's emails: server/emailWords.ts orderReceipt): the store's name as
     its letterhead, the receipt's title and facts (number, date, where it goes), the products, the sums, the total, and
-    a stamp with how it is paid */
+    how it is paid, as a plain line */
 export type EmailReceipt = {
   store: string;
   title: string;
@@ -231,8 +231,7 @@ function detailsBox(lang: EmailLang, details: EmailDetail[]): string {
    and "more touch"): a slip narrower than the card, on paper with a faint grain, torn zig-zag at both ends (PNGs:
    scripts/email-receipt-edges.mjs). On it: the store's name as a letterhead with a short orange rule; the order's
    facts; each product with its picture (or a pale tile with its first letter), its name, its size, a small "×2" and
-   its price; the sums over a faint «D»; the total, larger, in the display font; and a stamp with how it is paid, set
-   at a slight angle (a mail app that can't turn it shows it straight). Mail apps that show no background pictures
+   its price; the sums over a faint «D»; the total, larger, in the display font; and how it is paid as a plain line under it. Mail apps that show no background pictures
    (Outlook on Windows) draw the plain paper colour. */
 const PAPER = "#FBF7F1";
 const SLIP_W = 460;
@@ -290,12 +289,9 @@ function receiptBox(lang: EmailLang, r: EmailReceipt): string {
   const total = `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:${r.sums.length ? 10 : 0}px;border-top:2px solid ${INK}"><tr>
 <td dir="${dir}" style="padding:12px 0 4px;font-family:${DISPLAY};font-size:18px;font-weight:700;color:${INK};text-align:${start}">${escapeHtml(r.total.label)}</td>
 <td dir="${dir}" style="padding:12px 0 4px;font-family:${DISPLAY};font-size:23px;font-weight:700;color:${INK};text-align:${end};white-space:nowrap">${escapeHtml(r.total.value)}</td></tr></table>`;
-  /* the stamp: an ink-orange frame like a rubber stamp, turned a little toward the reading direction */
-  const turn = lang === "ar" ? 5 : -5;
+  /* how it is paid: a plain line under the total, like the sums above it (owner, 15 Dec 2026: no rubber stamp) */
   const stamp = r.stamp
-    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px"><tr><td align="${end}" style="text-align:${end}">
-<div dir="${dir}" style="display:inline-block;padding:6px 14px;border:2px solid ${ORANGE};border-radius:8px;transform:rotate(${turn}deg);-webkit-transform:rotate(${turn}deg);text-align:center;color:${ORANGE}"><span style="display:block;font-family:${DISPLAY};font-size:10px;font-weight:600;line-height:1.4;${lang === "en" ? "letter-spacing:2px;text-transform:uppercase;" : ""}">${escapeHtml(r.stamp.label)}</span><span style="display:block;font-family:${DISPLAY};font-size:14px;font-weight:700;line-height:1.4">${escapeHtml(r.stamp.value)}</span></div>
-</td></tr></table>`
+    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;border-top:1px dashed ${LINE}"><tr>${td(start, `padding-top:10px;font-size:14px;line-height:1.5;color:${MUTED}`, escapeHtml(r.stamp.label))}${td(end, `padding-top:10px;font-size:14px;line-height:1.5;font-weight:700;color:${INK};white-space:nowrap`, escapeHtml(r.stamp.value))}</tr></table>`
     : "";
   /* the watermark sits behind the sums and the stamp, at the end of the line; a short receipt (the total alone) has no
      room for it beside the amount */
