@@ -243,7 +243,9 @@ export function StatefulButton({ state = "idle", children, loadingText, successT
 
   return (
     /* only the colour changes on hover (the page's classes): a hover scale would blur the words */
-    <motion.button whileTap={calm || busy ? undefined : { scale: pressScale }} transition={SPRING_PRESS} disabled={disabled || busy} aria-busy={busy} {...rest}>
+    /* data-save-state: a failed save ("Try again", "Check connection") turns the button red, whatever its colour was
+       (owner, 14 Dec 2026: red, not black; app/globals.css [data-save-state]) */
+    <motion.button whileTap={calm || busy ? undefined : { scale: pressScale }} transition={SPRING_PRESS} disabled={disabled || busy} aria-busy={busy} data-save-state={state} {...rest}>
       <span aria-live="polite" className="relative inline-flex items-center justify-center overflow-hidden align-middle">
         <AnimatePresence initial={false}>
           {state === "loading" && (

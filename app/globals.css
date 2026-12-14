@@ -1214,3 +1214,14 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
   .invoice-page-chrome { display: none; }
   .invoice-page .a4-sheet { page: invoice; width: 210mm; max-width: none; min-height: 297mm; aspect-ratio: auto; border-radius: 0; box-shadow: none; padding: 14mm 15mm; font-size: 12px; }
 }
+
+/* A save that failed ("Try again" / "Check connection", components/StatefulButton.tsx): the button turns the dashboard's
+   red with white words and icon, on every page and whatever the button's own colour (owner, 14 Dec 2026: red, not black).
+   !important because each page gives its save button its own background and text classes. */
+button[data-save-state="error"],
+button[data-save-state="offline"] {
+  background-color: rgb(var(--dk-bad)) !important;
+  border-color: rgb(var(--dk-bad)) !important;
+  color: #fff !important;
+  transition: background-color .25s, border-color .25s, color .25s;
+}
