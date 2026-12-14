@@ -41,14 +41,49 @@ export function InvoiceLink({ settings, data, marks, store }: {
   );
 }
 
-/** What the page says when its link opens no invoice: a wrong link, or invoice emails switched off in Diwan */
-export function InvoiceGone({ why }: { why: "missing" | "off" }) {
+/** Why the page opens no invoice: a wrong link, invoice emails switched off in Diwan, an expired link, an order cancelled
+    or deleted, or too many opens in a short while */
+export type GoneWhy = "missing" | "off" | "expired" | "gone" | "slow";
+
+/** What the page says when its link opens no invoice, in Arabic and English (the link doesn't say which the customer
+    reads). For an expired link or an order no longer there: the store's name (to its page) and a way to reach it.
+    data-invoice-state tells middleware.ts which status the page is sent with (410, 404 or 429). */
+export function InvoiceGone({ why, store }: { why: GoneWhy; store?: { name: string; url: string; contact: string } }) {
   const w = invoicePageCopy[why];
+  const c = invoicePageCopy;
   return (
-    <main className="dash grid min-h-screen place-items-center bg-page px-5">
+    <main data-invoice-state={why} className="dash grid min-h-screen place-items-center bg-page px-5">
       <div className="grid max-w-[460px] gap-3 rounded-[18px] border border-fg/10 bg-card px-6 py-6 text-center">
         <p dir="rtl" lang="ar" className="text-[15px] font-semibold leading-[1.7]">{w.ar}</p>
         <p dir="ltr" lang="en" className="text-[14px] leading-[1.6] text-muted">{w.en}</p>
+        {store && (
+          <div className="mt-1 grid justify-items-center gap-2 border-t border-fg/10 pt-4">
+            <p className="text-[14px]">
+              <span className="text-muted">
+                <span lang="ar">{c.store.ar}</span> · <span lang="en">{c.store.en}</span>:{" "}
+              </span>
+              {store.url ? (
+                <a href={store.url} rel="noopener" className="font-semibold underline-offset-2 hover:underline">
+                  {store.name}
+                </a>
+              ) : (
+                <b className="font-semibold">{store.name}</b>
+              )}
+            </p>
+            {store.contact && (
+              <a
+                href={store.contact}
+                rel="noopener noreferrer"
+                target={store.contact.startsWith("https:") ? "_blank" : undefined}
+                className="inline-flex h-[40px] items-center rounded-full bg-fg px-5 text-[13px] font-semibold text-white transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              >
+                <span lang="ar">{c.contact.ar}</span>
+                <span className="mx-1.5 opacity-50">·</span>
+                <span lang="en">{c.contact.en}</span>
+              </a>
+            )}
+          </div>
+        )}
       </div>
     </main>
   );

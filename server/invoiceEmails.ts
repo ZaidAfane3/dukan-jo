@@ -8,6 +8,8 @@ import { safeStoredImage } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { safePicture, sanitizePages } from "@/components/safeDesign";
 import { inLang, KNOWN_CITIES } from "@/components/safeOrder";
+import { latin } from "@/components/digits";
+import { jordanNumber } from "@/components/phone";
 import { SITE_HOST, storeUrl } from "@/components/siteAddress";
 import type { SheetData } from "@/components/InvoiceSheet";
 import type { LogoConfig } from "@/components/storefront/config";
@@ -36,10 +38,19 @@ import { readSetting, readSettings } from "./settings";
 
    The invoice is a link, not an attached PDF: the app makes no PDFs (the merchant prints the A4 sheet from his browser),
    and a link needs no new library, can't carry a forged attachment, and stops working when Diwan switches invoice emails
-   off. The link is /invoice?t=<token>: the store's id, the order's id and a keyed signature of both (server/crypto.ts
-   blind), so it can't be made up for another order. Anyone holding it can open that one invoice without signing in, as
-   with the private document links; the page (app/invoice) draws the same A4 sheet the merchant prints, with his saved
-   invoice settings, from the order as the server keeps it, and lets the customer print it or save it as a PDF. */
+   off. The link is /invoice?t=<token>: the store's id, the order's id, the time the email was sent and a keyed signature
+   of all three (server/crypto.ts blind), so it can't be made up for another order, nor made to last longer by changing
+   its time. Anyone holding it can open that one invoice without signing in, as with the private document links; the
+   page (app/invoice) draws the same A4 sheet the merchant prints, with his saved invoice settings, from the order as the
+   server keeps it, and lets the customer print it or save it as a PDF.
+
+   What the link can't do (owner, 14 Dec 2026):
+   - it works for Diwan's number of days from when it was sent (invoice_emails.days, 90 to start), then says it has
+     expired, with the store's name and a way to reach it;
+   - it stops at once when the order is cancelled or deleted ("no longer available"), or Diwan turns invoice emails off;
+   - its sheet carries less about the customer than the merchant's own: his name, the city and only the start of the
+     street (the rest hidden), and any phone number in the order's note masked to its last 3 digits. This is done here,
+     so the full address and numbers never reach the browser. */
 
 const isDev = () => process.env.NODE_ENV !== "production";
 const masked = (to: string) => `${to.split("@")[0]?.slice(0, 1) ?? ""}…@${to.split("@")[1] ?? ""}`;
@@ -55,21 +66,21 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 
 /* ---------------- the link ---------------- */
 
-const invoiceSig = (accountId: string, orderId: string) => blind(`invoice-link:${accountId}:${orderId}`).slice(0, 32);
-const TOKEN = /^(\d{1,18})-(\d{1,18})-([0-9a-f]{32})$/;
+const invoiceSig = (accountId: string, orderId: string, sent: string) => blind(`invoice-link:${accountId}:${orderId}:${sent}`).slice(0, 32);
+const TOKEN = /^(\d{1,18})-(\d{1,18})-(\d{9,11})-([0-9a-f]{32})$/;
 
-/** The token of one order's invoice link */
-export const invoiceToken = (accountId: string, orderId: string) => `${accountId}-${orderId}-${invoiceSig(accountId, orderId)}`;
+/** The token of one order's invoice link, sent at `sent` (seconds since 1970; now by default) */
+export const invoiceToken = (accountId: string, orderId: string, sent = Math.floor(Date.now() / 1000)) => `${accountId}-${orderId}-${sent}-${invoiceSig(accountId, orderId, String(sent))}`;
 /** The page an invoice email's button opens (app/invoice) */
 export const invoicePage = (token: string) => `https://${SITE_HOST}/invoice?t=${token}`;
 
-/** The store and the order a link names, when its signature is right; else null */
-export function readInvoiceToken(t: unknown): { accountId: string; orderId: string } | null {
+/** The store and the order a link names, and when it was sent, when its signature is right; else null */
+export function readInvoiceToken(t: unknown): { accountId: string; orderId: string; sent: number } | null {
   const m = typeof t === "string" ? TOKEN.exec(t) : null;
   if (!m) return null;
-  const want = Buffer.from(invoiceSig(m[1], m[2]));
-  const got = Buffer.from(m[3]);
-  return want.length === got.length && timingSafeEqual(want, got) ? { accountId: m[1], orderId: m[2] } : null;
+  const want = Buffer.from(invoiceSig(m[1], m[2], m[3]));
+  const got = Buffer.from(m[4]);
+  return want.length === got.length && timingSafeEqual(want, got) ? { accountId: m[1], orderId: m[2], sent: Number(m[3]) } : null;
 }
 
 /* ---------------- sending ---------------- */
@@ -147,32 +158,91 @@ export type InvoiceView = {
   store: { name: string; color: string; url: string; logo: LogoConfig | null; setupLogo: string };
 };
 
-/** The invoice a link names, or "off" while Diwan has invoice emails off, or null (a wrong link, an order or store
-    that is gone, a suspended store) */
-export async function invoiceForLink(t: unknown): Promise<InvoiceView | "off" | null> {
+/** The store a link that stopped working names, so its customer can ask it for the invoice: its name, its page, and a way
+    to reach it (its WhatsApp, else its phone; "" when it has neither) */
+export type InvoiceStore = { name: string; url: string; contact: string };
+
+/** Why a link opens no invoice: "missing" (not a real link, or its store is gone or suspended), "off" (Diwan has invoice
+    emails off), "expired" (older than Diwan's days) or "gone" (its order was cancelled or deleted). The last two name
+    the store. */
+export type InvoiceStop = { why: "missing" | "off" } | { why: "expired" | "gone"; store: InvoiceStore };
+
+/* a few minutes of difference between clocks are allowed; a link "sent" later than that is no link this server made */
+const CLOCK_SKEW = 5 * 60;
+
+/** The store's WhatsApp chat, else its phone, as a link; "" when it has neither */
+function contactOf(setup: ReturnType<typeof cleanSetup>): string {
+  const wa = setup?.whatsapp?.trim() ?? "";
+  if (wa) {
+    const jo = jordanNumber(wa);
+    if (jo) return `https://wa.me/962${jo}`;
+    const d = latin(wa).replace(/\D/g, "").replace(/^00/, "");
+    if (d.length >= 8) return `https://wa.me/${d}`;
+  }
+  const phone = setup?.phone?.trim() ?? "";
+  if (phone) {
+    const jo = jordanNumber(phone);
+    if (jo) return `tel:+962${jo}`;
+    const d = latin(phone).replace(/\D/g, "");
+    if (d.length >= 7) return `tel:${phone.trim().startsWith("+") ? "+" : ""}${d}`;
+  }
+  return "";
+}
+
+/* Phone numbers in a text the customer's link shows (the order's note): each kept to its first 2 and last 3 digits, the
+   rest dots (0791234567: 07•••••567). A number is 7 digits or more, written with spaces or dashes between or not, in
+   Latin or Arabic digits. */
+const NUMBER = /\+?[0-9٠-٩۰-۹](?:[\s-]?[0-9٠-٩۰-۹]){6,}/g;
+export function maskPhones(v: string): string {
+  return v.replace(NUMBER, (m) => {
+    const d = latin(m).replace(/\D/g, "");
+    return `${d.slice(0, 2)}${"•".repeat(Math.max(0, d.length - 5))}${d.slice(-3)}`;
+  });
+}
+
+/* Only the start of a street address: its first part (up to the first comma or line), at most 3 words and 24 letters,
+   then "…" when anything was left out. «شارع الجامعة، عمارة 12، الطابق 3» → «شارع الجامعة …» */
+export function streetStart(address: string): string {
+  const all = address.replace(/\s+/g, " ").trim();
+  if (!all) return "";
+  let start = all.split(/[,،؛;\n]/)[0].trim().split(" ").slice(0, 3).join(" ");
+  if (start.length > 24) start = start.slice(0, 24).trim();
+  start = maskPhones(start);
+  return start.length < all.length ? `${start} …` : start;
+}
+
+/** The invoice a link names, or why it opens none (InvoiceStop) */
+export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceStop> {
   const who = readInvoiceToken(t);
-  if (!who) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (!who || who.sent > now + CLOCK_SKEW) return { why: "missing" };
   const sw = await readSettings(["invoice_emails", "invoice_marks", "store_legal_templates", "info_pages"]);
-  if (!sw.invoice_emails.on) return "off";
+  if (!sw.invoice_emails.on) return { why: "off" };
   const pool = await db();
   const { rows: shops } = await pool.query(`SELECT slug, name, status FROM shops WHERE account_id = $1`, [who.accountId]);
   const shop = shops[0];
-  if (!shop || shop.status === "suspended") return null;
+  if (!shop || shop.status === "suspended") return { why: "missing" };
+  const { rows: saved } = await pool.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [who.accountId, [INVOICE_KEY, "seen-setup", "seen-storefront", "seen-pages"]]);
+  const data = new Map<string, string>(saved.map((r) => [String(r.key), String(r.value)]));
+  const setup = cleanSetup(parse(data.get("seen-setup")));
+  const slug = text(shop.slug);
+  const storeName = setup?.name || text(shop.name) || slug;
+  const named = (): InvoiceStore => ({ name: storeName, url: slug ? storeUrl(slug) : "", contact: contactOf(setup) });
+
+  /* older than Diwan's days (read now, so a change there applies to the links already sent too) */
+  if (now - who.sent > sw.invoice_emails.days * 24 * 60 * 60) return { why: "expired", store: named() };
   const { rows: orders } = await pool.query(
-    `SELECT number, created_at, items, subtotal, discount, delivery_fee, total, fulfil, ship_by, payment_method, customer_name, city, address, notes
+    `SELECT number, created_at, status, items, subtotal, discount, delivery_fee, total, fulfil, ship_by, payment_method, customer_name, city, address, notes
        FROM store_orders WHERE id = $1 AND account_id = $2`,
     [who.orderId, who.accountId],
   );
   const o = orders[0];
-  if (!o) return null;
-  const { rows: saved } = await pool.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[])`, [who.accountId, [INVOICE_KEY, "seen-setup", "seen-storefront", "seen-pages"]]);
-  const data = new Map<string, string>(saved.map((r) => [String(r.key), String(r.value)]));
+  /* the signature is right, so the order was there: deleted since, or cancelled */
+  if (!o || o.status === "cancelled") return { why: "gone", store: named() };
 
   const settings = cleanInvoice(parse(data.get(INVOICE_KEY)));
   const L: Lang = settings.invoiceLang === "en" ? "en" : "ar";
   const w = invoiceWords[L];
-  const setup = cleanSetup(parse(data.get("seen-setup")));
-  const slug = text(shop.slug);
 
   /* the logo the store shows (its designer's choice; "auto" is the setup's logo), as server/publicStore.ts reads it */
   const design = parse(data.get("seen-storefront"));
@@ -214,13 +284,14 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | "off" | 
   return {
     settings,
     marks: sw.invoice_marks.on,
-    store: { name: setup?.name || text(shop.name) || slug, color: setup?.color || "#e67726", url: slug ? storeUrl(slug) : "", logo, setupLogo: setup?.logo ?? "" },
+    store: { name: storeName, color: setup?.color || "#e67726", url: slug ? storeUrl(slug) : "", logo, setupLogo: setup?.logo ?? "" },
     data: {
       invoiceNo: text(o.number),
       orderNo: text(o.number),
       date: created.toLocaleString(dateLocale(L), { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Amman" }),
       customer: text(o.customer_name).trim(),
-      customerAddress: pickup ? w.pickup : [text(o.address).trim(), city ? inLang(city, KNOWN_CITIES, L) : ""].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
+      /* the city, then only the start of the street (the merchant's own invoice has the whole address) */
+      customerAddress: pickup ? w.pickup : [city ? inLang(city, KNOWN_CITIES, L) : "", streetStart(text(o.address))].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,
       carrier,
       method: pay === "cash" || pay === "cliq" || pay === "card" ? w[pay] : undefined,
       items,
@@ -228,7 +299,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | "off" | 
       delivery: pickup ? 0 : Number(o.delivery_fee) || 0,
       ...(discount ? { discount } : {}),
       total: Number(o.total) || 0,
-      note: text(o.notes).trim() || undefined,
+      note: maskPhones(text(o.notes).trim()) || undefined,
       policy: policy || undefined,
       phone: setup?.phone || setup?.whatsapp || undefined,
       storeAddress: [ship?.address, ship?.city ? inLang(ship.city, KNOWN_CITIES, L) : ""].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,

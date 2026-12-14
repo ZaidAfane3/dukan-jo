@@ -547,16 +547,61 @@ function InvoiceMarks({ e }: { e: Entry<"invoice_marks"> }) {
 
 /* Whether a store's invoice is emailed to its customer at the order status the merchant chose («متى تُرسل الفاتورة»), as
    a link to the invoice's page (server/invoiceEmails.ts). Off: the choice is gone from the merchant's invoice settings,
-   nothing is sent, and invoice links already sent open no invoice. Owner's rule: every new feature has its switch here. */
+   nothing is sent, and invoice links already sent open no invoice. Owner's rule: every new feature has its switch here.
+   Under the switch: how many days a link keeps opening its invoice (1 to 365), counted from when its email was sent. */
 function InvoiceEmails({ e }: { e: Entry<"invoice_emails"> }) {
   const t = useT();
+  const s = useSaver("invoice_emails", e);
+  const v = s.value;
+  const name = t("Invoice emails", "إرسال الفواتير بالبريد");
+  /* the box keeps what is typed; the saved value changes only on Save */
+  const [days, setDays] = useState(String(e.value.days));
+  useEffect(() => setDays(String(s.value.days)), [s.value.days]);
+  const n = wholeIn(days, 1, LIMITS.invoiceLinkDaysMax);
   return (
-    <OnOffSetting
-      k="invoice_emails"
-      e={e}
-      name={t("Invoice emails", "إرسال الفواتير بالبريد")}
+    <Section
+      title={name}
       sub={t("When an order reaches the status the merchant chose, the customer gets an email from the store with a link to view and print the invoice (only if they gave an email).", "عندما يصل الطلب إلى الحالة التي اختارها التاجر، يصل الزبون بريد من المتجر فيه رابط لعرض الفاتورة وطباعتها (إن كتب بريده).")}
-    />
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
+      onSave={() => void s.save({ on: v.on, days: n ?? NaN })}
+    >
+      <div className="flex items-center gap-3">
+        <p className="flex-1 text-sm font-semibold">{v.on ? t("On", "مفعّلة") : t("Off", "متوقفة")}</p>
+        {/* a switch, read by screen readers as one */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={v.on}
+          aria-label={name}
+          onClick={() => s.setValue({ ...v, on: !v.on })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-primary" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
+      <div>
+        <label htmlFor="invoice-link-days" className="mb-1 block text-xs font-semibold text-muted">
+          {t("How long an invoice link works (days)", "مدة صلاحية رابط الفاتورة (أيام)")}
+        </label>
+        <input
+          id="invoice-link-days"
+          dir="ltr"
+          type="text"
+          inputMode="numeric"
+          maxLength={3}
+          className={`${field} w-32`}
+          value={days}
+          aria-invalid={n === null}
+          aria-describedby={n === null ? "invoice-link-days-bad" : undefined}
+          onChange={(x) => setDays(latin(x.target.value))}
+        />
+        {n === null && <p id="invoice-link-days-bad" className="mt-1 text-xs text-red-600">{t(`A whole number of days from 1 to ${LIMITS.invoiceLinkDaysMax}.`, `عدد أيام صحيح من 1 إلى ${LIMITS.invoiceLinkDaysMax}.`)}</p>}
+        <p className="mt-1 text-xs text-muted">{t("Counted from when the email was sent. After it, the link shows that it has expired; a change here applies to links already sent too.", "تُحسب من وقت إرسال البريد. بعدها يُظهر الرابط أن صلاحيته انتهت، والتغيير هنا يسري على الروابط المرسلة أيضًا.")}</p>
+      </div>
+    </Section>
   );
 }
 
@@ -575,7 +620,7 @@ function NewOrderPopup({ e }: { e: Entry<"new_order_popup"> }) {
 }
 
 /* One platform switch with its own save button and audit line (the same save pattern as the other settings) */
-function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "invoice_emails" | "new_order_popup">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
+function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
   const t = useT();
   const s = useSaver(k, e);
   const on = s.value.on;

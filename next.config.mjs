@@ -73,7 +73,7 @@ const nextConfig = {
          Pages only, never files (a last part with an extension): the theme screenshots in /themes and the demo stores'
          photos in /demo are pictures of the public landing page, not private screens. */
       ...["diwan", "dashboard", "onboarding", "orders", "products", "reports", "settings", "design", "themes", "pages", "marketing",
-        "delivery", "store-link", "support", "preview", "store", "demo", "from-dukkan", "suspended", "unsubscribe"].flatMap((p) =>
+        "delivery", "store-link", "support", "preview", "store", "demo", "from-dukkan", "suspended", "unsubscribe", "invoice"].flatMap((p) =>
         [`/${p}`, `/${p}/:path((?!.*\\.\\w+$).*)`].map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] })),
       ),
       /* Pages (and their in-app answers, ?_rsc=) are never kept by a cache in between. Next sends the pages it draws

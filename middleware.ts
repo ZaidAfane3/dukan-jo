@@ -31,34 +31,65 @@ const PASSED = "x-dukkan-store-checked";
    app/sitemap.ts), never a store page. */
 const SITE_FILES = new Set(["robots.txt", "sitemap.xml"]);
 
-/* Asks this server for the page at the visitor's address (marked PASSED, so it comes straight to the page) and gives it
-   with a 404. null when it is not a not-found page in HTML or it can't be had within the time: the caller goes on as
-   before. Encodings and lengths are dropped, since fetch has already unpacked the body. */
-async function notFoundPage(req: NextRequest, base: string): Promise<NextResponse | null> {
+/* Asks this server for the page at the visitor's address (marked PASSED, so it comes straight to the page): its HTML and
+   its headers, to be handed on with another status. null when it is not an HTML page or it can't be had within the
+   time. Encodings and lengths are dropped, since fetch has already unpacked the body. `asGet`: asked with GET even for a
+   HEAD (the body is read here, never sent on for a HEAD). */
+async function selfPage(req: NextRequest, base: string, asGet = false): Promise<{ status: number; html: string; headers: Headers } | null> {
   const headers = new Headers(req.headers);
   for (const h of ["host", "connection", "content-length", "accept-encoding"]) headers.delete(h);
   headers.set(PASSED, "1");
   try {
     const r = await fetch(new URL(`${req.nextUrl.pathname}${req.nextUrl.search}`, base), {
-      method: req.method,
+      method: asGet ? "GET" : req.method,
       headers,
       cache: "no-store",
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
-    if (r.status !== 200 && r.status !== 404) return null;
     if (!(r.headers.get("content-type") ?? "").toLowerCase().startsWith("text/html")) return null;
-    const body = req.method === "HEAD" ? null : await r.text();
+    const html = req.method === "HEAD" && !asGet ? "" : await r.text();
     const out = new Headers();
     r.headers.forEach((v, k) => {
       if (!/^(content-encoding|content-length|transfer-encoding|connection|keep-alive|x-middleware-)/i.test(k) && k.toLowerCase() !== "set-cookie") out.set(k, v);
     });
     for (const c of r.headers.getSetCookie()) out.append("set-cookie", c);
     out.set("Cache-Control", "no-store");
-    return new NextResponse(body, { status: 404, headers: out });
+    return { status: r.status, html, headers: out };
   } catch {
     return null;
   }
+}
+
+/* The page at the visitor's address with a 404. null when it is not a not-found page in HTML or it can't be had within
+   the time: the caller goes on as before. */
+async function notFoundPage(req: NextRequest, base: string): Promise<NextResponse | null> {
+  const p = await selfPage(req, base);
+  if (!p || (p.status !== 200 && p.status !== 404)) return null;
+  return new NextResponse(req.method === "HEAD" ? null : p.html, { status: 404, headers: p.headers });
+}
+
+/* A store's invoice opened from its customer's email (app/invoice). The page says itself why a link opens no invoice
+   (components/InvoiceLink.tsx InvoiceGone, data-invoice-state), but it can't set its own status, so for a page load
+   it is asked of this server here and handed on with the status that says it: 410 for a link that expired or an order
+   cancelled or deleted, 404 for no such invoice (or invoice emails off in Diwan), 429 for too many opens, 200 for the
+   invoice. Never kept by any cache (no-store, private), never listed by search engines. When the page can't be had in
+   time it is drawn as usual (with a 200, the same words). The mark can't be forged by an order's words: React writes a
+   quote inside text as &quot; (and as \" in its data), so only the attribute itself reads data-invoice-state="...". */
+const INVOICE_STATUS: Record<string, number> = { expired: 410, gone: 410, missing: 404, off: 404, slow: 429 };
+async function invoicePage(req: NextRequest): Promise<NextResponse> {
+  const seal = (res: NextResponse) => {
+    res.headers.set("Cache-Control", "no-store, private");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    res.headers.set("Referrer-Policy", "no-referrer");
+    return res;
+  };
+  if (!pageLoad(req)) return seal(NextResponse.next());
+  const p = await selfPage(req, selfBase(req), true);
+  if (!p || p.status !== 200) return seal(NextResponse.next());
+  const state = /data-invoice-state="([a-z]+)"/.exec(p.html)?.[1];
+  const status = state ? INVOICE_STATUS[state] ?? 404 : 200;
+  return seal(new NextResponse(req.method === "HEAD" ? null : p.html, { status, headers: p.headers }));
 }
 
 /* The address of this same server, asked from inside: on the live site the public address goes out through Cloudflare
@@ -184,6 +215,7 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next({ request: { headers } });
   }
   if (req.headers.has(PASSED)) return NextResponse.next();
+  if (path === "/invoice") return invoicePage(req);
   if (!isStoreAddress(path)) {
     const name = path.replace(/^\/+|\/+$/g, "");
     /* one part, not Next's own, a page being opened */
