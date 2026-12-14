@@ -10,7 +10,8 @@ import { useSaveState } from "@/components/StatefulButton";
 import { area, Badge, Btn, card, field, Loaded, SaveBtn, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 
 /* One store's part of Dukkan's commission on its Diwan page (app/diwan/(console)/shops/[id]): its Dukkan Card, what it
-   owes Dukkan (all time), its own commission values (empty: Diwan's default, Settings), the payment notices its
+   owes Dukkan (all time), its own commission values (empty: Diwan's default, Settings; the Dukkan Card thresholds are
+   the same for every store, owner 14 Dec 2026, so they are set only in Settings and not here), the payment notices its
    merchant sent from his Wallet, each confirmed (a payment toward the commission is marked received) or not (with a
    reason he reads), and his objections to the commission, answered order by order. Every change asks for the staff
    member's own password (server/staffConfirm.ts). */
@@ -155,9 +156,6 @@ export function ShopCommission({ id, onChange }: { id: string; onChange?: () => 
                         ["rateBp", t("Commission", "العمولة"), (v: number) => `${rateText(v)}%`],
                         ["payHours", t("Hours to pay", "ساعات الدفع"), (v: number) => f.num(v)],
                         ["graceDays", t("Grace days", "أيام السماح"), (v: number) => f.num(v)],
-                        ["silver", t("Silver card at", "البطاقة الفضية عند"), (v: number) => f.num(v)],
-                        ["gold", t("Gold card at", "البطاقة الذهبية عند"), (v: number) => f.num(v)],
-                        ["black", t("Black card at", "البطاقة السوداء عند"), (v: number) => f.num(v)],
                       ] as const
                     ).map(([k, label, show]) => (
                       <div key={k} className="contents">
@@ -247,9 +245,7 @@ function NoticeBadge({ status }: { status: Notice["status"] }) {
 const failWords = (t: (en: string, ar: string) => string, r: { status: number; data: any }) =>
   passwordAgainWords(t, r.data) ??
   (r.data?.result === "invalid"
-    ? r.data?.fields?.includes?.("levels")
-      ? t("The cards must go up: Silver below Gold, Gold below Black.", "يجب أن تتصاعد البطاقات: الفضية قبل الذهبية، والذهبية قبل السوداء.")
-      : t("Check the fields.", "تحقق من الحقول.")
+    ? t("Check the fields.", "تحقق من الحقول.")
     : r.data?.result === "answered"
       ? t("This notice was already answered. Reload the page.", "تمّ الرد على هذا الإشعار من قبل. أعد تحميل الصفحة.")
       : r.status === 0
@@ -263,9 +259,6 @@ function ValuesForm({ id, d, close, saved }: { id: string; d: Data; close: () =>
     rate: own.rateBp !== undefined ? rateText(own.rateBp) : "",
     payHours: own.payHours !== undefined ? String(own.payHours) : "",
     graceDays: own.graceDays !== undefined ? String(own.graceDays) : "",
-    silver: own.silver !== undefined ? String(own.silver) : "",
-    gold: own.gold !== undefined ? String(own.gold) : "",
-    black: own.black !== undefined ? String(own.black) : "",
   });
   const [myPassword, setMyPassword] = useState("");
   const [error, setError] = useState("");
@@ -281,9 +274,6 @@ function ValuesForm({ id, d, close, saved }: { id: string; d: Data; close: () =>
     ["rate", t("Commission (%)", "العمولة (%)"), rateText(def.rateBp)],
     ["payHours", t("Hours to pay", "ساعات الدفع"), String(def.payHours)],
     ["graceDays", t("Grace days", "أيام السماح"), String(def.graceDays)],
-    ["silver", t("Silver card at (delivered)", "البطاقة الفضية عند (مُسلَّمًا)"), String(def.silver)],
-    ["gold", t("Gold card at (delivered)", "البطاقة الذهبية عند (مُسلَّمًا)"), String(def.gold)],
-    ["black", t("Black card at (delivered)", "البطاقة السوداء عند (مُسلَّمًا)"), String(def.black)],
   ];
   const save = async () => {
     if (sending.current) return;

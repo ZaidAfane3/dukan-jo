@@ -1121,7 +1121,8 @@ function TemplateCard({ info, onChange }: { info: Data["template"]; onChange: ()
 
 /* The commission merchants pay Dukkan on each delivered order, the time they have to pay it, the grace after, and the
    delivered orders each Dukkan Card needs (Silver opens CliQ for a store's customers). Sample values until decided; a
-   store can have its own on its page. A new rate or time applies to orders placed after the change. */
+   store can have its own commission, time to pay and grace on its page, but the cards' numbers are the same for every
+   store (owner, 14 Dec 2026). A new rate or time applies to orders placed after the change. */
 function Commission({ e }: { e: Entry<"commission"> }) {
   const t = useT();
   const s = useSaver("commission", e);
@@ -1163,8 +1164,8 @@ function Commission({ e }: { e: Entry<"commission"> }) {
     <Section
       title={t("Dukkan's commission and cards", "عمولة دكان والبطاقات")}
       sub={t(
-        "The default for every store: the commission on each delivered order, the time to pay it and the grace after, and the delivered orders each Dukkan Card needs. A store's page can set its own. A new commission or time applies to orders placed after the change.",
-        "القيمة الافتراضية لكل المتاجر: العمولة على كل طلب مُسلَّم، ومدة دفعها ومهلة السماح بعدها، والطلبات المُسلَّمة التي تحتاجها كل بطاقة من بطاقات دكان. يمكن تحديد قيم خاصة في صفحة المتجر. تسري العمولة أو المدة الجديدة على الطلبات بعد التغيير.",
+        "The default for every store: the commission on each delivered order, the time to pay it and the grace after, and the delivered orders each Dukkan Card needs. A store's page can set its own commission, time to pay and grace; the cards are the same for every store. A new commission or time applies to orders placed after the change.",
+        "القيمة الافتراضية لكل المتاجر: العمولة على كل طلب مُسلَّم، ومدة دفعها ومهلة السماح بعدها، والطلبات المُسلَّمة التي تحتاجها كل بطاقة من بطاقات دكان. يمكن تحديد عمولة ومدة دفع ومهلة سماح خاصة في صفحة المتجر، أما البطاقات فواحدة لكل المتاجر. تسري العمولة أو المدة الجديدة على الطلبات بعد التغيير.",
       )}
       info={s.info}
       state={s.state}

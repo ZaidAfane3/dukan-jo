@@ -1255,7 +1255,9 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS store_orders_delivered ON store_orders (account_id) WHERE status = 'delivered';
 
   /* One store's own commission values, set on its Diwan page; a NULL column takes Diwan's default (platform_settings
-     'commission'). No row: every value is the default. */
+     'commission'). No row: every value is the default. level_silver / level_gold / level_black are no longer read or
+     written: the card thresholds are the same for every store (owner, 14 Dec 2026). The columns and any values saved
+     before stay, unused. */
   CREATE TABLE IF NOT EXISTS shop_commission (
     account_id   BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
     rate_bp      INTEGER CHECK (rate_bp BETWEEN 0 AND 5000),

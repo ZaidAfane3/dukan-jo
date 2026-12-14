@@ -64,8 +64,8 @@ export type StoreLegalTemplates = Record<LegalPage, LegalTemplate>;
 export type SupportContact = { phone: string; whatsapp: string; email: string };
 
 /* Dukkan's commission and the Dukkan Card (components/commission.ts, server/commission.ts). Not decided yet (owner,
-   12 Dec 2026): these are sample starting values staff change in Diwan, and a store can have its own on its Diwan page
-   (shop_commission). rateBp: the commission in hundredths of a percent (250 = 2.5%) of each delivered order's products
+   12 Dec 2026): these are sample starting values staff change in Diwan, and a store can have its own rate, hours and
+   grace on its Diwan page (shop_commission); the card thresholds are the same for every store (owner, 14 Dec 2026). rateBp: the commission in hundredths of a percent (250 = 2.5%) of each delivered order's products
    after the discount; payHours: the hours the merchant has to pay it, counted from the end of the store's return period
    for the order (from delivery while there is none); graceDays: the grace after it is late; silver / gold / black: the
    delivered orders each card needs (the Orange card is the start, 0). */
