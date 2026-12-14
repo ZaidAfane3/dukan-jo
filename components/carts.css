@@ -133,7 +133,7 @@ html[lang="ar"] .cz-head h1 em { font-style: normal; font-size: 1.12em; font-fam
 .cz-tot { font-size: 19px; font-weight: 700; white-space: nowrap; }
 .cz-tot small { font-size: 12px; color: var(--cz-muted); font-weight: 600; }
 .cz-sent { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--cz-good); font-weight: 600; white-space: nowrap; }
-.cz-rm { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--cz-ink); color: var(--cz-page); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: transform 0.2s var(--cz-ease), background 0.2s; }
+.cz-rm { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px; border: 0; background: rgb(var(--dk-btn-ink)); color: var(--cz-page); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: transform 0.2s var(--cz-ease), background 0.2s; }
 .cz-rm:hover:not(:disabled) { transform: translateY(-1px); background: var(--cz-brand); }
 .cz-rm.again { background: var(--cz-white); color: var(--cz-ink); box-shadow: inset 0 0 0 1px var(--cz-line); }
 .cz-rm.again:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--cz-ink); background: var(--cz-white); }

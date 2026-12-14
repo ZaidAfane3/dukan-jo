@@ -367,7 +367,7 @@ export function StoreLink() {
                       state={saving.state}
                       disabled={!canSave}
                       title={tour ? demoOffText(lang) : undefined}
-                      className="me-2 flex-none whitespace-nowrap rounded-full bg-[#1b120c] px-3 py-1.5 text-xs font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-40"
+                      className="me-2 flex-none whitespace-nowrap rounded-full bg-btn-ink px-3 py-1.5 text-xs font-semibold text-white transition enabled:hover:bg-btn-ink-hover disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {c.save}
                     </StatefulButton>
@@ -388,7 +388,7 @@ export function StoreLink() {
                     </p>
                     <div className="mt-4 flex flex-wrap gap-3">
                       {/* PARITY: use <Button variant="ink"> */}
-                      <StatefulButton type="button" autoFocus state={saving.state} onClick={() => saveSlug(true)} className="h-10 rounded-full bg-[#1b120c] px-5 text-[13px] font-semibold text-white transition">{c.warnYes}</StatefulButton>
+                      <StatefulButton type="button" autoFocus state={saving.state} onClick={() => saveSlug(true)} className="h-10 rounded-full bg-btn-ink px-5 text-[13px] font-semibold text-white transition enabled:hover:bg-btn-ink-hover">{c.warnYes}</StatefulButton>
                       {/* PARITY: use <Button variant="ghost"> */}
                       <button type="button" onClick={() => setConfirming("")} className="h-10 rounded-full border border-[#ebe4da] bg-white px-5 text-[13px] font-semibold transition hover:bg-[#f6f2ec]">{c.cancel}</button>
                     </div>

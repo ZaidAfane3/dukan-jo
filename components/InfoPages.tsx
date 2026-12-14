@@ -65,7 +65,7 @@ const themePage = (id: number) => id >= 9100 && id < 9300;
 const field =
   "w-full rounded-xl border border-[#ebe4da] bg-white px-3.5 text-sm text-[#1B120C] outline-none transition placeholder:text-[#6e5f52]/80 focus:border-[#1B120C] focus:shadow-[0_0_0_3px_rgba(27,18,12,.1)]";
 /* PARITY: use <EspressoButton> (dark «ink» button and the ghost one; the shared buttons are built on build-shared-2026-12-13) */
-const btnInk = `inline-flex items-center justify-center gap-2 rounded-full bg-[#1B120C] px-4 text-[13px] font-semibold text-[#F8F5EF] transition hover:-translate-y-px active:scale-[.97]`;
+const btnInk = `inline-flex items-center justify-center gap-2 rounded-full bg-btn-ink px-4 text-[13px] font-semibold text-[#F8F5EF] transition hover:-translate-y-px hover:bg-btn-ink-hover active:scale-[.97]`;
 const btnGhost = "inline-flex items-center justify-center gap-2 rounded-full border border-[#ebe4da] bg-white px-4 text-[13px] font-semibold text-[#1B120C] transition hover:-translate-y-px active:scale-[.97]";
 
 const copy = {

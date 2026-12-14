@@ -37,6 +37,9 @@ const config: Config = {
         /* the merchant dashboard's espresso set (app/globals.css, redesign mock-up 13 Dec 2026) */
         "dk-ink": channel("dk-ink"),
         "dk-ink-2": channel("dk-ink-2"),
+        /* the main dark buttons (globals.css --dk-btn-ink): bg-btn-ink, and hover:bg-btn-ink-hover */
+        "btn-ink": channel("dk-btn-ink"),
+        "btn-ink-hover": channel("dk-btn-ink-hover"),
         "dk-muted": channel("dk-muted"),
         "dk-line": channel("dk-line"),
         "dk-soft": channel("dk-soft"),

@@ -47,8 +47,8 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 .ob-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; transition: transform 0.2s var(--o-ease), background 0.25s, color 0.25s, box-shadow 0.25s, border-color 0.25s; }
 .ob-btn:active { transform: scale(0.97); }
 .ob-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.ob-btn--ink { background: var(--o-ink); color: #f8f5ef; }
-.ob-btn--ink:hover:not(:disabled) { background: var(--o-ink-2); }
+.ob-btn--ink { background: rgb(var(--dk-btn-ink)); color: #f8f5ef; }
+.ob-btn--ink:hover:not(:disabled) { background: rgb(var(--dk-btn-ink-hover)); }
 .ob-btn--ghost { border: 1px solid var(--o-line); background: var(--o-white); }
 .ob-btn--ghost:hover:not(:disabled) { border-color: #d9cdbf; }
 .ob-btn--sm { padding: 7px 13px; font-size: 12.5px; }

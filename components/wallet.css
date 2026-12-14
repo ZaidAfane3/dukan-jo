@@ -32,7 +32,9 @@
   --w-paid-ink: #1f7a4d;
   --w-lt: #f6dcd7;
   --w-lt-ink: #b93a2b;
-  --w-paybtn: #1b120c;
+  /* the main dark buttons («ادفع», «إرسال», «التالي»): the dashboard's one button espresso (globals.css --dk-btn-ink) */
+  --w-paybtn: rgb(var(--dk-btn-ink));
+  --w-paybtn-hover: rgb(var(--dk-btn-ink-hover));
   /* the mock-up's espresso ink (its --ink), for the dark rules, ticks and step numbers; its pale-orange chip and the
      dark orange of small numbers (--brand-tint, --brand-ink); its beige hover and the soft spring of its switches */
   --w-dark: #1b120c;
@@ -120,8 +122,8 @@ html[lang="en"] .wl-title em { font-family: var(--font-lp-calli), Georgia, serif
 .wl-sdl .b { font-size: 14px; line-height: 22px; color: var(--w-muted); }
 .wl-sdl .b > b { font-weight: 700; color: var(--w-late); }
 .wl-sdl .r { font-size: 13.5px; line-height: 21px; color: var(--w-late); white-space: normal; max-width: 52ch; }
-.wl-paybtn { flex: none; border: 0; cursor: pointer; background: var(--w-paybtn); color: var(--w-paybtn-ink); font-size: 15px; line-height: 24px; font-weight: 700; padding: 10px 22px; border-radius: 999px; transition: opacity 0.2s; }
-.wl-paybtn:hover { opacity: 0.88; }
+.wl-paybtn { flex: none; border: 0; cursor: pointer; background: var(--w-paybtn); color: var(--w-paybtn-ink); font-size: 15px; line-height: 24px; font-weight: 700; padding: 10px 22px; border-radius: 999px; transition: background-color 0.2s; }
+.wl-paybtn:hover { background: var(--w-paybtn-hover); }
 .wl-paybtn:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; }
 .wl-sact { flex: none; display: flex; align-items: center; justify-content: flex-end; }
 /* the strip's buttons: «اعترض على العمولة» (a quiet text link to its own page) beside «ادفع العمولة» */
@@ -322,7 +324,8 @@ button.wl-sw { cursor: pointer; }
 .wl-lvact { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
 .wl-lvmsg { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.5; font-weight: 600; opacity: 0; transform: translateY(6px); transition: opacity 0.7s var(--w-ease), transform 0.7s var(--w-ease); }
 .wl-lvmsg.on { opacity: 1; transform: none; }
-.wl-lvbtn { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--w-dark); color: var(--w-page); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.wl-lvbtn { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--w-paybtn); color: var(--w-page); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color 0.2s; }
+.wl-lvbtn:hover:not(:disabled) { background: var(--w-paybtn-hover); }
 .wl-lvbtn:disabled { opacity: 0.55; cursor: default; }
 .wl-lvbtn:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; }
 /* the replay's card: the old one fades out over the new one (a calm cross-fade) */
@@ -420,7 +423,8 @@ svg.wl-sic { width: 24px; }
 .wl-ta { width: 100%; height: clamp(116px, 15vh, 150px); min-height: 116px; resize: none; border-radius: 12px; border: 1px solid rgb(var(--fg) / 0.15); background: var(--w-white); color: var(--w-ink); font: inherit; font-size: 15px; padding: 10px 12px; }
 .wl-ta:focus { outline: none; border-color: rgb(var(--primary)); box-shadow: 0 0 0 3px rgb(var(--primary) / 0.25); }
 .wl-err { margin: 0; font-size: 14px; color: var(--w-bad); }
-.wl-send { position: relative; display: inline-flex; align-items: center; justify-content: center; margin-top: auto; height: 56px; padding: 0 22px; border: 0; border-radius: 999px; cursor: pointer; background: var(--w-paybtn); color: var(--w-paybtn-ink); font-size: 16px; font-weight: 700; flex: none; }
+.wl-send { position: relative; display: inline-flex; align-items: center; justify-content: center; margin-top: auto; height: 56px; padding: 0 22px; border: 0; border-radius: 999px; cursor: pointer; background: var(--w-paybtn); color: var(--w-paybtn-ink); font-size: 16px; font-weight: 700; flex: none; transition: background-color 0.2s; }
+.wl-send:hover { background: var(--w-paybtn-hover); }
 .wl-send:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; }
 .wl-send > .lbl { transition: opacity 0.2s ease; }
 .wl-send .dots { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; opacity: 0; transition: opacity 0.2s ease; pointer-events: none; }
@@ -550,8 +554,8 @@ html[dir="rtl"] .wl-steps li.cur::after { background: linear-gradient(to left, v
 .wl-ghost:hover:not(:disabled) { border-color: var(--w-dark); }
 .wl-ghost:disabled { opacity: 0.45; cursor: not-allowed; }
 .wl-ghost:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; }
-.wl-obtn { display: inline-flex; align-items: center; justify-content: center; padding: 12px 22px; border: 0; border-radius: 999px; background: var(--w-paybtn); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
-.wl-obtn:hover:not(:disabled):not([aria-disabled="true"]) { opacity: 0.88; }
+.wl-obtn { display: inline-flex; align-items: center; justify-content: center; padding: 12px 22px; border: 0; border-radius: 999px; background: var(--w-paybtn); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: background-color 0.2s, opacity 0.2s; }
+.wl-obtn:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--w-paybtn-hover); }
 .wl-obtn:disabled, .wl-obtn[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
 .wl-obtn:focus-visible { outline: 2px solid var(--w-brand); outline-offset: 2px; }
 /* step 2: a reason per ticked order */

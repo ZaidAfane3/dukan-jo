@@ -746,7 +746,7 @@ export function Settings() {
           {/* Save under both cards, at the end of the row (mock-up themes-account.js:672).
               PARITY: use <Button variant="ink"> (the espresso pill) once merged; it stays a StatefulButton. */}
           <div className="mt-[18px] flex animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both] justify-end">
-            <StatefulButton type="submit" state={saving.state} className="min-w-[132px] justify-center rounded-full bg-[#1b120c] px-[26px] py-3 text-sm font-semibold text-white transition hover:-translate-y-px disabled:opacity-60">
+            <StatefulButton type="submit" state={saving.state} className="min-w-[132px] justify-center rounded-full bg-btn-ink px-[26px] py-3 text-sm font-semibold text-white transition hover:-translate-y-px enabled:hover:bg-btn-ink-hover disabled:opacity-60">
               {s.save}
             </StatefulButton>
           </div>

@@ -244,7 +244,7 @@ export function ImageCropper({
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button type="button" onClick={onCancel} className="rounded-full border border-[#ebe4da] bg-white px-4 py-[9px] text-[13px] font-semibold transition hover:border-[#34251a]">{w.cancel}</button>
           {/* PARITY: use the shared ink button */}
-          <button type="button" disabled={busy || scanning} onClick={() => void use()} className="rounded-full bg-[#1b120c] px-4 py-[9px] text-[13px] font-semibold text-[#f8f5ef] transition hover:bg-[#34251a] disabled:opacity-50">{busy ? "…" : w.done}</button>
+          <button type="button" disabled={busy || scanning} onClick={() => void use()} className="rounded-full bg-btn-ink px-4 py-[9px] text-[13px] font-semibold text-[#f8f5ef] transition enabled:hover:bg-btn-ink-hover disabled:opacity-50">{busy ? "…" : w.done}</button>
         </div>
       </div>
     );

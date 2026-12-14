@@ -56,8 +56,8 @@
 .rp-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.4 var(--font-sans); white-space: nowrap; transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.2s; }
 .rp-btn--ghost { background: var(--r-white); border: 1px solid var(--r-line); color: var(--r-ink); }
 .rp-btn--ghost:hover { border-color: var(--r-ink); }
-.rp-btn--ink { background: var(--r-ink); color: #f8f5ef; }
-.rp-btn--ink:hover { background: var(--r-ink-2); transform: translateY(-1px); }
+.rp-btn--ink { background: rgb(var(--dk-btn-ink)); color: #f8f5ef; }
+.rp-btn--ink:hover { background: rgb(var(--dk-btn-ink-hover)); transform: translateY(-1px); }
 /* «أقسام التقارير · قريبًا»: not open yet, so quieter and a little smaller than the two report buttons */
 .rp-btn--soon { background: transparent; border: 1px dashed var(--r-line); color: var(--r-muted); cursor: not-allowed; padding: 8px 12px; gap: 6px; }
 .rp-btn--soon small { font-size: 11px; background: var(--r-soft); border-radius: 999px; padding: 3px 8px; }

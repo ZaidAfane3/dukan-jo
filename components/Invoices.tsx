@@ -398,7 +398,7 @@ export function Invoices() {
               {/* Save closes the page, under the last box */}
               <div className="flex items-center gap-3 pt-1.5">
                 {/* always dark, as in the mock-up: with nothing changed it does nothing */}
-                <StatefulButton type="button" onClick={save} state={saving.state} successText={c.saved} className="h-[46px] rounded-full bg-fg px-[26px] text-[13px] font-semibold text-white transition hover:-translate-y-0.5">
+                <StatefulButton type="button" onClick={save} state={saving.state} successText={c.saved} className="h-[46px] rounded-full bg-btn-ink px-[26px] text-[13px] font-semibold text-white transition hover:-translate-y-0.5 enabled:hover:bg-btn-ink-hover">
                   {c.save}
                 </StatefulButton>
               </div>

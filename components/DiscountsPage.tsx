@@ -62,7 +62,7 @@ const tone = {
 const field = `w-full rounded-xl border ${tone.line} bg-white px-3 py-2.5 text-sm outline-none transition focus:border-[#e67726] focus:shadow-[0_0_0_3px_#e6772633] aria-[invalid=true]:border-[#c0362c]`;
 /* the mock-up's pill buttons: black (ink), outlined (ghost), pale red (bad) */
 const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-[9px] text-[13px] font-semibold transition duration-200 active:scale-[.97]";
-const btnInk = `${btn} bg-[#1b120c] text-white hover:bg-[#34251a]`;
+const btnInk = `${btn} bg-btn-ink text-white hover:bg-btn-ink-hover`;
 const btnGhost = `${btn} border ${tone.line} bg-white text-[#1b120c] hover:bg-[#f6f2ec]`;
 const btnBad = `${btn} bg-[#fbe6e4] text-[#c0362c] hover:bg-[#f7d3cf]`;
 /* the mock-up's spring for the windows */

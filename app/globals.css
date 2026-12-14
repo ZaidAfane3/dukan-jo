@@ -37,6 +37,12 @@
      border-dk-line, bg-dk-tint… */
   --dk-ink: 27 18 12; /* espresso #1b120c: text, the main pill button */
   --dk-ink-2: 52 37 26; /* #34251a: menu rows, softer text */
+  /* The main dark buttons («التالي», «حفظ», «ادفع», «إنشاء…») in the dashboard and Diwan: espresso, a bit lighter than the
+     text (owner, 14 Dec 2026), going to the full espresso on hover. One place for every dark button: .dk-btn--ink, the
+     Tailwind bg-btn-ink / hover:bg-btn-ink-hover, and each page's own dark pill (orders, products, reports, carts, home,
+     wallet .css) read these two. */
+  --dk-btn-ink: 52 37 26; /* #34251a */
+  --dk-btn-ink-hover: 27 18 12; /* #1b120c */
   --dk-muted: 110 95 82; /* #6e5f52: quiet text */
   --dk-line: 235 228 218; /* #ebe4da: card and box lines */
   --dk-soft: 246 242 236; /* #f6f2ec: hovers, soft panels */
@@ -872,14 +878,15 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
    Each rule names the mock-up line it follows (work-in-progress-dashboard-diwan.html). Light only. */
 
 /* buttons (html:91-98): a round pill in Readex Pro that lifts on hover and shrinks a little while pressed. The main one
-   is espresso; ghost is white with a line; good is green; bad is the soft red; sm is the small size */
+   is espresso (the lighter --dk-btn-ink, darker on hover); ghost is white with a line; good is green; bad is the soft red; sm is the small size */
 .dk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.55 var(--font-sans), system-ui, sans-serif; white-space: nowrap; transition: transform .2s var(--dk-ease), background-color .25s, color .25s, box-shadow .25s, border-color .25s; cursor: pointer; border: 1px solid transparent; }
 .dk-btn:hover:not(:disabled) { transform: translateY(-1px); }
 .dk-btn:active:not(:disabled) { transform: scale(.97); }
 .dk-btn:disabled { opacity: .5; cursor: not-allowed; }
 .dk-btn:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
 .dk-btn svg { flex: none; }
-.dk-btn--ink { background: rgb(var(--dk-ink)); color: #fff; }
+.dk-btn--ink { background: rgb(var(--dk-btn-ink)); color: #fff; }
+.dk-btn--ink:hover:not(:disabled) { background: rgb(var(--dk-btn-ink-hover)); }
 .dk-btn--ghost { border-color: rgb(var(--dk-line)); background: #fff; color: rgb(var(--dk-ink)); }
 .dk-btn--good { background: rgb(var(--dk-good)); color: #fff; }
 .dk-btn--bad { background: rgb(var(--dk-bad-tint)); color: rgb(var(--dk-bad)); }
