@@ -129,7 +129,7 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
 /** What to say when the store address is well formed but belongs to the platform (RESERVED_SLUGS in safe.ts). */
 /* also for a link with a rude word in it: the same words, without saying which word */
 /* the mock-up's words (Store link page, 6 Dec 2026), the same in the store setup */
-export const reservedSlugError = { en: "This link is reserved by Dukkan, you can’t take it. Try another name.", ar: "هذا الرابط محجوز لدكّان، لا يمكنك أخذه. جرّب اسمًا آخر." };
+export const reservedSlugError = { en: "This link is reserved by Dukkan, you can’t take it. Try another name.", ar: "هذا الرابط محجوز لدكان، لا يمكنك أخذه. جرّب اسمًا آخر." };
 
 /* ---------------- support tickets ---------------- */
 
