@@ -50,6 +50,7 @@ export default function SettingsPage() {
               {/* the merchants' order archive: on or off, and the time delivered orders leave the board by default */}
               <OrderArchive e={d.settings.order_archive} />
               <InvoicePrinting e={d.settings.invoice_printing} />
+              <InvoiceMarks e={d.settings.invoice_marks} />
               <NewOrderPopup e={d.settings.new_order_popup} />
               <ProductAlerts e={d.settings.product_alerts} />
               <StoreQr e={d.settings.store_qr} />
@@ -528,6 +529,21 @@ function InvoicePrinting({ e }: { e: Entry<"invoice_printing"> }) {
   );
 }
 
+/* Whether merchants' invoices carry their watermark and stamp (the two pictures of «تخصيص الفواتير»). Off: the boxes are
+   gone from the merchant's invoice settings, no invoice draws them, and a save keeps the pictures the server already has
+   (server/invoiceMarks.ts). Owner's rule: every new feature has its switch here. */
+function InvoiceMarks({ e }: { e: Entry<"invoice_marks"> }) {
+  const t = useT();
+  return (
+    <OnOffSetting
+      k="invoice_marks"
+      e={e}
+      name={t("Invoice watermark and stamp", "العلامة المائية والختم في الفاتورة")}
+      sub={t("Merchants upload a watermark and a stamp in their invoice settings, and both are printed on their A4 invoices.", "يرفع التاجر علامة مائية وختمًا من إعدادات الفاتورة، ويُطبعان على فواتيره بحجم A4.")}
+    />
+  );
+}
+
 /* Whether a merchant's dashboard pops up «طلب جديد #n» in the corner when a customer's order arrives while it is open
    (components/dash/Toast.tsx). Off: the order still reaches his bell and his Orders page, with no pop-up. */
 function NewOrderPopup({ e }: { e: Entry<"new_order_popup"> }) {
@@ -543,7 +559,7 @@ function NewOrderPopup({ e }: { e: Entry<"new_order_popup"> }) {
 }
 
 /* One platform switch with its own save button and audit line (the same save pattern as the other settings) */
-function OnOffSetting<K extends "invoice_printing" | "new_order_popup">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
+function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
   const t = useT();
   const s = useSaver(k, e);
   const on = s.value.on;

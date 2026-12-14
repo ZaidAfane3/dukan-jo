@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { dateLocale, type Lang } from "./content";
-import { defaultInvoice, invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ordersContent";
+import { defaultInvoice, INVOICE_KEY, invoiceCopy, invoiceWords, type InvoiceSettings, type Pos } from "./ordersContent";
 import { cleanInvoice, cleanProduct, parseList, type Order } from "./records";
 import { KNOWN_CITIES, inLang } from "./safeOrder";
 import { initialOf } from "./safe";
@@ -24,8 +24,7 @@ import { pagesForShow } from "./diwan/platformSettings";
    mock-up (redesign/wip/store-settings.js, item 29): white paper in A4 shape, dashed rules, the logo in a circle. The
    paper stays white with near-black text whatever the page around it, because it is what gets printed. */
 
-/** Where the merchant's invoice settings are kept (synced to his account with his other store data) */
-export const INVOICE_KEY = "seen-invoice";
+export { INVOICE_KEY };
 
 /** The invoice settings saved in this browser, each checked again (a broken one goes back to its default) */
 export function loadInvoice(): InvoiceSettings {
@@ -162,18 +161,28 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
 
 const DASH = "border-0 border-t-[1.5px] border-dashed border-[#c9c6be]";
 
-/** The A4 invoice. `watermark` and `stamp`: the pictures picked on the settings page (only there: they are never saved). */
-export function InvoiceSheet({ s, data, watermark = "", stamp = "", className = "" }: { s: InvoiceSettings; data: SheetData; watermark?: string; stamp?: string; className?: string }) {
+/** The store as the invoice shows it: its name, its logo (already resolved, storefront/parts.tsx resolveLogo), its colour
+    and its address for the QR code */
+export type SheetStore = { name: string; logo: LogoConfig; color: string; url: string };
+
+/** The A4 invoice. The watermark and the stamp are the pictures saved with the settings (`s`), drawn while each is on and
+    Diwan lets invoices carry them (`marks`: platform setting invoice_marks). `store`: the store's face when the page
+    has it from elsewhere (the invoice page a customer opens from his email); without it, it is read from this browser. */
+export function InvoiceSheet({ s, data, marks = true, store: given, className = "" }: { s: InvoiceSettings; data: SheetData; marks?: boolean; store?: SheetStore; className?: string }) {
   const L: Lang = s.invoiceLang === "en" ? "en" : "ar";
   const w = invoiceWords[L];
   const rtl = L === "ar";
   const title = s.customTitle.trim() || w.title;
   /* the store's name and logo, and its link for the QR code, read after the page loads (they are in this browser) */
-  const [store, setStore] = useState<{ name: string; logo: LogoConfig; color: string; url: string } | null>(null);
+  const [mine, setMine] = useState<SheetStore | null>(null);
   useEffect(() => {
+    if (given) return;
     const setup = loadSetup();
-    setStore({ name: setup?.name ?? "", logo: resolveLogo(loadConfig().identity.logo, setup?.logo ?? ""), color: setup?.color || "#e67726", url: setup?.slug ? storeUrl(setup.slug) : "" });
-  }, []);
+    setMine({ name: setup?.name ?? "", logo: resolveLogo(loadConfig().identity.logo, setup?.logo ?? ""), color: setup?.color || "#e67726", url: setup?.slug ? storeUrl(setup.slug) : "" });
+  }, [given]);
+  const store = given ?? mine;
+  const watermark = marks && s.watermarkOn ? s.watermarkImage : "";
+  const stamp = marks && s.stampOn ? s.stampImage : "";
   const shop = s.storeName.trim() || store?.name || "—";
   const jc: Record<Pos, string> = { right: rtl ? "justify-start" : "justify-end", center: "justify-center", left: rtl ? "justify-end" : "justify-start" };
   const logo = Math.round((22 + s.logoSize * 0.5) * 1.3);
@@ -191,7 +200,7 @@ export function InvoiceSheet({ s, data, watermark = "", stamp = "", className = 
       lang={L}
       className={`a4-sheet store-preview relative mx-auto aspect-[210/297] w-full max-w-[600px] overflow-clip rounded-[6px] bg-white px-[36px] pb-[30px] pt-[34px] text-[12px] leading-[1.65] text-[#111] shadow-[0_1px_2px_rgba(27,18,12,.08),0_24px_50px_-20px_rgba(27,18,12,.35)] [print-color-adjust:exact] max-[620px]:px-4 max-[620px]:py-[22px] max-[620px]:text-[10.5px] ${className}`}
     >
-      {s.watermarkOn && watermark && (
+      {watermark && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={watermark} alt="" className="pointer-events-none absolute left-1/2 top-1/2 w-[62%] -translate-x-1/2 -translate-y-1/2 object-contain" style={{ opacity: (s.watermarkOpacity / 100) * 0.5 }} />
       )}
@@ -328,7 +337,7 @@ export function InvoiceSheet({ s, data, watermark = "", stamp = "", className = 
           </div>
         )}
 
-        {s.stampOn && stamp && (
+        {stamp && (
           <div className={`mt-3 flex ${jc[s.stampPos]}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={stamp} alt="" className="h-[72px] w-auto max-w-[140px] object-contain" style={{ opacity: s.stampOpacity / 100 }} />
@@ -358,7 +367,8 @@ const printIcon = (
     printing off for every store (platform setting invoice_printing): then this shows nothing and prints nothing. */
 export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?: unknown }; lang: Lang; onClose: () => void }) {
   const c = invoiceCopy[lang];
-  const on = usePublicSettings().invoice_printing.on;
+  const platform = usePublicSettings();
+  const on = platform.invoice_printing.on;
   const [s, setS] = useState<InvoiceSettings | null>(null);
   const printBtn = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
@@ -417,7 +427,7 @@ export function OrderInvoice({ order, lang, onClose }: { order: Order & { ship?:
           </button>
         </header>
         <div className="invoice-print-paper overflow-auto bg-[repeating-linear-gradient(135deg,transparent_0_10px,rgb(var(--fg)/0.05)_10px_11px)] p-4">
-          <InvoiceSheet s={s} data={orderSheet(order, s.invoiceLang)} />
+          <InvoiceSheet s={s} data={orderSheet(order, s.invoiceLang)} marks={platform.invoice_marks.on} />
         </div>
       </div>
     </div>,

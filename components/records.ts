@@ -648,6 +648,13 @@ export function cleanReminder(x: Record<string, unknown>): Reminder | null {
 
 const POS = ["right", "center", "left"] as const;
 
+/* The watermark's or the stamp's picture: its address on Dukkan's server ("/media/<id>"), or picture data (a PNG, JPEG or
+   WebP) while it could not be sent yet (signed out, the tour, no connection: the next save sends it, components/media.ts
+   picturesOutOf); anything else is no picture */
+const INVOICE_PICTURE_MAX = 3_000_000;
+const invoicePicture = (v: unknown): string =>
+  typeof v === "string" && (isMediaUrl(v) || (v.length <= INVOICE_PICTURE_MAX && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v))) ? v : "";
+
 /** Invoice settings from storage: each field keeps its saved value only when it is the right kind, else the default. */
 /** A sales tax number: digits only (Arabic digits become Latin), at most 15. */
 export const taxNumber = (v: unknown): string => (typeof v === "string" ? latin(v).replace(/\D/g, "").slice(0, 15) : "");
@@ -677,7 +684,9 @@ export function cleanInvoice(raw: unknown): InvoiceSettings {
     logoPos: oneOf(x.logoPos, POS, d.logoPos),
     primaryColor: safeColor(x.primaryColor, d.primaryColor),
     secondaryColor: safeColor(x.secondaryColor, d.secondaryColor),
+    watermarkImage: invoicePicture(x.watermarkImage),
     watermarkOpacity: pct(x.watermarkOpacity, d.watermarkOpacity),
+    stampImage: invoicePicture(x.stampImage),
     stampOpacity: pct(x.stampOpacity, d.stampOpacity),
     stampPos: oneOf(x.stampPos, POS, d.stampPos),
   };

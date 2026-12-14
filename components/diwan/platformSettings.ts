@@ -142,6 +142,11 @@ export type PlatformSettings = {
   /* whether merchants can open and print an order's A4 invoice («الفاتورة» on an order, components/InvoiceSheet.tsx
      OrderInvoice). Owner's rule (13 Dec 2026): every option can be switched on and off in Diwan. Starts on. */
   invoice_printing: { on: boolean };
+  /* whether a merchant's invoices carry his watermark and stamp (the two pictures of «تخصيص الفواتير», components/Invoices.tsx).
+     Off: the page hides both boxes, no invoice draws them, and a save of the store's invoice settings keeps the
+     watermark and stamp the server already has (server/invoiceMarks.ts). Owner's rule: every new feature has its switch
+     in Diwan. Starts on. */
+  invoice_marks: { on: boolean };
   /* whether a merchant's dashboard pops up «طلب جديد #n» in the corner when a customer's order arrives while it is open
      (components/dash/Toast.tsx, mock-up html:199-210). Off: the order still reaches the bell and the Orders page, with no
      pop-up. Owner's rule (13 Dec 2026): every new feature can be switched on and off in Diwan. Starts on. */
@@ -167,7 +172,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -177,7 +182,7 @@ export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "st
    signed in. The home page's switches (home_options) are only on/off for what a merchant's own home page shows. */
 /* The order archive's switch and starting time are no secret: the merchant pages read them (a store's own time comes with
    its orders, GET /api/orders). */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -261,6 +266,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   commission_objection: { on: true, reviewDays: 3 },
   /* SAMPLE starting value (owner, 13 Dec 2026): on */
   invoice_printing: { on: true },
+  /* SAMPLE starting value (14 Dec 2026): on */
+  invoice_marks: { on: true },
   /* SAMPLE starting value (13 Dec 2026): on, as in the mock-up */
   new_order_popup: { on: true },
   /* SAMPLE values (13 Dec 2026): both on, as the owner's mock-up shows the home page */
@@ -585,6 +592,7 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
 
     case "campaign_tracking":
     case "invoice_printing":
+    case "invoice_marks":
     case "merchant_campaign_opens":
     case "new_order_popup":
     case "product_alerts":

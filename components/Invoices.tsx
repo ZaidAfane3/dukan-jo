@@ -14,6 +14,8 @@ import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { sendNow } from "./serverSync";
+import { keepPicture } from "./media";
+import { usePublicSettings } from "./platformPublic";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { INVOICE_KEY, InvoiceSheet, loadInvoice, sampleSheet } from "./InvoiceSheet";
 
@@ -128,19 +130,23 @@ function Switch({ on, onChange, name }: { on: boolean; onChange: (v: boolean) =>
   );
 }
 
-/** The watermark or the stamp: a switch, and while it is on the picture (only for the preview), its opacity and (the
-    stamp) its place */
-function ImageBox({ title, choose, on, onToggle, url, onPick, opacity, onOpacity, id, c, children }: {
-  title: string; choose: string; on: boolean; onToggle: (v: boolean) => void; url: string; onPick: (u: string) => void; opacity: number; onOpacity: (v: number) => void; id: string; c: (typeof invoiceCopy)[Lang]; children?: React.ReactNode;
+/** The watermark or the stamp: a switch, and while it is on the picture (printed on the store's invoices), its opacity
+    and (the stamp) its place */
+function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, onOpacity, id, c, children }: {
+  title: string; choose: string; on: boolean; onToggle: (v: boolean) => void; url: string; onPick: (u: string) => void; onBusy: (busy: boolean) => void; opacity: number; onOpacity: (v: number) => void; id: string; c: (typeof invoiceCopy)[Lang]; children?: React.ReactNode;
 }) {
   const { lang } = usePrefs();
   const [problem, setProblem] = useState<UploadProblem | null>(null);
-  /* a PNG or JPG only (the mock-up's words), read and checked from its bytes */
+  /* a PNG or JPG only (the mock-up's words), read and checked from its bytes and drawn again (its hidden data, such as
+     GPS, is dropped). Then it is kept on Dukkan's server like the store's other pictures (components/media.ts, POST
+     /api/media, the logo's limits and checks) and the settings keep its address; signed out, in the tour, or when it
+     can't be sent now, the picture itself is kept and the next save sends it. */
   const take = async (f: File) => {
     const picked = await pickPicture(f, imageRules.invoice, 1600, "image/png");
     setProblem("problem" in picked ? picked.problem : null);
     if (!("url" in picked)) return;
-    return () => onPick(picked.url);
+    const kept = await keepPicture(picked.url, "logo");
+    return () => onPick(kept);
   };
   return (
     <div className="grid gap-3 rounded-[14px] bg-soft p-[14px]">
@@ -150,7 +156,7 @@ function ImageBox({ title, choose, on, onToggle, url, onPick, opacity, onOpacity
       </div>
       {on && (
         <div className="grid animate-[fadeIn_.25s_ease_both] gap-3">
-          <DitherPicture lang={lang} bare scanHere={false} fit="contain" zoneClassName="h-[104px]" accept="image/png,image/jpeg" value={url} name={choose} label={c.drop} hint={c.dropHint} onFile={take} onRemove={() => onPick("")} />
+          <DitherPicture lang={lang} bare fit="contain" zoneClassName="h-[104px]" accept="image/png,image/jpeg" value={url} name={choose} label={c.drop} hint={c.dropHint} onFile={take} onBusy={onBusy} onRemove={() => onPick("")} />
           {problem && <p role="alert" className="text-[12px] text-rose-600">{problem === "type" || problem === "broken" ? c.badImage : uploadProblemFor(problem, imageRules.invoice, lang)}</p>}
           <Slider id={id} text={c.opacity} value={opacity} onChange={onOpacity} onWhite />
           {children}
@@ -175,9 +181,11 @@ export function Invoices() {
   const [typed, setTyped] = useState({ title: false, store: false });
   /* Save shows the settings reaching the server (StatefulButton.tsx) */
   const saving = useSaveState();
-  /* Pictures are only used in this preview. They are never stored or sent. */
-  const [watermark, setWatermark] = useState("");
-  const [stamp, setStamp] = useState("");
+  /* the watermark or the stamp on its way to the server: Save waits for it */
+  const [busy, setBusy] = useState({ watermark: false, stamp: false });
+  const uploading = busy.watermark || busy.stamp;
+  /* Diwan's switch for the watermark and the stamp (platform setting invoice_marks): off, both boxes are gone */
+  const marks = usePublicSettings().invoice_marks.on;
 
   usePageTitle(`${brandName(lang)} | ${c.title}`);
 
@@ -197,8 +205,8 @@ export function Invoices() {
   useEffect(() => () => dropUndos("invoices"), []);
 
   const save = () => {
-    /* nothing changed since the last save (the button still says "Saved") */
-    if (!dirty) return;
+    /* nothing changed since the last save (the button still says "Saved"), or a picture is still on its way */
+    if (!dirty || uploading) return;
     /* saved the way it is read back: cleaned, so what he sees is what was kept */
     const kept = cleanInvoice(s);
     const before = loadInvoice();
@@ -234,8 +242,6 @@ export function Invoices() {
   const reset = () => {
     setS(defaultInvoice);
     setTyped({ title: false, store: false });
-    setWatermark("");
-    setStamp("");
   };
 
   const sendAt = s.sendStatuses[s.sendStatuses.length - 1] ?? "delivered";
@@ -334,13 +340,17 @@ export function Invoices() {
               </div>
               <FontBox title={c.primaryFont} bold={s.primaryBold} color={s.primaryColor} onBold={(b) => set("primaryBold", b)} onColor={(x) => set("primaryColor", x)} c={c} />
               <FontBox title={c.secondaryFont} bold={s.secondaryBold} color={s.secondaryColor} onBold={(b) => set("secondaryBold", b)} onColor={(x) => set("secondaryColor", x)} c={c} />
-              <ImageBox id="iv-wmOpacity" title={c.watermark} choose={c.chooseWatermark} on={s.watermarkOn} onToggle={(v) => set("watermarkOn", v)} url={watermark} onPick={setWatermark} opacity={s.watermarkOpacity} onOpacity={(v) => set("watermarkOpacity", v)} c={c} />
-              <ImageBox id="iv-stampOpacity" title={c.stamp} choose={c.chooseStamp} on={s.stampOn} onToggle={(v) => set("stampOn", v)} url={stamp} onPick={setStamp} opacity={s.stampOpacity} onOpacity={(v) => set("stampOpacity", v)} c={c}>
-                <div>
-                  <p className={label}>{c.stampPos}</p>
-                  <PosPicker name={c.stampPos} value={s.stampPos} onChange={(p) => set("stampPos", p)} labels={c.positions} />
-                </div>
-              </ImageBox>
+              {marks && (
+                <>
+                  <ImageBox id="iv-wmOpacity" title={c.watermark} choose={c.chooseWatermark} on={s.watermarkOn} onToggle={(v) => set("watermarkOn", v)} url={s.watermarkImage} onPick={(u) => set("watermarkImage", u)} onBusy={(b) => setBusy((x) => ({ ...x, watermark: b }))} opacity={s.watermarkOpacity} onOpacity={(v) => set("watermarkOpacity", v)} c={c} />
+                  <ImageBox id="iv-stampOpacity" title={c.stamp} choose={c.chooseStamp} on={s.stampOn} onToggle={(v) => set("stampOn", v)} url={s.stampImage} onPick={(u) => set("stampImage", u)} onBusy={(b) => setBusy((x) => ({ ...x, stamp: b }))} opacity={s.stampOpacity} onOpacity={(v) => set("stampOpacity", v)} c={c}>
+                    <div>
+                      <p className={label}>{c.stampPos}</p>
+                      <PosPicker name={c.stampPos} value={s.stampPos} onChange={(p) => set("stampPos", p)} labels={c.positions} />
+                    </div>
+                  </ImageBox>
+                </>
+              )}
             </section>
 
             <section className={card}>
@@ -394,7 +404,7 @@ export function Invoices() {
             <h2 className="text-[16px] font-bold">{c.preview}</h2>
             <p className="text-[12px] text-muted">{c.sampleNote}</p>
             <div className="max-h-[calc(100vh-190px)] overflow-auto rounded-[18px] bg-[repeating-linear-gradient(135deg,transparent_0_10px,rgb(var(--fg)/0.06)_10px_11px)] p-4 [scrollbar-width:thin] max-[1100px]:max-h-none max-[620px]:p-2">
-              {sample && <InvoiceSheet s={s} data={sample} watermark={watermark} stamp={stamp} />}
+              {sample && <InvoiceSheet s={s} data={sample} marks={marks} />}
             </div>
           </aside>
         </div>

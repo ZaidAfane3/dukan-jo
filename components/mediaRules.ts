@@ -60,6 +60,8 @@ export const PICTURE_KEYS: Record<string, MediaKind> = {
   "seen-themes": "design",
   /* the store's own pages, built from the same blocks as the home page */
   "seen-pages": "design",
+  /* the invoice's watermark and stamp (components/Invoices.tsx): one picture each, like the logo */
+  "seen-invoice": "logo",
 };
 
 /** Picture data embedded in saved data that is worth moving out. Smaller ones (a tiny icon) cost less inline than a file. */

@@ -756,14 +756,22 @@ export type InvoiceSettings = {
   primaryColor: string;
   secondaryBold: boolean;
   secondaryColor: string;
-  /* the watermark and the stamp: on or off is saved; the pictures themselves are only for the preview and are never
-     saved or uploaded (the page says so) */
+  /* the watermark and the stamp, printed on the store's invoices while each is on: the picture (its address on Dukkan's
+     server, "/media/<id>", sent like every store picture, components/media.ts; picture data only while it could not be
+     sent yet, or signed out), its opacity and (the stamp) its place. Diwan can switch both off for every store (platform
+     setting invoice_marks). */
   watermarkOn: boolean;
+  watermarkImage: string;
   watermarkOpacity: number;
   stampOn: boolean;
+  stampImage: string;
   stampOpacity: number;
   stampPos: Pos;
 };
+
+/** Where the merchant's invoice settings are kept (synced to his account with his other store data, and read by the
+    server for the invoice emails and their invoice page, server/invoiceEmails.ts) */
+export const INVOICE_KEY = "seen-invoice";
 
 export type Pos = "right" | "center" | "left";
 
@@ -797,8 +805,10 @@ export const defaultInvoice: InvoiceSettings = {
   secondaryBold: false,
   secondaryColor: "#000000",
   watermarkOn: false,
+  watermarkImage: "",
   watermarkOpacity: 69,
   stampOn: false,
+  stampImage: "",
   stampOpacity: 30,
   stampPos: "left",
 };
@@ -850,7 +860,7 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     opacity: "Opacity",
     stampPos: "Stamp position",
     drop: "Drag the image here and drop it",
-    dropHint: "PNG or JPG. The image is only used for this preview and is not uploaded.",
+    dropHint: "PNG or JPG. It is printed on your invoices.",
     badImage: "Choose a PNG or JPG image.",
     remove: "Remove",
     save: "Save",
@@ -931,7 +941,7 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     opacity: "الشفافية",
     stampPos: "موضع الختم",
     drop: "اسحب الصورة وأفلتها هنا",
-    dropHint: "PNG أو JPG. تُستخدم الصورة للمعاينة فقط ولا يتم رفعها.",
+    dropHint: "PNG أو JPG. تُطبع الصورة على فواتيرك.",
     badImage: "اختر صورة PNG أو JPG.",
     remove: "إزالة",
     save: "حفظ",

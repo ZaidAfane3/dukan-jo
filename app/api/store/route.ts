@@ -22,6 +22,8 @@ import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "@/components/orderNumbers";
 import { cleanGoalColor, GOAL_COLOR_KEY } from "@/components/goalColor";
 import { keepAlertsWhenOff } from "@/server/productAlerts";
+import { keepInvoiceMarksWhenOff } from "@/server/invoiceMarks";
+import { INVOICE_KEY } from "@/components/ordersContent";
 
 /* the keys whose save may name the version it was made from (see PUT "base") */
 const VERSIONED = (k: string) => LIST_KEYS.has(k) || VERSION_KEYS.has(k);
@@ -428,6 +430,15 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
           entry[1] = kept;
           rewritten[entry[0]] = kept;
         }
+      }
+    }
+    /* the invoice's watermark and stamp switched off in Diwan: the store keeps the ones the server has */
+    const invoiceEntry = set.find(([k]) => k === INVOICE_KEY);
+    if (invoiceEntry) {
+      const kept = await keepInvoiceMarksWhenOff(client, a.id, invoiceEntry[1] as string);
+      if (kept !== invoiceEntry[1]) {
+        invoiceEntry[1] = kept;
+        rewritten[INVOICE_KEY] = kept;
       }
     }
     /* a new order of his whose number a store order already has gets the next free one: the kept list comes back in
