@@ -77,7 +77,7 @@ const bannerPanel = (b: Banner): { color: string; cover: number; ink: string } =
 export function bannerSurface(b: Banner, primary: string, storeColor: string): string {
   if (b.variant === "card") return b.bg || primary;
   const plain = hex(storeColor) || DEFAULT_PRIMARY;
-  const fill = [plain, mix(plain, "#6fe3cf", 0.6)];
+  const fill = [plain, mix(plain, "#fbd9bf", 0.6)];
   if (b.panel === "light" || b.panel === "dark") {
     const p = bannerPanel(b);
     return b.image ? p.color : gradientOf(mix(p.color, fill[0], p.cover), mix(p.color, fill[1], p.cover));

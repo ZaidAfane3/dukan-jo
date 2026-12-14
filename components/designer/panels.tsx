@@ -3028,7 +3028,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
               <span
                 aria-hidden
                 className="h-7 w-11 shrink-0 rounded-md ring-1 ring-black/10"
-                style={{ background: b.kind === "image" && b.image ? `center / cover url(${b.image})` : b.color || `linear-gradient(120deg, ${draftColor}, color-mix(in srgb, ${draftColor} 62%, #6fe3cf))` }}
+                style={{ background: b.kind === "image" && b.image ? `center / cover url(${b.image})` : b.color || `linear-gradient(120deg, ${draftColor}, color-mix(in srgb, ${draftColor} 62%, #fbd9bf))` }}
               />
             }
             force={crop?.i === i}
