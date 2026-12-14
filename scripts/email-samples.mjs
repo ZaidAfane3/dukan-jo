@@ -105,6 +105,7 @@ const EMAILS = [
   [MERCHANTS, "2-step settings code", "A merchant changes 2-step sign-in in Settings.", coded((l) => W.codeEmail("twostep", l, S.minutes))],
   [MERCHANTS, "Approve an email change", "A merchant asks to change his email: sent to the current address first.", coded((l) => W.codeEmail("change-old", l, S.minutes, S.masked))],
   [MERCHANTS, "Confirm the new email", "Then sent to the new address.", coded((l) => W.codeEmail("change", l, S.minutes))],
+  [MERCHANTS, "Close account code", "A merchant asks Dukkan to close his account in Settings.", coded((l) => W.codeEmail("close", l, S.minutes))],
   [MERCHANTS, "Email was changed", "Sent to the old address once the change is done.", plain((l) => W.emailChangedEmail(l, S.masked))],
   [MERCHANTS, "Password reset code", "A merchant forgot his password.", coded((l) => W.resetCodeEmail(l))],
   [MERCHANTS, "2-step turned off by Dukkan", "Dukkan's team turned off a merchant's 2-step sign-in.", notice((l) => W.twoStepOffEmail(l))],

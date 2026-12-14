@@ -827,7 +827,7 @@ export function invoiceEmail(lang: EmailLang, o: ReceiptOrder): { subject: strin
 
 /* ---------------- a merchant's codes (server/emailVerify.ts) ---------------- */
 
-export type CodeEmailPurpose = "signup" | "login" | "twostep" | "change-old" | "change";
+export type CodeEmailPurpose = "signup" | "login" | "twostep" | "change-old" | "change" | "close";
 
 /** The email that carries a merchant's 6-digit code (the code is shown large on its own by emailLayout.ts, never in the
     text): creating an account, signing in with 2-step on, changing 2-step in Settings, approving a new email from the
@@ -842,6 +842,7 @@ export function codeEmail(purpose: CodeEmailPurpose, lang: EmailLang, minutes: n
       twostep: ["رمز التحقق بخطوتين في دكان", "رمز التحقق بخطوتين", `هذا رمزك لتغيير إعداد التحقق بخطوتين في دكان.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فغيّر كلمة المرور الآن.`],
       "change-old": ["رمز الموافقة على تغيير بريدك في دكان", "الموافقة على تغيير البريد", `طُلب تغيير بريد حسابك في دكان${to ? ` إلى ⁨${to}⁩` : ""}. هذا رمز الموافقة على التغيير، وهو لهذا البريد وحده.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
       change: ["أكّد بريدك الجديد في دكان", "تأكيد البريد الإلكتروني الجديد", `هذا رمز تأكيد بريدك الإلكتروني الجديد في دكان.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
+      close: ["رمز طلب إغلاق حسابك في دكان", "طلب إغلاق الحساب", `هذا رمز تأكيد طلب إغلاق حسابك في دكان.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
     }[purpose];
     return { subject: w[0], heading: w[1], text: w[2] };
   }
@@ -851,6 +852,7 @@ export function codeEmail(purpose: CodeEmailPurpose, lang: EmailLang, minutes: n
     twostep: ["Your Dukkan 2-step code", "2-step sign-in code", `Here is your code to change 2-step sign-in on Dukkan.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, change your password now.`],
     "change-old": ["Approve the change of your Dukkan email", "Approve the email change", `Someone asked to change the email of your Dukkan account${to ? ` to ${to}` : ""}. Here is the code to approve it, for that address only.\nType it in Settings. It expires in ${m} minutes.\nIf it wasn't you, don't share this code, and change your password now.`],
     change: ["Confirm your new Dukkan email", "Confirm your new email", `Here is the code to confirm your new Dukkan email address.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, you can ignore this email.`],
+    close: ["Your code to close your Dukkan account", "Close account request", `Here is the code to confirm your request to close your Dukkan account.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, don't share this code, and change your password now.`],
   }[purpose];
   return { subject: w[0], heading: w[1], text: w[2] };
 }

@@ -782,7 +782,7 @@ export function Settings() {
           {/* real account protection the mock-up does not draw: kept below the mock-up's two cards */}
           <TwoStepSettings email={keptEmail || undefined} />
           {/* last on the page: asking Dukkan to close the account (the privacy policy and terms say he can) */}
-          <CloseAccount />
+          <CloseAccount email={keptEmail || undefined} />
         </div>
       </main>
 

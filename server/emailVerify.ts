@@ -14,6 +14,7 @@ import { cookieLang } from "./lang";
    - "login":  the second step of signing in, for accounts with 2-step sign-in on (app/api/auth/login sends it, the
      session waits for it, app/api/auth/totp checks it).
    - "twostep": turning 2-step sign-in on or off in Settings (app/api/auth/totp/setup and disable).
+   - "close": asking Dukkan to close the account (app/api/account/close: the request goes only with the code).
    - "change": a new email in Settings. The account keeps its old email until the new one's code is typed
      (app/api/account/email), so a mistyped address never becomes the account's.
 
@@ -50,7 +51,8 @@ export const SEND_PER_IP = { max: 20, minutes: 60 };
 /* "change-old": with 2-step sign-in on, a new email is first approved from the current one (app/api/account/email).
    "staff-login" / "staff-change": Diwan staff's sign-in code and a new email in Diwan (server/staffSignin.ts); their
    words come with them (CodeEmailWords), in the member's saved language or both. */
-export type MerchantCodePurpose = "signup" | "login" | "change" | "twostep" | "change-old";
+/* "close": asking Dukkan to close the account (app/api/account/close), so a session someone else got hold of can't. */
+export type MerchantCodePurpose = "signup" | "login" | "change" | "twostep" | "change-old" | "close";
 export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old";
 /** The approvals from the current email (merchants' and staff's): each code row names the new address it approves */
 const isApproval = (purpose: string) => purpose === "change-old" || purpose === "staff-change-old";

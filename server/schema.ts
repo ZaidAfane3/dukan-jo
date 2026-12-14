@@ -175,6 +175,11 @@ export const DIWAN_SCHEMA = `
   /* a ticket's pictures are found by their ticket (the chat and the Bugs and ideas board), without reading the table */
   CREATE INDEX IF NOT EXISTS ticket_pictures_ticket ON ticket_pictures (ticket_id, id);
   CREATE INDEX IF NOT EXISTS ticket_pictures_message ON ticket_pictures (message_id) WHERE message_id IS NOT NULL;
+  /* close_request (added 2026-12-15): the ticket is the merchant's request to close his account (Settings > Close
+     account, app/api/account/close). One open at a time per account: a second is refused until staff resolve or close
+     the first (or the merchant closes it in Support). */
+  ALTER TABLE tickets ADD COLUMN IF NOT EXISTS close_request BOOLEAN NOT NULL DEFAULT false;
+  CREATE UNIQUE INDEX IF NOT EXISTS tickets_one_close_request ON tickets (account_id) WHERE close_request AND status NOT IN ('resolved', 'closed');
 
   /* ---------- deleted orders: the number and the reason only, never the order ---------- */
   CREATE TABLE IF NOT EXISTS order_deletions (
