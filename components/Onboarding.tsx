@@ -50,7 +50,8 @@ import { merchantMoney } from "./moneyText";
 
 const TOTAL_TASKS = 6;
 const MAX_DESCRIPTION = 200;
-const SWATCHES = ["#e67726", "#004956", "#0b6b4a", "#8b2f35", "#e0a94e", "#4caf8a", "#5b8dd6", "#e06070"];
+/* espresso and light orange in place of the old dark teal and mint (owner, 14 Dec) */
+const SWATCHES = ["#e67726", "#1b120c", "#0b6b4a", "#8b2f35", "#e0a94e", "#f0964f", "#5b8dd6", "#e06070"];
 
 type LogoFile = { url: string; name: string; size: string };
 
@@ -109,7 +110,7 @@ function textOn(hex: string): string {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "#0b1b1f" : "#ffffff";
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "#1b120c" : "#ffffff";
 }
 
 /** The most colorful tone in an image (ignores near-white and transparent pixels). */
@@ -332,7 +333,8 @@ function PreviewPanel({ hint, children }: { hint: string; children: React.ReactN
   );
 }
 
-const card3d = "rounded-2xl bg-card shadow-[0_28px_55px_-25px_rgba(0,73,86,0.5)]";
+/* an espresso shadow at the old teal shadow's strength (a teal one showed as a blue-grey haze under the orange card) */
+const card3d = "rounded-2xl bg-card shadow-[0_28px_55px_-25px_rgba(27,18,12,0.5)]";
 
 /* ====================================================================
    Step 1: Store identity
