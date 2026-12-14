@@ -478,7 +478,8 @@ export function OrderPanel({
               {way && (
                 <div className="ob-row">
                   <span>{b.method}</span>
-                  <b>{b.ways[way]}</b>
+                  {/* with his own courier's option, its name too («مندوبك · سريع») */}
+                  <b>{b.ways[way]}{way === "own" && row.speedName && <> · <bdi>{row.speedName[lang]}</bdi></>}</b>
                 </div>
               )}
               {pickup ? (

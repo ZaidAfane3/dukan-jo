@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { LEVEL_NAMES, type ShipLevel } from "./diwan/platformSettings";
-import type { SpeedOffer } from "./safeOrder";
+import { speedKey, speedName, type SpeedOffer } from "./safeOrder";
 
 /* Dukkan Ship's delivery speeds as every page draws them (docs/ship-options-spec.md; the look is the redesign mock-up's
    section 30): the speed's picture (two-tone, the icon rule: the #1B120C stroke and one #FBD9BF shape, no tile), its
@@ -114,10 +114,11 @@ export function CountUp({ value, format, from, replay }: { value: number; format
 /** The customer's choice of speed: one radio card per speed his city can have, «عادي · 3.000 د.أ · خلال 2–3 أيام عمل»
     with its picture, and a highlight that slides to the one picked. Native radios, so the arrow keys move between them
     and a screen reader reads one group. `store`: inside a store's checkout (its colours, through CSS variables); else
-    Dukkan's own (the merchant's preview of it). `price` writes a speed's price ("Free" included). */
-export function SpeedChoice({ options, value, onChange, lang, price, label, id, store = false }: { options: SpeedOffer[]; value: ShipLevel; onChange: (v: ShipLevel) => void; lang: "en" | "ar"; price: (o: SpeedOffer) => string; label: string; id?: string; store?: boolean }) {
+    Dukkan's own (the merchant's preview of it). `price` writes a speed's price ("Free" included). The options are
+    Dukkan Ship's speeds, or a merchant's own courier options (their own names; `value` is safeOrder speedKey). */
+export function SpeedChoice({ options, value, onChange, lang, price, label, id, store = false }: { options: SpeedOffer[]; value: string; onChange: (v: string) => void; lang: "en" | "ar"; price: (o: SpeedOffer) => string; label: string; id?: string; store?: boolean }) {
   const name = useId();
-  const k = Math.max(0, options.findIndex((o) => o.level === value));
+  const k = Math.max(0, options.findIndex((o) => speedKey(o) === value));
   const hl = store ? "border-[1.5px] border-[var(--sf-primary)] bg-[color-mix(in_srgb,var(--sf-primary)_12%,var(--sf-bg))]" : "border-[1.5px] border-brand bg-[color-mix(in_srgb,#FBD9BF_55%,#fff)]";
   const line = store ? "border-sf-text/15" : "border-fg/10";
   const dotOn = store ? "border-[var(--sf-primary)] after:bg-[var(--sf-primary)]" : "border-brand after:bg-brand";
@@ -126,13 +127,14 @@ export function SpeedChoice({ options, value, onChange, lang, price, label, id, 
     <div id={id} role="radiogroup" aria-label={label} tabIndex={-1} className="relative grid gap-2 outline-none" style={{ ["--k" as string]: k }}>
       <span aria-hidden className={`spd-hl pointer-events-none absolute inset-x-0 top-0 h-14 rounded-2xl ${hl}`} />
       {options.map((o) => {
-        const on = o.level === value;
+        const on = speedKey(o) === value;
+        const time = o.time[lang];
         return (
-          <label key={o.level} className={`spd-opt relative flex h-14 cursor-pointer items-center gap-2.5 rounded-2xl border px-3 transition-colors duration-300 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 ${on ? "on border-transparent" : line}`}>
-            <input type="radio" name={name} value={o.level} checked={on} onChange={() => onChange(o.level)} className="sr-only" />
+          <label key={speedKey(o)} className={`spd-opt relative flex h-14 cursor-pointer items-center gap-2.5 rounded-2xl border px-3 transition-colors duration-300 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 ${on ? "on border-transparent" : line}`}>
+            <input type="radio" name={name} value={speedKey(o)} checked={on} onChange={() => onChange(speedKey(o))} className="sr-only" />
             <i aria-hidden className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-[1.6px] transition-colors duration-300 after:h-2 after:w-2 after:rounded-full after:transition-transform after:duration-300 after:content-[''] ${on ? `${dotOn} after:scale-100` : `${dotOff} after:scale-0`}`} />
             <span className="line-clamp-2 min-w-0 flex-1 text-[12.5px] leading-snug opacity-90">
-              <b className="text-[13px] font-bold">{LEVEL_NAMES[o.level][lang]}</b> · <bdi className="font-semibold">{price(o)}</bdi> · {o.time[lang]}
+              <b className="text-[13px] font-bold"><bdi>{speedName(o, lang)}</bdi></b> · <bdi className="font-semibold">{price(o)}</bdi>{time && <> · <bdi>{time}</bdi></>}
             </span>
             <SpeedArt level={o.level} width={38} store={store} />
           </label>

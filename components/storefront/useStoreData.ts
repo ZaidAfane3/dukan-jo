@@ -10,7 +10,7 @@ import type { RichBi, RichDoc } from "../richDoc";
 import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import type { SectionConfig } from "./config";
-import { checkoutShipMode, isUnlimited, money, productId, productShips, productSizes, salePrice, sellableStock, type Payment, type SizeStock } from "../safeOrder";
+import { checkoutShipMode, isUnlimited, money, productId, productShips, productSizes, salePrice, sellableStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
 import { storeIsLive } from "./storage";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
 import { noPhotoHue } from "./NoPhoto";
@@ -87,8 +87,10 @@ export type StoreData = {
   shipMode: "own" | "seen" | null;
   /* With Dukkan Ship: the faster speeds he offers (safeOrder savedSpeeds/shipSpeeds; none: standard only) */
   shipSpeeds?: string[];
-  /* With Dukkan Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default; safeOrder freeKeys) */
+  /* The speeds his free delivery covers as saved (left out: Diwan's default; safeOrder freeKeys) */
   freeSpeeds?: string[];
+  /* With his own courier: his own delivery options as saved (safeOrder ownSpeeds; none: his one fee) */
+  ownOptions?: OwnSpeed[];
   /* The ways to pay he chose (safeOrder orderPays); left out: an older store, every way Dukkan has on */
   pays?: Payment[];
   isDemo: boolean;
@@ -238,6 +240,7 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     ownCities: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.cities,
     shipSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.speeds,
     freeSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.free,
+    ownOptions: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.options,
     /* his own preview of a live store goes by the same rule as its checkout: no choice saved, Dukkan Ship (checkoutShipMode) */
     shipMode: visitor ? visitor.setup.shipping?.mode ?? null : loadSetup()?.shipping?.mode ?? (storeIsLive() ? checkoutShipMode(loadSetup()) : null),
     ...(() => {

@@ -15,7 +15,8 @@ import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 
 /** A store order as the Orders page and the numbers read it: serverId is its id on the server, payment "test" means it
     was placed while payment is not open (nothing was charged). */
-export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship };
+/* `speedName`: his own courier's option the order goes with, as he named it (left out: standard, or not his courier) */
+export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string } };
 
 /** Dukkan Ship's delivery of a store order, when Dukkan Ship delivers it (staff mark it in Diwan), and the speed it goes
     at (an older order, or an answer without it: standard) */
@@ -27,6 +28,11 @@ function shipOf(v: unknown): { ship?: Ship } {
   return { ship: { state: s.state, ...(typeof s.note === "string" && s.note ? { note: s.note.slice(0, 300) } : {}), ...(typeof s.at === "number" ? { at: s.at } : {}), level: SHIP_LEVELS.includes(s.level as ShipLevel) ? (s.level as ShipLevel) : "standard" } };
 }
 
+function speedNameOf(v: unknown): { speedName?: { en: string; ar: string } } {
+  const n = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+  return n && typeof n.en === "string" && typeof n.ar === "string" ? { speedName: { en: n.en.slice(0, 60), ar: n.ar.slice(0, 60) } } : {};
+}
+
 /** The server's answer, checked like the orders read from storage (cleanOrder). Every one is a store order (channel 1). */
 export function serverRows(list: unknown): StoreOrderRow[] {
   if (!Array.isArray(list)) return [];
@@ -35,7 +41,7 @@ export function serverRows(list: unknown): StoreOrderRow[] {
     if (!x || typeof x !== "object") continue;
     const r = x as Record<string, unknown>;
     const o = cleanOrder(r);
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship) });
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName) });
   }
   return out;
 }

@@ -31,7 +31,7 @@ data migration that rewrites saved values; read old shape, default the new field
 - **Order**: keep `ship_level` and the fee on the order; the merchant's order page and the customer's confirmation show
   the level («سريع»). Diwan > Dukkan Ship orders list shows a level badge and can filter/sort by it (same day first).
 - Commission stays on products only (delivery fees are not commissioned).
-- Own-courier stores: unchanged (decision parked: should own couriers get speed options too?).
+- Own-courier stores: their own options (decided 14 Dec 2026, below).
 
 ## Owner decisions to park
 1. Sample prices/times above.
@@ -40,5 +40,11 @@ data migration that rewrites saved values; read old shape, default the new field
    covers (standard always; express and same day when he ticks them). Diwan > Dukkan Ship > Settings > «التوصيل المجاني
    والسرعات» sets the default (standard only) and a switch "Merchants choose" (off: Diwan's default for every store).
    Saved as `dukkan_ship.rules` and the store's `shipping.free`; checkout and server use safeOrder freeKeys/freeCovers.
-3. Own courier: speed options too?
+3. Own courier: speed options too? **Decided 14 Dec 2026** (owner: "optional, they have one and they fill it as they
+   want, but Dukkan Ship is adjustable from Diwan"): a merchant with his own courier may add his own options on the
+   Delivery page («خيارات توصيل إضافية»): a name and a time in Arabic and English, a price, on/off, and whether his
+   free delivery covers it. Standard (his fee) always stays. Saved as `shipping.options`; the checkout offers the ones
+   that are on (safeOrder ownSpeeds) and the server accepts and prices only those (orders keep it in
+   `store_orders.ship_speed`). Diwan switch «سرعات المندوب الخاص» (`dukkan_ship.rules.ownSpeeds`, on) and the most
+   options per store (`rules.ownMax`, sample 4). Dukkan Ship's speeds stay Diwan's.
 4. Same day off by default.
