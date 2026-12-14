@@ -842,7 +842,7 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     saved: "Saved",
     customPh: "Invoice",
     sendWhen: "When is the invoice sent",
-    sendWhenHint: "Pick the order status at which the invoice is sent automatically.",
+    sendWhenHint: "Pick the order status at which the invoice is emailed to the customer automatically (when they gave an email).",
     pickStatuses: "Choose a status",
     design: "Design and branding",
     logoSize: "Logo size",
@@ -923,7 +923,7 @@ export const invoiceCopy: Record<Lang, InvoiceCopy> = {
     saved: "تم الحفظ",
     customPh: "فاتورة",
     sendWhen: "متى تُرسل الفاتورة",
-    sendWhenHint: "اختر حالة الطلب التي تُرسل عندها الفاتورة تلقائيًا.",
+    sendWhenHint: "اختر حالة الطلب التي تُرسل عندها الفاتورة تلقائيًا إلى بريد الزبون (إن كتب بريده).",
     pickStatuses: "اختر الحالة",
     design: "التصميم والعلامة التجارية",
     logoSize: "حجم الشعار",
@@ -1085,3 +1085,25 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     size: "المقاس",
   },
 };
+
+/* The invoice page a store's customer opens from his invoice email (app/invoice, components/InvoiceLink.tsx): its bar
+   above the sheet in the invoice's language, and what it says when the link opens no invoice (in both languages, as
+   the link doesn't say which one he reads) */
+export const invoicePageCopy = {
+  en: {
+    print: "Print or save as PDF",
+    printHint: "In the print window, choose “Save as PDF” to keep a copy.",
+  },
+  ar: {
+    print: "اطبع أو احفظ PDF",
+    printHint: "في نافذة الطباعة اختر «حفظ بصيغة PDF» لتحتفظ بنسخة.",
+  },
+  missing: {
+    ar: "لم نجد هذه الفاتورة. تأكد من فتح الرابط كما وصلك في البريد.",
+    en: "We couldn't find this invoice. Make sure you opened the link exactly as it came in the email.",
+  },
+  off: {
+    ar: "عرض الفواتير من البريد غير متاح الآن. تواصل مع المتجر لتحصل على فاتورتك.",
+    en: "Invoices can't be opened from email right now. Contact the store to get your invoice.",
+  },
+} as const;

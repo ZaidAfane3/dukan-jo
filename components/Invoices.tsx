@@ -185,7 +185,10 @@ export function Invoices() {
   const [busy, setBusy] = useState({ watermark: false, stamp: false });
   const uploading = busy.watermark || busy.stamp;
   /* Diwan's switch for the watermark and the stamp (platform setting invoice_marks): off, both boxes are gone */
-  const marks = usePublicSettings().invoice_marks.on;
+  const platform = usePublicSettings();
+  const marks = platform.invoice_marks.on;
+  /* Diwan's switch for invoice emails (platform setting invoice_emails): off, «متى تُرسل الفاتورة» is gone */
+  const emails = platform.invoice_emails.on;
 
   usePageTitle(`${brandName(lang)} | ${c.title}`);
 
@@ -367,29 +370,31 @@ export function Invoices() {
                   className={field}
                 />
               </div>
-              <div>
-                <p className={label}>{c.sendWhen}</p>
-                <p className={hint}>{c.sendWhenHint}</p>
-                {/* one status: pressing one picks it, pressing the one picked keeps it */}
-                <div role="radiogroup" aria-label={c.pickStatuses} className="flex flex-wrap gap-2">
-                  {INVOICE_SEND_AT.map((k: StatusKey) => {
-                    const on = sendAt === k;
-                    return (
-                      <button
-                        key={k}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        onClick={() => set("sendStatuses", [k])}
-                        className={`inline-flex h-9 items-center gap-[7px] rounded-full border px-[14px] text-[13px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "border-fg bg-fg text-white" : "border-fg/10 text-fg"}`}
-                      >
-                        <i className={`grid h-4 w-4 place-items-center rounded-full border-[1.5px] transition ${on ? "border-brand bg-brand text-white" : "border-fg/30 text-transparent"}`}>{tick}</i>
-                        {o.statuses[k]}
-                      </button>
-                    );
-                  })}
+              {emails && (
+                <div>
+                  <p className={label}>{c.sendWhen}</p>
+                  <p className={hint}>{c.sendWhenHint}</p>
+                  {/* one status: pressing one picks it, pressing the one picked keeps it */}
+                  <div role="radiogroup" aria-label={c.pickStatuses} className="flex flex-wrap gap-2">
+                    {INVOICE_SEND_AT.map((k: StatusKey) => {
+                      const on = sendAt === k;
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          onClick={() => set("sendStatuses", [k])}
+                          className={`inline-flex h-9 items-center gap-[7px] rounded-full border px-[14px] text-[13px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "border-fg bg-fg text-white" : "border-fg/10 text-fg"}`}
+                        >
+                          <i className={`grid h-4 w-4 place-items-center rounded-full border-[1.5px] transition ${on ? "border-brand bg-brand text-white" : "border-fg/30 text-transparent"}`}>{tick}</i>
+                          {o.statuses[k]}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
               {/* Save closes the page, under the last box */}
               <div className="flex items-center gap-3 pt-1.5">
                 {/* always dark, as in the mock-up: with nothing changed it does nothing */}

@@ -155,6 +155,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   commission_objection: ["Objections to the commission", "الاعتراض على العمولة"],
   invoice_printing: ["Invoice printing", "طباعة الفاتورة"],
   invoice_marks: ["Invoice watermark and stamp", "العلامة المائية والختم في الفاتورة"],
+  invoice_emails: ["Invoice emails", "إرسال الفواتير بالبريد"],
   new_order_popup: ["New order pop-up", "نافذة الطلب الجديد"],
   product_alerts: ["Product alerts", "إشعارات المنتجات"],
   merchant_campaign_opens: ["Count email opens", "عدّ فتح الإيميلات"],

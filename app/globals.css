@@ -1207,3 +1207,10 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
   html.invoice-printing .invoice-print-paper { padding: 0; overflow: visible; background: none; }
   html.invoice-printing .a4-sheet { page: invoice; width: 210mm; max-width: none; min-height: 297mm; aspect-ratio: auto; border-radius: 0; box-shadow: none; padding: 14mm 15mm; font-size: 12px; }
 }
+/* ---- the invoice page a store's customer opens from his invoice email (app/invoice, components/InvoiceLink.tsx): only
+   the sheet goes to paper, one A4 sheet edge to edge ---- */
+@media print {
+  .invoice-page { min-height: 0; padding: 0; background: none; }
+  .invoice-page-chrome { display: none; }
+  .invoice-page .a4-sheet { page: invoice; width: 210mm; max-width: none; min-height: 297mm; aspect-ratio: auto; border-radius: 0; box-shadow: none; padding: 14mm 15mm; font-size: 12px; }
+}

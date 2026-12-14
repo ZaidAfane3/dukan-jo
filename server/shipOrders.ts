@@ -3,6 +3,7 @@ import { cleanLine, visibleLength } from "@/components/safe";
 import { seal } from "./crypto";
 import { db } from "./db";
 import { orderNoticeSoon } from "./orderNotices";
+import { invoiceEmailSoon } from "./invoiceEmails";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { audit, type Staff } from "./staff";
 import { holdsStockAfter } from "@/components/safeOrder";
@@ -217,6 +218,8 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
     emailStockNotices(o.account_id, alerts);
     /* Dukkan delivered it: the customer's "delivered" email (server/orderNotices.ts), as when the merchant marks it */
     if (status === "delivered" && o.status !== "delivered") orderNoticeSoon(o.account_id, id, status);
+    /* and his invoice, when the store sends it on delivery (server/invoiceEmails.ts) */
+    if (status === "delivered" && o.status !== "delivered") invoiceEmailSoon(o.account_id, id, status);
     done = { account: o.account_id, number: Number(o.number), from: o.ship_state };
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});

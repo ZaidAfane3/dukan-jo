@@ -10,7 +10,7 @@ import { SITE_HOST } from "@/components/siteAddress";
    address's page (/your-store). A new store needs no change here: only the platform's own private pages
    are listed, everything else is allowed.
    Closed: the API, Diwan, the merchant dashboard and its pages, onboarding, previews, the demo and the theme samples
-   (sample data, not real stores), Dukkan's pages for merchants (signed in only), and the suspended/unsubscribe pages.
+   (sample data, not real stores), Dukkan's pages for merchants (signed in only), and the suspended/unsubscribe/invoice pages.
    Keep this list in step with the platform's pages in components/safe.ts (RESERVED_SLUGS, PAGES_ADDED_LATER) when a new
    private page is added at the top of the site.
 
@@ -42,6 +42,8 @@ const PAGES = [
   "/from-dukkan",
   "/suspended",
   "/unsubscribe",
+  /* a store's invoice for one customer, opened from his invoice email */
+  "/invoice",
 ];
 /* A Disallow line matches by its start: "/store" alone would also close a merchant's store at "/store-ahmad" or
    "/demo-perfumes". So each page is closed as itself ("$": the address ends there; Google and Bing read it), with its query

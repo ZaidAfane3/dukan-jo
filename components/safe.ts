@@ -619,6 +619,8 @@ const PAGES_ADDED_LATER = [
   "wallet",
   /* the dashboard's Store design page (app/store-design), added 2026-12-13 */
   "store-design",
+  /* the invoice page a store's customer opens from his invoice email (app/invoice), added 2026-12-14 */
+  "invoice",
 ];
 
 /* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
@@ -629,7 +631,7 @@ export const APP_PAGES = new Set([
   "dashboard", "delivery", "demo", "design", "diwan", "en", "from-dukkan", "onboarding", "orders", "pages", "preview",
   "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
   "unsubscribe", "your-store", "solutions", "industries", "guides", "faq", "about", "contact", "wallet",
-  "store-design",
+  "store-design", "invoice",
 ]);
 
 /** Dukkan's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy,

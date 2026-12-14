@@ -1414,6 +1414,15 @@ export const DIWAN_SCHEMA = `
     sent_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (order_id, step)
   );
+  /* store_invoice_emails_sent: the order statuses at which an order's invoice was already emailed to its customer
+     (server/invoiceEmails.ts; claimed before it is sent, given back when it could not go), so it is never sent twice
+     for one order and one moment. Added 2026-12-14, a new table only. */
+  CREATE TABLE IF NOT EXISTS store_invoice_emails_sent (
+    order_id BIGINT NOT NULL REFERENCES store_orders (id) ON DELETE CASCADE,
+    status   TEXT NOT NULL,
+    sent_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (order_id, status)
+  );
 
   /* ---------- who opened a store's campaign and who pressed its button (server/campaigns.ts) ----------
      Added 2026-12-13, only new columns. tracked: the campaign's emails carry the counting (Diwan's campaign_tracking

@@ -23,6 +23,7 @@ import type { EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./email
    - campaignFoot          server/campaigns.ts, the line under a store's campaign email (the rest is the merchant's words)
    - dukkanCampaignFoot    server/merchantCampaigns.ts, the line under Dukkan's own campaign to merchants
    - orderNoticeFrame      server/orderNotices.ts, the parts of a store's order-step email the merchant doesn't write
+   - invoiceEmail          server/invoiceEmails.ts, a store's invoice to its customer (a button to the invoice's page)
    - objectionAnsweredEmail, announcementEmail   NOT SENT YET: sample only, for the owner's preview (the bell has them)
 
    Notices go out in the language the reader uses Dukkan in (accounts.lang / staff.lang, server/lang.ts): wordsIn. Someone
@@ -793,6 +794,34 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
         receipt,
         button: "Visit the store",
         foot: `You got this email from ${s} because you ordered from it. Sent with Dukkan; replies to it aren't read.`,
+      };
+}
+
+/** A store's invoice email to its customer (server/invoiceEmails.ts): his order in short (orderReceipt "short") and a
+    button to his invoice's page, where he views it, prints it or saves it as a PDF. Sent from the store, with the same
+    line under it as the store's order emails. */
+export function invoiceEmail(lang: EmailLang, o: ReceiptOrder): { subject: string; heading: string; text: string; receipt: EmailReceipt; button: string; foot: string } {
+  const s = line(o.store, 80);
+  const first = line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40);
+  const no = orderNo(o.number);
+  const receipt = orderReceipt(lang, o, "short");
+  const foot = orderNoticeFrame(lang, "shipping", o).foot;
+  return lang === "ar"
+    ? {
+        subject: `فاتورة طلبك ${no} من ${arStore(s)}`,
+        heading: `فاتورتك من ${arStore(s)}`,
+        text: `مرحبًا ${first || "عميلنا"}،\nفاتورة طلبك ${no} جاهزة. افتحها من الزر أدناه لتعرضها أو تطبعها أو تحفظها بصيغة PDF.\nالرابط خاص بطلبك، فلا تشاركه إلا مع من تريد.`,
+        receipt,
+        button: "عرض الفاتورة",
+        foot,
+      }
+    : {
+        subject: `Your invoice for order ${no} from ${s}`,
+        heading: `Your invoice from ${s}`,
+        text: `Hi ${first || "there"},\nThe invoice for your order ${no} is ready. Open it with the button below to view it, print it or save it as a PDF.\nThe link is private to your order, so share it only with people you choose.`,
+        receipt,
+        button: "View invoice",
+        foot,
       };
 }
 

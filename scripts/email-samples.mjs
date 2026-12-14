@@ -152,6 +152,16 @@ const EMAILS = [
   [CUSTOMERS, "Order on its way", "The order goes out for delivery.", orderNotice("shipping")],
   [CUSTOMERS, "Order delivered", "The order was delivered.", orderNotice("delivered")],
   [CUSTOMERS, "Order refunded", "The merchant refunded the order (off unless the merchant turns it on).", orderNotice("refund")],
+  /* server/invoiceEmails.ts sendInvoiceEmail: the button opens the invoice's page (a private link, app/invoice) */
+  [
+    CUSTOMERS,
+    "Invoice",
+    "The order reaches the status the merchant chose under «When is the invoice sent» (if Invoice emails is on in Diwan).",
+    (l) => {
+      const w = W.invoiceEmail(l, sampleOrder(l));
+      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, receipt: w.receipt, sender: S.store[l], contact: site(`/${S.slug}`), button: { label: w.button, url: site("/invoice?t=sample") }, foot: { lang: l, text: w.foot } };
+    },
+  ],
   /* server/storeCarts.ts sendReminder */
   [
     CUSTOMERS,

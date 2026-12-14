@@ -16,6 +16,7 @@ import { blind, open, plainDeep, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { orderNoticeSoon } from "./orderNotices";
+import { invoiceEmailSoon } from "./invoiceEmails";
 import { cartsRecovered } from "./storeCarts";
 import { readSetting, readSettings } from "./settings";
 import { cardOf, cliqOpenFor, gatePays, storeCommission } from "./commission";
@@ -882,6 +883,8 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     emailStockNotices(accountId, alerts);
     /* the customer's email for the step this status starts (server/orderNotices.ts), once it is committed */
     if (before !== status) orderNoticeSoon(accountId, serverId, status as string);
+    /* and his invoice, when this is the status the store sends it at (server/invoiceEmails.ts) */
+    if (before !== status) invoiceEmailSoon(accountId, serverId, status as string);
   }
   return done;
 }
