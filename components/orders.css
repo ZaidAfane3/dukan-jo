@@ -187,6 +187,8 @@ html[dir="rtl"] .ob-drawer { animation-name: obSlideR; }
 .ob-row b { font-weight: 600; text-align: end; }
 .ob-tot { border-top: 1px dashed var(--o-line); padding-top: 8px; font-size: 14px; }
 .ob-tot b { font-weight: 700; }
+/* how the order is paid and whether it is, closing the summary (owner, 15 Dec 2026) */
+.ob-sum-pay { border-top: 1px solid var(--o-line); padding-top: 8px; margin-top: 2px; display: grid; gap: 6px; }
 .ob-free { color: var(--o-good); font-weight: 600; }
 .ob-box { padding: 14px 16px; display: grid; gap: 9px; }
 .ob-timeline { list-style: none; margin: 0; padding: 0; }

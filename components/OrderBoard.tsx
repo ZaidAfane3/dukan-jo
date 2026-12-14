@@ -359,15 +359,32 @@ export function Drawer({ label, onClose, children }: { label: string; onClose: (
   );
 }
 
-/** The order panel: number, time and status, the customer, the products and totals, the delivery, the journey through the
-    five stages, and the footer's invoice and one-step move. `extras`: what the page keeps that the mock-up has no place
-    for (the payment line, «تم استلام الدفع», the Dukkan Ship state, the customer's note, cancelling, deleting). */
+/** One money line of the order summary (a fee the page adds: Dukkan's commission on the objection page) */
+export const SumRow = ({ label, children }: { label: React.ReactNode; children: React.ReactNode }) => (
+  <div className="ob-row">
+    <span>{label}</span>
+    <span>{children}</span>
+  </div>
+);
+
+/** The order panel: number, time and status, the customer, the products and under them every money line of the order as
+    one receipt (owner, 15 Dec 2026: "everything should be under the summary of order"): the products' subtotal, the
+    coupon, the delivery fee, any fees, the total, then how it is paid and whether it is paid. Then the delivery, the
+    page's extras, the journey through the five stages, and the footer's invoice and one-step move. No money line lives
+    anywhere else in the panel. `fees`: fee lines in the total the page adds (SumRow), before the total. `below`: money
+    that is not in the total (Dukkan's commission on the objection page), as its own block under a divider at the end
+    of the summary, so the lines above still add up to the total. `payAction`: what the page
+    does with the payment («تم استلام الدفع»), under its status. `extras`: what the page keeps that the mock-up has no
+    place for (reaching the customer, the Dukkan Ship state, the customer's note, cancelling, deleting). */
 export function OrderPanel({
   row,
   lang,
   onClose,
   onMove,
   invoice,
+  fees,
+  below,
+  payAction,
   extras,
 }: {
   row: Row;
@@ -377,6 +394,9 @@ export function OrderPanel({
   onMove?: (to: StatusKey) => void;
   /* «الفاتورة» (components/InvoiceSheet.tsx OrderInvoice): left out when Diwan switched invoice printing off */
   invoice?: React.ReactNode;
+  fees?: React.ReactNode;
+  below?: React.ReactNode;
+  payAction?: React.ReactNode;
   extras?: React.ReactNode;
 }) {
   const b = boardCopy[lang];
@@ -392,6 +412,10 @@ export function OrderPanel({
   const feeText = pickup ? b.noCharge : fee === undefined ? null : fee > 0 ? <Money n={fee} lang={lang} /> : feeOpen ? b.feeByStore : <span className="ob-free">{b.free}</span>;
   const place = [row.city && inLang(row.city, KNOWN_CITIES, lang), row.address].filter(Boolean).join(lang === "ar" ? "، " : ", ");
   const shown = row.phone ? phoneShown(row.phone) : "";
+  /* paid or not: a store order's payLine (cash still to collect says «غير مدفوع بعد», its way to pay is the line above);
+     an order from his own preview is a test */
+  const paid = payLine(row, o);
+  const payState = paid ? { text: paid.tone === "due" ? b.unpaid : paid.text, hint: paid.hint, tone: paid.tone } : row.payment === "test" ? { text: o.testOrder, hint: o.testOrderHint, tone: "test" as const } : null;
   return (
     <Drawer label={`${b.order} #${row.id}`} onClose={onClose}>
       <header>
@@ -437,6 +461,7 @@ export function OrderPanel({
             <Money n={it.price * it.qty} lang={lang} />
           </div>
         ))}
+        {/* the order summary: every money line, in receipt order, then the payment */}
         <div className="ob-sum">
           {items.length > 0 && (
             <div className="ob-row">
@@ -447,30 +472,44 @@ export function OrderPanel({
           {/* the coupon the customer used at checkout (the total is already after it) */}
           {row.coupon && (
             <div className="ob-row text-[var(--o-good)]">
-              <span>{lang === "ar" ? "كود الخصم" : "Coupon"} <bdi dir="ltr">{row.coupon.code}</bdi></span>
-              <span dir="ltr">−{merchantMoney(row.coupon.discount)}</span>
+              <span>{b.coupon} <bdi dir="ltr">{row.coupon.code}</bdi></span>
+              <span dir="ltr" className="whitespace-nowrap font-semibold">−{merchantMoney(row.coupon.discount)} {lang === "ar" ? "د.أ" : "JOD"}</span>
             </div>
           )}
           {feeText !== null && (
             <div className="ob-row">
-              <span>{b.delivery}</span>
+              <span>{b.fee}</span>
               <span>{feeText}</span>
             </div>
           )}
+          {fees}
           <div className="ob-row ob-tot">
             <b>{b.total}</b>
             <b><Money n={row.total} lang={lang} /></b>
           </div>
-          {row.pay && (
-            <div className="ob-row">
-              <span>{b.payment}</span>
-              <span>{o.payNames[row.pay]}</span>
+          {(row.pay || payState || payAction) && (
+            <div className="ob-sum-pay">
+              {row.pay && (
+                <div className="ob-row">
+                  <span>{b.payment}</span>
+                  <b>{pickup && row.pay === "cash" ? o.cashPickup : o.payNames[row.pay]}</b>
+                </div>
+              )}
+              {payState && (
+                <div className="ob-row">
+                  <span>{b.payState}</span>
+                  <b className={payState.tone === "paid" ? "text-[var(--o-good)]" : payState.tone === "off" ? "text-[var(--o-muted)]" : ""}>{payState.text}</b>
+                </div>
+              )}
+              {payState?.hint && <p className="text-xs text-[var(--o-muted)]">{payState.hint}</p>}
+              {payAction}
             </div>
           )}
+          {below && <div className="ob-sum-pay">{below}</div>}
         </div>
 
-        {/* «التوصيل»: how it reaches the customer, where, and its fee. The mock-up's «المدة المتوقعة» and «رقم الشحنة»
-            are left out: orders keep neither. */}
+        {/* «التوصيل»: how it reaches the customer and where (its fee is in the summary above). The mock-up's
+            «المدة المتوقعة» and «رقم الشحنة» are left out: orders keep neither. */}
         {(way || place) && (
           <>
             <h3 className="ob-h3">{b.delivery}</h3>
@@ -494,12 +533,6 @@ export function OrderPanel({
                     <b dir="auto">{place}</b>
                   </div>
                 )
-              )}
-              {feeText !== null && (
-                <div className="ob-row">
-                  <span>{b.fee}</span>
-                  <b>{feeText}</b>
-                </div>
               )}
             </div>
           </>
