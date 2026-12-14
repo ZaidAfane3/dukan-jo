@@ -71,7 +71,7 @@ function addressOf(v: View): string {
    will show there, so he sees where his change goes (customers never see it). */
 function SpotHole({ spot, text, className = "" }: { spot: string; text: string; className?: string }) {
   return (
-    <span data-spot={spot} className={`inline-flex items-center justify-center rounded-lg border-2 border-dashed border-[#14b8a6] bg-[#14b8a6]/10 px-3 py-1.5 text-xs font-bold text-[#0f766e] ${className}`}>
+    <span data-spot={spot} className={`inline-flex items-center justify-center rounded-lg border-2 border-dashed border-[#e67726] bg-[#e67726]/10 px-3 py-1.5 text-xs font-bold text-[#b85c17] ${className}`}>
       {text}
     </span>
   );
@@ -834,7 +834,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
     goHome();
   };
   const brand = (
-    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#14b8a6]" : ""}`}>
+    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#e67726]" : ""}`}>
       {config.identity.showLogo && <LogoMark logo={logo} name={data.name} />}
       {(nameShown || tagline || taglineHole) && (
         <span className={`flex min-w-0 flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
@@ -1363,7 +1363,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
             ))}
           </nav>
         )}
-        {design && <span aria-hidden className={`pointer-events-none absolute inset-1 rounded-xl ring-2 ring-[#14b8a6] transition ${design.selected === "header" ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />}
+        {design && <span aria-hidden className={`pointer-events-none absolute inset-1 rounded-xl ring-2 ring-[#e67726] transition ${design.selected === "header" ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />}
       </header>
 
       {design && showCart && (
@@ -1694,7 +1694,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   } as React.CSSProperties;
   /* In the designer a click on a text opens its field in the side panel */
   const edit = (field?: string) => (design ? (e: React.MouseEvent) => { e.stopPropagation(); design.select(field === "name" ? "identity" : "footer", field === "name" ? undefined : field); } : undefined);
-  const hot = design ? "cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#14b8a6]" : "";
+  const hot = design ? "cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#e67726]" : "";
   /* the same, for pieces with corners of their own (icons, the badge) */
   const hotShape = hot.replace("rounded-md ", "");
   const newTab = <span className="sr-only"> ({c.newTab})</span>;
@@ -1935,7 +1935,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     );
   };
 
-  const ring = design && <span aria-hidden className={`pointer-events-none absolute inset-1 rounded-xl ring-2 ring-[#14b8a6] transition ${design.selected === "footer" ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />;
+  const ring = design && <span aria-hidden className={`pointer-events-none absolute inset-1 rounded-xl ring-2 ring-[#e67726] transition ${design.selected === "footer" ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />;
   /* The copyright line and "Made with Dukkan" are fixed. The merchant can neither change nor remove them, nor the
      "Report this store" link beside it (ReportStore.tsx) that customers of a live store get. */
   const bottom = (

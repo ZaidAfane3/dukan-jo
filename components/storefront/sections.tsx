@@ -277,7 +277,7 @@ export function Pick({ ctx, id, field, children, block = false }: { ctx: Ctx; id
           d.select(id, field);
         }
       }}
-      className={`cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#14b8a6] focus-visible:outline-dashed focus-visible:outline-[#14b8a6] ${block ? "block" : "inline-block"}`}
+      className={`cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#e67726] focus-visible:outline-dashed focus-visible:outline-[#e67726] ${block ? "block" : "inline-block"}`}
     >
       {children}
     </span>
@@ -3339,8 +3339,10 @@ function SelFrame({ on, onSelect, name, children }: { on: boolean; onSelect: () 
   return (
     <div ref={wrap} className="group/sel relative cursor-pointer" onClick={onSelect}>
       {children}
-      <span aria-hidden style={ringAt} className={`pointer-events-none absolute z-10 ${box ? "" : "inset-1"} rounded-[var(--sf-r)] ring-2 ring-[#14b8a6] transition ${on ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />
-      <span aria-hidden style={tagAt} className={`pointer-events-none absolute ${box ? "" : "start-3 top-0"} z-20 -translate-y-1/2 rounded-md bg-[#14b8a6] px-2.5 py-1 text-[11px] font-bold text-white shadow transition ${on ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`}>{name}</span>
+      {/* the "you are editing this" frame and name tag are Dukkan orange #e67726 (they were teal); only the owner sees them, in the
+          designer, and the header, footer, picked words and move/resize handles use the same orange */}
+      <span aria-hidden style={ringAt} className={`pointer-events-none absolute z-10 ${box ? "" : "inset-1"} rounded-[var(--sf-r)] ring-2 ring-[#e67726] transition ${on ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />
+      <span aria-hidden style={tagAt} className={`pointer-events-none absolute ${box ? "" : "start-3 top-0"} z-20 -translate-y-1/2 rounded-md bg-[#e67726] px-2.5 py-1 text-[11px] font-bold text-white shadow transition ${on ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`}>{name}</span>
     </div>
   );
 }
@@ -3669,10 +3671,10 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
       let dy = flat ? 0 : keepIn(ev.clientY - y0, minDy, maxDy);
       if (!moved) {
         ghost = document.createElement("div");
-        Object.assign(ghost.style, { position: "fixed", left: `${was.left}px`, top: `${was.top}px`, width: `${was.width}px`, height: `${was.height}px`, border: "1px dashed rgba(20, 184, 166, 0.8)", borderRadius: getComputedStyle(t).borderRadius || "6px", pointerEvents: "none", zIndex: "60" });
+        Object.assign(ghost.style, { position: "fixed", left: `${was.left}px`, top: `${was.top}px`, width: `${was.width}px`, height: `${was.height}px`, border: "1px dashed rgba(230, 119, 38, 0.8)", borderRadius: getComputedStyle(t).borderRadius || "6px", pointerEvents: "none", zIndex: "60" });
         document.body.appendChild(ghost);
-        for (const l of lines) { Object.assign(l.style, { position: "fixed", background: "#14b8a6", pointerEvents: "none", zIndex: "61", display: "none" }); document.body.appendChild(l); }
-        Object.assign(tag.style, { position: "fixed", padding: "2px 6px", borderRadius: "4px", background: "#14b8a6", color: "#fff", font: "600 11px/16px ui-sans-serif, system-ui, sans-serif", whiteSpace: "nowrap", direction: "ltr", pointerEvents: "none", zIndex: "62" });
+        for (const l of lines) { Object.assign(l.style, { position: "fixed", background: "#e67726", pointerEvents: "none", zIndex: "61", display: "none" }); document.body.appendChild(l); }
+        Object.assign(tag.style, { position: "fixed", padding: "2px 6px", borderRadius: "4px", background: "#e67726", color: "#fff", font: "600 11px/16px ui-sans-serif, system-ui, sans-serif", whiteSpace: "nowrap", direction: "ltr", pointerEvents: "none", zIndex: "62" });
         tag.dataset.moveTag = "";
         document.body.appendChild(tag);
       }
@@ -3689,7 +3691,7 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
       at = { x: Math.round((start.x + ((dx / scale) / w) * 100) * 10) / 10, y: Math.round(start.y + dy / scale) };
       const px = Math.round((at.x / 100) * w);
       t.style.translate = `${(at.x / 100) * w}px ${at.y}px`;
-      t.style.outline = "2px dashed #14b8a6";
+      t.style.outline = "2px dashed #e67726";
       t.style.outlineOffset = "4px";
       /* how far it is from where it belongs, in the section's own pixels */
       tag.textContent = flat ? `x ${String(px).replace("-", "−")} px` : `x ${String(px).replace("-", "−")} · y ${String(at.y).replace("-", "−")} px`;
@@ -3836,29 +3838,29 @@ function PicEditor({ img, lang, value, onSave, onClose }: { img: HTMLElement; la
     <span
       key={`${ax}${ay}`}
       onPointerDown={(e) => drag(e, { ax, ay })}
-      className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border border-[#14b8a6] bg-white"
+      className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border border-[#e67726] bg-white"
       style={{ left: `${50 + ax * 50}%`, top: `${50 + ay * 50}%`, cursor: ax && ay ? (ax === ay ? "nwse-resize" : "nesw-resize") : ax ? "ew-resize" : "ns-resize" }}
     />
   );
   return (
     <div className="fixed inset-0 z-[70]" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       {/* the frame stays where it is */}
-      <div className="pointer-events-none fixed border border-dashed border-[#14b8a6]/70" style={{ left: frame.left, top: frame.top, width: frame.width, height: frame.height }} />
+      <div className="pointer-events-none fixed border border-dashed border-[#e67726]/70" style={{ left: frame.left, top: frame.top, width: frame.width, height: frame.height }} />
       {/* the picture: its box moves, stretches and turns with it */}
       <div
         onPointerDown={(e) => drag(e, "move")}
-        className="fixed cursor-move border border-[#14b8a6] shadow-[0_0_0_1px_rgba(255,255,255,0.6)]"
+        className="fixed cursor-move border border-[#e67726] shadow-[0_0_0_1px_rgba(255,255,255,0.6)]"
         style={{ left: box.left, top: box.top, width: box.width, height: box.height, translate: `${v.x}% ${v.y}%`, rotate: `${v.r}deg`, scale: `${v.sx} ${v.sy}`, transformOrigin: "50% 50%" }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={(img as HTMLImageElement).currentSrc || (img as HTMLImageElement).src} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full select-none opacity-35" style={{ objectFit: (getComputedStyle(img).objectFit as React.CSSProperties["objectFit"]) || "cover" }} />
         {handle(-1, -1)}{handle(0, -1)}{handle(1, -1)}{handle(-1, 0)}{handle(1, 0)}{handle(-1, 1)}{handle(0, 1)}{handle(1, 1)}
         {/* the turning handle, above the top side */}
-        <span className="absolute left-1/2 top-0 h-5 w-px -translate-y-full bg-[#14b8a6]" />
-        <span onPointerDown={(e) => drag(e, "rotate")} title={c.hint} className="absolute left-1/2 top-0 h-3.5 w-3.5 -translate-x-1/2 -translate-y-[calc(100%+1.25rem)] cursor-grab rounded-full border border-[#14b8a6] bg-white" />
+        <span className="absolute left-1/2 top-0 h-5 w-px -translate-y-full bg-[#e67726]" />
+        <span onPointerDown={(e) => drag(e, "rotate")} title={c.hint} className="absolute left-1/2 top-0 h-3.5 w-3.5 -translate-x-1/2 -translate-y-[calc(100%+1.25rem)] cursor-grab rounded-full border border-[#e67726] bg-white" />
       </div>
       {/* its size, under the picture */}
-      <span className="pointer-events-none fixed rounded bg-[#14b8a6] px-1.5 py-0.5 text-[10px] font-semibold text-white" style={{ left: box.left + box.width / 2, top: box.bottom + 8, translate: "-50% 0" }} dir="ltr">
+      <span className="pointer-events-none fixed rounded bg-[#e67726] px-1.5 py-0.5 text-[10px] font-semibold text-white" style={{ left: box.left + box.width / 2, top: box.bottom + 8, translate: "-50% 0" }} dir="ltr">
         {Math.round((box.width / k) * v.sx)} × {Math.round((box.height / k) * v.sy)}{v.r ? ` · ${v.r}°` : ""}
       </span>
       {/* the small bar at the top right of the frame */}
@@ -3883,7 +3885,7 @@ function PicEditor({ img, lang, value, onSave, onClose }: { img: HTMLElement; la
           <span className="text-xs text-white/70">°</span>
         </span>
         <button type="button" onClick={() => { const n = { x: 0, y: 0, sx: 1, sy: 1, r: 0 }; show(n); setDeg("0"); onSave(null); }} className="h-8 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15">{c.reset}</button>
-        <button type="button" onClick={onClose} className="h-8 rounded-lg bg-[#14b8a6] px-3 text-xs font-bold hover:bg-[#0f9e8e]">{c.done}</button>
+        <button type="button" onClick={onClose} className="h-8 rounded-lg bg-[#e67726] px-3 text-xs font-bold hover:bg-[#c4621c]">{c.done}</button>
       </div>
     </div>
   );
