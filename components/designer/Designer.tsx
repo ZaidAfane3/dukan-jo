@@ -1291,7 +1291,7 @@ export function Designer() {
           onClick={() => save()}
           state={saving.state}
           successText={t.saving}
-          disabled={!canSave && saving.state !== "error"}
+          disabled={!canSave && saving.state !== "error" && saving.state !== "offline"}
           className={`h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition disabled:cursor-not-allowed sm:px-5 ${justSaved ? "bg-emerald-600 text-white" : saving.state === "idle" ? "bg-ink text-onink hover:bg-deep disabled:opacity-40" : "bg-ink text-onink"}`}
         >
           {/* the only save button, so even on a phone it says what it does (a short word) */}

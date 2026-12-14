@@ -17,6 +17,7 @@ import { usePrefs } from "./Prefs";
 import { cleanLines } from "./safe";
 import { accountHeader, leaveUnasked } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
+import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
 
 /* Marketing > Campaigns: the merchant writes one message and Dukkan sends it to his own store's customers
@@ -413,6 +414,8 @@ async function call(path: string, method: "GET" | "POST" | "PUT" | "DELETE", bod
     });
     return { status: r.status, data: ((await r.json().catch(() => ({}))) ?? {}) as Record<string, any> };
   } catch {
+    /* not reached (a call this page stopped itself does not count) */
+    if (!signal?.aborted) noteNoConnection();
     return null;
   }
 }
