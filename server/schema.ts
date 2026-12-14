@@ -1367,6 +1367,10 @@ export const DIWAN_SCHEMA = `
       ALTER TABLE store_orders ADD CONSTRAINT store_orders_ship_level_check CHECK (ship_level IS NULL OR ship_level IN ('standard', 'express', 'sameDay'));
     END IF;
   END $$;
+  /* Added 2026-12-14. ship_speed: the store's own courier option an order goes with (safeOrder ownSpeeds), kept as it
+     was when placed: { id, name: { en, ar }, time: { en, ar } }, the merchant's own words (made safe). NULL: standard,
+     or not his own courier. A new column only: no existing row is changed. */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS ship_speed JSONB;
 
   /* CliQ opens with the Silver card. A store that already had CliQ on when the cards came keeps it whatever its card
      (owner, 12 Dec 2026: grandfathered): those stores are written here once, the first time this runs (start_seeds

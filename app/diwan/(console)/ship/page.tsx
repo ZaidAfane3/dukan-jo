@@ -74,6 +74,7 @@ export default function ShipPage() {
           <div className="space-y-6">
             <PriceCard d={d} onSaved={s.reload} />
             <Speeds d={d} onSaved={s.reload} />
+            <Rules d={d} onSaved={s.reload} />
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
               <Cities d={d} onSaved={s.reload} />
               <Words d={d} onSaved={s.reload} />
@@ -632,6 +633,96 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
           </span>
         )}
       </div>
+    </section>
+  );
+}
+
+/* ---------------- free delivery and own couriers ---------------- */
+
+/** «التوصيل المجاني والسرعات»: which speeds a store's free delivery covers. Standard always; Diwan's default for the
+    faster ones (express, same day) and for a merchant's own courier options, and whether merchants may choose their own
+    on the Delivery page (off: Diwan's default holds for every store, the server too: safeOrder freeKeys). Then the own
+    courier options: on or off for every store (off: his checkout offers his fee only and the server refuses the rest)
+    and the most one store offers (safeOrder ownSpeeds). Saved as `rules` of the dukkan_ship setting. */
+function Rules({ d, onSaved }: { d: Data; onSaved: () => void }) {
+  const t = useT();
+  const [draft, setDraft] = useDraft({ ...d.value.rules, ownMax: String(d.value.rules.ownMax) });
+  const s = useSave(d, onSaved);
+  const [tried, setTried] = useState(false);
+  const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";
+  const max = Number(latin(draft.ownMax).trim());
+  const badMax = !/^\d{1,2}$/.test(latin(draft.ownMax).trim()) || max < 1 || max > LIMITS.ownSpeedsMax;
+  const save = () => {
+    setTried(true);
+    if (badMax) return document.getElementById("rules-own-max")?.focus();
+    const sent = draft;
+    void s.save({ rules: { ...draft, ownMax: max } }, (v) => setDraft((cur) => keepNewer(cur, sent, { ...v.rules, ownMax: String(v.rules.ownMax) })));
+  };
+  return (
+    <section id="ship-rules" className={`${card} grid gap-4 p-6 sm:px-7`}>
+      <div className="min-w-0 max-w-2xl">
+        <h2 className="text-base font-bold">{t("Free delivery and speeds", "التوصيل المجاني والسرعات")}</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-muted">
+          {t(
+            "Which speeds a store's free delivery makes free. Standard always is; any other speed is charged its price unless it is ticked.",
+            "السرعات التي يجعلها التوصيل المجاني لدى المتجر مجانية. العادي مشمول دائمًا، وأي سرعة أخرى تُحتسب بسعرها ما لم تُحدَّد.",
+          )}
+        </p>
+      </div>
+      <div className="grid gap-2">
+        <p className="text-[13px] font-semibold">{t("Covered by default", "المشمول افتراضيًا")}</p>
+        <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-fg/10 p-3">
+          <label className="flex cursor-not-allowed items-center gap-2.5 text-sm">
+            <input type="checkbox" checked disabled className={box} />
+            {t(LEVEL_NAMES.standard.en, LEVEL_NAMES.standard.ar)}
+            <span className="inline-flex items-center gap-1 rounded-full border border-fg/10 bg-soft px-2 py-0.5 text-[11px] font-semibold text-muted"><LockMark />{t("Always", "دائمًا")}</span>
+          </label>
+          {(["express", "sameDay", "own"] as const).map((k) => (
+            <label key={k} className="flex cursor-pointer items-center gap-2.5 text-sm">
+              <input type="checkbox" checked={draft.freeDefault[k]} onChange={(e) => setDraft((x) => ({ ...x, freeDefault: { ...x.freeDefault, [k]: e.target.checked } }))} className={box} />
+              {k === "own" ? t("Own-courier options", "خيارات المندوب الخاص") : t(LEVEL_NAMES[k].en, LEVEL_NAMES[k].ar)}
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-start justify-between gap-4 rounded-[18px] border border-fg/10 p-4">
+        <div className="min-w-0">
+          <b className="text-[14px] font-bold">{t("Merchants choose", "التاجر يختار")}</b>
+          <p className="mt-0.5 text-[12.5px] text-muted">
+            {draft.freeChoice
+              ? t("Each merchant picks the speeds his free delivery covers on his Delivery page. A store that hasn't picked gets the default above.", "يختار كل تاجر من صفحة التوصيل السرعات التي يشملها توصيله المجاني. المتجر الذي لم يختر يأخذ الافتراضي أعلاه.")
+              : t("Off: the default above holds for every store, whatever a merchant picked (his pick is kept for when this is on again).", "متوقف: يسري الافتراضي أعلاه على كل المتاجر مهما اختار التاجر (يُحفظ اختياره لحين التشغيل مجددًا).")}
+          </p>
+        </div>
+        <Switch on={draft.freeChoice} label={t("Merchants choose", "التاجر يختار")} onChange={(v) => setDraft((x) => ({ ...x, freeChoice: v }))} />
+      </div>
+      <div className="grid gap-3 rounded-[18px] border border-fg/10 p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <b className="text-[14px] font-bold">{t("Own-courier speeds", "سرعات المندوب الخاص")}</b>
+            <p className="mt-0.5 text-[12.5px] text-muted">
+              {draft.ownSpeeds
+                ? t("A merchant with his own courier can add his own delivery options (name, price and time he writes) beside his fee. Optional for him. Dukkan Ship's speeds stay the ones above.", "يستطيع التاجر الذي يوصّل بمندوبه الخاص إضافة خيارات توصيل خاصة به (اسم وسعر ومدة يكتبها بنفسه) إلى جانب رسومه. اختياري له. تبقى سرعات شحن دكان كما في الأعلى.")
+                : t("Off: a store with its own courier offers its one fee only, and the server refuses any other option (merchants' options stay saved).", "متوقف: المتجر الذي يوصّل بمندوبه الخاص يعرض رسومه فقط، ويرفض الخادم أي خيار آخر (تبقى خيارات التجار محفوظة).")}
+            </p>
+          </div>
+          <Switch on={draft.ownSpeeds} label={t("Own-courier speeds", "سرعات المندوب الخاص")} onChange={(v) => setDraft((x) => ({ ...x, ownSpeeds: v }))} />
+        </div>
+        <label className={`grid w-fit gap-1.5 text-[11.5px] font-semibold text-muted transition-opacity ${draft.ownSpeeds ? "" : "opacity-50"}`}>
+          {t("Most options per store", "أقصى عدد خيارات للمتجر")}
+          <input
+            id="rules-own-max"
+            dir="ltr"
+            inputMode="numeric"
+            className={`${field} !h-10 w-24 text-[13px] tabular-nums text-fg`}
+            value={draft.ownMax}
+            aria-invalid={tried && badMax}
+            onChange={(e) => setDraft((x) => ({ ...x, ownMax: latin(e.target.value).replace(/\D/g, "").slice(0, 2) }))}
+          />
+          {tried && badMax && <span className="font-medium text-red-600">{t(`Enter a number from 1 to ${LIMITS.ownSpeedsMax}.`, `اكتب رقمًا من 1 إلى ${LIMITS.ownSpeedsMax}.`)}</span>}
+        </label>
+      </div>
+      <SaveRow d={d} state={s.state} button={s.button} onSave={save} />
     </section>
   );
 }

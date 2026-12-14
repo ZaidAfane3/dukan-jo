@@ -5,7 +5,7 @@
 import { cleanProfile, cleanSetup, savedPhone } from "./safeAccount";
 import { nextProductId } from "./productIds";
 import { cleanProduct, money, parseList, productProblems, type Product } from "./records";
-import { kindHasSizes, kindShips, type ProductKind, type SizeStock } from "./safeOrder";
+import { kindHasSizes, kindShips, type OwnSpeed, type ProductKind, type SizeStock } from "./safeOrder";
 
 export type SavedSetup = {
   name: string;
@@ -30,7 +30,11 @@ export type SavedSetup = {
   /* `cities`: with his own courier, the cities he delivers to (English names of safeOrder KNOWN_CITIES); left out: all */
   /* speeds: with Dukkan Ship, the faster speeds he offers his customers besides standard ("express", "sameDay"; left
      out: standard only). Each is offered only while Dukkan's team has it on in Diwan (safeOrder shipSpeeds). */
-  shipping: { mode: "own" | "seen"; kind: number; name: string; phone: string; city: string; address: string; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[] } | null;
+  /* free: the speeds his free delivery covers besides standard (safeOrder savedFree/savedFreeOwn/freeKeys): Dukkan
+     Ship's faster speeds, or the ids of his own courier's options; left out: he has not chosen, Diwan's default holds;
+     [] is his choice of standard only */
+  /* options: with his own courier, his own delivery options beside his fee (safeOrder OwnSpeed/ownSpeeds); left out: none */
+  shipping: { mode: "own" | "seen"; kind: number; name: string; phone: string; city: string; address: string; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[]; free?: string[]; options?: OwnSpeed[] } | null;
   /* The ways to pay he takes (safeOrder savedPays/orderPays). Left out: a store from before he could choose, every way
      Dukkan has on. A new store starts with [] (no orders until he turns one on). */
   pays?: ("cliq" | "cash" | "card")[];

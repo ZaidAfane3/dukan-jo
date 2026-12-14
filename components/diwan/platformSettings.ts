@@ -22,7 +22,22 @@ export const THEME_CHECKOUT_CHARGES = false;
 export type Bi = { en: string; ar: string };
 /* Dukkan Ship, Dukkan's own delivery service: its flat price per order (also what a store's customer pays for delivery), the
    cities it picks up from, the short line under the price, the points listed beside it and its delivery speeds (`levels`) */
-export type DukkanShip = { price: number; cities: Bi[]; policy: Bi; features: Bi[]; levels: ShipLevels };
+export type DukkanShip = { price: number; cities: Bi[]; policy: Bi; features: Bi[]; levels: ShipLevels; rules: DeliveryRules };
+
+/* Free delivery and speeds, for every store (owner, 14 Dec 2026: "all those details should be changeable"; "own
+   courier speeds optional, they fill them as they want, Dukkan Ship adjustable from Diwan"). Kept with Dukkan Ship's
+   setting because its page edits the speeds; the own-courier part is for stores that deliver with their own courier.
+   - freeChoice: a merchant chooses which speeds his free delivery covers (the Delivery page). Off: what Diwan sets in
+     freeDefault holds for every store, whatever he chose (his choice is kept for when it is on again).
+   - freeDefault: the speeds free delivery covers besides standard (always covered) for a store that has not chosen:
+     Dukkan Ship's express and same day, and a merchant's own courier options (`own`). Starts at standard only.
+   - ownSpeeds: a merchant with his own courier may add his own delivery options (a name, a price and a time he writes,
+     each switched on or off; safeOrder OwnSpeed). Off: his checkout offers his one fee, as before, and the server
+     refuses any other option (his options stay saved for when it is on again).
+   - ownMax: the most of those options one store's checkout offers (1 to LIMITS.ownSpeedsMax).
+   SAMPLE values, not decided: staff change them in Diwan > Dukkan Ship > Settings (safeOrder freeKeys, ownSpeeds). */
+export type DeliveryRules = { freeChoice: boolean; freeDefault: { express: boolean; sameDay: boolean; own: boolean }; ownSpeeds: boolean; ownMax: number };
+const RULES_DEFAULTS: DeliveryRules = { freeChoice: true, freeDefault: { express: false, sameDay: false, own: false }, ownSpeeds: true, ownMax: 4 };
 
 /* Dukkan Ship's delivery speeds (spec 13 Dec 2026, docs/ship-options-spec.md): standard (the price above, every city it
    serves, always on), express and same day. Dukkan's team switches each faster one on or off and sets its price, the time
@@ -240,6 +255,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
       { en: "Flat price, no contracts", ar: "سعر ثابت بلا عقود" },
     ],
     levels: LEVEL_DEFAULTS,
+    rules: RULES_DEFAULTS,
   },
   store_legal_templates: LEGAL_DEFAULTS,
   /* the email the website gave before; no phone or WhatsApp until staff write a real one (the old +962 6 000 0000 was a placeholder) */
@@ -355,7 +371,9 @@ export function pagesForShow<P extends ShownPage>(pages: P[], templates: StoreLe
 
 export const LIMITS = {
   city: 40, note: 200,
-  shipPrice: 100, shipCities: 30, shipTime: 60, shipPolicy: 200, shipFeatures: 8, shipFeature: 80, legalTitle: 80, legalBody: 6000,
+  shipPrice: 100, shipCities: 30, shipTime: 60,
+  /* the most own-courier delivery options Diwan can let one store offer (DeliveryRules.ownMax) */
+  ownSpeedsMax: 8, shipPolicy: 200, shipFeatures: 8, shipFeature: 80, legalTitle: 80, legalBody: 6000,
   supportNumber: 20, supportEmail: 120,
   replyHoursMin: 1, replyHoursMax: 168,
   /* the commission: at most 50% (5000 hundredths of a percent), 1 hour to 30 days to pay, up to 90 days' grace, and a
@@ -456,6 +474,26 @@ function levelsOf(v: unknown, served: Bi[]): ShipLevels | null {
   return { on: v.on, standard: { time }, express, sameDay: { ...sameDay, cutoff } };
 }
 
+/* The free delivery and own-courier rules of a dukkan_ship value. Saved before they existed (no `rules`): the starting
+   ones, so nothing a store offers changes. Anything that is not true/false or a whole number in range: null (refused). */
+function rulesOf(v: unknown): DeliveryRules | null {
+  const d = RULES_DEFAULTS;
+  if (v === undefined) return { ...d, freeDefault: { ...d.freeDefault } };
+  if (!isObj(v)) return null;
+  const fd = v.freeDefault === undefined ? {} : v.freeDefault;
+  if (!isObj(fd)) return null;
+  /* each one missing (saved before it existed) keeps its starting value; one of the wrong kind refuses the whole */
+  const bool = (x: unknown, def: boolean) => (x === undefined ? def : typeof x === "boolean" ? x : null);
+  const out = {
+    freeChoice: bool(v.freeChoice, d.freeChoice),
+    freeDefault: { express: bool(fd.express, d.freeDefault.express), sameDay: bool(fd.sameDay, d.freeDefault.sameDay), own: bool(fd.own, d.freeDefault.own) },
+    ownSpeeds: bool(v.ownSpeeds, d.ownSpeeds),
+    ownMax: v.ownMax === undefined ? d.ownMax : wholeIn(v.ownMax, 1, LIMITS.ownSpeedsMax),
+  };
+  if (out.freeChoice === null || out.ownSpeeds === null || out.ownMax === null || Object.values(out.freeDefault).some((x) => x === null)) return null;
+  return out as DeliveryRules;
+}
+
 /* A checkout note: { en, ar }, each one optional. Before 2026-11-17 it was one plain string; such a saved note still reads,
    put in the box of the language it is written in (Arabic letters: Arabic), so nothing staff wrote is lost and the page
    shows it in both languages until staff write the other one. */
@@ -490,8 +528,9 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       /* a pickup city has to be offered, or no store could choose Dukkan Ship */
       if (p === "" || !cities?.length || !features || !isObj(v.policy)) return null;
       const levels = levelsOf(v.levels, cities);
-      if (!levels) return null;
-      return { price: Number(p), cities, features, policy: { en: cleanLine(v.policy.en, LIMITS.shipPolicy), ar: cleanLine(v.policy.ar, LIMITS.shipPolicy) }, levels };
+      const rules = rulesOf(v.rules);
+      if (!levels || !rules) return null;
+      return { price: Number(p), cities, features, policy: { en: cleanLine(v.policy.en, LIMITS.shipPolicy), ar: cleanLine(v.policy.ar, LIMITS.shipPolicy) }, levels, rules };
     }
 
     case "store_legal_templates": {

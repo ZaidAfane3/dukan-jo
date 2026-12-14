@@ -6,9 +6,9 @@
    it saves an order. No React and no browser APIs in this file, so the server can import it as it is. */
 
 import { isJordanMobile, jordanMobile } from "./phone";
-import { cleanParagraph, cleanText, visibleLength } from "./safe";
+import { cleanLine, cleanMoney, cleanParagraph, cleanText, visibleLength } from "./safe";
 import { roundFils } from "./moneyText";
-import { FAST_LEVELS, type Bi, type DukkanShip, type FastLevel, type ShipLevel } from "./diwan/platformSettings";
+import { FAST_LEVELS, LEVEL_NAMES, type Bi, type DeliveryRules, type DukkanShip, type FastLevel, type ShipLevel } from "./diwan/platformSettings";
 
 export const ORDER_LIMITS = {
   name: 80,
@@ -97,6 +97,85 @@ export function storeDelivery(
     once, in order. Nothing saved (every store before speeds existed): none, so his customers get standard only. */
 export const savedSpeeds = (v: unknown): FastLevel[] => (Array.isArray(v) ? FAST_LEVELS.filter((k) => v.includes(k)) : []);
 
+/** The faster speeds a merchant chose for his free delivery to cover besides standard, as saved (shipping.free): with
+    Dukkan Ship known speeds only, each once. Not saved (undefined): he has not chosen, Diwan's default holds (freeKeys).
+    An empty list is a choice: standard only. */
+export const savedFree = (v: unknown): FastLevel[] | undefined => (Array.isArray(v) ? FAST_LEVELS.filter((k) => v.includes(k)) : undefined);
+
+/** With his own courier: his own options his free delivery covers, as saved (shipping.free): ids of his options only,
+    each once. Not saved: Diwan's default (freeKeys). */
+export const savedFreeOwn = (v: unknown, options: readonly OwnSpeed[]): string[] | undefined => (Array.isArray(v) ? options.map((o) => o.id).filter((id) => v.includes(id)) : undefined);
+
+/** The speeds a store's free delivery covers besides standard (standard always is), the same on the page (Cart.tsx, the
+    Delivery page) and on the server (server/storeOrders.ts): the merchant's own choice (savedFree, savedFreeOwn) while
+    Diwan lets merchants choose (rules.freeChoice), else Diwan's default (rules.freeDefault: Dukkan Ship's faster speeds,
+    and `own` for every option of his own courier). Keys as speedKey gives them. */
+export function freeKeys(mode: "own" | "seen" | null | undefined, shipping: { free?: unknown; options?: unknown } | null | undefined, rules: DeliveryRules): string[] {
+  if (mode === "own") {
+    const options = savedOwnSpeeds(shipping?.options);
+    const chosen = rules.freeChoice ? savedFreeOwn(shipping?.free, options) : undefined;
+    return chosen ?? (rules.freeDefault.own ? options.map((o) => o.id) : []);
+  }
+  if (mode !== "seen") return [];
+  const chosen = rules.freeChoice ? savedFree(shipping?.free) : undefined;
+  return chosen ?? FAST_LEVELS.filter((k) => rules.freeDefault[k]);
+}
+
+/** Whether free delivery (a free delivery discount the cart reaches) covers this speed: standard always, another one
+    when it is among `keys` (freeKeys). No speed (pickup, nothing to choose): yes, as before speeds. */
+export const freeCovers = (keys: readonly string[], speed: SpeedOffer | null | undefined): boolean => !speed || speedKey(speed) === "standard" || keys.includes(speedKey(speed));
+
+/* ---------- a merchant's own courier's delivery options (owner, 14 Dec 2026) ----------
+   "Optional, they have one and they fill it as they want": with his own courier a merchant may add his own options
+   beside his standard fee, each with a name and a time he writes (both languages), a price, and on or off. Diwan
+   switches the whole feature (dukkan_ship.rules.ownSpeeds) and caps how many a checkout offers (rules.ownMax). */
+export type OwnSpeed = { id: string; name: Bi; price: number; time: Bi; on: boolean };
+/** The longest name and time, the highest price (JOD, his own fee's cap), and the most options kept in a setup */
+export const OWN_SPEED_LIMITS = { name: 40, time: 60, price: 100, most: 8 };
+/** An option's id: "o" and a few letters or digits, never one of Dukkan Ship's speed names */
+export const OWN_SPEED_ID = /^o[0-9a-z]{1,12}$/;
+
+/** His own options as saved (shipping.options): each with a good id (once), a name in both languages, a price from 0 to
+    the cap with at most 3 decimals, a time in both languages or in neither, and on or off. Anything else is left out,
+    never guessed; at most OWN_SPEED_LIMITS.most. */
+export function savedOwnSpeeds(v: unknown): OwnSpeed[] {
+  if (!Array.isArray(v)) return [];
+  const out: OwnSpeed[] = [];
+  for (const x of v) {
+    if (out.length >= OWN_SPEED_LIMITS.most) break;
+    if (!x || typeof x !== "object" || Array.isArray(x)) continue;
+    const o = x as Record<string, unknown>;
+    if (typeof o.id !== "string" || !OWN_SPEED_ID.test(o.id) || out.some((y) => y.id === o.id)) continue;
+    const n = o.name && typeof o.name === "object" ? (o.name as Record<string, unknown>) : {};
+    const t = o.time && typeof o.time === "object" ? (o.time as Record<string, unknown>) : {};
+    const name = { en: cleanLine(n.en, OWN_SPEED_LIMITS.name), ar: cleanLine(n.ar, OWN_SPEED_LIMITS.name) };
+    const time = { en: cleanLine(t.en, OWN_SPEED_LIMITS.time), ar: cleanLine(t.ar, OWN_SPEED_LIMITS.time) };
+    const price = cleanMoney(typeof o.price === "number" ? String(o.price) : o.price, OWN_SPEED_LIMITS.price);
+    if (!visibleLength(name.en) || !visibleLength(name.ar) || price === "" || !visibleLength(time.en) !== !visibleLength(time.ar)) continue;
+    out.push({ id: o.id, name, price: Number(price), time, on: o.on !== false });
+  }
+  return out;
+}
+
+/** A speed's key, the one the checkout sends and the server checks: Dukkan Ship's level, or the id of his own option */
+export const speedKey = (o: SpeedOffer): string => o.key ?? o.level;
+/** A speed's name for the customer and the merchant: his own option's, else Dukkan's name of the level */
+export const speedName = (o: SpeedOffer, lang: "en" | "ar"): string => (o.name ? o.name[lang] : LEVEL_NAMES[o.level][lang]);
+
+/** The options a customer of a store delivering with its own courier can pick, standard first: standard always (his
+    fee, `fee`; null: none set, the store confirms it: `open`), then his own options that are on, while Diwan has the
+    feature on, at most Diwan's cap (rules.ownMax), in his order. The checkout shows these and the server accepts only
+    these, each priced from his saved setup, never from the browser. */
+export function ownSpeeds(shipping: { options?: unknown } | null | undefined, fee: number | null, rules: DeliveryRules): SpeedOffer[] {
+  const out: SpeedOffer[] = [{ level: "standard", fee: fee === null ? 0 : toFils(fee), time: { en: "", ar: "" }, ...(fee === null ? { open: true } : {}) }];
+  if (!rules.ownSpeeds) return out;
+  for (const o of savedOwnSpeeds(shipping?.options).filter((x) => x.on).slice(0, rules.ownMax)) {
+    /* drawn with the faster truck: they are his extra options, whatever he calls them */
+    out.push({ level: "express", key: o.id, name: o.name, fee: toFils(o.price), time: o.time });
+  }
+  return out;
+}
+
 /** The hour it is now in Jordan (Asia/Amman, 0-23): same day delivery stops at its cut-off hour there, wherever the
     server or the customer's phone is */
 export function jordanHour(now: number = Date.now()): number {
@@ -104,8 +183,10 @@ export function jordanHour(now: number = Date.now()): number {
   return Number.isFinite(h) ? h % 24 : new Date(now).getUTCHours();
 }
 
-/** One delivery speed a customer can pick: which, its fee and the time it takes, as Diwan wrote it */
-export type SpeedOffer = { level: ShipLevel; fee: number; time: Bi };
+/** One delivery speed a customer can pick: which, its fee and the time it takes, as Diwan wrote it. A merchant's own
+    courier option (ownSpeeds) also has its `key` (its id), its `name` as he wrote it, and its picture `level`; `open`:
+    his standard fee was never set, the store confirms it (never "Free"). */
+export type SpeedOffer = { level: ShipLevel; fee: number; time: Bi; key?: string; name?: Bi; open?: boolean };
 
 /** The Dukkan Ship speeds a customer of this store can pick for this city now, standard first: standard always (the
     city is one Dukkan Ship serves: storeDelivery checks that), express and same day when Dukkan's team has them on, the

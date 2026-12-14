@@ -172,7 +172,7 @@ export async function shapePublicStore(
     shipping: setup?.shipping?.mode === "own" && courierOk && !(await courierOk(setup.shipping.phone))
       ? null
       : setup?.shipping
-      ? { mode: setup.shipping.mode, ...(setup.shipping.fee !== undefined ? { fee: setup.shipping.fee } : {}), ...(setup.shipping.cities ? { cities: setup.shipping.cities } : {}), ...(setup.shipping.speeds ? { speeds: setup.shipping.speeds } : {}) }
+      ? { mode: setup.shipping.mode, ...(setup.shipping.fee !== undefined ? { fee: setup.shipping.fee } : {}), ...(setup.shipping.cities ? { cities: setup.shipping.cities } : {}), ...(setup.shipping.speeds ? { speeds: setup.shipping.speeds } : {}), ...(setup.shipping.free ? { free: setup.shipping.free } : {}), ...(setup.shipping.options ? { options: setup.shipping.options } : {}) }
       : { mode: checkoutShipMode(setup) },
     ...(setup?.pays ? { pays: setup.pays } : {}),
   };
