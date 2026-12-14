@@ -2,21 +2,25 @@
 
 /* The Save button of every form that saves to the server (dashboard, store setup, settings, Diwan): it shows the save
    happening. Idle it says its own words ("Save"); while the request is on its way a turning circle and "Saving" (and it
-   can't be pressed again); when the server kept it a tick and "Saved"; when it did not a cross and "Try again". The
-   page drives it (`state`, or useSaveState below) and it goes back to its own words after a moment.
+   can't be pressed again); when the server kept it a tick and "Saved"; when it did not a cross and "Try again"; when it
+   never reached the server (no connection, the line dropped: connection.ts) a weak-signal icon and "Check connection"
+   (owner, 14 Dec), and pressing it again tries again. The page drives it (`state`, or useSaveState below) and it goes
+   back to its own words after a moment.
 
    Adapted from beui's Stateful Button (https://beui.dev/components/motion/button/stateful, source
    https://github.com/starc007/ui-components components/motion/button/stateful.tsx), MIT License,
    Copyright (c) 2026 Saurabh Chauhan: licenses/beui-LICENSE.txt. Same motion as the original (springs, timings, blur,
    letter cascade); changed for Dukkan: framer-motion instead of motion/react, the three icons drawn here (no icon
-   library), the words in Arabic and English, the button keeps each page's own classes (colours, size, corners), and
+   library) plus the "Check connection" state, the words in Arabic and English, the button keeps each page's own classes (colours, size, corners), and
    Arabic is never cut into letters (see `units`). */
 
 import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps, type Variants } from "framer-motion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { connectionMisses, deviceOffline } from "./connection";
 import { usePrefs } from "./Prefs";
 
-export type SaveState = "idle" | "loading" | "success" | "error";
+/* "offline": not kept because the save never reached the server (no connection), not because the server said no */
+export type SaveState = "idle" | "loading" | "success" | "error" | "offline";
 
 /* beui's motion tokens (lib/ease.ts): the press, the swap of the label and icons, and the quick exit */
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
@@ -25,14 +29,14 @@ const SPRING_SWAP = { type: "spring", stiffness: 460, damping: 30, mass: 0.55 } 
 const STAGGER = 0.025;
 const BLUR = "blur(6px)";
 
-/* how long "Saved" / "Try again" stay before the button says its own words again */
+/* how long "Saved" / "Try again" / "Check connection" stay before the button says its own words again */
 export const SAVE_RESULT_MS = 1800;
 /* a form that closes once saved (a dialog) shows "Saved" this long first, so the tick is seen */
 export const SAVED_CLOSE_MS = 900;
 
 const words = {
-  en: { loading: "Saving", success: "Saved", error: "Try again" },
-  ar: { loading: "جارٍ الحفظ", success: "تم الحفظ", error: "حاول مجددًا" },
+  en: { loading: "Saving", success: "Saved", error: "Try again", offline: "Check connection" },
+  ar: { loading: "جارٍ الحفظ", success: "تم الحفظ", error: "حاول مجددًا", offline: "تحقّق من الاتصال" },
 };
 
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -78,7 +82,7 @@ const ICON_CALM: Variants = {
   exit: { opacity: 0, width: 0, transition: { duration: 0.15 } },
 };
 
-/* The three icons, in the button's own text colour (they sit on the button's colour, like its words) */
+/* The icons, in the button's own text colour (they sit on the button's colour, like its words) */
 const svg = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 const Spinner = () => (
   <svg {...svg} className="animate-spin">
@@ -94,6 +98,22 @@ const Cross = () => (
   <svg {...svg}>
     <path d="M18 6 6 18" />
     <path d="m6 6 12 12" />
+  </svg>
+);
+
+/* No connection: a Wi-Fi fan with only its smallest band left, struck through. Drawn the dashboard's two-tone way
+   (components/dash/Icon.tsx: the outline at 1.5 over one pale-orange shape, --icon-tint #FBD9BF), the outline in the
+   button's text colour like the other icons: espresso on a light button, white on a dark one. */
+const NoSignal = () => (
+  <svg {...svg} strokeWidth={1.5}>
+    <path d="M12 20 8.5 16.43a5 5 0 0 1 7 0Z" fill="var(--icon-tint, #fbd9bf)" stroke="none" />
+    <path d="M8.5 16.43a5 5 0 0 1 7 0" />
+    <path d="M5 12.86a10 10 0 0 1 5.17-2.69" />
+    <path d="M19 12.86a10 10 0 0 0-2-1.52" />
+    <path d="M2 8.82a15 15 0 0 1 4.18-2.64" />
+    <path d="M22 8.82a15 15 0 0 0-11.29-3.76" />
+    <path d="M12 20h.01" strokeWidth={2.5} />
+    <path d="m2 2 20 20" />
   </svg>
 );
 
@@ -204,6 +224,8 @@ export type StatefulButtonProps = Omit<HTMLMotionProps<"button">, "children"> & 
   successText?: ReactNode;
   /** Default "Try again" / «حاول مجددًا» */
   errorText?: ReactNode;
+  /** Default "Check connection" / «تحقّق من الاتصال» (the save never reached the server) */
+  offlineText?: ReactNode;
   /** An icon after the words, only while idle */
   icon?: ReactNode;
   /** How far it shrinks while pressed. Default 0.97: enough to feel, not a squash. */
@@ -211,12 +233,12 @@ export type StatefulButtonProps = Omit<HTMLMotionProps<"button">, "children"> & 
 };
 
 /** A save button that shows the save happening. Give it the page's own button classes in `className`. */
-export function StatefulButton({ state = "idle", children, loadingText, successText, errorText, icon, pressScale = 0.97, disabled, ...rest }: StatefulButtonProps) {
+export function StatefulButton({ state = "idle", children, loadingText, successText, errorText, offlineText, icon, pressScale = 0.97, disabled, ...rest }: StatefulButtonProps) {
   const { lang } = usePrefs();
   const calm = useReducedMotion();
   const w = words[lang];
   const busy = state === "loading";
-  const shown = state === "loading" ? (loadingText ?? w.loading) : state === "success" ? (successText ?? w.success) : state === "error" ? (errorText ?? w.error) : children;
+  const shown = state === "loading" ? (loadingText ?? w.loading) : state === "success" ? (successText ?? w.success) : state === "error" ? (errorText ?? w.error) : state === "offline" ? (offlineText ?? w.offline) : children;
   const key = typeof shown === "string" ? `${state}-${shown}` : state;
 
   return (
@@ -239,6 +261,11 @@ export function StatefulButton({ state = "idle", children, loadingText, successT
               <Cross />
             </IconSlot>
           )}
+          {state === "offline" && (
+            <IconSlot key="offline">
+              <NoSignal />
+            </IconSlot>
+          )}
         </AnimatePresence>
         <TextSlot value={key}>{shown}</TextSlot>
         <AnimatePresence initial={false}>{state === "idle" && icon ? <IconSlot key="idle">{icon}</IconSlot> : null}</AnimatePresence>
@@ -249,7 +276,8 @@ export function StatefulButton({ state = "idle", children, loadingText, successT
 
 /** The state of one save button, for a page that sends the save itself:
     `start()` as the request goes, `finish(ok)` when the server answered (or failed), and it goes back to idle after
-    SAVE_RESULT_MS. `run(job)` does both around a job that resolves true when the server kept it. `reset()` goes back to
+    SAVE_RESULT_MS. A failure shows "Check connection" instead of "Try again" when the device is offline or a request
+    could not reach the server since `start()` (connection.ts), so pages need not tell the two apart themselves. `run(job)` does both around a job that resolves true when the server kept it. `reset()` goes back to
     idle at once (a form that closed, a check that stopped the save before anything was sent). `afterSaved(fn)`: a form
     that closes once saved runs `fn` (its closing) after SAVED_CLOSE_MS, so "Saved" is seen first; never once the form
     is gone. */
@@ -257,6 +285,8 @@ export function useSaveState() {
   const [state, setState] = useState<SaveState>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /* connection.ts's count of requests that never reached the server, as it was when this save started */
+  const missesAtStart = useRef<number | null>(null);
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -270,11 +300,15 @@ export function useSaveState() {
   );
   const start = useCallback(() => {
     clear();
+    missesAtStart.current = connectionMisses();
     setState("loading");
   }, []);
   const finish = useCallback((ok: boolean) => {
     clear();
-    setState(ok ? "success" : "error");
+    const since = missesAtStart.current;
+    missesAtStart.current = null;
+    const noConnection = !ok && (deviceOffline() || (since !== null && connectionMisses() > since));
+    setState(ok ? "success" : noConnection ? "offline" : "error");
     timer.current = setTimeout(() => setState("idle"), SAVE_RESULT_MS);
   }, []);
   const reset = useCallback(() => {

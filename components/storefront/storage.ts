@@ -1,6 +1,7 @@
 import { sanitizeDesign, sanitizePages } from "../safeDesign";
 import { publicSettings, shipCityLists } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
+import { noteNoConnection } from "../connection";
 import { loadSetup } from "../setup";
 import { ANNOUNCE_MESSAGES_MAX, defaultConfig, relinkPages, type Bi, type PageRef, type SectionConfig, type StorefrontConfig } from "./config";
 
@@ -141,6 +142,7 @@ export async function sendTemplate(config: StorefrontConfig): Promise<boolean> {
     const r = await fetch("/api/diwan/settings/template", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config }) });
     return r.ok;
   } catch {
+    noteNoConnection();
     return false;
   }
 }
@@ -151,6 +153,7 @@ export async function sendThemeDesign(id: string, config: StorefrontConfig): Pro
     const r = await fetch(`/api/diwan/themes/${encodeURIComponent(id)}/design`, { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config }) });
     return r.ok;
   } catch {
+    noteNoConnection();
     return false;
   }
 }

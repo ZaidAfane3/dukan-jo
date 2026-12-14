@@ -10,6 +10,7 @@ import { dkBtn } from "../dash/Button";
 import { ArchOutline, type IconName } from "./icons";
 import { navItemFor } from "./nav";
 import type { Role } from "./perms";
+import { noteNoConnection } from "../connection";
 import { timeoutSignal } from "../timeoutSignal";
 import { arManyAt } from "../undo";
 import { toSignIn } from "./signInAgain";
@@ -110,6 +111,7 @@ export async function send(url: string, method: "POST" | "PUT" | "PATCH" | "DELE
       signal: timeoutSignal(60_000),
     });
   } catch {
+    noteNoConnection();
     return { ok: false, status: 0, data: null };
   }
   if (r.status === 401) toSignIn();
@@ -412,7 +414,7 @@ export function Btn({ kind = "primary", className = "", ...p }: React.ButtonHTML
   return <button {...p} className={btnClass(kind, className)} />;
 }
 
-/** A Save button that shows the save happening (StatefulButton.tsx: "Saving", then "Saved" or "Try again"), looking
+/** A Save button that shows the save happening (StatefulButton.tsx: "Saving", then "Saved", "Try again" or "Check connection"), looking
     like Btn. The page drives `state` (useSaveState). */
 export function SaveBtn({ kind = "primary", className = "", ...p }: StatefulButtonProps & { kind?: BtnKind }) {
   return <StatefulButton {...p} className={btnClass(kind, className)} />;

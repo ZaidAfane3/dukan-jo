@@ -489,7 +489,7 @@ function RenameForm({ name, taken, onSave, onCancel }: { name: string; taken: st
     const v = value.replace(/\s+/g, " ").trim();
     if (!v) return refuse("empty");
     /* the same name: nothing to save, unless the last save of it did not reach the server ("Try again") */
-    if (v === name.trim() && saving.state !== "error") return onCancel();
+    if (v === name.trim() && saving.state !== "error" && saving.state !== "offline") return onCancel();
     if (taken.some((x) => x.trim().toLowerCase() === v.toLowerCase())) return refuse("taken");
     onSave(v);
     void saving.run(async () => (await sendNow()) === "ok").then((ok) => ok && setTimeout(() => alive.current && onCancel(), SAVED_CLOSE_MS));

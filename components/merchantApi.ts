@@ -1,4 +1,5 @@
 import { demoActive, signedInAs } from "./demoSandbox";
+import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
 
 /* The calls a merchant's pages make to Dukkan's server for things that must reach Dukkan itself (a deleted order, a
@@ -26,6 +27,7 @@ export async function merchantCall(path: string, method: "GET" | "POST" | "PUT" 
     });
     return { status: r.status, data: ((await r.json().catch(() => ({}))) ?? {}) as Record<string, any> };
   } catch {
+    noteNoConnection();
     return null;
   }
 }

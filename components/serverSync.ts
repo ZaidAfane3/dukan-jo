@@ -19,6 +19,7 @@ import { accountFrozen, accountValue, replaceAccountValue, restoreAccountValue, 
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
 import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, type ListMarks } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
+import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
 
 /* ---------------- store orders and the saved stock ----------------
@@ -796,7 +797,8 @@ async function request(set: Record<string, string>, remove: string[], owner: str
     const j = ((await r.json().catch(() => null)) ?? {}) as { result?: string; rewritten?: unknown; versions?: unknown; stale?: unknown; refused?: unknown; missing?: unknown; why?: unknown };
     return { status: r.status, result: j.result ?? (r.ok ? "ok" : "refused"), rewritten: asObject(j.rewritten), versions: asObject(j.versions), stale: asObject(j.stale), refused: asObject(j.refused), missing: j.missing, why: j.why };
   } catch {
-    /* offline or the server is restarting */
+    /* offline or the server is restarting (a Save button then says "Check connection": connection.ts) */
+    noteNoConnection();
     return null;
   } finally {
     if (keepalive) keptAlive -= bytes;
