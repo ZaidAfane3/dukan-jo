@@ -1769,9 +1769,10 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       if (split) {
         /* the panel's words: the page's text color where it reads on the panel, else the page text's rule (surfaceInk) */
         const text = legibleOn(pageText, splitPanel);
-        return key === "button" ? (splitLight ? onColor(page.primary) : "#12262b") : key === "eyebrow" && splitLight ? legibleOn(page.accent, splitPanel, text) : text;
+        return key === "button" ? (splitLight ? onColor(page.primary) : "#34251a") : key === "eyebrow" && splitLight ? legibleOn(page.accent, splitPanel, text) : text;
       }
-      return key === "button" ? "#12262b" : onBanner;
+      /* the white cover button's own words: the lighter espresso the store gives them (sections.tsx, Hero) */
+      return key === "button" ? "#34251a" : onBanner;
     };
     /* what each text sits on (as the store draws it), so a chosen color that vanishes there is warned about: the page in the pop
        and orbit layouts, the text panel in the split one, every colored picture of the cover (a photo has its own dark fade) */
