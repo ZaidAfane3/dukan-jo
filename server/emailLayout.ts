@@ -15,7 +15,8 @@ import { SITE_HOST } from "@/components/siteAddress";
      upper-right part in the bottom corner at the start, so an Arabic email has them mirrored. Inside it: a short orange
      line and the heading in Readex Pro (the site's own heading font), a one-time code shown large when there is one,
      the text (a paragraph per line), a small details box when there are facts to read at a glance (an order's number,
-     an amount), and at most one orange button;
+     an amount), an order's paper receipt when the email is about an order (receiptBox: its number and date, each
+     product with its picture, quantity and price, the totals and how it is paid), and at most one orange button;
    - at the card's foot, beside the lower corner piece, a friendly help line ("Need any help? Don't hesitate to reach
      out") with where to reach someone: Support for a signed-in merchant, Dukkan's contact page for anyone else, the
      store's own page for a store's email when the sender gave it (`contact`), and no link for Diwan's team (they ask an
@@ -34,6 +35,28 @@ type Button = { label: string; url: string };
 /** One fact in the details box: "Order" → "#1042" */
 export type EmailDetail = { label: string; value: string };
 
+/** One line of a receipt's sums: what it is ("Delivery fee"), an optional small line under it (the discount's code),
+    and its amount */
+export type ReceiptRow = { label: string; note?: string; value: string };
+/** One product on a receipt: its name, a small grey line (its size), how many, its line price (none on the short
+    receipt), its picture (an https address on Dukkan's own site; anything else is not shown) and the letter its tile
+    shows when it has no picture */
+export type ReceiptItem = { name: string; note?: string; qty: number; price?: string; image?: string; initial: string };
+/** An order written out as a paper receipt (an order's emails: server/emailWords.ts orderReceipt): the store's name as
+    its letterhead, the receipt's title and facts (number, date, where it goes), the products, the sums, the total, and
+    a stamp with how it is paid */
+export type EmailReceipt = {
+  store: string;
+  title: string;
+  facts: EmailDetail[];
+  items: ReceiptItem[];
+  /* the products past the most a receipt names, on one line ("3 more products") */
+  more?: ReceiptRow;
+  sums: ReceiptRow[];
+  total: ReceiptRow;
+  stamp?: { label: string; value: string };
+};
+
 export type Email = {
   to: string | string[];
   subject: string;
@@ -46,6 +69,8 @@ export type Email = {
   code?: string;
   /* facts read at a glance, in a small box under the text (an order's number and total, an amount) */
   details?: EmailDetail[];
+  /* an order written out in full (its number and date, each product, the totals and the payment), under the text */
+  receipt?: EmailReceipt;
   /* one button, to where the email asks the reader to go (an https address on Dukkan's site) */
   button?: Button;
   /* a two-language email (emailWords.ts bothLangs): each language in its own block with its own reading direction,
@@ -69,7 +94,7 @@ export type Email = {
   pixel?: string;
 };
 
-export type EmailPart = { lang: EmailLang; heading: string; text: string; button?: Button; details?: EmailDetail[] };
+export type EmailPart = { lang: EmailLang; heading: string; text: string; button?: Button; details?: EmailDetail[]; receipt?: EmailReceipt };
 
 /* Espresso (components: globals.css tokens; the owner's Dukkan-Colorings palette) */
 const PAGE = "#F8F5EF";
@@ -194,6 +219,99 @@ function detailsBox(lang: EmailLang, details: EmailDetail[]): string {
   return `<table role="presentation" dir="${dirOf(lang)}" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 22px;border-collapse:separate;background:${PAGE};border:1px solid ${LINE};border-radius:12px">${rows}</table>`;
 }
 
+/* The receipt (the owner picked the paper receipt on 2026-12-14, then asked for product pictures, no dotted leaders
+   and "more touch"): a slip narrower than the card, on paper with a faint grain, torn zig-zag at both ends (PNGs:
+   scripts/email-receipt-edges.mjs). On it: the store's name as a letterhead with a short orange rule; the order's
+   facts; each product with its picture (or a pale tile with its first letter), its name, its size, a small "×2" and
+   its price; the sums over a faint «D»; the total, larger, in the display font; and a stamp with how it is paid, set
+   at a slight angle (a mail app that can't turn it shows it straight). Mail apps that show no background pictures
+   (Outlook on Windows) draw the plain paper colour. */
+const PAPER = "#FBF7F1";
+const SLIP_W = 460;
+const THUMB = 48;
+const brand = (f: string) => `${EMAIL_BRAND_URL}dukkan-email-receipt-${f}.png`;
+const edgeImg = (where: "top" | "bottom") =>
+  `<img src="${escapeHtml(brand(where))}" width="${SLIP_W}" height="12" alt="" style="display:block;width:100%;max-width:${SLIP_W}px;height:12px;border:0">`;
+const dashed = (pad = "14px 0") => `<div style="margin:${pad};height:0;line-height:0;font-size:0;border-top:1px dashed #D9CBB9">&nbsp;</div>`;
+
+/* a product's picture, or its tile: a picture that fails to load shows the tile's colour and its letter (the alt) */
+function thumbOf(it: ReceiptItem): string {
+  const url = it.image ? safeUrl(it.image) : null;
+  const tile = `width:${THUMB}px;height:${THUMB}px;border-radius:10px;background:${PALE_SOFT};border:1px solid ${PALE}`;
+  if (url)
+    return `<img src="${escapeHtml(url)}" width="${THUMB}" height="${THUMB}" alt="${escapeHtml(it.initial)}" style="display:block;${tile};object-fit:cover;font-family:${DISPLAY};font-size:18px;font-weight:700;line-height:${THUMB}px;text-align:center;color:${ORANGE}">`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="${THUMB}" height="${THUMB}" align="center" valign="middle" bgcolor="${PALE_SOFT}" style="${tile};font-family:${DISPLAY};font-size:19px;font-weight:700;line-height:1;color:${ORANGE};text-align:center;vertical-align:middle">${escapeHtml(it.initial)}</td></tr></table>`;
+}
+
+function receiptBox(lang: EmailLang, r: EmailReceipt): string {
+  const dir = dirOf(lang);
+  const start = startOf(lang);
+  const end = endOf(lang);
+  const td = (side: string, style: string, inner: string) => `<td dir="${dir}" style="padding:4px 0;font-family:${FONT};text-align:${side};${style}">${inner}</td>`;
+
+  const head = `<p style="margin:0;font-family:${DISPLAY};font-size:21px;font-weight:700;line-height:1.3;color:${INK};text-align:center">${escapeHtml(r.store)}</p>
+<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:8px auto 6px"><tr>
+<td width="8" height="3" bgcolor="${PALE}" style="width:8px;height:3px;font-size:0;line-height:0;background:${PALE};border-radius:2px">&nbsp;</td><td width="5" style="width:5px;font-size:0">&nbsp;</td>
+<td width="28" height="3" bgcolor="${ORANGE}" style="width:28px;height:3px;font-size:0;line-height:0;background:${ORANGE};border-radius:2px">&nbsp;</td><td width="5" style="width:5px;font-size:0">&nbsp;</td>
+<td width="8" height="3" bgcolor="${PALE}" style="width:8px;height:3px;font-size:0;line-height:0;background:${PALE};border-radius:2px">&nbsp;</td></tr></table>
+<p style="margin:0;font-family:${DISPLAY};font-size:11px;font-weight:600;${lang === "en" ? "letter-spacing:3px;text-transform:uppercase;" : ""}color:${MUTED};text-align:center">${escapeHtml(r.title)}</p>`;
+
+  const facts = r.facts.length
+    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px">${r.facts
+        .map((f) => `<tr>${td(start, `font-size:13px;line-height:1.5;color:${MUTED}`, escapeHtml(f.label))}${td(end, `font-size:13px;line-height:1.5;font-weight:700;color:${INK}`, escapeHtml(f.value))}</tr>`)
+        .join("")}</table>`
+    : "";
+
+  /* "×2" kept left to right, so an Arabic line doesn't turn it into "2×" */
+  const pill = (n: number) =>
+    `<span dir="ltr" style="display:inline-block;margin-top:5px;padding:1px 8px;border-radius:999px;background:#FFFFFF;border:1px solid ${LINE};font-family:${DISPLAY};font-size:11px;font-weight:700;line-height:1.6;color:${INK}">×${n}</span>`;
+  const item = (it: ReceiptItem) => `<tr>
+<td width="${THUMB}" valign="top" style="width:${THUMB}px;padding:7px 0;vertical-align:top">${thumbOf(it)}</td>
+<td dir="${dir}" valign="top" style="padding:7px 12px;vertical-align:top;font-family:${FONT};text-align:${start}"><span style="font-size:14px;font-weight:700;line-height:1.4;color:${INK}">${escapeHtml(it.name)}</span>${it.note ? `<br><span style="font-size:12px;line-height:1.5;color:${MUTED}">${escapeHtml(it.note)}</span>` : ""}<br>${pill(it.qty)}</td>
+<td dir="${dir}" valign="top" style="padding:7px 0;vertical-align:top;font-family:${FONT};font-size:14px;font-weight:700;line-height:1.4;color:${INK};text-align:${end};white-space:nowrap">${escapeHtml(it.price ?? "")}</td></tr>`;
+  const more = r.more
+    ? `<tr><td colspan="2" dir="${dir}" style="padding:6px 0;font-family:${FONT};font-size:13px;color:${MUTED};text-align:${start}">${escapeHtml(r.more.label)}</td><td dir="${dir}" style="padding:6px 0;font-family:${FONT};font-size:14px;font-weight:700;color:${INK};text-align:${end};white-space:nowrap">${escapeHtml(r.more.value)}</td></tr>`
+    : "";
+  const items = `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0">${r.items.map(item).join("")}${more}</table>`;
+
+  const sums = r.sums.length
+    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0">${r.sums
+        .map((x) => `<tr>${td(start, `font-size:14px;line-height:1.5;color:${MUTED}`, `${escapeHtml(x.label)}${x.note ? `<br><span style="font-size:12px">${escapeHtml(x.note)}</span>` : ""}`)}${td(end, `font-size:14px;line-height:1.5;font-weight:700;color:${INK};white-space:nowrap;vertical-align:top`, escapeHtml(x.value))}</tr>`)
+        .join("")}</table>`
+    : "";
+  const total = `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:${r.sums.length ? 10 : 0}px;border-top:2px solid ${INK}"><tr>
+<td dir="${dir}" style="padding:12px 0 4px;font-family:${DISPLAY};font-size:18px;font-weight:700;color:${INK};text-align:${start}">${escapeHtml(r.total.label)}</td>
+<td dir="${dir}" style="padding:12px 0 4px;font-family:${DISPLAY};font-size:23px;font-weight:700;color:${INK};text-align:${end};white-space:nowrap">${escapeHtml(r.total.value)}</td></tr></table>`;
+  /* the stamp: an ink-orange frame like a rubber stamp, turned a little toward the reading direction */
+  const turn = lang === "ar" ? 5 : -5;
+  const stamp = r.stamp
+    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px"><tr><td align="${end}" style="text-align:${end}">
+<div dir="${dir}" style="display:inline-block;padding:6px 14px;border:2px solid ${ORANGE};border-radius:8px;transform:rotate(${turn}deg);-webkit-transform:rotate(${turn}deg);text-align:center;color:${ORANGE}"><span style="display:block;font-family:${DISPLAY};font-size:10px;font-weight:600;line-height:1.4;${lang === "en" ? "letter-spacing:2px;text-transform:uppercase;" : ""}">${escapeHtml(r.stamp.label)}</span><span style="display:block;font-family:${DISPLAY};font-size:14px;font-weight:700;line-height:1.4">${escapeHtml(r.stamp.value)}</span></div>
+</td></tr></table>`
+    : "";
+  /* the watermark sits behind the sums and the stamp, at the end of the line; a short receipt (the total alone) has no
+     room for it beside the amount */
+  const mark = r.sums.length ? `background-image:url('${brand("mark")}');background-repeat:no-repeat;background-position:${end} bottom;background-size:84px 97px` : "";
+
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 24px"><tr><td align="center">
+<table role="presentation" width="${SLIP_W}" cellpadding="0" cellspacing="0" style="width:100%;max-width:${SLIP_W}px;margin:0 auto">
+<tr><td style="font-size:0;line-height:0">${edgeImg("top")}</td></tr>
+<tr><td class="dk-slip" bgcolor="${PAPER}" style="background-color:${PAPER};background-image:url('${brand("paper")}');padding:10px 26px 20px">
+${head}${facts}${dashed()}${items}${r.sums.length ? dashed("10px 0 12px") : `<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>`}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${mark}">${sums}${total}${stamp}</td></tr></table>
+</td></tr>
+<tr><td style="font-size:0;line-height:0">${edgeImg("bottom")}</td></tr>
+</table></td></tr></table>`;
+}
+
+/* the receipt in the plain-text copy */
+const receiptText = (r: EmailReceipt) =>
+  [
+    [r.store, r.title, ...r.facts.map((f) => `${f.label}: ${f.value}`)].join("\n"),
+    [...r.items.map((it) => `${it.name}${it.note ? ` (${it.note})` : ""} ×${it.qty}${it.price ? `: ${it.price}` : ""}`), ...(r.more ? [`${r.more.label}: ${r.more.value}`] : [])].join("\n"),
+    [...r.sums.map((x) => `${x.label}${x.note ? ` (${x.note})` : ""}: ${x.value}`), `${r.total.label}: ${r.total.value}`, ...(r.stamp ? [`${r.stamp.label}: ${r.stamp.value}`] : [])].join("\n"),
+  ].join("\n\n");
+
 /* the one button: a table cell painted orange around the link, so Outlook (which ignores a link's padding) draws it too */
 function buttonOf(lang: EmailLang, button: Button | undefined): string {
   const url = button ? safeUrl(button.url) : null;
@@ -206,7 +324,7 @@ function buttonOf(lang: EmailLang, button: Button | undefined): string {
 
 /* one language's block: its heading (unless the card's top row already shows it), the code, its paragraphs, its details
    and its button, in its own direction */
-function blockOf(lang: EmailLang, heading: string | undefined, text: string, button: Button | undefined, code?: string, details?: EmailDetail[]): string {
+function blockOf(lang: EmailLang, heading: string | undefined, text: string, button: Button | undefined, code?: string, details?: EmailDetail[], receipt?: EmailReceipt): string {
   const dir = dirOf(lang);
   const align = startOf(lang);
   const h = heading ? `${eyebrow}<div style="margin:0 0 16px">${headingOf(lang, heading, 22)}</div>` : "";
@@ -221,7 +339,7 @@ function blockOf(lang: EmailLang, heading: string | undefined, text: string, but
     .filter((l) => l.trim())
     .map((l) => `<p dir="${dir}" style="margin:0 0 14px;font-family:${FONT};font-size:15px;line-height:1.75;color:${INK};text-align:${align}">${escapeHtml(l)}</p>`)
     .join("");
-  const box = details?.length ? detailsBox(lang, details) : "";
+  const box = (details?.length ? detailsBox(lang, details) : "") + (receipt ? receiptBox(lang, receipt) : "");
   return `<div dir="${dir}" lang="${lang}" style="text-align:${align}">${h}${codeBox}${lines}${box}${buttonOf(lang, button)}</div>`;
 }
 
@@ -261,8 +379,8 @@ export function htmlOf(e: Omit<Email, "to">): string {
   /* the first heading sits in the card's top row, beside the upper corner piece; the rest flows under it */
   const topHeading = parts ? parts[0].heading : e.heading;
   const body = parts
-    ? parts.map((x, n) => (n ? rule : "") + blockOf(x.lang, n ? x.heading : undefined, x.text, x.button, n === 0 ? e.code : undefined, x.details)).join("")
-    : blockOf(e.lang, undefined, e.text, e.button, e.code, e.details);
+    ? parts.map((x, n) => (n ? rule : "") + blockOf(x.lang, n ? x.heading : undefined, x.text, x.button, n === 0 ? e.code : undefined, x.details, x.receipt)).join("")
+    : blockOf(e.lang, undefined, e.text, e.button, e.code, e.details, e.receipt);
 
   const top = `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td class="${sideClass(first, "start")}" valign="top" dir="${dir}" style="${padOf(first, 34, 32, 18, 12)};vertical-align:top;text-align:${startOf(first)}">${eyebrow}${topHeading ? headingOf(first, topHeading, 26) : ""}</td>
@@ -295,7 +413,7 @@ export function htmlOf(e: Omit<Email, "to">): string {
 <html lang="${first}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting">
 <meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(e.subject)}</title>
 <link href="${DISPLAY_LINK}" rel="stylesheet">
-<style>@media (max-width:620px){.dk-l{padding-left:20px!important}.dk-r{padding-right:20px!important}.dk-wrap{padding:20px 10px!important}.dk-ornc{width:76px!important}.dk-orn{width:76px!important;height:76px!important}}</style></head>
+<style>@media (max-width:620px){.dk-l{padding-left:20px!important}.dk-r{padding-right:20px!important}.dk-wrap{padding:20px 10px!important}.dk-ornc{width:76px!important}.dk-orn{width:76px!important;height:76px!important}.dk-slip{padding:8px 16px 18px!important}}</style></head>
 <body style="margin:0;padding:0;background:${PAGE};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preview)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${PAGE}" style="background:${PAGE}"><tr><td class="dk-wrap" align="center" style="padding:32px 16px">
@@ -311,13 +429,14 @@ ${top}${middle}${help}
 /** The plain-text copy: per language its heading, the code, its text, its details and its button's address; then the
     help line and the footer */
 export function textOf(e: Omit<Email, "to">): string {
-  const parts: EmailPart[] = e.parts?.length ? e.parts : [{ lang: e.lang, heading: e.heading ?? "", text: e.text, button: e.button, details: e.details }];
+  const parts: EmailPart[] = e.parts?.length ? e.parts : [{ lang: e.lang, heading: e.heading ?? "", text: e.text, button: e.button, details: e.details, receipt: e.receipt }];
   const blocks = parts.map((x, n) =>
     [
       x.heading,
       n === 0 ? e.code : null,
       x.text,
       x.details?.length ? x.details.map((d) => `${d.label}: ${d.value}`).join("\n") : null,
+      x.receipt ? receiptText(x.receipt) : null,
       x.button && safeUrl(x.button.url) ? `${x.button.label}: ${safeUrl(x.button.url)}` : null,
     ]
       .filter(Boolean)

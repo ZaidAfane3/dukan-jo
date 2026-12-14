@@ -5,8 +5,9 @@
      English, each drawn at a computer's width and at a phone's width side by side, with its sender, subject and its
      plain-text copy;
    - emails/<name>.<lang>.html: each email on its own, to open in a browser;
-   - dukkan-email-*.png: the logo and the card's corner pieces, so the preview shows them without the live site (a real
-     email loads them from Dukkan's own address, server/emailLayout.ts EMAIL_BRAND_URL).
+   - dukkan-email-*.png: the logo, the card's corner pieces and the receipt's paper, edges and watermark, and
+     sample-*.jpg: the sample products' pictures, so the preview shows them without the live site (a real email loads
+     them from Dukkan's own address, server/emailLayout.ts EMAIL_BRAND_URL).
 
    The emails are drawn by the very code that sends them: server/emailLayout.ts (the look) and server/emailWords.ts (the
    words), loaded here with jiti (it comes with Tailwind), so the preview can never drift from what is sent. Only the
@@ -40,8 +41,35 @@ const S = {
   /* server/emailVerify.ts maskEmail("ahmad.store@gmail.com") */
   masked: "ah••••••@gmail.com",
   order: 1042,
-  total: "37.5",
+  total: "48.75",
 };
+/* two of the demo perfume store's pictures (public/demo/perfume), as an order keeps a product's picture: a path on the
+   site. The preview shows its own copies of them (a real email loads them from the live site). */
+const SAMPLE_PICTURES = ["/demo/perfume/p1.jpg", "/demo/perfume/p2.jpg"];
+/* a sample order as store_orders keeps it (server/orderEmailData.ts): three products, one in a size and one without a
+   picture, a delivery fee and a code's discount; 28 + 2 × 6.50 + 9.75 = 50.75, + 3 delivery, - 5 = 48.75 */
+const sampleOrder = (l) => ({
+  number: S.order,
+  store: S.store[l],
+  name: tr("سارة الخطيب", "Sara Khatib")(l),
+  at: new Date("2026-12-14T11:24:00Z"),
+  items: [
+    { name: S.products[l][0], qty: 1, price: 28, size: "100 ml", image: SAMPLE_PICTURES[0] },
+    { name: S.products[l][1], qty: 2, price: 6.5, image: SAMPLE_PICTURES[1] },
+    /* no picture: its tile shows its first letter */
+    { name: S.products[l][2], qty: 1, price: 9.75 },
+  ],
+  subtotal: "50.75",
+  discount: "5",
+  delivery: "3",
+  total: S.total,
+  coupon: "WINTER5",
+  pay: "cash",
+  fulfil: "delivery",
+  shipBy: "own",
+  feeOpen: false,
+  city: "Amman",
+});
 const both = (f) => ({ ar: f("ar"), en: f("en") });
 const tr = (ar, en) => (l) => (l === "ar" ? ar : en);
 
@@ -59,10 +87,10 @@ const staffPlain = (words) => (l) => dukkan(words(l), { lang: l, help: "staff" }
 const orderNotice = (step) => (l) => {
   const words = N.noticeWordsFor(step, null, l);
   const store = S.store[l];
-  const fill = (s) => N.fillNotice(s, { name: S.customer[l], order: `#${S.order}`, store });
-  const frame = W.orderNoticeFrame(l, { store, number: S.order, total: S.total });
+  const fill = (s) => N.fillNotice(s, { name: S.customer[l], order: W.orderNo(S.order), store });
+  const frame = W.orderNoticeFrame(l, step, sampleOrder(l));
   const subject = fill(words.subject);
-  return { lang: l, subject, heading: subject, text: fill(words.body), details: frame.details, sender: store, contact: site(`/${S.slug}`), button: { label: frame.button, url: site(`/${S.slug}`) }, foot: { lang: l, text: frame.foot } };
+  return { lang: l, subject, heading: frame.heading ?? subject, text: fill(words.body), receipt: frame.receipt, sender: store, contact: site(`/${S.slug}`), button: { label: frame.button, url: site(`/${S.slug}`) }, foot: { lang: l, text: frame.foot } };
 };
 
 const MERCHANTS = "To merchants";
@@ -82,7 +110,7 @@ const EMAILS = [
   [MERCHANTS, "2-step turned off by Dukkan", "Dukkan's team turned off a merchant's 2-step sign-in.", notice((l) => W.twoStepOffEmail(l))],
   [MERCHANTS, "2-step turned off by the merchant", "The merchant turned off 2-step sign-in himself.", notice((l) => W.twoStepOffEmail(l, true))],
   /* ---- the store ---- */
-  [MERCHANTS, "New order", "A customer orders (if New orders by email is on).", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 1, pay: "cash", fulfil: "delivery" }))],
+  [MERCHANTS, "New order", "A customer orders (if New orders by email is on).", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 1, pay: "cash", fulfil: "delivery", order: sampleOrder(l) }))],
   [MERCHANTS, "Several new orders", "More orders within 5 minutes of the first: grouped in one email.", notice((l) => W.orderPlacedEmail(l, { number: S.order, total: S.total, count: 4, pay: "cliq" }))],
   [MERCHANTS, "A product ran out", "An order took the last piece (if Out of stock by email is on).", notice((l) => W.stockAlertEmail(l, { out: [{ id: 7, name: S.products[l][0] }], low: [] }))],
   [MERCHANTS, "A product is running low", "An order brought a product down to its warning number.", notice((l) => W.stockAlertEmail(l, { out: [], low: [{ id: 8, name: S.products[l][1], left: 3 }] }))],
@@ -187,6 +215,10 @@ const slugOf = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$
 fs.mkdirSync(path.join(OUT, "emails"), { recursive: true });
 for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => f.startsWith("dukkan-email-") && f.endsWith(".png")))
   fs.copyFileSync(path.join(ROOT, "public/brand", f), path.join(OUT, f));
+/* the sample products' pictures, next to index.html like the brand pictures */
+for (const p of SAMPLE_PICTURES) fs.copyFileSync(path.join(ROOT, "public", p), path.join(OUT, `sample-${path.basename(p)}`));
+const local = (html, up) =>
+  SAMPLE_PICTURES.reduce((h, p) => h.split(site(p)).join(`${up}sample-${path.basename(p)}`), html.split(L.EMAIL_BRAND_URL).join(up));
 
 const data = EMAILS.map(([group, name, when, build, note]) => {
   const id = slugOf(name);
@@ -195,8 +227,8 @@ const data = EMAILS.map(([group, name, when, build, note]) => {
     const e = build(l);
     const html = L.htmlOf(e);
     /* the preview's pictures: the copies next to index.html (a real email loads them from the live site) */
-    fs.writeFileSync(path.join(OUT, "emails", `${id}.${l}.html`), html.split(L.EMAIL_BRAND_URL).join("../"));
-    langs[l] = { from: e.sender || (l === "ar" ? "دكان" : "Dukkan"), subject: e.subject, html: html.split(L.EMAIL_BRAND_URL).join(""), text: L.textOf(e) };
+    fs.writeFileSync(path.join(OUT, "emails", `${id}.${l}.html`), local(html, "../"));
+    langs[l] = { from: e.sender || (l === "ar" ? "دكان" : "Dukkan"), subject: e.subject, html: local(html, ""), text: L.textOf(e) };
   }
   return { group, id, name, when, note: note || "", ...langs };
 });

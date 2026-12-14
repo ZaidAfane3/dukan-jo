@@ -6,7 +6,9 @@ import {
   commissionConfirmedEmail, commissionRejectedEmail, documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
   ticketRepliedEmail, twoStepOffEmail, wordsIn,
 } from "./emailWords";
-import { stockAlertEmail } from "./emailWords";
+import { stockAlertEmail, type ReceiptOrder } from "./emailWords";
+import { shopOf } from "./campaigns";
+import { orderForEmail } from "./orderEmailData";
 import type { StockAlert } from "./stockAlerts";
 
 /* Puts a message in a merchant's bell (the notifications table). The bell shows it in their language from the kind and
@@ -166,8 +168,22 @@ type OrderBatch = NewOrder & { lastSent: number; count: number; timer?: ReturnTy
 const g = globalThis as unknown as { dukkanOrderEmails?: Map<string, OrderBatch> };
 const batches = (g.dukkanOrderEmails ??= new Map());
 
-const sendOrders = (accountId: string, b: NewOrder & { count: number }) =>
-  sendToOwner(accountId, allowed("orderPlaced", (l) => orderPlacedEmail(l, b)), "the orderPlaced email");
+/* One order on its own: the order itself is read first (server/orderEmailData.ts), so the email shows it in full like a
+   receipt; if it can't be read, the email still goes with its number and total. Grouped orders: the newest one's
+   number and total only. */
+function sendOrders(accountId: string, b: NewOrder & { count: number }) {
+  const send = (order?: ReceiptOrder) => sendToOwner(accountId, allowed("orderPlaced", (l) => orderPlacedEmail(l, { ...b, ...(order ? { order } : {}) })), "the orderPlaced email");
+  if (b.count > 1) return send();
+  void (async () => {
+    const pool = await db();
+    const shop = await shopOf(pool, accountId);
+    return orderForEmail(pool, accountId, { number: b.number }, shop?.store ?? "");
+  })()
+    .then((o) => send(o ?? undefined), (e) => {
+      console.error("[email] the new order could not be read for its email:", (e as Error)?.message ?? e);
+      send();
+    });
+}
 
 function orderPlaced(accountId: string, o: NewOrder) {
   const { number } = o;

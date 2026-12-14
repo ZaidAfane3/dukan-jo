@@ -1,6 +1,7 @@
 import { SITE_HOST } from "@/components/siteAddress";
-import { moneyText } from "@/components/moneyText";
-import type { EmailDetail } from "./emailLayout";
+import { moneyText, roundFils } from "@/components/moneyText";
+import { KNOWN_CITIES } from "@/components/safeOrder";
+import type { EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
 
 /* Every email Dukkan sends, in one place so the words can be read and changed together. Each function gives one
    email's { subject, heading, text, details?, button? } in one language. `text` is a paragraph per line. `details` are
@@ -26,8 +27,10 @@ import type { EmailDetail } from "./emailLayout";
 
    Notices go out in the language the reader uses Dukkan in (accounts.lang / staff.lang, server/lang.ts): wordsIn. Someone
    whose language isn't saved yet gets the site's default, Arabic: an email is never in both languages (owner decision
-   2026-11-24). Order notices carry only the order's number and total, never the
-   customer's name, phone or address. Nothing here holds a password or a secret. */
+   2026-11-24). An order's emails (the store's to its customer, Dukkan's "new order" to the merchant) carry the order
+   as a paper receipt (orderReceipt: its number, date, products with their pictures, totals and how it is paid) and at most the customer's
+   first name and city, never his phone number or street address: the merchant opens the order in the dashboard for
+   those. Nothing here holds a password or a secret. */
 
 export type EmailLang = "ar" | "en";
 type Button = { label: string; url: string };
@@ -36,6 +39,8 @@ export type EmailWords = {
   heading: string;
   text: string;
   details?: EmailDetail[];
+  /* an order written out like a receipt (orderReceipt) */
+  receipt?: EmailReceipt;
   button?: Button;
   parts?: { lang: EmailLang; heading: string; text: string; details?: EmailDetail[]; button?: Button }[];
 };
@@ -52,6 +57,12 @@ const arOrders = (n: number) => {
 };
 /* written as everywhere else (components/moneyText.ts): "22", "18.50", "14.475" */
 const jod = (total: string | number, lang: EmailLang) => `${moneyText(Number(total))} ${lang === "ar" ? "د.أ" : "JOD"}`;
+/* an amount taken off ("-3.75 د.أ"): the minus and the number kept together left to right (Unicode isolate marks), so an
+   Arabic line can't move the minus to the number's other end */
+const jodOff = (n: string | number, lang: EmailLang) => `\u2066-${moneyText(Number(n))}\u2069 ${lang === "ar" ? "د.أ" : "JOD"}`;
+/** An order's number as the emails write it, "#1042", kept left to right (Unicode isolate marks): in an Arabic line the
+    "#" would otherwise land after the digits ("1042#"). Used in the merchant's notice texts too (server/orderNotices.ts). */
+export const orderNo = (n: number | string) => `\u2066#${n}\u2069`;
 /* free text from elsewhere (a reason, a note, a ticket's subject) on one short line */
 const line = (s: unknown, max = 200) => {
   const t = String(s ?? "").replace(/\s+/g, " ").trim();
@@ -121,11 +132,17 @@ const orderHow = (lang: EmailLang, pay: string | undefined, fulfil: string | und
 };
 
 /** New orders on the store. `count` > 1: several came in within a few minutes, grouped into one email; `number`,
-    `total`, `pay` and `fulfil` are then the newest one's. */
-export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; total: string | number; count: number; pay?: string; fulfil?: string }): EmailWords {
+    `total`, `pay` and `fulfil` are then the newest one's. One order with the order itself at hand (`order`, read by
+    server/notify.ts): "New order from Sara" with the whole order as a receipt (orderReceipt), so the merchant sees what
+    to get ready without opening the dashboard; his customer's phone number and address stay in the dashboard. Without
+    it (the order could not be read), its number, total and payment only. */
+export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; total: string | number; count: number; pay?: string; fulfil?: string; order?: ReceiptOrder }): EmailWords {
   const many = p.count > 1;
   const how = orderHow(lang, p.pay, p.fulfil);
   const button = { label: lang === "ar" ? "افتح الطلب" : "Open the order", url: link(`/orders?open=${p.number}`) };
+  const o = !many ? p.order : undefined;
+  /* the customer's first name only: the heading is a greeting, not his details */
+  const first = o ? line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40) : "";
   if (lang === "ar")
     return many
       ? {
@@ -134,17 +151,25 @@ export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; 
           text: `وصل إلى متجرك ${arOrders(p.count)} في الدقائق الأخيرة.\nأحدثها الطلب رقم ${p.number} بمبلغ ${jod(p.total, lang)}${how ? `، ${how}` : ""}.`,
           button: { label: "افتح الطلبات", url: link("/orders") },
         }
-      : {
-          subject: `طلب جديد رقم ${p.number}`,
-          heading: "طلب جديد",
-          text: "وصل طلب جديد على متجرك. افتحه لترى ما طُلب وتجهّزه.",
-          details: [
-            { label: "رقم الطلب", value: `#${p.number}` },
-            { label: "المبلغ", value: jod(p.total, lang) },
-            ...(how ? [{ label: "الدفع", value: how }] : []),
-          ],
-          button,
-        };
+      : o
+        ? {
+            subject: `طلب جديد رقم ${p.number}${first ? ` من ${first}` : ""}`,
+            heading: first ? `طلب جديد من ${first}` : "طلب جديد",
+            text: "وصل طلب جديد على متجرك، وهذه تفاصيله لتبدأ تجهيزه.\nعنوان العميل ورقم هاتفه في الطلب على لوحة التحكم.",
+            receipt: orderReceipt(lang, o, "merchant"),
+            button,
+          }
+        : {
+            subject: `طلب جديد رقم ${p.number}`,
+            heading: "طلب جديد",
+            text: "وصل طلب جديد على متجرك. افتحه لترى ما طُلب وتجهّزه.",
+            details: [
+              { label: "رقم الطلب", value: orderNo(p.number) },
+              { label: "المبلغ", value: jod(p.total, lang) },
+              ...(how ? [{ label: "الدفع", value: how }] : []),
+            ],
+            button,
+          };
   return many
     ? {
         subject: `${p.count} new orders on your store`,
@@ -152,18 +177,148 @@ export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; 
         text: `${p.count} new orders came in on your store in the last few minutes.\nThe newest is order #${p.number}, ${jod(p.total, lang)}${how ? `, ${how}` : ""}.`,
         button: { label: "Open your orders", url: link("/orders") },
       }
-    : {
-        subject: `New order #${p.number}`,
-        heading: "New order",
-        text: "A new order came in on your store. Open it to see what was ordered and get it ready.",
-        details: [
-          { label: "Order", value: `#${p.number}` },
-          { label: "Amount", value: jod(p.total, lang) },
-          ...(how ? [{ label: "Payment", value: `${how[0].toUpperCase()}${how.slice(1)}` }] : []),
-        ],
-        button,
-      };
+    : o
+      ? {
+          subject: `New order #${p.number}${first ? ` from ${first}` : ""}`,
+          heading: first ? `New order from ${first}` : "New order",
+          text: "A new order came in on your store. Here is what was ordered, so you can start getting it ready.\nThe customer's address and phone number are in the order on your dashboard.",
+          receipt: orderReceipt(lang, o, "merchant"),
+          button,
+        }
+      : {
+          subject: `New order #${p.number}`,
+          heading: "New order",
+          text: "A new order came in on your store. Open it to see what was ordered and get it ready.",
+          details: [
+            { label: "Order", value: orderNo(p.number) },
+            { label: "Amount", value: jod(p.total, lang) },
+            ...(how ? [{ label: "Payment", value: `${how[0].toUpperCase()}${how.slice(1)}` }] : []),
+          ],
+          button,
+        };
 }
+
+/* ---------------- an order written out like a receipt (orderPlacedEmail above, orderNoticeFrame below) ---------------- */
+
+/** What an order's emails show of it, as store_orders holds it (server/orderEmailData.ts reads it). `name`: the
+    customer's name as he typed it; `items[].image`: the product's picture as the order saved it (an address on the
+    site, "/media/…"); `city`: the city it goes to, as saved (either language); `shipBy`: who delivers it ("none":
+    nothing to deliver); `feeOpen`: his own courier's fee not set, so the store confirms it. Never his phone or street
+    address. */
+export type ReceiptOrder = {
+  number: number | string;
+  store: string;
+  name?: string;
+  at: Date | string;
+  items: { name: string; qty: number; price: number | string; size?: string; image?: string }[];
+  subtotal: number | string;
+  discount: number | string;
+  delivery: number | string;
+  total: number | string;
+  coupon?: string | null;
+  pay: string;
+  fulfil: string;
+  shipBy?: string | null;
+  feeOpen?: boolean | null;
+  city?: string | null;
+};
+
+/* the most products a receipt names one by one; the rest are one line ("3 more products") */
+const RECEIPT_ITEMS = { full: 12, short: 5 };
+
+/* a city as saved on an order (either language), in the reader's language */
+const cityIn = (city: string | null | undefined, lang: EmailLang) => {
+  const c = String(city ?? "").trim();
+  const i = Math.max(KNOWN_CITIES.ar.indexOf(c), KNOWN_CITIES.en.indexOf(c));
+  return i >= 0 ? KNOWN_CITIES[lang][i] : line(c, 40);
+};
+
+/* a product's picture as a full address on Dukkan's own site (mail apps load nothing else): the order keeps a path
+   ("/media/…", which anyone can open: app/media/[id]/route.ts); anything else gets the letter tile instead. The file
+   itself is sent, not a smaller copy: those are WebP, which Outlook on Windows doesn't show. */
+const imageOf = (src: string | undefined) => (typeof src === "string" && /^\/(?!\/)[\w\-./%]*$/.test(src) && !src.includes("..") ? link(src) : undefined);
+/* the letter a product's tile shows without a picture: its name's first letter */
+const initialOf = (name: string) => (Array.from(name.replace(/[⁦-⁩]/g, "").trim())[0] ?? "•").toUpperCase();
+
+/** An order as a paper receipt, in the reader's language (the owner's example, 2026-12-14: a food-delivery app's order
+    email, for its content; the look is Dukkan's own, server/emailLayout.ts receiptBox). `who`:
+    - "customer": the store's "order confirmed" email to its customer (server/orderNotices.ts): the order's number,
+      date and where it goes; each product with its picture, size, quantity and line price; the sums, the total, and
+      how it is paid on the stamp;
+    - "merchant": Dukkan's "new order" email to the merchant, the same, with the payment as his Orders page says it
+      ("cash on delivery", "awaiting payment by CliQ");
+    - "short": the store's other order emails (on its way, delivered, refunded): the number, the products (picture,
+      name, quantity) and the total. */
+export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" | "merchant" | "short"): EmailReceipt {
+  const ar = lang === "ar";
+  const short = who === "short";
+  const ships = o.shipBy !== "none";
+  const pickup = o.fulfil === "pickup" || o.shipBy === "pickup";
+  const city = cityIn(o.city, lang);
+  const at = new Date(o.at);
+  /* the store's name is the receipt's letterhead, so it isn't repeated among the facts */
+  const facts: EmailDetail[] = [
+    { label: ar ? "رقم الطلب" : "Order number", value: orderNo(o.number) },
+    ...(short
+      ? []
+      : [
+          ...(Number.isNaN(at.getTime()) ? [] : [{ label: ar ? "تاريخ الطلب" : "Order date", value: ammanTime(at, lang) }]),
+          ...(!ships ? [] : pickup ? [{ label: ar ? "الاستلام" : "Delivery", value: ar ? "من المتجر" : "Pickup from the store" }] : city ? [{ label: ar ? "التوصيل" : "Delivery", value: ar ? `إلى ${city}` : `To ${city}` }] : []),
+        ]),
+  ];
+
+  const list = o.items.filter((it) => it && Number(it.qty) > 0);
+  const shown = list.slice(0, short ? RECEIPT_ITEMS.short : RECEIPT_ITEMS.full);
+  const rest = list.slice(shown.length);
+  const lineTotal = (it: { qty: number; price: number | string }) => roundFils(Number(it.qty) * Number(it.price));
+  const items: ReceiptItem[] = shown.map((it) => {
+    const name = line(it.name, 80);
+    const image = imageOf(it.image);
+    return {
+      name,
+      ...(it.size ? { note: ar ? `المقاس: ${line(it.size, 30)}` : `Size: ${line(it.size, 30)}` } : {}),
+      qty: Number(it.qty),
+      ...(short ? {} : { price: jod(lineTotal(it), lang) }),
+      ...(image ? { image } : {}),
+      initial: initialOf(it.name),
+    };
+  });
+  const more: ReceiptRow | undefined = rest.length
+    ? {
+        label: ar ? `منتجات أخرى (${rest.length})` : `${rest.length} more ${rest.length === 1 ? "product" : "products"}`,
+        value: short ? `×${rest.reduce((k, it) => k + Number(it.qty), 0)}` : jod(rest.reduce((k, it) => k + lineTotal(it), 0), lang),
+      }
+    : undefined;
+  const head = { store: line(o.store, 60), title: ar ? "إيصال الطلب" : "Order receipt" };
+  const total: ReceiptRow = { label: ar ? "المجموع" : "Total", value: jod(o.total, lang) };
+  if (short) return { ...head, facts, items, ...(more ? { more } : {}), sums: [], total };
+
+  /* delivery: its fee; free (a free delivery offer, or no fee); "the store confirms it" when his own courier has no fee
+     set; no row for a pickup or an order with nothing to deliver */
+  const fee = Number(o.delivery);
+  const deliveryRow: ReceiptRow[] = !ships || pickup
+    ? []
+    : [{ label: ar ? "رسوم التوصيل" : "Delivery fee", value: fee > 0 ? jod(fee, lang) : o.feeOpen ? (ar ? "يؤكّده المتجر" : "Confirmed by the store") : ar ? "مجاني" : "Free" }];
+  const off = Number(o.discount);
+  const code = o.coupon ? line(o.coupon, 30) : "";
+  const sums: ReceiptRow[] = [
+    { label: ar ? "المجموع الفرعي" : "Subtotal", value: jod(o.subtotal, lang) },
+    ...deliveryRow,
+    ...(off > 0 ? [{ label: ar ? "الخصم" : "Discount", ...(code ? { note: ar ? `الكود: ${code}` : `Code: ${code}` } : {}), value: jodOff(off, lang) }] : []),
+  ];
+  const how = who === "merchant" ? orderHow(lang, o.pay, o.fulfil) : payName(lang, o.pay, pickup);
+  const stamp = how ? { label: ar ? "طريقة الدفع" : "Payment", value: ar ? how : `${how[0].toUpperCase()}${how.slice(1)}` } : undefined;
+  return { ...head, facts, items, ...(more ? { more } : {}), sums, total, ...(stamp ? { stamp } : {}) };
+}
+
+/* how the customer pays, as the store's checkout and his invoice name it (components/ordersContent.ts payNames) */
+const payName = (lang: EmailLang, pay: string, pickup: boolean) => {
+  const ar = lang === "ar";
+  if (pay === "cash") return pickup ? (ar ? "الدفع نقدًا عند الاستلام من المتجر" : "cash on pickup") : ar ? "الدفع عند الاستلام" : "cash on delivery";
+  if (pay === "cliq") return ar ? "كليك" : "CliQ";
+  if (pay === "card") return ar ? "بطاقة" : "card";
+  return "";
+};
 
 /** Dukkan support replied to one of the merchant's tickets */
 export const ticketRepliedEmail = (lang: EmailLang, p: { number: number | string; subject?: string }): EmailWords => {
@@ -615,24 +770,27 @@ export function campaignFoot(lang: EmailLang, store: string): { text: string; un
 export const campaignTestSubject = (lang: EmailLang, subject: string) => (lang === "ar" ? `[تجربة] ${subject}` : `[Test] ${subject}`);
 
 /** The parts around a store's order email (server/orderNotices.ts) that the merchant doesn't write, in the customer's
-    language: the order's number and total (the details box under his message), the button to the store, and the line
-    under the email (why it came). His own subject and message are components/orderNoticeRules.ts. */
-export function orderNoticeFrame(lang: EmailLang, p: { store: string; number: number | string; total: string | number }): { details: EmailDetail[]; button: string; foot: string } {
-  const s = line(p.store, 80);
+    language: the order under his message (orderReceipt: the whole receipt on the "confirmed" email, the number, the
+    products and the total on the others), the button to the store, and the line under the email (why it came). The
+    "confirmed" email, the first the customer gets about his order, has a heading of its own too: "Thank you Sara for
+    ordering from Perfume store" (the owner's example, 2026-12-14); the others keep the merchant's subject as their
+    heading. His own subject and message are components/orderNoticeRules.ts. */
+export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder): { heading?: string; receipt: EmailReceipt; button: string; foot: string } {
+  const s = line(o.store, 80);
+  const name = line(String(o.name ?? "").trim(), 60);
+  const thanks =
+    step !== "confirmed" ? undefined : lang === "ar" ? `شكرًا ${name ? `${name} ` : ""}لطلبك من ${arStore(s)}` : `Thank you${name ? ` ${name}` : ""} for ordering from ${s}`;
+  const receipt = orderReceipt(lang, o, step === "confirmed" ? "customer" : "short");
   return lang === "ar"
     ? {
-        details: [
-          { label: "رقم الطلب", value: `#${p.number}` },
-          { label: "المجموع", value: jod(p.total, "ar") },
-        ],
+        ...(thanks ? { heading: thanks } : {}),
+        receipt,
         button: "زر المتجر",
         foot: `وصلتك هذه الرسالة من ${arStore(s)} لأنك طلبت منه. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.`,
       }
     : {
-        details: [
-          { label: "Order", value: `#${p.number}` },
-          { label: "Total", value: jod(p.total, "en") },
-        ],
+        ...(thanks ? { heading: thanks } : {}),
+        receipt,
         button: "Visit the store",
         foot: `You got this email from ${s} because you ordered from it. Sent with Dukkan; replies to it aren't read.`,
       };

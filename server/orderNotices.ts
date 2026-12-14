@@ -8,7 +8,8 @@ import { shopOf } from "./campaigns";
 import { seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
-import { orderNoticeFrame } from "./emailWords";
+import { orderNo, orderNoticeFrame } from "./emailWords";
+import { orderForEmail } from "./orderEmailData";
 import { readSetting } from "./settings";
 
 /* The emails a store's customer gets after each step of his order (the steps, their starting words and the rules of
@@ -26,8 +27,9 @@ import { readSetting } from "./settings";
    - the order never got this step's email (store_order_notices_sent, claimed before sending, given back on failure);
    - the store is under Diwan's daily number of these emails (perDay).
    It is one email in the language the customer ordered in (store_orders.lang; Arabic for orders from before), from the
-   store's name, with his words (or the starting ones), the order's number and total, a button to the store, and the
-   line saying why it came. In development without email set up, a line in the server's console says what would have
+   store's name, with his words (or the starting ones), the order under them (server/emailWords.ts orderNoticeFrame: the
+   whole receipt on "confirmed", with a "Thank you ... for ordering from ..." heading; its number, products and total on
+   the others; never the customer's phone or address), a button to the store, and the line saying why it came. In development without email set up, a line in the server's console says what would have
    been sent. Nothing is logged of the address or the text. */
 
 type Saved = { on: boolean; text: NoticeText | null };
@@ -129,17 +131,13 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   const saved = (await savedOf(accountId)).get(step);
   if (!(saved ? saved.on : NOTICE_ON_DEFAULT[step])) return;
   const pool = await db();
-  const { rows } = await pool.query(
-    `SELECT number, total, customer_name, customer_email, lang, ship_by, fulfil FROM store_orders WHERE id = $1 AND account_id = $2`,
-    [orderId, accountId],
-  );
-  const o = rows[0] as { number: number; total: string; customer_name: string | null; customer_email: string | null; lang: string | null; ship_by: string | null; fulfil: string } | undefined;
-  const to = text(o?.customer_email).trim();
-  if (!o || !to) return;
-  /* nothing goes out for delivery when the customer picks it up, or nothing is delivered */
-  if (step === "shipping" && (o.fulfil === "pickup" || o.ship_by === "pickup" || o.ship_by === "none")) return;
   const shop = await shopOf(pool, accountId);
   if (!shop || shop.status === "suspended") return;
+  const o = await orderForEmail(pool, accountId, { id: orderId }, shop.store);
+  const to = o?.email ?? "";
+  if (!o || !to) return;
+  /* nothing goes out for delivery when the customer picks it up, or nothing is delivered */
+  if (step === "shipping" && (o.fulfil === "pickup" || o.shipBy === "pickup" || o.shipBy === "none")) return;
 
   /* the day's allowance first, then the claim: two changes at once can't both send, and a refused one takes nothing */
   const back = reserveTry(`order-notice-shop:${accountId}`, perDay, 24 * 60);
@@ -150,17 +148,18 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
 
   const lang = o.lang === "en" ? "en" : "ar";
   const words = noticeWordsFor(step, saved?.text ?? null, lang);
-  const first = text(o.customer_name).trim().split(/\s+/)[0] || (lang === "ar" ? "عميلنا" : "there");
-  const fill = (s: string) => fillNotice(s, { name: first, order: `#${o.number}`, store: shop.store });
-  const frame = orderNoticeFrame(lang, { store: shop.store, number: o.number, total: o.total });
+  const first = text(o.name).trim().split(/\s+/)[0] || (lang === "ar" ? "عميلنا" : "there");
+  /* the number kept left to right, so an Arabic sentence shows "#1042" and not "1042#" */
+  const fill = (s: string) => fillNotice(s, { name: first, order: orderNo(o.number), store: shop.store });
+  const frame = orderNoticeFrame(lang, step, o);
   const subject = fill(words.subject);
   const email = {
     to,
     lang,
     subject,
-    heading: subject,
+    heading: frame.heading ?? subject,
     text: fill(words.body),
-    details: frame.details,
+    receipt: frame.receipt,
     sender: shop.store,
     contact: storeHome(shop.slug),
     button: { label: frame.button, url: storeHome(shop.slug) },
