@@ -785,7 +785,7 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
     ? {
         ...(thanks ? { heading: thanks } : {}),
         receipt,
-        button: "زر المتجر",
+        button: "زيارة المتجر",
         foot: `وصلتك هذه الرسالة من ${arStore(s)} لأنك طلبت منه. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.`,
       }
     : {
