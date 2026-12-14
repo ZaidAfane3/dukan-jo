@@ -5,8 +5,8 @@
      English, each drawn at a computer's width and at a phone's width side by side, with its sender, subject and its
      plain-text copy;
    - emails/<name>.<lang>.html: each email on its own, to open in a browser;
-   - dukkan-email-logo.png: the logo, so the preview shows it without the live site (a real email loads it from
-     Dukkan's own address, server/emailLayout.ts EMAIL_LOGO_URL).
+   - dukkan-email-*.png: the logo and the card's corner pieces, so the preview shows them without the live site (a real
+     email loads them from Dukkan's own address, server/emailLayout.ts EMAIL_BRAND_URL).
 
    The emails are drawn by the very code that sends them: server/emailLayout.ts (the look) and server/emailWords.ts (the
    words), loaded here with jiti (it comes with Tailwind), so the preview can never drift from what is sent. Only the
@@ -52,6 +52,9 @@ const notice = (words) => (l) => dukkan(words(l), { lang: l, help: "dashboard" }
 /* server/emailVerify.ts, server/staffSignin.ts, server/sendCode.ts: a code */
 const coded = (words) => (l) => dukkan(words(l), { lang: l, code: S.code });
 const plain = (words) => (l) => dukkan(words(l), { lang: l });
+/* server/emailVerify.ts and server/staffSignin.ts, server/staffNotice.ts: Diwan's team asks an owner for help */
+const staffCoded = (words) => (l) => dukkan(words(l), { lang: l, code: S.code, help: "staff" });
+const staffPlain = (words) => (l) => dukkan(words(l), { lang: l, help: "staff" });
 /* server/orderNotices.ts sendOrderNotice */
 const orderNotice = (step) => (l) => {
   const words = N.noticeWordsFor(step, null, l);
@@ -59,7 +62,7 @@ const orderNotice = (step) => (l) => {
   const fill = (s) => N.fillNotice(s, { name: S.customer[l], order: `#${S.order}`, store });
   const frame = W.orderNoticeFrame(l, { store, number: S.order, total: S.total });
   const subject = fill(words.subject);
-  return { lang: l, subject, heading: subject, text: fill(words.body), details: frame.details, sender: store, button: { label: frame.button, url: site(`/${S.slug}`) }, foot: { lang: l, text: frame.foot } };
+  return { lang: l, subject, heading: subject, text: fill(words.body), details: frame.details, sender: store, contact: site(`/${S.slug}`), button: { label: frame.button, url: site(`/${S.slug}`) }, foot: { lang: l, text: frame.foot } };
 };
 
 const MERCHANTS = "To merchants";
@@ -109,6 +112,7 @@ const EMAILS = [
         )(l),
         button: { label: tr("افتح لوحة التحكم", "Open your dashboard")(l), url: site("/dashboard") },
         foot: { lang: l, text: foot.text, link: { label: foot.link, url: site("/unsubscribe/dukkan?t=sample") } },
+        help: "dashboard",
       };
     },
   ],
@@ -127,7 +131,7 @@ const EMAILS = [
     "The merchant reminds a customer of the cart he left (at most 3 per cart).",
     (l) => {
       const w = W.cartReminderEmail(l, { store: S.store[l], count: 3, products: S.products[l].slice(0, 2), url: site(`/${S.slug}?cart=sample`) });
-      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: S.store[l], foot: { lang: l, text: w.foot } };
+      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: S.store[l], contact: site(`/${S.slug}`), foot: { lang: l, text: w.foot } };
     },
   ],
   /* server/storeSignups.ts emailsOf */
@@ -137,7 +141,7 @@ const EMAILS = [
     "A product the customer asked about is back, and the merchant presses Tell them.",
     (l) => {
       const w = W.backInStockEmail(l, { store: S.store[l], product: S.products[l][0], size: "100 ml", url: site(`/${S.slug}?p=7`) });
-      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: S.store[l], foot: { lang: l, text: w.foot } };
+      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: S.store[l], contact: site(`/${S.slug}`), foot: { lang: l, text: w.foot } };
     },
   ],
   /* server/campaigns.ts emailOf: the words are the merchant's */
@@ -163,15 +167,15 @@ const EMAILS = [
   ],
 
   /* ---- Diwan staff ---- */
-  [STAFF, "Diwan sign-in code", "A team member signs in to Diwan.", coded((l) => W.staffSigninCodeEmail(l, S.minutes))],
-  [STAFF, "Approve a Diwan email change", "A team member changes their email: sent to the current address first.", coded((l) => W.staffEmailApproveEmail(l, S.minutes, "la••••@gmail.com"))],
-  [STAFF, "Confirm the new Diwan email", "Then sent to the new address.", coded((l) => W.staffEmailCodeEmail(l, S.minutes))],
-  [STAFF, "Diwan email was changed", "Sent to the old address once the change is done.", plain((l) => W.staffEmailChangedEmail(l, "la••••@gmail.com"))],
+  [STAFF, "Diwan sign-in code", "A team member signs in to Diwan.", staffCoded((l) => W.staffSigninCodeEmail(l, S.minutes))],
+  [STAFF, "Approve a Diwan email change", "A team member changes their email: sent to the current address first.", staffCoded((l) => W.staffEmailApproveEmail(l, S.minutes, "la••••@gmail.com"))],
+  [STAFF, "Confirm the new Diwan email", "Then sent to the new address.", staffCoded((l) => W.staffEmailCodeEmail(l, S.minutes))],
+  [STAFF, "Diwan email was changed", "Sent to the old address once the change is done.", staffPlain((l) => W.staffEmailChangedEmail(l, "la••••@gmail.com"))],
   [
     STAFF,
     "Staff change",
     "Someone on the team is added, turned off, or has their password or 2-step reset: sent to the other owners.",
-    plain((l) => W.staffChangeEmail(l, { change: "added", target: tr("ليلى حداد (layla@example.com)", "Layla Haddad (layla@example.com)")(l), by: tr("عمر", "Omar")(l), at: new Date("2026-12-14T11:05:00Z") })),
+    staffPlain((l) => W.staffChangeEmail(l, { change: "added", target: tr("ليلى حداد (layla@example.com)", "Layla Haddad (layla@example.com)")(l), by: tr("عمر", "Omar")(l), at: new Date("2026-12-14T11:05:00Z") })),
   ],
 ];
 
@@ -181,7 +185,8 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const slugOf = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 fs.mkdirSync(path.join(OUT, "emails"), { recursive: true });
-fs.copyFileSync(path.join(ROOT, "public/brand/dukkan-email-logo.png"), path.join(OUT, "dukkan-email-logo.png"));
+for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => f.startsWith("dukkan-email-") && f.endsWith(".png")))
+  fs.copyFileSync(path.join(ROOT, "public/brand", f), path.join(OUT, f));
 
 const data = EMAILS.map(([group, name, when, build, note]) => {
   const id = slugOf(name);
@@ -189,9 +194,9 @@ const data = EMAILS.map(([group, name, when, build, note]) => {
   for (const l of ["ar", "en"]) {
     const e = build(l);
     const html = L.htmlOf(e);
-    /* the preview's logo: the copy next to index.html (a real email loads it from the live site) */
-    fs.writeFileSync(path.join(OUT, "emails", `${id}.${l}.html`), html.split(L.EMAIL_LOGO_URL).join("../dukkan-email-logo.png"));
-    langs[l] = { from: e.sender || (l === "ar" ? "دكان" : "Dukkan"), subject: e.subject, html: html.split(L.EMAIL_LOGO_URL).join("dukkan-email-logo.png"), text: L.textOf(e) };
+    /* the preview's pictures: the copies next to index.html (a real email loads them from the live site) */
+    fs.writeFileSync(path.join(OUT, "emails", `${id}.${l}.html`), html.split(L.EMAIL_BRAND_URL).join("../"));
+    langs[l] = { from: e.sender || (l === "ar" ? "دكان" : "Dukkan"), subject: e.subject, html: html.split(L.EMAIL_BRAND_URL).join(""), text: L.textOf(e) };
   }
   return { group, id, name, when, note: note || "", ...langs };
 });

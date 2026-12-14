@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { storeHome } from "@/components/campaignRules";
 import { PRODUCT_MAX } from "@/components/records";
 import { cleanLine } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
@@ -347,7 +348,7 @@ function emailsOf(s: ShopRow, p: Record<string, unknown>, product: number, size:
     .sort((a, b) => Number(a.id) - Number(b.id))
     .map((x) => {
       const w = backInStockEmail(x.lang, { store, product: name, size, url });
-      return { to: x.email, lang: x.lang, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: store, foot: { lang: x.lang, text: w.foot } };
+      return { to: x.email, lang: x.lang, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: store, contact: storeHome(s.slug), foot: { lang: x.lang, text: w.foot } };
     });
 }
 

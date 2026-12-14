@@ -179,7 +179,7 @@ export async function saveStaffEmail(staffId: string, email: string): Promise<"o
 export function noticeOldStaffEmail(oldEmail: string, newEmail: string, lang: unknown): void {
   if (!oldEmail.includes("@")) return;
   const w = wordsIn(lang, (l) => staffEmailChangedEmail(l, maskEmail(newEmail)));
-  sendEmailSoon({ to: oldEmail, lang: w.lang, ...w.words }, "the staff email-changed notice");
+  sendEmailSoon({ to: oldEmail, lang: w.lang, help: "staff", ...w.words }, "the staff email-changed notice");
 }
 
 /* ---------------- remembered browsers (owner decision, 2026-11-22) ----------------

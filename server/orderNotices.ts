@@ -162,6 +162,7 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
     text: fill(words.body),
     details: frame.details,
     sender: shop.store,
+    contact: storeHome(shop.slug),
     button: { label: frame.button, url: storeHome(shop.slug) },
     foot: { lang, text: frame.foot },
   } as const;
