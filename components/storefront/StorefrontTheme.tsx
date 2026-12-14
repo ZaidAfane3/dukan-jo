@@ -1139,8 +1139,11 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
       )}
     </>
   );
+  /* The round basket button of the Lamma-style header: the merchant's color, or Dukkan's orange with a white bag when he
+     picked none (it used to be Lamma's mint in every theme; Lamma keeps its mint because its theme sets cartColor itself) */
+  const pillCartBg = config.nav.cartColor || "#e67726";
   const pillCart = h.showCart && (
-    <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]" style={{ background: config.nav.cartColor || "#b9f3d0", ...surfaceInk(ctx, config.nav.cartColor || "#b9f3d0") }}>
+    <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]" style={{ background: pillCartBg, ...surfaceInk(ctx, pillCartBg), ...(config.nav.cartColor ? {} : { color: "#ffffff" }) }}>
       {icons.bag}
       {cart.count > 0 && <span className="absolute -start-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[var(--sf-text)] px-1 text-[10px] font-extrabold text-[var(--sf-text)]" style={config.theme.saleColor ? { background: "var(--sf-sale)", color: "var(--sf-onsale)" } : { background: "#ff8fb1", ...surfaceInk(ctx, "#ff8fb1") }}>{cart.count}</span>}
     </button>
