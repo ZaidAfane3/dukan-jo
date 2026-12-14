@@ -2563,7 +2563,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       </Blocked>
       <div>
       <Part lang={lang} label={t.titles}>
-        <ColorPicker value={th.titleColor || th.text} onChange={(titleColor) => set({ titleColor })} label={t.titles} bad={dc[lang].identity.hexBad} list={["#e67726", "#348d9c", "#1f7a4d", "#2f6fde", "#d9534f", "#e08a1e", "#7a3ea1", "#161616"]} />
+        <ColorPicker value={th.titleColor || th.text} onChange={(titleColor) => set({ titleColor })} label={t.titles} bad={dc[lang].identity.hexBad} list={["#e67726", "#f0964f", "#1f7a4d", "#2f6fde", "#d9534f", "#e08a1e", "#7a3ea1", "#161616"]} />
         {th.titleColor && (
           <button type="button" onClick={() => set({ titleColor: "" })} className="mt-3 text-sm font-semibold text-primary hover:underline">
             {t.sameAsText}
@@ -3153,7 +3153,8 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
 }
 
 const draftColor = "#e67726";
-const bgSwatches = ["#e67726", "#004956", "#348d9c", "#1f7a4d", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
+/* espresso second, so "Add color" after the orange slide gives an espresso one (it was the old dark teal) */
+const bgSwatches = ["#e67726", "#1b120c", "#f0964f", "#1f7a4d", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
 /* a new color slide takes the first color of the list that no other slide has yet (an empty color is the store color) */
 const nextColor = (list: HeroBg[]) => {
   const used = list.filter((b) => b.kind === "color").map((b) => (b.color || draftColor).toLowerCase());
