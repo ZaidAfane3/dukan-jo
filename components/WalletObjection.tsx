@@ -30,7 +30,7 @@ import "./orders.css";
      status) with its total, where the rate comes from, commission − paid = due, and «أرقامك». He pays (back to the
      Wallet, whose pay pop-up opens) or still objects.
    2 «حدّد ما تعترض عليه»: the same table with a checkbox per order (a ticked one shows «معترض عليه»), a reason each
-     («المبلغ الصحيح برأيك» for a wrong amount), an optional note and proof.
+     («المبلغ الصحيح برأيك» for a wrong amount), a required note and an optional proof.
    3 «قبل أن ترفع اعتراضك»: what is being raised, four acknowledgments, «ارفع الاعتراض» and a confirmation in place.
    The case page «اعتراض #N»: date, orders, amount, the status track and the outcome per order. «تابع اعتراضك» on the
    Wallet and the bell's "your objection was answered" both lead here. The server checks everything again
@@ -215,6 +215,8 @@ export function ObjectionPage() {
     if (flagged.some((x) => !picks.get(x.n)?.reason)) return setError(t("اختر سببًا لكل طلب.", "Pick a reason for each order."));
     if (flagged.some((x) => picks.get(x.n)?.reason === "wrong_amount" && !claimOk(picks.get(x.n)?.claimed ?? "")))
       return setError(t("اكتب المبلغ الصحيح برأيك.", "Write the right amount, in your view."));
+    /* the explanation is required; only the proof is optional (owner, 14 Dec 2026) */
+    if (!note.trim()) return setError(t("اشرح لنا سبب اعتراضك.", "Tell us why you're objecting."));
     setError("");
     setTried(false);
     setStep(3);
@@ -638,10 +640,10 @@ export function ObjectionPage() {
                   <div className="wl-omore">
                     <div>
                       <label className="wl-olbl" htmlFor={`${ids}-note`}>
-                        {t("اشرح لنا", "Tell us more")} <small>{t("(اختياري)", "(optional)")}</small>
+                        {t("اشرح لنا", "Tell us more")}
                       </label>
                       <div className="wl-otaw">
-                        <textarea id={`${ids}-note`} className="wl-ta" maxLength={OBJECTION_NOTE_MAX} dir="auto" value={note} onChange={(e) => setNote(e.target.value)} />
+                        <textarea id={`${ids}-note`} className="wl-ta" maxLength={OBJECTION_NOTE_MAX} dir="auto" required aria-invalid={tried && !note.trim()} value={note} onChange={(e) => (setError(""), setNote(e.target.value))} />
                         <small dir="ltr">
                           {note.length}/{OBJECTION_NOTE_MAX}
                         </small>

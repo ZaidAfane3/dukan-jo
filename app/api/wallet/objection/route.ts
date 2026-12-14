@@ -35,7 +35,7 @@ export const GET = documentsRoute(async (req, me) => {
 /* POST: «اضغط مطولًا لرفع الاعتراض», raising an objection to the commission:
    { orders: [{ n, reason, claimed? }], note?, data?, type?, name?, agreed: true, key }.
    n: a delivered order of his store that carries commission and was never objected to before; reason: one of
-   OBJECTION_REASONS; claimed: his amount for "wrong_amount" (required there). note: ≤500, sealed. The proof is optional
+   OBJECTION_REASONS; claimed: his amount for "wrong_amount" (required there). note: required, ≤500, sealed. The proof is optional
    (an image or a PDF ≤5 MB, checked and sealed like the pay notice's). agreed: he ticked the four acknowledgments.
    The same key twice (a resend after a lost answer) is the same case. Refused: 403 "off" (Diwan switched objections
    off), 409 "open" (one is open already), 409 "objected" (an order was objected to before: `orders`), 400 "invalid"
@@ -66,7 +66,8 @@ export const POST = documentsRoute(async (req, me) => {
     }
   if (b.note !== undefined && typeof b.note !== "string") bad.push("note");
   const note = typeof b.note === "string" ? b.note.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim() : "";
-  if (note.length > OBJECTION_NOTE_MAX) bad.push("note");
+  /* the explanation is required (owner, 14 Dec 2026: «اشرح لنا» is a must, only the proof is optional) */
+  if (!note || note.length > OBJECTION_NOTE_MAX) bad.push("note");
   /* the proof is optional; when sent it must be a real image or PDF */
   const file = b.data === undefined || b.data === null || b.data === "" ? null : checkUpload(b.data, b.type);
   if (file === null && !(b.data === undefined || b.data === null || b.data === "")) bad.push("file");
