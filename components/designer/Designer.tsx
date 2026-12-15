@@ -23,9 +23,13 @@ import { dc } from "./copy";
 const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor), { ssr: false });
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
 import { legibleOn } from "../storefront/footerColors";
+import { lightPage } from "../storefront/lightPage";
 import { OptionsPanel, PageLookNow, PreviewProducts, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, type Draft, type Focus, type OptionsScreen } from "./panels";
 import { hasStoreContact, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
+import { usePublicSettings } from "../platformPublic";
+import { loadMaintenance, MAINTENANCE_KEY, saveMaintenance } from "../maintenance";
+import { STORE_STATUS_EVENT } from "../StoreStatus";
 import type { Design } from "../storefront/sections";
 
 /* What can stop a save. The last four live in the footer's contact form. */
@@ -329,6 +333,22 @@ export function Designer() {
   /* whether customers can see the store yet (it opens with its first save) */
   const [isOpen, setIsOpen] = useState(false);
   useEffect(() => setIsOpen(storeIsLive()), []);
+  /* saved but closed (the setup's end leaves it closed until he opens it on his home page, or he took it offline): the
+     bar says it is not open, not "Published" */
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    const read = () => setClosed(loadMaintenance().on);
+    read();
+    const onStorage = (e: StorageEvent) => (e.key === null || e.key.endsWith(MAINTENANCE_KEY)) && read();
+    window.addEventListener(STORE_STATUS_EVENT, read);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(STORE_STATUS_EVENT, read);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+  /* Diwan's switch: whether the first save opens the store by itself (off: it stays closed until he opens it) */
+  const autoOpen = usePublicSettings().setup_auto_open.on;
   /* The server did not keep the save that opened the store (it can't sell yet, app/api/store PUT "not-ready"): this
      browser no longer has the design (serverSync.ts takes the server's copy back, and keeps the design as the draft), so
      the store is not live here either, the bar says what is missing, and once it can sell, Save opens it with this design */
@@ -463,7 +483,7 @@ export function Designer() {
       /* the unfinished work he left last time comes back, still unsaved (the store keeps what was saved before) */
       const left = !ro && !tryTheme ? loadDraft() : null;
       if (left) {
-        setDraft({ ...left, identity: left.identity ?? d.identity, config: withoutUnboughtLooks(left.config) });
+        setDraft({ ...left, identity: left.identity ?? d.identity, config: lightPage(withoutUnboughtLooks(left.config)) });
         setSaved(JSON.stringify(d));
         return;
       }
@@ -937,6 +957,8 @@ export function Designer() {
     }
     /* A look of a theme he has not bought can be tried in the preview, but the store keeps only what he owns */
     const kept = templateMode ? draft : { ...draft, config: withoutUnboughtLooks(draft.config) };
+    /* the first save of his store: it finishes the setup, and the store stays closed until he opens it (owner, 15 Dec 2026) */
+    const firstSave = !templateMode && !storeIsLive();
     /* the starter template's own copy is on the server (sent below); this browser's copy is only a cache, so a full storage doesn't stop it */
     if (!(templateMode ? catalogTheme || saveTemplate(draft.config) || true : saveConfig(kept.config))) {
       setFlash("full");
@@ -982,6 +1004,14 @@ export function Designer() {
       ...(prev?.pays ? { pays: prev.pays } : {}),
     };
     saveSetup(next);
+    /* the setup's end leaves the store closed, "ready", until he opens it himself on his home page (unless Diwan's
+       setup_auto_open is on): sent with the design and the setup, and the server keeps it closed whatever it gets
+       (app/api/store PUT) */
+    if (firstSave && !autoOpen) {
+      saveMaintenance({ on: true, ready: true, message: { en: "", ar: "" } });
+      setClosed(true);
+      window.dispatchEvent(new Event(STORE_STATUS_EVENT));
+    }
     /* the theme in use, when it is one of his own (a copy or a design he saved), keeps what he just saved; a theme being tried
        (?theme=) is not the one in use, so nothing of his is changed by it. Saved, the theme being tried is the store's
        theme now: it becomes the one in use (as "Use this theme" makes it), so My themes, Diwan and the server's check of a
@@ -1080,13 +1110,17 @@ export function Designer() {
           <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800">
             <span className="truncate">{t.trying}: {trying.name[lang]}</span>
           </span>
+        ) : isOpen && closed ? (
+        <span title={t.closedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-800">
+          {t.closed}
+        </span>
         ) : isOpen ? (
         <span title={t.publishedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700">
           {t.published}
         </span>
         ) : (
         /* never saved yet: customers cannot see the store until the first save */
-        <span title={t.notLiveHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-fg/10 px-3 py-1 text-xs font-bold text-muted">
+        <span title={autoOpen ? t.notLiveHint : t.notLiveHintClosed} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-fg/10 px-3 py-1 text-xs font-bold text-muted">
           {t.notLive}
         </span>
         )}

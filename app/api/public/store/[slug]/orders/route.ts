@@ -44,12 +44,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     }
     /* per visitor, for placing an order: enough for a team testing from one office, too few to empty a store */
     if (tooMany(req, "store-order", 20, 15)) return answer({ result: "slow-down" }, 429);
-    /* per store, from every visitor together, and per customer mobile: only orders that went in count, so a stranger
+    /* per store, from every visitor together, and per customer mobile (or his email, when he gave only that: owner, 15 Dec
+       2026, a pickup or not-delivered order may have no mobile): only orders that went in count, so a stranger
        sending empty or broken orders can't use up a store's allowance and lock its real customers out */
     const shopKey = `store-order-shop:${String(p.slug ?? "").toLowerCase().slice(0, 64)}`;
     const customer = body.customer && typeof body.customer === "object" ? (body.customer as Record<string, unknown>) : {};
     const mobile = typeof customer.phone === "string" ? latin(customer.phone).replace(/\D/g, "").slice(-9) : "";
-    const phoneKey = mobile ? `${shopKey}:${mobile}` : null;
+    const mail = !mobile && typeof customer.email === "string" ? customer.email.trim().toLowerCase().slice(0, 254) : "";
+    const phoneKey = mobile ? `${shopKey}:${mobile}` : mail ? `${shopKey}:@${mail}` : null;
     /* each allowance is taken before the order is placed, so orders sent at the same moment can't all pass the look while
        the first ones are still being written, and given back below when the order didn't go in. A coupon code also
        takes one try of the store's allowance for wrong codes, the same one as the cart's coupon box (server/storeOrders.ts

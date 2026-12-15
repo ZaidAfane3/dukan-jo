@@ -46,6 +46,8 @@
   --dk-muted: 110 95 82; /* #6e5f52: quiet text */
   --dk-line: 235 228 218; /* #ebe4da: card and box lines */
   --dk-soft: 246 242 236; /* #f6f2ec: hovers, soft panels */
+  --dk-hover: 232 217 200; /* #e8d9c8: light espresso brown under the mouse or the arrow keys in every dropdown (owner, 15 Dec) */
+  --dk-cream: 248 245 239; /* #f8f5ef: the light espresso pop-ups at the bottom (undo, notes: .dk-snack; owner, 15 Dec) */
   --dk-tint: 253 235 220; /* #fdebdc: the brand's pale tint (eyebrow pill, chosen menu row) */
   --dk-brand-ink: 143 69 18; /* #8f4512: words on the pale tint */
   --dk-good: 31 122 77; /* #1f7a4d */
@@ -479,6 +481,31 @@ label:has(> .sr-only) { position: relative; }
 }
 @media (prefers-reduced-motion: reduce) {
   [style*="linear-gradient(-45deg"] { animation: none; }
+}
+
+/* The usual cover with no color and no picture (storefront/sections.tsx): its gradient drifts slowly from the store
+   color through light orange to the pale orange tint and back, and its two soft circles float gently. Still for a
+   visitor who asked for less motion. */
+.sf-hero-drift {
+  background-size: 220% 220% !important;
+  animation: sf-hero-drift 22s ease-in-out infinite;
+}
+@keyframes sf-hero-drift {
+  0%, 100% { background-position: 0% 30%; }
+  50% { background-position: 100% 70%; }
+}
+.sf-orb-a { animation: sf-orb-a 17s ease-in-out infinite; }
+.sf-orb-b { animation: sf-orb-b 21s ease-in-out infinite; }
+@keyframes sf-orb-a {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-36px, 24px) scale(1.08); }
+}
+@keyframes sf-orb-b {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(40px, -18px) scale(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-hero-drift, .sf-orb-a, .sf-orb-b { animation: none; }
 }
 
 /* The designer: words and pictures that can be slid sideways (Movers in storefront/sections.tsx). A text shows its box
@@ -959,6 +986,10 @@ body:has(.dk-drawer.on) .dk-toasts { inset-inline-end: auto; inset-inline-start:
 .dk-toast .dk-toast-ic { width: 36px; height: 36px; border-radius: 10px; background: rgb(var(--dk-good-tint)); color: rgb(var(--dk-good)); display: grid; place-items: center; font-weight: 700; flex: none; }
 .dk-toast b { font: 600 14px/1.4 var(--font-sans), system-ui, sans-serif; }
 .dk-toast .dk-toast-sub { color: rgb(var(--dk-muted)); font-size: 12px; }
+/* the notes that pop up at the bottom with an action («أُزيل الشعار · تراجع», «تغييرات غير محفوظة · حفظ», a session note):
+   light espresso, never black (owner, 15 Dec 2026): cream, espresso words, a thin warm line and a soft shadow. The action
+   in them is the deeper button orange #b85c17 (text-primary, readable on cream; owner, 15 Dec). Used by components/UndoToast.tsx, Invoices.tsx and diwan/signInAgain.tsx. */
+.dk-snack { background: rgb(var(--dk-cream)); color: rgb(var(--dk-ink)); border: 1px solid rgb(var(--dk-line)); box-shadow: var(--dk-shadow-lg); }
 /* the new-order pop-up (html:199-210): slides in from the screen edge, the «D» bounces and rings twice, a thin orange bar
    runs down its 5 seconds (held while the mouse is on it), × closes it, then it fades and sinks a little */
 .dk-toast--order { position: relative; overflow: hidden; --tx: 120%; animation: dk-toast-in .75s var(--dk-spring) both; }
@@ -1125,7 +1156,7 @@ html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
 .dk-rows { border-top: 1px solid rgb(var(--dk-line)); }
 .dk-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 20px; border: 0; background: none; color: rgb(var(--dk-ink)); font: 500 14px/1.3 var(--font-plex), var(--font-sans), system-ui, sans-serif; text-align: start; transition: background-color .2s; cursor: pointer; }
 .dk-row + .dk-row { border-top: 1px solid rgb(var(--dk-line)); }
-.dk-row:hover { background: rgb(var(--dk-soft)); }
+.dk-row:hover { background: rgb(var(--dk-hover)); }
 .dk-row.is-off { opacity: .4; cursor: not-allowed; }
 .dk-row.is-off:hover { background: none; }
 .dk-lang { justify-content: space-between; }

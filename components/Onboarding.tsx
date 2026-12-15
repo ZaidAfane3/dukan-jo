@@ -3,7 +3,7 @@
 import { rowIcons, type TwoToneIcon } from "./setupIcons";
 import { QTY_DIGITS, StockChoice } from "./StockChoice";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { inLang, KNOWN_CITIES, orderPays, ownCities, savedCities, SHIP_STEP, type Payment } from "./safeOrder";
 import { useProofs } from "./proofStatus";
@@ -15,6 +15,7 @@ import { shipCityShown, shipServes, shipWords, storePays, usePublicSettings, use
 import { storeAddress, storeUrl } from "./siteAddress";
 import { ShareMenu } from "./ShareMenu";
 import { CopyButton } from "./CopyButton";
+import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
@@ -33,12 +34,14 @@ import { DitherPicture, DitherScan } from "./DitherUpload";
 import { merchantCall, onServer } from "./merchantApi";
 import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
+import { StorefrontTheme } from "./storefront/StorefrontTheme";
 import { liveMissing, SellNeeds, sellWords, ShipDefaultNote, storeLiveNow, useSellReady } from "./ReadyToSell";
 import { ProductPhoto } from "./storefront/NoPhoto";
 import { dropUndos, offerUndo } from "./undo";
 import { PRODUCT_MAX, typedMoney } from "./records";
 import { kindWords } from "./productsContent";
-import { SizesEditor } from "./SizesEditor";
+import { KIND_ICONS } from "./kindIcons";
+import { SizesEditor, sortSizes } from "./SizesEditor";
 import { PRODUCT_KINDS, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind, type SizeStock } from "./safeOrder";
 import { RudeNote } from "./RudeNote";
 import { usePageTitle } from "./pageTitle";
@@ -284,14 +287,7 @@ const taskIcons = [
   <svg key="5" {...icon}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M9 9v11" /></svg>,
 ];
 
-/* Product-kind icons (the product form's kinds): a parcel, a shirt, a shoe, a card with a code, a calendar */
-const productIcons: Record<ProductKind, React.ReactNode> = {
-  standard: <svg {...icon}><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" /><path d="m3 7.5 9 4.5 9-4.5M12 12v9M7.5 5.25l9 4.5" /></svg>,
-  clothing: <svg {...icon}><path d="M9 3.5 4 6 2.5 10.5l3 1.5L6.5 10v10.5h11V10l1 2 3-1.5L20 6l-5-2.5a3 3 0 0 1-6 0Z" /></svg>,
-  shoes: <svg {...icon}><path d="M3 17.5V8h5c.5 2 2 3 4 3.5l6 1.5a3 3 0 0 1 3 3v1.5H3Z" /><path d="M3 20h18M10 11l1-2M13 12l1-2" /></svg>,
-  digital: <svg {...icon}><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M3 10h18M7 14.5h2M11 14.5h2M15 14.5h2" /></svg>,
-  service: <svg {...icon}><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4" /></svg>,
-};
+/* Product-kind icons: the product form's own (kindIcons.ts), drawn two-tone with TwoTone below */
 
 /* Two-tone task icons (CLAUDE.md, Icons): a dark outline at 1.5 and one pale closed shape under it, nothing behind. The
    two colours come from --icon-line and --icon-tint, set once on the page (Onboarding, TWO_TONE) for light and dark. */
@@ -600,6 +596,53 @@ function IdentityStep({ store, onSave }: StepProps) {
   );
 }
 
+/* the width the store is drawn at for the footer preview, then scaled down into the preview's frame */
+const FOOTER_WIDTH = 600;
+
+/** His store's footer as customers will see it: the storefront itself (StorefrontTheme, his saved design or Dukkan's
+    default), only its bottom shown, scaled to the frame. The WhatsApp and call numbers are the ones typed in this step. */
+function FooterPreview({ name, description, color, whatsapp, phone }: { name: string; description: string; color: string; whatsapp: string; phone: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.5);
+  /* the footer's height in the drawn store (unscaled): from its top to the store's end */
+  const [tall, setTall] = useState(320);
+  const config = useMemo(() => {
+    const cfg = loadConfig();
+    return { ...cfg, footer: { ...cfg.footer, showContact: true, whatsapp: whatsapp ? `+962 ${whatsapp}` : "" } };
+  }, [whatsapp]);
+  const shown = useMemo(() => ({ name, description, color, phone }), [name, description, color, phone]);
+  useEffect(() => {
+    page.current?.setAttribute("inert", "");
+    const el = box.current;
+    const inner = page.current;
+    if (!el || !inner) return;
+    const measure = () => {
+      setScale(el.clientWidth / FOOTER_WIDTH);
+      const footer = inner.querySelector<HTMLElement>('[data-sf="footer"]');
+      if (!footer) return;
+      /* offsets, not on-screen boxes: the preview's tilt and scale don't change them */
+      let top = 0;
+      for (let n: HTMLElement | null = footer; n && n !== inner; n = n.offsetParent as HTMLElement | null) top += n.offsetTop;
+      setTall(Math.max(120, inner.offsetHeight - top));
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    ro.observe(inner);
+    measure();
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={box} aria-hidden className="pointer-events-none relative overflow-hidden rounded-b-2xl" style={{ height: Math.round(tall * scale) }}>
+      <div ref={page} className="absolute bottom-0 left-0" style={{ width: FOOTER_WIDTH, transform: `scale(${scale})`, transformOrigin: "bottom left", position: "absolute" }}>
+        <div className="relative">
+          <StorefrontTheme config={config} device="desktop" interactive={false} store={shown} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ====================================================================
    Step 2: Customer service number
    ==================================================================== */
@@ -681,14 +724,6 @@ function ServiceStep({ store, onSave }: StepProps) {
   };
 
   const box = "mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--primary))]";
-  const waIcon = <svg {...icon} className="h-3.5 w-3.5"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.7-1.2A9 9 0 1 0 12 3Z" /><path d="M9 8.5c.3 2.8 2.7 5.2 5.5 5.5l1.2-1.3-1.8-1-.9.8c-.9-.4-1.7-1.2-2.1-2.1l.8-.9-1-1.8L9 8.5Z" /></svg>;
-  const phoneIcon = <svg {...icon} className="h-3.5 w-3.5"><path d="M5 5h4l1.5 4-2 1.2a11 11 0 0 0 5.3 5.3l1.2-2 4 1.5v4a2 2 0 0 1-2 2A15 15 0 0 1 3 7a2 2 0 0 1 2-2Z" /></svg>;
-  const placeholderRow = (
-    <div className="flex items-center justify-between gap-3 opacity-70">
-      <span className="h-2 flex-1 rounded-full bg-fg/25" />
-      <span className="h-4 w-4 rounded-full bg-fg/20" />
-    </div>
-  );
 
   return (
     <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
@@ -742,38 +777,15 @@ function ServiceStep({ store, onSave }: StepProps) {
 
       <div className="lg:order-1">
         <PreviewPanel hint={sv.previewHint}>
+          {/* his store's real footer (the storefront's own), with the numbers as typed, his name and his color */}
           <div style={{ transformStyle: "preserve-3d" }}>
-            <div className={`p-5 ${card3d}`} style={{ transform: "translateZ(15px)", transformStyle: "preserve-3d" }}>
-              <p className="font-bold" style={{ color: store.color }}>{store.name || c.defaultName}</p>
-              <p className="mt-1 line-clamp-2 min-h-[2.5rem] whitespace-pre-line text-sm text-muted">{store.description || " "}</p>
-
-              {/* Contact card: WhatsApp in its green, then the phone for calls when there is one; other lines are placeholders */}
-              <div className="mx-auto mt-5 max-w-[15rem] space-y-3 rounded-xl bg-soft p-4" style={{ transform: "translateZ(40px)" }}>
-                {placeholderRow}
-                {waNumber ? (
-                  <div className="flex items-center justify-between gap-3 rounded-lg bg-card px-2 py-2 shadow-sm">
-                    <span dir="ltr" className="min-w-0 flex-1 truncate text-start text-sm font-bold text-fg">+962 {waNumber}</span>
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#1fa855] text-white" aria-label="WhatsApp">{waIcon}</span>
-                  </div>
-                ) : (
-                  placeholderRow
-                )}
-                {callNumber ? (
-                  <div className="flex items-center justify-between gap-3 rounded-lg bg-card px-2 py-2 shadow-sm">
-                    <span dir="ltr" className="min-w-0 flex-1 truncate text-start text-sm font-bold text-fg">+962 {callNumber}</span>
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-white" style={{ backgroundColor: store.color }}>{phoneIcon}</span>
-                  </div>
-                ) : (
-                  placeholderRow
-                )}
-                {placeholderRow}
+            <div className={`overflow-hidden ${card3d}`} style={{ transform: "translateZ(15px)" }}>
+              <div className="flex items-center gap-1.5 px-4 py-3">
+                <i className="h-2.5 w-2.5 rounded-full bg-rose-300" />
+                <i className="h-2.5 w-2.5 rounded-full bg-amber-300" />
+                <i className="h-2.5 w-2.5 rounded-full bg-emerald-300" />
               </div>
-
-              <div className="mt-5 flex justify-center gap-2" aria-hidden>
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <span key={i} className="h-5 w-9 rounded-md bg-fg/10" />
-                ))}
-              </div>
+              <FooterPreview name={store.name} description={store.description} color={store.color} whatsapp={waOk ? waNumber : ""} phone={isJordanMobile(callNumber) ? callNumber : ""} />
             </div>
           </div>
         </PreviewPanel>
@@ -951,7 +963,7 @@ function ProductStep({ store, onSave }: StepProps) {
   const kw = kindWords[lang];
   const [kind, setKind] = useState<ProductKind>(saved?.kind ?? "standard");
   /* clothing and shoes: each size and how many of it (typed, so a string), in the product form's own editor */
-  const [sizes, setSizes] = useState<{ name: string; quantity: string }[]>((saved?.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) })));
+  const [sizes, setSizes] = useState<{ name: string; quantity: string }[]>(() => sortSizes((saved?.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) }))));
   const [name, setName] = useState(saved?.name ?? "");
   const [price, setPrice] = useState(saved?.price ?? "");
   /* optional, with the same limit and cleaning as the product editor's description */
@@ -1033,7 +1045,7 @@ function ProductStep({ store, onSave }: StepProps) {
   /* "1.2.3", more than 3 decimals or an amount over a million is not a price */
   const priceNumber = Number(cleanMoney(price) || NaN);
   const shownName = name.trim() || p.productDefault;
-  const hasData = name.trim() !== "" || price !== "" || image !== null;
+  const hasData = name.trim() !== "" || price !== "" || image !== null || description.trim() !== "";
 
   /* The name and the price must be filled */
   const save = () => {
@@ -1041,7 +1053,7 @@ function ProductStep({ store, onSave }: StepProps) {
     if (visibleLength(name) < 2) next.name = p.errName;
     if (!(priceNumber > 0)) next.price = p.errPrice;
     /* clothing and shoes: at least one size with a name (their stock is the sizes'), the product form's rule */
-    const savedSizes = sizes.map((z) => ({ name: sizeName(z.name), quantity: Math.max(0, Math.floor(Number(z.quantity) || 0)) })).filter((z) => z.name);
+    const savedSizes = sortSizes(sizes.map((z) => ({ name: sizeName(z.name), quantity: Math.max(0, Math.floor(Number(z.quantity) || 0)) })).filter((z) => z.name));
     if (sized) {
       if (!savedSizes.length) next.sizes = kw.errSizes;
       /* two sizes with the same name would leave one of them without its stock */
@@ -1089,8 +1101,9 @@ function ProductStep({ store, onSave }: StepProps) {
             aria-pressed={kind === k}
             className={`flex items-center gap-4 rounded-2xl border-2 bg-card p-4 text-start transition ${kind === k ? "border-primary shadow-md" : "border-fg/10 hover:-translate-y-0.5 hover:border-primary/50"}`}
           >
-            {/* The chosen kind: solid icon tile, thick border and a tick */}
-            <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition ${kind === k ? "bg-primary text-white" : "bg-soft text-primary"}`}>{productIcons[k]}</span>
+            {/* The chosen kind: thick border and a tick; its icon is two-tone with nothing behind it (the icon rule), its
+                pale shape turning orange */}
+            <span className={`grid shrink-0 place-items-center transition ${kind === k ? "[--icon-tint:#E67726]" : ""}`}><TwoTone icon={KIND_ICONS[k]} /></span>
             <span className="min-w-0 flex-1">
               <span className="block font-bold">{kw.names[k]}</span>
               <span className="mt-0.5 block text-sm text-muted">{kw.about[k]}</span>
@@ -1255,6 +1268,13 @@ function ProductStep({ store, onSave }: StepProps) {
                         <p className="mt-2 text-sm font-semibold">
                           {priceNumber > 0 ? <span dir="ltr">{merchantMoney(priceNumber)} {p.currency}</span> : <span className="text-muted">-</span>}
                         </p>
+                        {/* what he wrote about it, under "About this product" as the product page shows it (storefront/sections.tsx) */}
+                        {description.trim() && (
+                          <div className="mt-3">
+                            <p className="text-[11px] font-bold">{lang === "ar" ? "عن المنتج" : "About this product"}</p>
+                            <p dir="auto" className="mt-0.5 line-clamp-3 whitespace-pre-line text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">{description.trim()}</p>
+                          </div>
+                        )}
                         <div className="mt-4 flex gap-2">
                           <span className="flex-1 rounded-md border border-fg/30 px-2 py-2 text-center text-[11px] font-semibold">{p.addToCart}</span>
                           <span className="flex-1 rounded-md bg-ink px-2 py-2 text-center text-[11px] font-semibold text-onink">{p.buyNow}</span>
@@ -1298,7 +1318,8 @@ function ShippingStep({ store, onSave }: StepProps) {
 
   const saved = store.shipping;
   const [mode, setMode] = useState<"own" | "seen" | null>(saved?.mode ?? null);
-  const [pickup, setPickup] = useState(store.pickup);
+  /* customers picking up from his store is a choice on Delivery options only (owner, 15 Dec): kept as saved here */
+  const pickup = store.pickup;
   /* the ways to pay he takes: at least one Dukkan has on, so customers can place orders (safeOrder orderPays) */
   const [pays, setPays] = useState<Payment[]>(store.pays ?? storePays(platform));
   const paysMissing = () => storePays(platform).length > 0 && orderPays(storePays(platform), pays).length === 0;
@@ -1334,21 +1355,6 @@ function ShippingStep({ store, onSave }: StepProps) {
     void addProofs(picked, { name: cleanLine(name, ACCOUNT_LIMITS.shipName), kind, phone });
   };
 
-  const pickupBox = (
-    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-fg/15 p-4 transition hover:border-primary/60">
-      <input type="checkbox" checked={pickup} onChange={(e) => setPickup(e.target.checked)} className="peer sr-only" />
-      <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border border-fg/25 bg-card text-transparent transition peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">
-        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="m5 12 5 5 9-10" />
-        </svg>
-      </span>
-      <span>
-        <span className="block text-sm font-bold">{s.pickupLabel}</span>
-        <span className="mt-0.5 block text-xs text-muted">{s.pickupHint}</span>
-      </span>
-    </label>
-  );
-
   const paysBox = <PaysPicker lang={lang} id="ob-ship-pays" value={pays} onChange={(v) => { setPays(v); setErrors((x) => ({ ...x, pays: undefined })); }} error={errors.pays} />;
 
   /* ---------- Step 1: choose how orders are delivered ---------- */
@@ -1376,7 +1382,6 @@ function ShippingStep({ store, onSave }: StepProps) {
             </span>
           </button>
         </div>
-        <div className="mt-4">{pickupBox}</div>
       </div>
     );
   }
@@ -1434,7 +1439,6 @@ function ShippingStep({ store, onSave }: StepProps) {
         <div className="space-y-8 lg:order-2">
           {modeCards}
           <RequiredNote text={c.requiredNote} show={!!error || Object.values(errors).some(Boolean)} />
-          {pickupBox}
           {paysBox}
 
           <div className="rounded-2xl border border-primary/30 bg-primary/5 p-5">
@@ -1553,7 +1557,6 @@ function ShippingStep({ store, onSave }: StepProps) {
       <div className="space-y-8 lg:order-2">
         {modeCards}
         <RequiredNote text={c.requiredNote} show={Object.values(errors).some(Boolean)} />
-        {pickupBox}
         {paysBox}
 
         <div>
@@ -1585,13 +1588,13 @@ function ShippingStep({ store, onSave }: StepProps) {
         </div>
 
         <div>
-          <Label title={s.phoneLabel} hint={s.phoneHint} required htmlFor="ob-ship-phone" />
+          <Label title={s.phoneLabels[kind]} hint={s.phoneHint} required htmlFor="ob-ship-phone" />
           <PhoneField
             id="ob-ship-phone"
             value={phone}
             onChange={(v) => { setPhone(v); if (errors.phone) setErrors((x) => ({ ...x, phone: undefined })); }}
             placeholder={c.service.phonePh}
-            label={s.phoneLabel}
+            label={s.phoneLabels[kind]}
             invalid={!!phoneError}
           />
           {phoneError && <FieldError id="ob-ship-phone-err">{phoneError}</FieldError>}
@@ -1648,7 +1651,7 @@ function ShippingStep({ store, onSave }: StepProps) {
           {error && <p role="alert" className="mt-1 text-xs text-rose-600">{error}</p>}
 
           <ProofRows proofs={proofs} s={s} phone={phone} onRemove={(f) => void removeProof(f)} />
-          <p className="mt-3 text-xs text-muted">{proofsSent ? s.serverNote : s.localNote}</p>
+          {proofsSent && <p className="mt-3 text-xs text-muted">{s.serverNote}</p>}
         </div>
 
         <SaveButton onClick={saveOwn}>{c.save}</SaveButton>
@@ -1698,16 +1701,19 @@ function ShippingStep({ store, onSave }: StepProps) {
 }
 
 /* ====================================================================
-   The end of setup: the store is live
+   The end of setup: the store is ready (closed until he opens it), or live
    ==================================================================== */
 
 const liveWords = {
   en: {
     title: "Your store is live", sub: "Customers can visit it now at this address:", open: "Open store", copy: "Copy link", copied: "Copied", dashboard: "Go to dashboard",
+    /* the setup's end leaves the store closed until he opens it on his home page (owner, 15 Dec 2026) */
+    readyTitle: "Your store is ready", readySub: "It isn't open to customers yet. Open it from your dashboard's home page whenever you're ready. Its address:", readyGo: "Go to dashboard to open it",
     pays: "Customers can pay by: {list}", payNames: { cash: "Cash on delivery", cliq: "CliQ", card: "Card" } as Record<StorePay, string>,
   },
   ar: {
     title: "متجرك مفتوح الآن", sub: "يستطيع العملاء زيارته الآن على هذا العنوان:", open: "افتح المتجر", copy: "نسخ الرابط", copied: "تم النسخ", dashboard: "اذهب إلى لوحة التحكم",
+    readyTitle: "متجرك جاهز", readySub: "لم يُفتح للعملاء بعد. افتحه من الصفحة الرئيسية في لوحة التحكم متى كنت مستعدًا. عنوانه:", readyGo: "اذهب إلى لوحة التحكم لفتحه",
     pays: "طرق الدفع المتاحة لعملائك: {list}", payNames: { cash: "الدفع عند الاستلام", cliq: "كليك", card: "البطاقة" } as Record<StorePay, string>,
   },
 };
@@ -1723,6 +1729,16 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
   /* signed in, the store is at its own address; otherwise it opens as customers would see it (as the profile menu does) */
   const [href, setHref] = useState("/store");
   useEffect(() => setHref(onServer() && storeIsLive() ? storeUrl(slug) : "/store"), [slug]);
+  /* saved but closed: the setup's end leaves it closed until he opens it on his home page (Diwan's setup_auto_open off),
+     so this says it is ready, not open, and takes him there */
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    const read = () => setClosed(storeIsLive() && loadMaintenance().on);
+    read();
+    const onStorage = (e: StorageEvent) => (e.key === null || e.key.endsWith(MAINTENANCE_KEY)) && read();
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   const url = storeUrl(slug);
   const ghost = "inline-flex h-11 items-center rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white";
   /* not ready to sell (safeOrder readyToSell): no "your store is live" yet, but what is missing, each a link to fix it.
@@ -1743,9 +1759,15 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
       <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-primary text-white" aria-hidden>
         <svg {...icon} className="h-7 w-7" strokeWidth={2.4}><path d="m5 12 5 5 9-10" /></svg>
       </span>
-      <h2 id="ob-live-title" className="mt-4 text-2xl font-extrabold">{t.title}</h2>
-      <p className="mt-2 text-sm text-muted">{t.sub}</p>
+      <h2 id="ob-live-title" className="mt-4 text-2xl font-extrabold">{closed ? t.readyTitle : t.title}</h2>
+      <p className="mt-2 text-sm text-muted">{closed ? t.readySub : t.sub}</p>
       <p dir="ltr" className="mt-1 break-all text-lg font-bold">{storeAddress(slug)}</p>
+      {closed ? (
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <a href="/dashboard" className="inline-flex h-11 items-center rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{t.readyGo}</a>
+        <CopyButton value={url} label={t.copy} copiedLabel={t.copied} frame={ghost} />
+      </div>
+      ) : (
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{t.open}</a>
         {/* the big copy button (components/CopyButton.tsx), in the same outline as Share beside it */}
@@ -1753,6 +1775,7 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
         <ShareMenu url={url} title={name} lang={lang} fileName={`${slug}-qr`} align="start" className={ghost} />
         <a href="/dashboard" className="inline-flex h-11 items-center rounded-xl px-5 text-sm font-semibold text-primary transition hover:bg-card">{t.dashboard}</a>
       </div>
+      )}
       {pays.length > 0 && <p className="mt-6 text-sm text-muted">{t.pays.replace("{list}", pays.map((p) => t.payNames[p]).join(lang === "ar" ? "، " : ", "))}</p>}
     </section>
   );

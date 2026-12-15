@@ -38,7 +38,7 @@ const pages: { href: string; en: string; ar: string; kw: string; icon: DkIconNam
   { href: "/themes/mine", en: "My themes", ar: "ثيماتي", kw: "my themes bought owned ثيماتي ثيمات مشتريات", icon: "mythemes" },
   { href: "/themes", en: "Theme store", ar: "متجر الثيمات", kw: "themes templates buy store design ثيمات قوالب شراء تصميم", icon: "themestore" },
   { href: "/delivery", en: "Delivery options", ar: "خيارات التوصيل", kw: "delivery shipping courier cities pickup توصيل شحن مندوب مدن استلام", icon: "delivery" },
-  { href: "/pages", en: "Policies", ar: "السياسات", kw: "info pages policy privacy terms return الصفحات التعريفية سياسة الخصوصية الأحكام والشروط الاسترجاع", icon: "policies" },
+  { href: "/pages", en: "Policies", ar: "السياسات", kw: "info pages policy privacy terms return الصفحات التعريفية سياسة الخصوصية الشروط والأحكام الاسترجاع", icon: "policies" },
   { href: "/pages/mine", en: "Pages", ar: "الصفحات", kw: "info pages about contact صفحات الصفحات التعريفية من نحن", icon: "mypages" },
   { href: "/reports", en: "Reports", ar: "التقارير", kw: "reports analytics visits payments sales customers store performance best sellers activity csv pdf تقارير مدفوعات زيارات أداء المتجر الأكثر مبيعا نشاط", icon: "reports" },
   { href: "/marketing/reminders", en: "Automatic reminders", ar: "التذكيرات التلقائية", kw: "reminder cart email sms تذكير", icon: "repurchase", menu: false },
@@ -348,7 +348,7 @@ export function GlobalSearch() {
         onMouseEnter={() => setActiveId(r.id)}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => go(r)}
-        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-[9px] text-start text-sm text-dk-ink transition-colors ${on ? "bg-dk-soft" : "hover:bg-dk-soft"}`}
+        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-[9px] text-start text-sm text-dk-ink transition-colors duration-200 ${on ? "bg-dk-hover" : "hover:bg-dk-hover"}`}
       >
         <DkIcon name={r.icon ?? GROUP_ICON[r.group]} size={20} />
         <span dir="auto" className="min-w-0 truncate">{r.label}</span>

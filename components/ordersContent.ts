@@ -55,6 +55,8 @@ type OrdersCopy = {
   channels: string[];
   customer: string;
   phone: string;
+  /* the customer's email, for an order he placed with his email alone (owner, 15 Dec 2026: pickup or nothing delivered) */
+  email: string;
   total: string;
   status: string;
   delete: string;
@@ -185,6 +187,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     channels: ["Manual order", "Online store"],
     customer: "Customer",
     phone: "Mobile number",
+    email: "Email",
     total: "Total",
     status: "Order status",
     delete: "Delete order",
@@ -295,6 +298,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     channels: ["طلب يدوي", "المتجر الإلكتروني"],
     customer: "العميل",
     phone: "رقم الجوال",
+    email: "البريد الإلكتروني",
     total: "الإجمالي",
     status: "حالة الطلب",
     delete: "حذف الطلب",

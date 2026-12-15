@@ -99,25 +99,30 @@ export function afterPress(fn: () => void) {
 const swatches = ["#e67726", "#1b120c", "#f0964f", "#1f7a4d", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
 export const HEX = /^#[0-9a-f]{6}$/i;
 
-/** A row of color circles plus a hex field. `onChange` only gets valid colors. */
-export function ColorPicker({ value: given, onChange, label, bad, list = swatches }: { value: string; onChange: (v: string) => void; label: string; bad: string; list?: string[] }) {
+/** A row of color circles plus a hex field. `onChange` only gets valid colors. `accept`: which colors this box takes (the page
+    background only light ones, the page text only dark ones: storefront/lightPage.ts); a color it does not take is shown with
+    `refuse` under it, and the store keeps its last good color. */
+export function ColorPicker({ value: given, onChange, label, bad, list = swatches, accept, refuse }: { value: string; onChange: (v: string) => void; label: string; bad: string; list?: string[]; accept?: (hex: string) => boolean; refuse?: string }) {
   const value = given ?? "";
   /* what is written in the hex box: a color that is not finished or not right stays here, with the red note under it,
      and the store keeps its last good color until it is fixed */
   const [typed, setTyped] = useState(value);
-  /* a code that was not a color was taken back when he left the box: the note stays until he writes or picks again */
-  const [undone, setUndone] = useState(false);
+  /* a code that was not a color (or not one this box takes) was taken back when he left the box: the note stays until he
+     writes or picks again ("refused": a color this box does not take) */
+  const [undone, setUndone] = useState<"" | "bad" | "refused">("");
   /* a new color from outside (a swatch, undo) is shown; the same color he is typing ("#abc" for #aabbcc) keeps his letters */
   useEffect(() => setTyped((t) => (normalizeHex(t) && normalizeHex(t) === normalizeHex(value) ? t : value)), [value]);
   const latest = useRef(value);
   latest.current = value;
   /* "#abc" and codes without "#" count too: the store gets the full code (#aabbcc) */
   const good = normalizeHex(typed);
-  const ok = !!good;
+  const takes = (v: string) => !accept || accept(v);
+  const refused = !!good && !takes(good);
+  const ok = !!good && !refused;
   const pick = (v: string) => {
     setTyped(v);
-    setUndone(false);
-    onChange(v);
+    setUndone("");
+    if (takes(v)) onChange(v);
   };
   return (
     <div data-color-picker>
@@ -150,17 +155,18 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
               /* one "#" in front, however it was typed or pasted ("##abc", "abc", " #ABC ") */
               const v = `#${e.target.value.replace(/\s/g, "").replace(/^#+/, "")}`.slice(0, 7);
               setTyped(v);
-              setUndone(false);
+              setUndone("");
               const full = normalizeHex(v);
-              if (full) onChange(full);
+              if (full && takes(full)) onChange(full);
             }}
             /* leaving the box: "#abc" is written out in full; a code that is not a color puts the last good color back (what shows
                is what gets saved) and the note stays, so the change back is never silent */
             onBlur={() => {
-              if (good) { if (good !== typed.toLowerCase()) setTyped(good); return; }
+              if (good && !refused) { if (good !== typed.toLowerCase()) setTyped(good); return; }
               /* (leaving it by picking a swatch is not a change back: that new color is shown, with no note) */
               const before = latest.current;
-              afterPress(() => { setTyped(latest.current); setUndone(latest.current === before); });
+              const why = refused ? "refused" : "bad";
+              afterPress(() => { setTyped(latest.current); setUndone(latest.current === before ? why : ""); });
             }}
             spellCheck={false}
             aria-label={label}
@@ -168,7 +174,7 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
           />
         </span>
       </label>
-      {(!ok || undone) && <p role="alert" className="mt-1.5 text-xs text-rose-600">{bad}</p>}
+      {(!ok || undone) && <p role="alert" className="mt-1.5 text-xs text-rose-600">{(refused || undone === "refused") && refuse ? refuse : bad}</p>}
     </div>
   );
 }

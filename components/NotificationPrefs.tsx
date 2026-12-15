@@ -243,7 +243,8 @@ export function NotificationPrefs() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="settings" subtabs={[c.tab]} activeSub={0} />
 
-      <main data-lang-fade className="mx-auto max-w-[1100px] px-5 py-8 md:px-10">
+      {/* as wide as Account settings (Settings.tsx), so the head and tabs stay put when he switches tab */}
+      <main data-lang-fade className="mx-auto max-w-[860px] px-5 py-8 md:px-10">
         <SettingsTop page="notif" />
 
         {/* the mock-up's table card (themes-account.js:599-613): 28px corners, a thin line, rising in as the page opens */}

@@ -144,10 +144,11 @@ export function StockChoice({
           </span>
           {hint && !neutral && <p className="mt-1 text-[12.5px] leading-relaxed text-[#6e5f52]">{hint}</p>}
           <p className="mt-1 text-[12.5px] leading-relaxed text-[#6e5f52]">{w.most}</p>
-          {error && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0362c]">{error}</p>}
+          {error && <p role="alert" className="mt-1.5 text-[12.5px] text-dk-bad">{error}</p>}
         </div>
       )}
-      {unlimited && turned && <p role="status" className="mt-2.5 text-[12.5px] leading-relaxed text-[#8f4512]">{w.madeUnlimited}</p>}
+      {/* it tells him his number was changed: in the red of the field errors (--dk-bad), not the brand brown (owner, 15 Dec) */}
+      {unlimited && turned && <p role="status" className="mt-2.5 text-[12.5px] leading-relaxed text-dk-bad">{w.madeUnlimited}</p>}
     </div>
   );
 }

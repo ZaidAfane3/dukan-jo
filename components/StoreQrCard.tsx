@@ -278,7 +278,7 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
                       role="menuitem"
                       tabIndex={dl === "open" ? 0 : -1}
                       onClick={() => void download(f)}
-                      className="flex h-[30px] items-center justify-center rounded-full px-4 text-[12.5px] font-bold transition-colors hover:bg-[#f6f2ec] focus-visible:bg-[#f6f2ec] focus-visible:outline-none"
+                      className="flex h-[30px] items-center justify-center rounded-full px-4 text-[12.5px] font-bold transition-colors duration-200 hover:bg-dk-hover focus-visible:bg-dk-hover focus-visible:outline-none"
                     >
                       {f}
                     </button>

@@ -43,6 +43,9 @@ const config: Config = {
         "dk-muted": channel("dk-muted"),
         "dk-line": channel("dk-line"),
         "dk-soft": channel("dk-soft"),
+        /* the row under the mouse or the arrow keys in a dropdown (globals.css --dk-hover) */
+        "dk-hover": channel("dk-hover"),
+        "dk-cream": channel("dk-cream"),
         "dk-tint": channel("dk-tint"),
         "dk-brand-ink": channel("dk-brand-ink"),
         "dk-good": channel("dk-good"),

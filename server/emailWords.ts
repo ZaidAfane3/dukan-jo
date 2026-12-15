@@ -780,8 +780,8 @@ export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder)
   const s = line(o.store, 80);
   const name = line(String(o.name ?? "").trim(), 60);
   const thanks =
-    step !== "confirmed" ? undefined : lang === "ar" ? `شكرًا ${name ? `${name} ` : ""}لطلبك من ${arStore(s)}` : `Thank you${name ? ` ${name}` : ""} for ordering from ${s}`;
-  const receipt = orderReceipt(lang, o, step === "confirmed" ? "customer" : "short");
+    step !== "confirmed" && step !== "received" ? undefined : lang === "ar" ? `شكرًا ${name ? `${name} ` : ""}لطلبك من ${arStore(s)}` : `Thank you${name ? ` ${name}` : ""} for ordering from ${s}`;
+  const receipt = orderReceipt(lang, o, step === "confirmed" || step === "received" ? "customer" : "short");
   return lang === "ar"
     ? {
         ...(thanks ? { heading: thanks } : {}),

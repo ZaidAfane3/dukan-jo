@@ -115,7 +115,6 @@ type Copy = {
   byBoth: string;
   lowAtHint: string;
   restockMin: string;
-  restockMinHint: string;
   save: string;
   /* the note after a save */
   saved: string;
@@ -265,7 +264,6 @@ export const productsCopy: Record<Lang, Copy> = {
     byBoth: "Both",
     lowAtHint: "You get a notification before the product runs out.",
     restockMin: "Notify subscribed customers when quantity is above",
-    restockMinHint: "Avoids sending alerts when only a few pieces come back. Default 15.",
     save: "Save",
     saved: "Saved",
     cancel: "Cancel",
@@ -407,7 +405,6 @@ export const productsCopy: Record<Lang, Copy> = {
     byBoth: "الاثنان",
     lowAtHint: "سيصلك إشعار قبل نفاد كمية المنتج.",
     restockMin: "إشعار العملاء المشتركين عند توفر كمية أكبر من",
-    restockMinHint: "لتجنب إرسال الإشعارات عند توفر كمية محدودة من المنتج. القيمة الافتراضية 15.",
     save: "حفظ",
     saved: "تم الحفظ",
     cancel: "إلغاء",
@@ -459,7 +456,7 @@ export const productsCopy: Record<Lang, Copy> = {
 
 /* What kind of product it is, and the sizes of clothing and shoes: the product form (Products.tsx) and the setup's
    first product (Onboarding.tsx) both read these, so the two always offer the same kinds with the same words */
-export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Record<ProductKind, string>; about: Record<ProductKind, string>; chart: string; optional: string; chartHint: string; chartUpload: string; chartBusy: string; chartChange: string; chartRemove: string; chartBad: string; sizes: string; sizesHint: string; quick: string; addSize: string; sizeName: string; sizeQty: string; removeSize: string; total: string; errSizes: string; errSizesTwice: (name: string) => string; shipOff: (k: string) => string; sizesOff: (k: string) => string; stockBySize: string }> = {
+export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Record<ProductKind, string>; about: Record<ProductKind, string>; chart: string; optional: string; chartHint: string; chartUpload: string; chartBusy: string; chartChange: string; chartRemove: string; chartBad: string; sizes: string; sizesHint: string; quick: string; addSize: string; sizeName: string; sizeQty: string; removeSize: string; total: string; errSizes: string; errSizesTwice: (name: string) => string; shipOff: (k: string) => string; sizesOff: (k: string) => string; stockTotal: string; stockBySize: { before: string; link: string; after: string } }> = {
   ar: {
     kind: "نوع المنتج",
     kindHint: "يحدد ما يحتاجه المنتج: المقاسات والشحن والكمية.",
@@ -492,7 +489,10 @@ export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Re
     shipOff: (k) => `غير متاح لأن نوع المنتج «${k}» لا يُشحن.`,
     /* sizes and the single quantity: the section that does not apply says why, in place */
     sizesOff: (k) => `غير متاح لأن نوع المنتج «${k}». المقاسات للملابس والأحذية فقط.`,
-    stockBySize: "غير متاح لأن الكمية تُحدَّد لكل مقاس في «المقاسات».",
+    /* the quantity box of a product with sizes: the total of its sizes, and where each size's quantity is set (owner,
+       15 Dec: «غير متاح … · 65 قطعة» read as a contradiction) */
+    stockTotal: "المجموع:",
+    stockBySize: { before: "تُحدَّد كمية كل مقاس في «", link: "المقاسات", after: "»." },
   },
   en: {
     kind: "Product type",
@@ -525,11 +525,13 @@ export const kindWords: Record<Lang, { kind: string; kindHint: string; names: Re
     errSizesTwice: (name) => `The size "${name}" is there twice (capitals and spaces don't make it another size). Give each size its own name, or put their pieces in one size.`,
     shipOff: (k) => `Not available because a “${k}” is not shipped.`,
     sizesOff: (k) => `Not available because the product type is “${k}”. Sizes are for clothing and shoes only.`,
-    stockBySize: "Not available because the quantity is set for each size in “Sizes”.",
+    stockTotal: "Total:",
+    stockBySize: { before: "The quantity of each size is set in “", link: "Sizes", after: "”." },
   },
 };
 /* the usual sizes, one press each */
 export const sizePresets: Partial<Record<ProductKind, string[]>> = {
-  clothing: ["XS", "S", "M", "L", "XL", "XXL", "3XL"],
-  shoes: ["36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46"],
+  /* biggest first, the order the sizes are listed in (owner, 15 Dec: SizesEditor sortSizes) */
+  clothing: ["3XL", "XXL", "XL", "L", "M", "S", "XS"],
+  shoes: ["46", "45", "44", "43", "42", "41", "40", "39", "38", "37", "36"],
 };

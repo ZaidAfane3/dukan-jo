@@ -14,6 +14,7 @@ import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProd
 import { productCount, searchCopy } from "./search";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
 import { onShowSlide } from "./slideSignal";
+import { PhotoViewer, viewerWords, zoomMark } from "./PhotoViewer";
 import { useSpots } from "./spotSignal";
 import { initialOf, isBlank } from "../safe";
 import { cardSizes, pictureProps, PIC_SIZES } from "../picture";
@@ -214,6 +215,11 @@ const buyablePick = (list: StoreProduct[], max: number, enough: number): StorePr
 };
 /* The space above and below a section follows the store's spacing choice (--sf-sy above, --sf-sb below) */
 const section = (compact: boolean) => (compact ? "px-4 pt-[var(--sf-syc,1.75rem)] pb-[var(--sf-sbc,1.75rem)]" : "px-8 pt-[var(--sf-sy,2.5rem)] pb-[var(--sf-sb,2.5rem)]");
+/* A band that reaches the browser's edges on a wide screen (owner, 15 Dec): the store's content keeps its column
+   (StorefrontTheme STORE_COLUMN, --sf-gut is the room on each side of it) and the band's colour or picture spreads into
+   that room. `pad`: the band's own side padding, which then grows by the same room so its words stay in the column.
+   Nothing changes where there is no room (a phone, the designer, a window narrower than the column). */
+const bleed = (pad?: string): React.CSSProperties => ({ marginInline: "calc(-1 * var(--sf-gut, 0px))", ...(pad ? { paddingInline: `calc(${pad} + var(--sf-gut, 0px))` } : {}) });
 
 /* Whether a part shows nothing at all: no words (spaces do not count) and no picture or icon. A component counts by the children it is given. */
 const media = new Set(["img", "svg", "video", "picture", "canvas", "iframe", "input", "textarea", "select"]);
@@ -484,10 +490,11 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
         {href ? (
           /* the same address as the name's link, once for the screen reader (the name), so it is skipped here */
           <a href={href} tabIndex={k.showName ? -1 : undefined} aria-hidden={k.showName ? true : undefined} aria-label={k.showName ? undefined : p.name} className="block">
-            <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} sizes={cardSizes(cols)} />
+            {/* the picture never grows under the mouse (owner, 15 Dec): the card only lifts a little */}
+            <ProductImage p={p} flat={pop} className={`${ratio} w-full`} sizes={cardSizes(cols)} />
           </a>
         ) : (
-          <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} sizes={cardSizes(cols)} />
+          <ProductImage p={p} flat={pop} className={`${ratio} w-full`} sizes={cardSizes(cols)} />
         )}
         {k.showBadge &&
           (p.badge ? (
@@ -751,14 +758,19 @@ function notesList(notes?: string): string[] | null {
 /* An arrow that points the same way in both languages (the gallery's arrows sit at the left and the right whatever the language) */
 const chevron = (d: string) => <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 
-/* The pictures of a product: the big one, arrows and small pictures to switch when there are several, and a closer look under the mouse */
+/* The pictures of a product: the big one, arrows and small pictures to switch when there are several. The picture stays
+   still under the mouse (owner, 15 Dec); a click on it opens the pictures full screen to look closer (PhotoViewer). */
 function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPageStyle }) {
   const s = pageSkins[look];
   const w = pageWords[ctx.lang];
   const pics = p.images ?? (p.image ? [p.image] : []);
   const [at, setAt] = useState(0);
-  const [origin, setOrigin] = useState<string | null>(null);
-  useEffect(() => setAt(0), [p.id]);
+  /* the full-screen pictures, open on this picture (not in the designer, where a click picks what to edit) */
+  const [viewer, setViewer] = useState<number | null>(null);
+  useEffect(() => {
+    setAt(0);
+    setViewer(null);
+  }, [p.id]);
   const i = Math.min(at, Math.max(0, pics.length - 1));
   /* the point the merchant chose to keep visible belongs to the main picture only */
   const pic = (n: number): StoreProduct => (pics.length ? { ...p, image: pics[n], focus: pics[n] === p.image ? p.focus : undefined } : p);
@@ -778,21 +790,16 @@ function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPag
   );
   const main = (
     <div className={`relative ${s.frame}`}>
-      <div
-        className="group/zoom relative overflow-hidden"
-        onMouseMove={(e) => {
-          if (!pics.length || ctx.compact) return;
-          const r = e.currentTarget.getBoundingClientRect();
-          setOrigin(`${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`);
-        }}
-        onMouseLeave={() => setOrigin(null)}
-      >
-        <div className={`transition-transform duration-300 motion-reduce:!transform-none ${origin ? "scale-[1.6]" : ""}`} style={origin ? { transformOrigin: origin } : undefined}>
-          {/* the picture the page is about: fetched at once, ahead of the small ones (ProductPhoto priority); its box keeps
-              the look's aspect ratio, so nothing moves when it arrives */}
+      {/* the picture the page is about: fetched at once, ahead of the small ones (ProductPhoto priority); its box keeps
+          the look's aspect ratio, so nothing moves when it arrives. With a real photo it is a button that opens it full screen. */}
+      {pics.length && !ctx.design ? (
+        <button type="button" onClick={() => setViewer(i)} aria-label={`${viewerWords[ctx.lang].open}: ${w.picture(i + 1, pics.length)}`} aria-haspopup="dialog" className="group/open relative block w-full cursor-zoom-in overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--sf-text)]">
           <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} priority sizes={PIC_SIZES.zoom} />
-        </div>
-      </div>
+          <span aria-hidden className="absolute end-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-[var(--sf-bg)] text-[var(--sf-text)] opacity-90 shadow-md transition-opacity group-hover/open:opacity-100">{zoomMark}</span>
+        </button>
+      ) : (
+        <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} priority sizes={PIC_SIZES.zoom} />
+      )}
       {many && (
         <>
           <button type="button" onClick={() => go(ctx.lang === "ar" ? 1 : -1)} aria-label={ctx.lang === "ar" ? w.next : w.prev} className={`${arrow} left-3`}>{chevron("M15 6l-6 6 6 6")}</button>
@@ -802,7 +809,9 @@ function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPag
       )}
     </div>
   );
-  return side ? <div className="flex items-start gap-3">{thumbs}<div className="min-w-0 flex-1">{main}</div></div> : <div>{main}{thumbs}</div>;
+  /* closed, the page shows the picture he was looking at last */
+  const full = viewer !== null && <PhotoViewer pics={pics} start={viewer} name={p.name} lang={ctx.lang} onClose={(n) => { setAt(n); setViewer(null); }} />;
+  return side ? <div className="flex items-start gap-3">{thumbs}<div className="min-w-0 flex-1">{main}</div>{full}</div> : <div>{main}{thumbs}{full}</div>;
 }
 
 /* ---------------- "Remind me when it's back": a sold-out product, or a sold-out size of it ----------------
@@ -1841,7 +1850,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           className={`grid overflow-hidden ${full ? "" : "rounded-[var(--sf-r)]"} ${ctx.compact ? "" : photoFirst ? "md:grid-cols-[1.15fr_1fr]" : "md:grid-cols-[1fr_1.15fr]"}`}
           /* the words take the page's colors where they read on the panel, else the page text's rule picks them (a light
              panel on a dark page gets dark words) */
-          style={{ background: panel, color: light ? "var(--sf-text)" : "#ffffff", ...surfaceInk(ctx, panel) }}
+          style={{ background: panel, color: light ? "var(--sf-text)" : "#ffffff", ...surfaceInk(ctx, panel), ...(full && !ctx.compact ? bleed() : {}) }}
         >
           <div className={`relative overflow-hidden ${ctx.compact ? "aspect-[4/3]" : full ? "min-h-[720px]" : "min-h-[26rem]"} ${photoFirst ? "" : "md:order-2"}`}>
             {s.photo ? (
@@ -1853,7 +1862,8 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
               </span>
             )}
           </div>
-          <div className={`flex flex-col justify-center ${ctx.compact ? "items-center gap-4 px-6 py-10 text-center" : full ? "gap-7 px-16 py-20" : "gap-5 px-12 py-12"}`}>
+          {/* reaching the page edges, the words still end at the content's column (the photo goes to the edge) */}
+          <div className={`flex flex-col justify-center ${ctx.compact ? "items-center gap-4 px-6 py-10 text-center" : full ? "gap-7 px-16 py-20" : "gap-5 px-12 py-12"}`} style={full && !ctx.compact ? { [photoFirst ? "paddingInlineEnd" : "paddingInlineStart"]: "calc(4rem + var(--sf-gut, 0px))" } : undefined}>
             {eyebrow && (
               <Pick ctx={ctx} id={id} field="eyebrow" block>
                 <p className="font-bold leading-[1.2]" style={{ ...head, fontSize: sz("eyebrow", 34), color: colorOn("eyebrow", panel) || (light ? "var(--sf-accenttext, var(--sf-accent))" : "currentColor") , ...tx(s.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>
@@ -1921,7 +1931,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     <section className={full ? "" : ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>
       <div
         className={`relative isolate flex flex-col overflow-hidden transition-colors duration-700 ${full ? "" : "rounded-[var(--sf-r)]"} ${low ? "justify-end" : "justify-center"} ${tall ? (ctx.compact ? "min-h-[520px]" : "min-h-[720px]") : low && !boxH ? (ctx.compact ? "min-h-[420px]" : "min-h-[580px]") : ""} ${ctx.compact ? "px-6 py-9" : tall || full ? "px-14 py-14" : "px-10 py-11"} ${bgs.length > 1 ? "pb-16" : ""}`}
-        style={{ color: heroOn, ...(boxW ? { maxWidth: boxW, marginInline: "auto" } : {}), ...(boxH ? { minHeight: boxH } : {}) }}
+        style={{ color: heroOn, ...(boxW ? { maxWidth: boxW, marginInline: "auto" } : {}), ...(boxH ? { minHeight: boxH } : {}), ...(full && !ctx.compact ? bleed("3.5rem") : {}) }}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
@@ -1931,10 +1941,12 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           <span
             key={i}
             aria-hidden
-            className="absolute inset-0 -z-20 overflow-hidden transition-opacity duration-700"
+            className={`absolute inset-0 -z-20 overflow-hidden transition-opacity duration-700 ${(b.kind === "image" && b.image) || b.color ? "" : "sf-hero-drift"}`}
             style={{
               opacity: i === idx ? 1 : 0,
-              background: b.kind === "image" && b.image ? undefined : b.color ? b.color : `linear-gradient(120deg, ${slideColor(b.color)}, color-mix(in srgb, ${slideColor(b.color)} 62%, #fbd9bf))`,
+              /* no color and no picture: the store color drifting slowly into light orange and the pale orange tint and
+                 back (globals.css sf-hero-drift; still for a visitor who asked for less motion) */
+              background: b.kind === "image" && b.image ? undefined : b.color ? b.color : `linear-gradient(120deg, ${slideColor(b.color)}, color-mix(in srgb, ${slideColor(b.color)} 72%, #f0964f) 35%, color-mix(in srgb, ${slideColor(b.color)} 62%, #fbd9bf) 65%, ${slideColor(b.color)})`,
             }}
           >
             {b.kind === "image" && b.image && (
@@ -1950,8 +1962,8 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
         {/* the two soft circles belong to the usual cover; a tall, edge-to-edge or bottom-text cover stays clean */}
         {!tall && !full && !low && (
           <>
-            <span aria-hidden className="absolute -end-16 -top-20 -z-10 h-72 w-72 rounded-full bg-white/10" />
-            <span aria-hidden className="absolute -bottom-24 start-1/3 -z-10 h-64 w-64 rounded-full bg-white/10" />
+            <span aria-hidden className="sf-orb-a absolute -end-16 -top-20 -z-10 h-72 w-72 rounded-full bg-white/10" />
+            <span aria-hidden className="sf-orb-b absolute -bottom-24 start-1/3 -z-10 h-64 w-64 rounded-full bg-white/10" />
           </>
         )}
 
@@ -2182,7 +2194,7 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
     /* his words color where it reads on the band, else the page text's rule picks one */
     const ink = legibleOn(s.color || onColor(s.background), s.background, onColor(s.background));
     return (
-      <section className={ctx.compact ? "my-10 px-4 py-12" : "my-16 px-8 py-24"} style={{ background: s.background, color: ink, ["--sf-text" as string]: ink, ["--sf-title" as string]: ink, ["--sf-primary" as string]: ink, ["--sf-on" as string]: s.background }}>
+      <section className={ctx.compact ? "my-10 px-4 py-12" : "my-16 px-8 py-24"} style={{ ...(ctx.compact ? {} : bleed("2rem")), background: s.background, color: ink, ["--sf-text" as string]: ink, ["--sf-title" as string]: ink, ["--sf-primary" as string]: ink, ["--sf-on" as string]: s.background }}>
         {inner}
       </section>
     );
@@ -2227,7 +2239,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
               <div className={`group flex flex-col items-center ${dense ? "px-1" : "px-3"}`}>
                 <div className="aspect-square w-full overflow-hidden rounded-full" style={{ outline: `1px solid ${ringColor}`, outlineOffset: dense ? 4 : 8 }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" style={picFill(x.pos)} />
+                  <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
                 </div>
                 {label && <span className={`${dense ? "mt-3" : "mt-5"} text-center`} style={{ fontFamily: "var(--sf-heading)", fontSize: dense ? (ctx.compact ? 13 : 16) : ctx.compact ? 18 : 22 }}><Say>{label}</Say></span>}
               </div>
@@ -2248,7 +2260,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
           const body = (
             <div className={`group relative overflow-hidden bg-black/5 ${editorial ? `rounded-[4px] ${ctx.compact ? "h-[200px]" : "h-[260px]"}` : "aspect-[4/5] rounded-[var(--sf-r)]"}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" style={picFill(x.pos)} />
+              <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
               {label &&
                 (editorial ? (
                   <span
@@ -2953,7 +2965,7 @@ function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["set
   }
   return (
     /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
-    <section style={{ background: s.background, color: legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background)) }}>
+    <section style={{ ...bleed(), background: s.background, color: legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background)) }}>
       <div className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 tracking-[0.06em] ${ctx.compact ? "px-4 py-3 text-[15px]" : "px-8 py-5 text-[18px]"}`} style={{ fontFamily: "var(--sf-heading)" }}>
         {words.map((w, i) => (
           <Fragment key={i}>

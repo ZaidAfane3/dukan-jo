@@ -5,9 +5,10 @@ import { useEffect, useRef } from "react";
 /* The dashboard's pop-up with a title, a body that scrolls and a row of buttons at the bottom (Marketing > Campaigns' form
    and details, Customer notifications' editor). Escape, the close button or a press outside closes it; it takes the
    focus to the element marked data-autofocus and gives it back to what opened it; the page behind doesn't scroll.
-   `wide`: room for two columns side by side. */
-export function DashModal({ title, onClose, children, footer, labelId, closeLabel, wide = false }: {
-  title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode; labelId: string; closeLabel: string; wide?: boolean;
+   `wide`: room for two columns side by side. `className`: added to the pop-up's box (the home page's "store open" one
+   comes in with its own entrance, StoreOpenedPopup.tsx). */
+export function DashModal({ title, onClose, children, footer, labelId, closeLabel, wide = false, className = "" }: {
+  title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode; labelId: string; closeLabel: string; wide?: boolean; className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const live = useRef(onClose);
@@ -27,7 +28,7 @@ export function DashModal({ title, onClose, children, footer, labelId, closeLabe
   }, []);
   return (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-3 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} role="dialog" aria-modal="true" aria-labelledby={labelId} className={`dash my-6 flex max-h-[calc(100dvh-3rem)] w-full ${wide ? "max-w-4xl" : "max-w-xl"} flex-col rounded-3xl bg-card text-fg shadow-2xl ring-1 ring-fg/10`}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby={labelId} className={`dash my-6 flex max-h-[calc(100dvh-3rem)] w-full ${wide ? "max-w-4xl" : "max-w-xl"} flex-col rounded-3xl bg-card text-fg shadow-2xl ring-1 ring-fg/10 ${className}`}>
         <div className="flex items-center justify-between gap-3 border-b border-fg/10 px-6 py-4">
           <h2 id={labelId} className="text-lg font-bold">{title}</h2>
           <button type="button" onClick={onClose} aria-label={closeLabel} className="grid h-9 w-9 place-items-center rounded-lg text-muted transition hover:bg-soft hover:text-fg">

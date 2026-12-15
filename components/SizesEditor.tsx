@@ -12,6 +12,40 @@ import { DitherPicture } from "./DitherUpload";
 import { kindWords, productsCopy, sizePresets } from "./productsContent";
 import { SIZE_MAX, sizeTwice, type ProductKind } from "./safeOrder";
 
+/* Sizes are listed biggest first (owner, 15 Dec: "45, 44 … 38, biggest on top"; letter sizes too: 3XL, 2XL, XL, L, M, S,
+   XS). A size written only in digits (40, 42.5, Arabic digits too) is a number size; XXS…4XL (XXL and 2XL alike, any
+   capitals or spaces) is a letter size. Number sizes move only among the places number sizes hold, letter sizes among the
+   places letter sizes hold, and any other size («مقاس واحد», "One size") stays where he put it. */
+const sizeNumber = (name: string): number | null => {
+  const t = latin(name).trim().replace(",", ".");
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+};
+/** How big a letter size is (M is 3, each X up from M adds one, each X down takes one); null for any other name */
+const letterRank = (name: string): number | null => {
+  const t = latin(name).replace(/\s+/g, "").toUpperCase();
+  if (t === "M") return 3;
+  const m = /^(?:(\d)X|(X{0,5}))(S|L)$/.exec(t);
+  if (!m) return null;
+  const xs = m[1] ? Number(m[1]) : m[2].length;
+  return m[3] === "S" ? 2 - xs : 4 + xs;
+};
+/** The order the sizes go in (indexes into `list`): number sizes and letter sizes each biggest first, the others where they are */
+export function sizeOrder(list: { name: string }[]): number[] {
+  const order = list.map((_, i) => i);
+  for (const measure of [sizeNumber, letterRank]) {
+    const at = list.map((z, i) => (measure(z.name) === null ? -1 : i)).filter((i) => i >= 0);
+    /* a stable sort: two sizes of the same size keep their order */
+    const bySize = [...at].sort((a, b) => (measure(list[b].name) as number) - (measure(list[a].name) as number));
+    at.forEach((slot, k) => (order[slot] = bySize[k]));
+  }
+  return order;
+}
+/** The sizes in their order (the same list when nothing moves) */
+export function sortSizes<T extends { name: string }>(list: T[]): T[] {
+  const order = sizeOrder(list);
+  return order.every((j, i) => j === i) ? list : order.map((j) => list[j]);
+}
+
 /** The sizes of a piece of clothing or a pair of shoes: one press adds a usual size, each size has its own quantity.
     Without `onChart` the size chart part is left out (setup leaves it for the Products page). `onBusy` hears when the size
     chart starts and finishes uploading, so the form waits for it before saving. */
@@ -37,15 +71,28 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
   const twice = sizeTwice(sizes);
   const total = sizes.reduce((n, z) => n + Math.max(0, Math.floor(Number(z.quantity) || 0)), 0);
   const edit = (i: number, patch: Partial<{ name: string; quantity: string }>) => onChange(sizes.map((z, j) => (j === i ? { ...z, ...patch } : z)));
-  /* a new row puts the keyboard in it: "Another size" in its name, a quick size in its quantity (it has its name) */
+  /* each row keeps its own key while the sizes are put in order, so a row moves with its size (and the keyboard stays in
+     the box he is in); a list changed from outside (another kind) gets new ones */
+  const keys = useRef<number[]>([]);
+  const lastKey = useRef(0);
+  if (keys.current.length !== sizes.length) keys.current = sizes.map(() => ++lastKey.current);
+  /* a change, its rows' keys, and the number sizes put in order (biggest first) */
+  const change = (list: { name: string; quantity: string }[], rowKeys: number[]) => {
+    const order = sizeOrder(list);
+    keys.current = order.map((j) => rowKeys[j]);
+    onChange(order.map((j) => list[j]));
+    return order;
+  };
+  /* a new row puts the keyboard in it: "Another size" in its name, a quick size in its quantity (it has its name), at
+     whatever place the order gave it */
   const box = useRef<HTMLDivElement>(null);
-  const focusNew = useRef<"" | "name" | "qty">("");
+  const focusNew = useRef<{ row: number; box: 0 | 1 } | null>(null);
   useEffect(() => {
-    if (!focusNew.current) return;
-    const at = focusNew.current === "name" ? 0 : 1;
-    focusNew.current = "";
-    box.current?.querySelectorAll<HTMLInputElement>("[data-size-row]:last-of-type input")[at]?.focus({ preventScroll: true });
-  }, [sizes.length]);
+    const f = focusNew.current;
+    if (!f) return;
+    focusNew.current = null;
+    box.current?.querySelectorAll("[data-size-row]")[f.row]?.querySelectorAll<HTMLInputElement>("input")[f.box]?.focus({ preventScroll: true });
+  }, [sizes]);
   const p = productsCopy[lang];
   return (
     <div ref={box} id={id} tabIndex={-1} className="outline-none">
@@ -63,7 +110,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
               type="button"
               disabled={used || sizes.length >= SIZE_MAX.count}
               aria-pressed={used}
-              onClick={() => { focusNew.current = "qty"; onChange([...sizes, { name: n, quantity: "" }]); }}
+              onClick={() => { const order = change([...sizes, { name: n, quantity: "" }], [...keys.current, ++lastKey.current]); focusNew.current = { row: order.indexOf(sizes.length), box: 1 }; }}
               className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors duration-200 ${used ? "cursor-default border-transparent bg-[#fdebdc] text-[#8f4512]" : "border-[#ebe4da] bg-white text-[#34251a] hover:border-[#34251a]"}`}
               dir="ltr"
             >
@@ -81,14 +128,14 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
       )}
       <div className="grid gap-2">
         {sizes.map((z, i) => (
-          <div key={i} data-size-row className="grid animate-[ppin_.3s_cubic-bezier(.22,1,.36,1)] grid-cols-[minmax(0,1fr)_minmax(0,150px)_32px] items-center gap-2 max-sm:grid-cols-[minmax(0,1fr)_minmax(0,110px)_32px]">
-            <input value={z.name} onChange={(e) => edit(i, { name: e.target.value })} maxLength={SIZE_MAX.name} aria-label={w.sizeName} dir="auto" className={`${inputClass} h-10`} />
+          <div key={keys.current[i]} data-size-row className="grid animate-[ppin_.3s_cubic-bezier(.22,1,.36,1)] grid-cols-[minmax(0,1fr)_minmax(0,150px)_32px] items-center gap-2 max-sm:grid-cols-[minmax(0,1fr)_minmax(0,110px)_32px]">
+            <input value={z.name} onChange={(e) => edit(i, { name: e.target.value })} onBlur={() => sortSizes(sizes) !== sizes && change(sizes, keys.current)} maxLength={SIZE_MAX.name} aria-label={w.sizeName} dir="auto" className={`${inputClass} h-10`} />
             <span className="relative block">
               <input value={z.quantity} onChange={(e) => edit(i, { quantity: latin(e.target.value).replace(/[^0-9]/g, "").slice(0, 6) })} inputMode="numeric" dir="ltr" aria-label={`${w.sizeQty} ${z.name}`} className={`${inputClass} h-10 text-start`} />
               {/* a named size with none left: the customer sees it as sold out */}
               {z.name.trim() && !(Number(z.quantity) > 0) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-[#fbe6e4] px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-[#c0362c]">{p.soldOut}</em>}
             </span>
-            <button type="button" onClick={() => onChange(sizes.filter((_, j) => j !== i))} aria-label={`${w.removeSize} ${z.name}`} title={w.removeSize} className="grid h-8 w-8 place-items-center rounded-full border border-[#ebe4da] bg-white text-[#6e5f52] transition hover:border-[#34251a] hover:text-[#1b120c]">
+            <button type="button" onClick={() => change(sizes.filter((_, j) => j !== i), keys.current.filter((_, j) => j !== i))} aria-label={`${w.removeSize} ${z.name}`} title={w.removeSize} className="grid h-8 w-8 place-items-center rounded-full border border-[#ebe4da] bg-white text-[#6e5f52] transition hover:border-[#34251a] hover:text-[#1b120c]">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 7L17 17M17 7L7 17" /></svg>
             </button>
           </div>
@@ -97,7 +144,7 @@ export function SizesEditor({ id = "p-sizes", lang, kind, sizes, onChange, chart
       {(error || twice) && <p role="alert" className="mt-1.5 text-[12.5px] text-[#c0362c]">{error || w.errSizesTwice(twice)}</p>}
       <div className="mt-3 flex items-center justify-between">
         {sizes.length < SIZE_MAX.count ? (
-          <button type="button" onClick={() => { focusNew.current = "name"; onChange([...sizes, { name: "", quantity: "" }]); }} className="text-[12.5px] font-semibold text-[#c4621c] hover:underline">{w.addSize}</button>
+          <button type="button" onClick={() => { const order = change([...sizes, { name: "", quantity: "" }], [...keys.current, ++lastKey.current]); focusNew.current = { row: order.indexOf(sizes.length), box: 0 }; }} className="text-[12.5px] font-semibold text-[#c4621c] hover:underline">{w.addSize}</button>
         ) : <span />}
         <span className="text-[12.5px] text-[#6e5f52]">{w.total}: <b dir="ltr" className="font-semibold text-[#1b120c]">{total}</b> {p.piecesWord}</span>
       </div>

@@ -209,11 +209,13 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
             {/* where the store stands, said in one line with its mark: open since when, under maintenance, or suspended
                 and why (the merchant reads that reason word for word) */}
             {(() => {
-              const key = (["open", "paused", "suspended"].includes(sh.status) ? sh.status : "open") as ShopStatus;
+              const key = (["open", "ready", "paused", "suspended"].includes(sh.status) ? sh.status : "open") as ShopStatus;
               const look = STATUS_LOOK[key];
               const line =
                 key === "suspended"
                   ? t(`Suspended by Dukkan on ${f.date(sh.suspended_at)}`, `أوقفته دكان في ${f.date(sh.suspended_at)}`)
+                  : key === "ready"
+                    ? t(`Ready, not opened yet: set up on ${f.date(sh.published_at)}, waiting for its merchant to open it`, `جاهز، لم يُفتح بعد: أنهى التاجر إعداده في ${f.date(sh.published_at)} ولم يفتحه بعد`)
                   : key === "paused"
                     ? t("Under maintenance: its merchant paused the store", "تحت الصيانة: أوقف التاجر متجره مؤقتًا")
                     : sh.published

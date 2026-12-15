@@ -35,6 +35,7 @@ import { emptyForCustomers, sellsOf } from "../storefront/sections";
 import { usePublicSettings } from "../platformPublic";
 import { load as loadInfoPages } from "../InfoPages";
 import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
+import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "../storefront/lightPage";
 
 export type Identity = { name: string; description: string; color: string; phone: string };
 export type Draft = { config: StorefrontConfig; identity: Identity };
@@ -2394,9 +2395,9 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
           <div>
             <p className="mb-1.5 flex items-center justify-between text-sm font-semibold">
               <span>{t.veil}</span>
-              <span dir="ltr" className="text-xs text-muted">{bg.veil}%</span>
+              <span dir="ltr" className="text-xs text-muted">{Math.max(PAGE_VEIL_MIN, bg.veil)}%</span>
             </p>
-            <input type="range" min={0} max={90} value={bg.veil} onChange={(e) => set({ veil: Number(e.target.value) })} aria-label={t.veil} className="h-1.5 w-full cursor-pointer accent-[rgb(var(--primary))]" />
+            <input type="range" min={PAGE_VEIL_MIN} max={90} value={Math.max(PAGE_VEIL_MIN, bg.veil)} onChange={(e) => set({ veil: Number(e.target.value) })} aria-label={t.veil} className="h-1.5 w-full cursor-pointer accent-[rgb(var(--primary))]" />
             <p className="mt-1 text-xs text-muted">{t.veilHint}</p>
           </div>
           {/* the part of the picture that stays in view on wide and narrow screens */}
@@ -2590,12 +2591,12 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       {/* The page background: a color, or a picture / GIF / video he attaches (the color still shows through its veil) */}
       <div data-attn="background" className={attn === "background" ? "attention" : ""}>
       <Part lang={lang} force={attn === "background"} label={popT[lang].pageBgTitle}>
-        <PageBgChoice lang={lang} draft={draft} update={update} color={<ColorPicker value={th.background} onChange={(background) => set({ background })} label={t.background} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f4f1ea", "#ead7b8", "#b9e3d4", "#b6d3f4", "#f6bfca", "#d3d6dc"]} />} />
+        <PageBgChoice lang={lang} draft={draft} update={update} color={<ColorPicker value={th.background} onChange={(background) => set({ background })} label={t.background} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f4f1ea", "#ead7b8", "#b9e3d4", "#b6d3f4", "#f6bfca", "#d3d6dc"]} accept={isLightPageBg} refuse={t.bgTooDark} />} />
       </Part>
       </div>
       <div data-attn="text" className={attn === "text" ? "attention" : ""}>
       <Part lang={lang} force={attn === "text"} label={t.text}>
-        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#1b120c", "#1f2937", "#111111", "#2b2118", "#1b2a41", "#3b1f2b"]} />
+        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#1b120c", "#1f2937", "#111111", "#2b2118", "#1b2a41", "#3b1f2b"]} accept={isDarkPageText} refuse={t.textTooLight} />
       </Part>
       {/* outside the boxes, so it shows while he changes the background too */}
       <Bad show={!readsOn(th.text, th.background)} text={popT[lang].lowContrastText} />

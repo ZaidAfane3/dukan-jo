@@ -358,7 +358,8 @@ function Cards() {
 }
 
 /* The two settings pages (components/Settings.tsx, NotificationPrefs.tsx): the chip, the title and the two tabs, then
-   their own shape: Account details beside Password with Save under them, or the table of 7 events with 2 switches each */
+   their own shape: Account details, Password under it and Save, or the table of 7 events with 2 switches each; both in the
+   pages' 860px column (780 inside its padding) */
 function SettingsHead() {
   return (
     <>
@@ -382,9 +383,9 @@ function SetField() {
 }
 function SettingsBody() {
   return (
-    <div className="mx-auto max-w-[1020px]">
+    <div className="mx-auto max-w-[780px]">
       <SettingsHead />
-      <div className="mt-[18px] grid items-start gap-[18px] min-[1000px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div className="mt-[18px] grid gap-[18px]">
         <div className={`${setCard} space-y-4`}>
           <Skeleton className="mb-5 h-6 w-40 !rounded-md" />
           <SetField />
@@ -411,7 +412,7 @@ function SettingsBody() {
 }
 function NotificationsBody() {
   return (
-    <div className="mx-auto max-w-[1020px]">
+    <div className="mx-auto max-w-[780px]">
       <SettingsHead />
       <div className="mt-[18px] overflow-hidden rounded-[28px] border border-fg/10 bg-card">
         <div className="px-[22px] py-5">

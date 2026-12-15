@@ -480,7 +480,7 @@ const EMPTY_TEXT: NoticeText = { ar: { subject: "", body: "" }, en: { subject: "
 
 const noticeCopy = {
   en: {
-    names: { confirmed: "Order confirmed", shipping: "Out for delivery", delivered: "Delivered + review", refund: "Refund" } as Record<NoticeStep, string>,
+    names: { received: "Order received", confirmed: "Order confirmed", shipping: "Out for delivery", delivered: "Delivered + review", refund: "Refund" } as Record<NoticeStep, string>,
     list: "Emails after each step of an order",
     edit: "Edit",
     on: (n: string) => `${n}: send this email`,
@@ -509,7 +509,7 @@ const noticeCopy = {
     },
   },
   ar: {
-    names: { confirmed: "تأكيد الطلب", shipping: "خرج للتوصيل", delivered: "تم التوصيل + تقييم", refund: "استرجاع المبلغ" } as Record<NoticeStep, string>,
+    names: { received: "وصلنا طلبك", confirmed: "تأكيد الطلب", shipping: "خرج للتوصيل", delivered: "تم التوصيل + تقييم", refund: "استرجاع المبلغ" } as Record<NoticeStep, string>,
     list: "الإيميلات بعد كل خطوة في الطلب",
     edit: "تعديل",
     on: (n: string) => `${n}: أرسل هذا الإيميل`,

@@ -18,6 +18,7 @@ import { flushSaves, pauseSaves, renameAccount } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { TwoStepSettings } from "./TwoStepSettings";
 import { DatePicker } from "./dash/DatePicker";
+import { PageHead } from "./dash/PageHead";
 import { CloseAccount } from "./CloseAccount";
 import { EmailCodeStep } from "./EmailCodeStep";
 import type { CodeAnswer } from "./accounts";
@@ -149,20 +150,10 @@ export function SettingsTop({ page }: { page: "account" | "notif" }) {
   ];
   return (
     <>
-      {/* PARITY: use <PageHead> (components/dash/PageHead.tsx, build-shared-2026-12-13): eyebrow chip + title + line */}
-      <span className="inline-flex animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both] items-center gap-2 rounded-full bg-[#fdebdc] px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-[#8f4512]">
-        {/* the page's own icon: the person on Account settings, the bell on Customize notifications */}
-        <TwoTone name={page === "account" ? "user" : "bell"} size={15} />
-        {s.group}
-      </span>
-      <div className="mb-[22px] mt-2.5 animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both]">
-        <h1 className="text-[32px] !font-bold leading-[1.3]">
-          {plain}
-          <span className={lang === "ar" ? "text-[1.12em]" : "italic"} style={{ fontFamily: lang === "ar" ? "var(--font-ruqaa), var(--font-elegant-ar), serif" : "var(--font-lp-calli), var(--font-elegant-ar), Georgia, serif", color: "rgb(var(--brand))", fontWeight: 700 }}>
-            {accent}
-          </span>
-        </h1>
-      </div>
+      {/* The shared page head. The chip names the group «الإعدادات», so it carries the sidebar's «الإعدادات» cog (owner,
+          15 Dec: the person and the bell read as the cards' own icons, not as settings), drawn by the shared two-tone icon
+          at the eyebrow's 15px, centred on the words. */}
+      <PageHead icon="cog" eyebrow={s.group} title={plain} accent={accent} />
       {/* PARITY: use <Tabs> from the shared pieces once merged (the mock-up's .ta-tabs: white pills, the open one espresso) */}
       <nav role="tablist" aria-label={s.group} className="mb-[18px] flex animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both] flex-wrap gap-2">
         {tabs.map(([label, href, on]) => (
@@ -607,7 +598,8 @@ export function Settings() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="settings" subtabs={[s.tab]} activeSub={0} />
 
-      <main data-lang-fade className="mx-auto max-w-[1100px] px-5 py-8 md:px-10">
+      {/* one column of cards, as wide as From Dukkan's (FromDukkan.tsx), so the fields keep a comfortable length */}
+      <main data-lang-fade className="mx-auto max-w-[860px] px-5 py-8 md:px-10">
         <SettingsTop page="account" />
 
         {/* a form, so Enter in any field saves (mock-up themes-account.js:724-727) */}
@@ -618,8 +610,9 @@ export function Settings() {
             void save();
           }}
         >
-          {/* Account details beside Password, 1.3 parts to 1; one column below 1000px (mock-up themes-account.js:573) */}
-          <div className="grid items-start gap-[18px] min-[1000px]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          {/* Account details, then Password under it: one column at every width (owner, 15 Dec: "vertical, not side by
+              side"), as the cards after the form */}
+          <div className="grid gap-[18px]">
             <section id="account" className={`${card} scroll-mt-24`}>
               <h2 className="mb-5 flex items-center gap-3 text-[17px] !font-bold">
                 <TwoTone name="user" />
@@ -690,15 +683,19 @@ export function Settings() {
                   </div>
                 </div>
                 <div className="grid gap-3.5 sm:grid-cols-2">
-                  {/* Jordan is the only country Dukkan works in: shown as the mock-up shows it, nothing to save */}
+                  {/* Jordan is the only country Dukkan works in, so no dropdown (owner, 15 Dec: "why do we have a drop
+                      box"): a locked field with the flag and the name and a small lock. Nothing is saved or sent for it. */}
                   <Field label={s.account.country} id="set-country">
-                    <SelectWrap>
-                      <select id="set-country" className={selectBox} defaultValue={s.account.countries[0]}>
-                        {s.account.countries.map((c) => (
-                          <option key={c} value={c}>{c}</option>
-                        ))}
-                      </select>
-                    </SelectWrap>
+                    <span className="flex h-[46px] items-center gap-2.5 rounded-xl border border-fg/10 bg-soft px-3.5 text-sm transition focus-within:border-fg/40 focus-within:ring-[3px] focus-within:ring-fg/10">
+                      <span aria-hidden className="flex">
+                        <FlagJO />
+                      </span>
+                      <input id="set-country" readOnly value={s.account.countries[0]} className="h-full min-w-0 flex-1 cursor-default bg-transparent font-semibold outline-none" />
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 text-muted">
+                        <rect x="5" y="11" width="14" height="10" rx="2" />
+                        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                      </svg>
+                    </span>
                   </Field>
                   <Field label={s.account.city} id="set-city">
                     {/* the cities Dukkan Ship works in, from Diwan (the mock-up lists the 12 governorates: the owner decides) */}
@@ -743,7 +740,7 @@ export function Settings() {
             </section>
           </div>
 
-          {/* Save under both cards, at the end of the row (mock-up themes-account.js:672).
+          {/* Save under both cards, at the end (mock-up themes-account.js:672).
               PARITY: use <Button variant="ink"> (the espresso pill) once merged; it stays a StatefulButton. */}
           <div className="mt-[18px] flex animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both] justify-end">
             <StatefulButton type="submit" state={saving.state} className="min-w-[132px] justify-center rounded-full bg-btn-ink px-[26px] py-3 text-sm font-semibold text-white transition hover:-translate-y-px enabled:hover:bg-btn-ink-hover disabled:opacity-60">

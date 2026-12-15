@@ -27,8 +27,8 @@ import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { onServer } from "./merchantApi";
 import { sendNow } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
-import { storeAddress, storeUrl } from "./siteAddress";
-import { ShareMenu } from "./ShareMenu";
+import { storeUrl } from "./siteAddress";
+import { openStore } from "./StoreStatus";
 import { usePageTitle } from "./pageTitle";
 import { MERCHANT_MONEY, merchantMoney, moneyDecimals } from "./moneyText";
 import { inLang, KNOWN_CITIES } from "./safeOrder";
@@ -69,7 +69,9 @@ const words = {
     expected: "Orders waiting for delivery: {n} · expected {amount}",
     notCharged: "Card or CliQ test orders not counted (nothing was charged): {n}",
     testOrders: "Test orders not counted: {n} (card or CliQ, nothing charged)",
-    liveTitle: "Your store is live", liveSub: "Customers can visit it now at", liveOpen: "Open your store", liveShare: "Share the link", liveHide: "Hide",
+    /* the setup is done and the store is closed until he opens it (owner, 15 Dec 2026): said above the date */
+    readyTitle: "Your store is ready", readySub: "It isn't open to customers yet. Open it whenever you're ready and customers can start visiting and ordering.",
+    readyOpen: "Open your store", readyOpening: "Opening…", readyFailed: "Couldn't open your store. Try again.", readyNeeds: "Finish what's listed below first",
     cancel: "Cancel", minsAgo: "60 min ago", now: "Now", noPay: "Not recorded",
   },
   ar: {
@@ -82,35 +84,11 @@ const words = {
     expected: "طلبات بانتظار التوصيل: {n} · المتوقَّع {amount}",
     notCharged: "طلبات تجريبية بالبطاقة أو كليك لا تُحتسب (لم يُخصم أي مبلغ): {n}",
     testOrders: "طلبات تجريبية لا تُحتسب: {n} (بطاقة أو كليك، لم يُخصم أي مبلغ)",
-    liveTitle: "متجرك مفتوح الآن", liveSub: "يستطيع العملاء زيارته الآن على", liveOpen: "افتح متجرك", liveShare: "شارك الرابط", liveHide: "إخفاء",
+    readyTitle: "متجرك جاهز", readySub: "لم يُفتح للعملاء بعد. افتحه متى كنت مستعدًا ليبدأ العملاء بزيارته والطلب منه.",
+    readyOpen: "افتح متجرك", readyOpening: "جارٍ الفتح…", readyFailed: "تعذّر فتح متجرك. حاول مرة أخرى.", readyNeeds: "أكمل ما في القائمة أدناه أولًا",
     cancel: "إلغاء", minsAgo: "قبل 60 د", now: "الآن", noPay: "غير مسجّلة",
   },
 };
-
-/* "Your store is live" on the home page, once every setup task is done: shown for a week from the first time, or until
-   he hides it. A "seen-" key, so it stays hidden on his other devices too */
-const LIVE_KEY = "seen-live-card";
-const LIVE_DAYS = 7;
-
-function liveCardShown(): boolean {
-  try {
-    const raw = JSON.parse(localStorage.getItem(LIVE_KEY) ?? "null") as { since?: unknown; hidden?: unknown } | null;
-    const since = typeof raw?.since === "number" && Number.isFinite(raw.since) ? raw.since : Date.now();
-    if (!raw || typeof raw.since !== "number") localStorage.setItem(LIVE_KEY, JSON.stringify({ since }));
-    return raw?.hidden !== true && Date.now() - since < LIVE_DAYS * 86_400_000;
-  } catch {
-    return true;
-  }
-}
-
-function hideLiveCard() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(LIVE_KEY) ?? "null") as { since?: unknown } | null;
-    localStorage.setItem(LIVE_KEY, JSON.stringify({ since: typeof raw?.since === "number" ? raw.since : Date.now(), hidden: true }));
-  } catch {
-    /* storage blocked: hidden until the page opens again */
-  }
-}
 
 /* The setup card's track fills and its steps tick in the first time he sees it, not on every visit (the mock-up's
    "first view"). Kept in this browser only: it is a greeting, not something his other devices need to know. */
@@ -302,8 +280,13 @@ export function Dashboard() {
   const [launchGo, setLaunchGo] = useState(false);
   /* the saved setup was read (until then neither the setup card nor the live card shows, so neither flashes) */
   const [setupRead, setSetupRead] = useState(false);
-  /* every task is done: his store's link and where "Open your store" goes, while the live card is still shown */
-  const [liveCard, setLiveCard] = useState<{ slug: string; href: string } | null>(null);
+  /* his store's link, once the setup gave it one */
+  const [slug, setSlug] = useState("");
+  /* closed since the setup ended, never opened (maintenance.ts `ready`): the banner above the date with «افتح متجرك» */
+  const [ready, setReady] = useState(false);
+  /* «افتح متجرك» on its way to the server, or the server did not keep it */
+  const [opening, setOpening] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
   /* what customers can't do yet: order delivery (no delivery choice: safeOrder storeDelivery, while pickup is on) */
   const [noShipping, setNoShipping] = useState(false);
   /* whether the store can sell (safeOrder readyToSell: a way to pay that is on, and pickup or a valid delivery choice),
@@ -321,6 +304,17 @@ export function Dashboard() {
   const options = platform.home_options;
   /* live with no delivery choice saved: it delivers with Dukkan Ship by default (ReadyToSell shipsByDefault) */
   const shipDefault = liveNow && sell.read && sell.shipDefault;
+  /* «افتح متجرك» waits until the store can sell, by the rule the server opens a saved store with (safeOrder liveMissing) */
+  const canOpen = sell.read && liveMissing(sell.missing, sell.shipDefault).length === 0;
+  const openNow = async () => {
+    if (opening || !canOpen) return;
+    setOpening(true);
+    setOpenFailed(false);
+    const ok = await openStore();
+    setOpening(false);
+    /* opened: the congratulations pop-up comes from the dashboard's bar (StoreOpenedPopup.tsx StoreOpenedGreeting), once */
+    if (!ok || loadMaintenance().on) setOpenFailed(true);
+  };
   const [goal, setGoal] = useState(0);
   /* the goal bar's colour he typed ("" is espresso brown) */
   const [goalColor, setGoalColor] = useState("");
@@ -354,11 +348,8 @@ export function Dashboard() {
       setName(s.name);
       setDone(Array.from({ length: TOTAL_TASKS }, (_, i) => s.done[i] === true));
       setLogo(s.logo ?? "");
-      /* the store opens to customers with the design's first save (the last task); signed in, it is at its own address,
-         otherwise "Open your store" shows it as customers would see it (as the profile menu does) */
-      if (s.done.filter(Boolean).length >= TOTAL_TASKS && s.slug && liveCardShown())
-        setLiveCard({ slug: s.slug, href: onServer() && storeIsLive() ? storeUrl(s.slug) : "/store" });
-      else if (!demoActive()) setLaunchGo(!launchSeenBefore());
+      setSlug(s.slug ?? "");
+      if (s.done.filter(Boolean).length < TOTAL_TASKS && !demoActive()) setLaunchGo(!launchSeenBefore());
     } else if (!demoActive()) setLaunchGo(!launchSeenBefore());
     setSetupRead(true);
     /* In the platform tour the home page starts with its sample numbers on, so it is not empty */
@@ -384,7 +375,9 @@ export function Dashboard() {
   /* paused or opened from the profile menu (or in another tab): the home page follows */
   useEffect(() => {
     const read = () => {
-      setPaused(storeIsLive() && loadMaintenance().on);
+      const m = loadMaintenance();
+      setPaused(storeIsLive() && m.on);
+      setReady(storeIsLive() && m.on && m.ready === true);
       setLiveNow(storeLiveNow());
     };
     read();
@@ -657,6 +650,54 @@ export function Dashboard() {
           </section>
         )}
 
+        {/* The setup is done and the store is closed until he opens it himself (owner, 15 Dec 2026; Diwan's setup_auto_open
+            off): said above the date, with «افتح متجرك», the same change as the account menu's switch (StoreStatus.tsx
+            openStore, checked by the server: app/api/store PUT). Opened, the congratulations pop-up shows once
+            (StoreOpenedPopup.tsx, from the dashboard's bar, wherever he opens it). What it still
+            needs to sell is listed under the greeting (SellNeeds), and the button waits for it. */}
+        {!tour && setupRead && ready && slug && (
+          <section role="status" aria-labelledby="dh-ready" className={`${rise} flex min-w-0 flex-wrap items-center justify-between gap-4 rounded-[18px] border border-primary/30 bg-brand-mist p-5`}>
+            <div className="flex min-w-0 flex-1 items-center gap-4">
+              <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-card ring-1 ring-primary/25" aria-hidden>
+                {/* a soft ring pulsing out: it is waiting for him (still with reduced motion: dashHome.css) */}
+                <i className="absolute inset-0 rounded-full border-2 border-primary/50 [animation:dh-pulse_2s_ease-out_infinite]" />
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="dh-ic">
+                  <path className="tn" stroke="none" d="M4.5 10.5h15V20h-15Z" />
+                  <path d="M3 9l1.5-5h15L21 9" /><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0V9Z" /><path d="M4.5 13v7h15v-7" /><path d="M10 20v-4h4v4" />
+                </svg>
+              </span>
+              <div className="min-w-0">
+                <h2 id="dh-ready" className="font-bold">{w.readyTitle}</h2>
+                <p className="mt-1 text-sm text-muted">{w.readySub}</p>
+                {openFailed && !opening && <p role="alert" className="mt-1 text-xs font-semibold text-rose-600">{w.readyFailed}</p>}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void openNow()}
+              disabled={opening || !canOpen}
+              aria-busy={opening || undefined}
+              title={!canOpen ? w.readyNeeds : undefined}
+              className="dh-ink rounded-xl px-6 py-2.5 text-sm font-semibold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+            >
+              {opening ? w.readyOpening : w.readyOpen}
+            </button>
+          </section>
+        )}
+        {/* The store is not live: visitors can't see it until he makes it live again from the account menu ("not live" to
+            him, never "maintenance": that is only the visitors' page) */}
+        {!tour && paused && !ready && (
+          <p role="status" className="flex items-start gap-2.5 rounded-xl bg-amber-500/15 px-4 py-3 text-sm font-medium text-amber-900">
+            <span aria-hidden className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
+            <span>
+              <span className="font-bold">{lang === "ar" ? "متجرك غير منشور." : "Your store isn't live."}</span>{" "}
+              {lang === "ar"
+                ? "لا يستطيع الزوار رؤيته أو الطلب منه. لنشره من جديد استخدم مفتاح «المتجر غير منشور» في قائمة الحساب أعلى الصفحة."
+                : "Visitors can't see it or order. To make it live again, use the \"Store not live\" switch in the account menu at the top of the page."}
+            </span>
+          </p>
+        )}
+
         {/* Greeting: today's date in a pill, the store's name in the script font, and the Monthly / Daily switch.
             PARITY: use <PageHead eyebrow={todayText} icon="home" title={…} accent={name} sub={h.welcomeSub} right={…} /> */}
         <div className={rise}>
@@ -693,19 +734,6 @@ export function Dashboard() {
           </div>
         </div>
 
-        {/* The store is not live: visitors can't see it until he makes it live again from the account menu ("not live" to
-            him, never "maintenance": that is only the visitors' page) */}
-        {!tour && paused && (
-          <p role="status" className="flex items-start gap-2.5 rounded-xl bg-amber-500/15 px-4 py-3 text-sm font-medium text-amber-900">
-            <span aria-hidden className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
-            <span>
-              <span className="font-bold">{lang === "ar" ? "متجرك غير منشور." : "Your store isn't live."}</span>{" "}
-              {lang === "ar"
-                ? "لا يستطيع الزوار رؤيته أو الطلب منه. لنشره من جديد استخدم مفتاح «المتجر غير منشور» في قائمة الحساب أعلى الصفحة."
-                : "Visitors can't see it or order. To make it live again, use the \"Store not live\" switch in the account menu at the top of the page."}
-            </span>
-          </p>
-        )}
 
         {/* What stops customers ordering, each with a link to fix it on Delivery options (the tour's store has both) */}
         {/* Not ready to sell: what is missing before the store can go live (the setup's own checklist), each a link to fix
@@ -732,32 +760,6 @@ export function Dashboard() {
             {lang === "ar" ? "لا يستطيع العملاء طلب التوصيل حتى تختار طريقة التوصيل." : "Customers can't order delivery until you choose how you deliver."}{" "}
             <a href="/delivery" className="font-bold underline underline-offset-2">{lang === "ar" ? "خيارات التوصيل" : "Delivery options"}</a>
           </p>
-        )}
-
-        {/* Setup is done: the store is live. Open it or share its link (for a week, or until he hides it) */}
-        {!tour && liveCard && liveNow && sell.ok && (
-          <section className={`${card} relative flex flex-wrap items-center justify-between gap-4 pe-12`}>
-            <div className="flex min-w-0 flex-1 items-center gap-4">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-white" aria-hidden>
-                <svg {...icon}><path d="m5 12 5 5 9-10" /></svg>
-              </span>
-              <div className="min-w-0">
-                <h2 className="font-bold">{w.liveTitle}</h2>
-                <p className="mt-1 text-sm text-muted">
-                  {w.liveSub} <span dir="ltr" className="break-all font-semibold text-fg">{storeAddress(liveCard.slug)}</span>
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <a href={liveCard.href} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-ink px-5 py-2.5 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">
-                {w.liveOpen}
-              </a>
-              <ShareMenu url={storeUrl(liveCard.slug)} title={name || w.liveTitle} lang={lang} fileName={`${liveCard.slug}-qr`} label={w.liveShare} className="rounded-xl border border-primary/60 px-5 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white" />
-            </div>
-            <button type="button" onClick={() => { hideLiveCard(); setLiveCard(null); }} aria-label={w.liveHide} title={w.liveHide} className="absolute end-3 top-3 grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-soft hover:text-fg">
-              <svg {...icon} className="h-4 w-4"><path d="M6 6l12 12M18 6 6 18" /></svg>
-            </button>
-          </section>
         )}
 
         {/* The mock-up's 12 columns: the summary at 8 with the latest orders under it, and one side column of 4 beside them

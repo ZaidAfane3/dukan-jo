@@ -5,7 +5,7 @@ import { demoConfig, perfumeStore } from "./storefront/demoStores";
    customers and coupons. Nothing here belongs to a real store, person or phone number. */
 
 /* Raise this whenever the demo's data changes: a tab that holds an older copy then loads the new one by itself */
-export const DEMO_SEED_VERSION = 15;
+export const DEMO_SEED_VERSION = 17;
 
 const DAY = 86_400_000;
 const bi = (lang: Lang, en: string, ar: string) => (lang === "ar" ? ar : en);
@@ -24,6 +24,9 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     logo: perfumeStore.logo,
     done: [true, true, true, true, true, true],
     pickup: true,
+    /* The ways to pay it takes, as a running store chose them: CliQ and cash on delivery. Card is not a way to pay on
+       Dukkan yet, so the pages show it as they do for every store (greyed in the settings, "coming soon" at checkout). */
+    pays: ["cliq", "cash"],
     product: null,
     shipping: {
       mode: "seen",
@@ -100,6 +103,9 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     }),
   );
   const totals = orderItems.map((list) => list.reduce((sum, x) => sum + x.price * x.qty, 0));
+  /* How each customer paid: CliQ or cash on delivery. The orders from the store's page (channel 1) are cash: a CliQ one
+     there would be a test order (no payment is taken online yet, OrderBoard.tsx payLine), left out of the numbers. */
+  const pays = ["cliq", "cash", "cash", "cash", "cliq", "cash", "cliq", "cash", "cliq", "cash", "cliq", "cash"] as const;
   const orders = names.map((n, i) => ({
     id: 1012 - i,
     customer: L(...n),
@@ -108,6 +114,7 @@ export function demoSeed(lang: Lang): { local: Record<string, string>; session: 
     total: totals[i],
     items: orderItems[i],
     status: statuses[i],
+    pay: pays[i],
     channel: (i % 4 === 3 ? 1 : 0) as 0 | 1,
     created: now - i * 0.9 * DAY - i * 3_600_000,
   }));

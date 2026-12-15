@@ -1392,7 +1392,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
             {kpis.map((k) => (
               <div key={k.icon} className="rp-card">
                 <div className="rp-kpi">
-                  <Ico k={k.icon} size={48} />
+                  <Ico k={k.icon} size={30} />
                   <div>
                     <p>{k.label}</p>
                     {loading ? (

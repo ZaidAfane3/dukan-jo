@@ -15,7 +15,7 @@ import { courierApproved } from "./courierProof";
 import { blind, open, plainDeep, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailNotice, emailStockNotices, notify } from "./notify";
-import { orderNoticeSoon } from "./orderNotices";
+import { orderNoticeSoon, orderReceivedSoon } from "./orderNotices";
 import { invoiceEmailSoon } from "./invoiceEmails";
 import { cartsRecovered } from "./storeCarts";
 import { readSetting, readSettings } from "./settings";
@@ -282,7 +282,7 @@ async function inTransaction<T>(client: PoolClient | undefined, fn: (c: PoolClie
 }
 
 /** Places a customer's order on the store at `slug`. `body`: { lines: [{ id, qty, size }], customer: { name, phone,
-    city, address, note, fulfil, pay }, coupon?, expect?, attempt?, cart?, lang? } where `expect` is the total the customer was shown:
+    email, contact, city, address, note, fulfil, pay }, coupon?, expect?, attempt?, cart?, lang? } where `expect` is the total the customer was shown:
     when the store's prices or terms changed since, nothing is placed and the cart is answered again; `attempt` is the
     checkout's own key (see above); `cart` is the key of the basket the cart keeps on the server (server/storeCarts.ts); `lang` the language the customer shops in ("ar" / "en", his order emails' language). `client`: run inside that open transaction (for tests); otherwise the order has its
     own. */
@@ -296,11 +296,11 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
      since (the stock it took makes the reloaded page cut it), so this send has a new key: if that earlier order got in,
      it is the answer, never a second order */
   const previous = previousAttempts(body.previous, attempt);
-  const settings = await readSettings(["payment_methods", "dukkan_ship", "discount_features"] as const);
+  const settings = await readSettings(["payment_methods", "dukkan_ship", "discount_features", "email_checkout"] as const);
 
   /* the owner's email about the order: sent once the order is committed (on a caller's client, the caller's COMMIT
      comes later, so no email from here) */
-  const after: { notice?: () => void } = {};
+  const after: { notice?: () => void; received?: () => void } = {};
   const placed = await inTransaction(client, async (c): Promise<PlaceResult> => {
     const found = await findShop(c, slug);
     if (!found) return { status: 404, body: { result: "none" } };
@@ -322,7 +322,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const saved = await c.query(`SELECT key, value FROM store_data WHERE account_id = $1 AND key = ANY($2::text[]) FOR UPDATE`, [id, keys]);
     const data = new Map<string, string>(saved.rows.map((r: { key: string; value: string }) => [r.key, r.value]));
 
-    /* the customer's details, checked with the same rules as the cart: a Jordan mobile and an email, a city the store
+    /* the customer's details, checked with the same rules as the cart: a Jordan mobile or an email (the mobile always for a
+       delivered order, and for every order while Diwan has email-only checkout off: email_checkout), a city the store
        delivers to (storeDelivery), pickup only when the store offers it, and a way to pay that Dukkan has on and he
        chose (orderPays) */
     const setup = cleanSetup(parse(data.get("seen-setup")));
@@ -351,7 +352,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
       return pid === null || !noShip.has(pid);
     });
     if (ships && !offer && !(pickup && customer.fulfil === "pickup")) return { status: 409, body: { result: "no-delivery", pickup, choices } };
-    const checked = checkCheckout(customer, { pickup, delivery: !!offer, pays, cities: offer?.cities, ships });
+    const checked = checkCheckout(customer, { pickup, delivery: !!offer, pays, cities: offer?.cities, ships, emailOnly: settings.email_checkout.on });
     if (!checked.ok) return { status: 400, body: { result: "invalid", fields: checked.errors, ...(checked.errors.some((f) => f === "city" || f === "pay" || f === "fulfil") ? { choices } : {}) } };
 
     /* Dukkan Ship's speed: the one the customer picked (none sent, an older page: standard), only when it is one this city
@@ -442,11 +443,12 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const feeOpen = ships && fee === null && delivery === 0 && v.fulfil === "delivery" && !freeByCoupon;
     const shipBy = !ships ? "none" : v.fulfil === "pickup" ? "pickup" : checkoutShipMode(setup) === "own" ? "own" : "dukkan";
     const ownOption = shipBy === "own" && speed?.key && speed.name ? { id: speed.key, name: speed.name, time: speed.time } : null;
-    await c.query(
+    const inserted = await c.query(
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
                                  customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
                                  commission_bp, commission_hours, lang, discounts, customer_phone_hash, customer_email_hash, ship_level, ship_speed)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26, $27, $28)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26, $27, $28)
+       RETURNING id`,
       [
         /* the lines (product names, sizes) and the coupon code are the shop's own words, kept unsealed: made safe first */
         id, number, JSON.stringify(plainDeep(items)), priced.subtotal, discount, delivery, total, plainText(couponUsed), v.fulfil,
@@ -492,10 +494,17 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const how = { pay: v.pay, fulfil: v.fulfil };
     await notify(id, "orderPlaced", { number, total: total.toFixed(3), name: v.customer, ...how }, c);
     after.notice = () => emailNotice(id, "orderPlaced", { number, total: total.toFixed(3), ...how });
+    /* and the customer's «وصلنا طلبك» email, when he gave his email (server/orderNotices.ts: Diwan's and the merchant's
+       switches for it, once per order) */
+    const orderId = inserted.rows[0]?.id;
+    if (v.email && orderId) after.received = () => orderReceivedSoon(id, orderId);
 
     return { status: 200, body: { result: "ok", order: { number, items: priced.items, subtotal: priced.subtotal, discount, delivery, total, coupon: couponUsed, fulfil: v.fulfil, pay: v.pay, feeOpen, ...(big ? { review: true } : {}), ...(shipBy === "dukkan" && speed ? { speed: speed.level } : {}), ...(ownOption ? { speed: ownOption.id, speedName: ownOption.name } : {}) } } };
   });
-  if (!client && placed.status === 200) after.notice?.();
+  if (!client && placed.status === 200) {
+    after.notice?.();
+    after.received?.();
+  }
   return placed;
 }
 

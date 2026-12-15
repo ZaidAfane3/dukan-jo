@@ -4,8 +4,10 @@ import { cleanLine, cleanLines } from "./safe";
    components/CustomerEmails.tsx; sent by server/orderNotices.ts). Plain TypeScript with no browser or server APIs: the
    merchant's page and the server use the same steps, starting words, limits and cleaning.
 
-   Four steps, as the mock-up names them, each started by the order's status on the merchant's Orders page (or by Dukkan
-   Ship marking it delivered in Diwan):
+   Five steps. The first goes the moment the customer places his order (owner, 15 Dec 2026: «وصلنا طلبك»):
+   - received:  the order came in from the store's page (server/storeOrders.ts placeStoreOrder, once it is saved);
+   the other four, as the mock-up names them, are each started by the order's status on the merchant's Orders page (or
+   by Dukkan Ship marking it delivered in Diwan):
    - confirmed: the order moves to Processing (the merchant confirmed it);
    - shipping:  it moves to Out for delivery (not sent for pickup orders, or orders with nothing to deliver);
    - delivered: it moves to Delivered (the email also asks how it went: the "+ review" of the mock-up);
@@ -17,15 +19,16 @@ import { cleanLine, cleanLines } from "./safe";
    languages: owner decision 2026-11-24). Dukkan's team turns each step on or off for every store in Diwan > Platform
    settings (platform setting order_notices). */
 
-export const NOTICE_STEPS = ["confirmed", "shipping", "delivered", "refund"] as const;
+export const NOTICE_STEPS = ["received", "confirmed", "shipping", "delivered", "refund"] as const;
 export type NoticeStep = (typeof NOTICE_STEPS)[number];
 export const noticeStep = (v: unknown): NoticeStep | null => ((NOTICE_STEPS as readonly unknown[]).includes(v) ? (v as NoticeStep) : null);
 
-/** The order status that sends each step (components/ordersContent.ts STATUS_KEYS) */
+/** The order status that sends each step (components/ordersContent.ts STATUS_KEYS); "received" is sent by placing the
+    order, never by a status */
 export const STEP_OF_STATUS: Readonly<Record<string, NoticeStep>> = { processing: "confirmed", shipping: "shipping", delivered: "delivered", refunded: "refund" };
 
 /** On or off for a store that never chose (the mock-up: the first three on, the refund email off) */
-export const NOTICE_ON_DEFAULT: Record<NoticeStep, boolean> = { confirmed: true, shipping: true, delivered: true, refund: false };
+export const NOTICE_ON_DEFAULT: Record<NoticeStep, boolean> = { received: true, confirmed: true, shipping: true, delivered: true, refund: false };
 
 export type NoticeWords = { subject: string; body: string };
 export type NoticeText = { ar: NoticeWords; en: NoticeWords };
@@ -44,6 +47,10 @@ export type NoticeToken = keyof typeof NOTICE_TOKENS;
 
 /** The starting words of each step, used where the merchant wrote none (and shown in his editor until he does) */
 export const NOTICE_DEFAULTS: Record<NoticeStep, NoticeText> = {
+  received: {
+    ar: { subject: "وصلنا طلبك {رقم_الطلب}", body: "مرحبًا {الاسم}،\nوصلنا طلبك {رقم_الطلب}، وسيراجعه المتجر ويتواصل معك لتأكيده قريبًا.\nشكرًا لتسوّقك من {المتجر}." },
+    en: { subject: "We received your order {order}", body: "Hi {name},\nWe've received your order {order}. The store will review it and contact you to confirm it soon.\nThank you for shopping at {store}." },
+  },
   confirmed: {
     ar: { subject: "تم تأكيد طلبك {رقم_الطلب}", body: "مرحبًا {الاسم}،\nأكّدنا طلبك {رقم_الطلب} وبدأنا تجهيزه، وسنخبرك حين يخرج للتوصيل.\nشكرًا لتسوّقك من {المتجر}." },
     en: { subject: "Your order {order} is confirmed", body: "Hi {name},\nWe've confirmed your order {order} and started getting it ready. We'll tell you when it's on its way.\nThank you for shopping at {store}." },

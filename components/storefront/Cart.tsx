@@ -20,6 +20,9 @@ import { categoriesOf, type StoreProduct } from "./useStoreData";
 import { cartKey, useServerCart } from "./visitorCart";
 import { PIC_SIZES } from "../picture";
 import { useVisitorRefresh } from "./visitorStore";
+import { motion, useReducedMotion } from "framer-motion";
+import { PaymentMethodIcon } from "../PaymentMethodIcon";
+import { CopyGlyph, CopyStatus, useCopyFeedback } from "../CopyButton";
 
 /* The customer's basket: what is in it, the free delivery progress and a few suggestions, then the checkout (who, where,
    how to pay) in the same place, and a thank-you. It has four looks a design picks (`look`, see the skins at the end). The order is saved with
@@ -57,15 +60,19 @@ const words = {
     back: "Back to the cart",
     details: "Your details",
     name: "Full name",
-    /* every order asks both (safeOrder checkCheckout) */
+    /* a phone number or an email (owner, 15 Dec 2026); a delivered order always has the phone, its email optional
+       (safeOrder checkCheckout) */
     phone: "Phone number",
     email: "Email",
-    contactHint: "The store uses these to contact you about your order.",
+    contactBy: "How should the store contact you?",
+    emailOptional: "Email (optional)",
+    phoneWhy: "The delivery company needs your number to reach you.",
     /* the public store keeps the basket once an email or mobile is typed (visitorCart.ts), so the store can remind him */
     cartHint: "If you leave without ordering, the store may email you a reminder of your cart.",
     errMobile: "Enter a mobile number (07X XXX XXXX).",
     errEmail: "Enter a valid email, e.g. name@example.com",
     city: "City",
+    chooseCity: "Choose your city",
     address: "Area, street and building",
     note: "Note for the store (Optional)",
     fulfil: "How do you want your order?",
@@ -85,6 +92,11 @@ const words = {
     sameLate: "«Same day» shows for orders before {hour} Jordan time, and is back tomorrow.",
     pay: "Payment",
     payCliq: "CliQ",
+    hintCliq: "Instant bank transfer",
+    hintCash: "Pay in cash when you receive your order",
+    hintCard: "The store will contact you about payment",
+    /* paying by card is not here yet (owner, 15 Dec 2026): shown greyed out after the ways there are, never picked */
+    cardSoon: "Card · coming soon",
     payCash: "Cash on delivery",
     payCard: "Card",
     cardNote: "No card details are asked and nothing is charged now. The store will contact you about payment.",
@@ -110,7 +122,16 @@ const words = {
     errCheck: "Some of your details couldn't be accepted. Check them, then try again.",
     couponFail: "The code couldn't be checked. Try again.",
     placedTitle: "Thank you, your order is in",
-    placedBoth: "Order #{id}. The store will contact you on {phone} or at {email} to confirm it.",
+    /* the thank-you (owner, 15 Dec 2026: rebuilt in the redesign's language): the number as a chip that copies, how the
+       store will reach him, the way he pays with its next step, and the order under one summary */
+    placedContact: "The store will contact you to confirm it on",
+    orderNo: "Order",
+    copyNo: "Copy order number",
+    copied: "Order number copied",
+    notCopied: "Couldn't copy the order number",
+    cashNext: "Pay in cash when your order arrives.",
+    cashNextPickup: "Pay in cash when you collect your order from the store.",
+    cardNext: "Nothing was charged to your card. The store will contact you about payment.",
     placedCard: "Nothing was charged to your card.",
     placedReview: "This is a big order, so the store will confirm it with you before preparing it.",
     yourOrder: "Your order",
@@ -184,11 +205,14 @@ const words = {
     name: "الاسم الكامل",
     phone: "رقم الهاتف",
     email: "البريد الإلكتروني",
-    contactHint: "يستخدمهما المتجر للتواصل معك بخصوص طلبك.",
+    contactBy: "كيف يتواصل معك المتجر؟",
+    emailOptional: "البريد الإلكتروني (اختياري)",
+    phoneWhy: "شركة التوصيل تحتاج رقمك للتواصل معك.",
     cartHint: "إذا غادرت دون إتمام الطلب، قد يرسل لك المتجر تذكيرًا بسلتك على بريدك.",
     errMobile: "اكتب رقم جوال (07X XXX XXXX).",
     errEmail: "أدخل بريدًا إلكترونيًا صحيحًا، مثل name@example.com",
     city: "المدينة",
+    chooseCity: "اختر المدينة",
     address: "المنطقة والشارع والبناية",
     note: "ملاحظة للمتجر (اختياري)",
     fulfil: "كيف تريد استلام طلبك؟",
@@ -203,7 +227,13 @@ const words = {
     freeCovers: "التوصيل المجاني يشمل {list} فقط.",
     sameLate: "«في نفس اليوم» يظهر للطلبات قبل {hour} بتوقيت الأردن، ويعود غدًا.",
     pay: "طريقة الدفع",
-    payCliq: "كليك CliQ",
+    /* each way to pay named once, in the page's language (owner, 15 Dec 2026: never «كليك CliQ»; CliQ's logo already
+       says its name, so beside it only its hint shows) */
+    payCliq: "كليك",
+    hintCliq: "تحويل بنكي فوري",
+    hintCash: "ادفع نقدًا عند استلام الطلب",
+    hintCard: "سيتواصل معك المتجر بخصوص الدفع",
+    cardSoon: "بطاقة · قريبًا",
     payCash: "الدفع عند الاستلام",
     payCard: "بطاقة",
     cardNote: "لا تُطلب بيانات البطاقة ولا يُخصم أي مبلغ الآن. سيتواصل معك المتجر بخصوص الدفع.",
@@ -226,7 +256,14 @@ const words = {
     errCheck: "تعذّر قبول بعض معلوماتك. راجعها، ثم حاول مرة أخرى.",
     couponFail: "تعذّر التحقق من الكود. حاول مرة أخرى.",
     placedTitle: "شكرًا لك، وصلنا طلبك",
-    placedBoth: "طلب رقم {id}. سيتواصل معك المتجر على رقمك {phone} أو بريدك الإلكتروني {email} لتأكيده.",
+    placedContact: "سيتواصل معك المتجر لتأكيده على",
+    orderNo: "طلب رقم",
+    copyNo: "نسخ رقم الطلب",
+    copied: "تم نسخ رقم الطلب",
+    notCopied: "تعذّر نسخ رقم الطلب",
+    cashNext: "ادفع نقدًا عند وصول طلبك.",
+    cashNextPickup: "ادفع نقدًا عند استلام طلبك من المتجر.",
+    cardNext: "لم يُخصم أي مبلغ من بطاقتك. سيتواصل معك المتجر بخصوص الدفع.",
     placedCard: "لم يُخصم أي مبلغ من بطاقتك.",
     placedReview: "هذا طلب كبير، لذلك سيؤكده المتجر معك قبل تجهيزه.",
     yourOrder: "طلبك",
@@ -500,6 +537,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       /* his details from his last visit to this store, in this browser (a reload no longer loses what he typed) */
       const d = keptDetails(orderTo);
       if (d) setForm((f) => ({ ...f, ...d }));
+      /* he gave only his email last time: the email stays his choice */
+      if (d && !d.phone?.trim() && d.email?.trim()) setContact("email");
       return;
     }
     /* an order was on its way when the page was left: its details come back as they were sent, so sending it again
@@ -510,6 +549,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
       setForm({ name: str(c.name, ORDER_LIMITS.name), phone: str(c.phone, 20), email: str(c.email, ORDER_LIMITS.email), city: str(c.city, 60), address: str(c.address, ORDER_LIMITS.address), note: str(c.note, ORDER_LIMITS.note) });
       if (c.fulfil === "pickup" || c.fulfil === "delivery") setFulfil(c.fulfil);
+      if (c.contact === "email" || c.contact === "phone") setContact(c.contact);
       if (c.pay === "cliq" || c.pay === "cash" || c.pay === "card") setPay(c.pay);
       if (typeof c.speed === "string" && (SHIP_LEVELS.includes(c.speed as ShipLevel) || OWN_SPEED_ID.test(c.speed))) setSpeedPicked(c.speed);
       if (typeof o.coupon === "string" && o.coupon) void applyRemoteCoupon(o.coupon, true);
@@ -537,9 +577,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   }, [orderTo]);
   const [step, setStep] = useState<"cart" | "details" | "done">("cart");
   const [form, setForm] = useState({ name: "", phone: "", email: "", city: "", address: "", note: "" });
-  /* the public store: the basket is kept on the server too once he typed a valid email or mobile, so the store can
-     remind him of it if he leaves (visitorCart.ts); not while an order is on its way or just placed */
-  const serverCart = useServerCart(orderTo, lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}) })), form, lang, sending || step === "done");
+  /* how the store reaches him (owner, 15 Dec 2026): his phone or his email. A delivered order always needs the phone
+     (the courier calls him), and so does every order while Diwan has email-only checkout off (email_checkout); then the
+     email is an optional field under it. Worked out below, once the delivery choice is known (contact, sent). */
+  const [contactRaw, setContact] = useState<"phone" | "email">("phone");
   /* what he types is kept for this store in this browser as he types it (not the note, which is for one order) */
   useEffect(() => {
     if (orderTo) keepDetails(orderTo, form);
@@ -604,6 +645,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* his own courier and no fee ever set: no fee is charged and the cart says the store confirms it (never a false "Free") */
   const feeAsk = feeTerms ? feeTerms.fee === null : !fast && !!offer && offer.fee === null;
   const DELIVERY_FEE = feeAsk ? 0 : feeTerms?.fee ?? fast?.fee ?? offer?.fee ?? 0;
+  /* the phone is a must: something is delivered to him, or Diwan has email-only checkout off. Otherwise he chooses
+     phone or email, and only the one he chose is sent */
+  const phoneMust = (ships && fulfil === "delivery") || !platform.email_checkout.on;
+  const contact: "phone" | "email" = phoneMust ? "phone" : contactRaw;
+  const sent = phoneMust ? form : contact === "phone" ? { ...form, email: "" } : { ...form, phone: "" };
+  /* the public store: the basket is kept on the server too once he typed a valid email or mobile, so the store can
+     remind him of it if he leaves (visitorCart.ts); not while an order is on its way or just placed */
+  const serverCart = useServerCart(orderTo, lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}) })), sent, lang, sending || step === "done");
   const [payPicked, setPay] = useState<Pay>("cliq");
   /* a way to pay switched off in Diwan while the page is open is never kept: the first one still on is chosen */
   const pay: Pay | null = pays.includes(payPicked) ? payPicked : pays[0] ?? null;
@@ -811,7 +860,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       lines: lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}) })),
       /* the Dukkan Ship speed only when Dukkan Ship takes it to him (the server prices it and checks it is his to have) */
       /* (or his own courier's option, by its id, when his courier takes it) */
-      customer: { ...form, fulfil, pay, ...((dukkanDelivers || ownDelivers) && speed ? { speed: speedKey(speed) } : {}) },
+      customer: { ...sent, contact, fulfil, pay, ...((dukkanDelivers || ownDelivers) && speed ? { speed: speedKey(speed) } : {}) },
       ...(cp?.ok ? { coupon: cp.coupon.code } : {}),
     };
     const fp = JSON.stringify(order);
@@ -856,7 +905,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     const sentKey = attemptKey.current?.key;
     if ((!status || status >= 500) && sentKey && !previousKey.current.includes(sentKey)) previousKey.current = [...previousKey.current, sentKey].slice(-5);
     if (j.result === "ok" && j.order) {
-      shownPlaced(j.order, form.phone, form.email, pay);
+      shownPlaced(j.order, sent.phone, sent.email, pay);
       return;
     }
     if (j.result === "changed" && Array.isArray(j.items)) {
@@ -941,6 +990,11 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         setChoicesFix(storeNow);
         if (!storeNow.cities || !(storeNow.cities.en.includes(form.city) || storeNow.cities.ar.includes(form.city))) setForm((x) => ({ ...x, city: "" }));
       }
+      /* the phone was asked while he chose email: Diwan turned email-only checkout off since this page read it */
+      if (f.has("phone") && contact === "email") {
+        setContact("phone");
+        void refreshPublicSettings(true);
+      }
       const next: typeof errors = {};
       if (f.has("name")) next.name = w.errName;
       if (f.has("phone")) next.phone = w.errMobile;
@@ -1018,7 +1072,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     setSendErr("");
     if (noDelivery) return setSendErr(w.noDelivery);
     if (!pays.length) return setSendErr(w.noPay);
-    const checked = checkCheckout({ ...form, pay, fulfil }, { pickup, delivery: canDeliver, pays, cities, ships });
+    const checked = checkCheckout({ ...sent, contact, pay, fulfil }, { pickup, delivery: canDeliver, pays, cities, ships, emailOnly: platform.email_checkout.on });
     const bad = new Set<CheckoutField>(checked.ok ? [] : checked.errors);
     const next: typeof errors = {};
     if (bad.has("name")) next.name = w.errName;
@@ -1076,6 +1130,26 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       return setSendErr(w.errSave);
     }
     pushNotification("orderCreated", { id: String(id), name: checked.value.customer, total: amount(sum) });
+    /* the same thank-you as on the public store */
+    setPlaced({
+      number: id,
+      items: priced.items,
+      subtotal: priced.subtotal,
+      discount: off,
+      coupon: used.coupon ? used.coupon.code : null,
+      delivery: toFils(fee),
+      fulfil: checked.value.fulfil,
+      feeOpen: feeAsk && fee === 0 && !(!ships || used.freeDelivery || checked.value.fulfil === "pickup"),
+      review: false,
+      total: sum,
+      speed: fast ? fast.level : null,
+      speedName: fast ? speedName(fast, lang) : "",
+      speedTime: fast ? fast.time[lang] : "",
+      phone: checked.value.phone ? `0${checked.value.phone.slice(4)}` : "",
+      email: checked.value.email,
+      pay,
+      ships,
+    });
     setDoneId(id);
     setStep("done");
     setChanged(false);
@@ -1264,22 +1338,26 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     if (empty) empty.focus();
     else next();
   };
+  /* one of his details: its label (a star when it must be filled), the box, and its message or hint under it */
+  const detail = (k: "name" | "phone" | "email", label: string, must: boolean, hint?: string) => (
+    <div key={k}>
+      <label htmlFor={`co-${k}`} className={s.label}>{label}{must && <> <span className="text-rose-600">*</span></>}</label>
+      <input id={`co-${k}`} type={k === "email" ? "email" : k === "phone" ? "tel" : "text"} value={form[k]} maxLength={k === "name" ? ORDER_LIMITS.name : k === "email" ? ORDER_LIMITS.email : 20} onChange={(e) => set(k, e.target.value)} dir={k === "name" ? undefined : "ltr"} autoComplete={k === "phone" ? "tel" : k === "email" ? "email" : "name"} inputMode={k === "phone" ? "tel" : k === "email" ? "email" : undefined} placeholder={k === "phone" ? "07X XXX XXXX" : k === "email" ? "name@example.com" : undefined} aria-required={must} aria-invalid={!!errors[k]} aria-describedby={errors[k] || hint ? `co-${k}-hint` : undefined} className={`${field(errors[k])} ${k === "name" ? "" : "text-start"}`} />
+      {errors[k] ? <p id={`co-${k}-hint`} className="mt-1 text-xs text-rose-600">{errors[k]}</p> : hint ? <p id={`co-${k}-hint`} className="mt-1 text-xs opacity-60">{hint}</p> : null}
+    </div>
+  );
+  /* a choice drawn as a card around a real radio (hidden, still reached by Tab and the arrows): the keyboard's focus
+     shows as a ring in the store's colour */
+  const focusRing = "has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--sf-primary)]";
+  const payName = (k: Pay) => (k === "cliq" ? w.payCliq : k === "cash" ? w.payCash : w.payCard);
   const detailsView = (
-    <div className={s.form} onKeyDown={enterMoves}>
+    <div className={s.form} onKeyDown={enterMoves} style={iconColours}>
       <div className="flex items-baseline justify-between gap-2">
         <h3 className={s.formTitle} style={luxe ? heading : undefined}>{w.details}</h3>
         <p className="text-[11px] opacity-60">{w.required.split("*")[0]}<span className="text-rose-600">*</span>{w.required.split("*")[1]}</p>
       </div>
       <div className={luxe ? "grid gap-3 sm:grid-cols-2" : "space-y-3"}>
-        {/* every order asks a name, a phone number and an email (the same rule on the server: safeOrder checkCheckout) */}
-        {(["name", "phone", "email"] as const).map((k) => (
-          <div key={k}>
-            <label htmlFor={`co-${k}`} className={s.label}>{w[k]} <span className="text-rose-600">*</span></label>
-            <input id={`co-${k}`} type={k === "email" ? "email" : k === "phone" ? "tel" : "text"} value={form[k]} maxLength={k === "name" ? ORDER_LIMITS.name : k === "email" ? ORDER_LIMITS.email : 20} onChange={(e) => set(k, e.target.value)} dir={k === "name" ? undefined : "ltr"} autoComplete={k === "phone" ? "tel" : k === "email" ? "email" : "name"} inputMode={k === "phone" ? "tel" : k === "email" ? "email" : undefined} placeholder={k === "phone" ? "07X XXX XXXX" : k === "email" ? "name@example.com" : undefined} aria-invalid={!!errors[k]} aria-describedby={k === "name" ? undefined : `co-${k}-hint`} className={`${field(errors[k])} ${k === "name" ? "" : "text-start"}`} />
-            {k === "email" && !errors.email && <p id="co-email-hint" className="mt-1 text-xs opacity-60">{w.contactHint}{orderTo ? ` ${w.cartHint}` : ""}</p>}
-            {errors[k] && <p id={k === "name" ? undefined : `co-${k}-hint`} className="mt-1 text-xs text-rose-600">{errors[k]}</p>}
-          </div>
-        ))}
+        {detail("name", w.name, true)}
       </div>
       {/* the ways the store offers: delivery and pickup, or pickup alone when he has no delivery choice yet */}
       {pickup && ships && (
@@ -1287,7 +1365,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           <p className={s.label}>{w.fulfil}</p>
           <div className={`grid gap-2 ${fulfils.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
             {fulfils.map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={fulfil === k} onClick={() => { setFulfil(k); setErrors((e) => ({ ...e, city: undefined, address: undefined })); }} className={choice(fulfil === k)}>
+              <button key={k} type="button" role="radio" aria-checked={fulfil === k} onClick={() => { setFulfil(k); setErrors((e) => ({ ...e, city: undefined, address: undefined, phone: undefined, email: undefined })); }} className={choice(fulfil === k)}>
                 {k === "delivery" ? w.fulfilDelivery : w.fulfilPickup}
               </button>
             ))}
@@ -1295,12 +1373,39 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           {fulfil === "pickup" && <p className="mt-2 text-xs opacity-70">{w.pickupNote}</p>}
         </div>
       )}
+      {/* how the store reaches him (owner, 15 Dec 2026): his phone or his email, the one he picks; a delivered order (or
+          every order while Diwan has email-only checkout off) asks the phone, with the email optional under it. The same
+          rule on the server: safeOrder checkCheckout */}
+      <div className="space-y-3">
+        {!phoneMust && (
+          <fieldset>
+            <legend className={s.label}>{w.contactBy}</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(["phone", "email"] as const).map((k) => (
+                <label key={k} className={`${choice(contact === k)} flex cursor-pointer items-center justify-center gap-2 ${focusRing}`}>
+                  <input type="radio" name="co-contact" value={k} checked={contact === k} onChange={() => { setContact(k); setErrors((e) => ({ ...e, phone: undefined, email: undefined })); }} className="sr-only" />
+                  {k === "phone" ? phoneGlyph : mailGlyph}
+                  {w[k]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <div className={luxe && phoneMust ? "grid gap-3 sm:grid-cols-2" : "space-y-3"}>
+          {contact === "phone" && detail("phone", w.phone, true, phoneMust && ships && fulfil === "delivery" && platform.email_checkout.on ? w.phoneWhy : undefined)}
+          {/* (the line that the store uses it to reach him is gone: owner, 15 Dec 2026) */}
+          {phoneMust
+            ? detail("email", w.emailOptional, false, orderTo ? w.cartHint : undefined)
+            : contact === "email" && detail("email", w.email, true, orderTo ? w.cartHint : undefined)}
+        </div>
+      </div>
       {fulfil === "delivery" && ships && !noDelivery && (
         <div className={luxe ? "grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "space-y-3"}>
           <div>
             <label htmlFor="co-city" className={s.label}>{w.city} <span className="text-rose-600">*</span></label>
             <select id="co-city" value={form.city} onChange={(e) => set("city", e.target.value)} aria-invalid={!!errors.city} className={field(errors.city)}>
-              <option value="">—</option>
+              {/* a prompt, not a city: it can't be picked again once a city is chosen */}
+              <option value="" disabled>{w.chooseCity}</option>
               {cities[lang].map((x) => <option key={x} value={x}>{x}</option>)}
             </select>
             {errors.city && <p className="mt-1 text-xs text-rose-600">{errors.city}</p>}
@@ -1341,20 +1446,45 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <label htmlFor="co-note" className={s.label}>{w.note}</label>
         <textarea id="co-note" value={form.note} onChange={(e) => set("note", e.target.value)} rows={2} maxLength={ORDER_LIMITS.note} className={`${field()} h-auto resize-none py-2`} />
       </div>
-      <div role="radiogroup" aria-label={w.pay}>
-        <p className={s.label}>{w.pay}</p>
+      {/* the ways to pay (owner, 15 Dec 2026): a soft card per way, a real radio (hidden, reached by Tab and the arrows)
+          drawn on the start side with the way's mark and its name once (CliQ: its logo, which says it) and a one-line
+          hint under it. The one picked: the store's colour on its border, a light tint of it and its radio; the others
+          muted. One way alone still shows as its card, picked (components/PaymentMethodIcon.tsx, the merchant's marks) */}
+      <fieldset>
+        <legend className={s.label}>{w.pay}</legend>
         {/* no way to pay: said once, above the order button (cantOrder) */}
-        <div className={`grid gap-2 ${pays.length === 1 ? "grid-cols-1" : pays.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
-          {pays.map((k) => (
-            <button key={k} type="button" role="radio" aria-checked={pay === k} onClick={() => setPay(k)} className={choice(pay === k)}>
-              {k === "cliq" ? w.payCliq : k === "cash" ? w.payCash : w.payCard}
-            </button>
-          ))}
+        <div className="grid gap-2">
+          {pays.map((k) => {
+            const on = pay === k;
+            return (
+              <label key={k} className={`flex min-h-[60px] cursor-pointer items-center gap-3 rounded-[var(--sf-ri,14px)] border px-3.5 py-3 transition-colors ${on ? "border-[var(--sf-primary)] bg-[color-mix(in_srgb,var(--sf-primary)_7%,transparent)]" : "border-sf-text/15 hover:border-sf-text/30"} ${focusRing}`}>
+                <input type="radio" name="co-pay" value={k} checked={on} onChange={() => setPay(k)} className="sr-only" />
+                <span aria-hidden className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-[1.5px] transition-colors ${on ? "border-[var(--sf-primary)]" : "border-sf-text/30"}`}>
+                  <span className={`h-2 w-2 rounded-full bg-[var(--sf-primary)] transition-transform ${on ? "scale-100" : "scale-0"}`} />
+                </span>
+                <PaymentMethodIcon method={k === "cash" ? "cod" : k} size={24} className={on ? "" : "opacity-80"} />
+                <span className={`min-w-0 flex-1 text-start ${on ? "" : "opacity-75"}`}>
+                  {k === "cliq" ? <span className="sr-only">{w.payCliq}</span> : <span className="block text-sm font-bold leading-snug">{payName(k)}</span>}
+                  <span className={`block text-xs leading-snug opacity-70 ${k === "cliq" ? "" : "mt-0.5"}`}>{k === "cliq" ? w.hintCliq : k === "cash" ? w.hintCash : w.hintCard}</span>
+                </span>
+              </label>
+            );
+          })}
+          {/* card, while it isn't a way to pay here: greyed out after the others, its radio off and never picked */}
+          {!pays.includes("card") && pays.length > 0 && (
+            <label aria-disabled="true" className="flex min-h-[60px] cursor-not-allowed items-center gap-3 rounded-[var(--sf-ri,14px)] border border-dashed border-sf-text/15 px-3.5 py-3 opacity-50">
+              <input type="radio" name="co-pay" value="card" disabled className="sr-only" />
+              <span aria-hidden className="h-[18px] w-[18px] shrink-0 rounded-full border-[1.5px] border-sf-text/30" />
+              <PaymentMethodIcon method="card" size={24} />
+              <span className="min-w-0 flex-1 text-start text-sm font-bold leading-snug">{w.cardSoon}</span>
+            </label>
+          )}
         </div>
+        {/* Diwan's note beside the way picked (CliQ with none: the default line) */}
         {pay && cliqOr(pay) && <p dir="auto" className="mt-2 text-xs opacity-70">{cliqOr(pay)}</p>}
         {/* no payment is taken yet: only a card says so (cash and CliQ have nothing to charge online); no "test order" wording reaches the customer */}
         {pay === "card" && <p className="mt-2 text-xs opacity-70">{w.cardNote}</p>}
-      </div>
+      </fieldset>
     </div>
   );
 
@@ -1369,25 +1499,43 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       </div>
     </div>
   );
-  const doneView = orderTo && placed ? (
-    /* the public store: the order as the server placed it, its number, what is in it and its total */
-    <div className="grid place-items-center py-8 text-center">
-      <div className="w-full max-w-sm">
-        <span className={s.badge} style={s.badgeStyle}>{check}</span>
+  /* the way he pays and what happens next with it: CliQ's line from Diwan (or the default), cash when it reaches him
+     or when he collects it, a card that nothing was charged */
+  const payNext = (p: Pay, how: Fulfil) => (p === "cash" ? payNote(platform, storePayKey(p), lang) || (how === "pickup" ? w.cashNextPickup : w.cashNext) : p === "card" ? payNote(platform, storePayKey(p), lang) || w.cardNext : cliqOr(p));
+  /* The thank-you (owner, 15 Dec 2026: rebuilt in the redesign's language, the public store and the merchant's preview
+     alike): a tick that draws itself, the order number as a chip that copies, how the store will reach him, the way he
+     pays with its next step, and the order under one summary, with a button back to the store in its own style */
+  const doneView = placed ? (
+    <div className="py-6" style={iconColours}>
+      <div className="text-center">
+        <SuccessMark />
         <h3 className={s.stateTitle} style={heading}>{w.placedTitle}</h3>
-        {/* the number or address kept in its own direction inside an Arabic sentence */}
-        <p className="mt-1.5 text-sm leading-relaxed opacity-70">
-          {(() => {
-            const [before, rest = ""] = w.placedBoth.replace("{id}", String(placed.number)).split("{phone}");
-            const [middle, after = ""] = rest.split("{email}");
-            return <>{before}<bdi dir="ltr">{placed.phone}</bdi>{middle}<bdi dir="ltr">{placed.email}</bdi>{after}</>;
-          })()}
-        </p>
-        {placed.review && <p className="mt-1 text-xs font-semibold opacity-70">{w.placedReview}</p>}
-        {placed.pay === "card" && <p className="mt-1 text-xs font-semibold opacity-70">{w.placedCard}</p>}
-        {placed.pay === "cliq" && <p dir="auto" className="mt-1 text-xs font-semibold opacity-70">{cliqOr("cliq")}</p>}
-        <div className="mt-5 rounded-[var(--sf-ri,10px)] bg-sf-text/[0.04] p-4 text-start">
-          <p className="text-sm font-bold">{w.yourOrder} <span dir="ltr">#{placed.number}</span></p>
+        <OrderChip number={placed.number} words={w} />
+        {placed.review && <p className="mx-auto mt-2 max-w-xs text-xs font-semibold opacity-70">{w.placedReview}</p>}
+      </div>
+      <div className="mt-5 space-y-2.5">
+        {/* how the store will reach him: the phone and/or the email he gave */}
+        {(placed.phone || placed.email) && (
+          <div className="rounded-[var(--sf-ri,12px)] border border-sf-text/10 p-3 text-start">
+            <p className="text-xs opacity-60">{w.placedContact}</p>
+            {placed.phone && <p className="mt-1.5 flex items-center gap-2 text-sm font-bold">{phoneGlyph}<bdi dir="ltr">{placed.phone}</bdi></p>}
+            {placed.email && <p className="mt-1.5 flex min-w-0 items-center gap-2 text-sm font-bold">{mailGlyph}<bdi dir="ltr" className="min-w-0 truncate">{placed.email}</bdi></p>}
+          </div>
+        )}
+        {/* the way he pays, its mark, and its next step */}
+        {placed.pay && (
+          <div className="flex items-start gap-3 rounded-[var(--sf-ri,12px)] bg-sf-primary/[0.08] p-3 text-start">
+            <PaymentMethodIcon method={placed.pay === "cash" ? "cod" : placed.pay} size={24} className="mt-0.5" />
+            <div className="min-w-0">
+              {/* the name once (CliQ: its logo says it, so only a screen reader hears it) */}
+              {placed.pay === "cliq" ? <p className="sr-only">{w.pay}: {payName(placed.pay)}</p> : <p className="text-sm font-bold">{payName(placed.pay)}</p>}
+              {payNext(placed.pay, placed.fulfil) && <p dir="auto" className="mt-0.5 text-xs leading-relaxed opacity-75">{payNext(placed.pay, placed.fulfil)}</p>}
+            </div>
+          </div>
+        )}
+        {/* the order under one summary: its products, then every amount down to the total */}
+        <div className="rounded-[var(--sf-ri,12px)] bg-sf-text/[0.04] p-4 text-start">
+          <p className="text-sm font-bold">{w.summary}</p>
           <ul className="mt-2 space-y-1.5 text-sm">
             {placed.items.map((it) => (
               <li key={`${it.id}|${it.size ?? ""}`} className="flex justify-between gap-3">
@@ -1396,7 +1544,6 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
               </li>
             ))}
           </ul>
-          {/* the subtotal, the coupon and the delivery, so the lines add up to the total */}
           <div className="mt-3 space-y-1.5 border-t border-sf-text/10 pt-3 text-sm">
             <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(placed.subtotal)}</span></p>
             {placed.discount > 0 && (
@@ -1407,6 +1554,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             ) : (
               <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}{placed.speed && placed.speed !== "standard" && <> · <bdi>{placed.speedName}</bdi></>}</span><span dir="auto">{placed.delivery === 0 ? w.free : amount(placed.delivery)}</span></p>
             ))}
+            {placed.fulfil === "pickup" && placed.ships && <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span>{w.pickupLine}</span></p>}
             {/* the speed it goes at and how long it takes */}
             {placed.fulfil === "delivery" && placed.ships && placed.speed && placed.speed !== "standard" && (
               <p className="flex items-center gap-1.5 text-xs font-semibold opacity-80"><SpeedArt level={placed.speed} width={30} store /><span><bdi>{placed.speedName}</bdi>{placed.speedTime && <> · <bdi>{placed.speedTime}</bdi></>}</span></p>
@@ -1414,8 +1562,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           </div>
           <p className="mt-3 flex justify-between gap-3 border-t border-sf-text/10 pt-3 text-sm font-bold"><span>{placed.feeOpen ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(placed.total)}</span></p>
         </div>
-        <button type="button" onClick={onClose} className={`${s.cta} mx-auto mt-5 !w-auto px-7`} style={s.ctaStyle}>{w.done}</button>
       </div>
+      <button type="button" onClick={onClose} className={`${s.cta} mt-5`} style={s.ctaStyle}>{w.done}</button>
     </div>
   ) : centered(check, w.doneTitle, w.doneText.replace("{id}", String(doneId)), w.done, pay === "cliq" ? cliqOr("cliq") : undefined);
   const emptyView = centered(icons.bag, w.empty, w.emptyHint, w.keepShopping);
@@ -1471,7 +1619,9 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         aria-modal="true"
         aria-label={step === "done" ? w.headPlaced : w.title}
         tabIndex={-1}
-        className={`absolute flex flex-col bg-[var(--sf-bg)] text-[var(--sf-text)] outline-none transition duration-300 ease-out ${s.shell} ${open ? s.shown : s.hidden}`}
+        /* on a computer everything in it is drawn a little smaller, as at 90% (owner, 15 Dec 2026: "zoom out a bit"), only
+           here, never the page; on a phone it stays as it is, so its taps and words keep their size */
+        className={`absolute flex flex-col bg-[var(--sf-bg)] text-[var(--sf-text)] outline-none transition duration-300 ease-out md:[zoom:0.9] ${s.shell} ${open ? s.shown : s.hidden}`}
         style={s.shellStyle}
       >
         {luxe ? (
@@ -1543,6 +1693,58 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   );
 }
 
+/* The checkout's icons follow the store, not the dashboard: their outline is the text's colour (so they show on light and
+   dark stores alike) and their one pale shape the store's own colour (the two-tone icon rule) */
+const iconColours = { "--icon-line": "currentColor", "--icon-tint": "color-mix(in srgb, var(--sf-primary) 28%, transparent)" } as CSSProperties;
+const phoneGlyph = (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+    <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" fill="var(--icon-tint)" stroke="none" />
+    <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+    <path d="M10.5 18.5h3" />
+  </svg>
+);
+const mailGlyph = (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+    <rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="var(--icon-tint)" stroke="none" />
+    <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+    <path d="m3.5 7 8.5 6 8.5-6" />
+  </svg>
+);
+
+/* The thank-you's tick: the store's colour pops in with a soft ring going out from it, then the tick draws itself
+   (still, already drawn, for a visitor who asked for less motion) */
+function SuccessMark() {
+  const reduced = useReducedMotion() ?? false;
+  const ease = [0.22, 1, 0.36, 1] as [number, number, number, number];
+  return (
+    <span aria-hidden className="relative mx-auto grid h-20 w-20 place-items-center">
+      {!reduced && <motion.span className="absolute inset-2 rounded-full bg-[var(--sf-primary)]" initial={{ scale: 0.8, opacity: 0.35 }} animate={{ scale: 1.45, opacity: 0 }} transition={{ duration: 1, ease: "easeOut", delay: 0.3 }} />}
+      <motion.span className="absolute inset-0 rounded-full bg-sf-primary/15" initial={reduced ? false : { scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 240, damping: 18 }} />
+      <motion.span className="relative grid h-14 w-14 place-items-center rounded-full" style={{ background: "var(--sf-primary)", color: "var(--sf-on)" }} initial={reduced ? false : { scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 320, damping: 17, delay: 0.08 }}>
+        <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+          <motion.path d="m5.5 12.5 4 4L18.5 7.5" initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.38, delay: 0.32, ease }} />
+        </svg>
+      </motion.span>
+    </span>
+  );
+}
+
+/* The order number as a chip: pressed (or Enter / Space), it copies the number, its glyph turns into a tick for a
+   moment and a screen reader hears that it was copied (components/CopyButton.tsx, the row-as-button pieces) */
+function OrderChip({ number, words }: { number: number; words: { orderNo: string; copyNo: string; copied: string; notCopied: string } }) {
+  const { state, pulse, copy } = useCopyFeedback();
+  return (
+    <>
+      <button type="button" onClick={() => void copy(String(number))} aria-label={`${words.copyNo} ${number}`} className="mx-auto mt-3 inline-flex items-center gap-2 rounded-full border border-sf-text/15 bg-sf-text/[0.04] py-1.5 pe-2.5 ps-3.5 text-sm font-bold transition hover:bg-sf-text/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-primary)]">
+        <span className="font-semibold opacity-70">{words.orderNo}</span>
+        <bdi dir="ltr">#{number}</bdi>
+        <CopyGlyph state={state} pulse={pulse} size={18} className="![--icon-line:currentColor] ![--icon-tint:color-mix(in_srgb,var(--sf-primary)_28%,transparent)]" />
+      </button>
+      <CopyStatus state={state} copied={words.copied} failed={words.notCopied} />
+    </>
+  );
+}
+
 const svg = (d: string, w = 2) => (
   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
 );
@@ -1574,7 +1776,8 @@ const skins: Record<CartStyle, Skin> = {
   /* The store's own: a side panel with soft cards, a two-step bar and an icon to remove */
   drawer: {
     dim: "bg-black/40 backdrop-blur-[2px]",
-    shell: "inset-y-0 end-0 w-full max-w-[420px] shadow-2xl",
+    /* a little wider on a computer (owner, 15 Dec 2026: 504px as drawn at the panel's 90%), the whole width on a phone */
+    shell: "inset-y-0 end-0 w-full max-w-[560px] shadow-2xl",
     shown: "translate-x-0",
     hidden: "ltr:translate-x-full rtl:-translate-x-full",
     head: "flex items-center justify-between gap-3 px-4 pb-2.5 pt-4",
@@ -1627,7 +1830,7 @@ const skins: Record<CartStyle, Skin> = {
   /* The fashion chain's bag: square, black hairlines, small capitals, tall photos and words to remove */
   editorial: {
     dim: "bg-black/50",
-    shell: "inset-y-0 end-0 w-full max-w-[460px]",
+    shell: "inset-y-0 end-0 w-full max-w-[600px]",
     shown: "translate-x-0",
     hidden: "ltr:translate-x-full rtl:-translate-x-full",
     head: "flex items-center justify-between gap-3 border-b-2 border-[var(--sf-text)] px-5 py-4",
@@ -1731,7 +1934,7 @@ const skins: Record<CartStyle, Skin> = {
   /* The playful card: it floats off the edge, with bold outlines, hard shadows, chunky round buttons and a sticker count */
   pop: {
     dim: "bg-black/25",
-    shell: "bottom-3 end-3 max-h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)] max-w-[420px] overflow-hidden rounded-[28px] border-2 border-[var(--sf-text)]",
+    shell: "bottom-3 end-3 max-h-[calc(100%-1.5rem)] w-[calc(100%-1.5rem)] max-w-[560px] overflow-hidden rounded-[28px] border-2 border-[var(--sf-text)]",
     shellStyle: hard(6),
     shown: "translate-x-0 rotate-0",
     hidden: "ltr:translate-x-[calc(100%+2rem)] rtl:-translate-x-[calc(100%+2rem)] ltr:rotate-2 rtl:-rotate-2",

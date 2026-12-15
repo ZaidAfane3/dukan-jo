@@ -142,7 +142,7 @@ export function ShareMenu({ url, title, lang, fileName = "store-qr", label, disa
     { key: "telegram", label: w.telegram, icon: icons.plane, href: `https://t.me/share/url?url=${u}&text=${before}` },
     { key: "email", label: w.email, icon: icons.mail, href: `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(message)}` },
   ];
-  const row = "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start text-sm font-semibold text-fg transition hover:bg-soft focus-visible:bg-soft focus-visible:outline-none";
+  const row = "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start text-sm font-semibold text-fg transition duration-200 hover:bg-dk-hover focus-visible:bg-dk-hover focus-visible:outline-none";
 
   return (
     /* tabbing out of the menu closes it, as a press outside does */

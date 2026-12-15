@@ -179,7 +179,8 @@ export type Content = {
       kinds: string[];
       nameLabels: string[];
       namePhs: string[];
-      phoneLabel: string;
+      /* the number field's label for each kind (a shipping company, a person) */
+      phoneLabels: string[];
       phoneHint: string;
       phoneInvalid: string;
       proofLabel: string;
@@ -198,7 +199,6 @@ export type Content = {
       proofTooBig: string;
       proofType: string;
       proofMax: string;
-      localNote: string;
       serverNote: string;
       proofSending: string;
       proofFailed: string;
@@ -695,7 +695,7 @@ export const content: Record<Lang, Content> = {
         kinds: ["Shipping company", "An individual"],
         nameLabels: ["Shipping company name", "Name of the person you work with"],
         namePhs: ["Enter the company name", "Enter the person's name"],
-        phoneLabel: "Their phone number",
+        phoneLabels: ["Shipping company contact number", "Their phone number"],
         phoneHint: "The number we can reach them on.",
         phoneInvalid: "Enter a valid mobile number, e.g. 0791234567",
         proofLabel: "Proof for this partner",
@@ -704,13 +704,12 @@ export const content: Record<Lang, Content> = {
         errProof: "Add at least one proof for this partner to finish this step.",
         errProofWait: "Wait until your files have finished uploading, then save.",
         proofMissing: "Send a proof for your delivery partner to finish this step.",
-        deliveryWaits: "Customers can't choose delivery with your own shipping until the Dukkan team approves a proof for this partner. Until then your checkout offers pickup only, if you turn it on above.",
+        deliveryWaits: "Customers can't choose delivery with your own shipping until the Dukkan team approves a proof for this partner. Until then your checkout offers pickup only, if you turn it on in Delivery options.",
         proofAdd: "Upload your documents",
         proofLimit: "Up to 5 files, 5 MB each. PNG, JPG, WebP or PDF. Files that were not accepted don't count, so you can send new ones any time.",
         proofTooBig: "That file is larger than 5 MB.",
         proofType: "Only PNG, JPG, WebP or PDF files are allowed (not HEIC or GIF). Take a screenshot of it, or save it as JPG.",
         proofMax: "You can have up to 5 files waiting or approved. Remove one to add another (files that were not accepted don't count).",
-        localNote: "In this prototype your files stay on your device and are not uploaded.",
         serverNote: "Your files are sent to the Dukkan team to check. Only the team can see them.",
         proofSending: "Uploading…",
         proofFailed: "That file could not be uploaded. Check your connection and try again.",
@@ -776,7 +775,7 @@ export const content: Record<Lang, Content> = {
         hint: "This is the link your customers use to visit your store.",
         prefix: STORE_PREFIX,
         ph: "your-store",
-        examples: `Examples: ${STORE_PREFIX}brandname or ${STORE_PREFIX}brand-name`,
+        examples: `Examples: ${STORE_PREFIX}oud-house or ${STORE_PREFIX}amman-perfumes`,
         invalid: "Use 3 to 30 letters (a to z), numbers or hyphens. It can't start or end with a hyphen.",
         errEmpty: "Choose your store link.",
         previewHint: "Your store link appears in the browser tab and when your store is shared",
@@ -1278,7 +1277,7 @@ export const content: Record<Lang, Content> = {
         kinds: ["شركة شحن", "شخص"],
         nameLabels: ["اسم شركة الشحن", "اسم الشخص الذي تتعامل معه"],
         namePhs: ["أدخل اسم الشركة", "أدخل اسم الشخص"],
-        phoneLabel: "رقم هاتفه",
+        phoneLabels: ["رقم تواصل شركة الشحن", "رقم هاتفه"],
         phoneHint: "الرقم الذي يمكننا التواصل معه عليه.",
         phoneInvalid: "أدخل رقم جوال صحيح، مثل 0791234567",
         proofLabel: "إثباتات هذه الجهة",
@@ -1287,13 +1286,12 @@ export const content: Record<Lang, Content> = {
         errProof: "أضف إثباتًا واحدًا على الأقل لهذه الجهة لإكمال هذه الخطوة.",
         errProofWait: "انتظر حتى ينتهي رفع ملفاتك، ثم احفظ.",
         proofMissing: "أرسل إثباتًا لجهة التوصيل لإكمال هذه الخطوة.",
-        deliveryWaits: "لا يستطيع العملاء اختيار التوصيل بطريقة شحنك الخاصة حتى يوافق فريق دكان على إثبات لهذه الجهة. حتى ذلك الحين يعرض متجرك عند الطلب الاستلام من المتجر فقط، إن فعّلته في الأعلى.",
+        deliveryWaits: "لا يستطيع العملاء اختيار التوصيل بطريقة شحنك الخاصة حتى يوافق فريق دكان على إثبات لهذه الجهة. حتى ذلك الحين يعرض متجرك عند الطلب الاستلام من المتجر فقط، إن فعّلته في خيارات التوصيل.",
         proofAdd: "ارفع مستنداتك",
         proofLimit: "حتى 5 ملفات، 5 ميغابايت لكل ملف، بصيغة PNG أو JPG أو WebP أو PDF. الملفات غير المقبولة لا تُحسب، فيمكنك إرسال ملفات جديدة في أي وقت.",
         proofTooBig: "حجم الملف أكبر من 5 ميغابايت.",
         proofType: "يُسمح بملفات PNG وJPG وWebP وPDF فقط (لا HEIC ولا GIF). التقط صورة شاشة له أو احفظه بصيغة JPG.",
         proofMax: "يمكن أن يكون لديك 5 ملفات كحد أقصى بانتظار المراجعة أو مقبولة. احذف ملفًا لتضيف غيره (الملفات غير المقبولة لا تُحسب).",
-        localNote: "في هذا النموذج الأولي تبقى ملفاتك على جهازك ولا تُرفع.",
         serverNote: "تُرسَل ملفاتك إلى فريق دكان لمراجعتها، ولا يراها أحد غيرهم.",
         proofSending: "جارٍ الرفع…",
         proofFailed: "تعذّر رفع الملف. تأكد من اتصالك بالإنترنت وحاول مرة أخرى.",
@@ -1357,7 +1355,7 @@ export const content: Record<Lang, Content> = {
         hint: "هذا هو الرابط الذي يستخدمه العملاء لزيارة متجرك.",
         prefix: STORE_PREFIX,
         ph: "your-store",
-        examples: `أمثلة: ${STORE_PREFIX}brandname أو ${STORE_PREFIX}brand-name`,
+        examples: `أمثلة: ${STORE_PREFIX}oud-house أو ${STORE_PREFIX}amman-perfumes`,
         invalid: "استخدم من 3 إلى 30 حرفًا لاتينيًا (a-z) أو أرقامًا أو شرطات، ولا يبدأ أو ينتهي بشرطة.",
         errEmpty: "اختر رابط متجرك.",
         previewHint: "يظهر رابط متجرك في تبويب المتصفح وعند مشاركة المتجر",

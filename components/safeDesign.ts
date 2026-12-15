@@ -10,6 +10,7 @@
 
 import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartStyles, defaultConfig, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
+import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "./storefront/lightPage";
 import { okRichLink, RICH_BLOCKS_MAX, RICH_ITEMS_MAX, RICH_MAX, RICH_RUNS_MAX, type Align, type Line, type RichBi, type RichDoc, type Run } from "./richDoc";
 
 type Spec = (v: unknown, i: number) => unknown;
@@ -82,6 +83,10 @@ export function safeDesignColor(v: unknown): string | undefined {
   return t === "" || GRADIENT.test(t) ? t : undefined;
 }
 const color: Spec = safeDesignColor;
+/* Stores are always light (storefront/lightPage.ts): a dark page background or light page text is dropped, and the starter
+   design's light page and dark text take its place (storage.ts merge) */
+const pageBg: Spec = (v) => { const c = safeDesignColor(v); return c !== undefined && isLightPageBg(c) ? c : undefined; };
+const pageText: Spec = (v) => { const c = safeDesignColor(v); return c !== undefined && isDarkPageText(c) ? c : undefined; };
 
 const DATA_PIC = /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i;
 const OWN_FILE = /^\/(?!\/)[^\s"'`\\<>()]*$/;
@@ -326,7 +331,7 @@ type Top = { [K in keyof Required<StorefrontConfig>]: Spec };
 const top: Top = {
   drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200) }), 8), custom: list(tab, 30) }),
   theme: obj({
-    primary: color, background: color, text: color, titleColor: color, radius: oneOf("none", "md", "xl"), font: oneOf(...themeFonts), headingFont: heroFont,
+    primary: color, background: pageBg, text: pageText, titleColor: color, radius: oneOf("none", "md", "xl"), font: oneOf(...themeFonts), headingFont: heroFont,
     accent: color, titleStyle: oneOf("bold", "light", "pop", "ornament"), hairlines: bool, prices: oneOf("auto", "ar", "en"), sectionTitleSize: size,
     titleAlign: oneOf("start", "center"), spacing: oneOf("normal", "airy"), saleColor: color,
   }),
@@ -342,7 +347,7 @@ const top: Top = {
     favicon: pic, showName: bool, nameFont: heroFont, nameColor: color, nameSize: num(12, 72, true), tagline: bi(160), taglineFont: heroFont, taglineColor: color,
   }),
   sections: sanitizeSections,
-  pageBackground: obj({ kind: oneOf("none", "image", "video"), media: (v) => (typeof v === "string" && (/^[\w:.-]{0,120}$/.test(v) || isMediaUrl(v)) ? v : undefined), name: text(160), size: num(0, 1e10, true), veil: num(0, 90), pos }),
+  pageBackground: obj({ kind: oneOf("none", "image", "video"), media: (v) => (typeof v === "string" && (/^[\w:.-]{0,120}$/.test(v) || isMediaUrl(v)) ? v : undefined), name: text(160), size: num(0, 1e10, true), /* never under PAGE_VEIL_MIN, so a dark picture can't make the page dark */ veil: num(PAGE_VEIL_MIN, 90), pos }),
   announcement: obj({
     show: bool, motion: oneOf("fade", "ticker"), seconds, speed: oneOf("slow", "normal", "fast"),
     messages: list(obj({ text: messageText, link, color, textColor: color }, () => ({ text: E(), link: "", color: "#e67726", textColor: "" })), ANNOUNCE_MESSAGES_MAX),

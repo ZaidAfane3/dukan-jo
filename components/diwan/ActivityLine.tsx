@@ -83,7 +83,7 @@ const FIELD: Record<string, [string, string]> = {
   cities: ["cities", "المدن"],
   policy: ["short line", "السطر القصير"],
   returns: ["return policy", "سياسة الاسترجاع"],
-  terms: ["terms", "الأحكام والشروط"],
+  terms: ["terms", "الشروط والأحكام"],
   privacy: ["privacy policy", "سياسة الخصوصية"],
   phone: ["phone", "الهاتف"],
   whatsapp: ["WhatsApp", "واتساب"],

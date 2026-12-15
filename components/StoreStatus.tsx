@@ -76,6 +76,15 @@ async function putStatus(on: boolean): Promise<boolean> {
   return ok;
 }
 
+/** Opens the store from the home page's «افتح متجرك» (Dashboard.tsx), once the setup left it closed: the same change as
+    the account menu's switch, sent to the server at once on its own. False when the server did not keep it (not ready
+    to sell: this browser then holds the server's state again, and the home page lists what is missing; or no
+    connection), or another change of it is still on its way. */
+export async function openStore(): Promise<boolean> {
+  if (inFlight) return false;
+  return putStatus(false);
+}
+
 /* What a paused store still needs before it opens again: by the rule that keeps a live store selling once it was live
    (liveMissing: setup steps left don't stop it, only going live the first time needs them, testing S-1). His own
    courier counts only once Dukkan approved its proof (useSellReady proof), as the server checks it. */

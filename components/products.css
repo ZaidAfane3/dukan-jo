@@ -83,7 +83,7 @@
 .pp-fw.open .pp-fpop { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity 0.22s var(--ease), transform 0.3s var(--ease); }
 .pp-fpop button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; font-size: 13px; text-align: start; color: var(--ink-2); transition: background 0.2s; }
 .pp-fpop button span:first-child { flex: 1; }
-.pp-fpop button:hover { background: var(--soft); }
+.pp-fpop button:hover { background: rgb(var(--dk-hover)); }
 .pp-fpop button[aria-selected="true"] { background: var(--brand-tint); color: var(--brand-ink); font-weight: 600; }
 .pp-fpop button[aria-selected="true"] .pp-fc { background: var(--white); }
 .pp-fpop button.sep { margin-top: 4px; position: relative; }
@@ -134,7 +134,8 @@
 .pp-ed { display: grid; gap: 14px; min-width: 0; animation: pprise 0.5s 0.08s var(--ease) both; }
 /* on a wide screen the form scrolls inside its own column, next to the list, not the whole page */
 @media (min-width: 1100px) {
-  .pp-ed { position: sticky; top: 6rem; max-height: calc(100vh - 7.5rem); overflow-y: auto; overscroll-behavior: contain; padding: 2px 6px 2px 2px; margin: -2px -6px -2px -2px; }
+  /* its scrollbar (DashScrollbars.tsx, at the box's inline end) gets its own lane beside the cards, never over their edge */
+  .pp-ed { position: sticky; top: 6rem; max-height: calc(100vh - 7.5rem); overflow-y: auto; overscroll-behavior: contain; padding-block: 2px; padding-inline: 2px 16px; margin-block: -2px; margin-inline: -2px -16px; }
 }
 .pp-empty { display: grid; justify-items: center; gap: 12px; text-align: center; padding: 64px 24px; border-style: dashed; background: transparent; }
 .pp-empty p { margin: 0; color: var(--muted); }
@@ -142,6 +143,8 @@
 html[dir="ltr"] .pp-back svg { transform: scaleX(-1); }
 .pp-edh { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; border-radius: var(--r-lg); padding: 20px 22px; }
 .pp-edh h2 { font-size: 24px; font-weight: 700; margin: 10px 0 0; overflow-wrap: anywhere; }
+/* no name typed yet: only the chip (and any tags), in a slim header */
+.pp-edh.slim { align-items: center; padding-block: 12px; }
 .pp-edtags { display: flex; gap: 6px; flex-wrap: wrap; }
 .pp-sec { padding: 22px; border-radius: var(--r-lg); }
 .pp-sec h3 { font: 600 16px/1.3 var(--display); margin: 0 0 4px; }
@@ -166,6 +169,8 @@ html[dir="ltr"] .pp-back svg { transform: scaleX(-1); }
 .pp-kinds button { display: grid; gap: 4px; align-content: start; text-align: start; border: 1px solid var(--line); background: var(--white); border-radius: 16px; padding: 12px 14px; transition: border-color 0.25s var(--ease), background 0.25s var(--ease); }
 .pp-kinds button:hover { border-color: var(--ink-2); }
 .pp-kinds b { font: 600 13.5px/1.3 var(--display); }
+.pp-kinds .pp-i2 { margin-bottom: 4px; }
+.pp-kinds button[aria-checked="true"] .pp-i2 .tn { fill: var(--brand); }
 .pp-kinds small { font-size: 11.5px; color: var(--muted); line-height: 1.55; }
 .pp-kinds button[aria-checked="true"] { border-color: var(--brand); background: var(--brand-tint); box-shadow: inset 0 0 0 1px var(--brand); }
 .pp-kinds button[aria-checked="true"] b { color: var(--brand-ink); }
@@ -173,6 +178,9 @@ html[dir="ltr"] .pp-back svg { transform: scaleX(-1); }
 .pp-imgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin-top: 10px; border-radius: 16px; }
 .pp-img { position: relative; aspect-ratio: 1; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--soft); }
 .pp-img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.4s var(--ease); }
+/* any picture opens the cropper when clicked: the pointer and a slight dim say so, with the crop button showing */
+.pp-img.crop img { cursor: pointer; transition: transform 0.4s var(--ease), filter 0.2s; }
+.pp-img.crop:hover img { filter: brightness(0.9); }
 .pp-main { position: absolute; top: 8px; inset-inline-start: 8px; background: var(--ink); color: var(--page); font: 600 10.5px/1 var(--display); padding: 5px 8px; border-radius: 999px; }
 .pp-imx,
 .pp-imc { position: absolute; width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; background: rgba(27, 18, 12, 0.62); color: #fff; backdrop-filter: blur(6px); opacity: 0; transform: scale(0.85); transition: opacity 0.2s, transform 0.3s var(--ease); }

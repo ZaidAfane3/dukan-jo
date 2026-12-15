@@ -16,6 +16,7 @@ import { categoriesOf, inCategory, matchCategory, sampleProducts, storeDataReady
 import { cartQty, ORDER_LIMITS, productId, toFils } from "../safeOrder";
 import { CartPanel, type LostLine } from "./Cart";
 import { footerColors, footerDim, footerNameSize, legibleOn, readsOn } from "./footerColors";
+import { lightPage } from "./lightPage";
 import { jordanNumber, shownMobile } from "../phone";
 import { latin } from "../digits";
 import { hasArabic } from "../safe";
@@ -28,6 +29,13 @@ import { sendVisit } from "../storeVisits";
 import { usePageTitle } from "../pageTitle";
 import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visitorBasket";
 import { RichBody } from "../richText";
+
+/* The store fills the whole browser (owner, 15 Dec): its page colour, header, footer and bands reach the edges, while its
+   content keeps this comfortable column in the middle, the width the designer draws it at. The header and the footer
+   pad themselves to it (COLUMN_PAD, the room on each side of the column); the pages sit in it (<main>); a band that
+   reaches the edges spreads into that room with --sf-gut (sections.tsx bleed). */
+const STORE_COLUMN = 1180;
+const COLUMN_PAD = `max(0px, calc((100% - ${STORE_COLUMN}px) / 2))`;
 
 /* The public store gives each product, each page and each category of the store its own address: /<store>?p=<product
    id>, ?page=<page id> or ?category=<category name>, and a search on the home page /<store>?q=<words>. A reload or a
@@ -121,7 +129,9 @@ type Props = {
   firstLang?: "en" | "ar";
 };
 
-export function StorefrontTheme({ config = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCart = false, showMenu = false, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang }: Props) {
+export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCart = false, showMenu = false, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang }: Props) {
+  /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
+  const config = useMemo(() => lightPage(given), [given]);
   const prefs = usePrefs();
   const { setLang } = prefs;
   /* before the first paint, so a browser whose own choice differs never shows the server's language */
@@ -747,6 +757,8 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
     "--sf-syc": config.theme.spacing === "airy" ? "56px" : "28px",
     "--sf-sb": config.theme.spacing === "airy" ? "16px" : "40px",
     "--sf-sbc": config.theme.spacing === "airy" ? "8px" : "28px",
+    /* the room on each side of the content's column on a wide screen (0 on a phone, in the designer) */
+    "--sf-gut": `${Math.max(0, Math.floor((width - STORE_COLUMN) / 2))}px`,
     background: config.theme.background,
     color: pageText,
     fontFamily: fontFamily[config.theme.font] || undefined,
@@ -1235,7 +1247,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
 
       <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang)) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
 
-      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} style={{ background: pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)" }}>
+      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} style={{ background: pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)", paddingInline: COLUMN_PAD }}>
         {pillHeader ? (
           centered ? (
             /* The name in the middle: menu | name | buttons, and the links under it */
@@ -1382,7 +1394,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
         </p>
       )}
       {!design && interactive && <CartPanel onDiscount={setCartOff} open={cartOpen} onClose={() => setCartOpen(false)} lang={lang} lines={cartLines} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={basketLost} onNoticeSeen={noticeSeen} />}
-      <main>
+      <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto" }}>
         {shownProduct ? (
           <>
           {sampleProduct && (
@@ -1952,7 +1964,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   /* The simple footer: the columns in one row that wraps, then the copyright line */
   if (simple)
     return (
-      <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.autoBg ? "transparent" : fc.bg, ...ownVars }}>
+      <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.autoBg ? "transparent" : fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
         <div className={`flex flex-wrap items-start justify-between gap-x-10 gap-y-5 ${compact ? "px-4 py-6" : "px-8 py-8"}`} style={{ fontSize: sizeText }}>
           {shown.map(column)}
         </div>
@@ -1962,7 +1974,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     );
   /* The full footer: columns that wrap onto more rows (the about column twice as wide), one under the other on a phone */
   return (
-    <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars }}>
+    <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
       <div className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
         {shown.map(column)}
       </div>

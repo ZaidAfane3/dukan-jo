@@ -299,7 +299,7 @@ function TopBar({ pageName, menuButton, news, canAnnounce }: { pageName: string;
               <ul>
                 {news.map((x) => (
                   <li key={x.href}>
-                    <Link href={x.href} onClick={() => setPop(null)} className="flex items-center gap-2.5 rounded-[10px] px-2 py-2 hover:bg-dk-soft">
+                    <Link href={x.href} onClick={() => setPop(null)} className="flex items-center gap-2.5 rounded-[10px] px-2 py-2 transition-colors duration-200 hover:bg-dk-hover">
                       <DkIcon name={x.icon} size={20} />
                       <span className="flex-1">{x.label}</span>
                       <span className="rounded-full bg-dk-bad px-1.5 text-[11px] font-semibold text-white">{x.n}</span>
@@ -404,7 +404,7 @@ function TopSearch() {
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => go(r.href)}
                 onMouseEnter={() => setPick(i)}
-                className={`flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-start ${i === pick ? "bg-dk-soft" : ""}`}
+                className={`flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-start transition-colors duration-200 ${i === pick ? "bg-dk-hover" : ""}`}
               >
                 <DkIcon name={r.icon} size={20} />
                 <span className="min-w-0 flex-1 truncate">{r.label}</span>

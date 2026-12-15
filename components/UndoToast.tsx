@@ -219,7 +219,7 @@ export function UndoToast() {
           onMouseLeave={() => setHeld((h) => ({ ...h, hover: false }))}
           onFocus={() => setHeld((h) => ({ ...h, focus: true }))}
           onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setHeld((h) => ({ ...h, focus: false }))}
-          className="pointer-events-auto flex w-full max-w-md animate-[fadeIn_0.2s_ease] items-center gap-3 rounded-2xl bg-[rgb(var(--brand-ink))] py-2.5 pe-2 ps-4 text-white shadow-2xl ring-1 ring-white/10"
+          className="pointer-events-auto flex w-full max-w-md animate-[fadeIn_0.2s_ease] items-center gap-3 rounded-2xl py-2.5 pe-2 ps-4 dk-snack"
         >
           <p className="min-w-0 flex-1 text-sm font-semibold leading-snug">{toast.label(lang)}</p>
           <button
@@ -227,12 +227,12 @@ export function UndoToast() {
             onClick={() => void runUndo(toast.id)}
             title={w.undoHint}
             aria-keyshortcuts="Control+Z Meta+Z"
-            className="flex h-10 shrink-0 items-center gap-2 rounded-xl px-2.5 text-sm font-bold text-primary outline-none transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-primary"
+            className="flex h-10 shrink-0 items-center gap-2 rounded-xl px-2.5 text-sm font-bold text-primary outline-none transition hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary"
           >
             <span className="relative grid h-8 w-8 place-items-center" aria-hidden>
               {/* the ring fills clockwise from the top (the other way in Arabic, which reads the other way) */}
               <svg viewBox="0 0 36 36" className="absolute inset-0 h-8 w-8 -rotate-90 rtl:-scale-y-100">
-                <circle cx="18" cy="18" r={R} fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+                <circle cx="18" cy="18" r={R} fill="none" stroke="currentColor" strokeOpacity="0.22" strokeWidth="3" />
                 {!reduce && <circle ref={ring} cx="18" cy="18" r={R} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray={RING} strokeDashoffset={RING} />}
               </svg>
               {reduce ? (
@@ -251,17 +251,17 @@ export function UndoToast() {
             onClick={() => hideUndo(toast.id)}
             aria-label={w.close}
             title={w.close}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-white/70 outline-none transition hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-primary"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-dk-muted outline-none transition hover:bg-dk-ink/[0.06] hover:text-dk-ink focus-visible:ring-2 focus-visible:ring-primary"
           >
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>
       ) : note ? (
-        <div ref={noteBox} key={note.id} className="pointer-events-auto flex animate-[fadeIn_0.2s_ease] items-center gap-2 rounded-2xl bg-[rgb(var(--brand-ink))] px-4 py-3 text-sm font-semibold text-white shadow-2xl ring-1 ring-white/10">
+        <div ref={noteBox} key={note.id} className="pointer-events-auto flex animate-[fadeIn_0.2s_ease] items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold dk-snack">
           {note.kind === "undone" ? (
             <svg viewBox="0 0 24 24" className="h-4 w-4 text-primary" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
           ) : (
-            <svg viewBox="0 0 24 24" className="h-4 w-4 text-amber-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5h.01" /></svg>
+            <svg viewBox="0 0 24 24" className="h-4 w-4 text-dk-warn" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5h.01" /></svg>
           )}
           {note.kind === "undone" ? w.undone : note.kind === "offline" ? w.offline : w.changed}
         </div>

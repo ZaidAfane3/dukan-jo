@@ -57,7 +57,7 @@ export const LEGAL_WORDS = {
     "هذه نسخة أولى. سنضيف إليها مع نموّ دكان، ويتغيّر التاريخ أعلاه في كل مرة نحدّثها.",
   ),
   privacy: bi("Privacy policy", "سياسة الخصوصية"),
-  terms: bi("Terms of use", "شروط الاستخدام"),
+  terms: bi("Terms and conditions", "الشروط والأحكام"),
   /* the link at the end of each page to the other one */
   seeAlso: bi("See also:", "اطّلع أيضًا على:"),
   /* the line under the "Create account" button on /signup: {terms} and {privacy} become links */
@@ -313,7 +313,7 @@ export const LEGAL_DOCS: Record<LegalKind, LegalDoc> = {
 
   terms: {
     updated: "2026-12-12",
-    title: bi("Terms of use", "شروط الاستخدام"),
+    title: bi("Terms and conditions", "الشروط والأحكام"),
     description: bi(
       "The terms for using Dukkan to create an account and run an online store: accounts, what merchants sell, payments, Dukkan's commission, delivery, suspension and the law that applies.",
       "شروط استخدام دكان لإنشاء حساب وإدارة متجر إلكتروني: الحسابات، وما يبيعه التجّار، والدفع، وعمولة دكان، والتوصيل، والإيقاف، والقانون المعمول به.",

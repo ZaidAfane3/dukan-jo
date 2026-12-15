@@ -414,9 +414,9 @@ export function Invoices() {
           </aside>
         </div>
 
-        {/* changes not saved yet: a bar at the start side, under the settings (owner, 9 Dec) */}
+        {/* changes not saved yet: a bar at the start side, under the settings (owner, 9 Dec), light espresso like every note at the bottom (.dk-snack, owner 15 Dec) */}
         {dirty && saving.state !== "loading" && (
-          <div role="status" className="sticky bottom-[18px] z-20 me-auto mt-[18px] flex w-max max-w-[calc(100%-24px)] animate-[fadeIn_.45s_ease_both] items-center gap-[14px] rounded-full bg-fg py-2 pe-2 ps-[18px] text-white shadow-[0_2px_4px_rgba(27,18,12,.06),0_40px_80px_-24px_rgba(27,18,12,.28)]">
+          <div role="status" className="sticky bottom-[18px] z-20 me-auto mt-[18px] flex w-max max-w-[calc(100%-24px)] animate-[fadeIn_.45s_ease_both] items-center gap-[14px] rounded-full py-2 pe-2 ps-[18px] dk-snack">
             <span className="flex items-center gap-2 text-[13px] font-semibold">
               <span className="h-2 w-2 rounded-full bg-brand shadow-[0_0_0_4px_rgb(var(--brand)/0.3)]" />
               {c.unsaved}

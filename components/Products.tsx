@@ -11,7 +11,7 @@ import { SEARCH_OPEN } from "./searchSources";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { FILTER_KEYS, kindWords, productsCopy, type FilterKey } from "./productsContent";
-import { SizesEditor } from "./SizesEditor";
+import { SizesEditor, sortSizes } from "./SizesEditor";
 import { usePrefs } from "./Prefs";
 import { readPhoto } from "./designer/image";
 import { demoActive } from "./demoSandbox";
@@ -25,6 +25,7 @@ import { cleanLine, cleanLines, imageRules } from "./safe";
 import { RudeNote } from "./RudeNote";
 import { StockChoice } from "./StockChoice";
 import { CardPreview } from "./CardPeek";
+import { KIND_ICONS } from "./kindIcons";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { PRODUCT_KINDS, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
 import type { Lang } from "./content";
@@ -418,7 +419,8 @@ export function Products() {
   const uploading = pending.length;
   /* the size chart still uploading (SizesEditor): Save waits for it, as for the photos */
   const [chartBusy, setChartBusy] = useState(false);
-  /* Save shows the product reaching the server (StatefulButton.tsx); the product stays open after it */
+  /* Save shows the product reaching the server (StatefulButton.tsx); once the server kept it the editor shows "Saved" a
+     moment and closes, back to the list (owner, 15 Dec); a save that failed stays open with its "Try again" */
   const saving = useSaveState();
   /* which opening of the editor photos were picked in: a photo that finishes after another product (or a new one) was
      opened is dropped, not added to whichever product is open then */
@@ -439,6 +441,11 @@ export function Products() {
   const [clean, setClean] = useState("");
   const snapshot = (d: Draft, imgs: string[], f: { x: number; y: number }) => JSON.stringify([d, imgs, f]);
   const dirty = editing !== null && snapshot(draft, photos, focus) !== clean;
+  /* for the close after "Saved": a change typed during that moment keeps the editor open */
+  const dirtyNow = useRef(false);
+  useEffect(() => {
+    dirtyNow.current = dirty;
+  }, [dirty]);
 
   usePageTitle(`${brandName(lang)} | ${p.title}`);
 
@@ -523,7 +530,8 @@ export function Products() {
   const openEdit = (x: Product) => {
     const d: Draft = {
       kind: x.kind ?? "standard",
-      sizes: (x.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) })),
+      /* number sizes biggest first, as the editor lists them (a product saved before that rule opens in that order) */
+      sizes: sortSizes((x.sizes ?? []).map((z) => ({ name: z.name, quantity: String(z.quantity) }))),
       sizeChart: x.sizeChart ?? "",
       name: x.name,
       price: amountText(x.price),
@@ -699,7 +707,7 @@ export function Products() {
     /* The name, the price, a photo and (unless it is unlimited) the quantity must be filled (the same rules the server
        will use). The category is optional: without one the store shows the product under "Other". */
     const sized = kindHasSizes(draft.kind);
-    const sizes = draft.sizes.map((z) => ({ name: sizeName(z.name), quantity: Math.max(0, Math.floor(Number(z.quantity) || 0)) })).filter((z) => z.name);
+    const sizes = sortSizes(draft.sizes.map((z) => ({ name: sizeName(z.name), quantity: Math.max(0, Math.floor(Number(z.quantity) || 0)) })).filter((z) => z.name));
     const bad = productProblems({ name: draft.name, price, sale, images: shownPhotos, quantity, unlimited: draft.unlimited, kind: draft.kind, sizes });
     if (bad.includes("name")) next.name = p.errName;
     /* a photo still on its way would be left out: Save says to wait for it (the mock-up's message) */
@@ -780,13 +788,17 @@ export function Products() {
     setEditing(savedId);
     opened.current = saved ?? null;
     setClean(snapshot(draft, photos, focus));
-    /* saved: the product stays open, its row flashes and comes into view; a filter it no longer fits goes back to all */
+    /* saved: its row flashes and comes into view; a filter it no longer fits goes back to all */
     if (saved && filter !== "all" && !test(filter)(saved)) {
       setFilter("all");
       setPicked([]);
     }
     setFlash(savedId);
-    void saving.run(async () => (await sendNow()) === "ok");
+    /* kept by the server: "Saved" shows a moment, then the editor closes (unless another product was opened or he
+       changed something meanwhile) */
+    void saving.run(async () => (await sendNow()) === "ok").then((ok) => {
+      if (ok) saving.afterSaved(() => setEditing((e) => (e === savedId && !dirtyNow.current ? null : e)));
+    });
   };
 
   /* Deleting moves to "Deleted products" (nothing is lost, it can be restored from there), after he says yes */
@@ -1029,11 +1041,12 @@ export function Products() {
             ) : (
               <>
                 {back}
-                <div className="pp-card pp-edh">
+                {/* no name yet: the chip alone in a slim header, no placeholder title (owner, 15 Dec) */}
+                <div className={`pp-card pp-edh ${draft.name.trim() ? "" : "slim"}`}>
                   <div>
                     <span className="pp-eyebrow star">{editing === "new" ? p.newProduct : p.edit}</span>
                     {/* the product's name as he types it */}
-                    <h2 dir="auto">{draft.name.trim() || p.untitled}</h2>
+                    {draft.name.trim() && <h2 dir="auto">{draft.name.trim()}</h2>}
                   </div>
                   <div className="pp-edtags">
                     {draft.hidden && <span className="pp-tag">{p.hiddenTag}</span>}
@@ -1058,6 +1071,7 @@ export function Products() {
                             setErrors((x) => ({ ...x, sizes: kindHasSizes(k) ? x.sizes : undefined, quantity: kindHasSizes(k) ? undefined : x.quantity }));
                           }}
                         >
+                          <Ico d={KIND_ICONS[k].line} tint={KIND_ICONS[k].tint} size={22} />
                           <b>{kw.names[k]}</b>
                           <small>{kw.about[k]}</small>
                         </button>
@@ -1079,9 +1093,10 @@ export function Products() {
                       <p className="pp-hint">{p.imagesHint}</p>
                       <div role="group" aria-label={p.images} className="pp-imgs">
                         {photos.map((u, i) => (
-                          <div key={u} className="pp-img">
+                          <div key={u} className={`pp-img ${demoActive() ? "" : "crop"}`}>
+                            {/* clicking the picture crops it, any picture (owner, 15 Dec); the crop button does the same from the keyboard */}
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={i === cropAt && photoLive ? photoLive : u} alt="" onError={() => setBroken((b) => (b.includes(u) ? b : [...b, u]))} onLoad={() => setBroken((b) => b.filter((x) => x !== u))} />
+                            <img src={i === cropAt && photoLive ? photoLive : u} alt="" title={demoActive() ? undefined : p.cropBtn} onClick={demoActive() ? undefined : () => { setPhotoLive(null); setCropAt(i); }} onError={() => setBroken((b) => (b.includes(u) ? b : [...b, u]))} onLoad={() => setBroken((b) => b.filter((x) => x !== u))} />
                             {broken.includes(u) && <span className="pp-broken">{p.imageBroken}</span>}
                             {i === 0 && <span className="pp-main">{p.primary}</span>}
                             <button type="button" className="pp-imx" onClick={() => { if (cropAt === i) closeCrop(); setPhotos((cur) => cur.filter((x) => x !== u)); }} title={p.removeImage} aria-label={p.removeImage}><XIcon /></button>
@@ -1199,7 +1214,7 @@ export function Products() {
                   </section>
 
                   {/* clothing and shoes: each size with its own quantity; the other kinds say why there are no sizes */}
-                  <section className="pp-card pp-sec">
+                  <section id="p-sizes-card" className="pp-card pp-sec scroll-mt-24">
                     <h3>{kw.sizes}</h3>
                     {sizedNow ? (
                       <SizesEditor bare lang={lang} kind={draft.kind} sizes={draft.sizes} chart={draft.sizeChart} onChart={(v) => set("sizeChart", v)} onBusy={setChartBusy} error={errors.sizes} inputClass="pp-field" onChange={(sizes) => { set("sizes", sizes); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }} />
@@ -1218,7 +1233,15 @@ export function Products() {
                   <section className="pp-card pp-sec">
                     <h3>{p.stock}</h3>
                     {sizedNow ? (
-                      <p className="pp-off">{kw.stockBySize} · <b dir="ltr">{sizeTotal}</b> {p.piecesWord}</p>
+                      /* the total of the sizes, and where each size's quantity is set (its name takes him there) */
+                      <div className="pp-off">
+                        <b className="block text-[13.5px] font-semibold text-fg">{kw.stockTotal} <span dir="ltr">{sizeTotal}</span> {p.piecesWord}</b>
+                        <span className="mt-0.5 block">
+                          {kw.stockBySize.before}
+                          <button type="button" onClick={() => { document.getElementById("p-sizes-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); document.getElementById("p-sizes")?.focus({ preventScroll: true }); }} className="font-semibold text-primary underline underline-offset-2 hover:text-deep">{kw.stockBySize.link}</button>
+                          {kw.stockBySize.after}
+                        </span>
+                      </div>
                     ) : (
                       <div className="mt-3">
                         <StockChoice
@@ -1264,7 +1287,6 @@ export function Products() {
                               <input id="p-restock" dir="ltr" inputMode="numeric" value={draft.restockMin} onChange={(e) => set("restockMin", whole(e.target.value).slice(0, 7))} className="pp-field" />
                               <i>{p.piece}</i>
                             </span>
-                            <p className="pp-hint">{p.restockMinHint}</p>
                           </div>
                           <span className="pp-lb">{p.sendByCustomers}</span>
                           <Seg value={draft.restockBy} onChange={(v) => set("restockBy", v)} words={p} label={p.sendByCustomers} />

@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { brandName, content, dateLocale } from "./content";
 import { DocumentRejected } from "./DocumentRejected";
 import { MerchantPopup } from "./MerchantPopup";
+import { StoreOpenedGreeting } from "./StoreOpenedPopup";
 import { Logo } from "./Nav";
 import {
   NOTIFICATION_TAB,
@@ -308,7 +309,7 @@ export function BellPanel({
         <ul className="max-h-[min(400px,55vh)] overflow-y-auto py-1">
           {items.map((item, k) => (
             <li key={item.id} className="dk-reveal" style={{ animationDelay: `${k * 0.03}s`, animationDuration: ".45s" }}>
-              <button type="button" onClick={() => onPick(item.id)} className={`flex w-full items-start gap-3 px-5 py-3 text-start transition-colors ${item.read ? "hover:bg-dk-soft" : "bg-[rgb(var(--brand)/0.06)] hover:bg-[rgb(var(--brand)/0.11)]"}`}>
+              <button type="button" onClick={() => onPick(item.id)} className={`flex w-full items-start gap-3 px-5 py-3 text-start transition-colors duration-200 ${item.read ? "hover:bg-dk-hover" : "bg-[rgb(var(--brand)/0.06)] hover:bg-[rgb(var(--brand)/0.11)]"}`}>
                 <span className="relative mt-px grid shrink-0 place-items-center">
                   <DkIcon name={KIND_ICON[item.kind] ?? "bell"} size={22} />
                   {!item.read && <i aria-hidden className="absolute -bottom-[3px] -start-1 h-2.5 w-2.5 rounded-full bg-[rgb(var(--brand))] shadow-[0_0_0_2px_#fff]" />}
@@ -713,14 +714,6 @@ export function DashboardBar({
       >
         <SideLogo lang={lang} />
 
-        {/* Quick switch: home and settings (kept from the app; the mock-up has none: an owner's choice) */}
-        {!narrow && (
-          <div className="mb-2 flex gap-1 rounded-xl bg-soft p-1">
-            <Link href="/dashboard" aria-label={content[lang].onboarding.nav[1]} className={`grid h-10 flex-[2] place-items-center rounded-lg transition ${active !== "settings" ? "bg-card text-primary shadow-sm" : "text-muted hover:text-fg"}`}>{icons.home}</Link>
-            <Link href="/settings" aria-label={content[lang].settings.tab} title={content[lang].settings.tab} className={`grid h-10 flex-1 place-items-center rounded-lg transition ${active === "settings" ? "bg-card text-primary shadow-sm" : "text-muted hover:text-fg"}`}>{icons.settings}</Link>
-          </div>
-        )}
-
         <nav className="dk-side-nav flex flex-1 flex-col gap-[3px] overflow-y-auto overflow-x-hidden">
           {entries.map((e) => {
             const hasSub = !!e.sub;
@@ -887,6 +880,8 @@ export function DashboardBar({
       {/* Dukkan's pop-ups (Diwan: /diwan/popups): every merchant page draws this bar, so a pop-up for "any page" can show on
           any of them, and one for the home page on /dashboard */}
       <MerchantPopup />
+      {/* «مبروك! متجرك مفتوح الآن», once, the first time his store is open after the setup (wherever he opened it) */}
+      <StoreOpenedGreeting />
       {/* a document Dukkan's team rejected: told once, with the reason (DocumentRejected.tsx) */}
       <DocumentRejected />
       <UndoToast />

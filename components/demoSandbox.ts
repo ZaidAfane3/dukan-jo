@@ -62,11 +62,106 @@ export function reseedDemo(lang: Lang) {
 export function endDemo(to = "/") {
   realRemove(FLAG);
   realRemove(DATA);
+  if (carryCode) localRemove(CARRY_KEY + carryCode);
   window.location.href = to;
+}
+
+/* ---------------- a new tab opened from the tour ----------------
+   The tour lives in this tab's own storage, and a tab opened by a link to a new tab (target="_blank", which is noopener)
+   starts with none of it. So the store's website opened from the tour («زيارة المتجر», «شاهد متجرك», ...) showed this
+   browser's own saved store, or an empty one, never the tour's perfume store in the Misk theme. A link from the tour to
+   a new tab gets ?tour=<this tab's code> (DemoBoot.tsx carries it), and the tour's data waits in the browser's storage
+   under that code for a short while; the new tab takes it as it opens (installDemoIfActive) and runs the tour as well.
+   A code this browser never left does nothing, so a link from anywhere else never starts the tour. */
+const CARRY = "tour";
+const CARRY_KEY = "dukkan-demo-carry:";
+const CARRY_TTL = 5 * 60_000;
+let carryCode: string | null = null;
+
+const localGet = (k: string) => { try { return orig ? orig.get.call(window.localStorage, k) : null; } catch { return null; } };
+const localSet = (k: string, v: string) => { try { orig?.set.call(window.localStorage, k, v); } catch { /* storage full or blocked */ } };
+const localRemove = (k: string) => { try { orig?.remove.call(window.localStorage, k); } catch { /* storage blocked */ } };
+
+/* codes left by tabs whose time has passed */
+function dropOldCarries() {
+  try {
+    const ls = window.localStorage;
+    const old: string[] = [];
+    for (let i = 0; i < ls.length; i++) {
+      const k = orig?.key.call(ls, i);
+      if (!k?.startsWith(CARRY_KEY)) continue;
+      let at = 0;
+      try { at = Number((JSON.parse(localGet(k) ?? "{}") as { at?: unknown }).at) || 0; } catch { /* broken: dropped */ }
+      if (Date.now() - at > CARRY_TTL) old.push(k);
+    }
+    old.forEach(localRemove);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** The address a link of the tour opens in a new tab, so that tab runs the tour too. The tour store's own address
+    (/<its link name>), which no server has, opens its website at /store. Links to other sites, and anything while the
+    tour is not running, are given back as they are. */
+export function carryTour(href: string): string {
+  if (!href || !orig || !demoActive()) return href;
+  let u: URL;
+  try {
+    u = new URL(href, window.location.href);
+  } catch {
+    return href;
+  }
+  if (u.origin !== window.location.origin || !/^https?:$/.test(u.protocol)) return href;
+  let slug = "";
+  try {
+    slug = String((JSON.parse(maps?.local["seen-setup"] ?? "{}") as { slug?: unknown }).slug ?? "");
+  } catch {
+    /* no setup */
+  }
+  if (slug && (u.pathname === `/${slug}` || u.pathname === `/${encodeURIComponent(slug)}`)) u.pathname = "/store";
+  dropOldCarries();
+  carryCode ??= Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, "0")).join("");
+  localSet(CARRY_KEY + carryCode, JSON.stringify({ at: Date.now(), data: maps ?? JSON.parse(realGet(DATA) ?? "null") }));
+  u.searchParams.set(CARRY, carryCode);
+  return u.pathname + u.search + u.hash;
+}
+
+/* A tab opened by carryTour: it takes the tour's data the code points to, before any page reads its data */
+function takeCarriedTour() {
+  if (!orig || demoActive()) return;
+  let code: string | null = null;
+  try {
+    code = new URLSearchParams(window.location.search).get(CARRY);
+  } catch {
+    return;
+  }
+  if (!code || !/^[a-z0-9]{8,40}$/.test(code)) return;
+  try {
+    const left = JSON.parse(localGet(CARRY_KEY + code) ?? "null") as { at?: unknown; data?: unknown } | null;
+    if (!left || !left.data || typeof left.data !== "object" || Date.now() - (Number(left.at) || 0) > CARRY_TTL) return;
+    realSet(DATA, JSON.stringify(left.data));
+    realSet(FLAG, "1");
+  } catch {
+    /* broken: no tour */
+  }
+}
+
+/** The ?tour= code a carried tab opened with, taken out of its address once the tour runs in it (DemoBoot.tsx) */
+export function dropCarryFromAddress() {
+  try {
+    const u = new URL(window.location.href);
+    if (!u.searchParams.has(CARRY)) return;
+    u.searchParams.delete(CARRY);
+    /* null: Next.js keeps its own router state in step with the new address */
+    window.history.replaceState(null, "", u.pathname + u.search + u.hash);
+  } catch {
+    /* the address stays */
+  }
 }
 
 /** Called before any page reads its data. Does nothing unless the tour is running. */
 export function installDemoIfActive() {
+  if (typeof window !== "undefined") takeCarriedTour();
   if (maps || !proto || !orig || !demoActive()) return;
   try {
     const saved = realGet(DATA);

@@ -4,7 +4,10 @@ import { cleanLines } from "./safe";
    instead of the store. He turns it on and off on the dashboard's home page. Kept with the store's other data (and on the
    server with his account, see serverSync.ts). */
 
-export type Maintenance = { on: boolean; message: { en: string; ar: string } };
+/* `ready`: closed since the setup ended and never opened yet (owner, 15 Dec 2026: finishing the setup leaves the store
+   closed until he opens it himself, unless Diwan's setup_auto_open is on; app/api/store PUT). The home page then says
+   it is ready, with «افتح متجرك», instead of "not live"; opening it drops the mark. */
+export type Maintenance = { on: boolean; ready?: boolean; message: { en: string; ar: string } };
 
 /* the pause switch sends this key on its own, at once (StoreStatus.tsx) */
 export const MAINTENANCE_KEY = "seen-maintenance";
@@ -24,6 +27,7 @@ export function loadMaintenance(): Maintenance {
     const m = v && typeof v === "object" ? v.message : undefined;
     return {
       on: v?.on === true,
+      ...(v?.on === true && v.ready === true ? { ready: true } : {}),
       message: { en: cleanLines(m?.en, MAINTENANCE_MAX), ar: cleanLines(m?.ar, MAINTENANCE_MAX) },
     };
   } catch {
@@ -32,7 +36,7 @@ export function loadMaintenance(): Maintenance {
 }
 
 /** How it is saved */
-export const maintenanceText = (m: Maintenance) => JSON.stringify({ on: m.on, message: { en: cleanLines(m.message.en, MAINTENANCE_MAX), ar: cleanLines(m.message.ar, MAINTENANCE_MAX) } });
+export const maintenanceText = (m: Maintenance) => JSON.stringify({ on: m.on, ...(m.on && m.ready ? { ready: true } : {}), message: { en: cleanLines(m.message.en, MAINTENANCE_MAX), ar: cleanLines(m.message.ar, MAINTENANCE_MAX) } });
 
 export function saveMaintenance(m: Maintenance) {
   try {

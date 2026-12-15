@@ -10,13 +10,14 @@ import { THEME_CATALOG } from "./themeCatalog";
 
 /* Small pieces the shop pages share (Overview, Shops, a shop, Payments). */
 
-/* server/shops.ts STATUS_SQL: Dukkan has no plans and no free trial, so a store is open, paused by its merchant, or
-   suspended by Dukkan */
-export type ShopStatus = "open" | "paused" | "suspended";
+/* server/shops.ts STATUS_SQL: Dukkan has no plans and no free trial, so a store is open, ready (its setup left it
+   closed and its merchant has not opened it yet, owner 15 Dec 2026), paused by its merchant, or suspended by Dukkan */
+export type ShopStatus = "open" | "ready" | "paused" | "suspended";
 
 /* short: the word a narrow list column shows (the full one stays in its tooltip) */
 const STATUS: Record<ShopStatus, { en: string; ar: string; short: { en: string; ar: string }; tone: Tone }> = {
   open: { en: "Open", ar: "مفتوح", short: { en: "Open", ar: "مفتوح" }, tone: "green" },
+  ready: { en: "Ready, not opened yet", ar: "جاهز، لم يُفتح بعد", short: { en: "Ready", ar: "جاهز" }, tone: "blue" },
   paused: { en: "Under maintenance", ar: "تحت الصيانة", short: { en: "Maintenance", ar: "صيانة" }, tone: "amber" },
   suspended: { en: "Suspended", ar: "موقوف", short: { en: "Suspended", ar: "موقوف" }, tone: "red" },
 };
@@ -28,6 +29,11 @@ export const STATUS_LOOK: Record<ShopStatus, { pill: string; band: string; icon:
     pill: "bg-emerald-500/10 text-emerald-800 ring-emerald-500/25",
     band: "bg-emerald-500/[0.08] ring-emerald-500/25 text-emerald-900",
     icon: "bg-emerald-500 text-white",
+  },
+  ready: {
+    pill: "bg-sky-500/10 text-sky-800 ring-sky-500/25",
+    band: "bg-sky-500/[0.08] ring-sky-500/25 text-sky-950",
+    icon: "bg-sky-600 text-white",
   },
   paused: {
     pill: "bg-amber-500/10 text-amber-800 ring-amber-500/30",
@@ -49,6 +55,15 @@ export function StatusIcon({ status, className = "h-3.5 w-3.5" }: { status: stri
       <svg {...p}>
         <rect x="5" y="11" width="14" height="10" rx="2" />
         <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </svg>
+    );
+  /* ready: the shop with its door shut, waiting for its merchant to open it */
+  if (status === "ready")
+    return (
+      <svg {...p}>
+        <path d="M4 9h16l-1.5-4h-13z" />
+        <path d="M5 9v10h14V9" />
+        <path d="M10 19v-5h4v5" />
       </svg>
     );
   if (status === "paused")

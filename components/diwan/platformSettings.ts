@@ -110,7 +110,8 @@ export type InfoPagesSwitches = { rich: boolean; auto: boolean; ownPolicies: boo
 /* The emails a store's customer gets after each step of his order (components/orderNoticeRules.ts, server/orderNotices.ts):
    each step on or off for every store (off: merchants don't see it and nothing is sent), and the most of them one store
    can send in a day (a sample value, not decided: a guard against a store emailing addresses that never ordered) */
-export type OrderNotices = { confirmed: boolean; shipping: boolean; delivered: boolean; refund: boolean; perDay: number };
+/* `received`: the «وصلنا طلبك» email the moment the customer places his order (owner, 15 Dec 2026) */
+export type OrderNotices = { received: boolean; confirmed: boolean; shipping: boolean; delivered: boolean; refund: boolean; perDay: number };
 /* Whether a store's campaign emails count who opened them and who pressed their button (server/campaigns.ts). Off: new
    campaigns carry no counting, the merchant sees no Opened / Clicked numbers, and the counting links record nothing. */
 export type CampaignTracking = { on: boolean };
@@ -186,6 +187,16 @@ export type PlatformSettings = {
      html:1334): a tiny picture in each email reports one open per merchant, counted only, never shown as who. Off: no
      new campaign carries the picture and opens that come in are not counted. Starts on. */
   merchant_campaign_opens: { on: boolean };
+  /* whether a store opens to customers by itself when its merchant finishes the setup (the designer's first save). Off
+     (owner, 15 Dec 2026): it is saved closed, "ready", and opens only when he opens it himself (the home page's «افتح
+     متجرك», or the account menu's switch); app/api/store PUT keeps it closed on that save whatever the page sent. On: it
+     opens with that save, as it did before. */
+  setup_auto_open: { on: boolean };
+  /* whether a store's customer may give only an email at checkout, no phone (owner, 15 Dec 2026), for an order nobody
+     delivers: pickup, or a basket of products that are not delivered (codes, services). A delivered order always needs a
+     phone, whatever this says (the courier calls him). Off: every order needs a phone, the email stays optional.
+     server/storeOrders.ts reads it for every order (components/safeOrder.ts checkCheckout emailOnly) */
+  email_checkout: { on: boolean };
 };
 export type SettingKey = keyof PlatformSettings;
 
@@ -194,7 +205,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -204,7 +215,7 @@ export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "st
    signed in. The home page's switches (home_options) are only on/off for what a merchant's own home page shows. */
 /* The order archive's switch and starting time are no secret: the merchant pages read them (a store's own time comes with
    its orders, GET /api/orders). */
-export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features"] as const satisfies readonly SettingKey[];
+export const PUBLIC_KEYS = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "reports_features", "order_archive", "discount_features", "setup_auto_open", "email_checkout"] as const satisfies readonly SettingKey[];
 export type PublicKey = (typeof PUBLIC_KEYS)[number];
 export type PublicSettings = Pick<PlatformSettings, PublicKey>;
 
@@ -218,10 +229,10 @@ const LEGAL_DEFAULTS: StoreLegalTemplates = {
     },
   },
   terms: {
-    title: { en: "Terms and conditions", ar: "الأحكام والشروط" },
+    title: { en: "Terms and conditions", ar: "الشروط والأحكام" },
     body: {
       en: "Terms and conditions\n\nBy using this store and placing an order you agree to these terms.\n\nPrices are shown in Jordanian dinars. We may cancel an order if a product is unavailable or a price was shown by mistake, and in that case you are refunded in full.\n\nAll content on this store, including text, images and logos, belongs to the store and may not be used without permission.\n\nThe store may update these terms from time to time. The version published here is the one that applies.",
-      ar: "الأحكام والشروط\n\nباستخدامك هذا المتجر وإتمامك طلبًا فإنك توافق على هذه الأحكام.\n\nتُعرض الأسعار بالدينار الأردني. يحق للمتجر إلغاء الطلب إذا كان المنتج غير متوفر أو عُرض بسعر خاطئ، وفي هذه الحالة يُعاد إليك المبلغ كاملًا.\n\nجميع محتويات المتجر، بما في ذلك النصوص والصور والشعارات، ملك للمتجر ولا يجوز استخدامها دون إذن.\n\nقد يحدّث المتجر هذه الأحكام من وقت لآخر، والنسخة المنشورة هنا هي المعتمدة.",
+      ar: "الشروط والأحكام\n\nباستخدامك هذا المتجر وإتمامك طلبًا فإنك توافق على هذه الأحكام.\n\nتُعرض الأسعار بالدينار الأردني. يحق للمتجر إلغاء الطلب إذا كان المنتج غير متوفر أو عُرض بسعر خاطئ، وفي هذه الحالة يُعاد إليك المبلغ كاملًا.\n\nجميع محتويات المتجر، بما في ذلك النصوص والصور والشعارات، ملك للمتجر ولا يجوز استخدامها دون إذن.\n\nقد يحدّث المتجر هذه الأحكام من وقت لآخر، والنسخة المنشورة هنا هي المعتمدة.",
     },
   },
   privacy: {
@@ -277,7 +288,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   /* SAMPLE default: the editor as the mock-up has it, every part on; staff can switch each off */
   info_pages: { rich: true, auto: true, ownPolicies: true },
   /* every step on (each store still chooses its own; the refund email starts off there); SAMPLE limit of 200 a day */
-  order_notices: { confirmed: true, shipping: true, delivered: true, refund: true, perDay: 200 },
+  order_notices: { received: true, confirmed: true, shipping: true, delivered: true, refund: true, perDay: 200 },
   campaign_tracking: { on: true },
   /* SAMPLE: both on, as the mock-up draws the page (owner decides whether they stay) */
   reports_features: { activity: true, files: true },
@@ -305,6 +316,10 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   store_qr: { on: true },
   /* SAMPLE starting value (13 Dec 2026): on */
   merchant_campaign_opens: { on: true },
+  /* off (owner, 15 Dec 2026): a store stays closed after its setup until its merchant opens it */
+  setup_auto_open: { on: false },
+  /* on (owner, 15 Dec 2026): a pickup or not-delivered order can be placed with an email alone */
+  email_checkout: { on: true },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -635,9 +650,11 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       /* four switches and a whole number; anything else is refused, never guessed */
       if (!isObj(v)) return null;
       const perDay = wholeIn(v.perDay, 1, LIMITS.noticesPerDayMax);
-      const steps = [v.confirmed, v.shipping, v.delivered, v.refund];
+      /* (a row saved before the «وصلنا طلبك» email existed has no `received`: it starts on, the owner's default) */
+      const received = v.received === undefined ? true : v.received;
+      const steps = [received, v.confirmed, v.shipping, v.delivered, v.refund];
       if (perDay === null || steps.some((x) => typeof x !== "boolean")) return null;
-      return { confirmed: v.confirmed as boolean, shipping: v.shipping as boolean, delivered: v.delivered as boolean, refund: v.refund as boolean, perDay };
+      return { received: received as boolean, confirmed: v.confirmed as boolean, shipping: v.shipping as boolean, delivered: v.delivered as boolean, refund: v.refund as boolean, perDay };
     }
 
     case "campaign_tracking":
@@ -654,6 +671,8 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
     case "new_order_popup":
     case "product_alerts":
     case "store_qr":
+    case "setup_auto_open":
+    case "email_checkout":
       return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
     case "home_options": {
       /* two on/off switches; anything that is not true or false is refused */

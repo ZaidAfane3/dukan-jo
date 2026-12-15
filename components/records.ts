@@ -233,7 +233,8 @@ export type Order = {
   id: number;
   customer: string;
   phone: string;
-  /* The customer's email: every store order now has a phone and an email; older ones may have only one of them */
+  /* The customer's email. A store order has his phone or his email, or both (owner, 15 Dec 2026: an order nobody delivers
+     may have the email alone, then `phone` is ""; a delivered one always has the phone) */
   email?: string;
   total: number;
   status: StatusKey;

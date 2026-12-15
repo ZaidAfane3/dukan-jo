@@ -527,25 +527,34 @@ const visible = (s: string) => s.replace(INVISIBLE, "").length;
 
 export type CheckoutField = "name" | "phone" | "email" | "city" | "address" | "note" | "pay" | "fulfil";
 
-/* the customer gives both (the owner's rule, for delivery and pickup and any way to pay): `phone` a Jordan mobile
-   (+962…) and `email`. Older orders kept only one of them (the other is "") and still show. */
+/* how the customer can be reached (owner, 15 Dec 2026): a Jordan mobile (`phone`, +962…) or an email (`email`), one of
+   them at least; a delivered order always has the mobile (the courier calls him), its email optional. "" for the one he
+   did not give. */
 export type CheckoutValue = { customer: string; phone: string; email: string; fulfil: Fulfil; city: string; address: string; note: string; pay: Payment };
 
-/** Checks the checkout form. Returns the cleaned order details, or the fields that are wrong. Every order needs a Jordan
-    mobile (`phone`) and an email (`email`). The city and the address are asked only for delivery; "pickup" counts only
+/** Checks the checkout form. Returns the cleaned order details, or the fields that are wrong. A delivered order needs a
+    Jordan mobile (`phone`), its email (`email`) optional. An order nobody delivers (pickup, or `ships: false`) needs one
+    of the two when `emailOnly` (Diwan's email_checkout switch), else the mobile too. Whatever is given must be right: a
+    wrong email is refused, never dropped. `contact` ("phone" / "email") is the one the customer chose to give, so a form
+    with neither names that field. The city and the address are asked only for delivery; "pickup" counts only
     when the store allows it (`pickup`); `delivery: false` (no delivery choice yet, see storeDelivery) refuses a
     delivered order ("fulfil"). `pays`: the ways to pay this store takes now (orderPays: Dukkan's and his own choice); one
     that is off is refused like one that does not exist. `ships: false`: nothing in the cart is delivered to an address
     (productShips), so no city, no address and no delivery choice are asked. */
-export function checkCheckout(f: Record<string, unknown>, opts: { pickup?: boolean; delivery?: boolean; pays?: readonly Payment[]; cities?: { en: readonly string[]; ar: readonly string[] }; ships?: boolean } = {}): { ok: true; value: CheckoutValue } | { ok: false; errors: CheckoutField[] } {
+export function checkCheckout(f: Record<string, unknown>, opts: { pickup?: boolean; delivery?: boolean; pays?: readonly Payment[]; cities?: { en: readonly string[]; ar: readonly string[] }; ships?: boolean; emailOnly?: boolean } = {}): { ok: true; value: CheckoutValue } | { ok: false; errors: CheckoutField[] } {
   const errors: CheckoutField[] = [];
   const name = cleanText(f.name, ORDER_LIMITS.name).replace(/\s+/g, " ").trim();
   if (visible(name) < 2) errors.push("name");
-  const mobile = jordanMobile(typeof f.phone === "string" ? f.phone.trim() : "");
-  if (!mobile) errors.push("phone");
-  const email = visitorEmail(f.email);
-  if (!email) errors.push("email");
+  const phoneIn = typeof f.phone === "string" ? f.phone.trim() : "";
+  const emailIn = typeof f.email === "string" ? f.email.trim() : "";
+  const mobile = phoneIn ? jordanMobile(phoneIn) : "";
+  const email = emailIn ? visitorEmail(emailIn) : "";
   const fulfil: Fulfil = opts.pickup && f.fulfil === "pickup" ? "pickup" : "delivery";
+  /* the mobile is a must for anything delivered (and for every order while Diwan has email-only checkout off) */
+  const needsPhone = (fulfil === "delivery" && opts.ships !== false) || !opts.emailOnly;
+  if ((phoneIn && !mobile) || (needsPhone && !phoneIn)) errors.push("phone");
+  if (emailIn && !email) errors.push("email");
+  if (!needsPhone && !phoneIn && !emailIn) errors.push(f.contact === "email" ? "email" : "phone");
   /* pickup asked for at a store that no longer offers it (he turned it off while the page was open): refused ("fulfil",
      the delivery options changed), never quietly turned into a delivery the customer did not choose */
   const pickupGone = f.fulfil === "pickup" && !opts.pickup;
@@ -562,7 +571,7 @@ export function checkCheckout(f: Record<string, unknown>, opts: { pickup?: boole
   const pay = (opts.pays ?? PAYMENTS).find((p) => p === f.pay);
   if (!pay) errors.push("pay");
   if (errors.length || !pay) return { ok: false, errors };
-  return { ok: true, value: { customer: name, phone: `+962${mobile}`, email, fulfil, city, address, note, pay } };
+  return { ok: true, value: { customer: name, phone: mobile ? `+962${mobile}` : "", email, fulfil, city, address, note, pay } };
 }
 
 /* ============================== newsletter ============================== */

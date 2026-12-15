@@ -1406,7 +1406,7 @@ export const DIWAN_SCHEMA = `
      store's data can never write it without the server's cleaning. */
   CREATE TABLE IF NOT EXISTS store_order_notices (
     account_id BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
-    step       TEXT NOT NULL CHECK (step IN ('confirmed', 'shipping', 'delivered', 'refund')),
+    step       TEXT NOT NULL CHECK (step IN ('received', 'confirmed', 'shipping', 'delivered', 'refund')),
     enabled    BOOLEAN NOT NULL,
     subject_ar TEXT,
     body_ar    TEXT,
@@ -1417,6 +1417,13 @@ export const DIWAN_SCHEMA = `
   );
   /* store_order_notices_sent: which step's email an order already got (claimed before it is sent, given back when it
      could not go), so moving an order back and forth never emails the customer twice for one step */
+  /* 'received' (owner, 15 Dec 2026: the «وصلنا طلبك» email when the order is placed): a database made before it gets it once */
+  DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'store_order_notices_step_check' AND pg_get_constraintdef(oid) NOT LIKE '%received%') THEN
+      ALTER TABLE store_order_notices DROP CONSTRAINT store_order_notices_step_check;
+      ALTER TABLE store_order_notices ADD CONSTRAINT store_order_notices_step_check CHECK (step IN ('received', 'confirmed', 'shipping', 'delivered', 'refund'));
+    END IF;
+  END $$;
   CREATE TABLE IF NOT EXISTS store_order_notices_sent (
     order_id BIGINT NOT NULL REFERENCES store_orders (id) ON DELETE CASCADE,
     step     TEXT NOT NULL,
@@ -1502,4 +1509,23 @@ export const DIWAN_SCHEMA = `
     RAISE EXCEPTION 'no free store number found for account %', acct;
   END $f$ LANGUAGE plpgsql;
   SELECT give_store_number(account_id) FROM shops WHERE store_number IS NULL;
+
+  /* ---------- a store closed after its setup until its merchant opens it (owner, 15 Dec 2026) ----------
+     Added 2026-12-15. Finishing the setup no longer opens the store (unless Diwan's setup_auto_open is on): it waits,
+     "ready", until the merchant opens it himself (app/api/store PUT).
+     opened_at: the first time the store was open to customers (published and not paused), set by server/shops.ts
+     syncShop and never cleared. Published, paused and never opened is Diwan's «جاهز، لم يُفتح بعد» / "Ready, not
+     opened yet" (shops.ts STATUS_SQL 'ready').
+     open_greeted_at: when the merchant was shown the «مبروك! متجرك مفتوح الآن» pop-up (app/api/shop/opened), so it
+     shows once per store, on whichever device he is on.
+     Added once, inside the check: every store published before this change went live with its first save, so it
+     counts as opened (since it was published) and as greeted, and none of them gets the pop-up or the "ready" state. */
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'shops' AND column_name = 'opened_at') THEN
+      ALTER TABLE shops ADD COLUMN opened_at TIMESTAMPTZ;
+      ALTER TABLE shops ADD COLUMN open_greeted_at TIMESTAMPTZ;
+      UPDATE shops SET opened_at = COALESCE(published_at, now()), open_greeted_at = now() WHERE published;
+    END IF;
+  END $$;
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS open_greeted_at TIMESTAMPTZ;
 `;

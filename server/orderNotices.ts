@@ -17,6 +17,8 @@ import { readSetting } from "./settings";
    (GET/PUT /api/order-notices); Dukkan's team turns each step on or off for every store in Diwan (platform setting
    order_notices). A step Diwan has off is not shown to the merchant, his saves of it are refused, and it is never sent.
 
+   The «وصلنا طلبك» step ("received", owner 15 Dec 2026) is sent by orderReceivedSoon once a customer's order from the
+   store's page is committed (server/storeOrders.ts placeStoreOrder), with the same rules below.
    Sending (orderNoticeSoon): called once an order's new status is committed (server/storeOrders.ts setStoreOrderStatus,
    server/shipOrders.ts markShipOrder). It never stops or slows the status change: the email goes out after, and a
    failure is only logged. It goes when:
@@ -122,6 +124,13 @@ export function orderNoticeSoon(accountId: string | number, orderId: string | nu
   const step = STEP_OF_STATUS[status];
   if (!step) return;
   void sendOrderNotice(String(accountId), String(orderId), step).catch((e) => console.error(`[order notices] ${step} could not be sent:`, (e as Error)?.message ?? e));
+}
+
+/** Sends the customer the «وصلنا طلبك» email of an order he just placed on the store's page (the "received" step), to
+    the email he gave, if any, with the same rules as the other steps. Never throws and never waits: call it once the
+    order is committed. */
+export function orderReceivedSoon(accountId: string | number, orderId: string | number): void {
+  void sendOrderNotice(String(accountId), String(orderId), "received").catch((e) => console.error("[order notices] received could not be sent:", (e as Error)?.message ?? e));
 }
 
 async function sendOrderNotice(accountId: string, orderId: string, step: NoticeStep): Promise<void> {

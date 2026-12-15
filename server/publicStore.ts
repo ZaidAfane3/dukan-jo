@@ -142,6 +142,10 @@ export async function shapePublicStore(
   const logo = setup?.logo ?? "";
 
   if (!shop.published) return { status: "soon", name: storeName };
+  /* closed since its setup ended and never opened yet (components/maintenance.ts `ready`, owner 15 Dec 2026): to
+     visitors it is still "coming soon", not "under maintenance" */
+  const maint = parse(data.get("seen-maintenance"));
+  if (shop.paused && isObj(maint) && maint.ready === true) return { status: "soon", name: storeName };
   if (shop.paused) {
     /* the logo his open store and his own preview of the paused page show (resolveLogo, app/store/StorePreview.tsx): the
        designer's choice of logo, read from his saved design and nothing else of it. "auto" is the setup logo, a picture

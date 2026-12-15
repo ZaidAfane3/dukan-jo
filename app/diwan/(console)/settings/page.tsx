@@ -53,8 +53,10 @@ export default function SettingsPage() {
               <InvoiceMarks e={d.settings.invoice_marks} />
               <InvoiceEmails e={d.settings.invoice_emails} />
               <NewOrderPopup e={d.settings.new_order_popup} />
+              <EmailCheckout e={d.settings.email_checkout} />
               <ProductAlerts e={d.settings.product_alerts} />
               <StoreQr e={d.settings.store_qr} />
+              <SetupAutoOpen e={d.settings.setup_auto_open} />
               <InfoPagesEditor e={d.settings.info_pages} />
               <CampaignOpens e={d.settings.merchant_campaign_opens} />
             </div>
@@ -619,8 +621,38 @@ function NewOrderPopup({ e }: { e: Entry<"new_order_popup"> }) {
   );
 }
 
+/* Whether a store opens to customers by itself when its merchant finishes the setup (the designer's first save). Off
+   (owner, 15 Dec 2026): it is saved closed and waits for him to open it (his home page's «افتح متجرك», or the account
+   menu's switch); the server keeps it closed on that save (app/api/store PUT). */
+function SetupAutoOpen({ e }: { e: Entry<"setup_auto_open"> }) {
+  const t = useT();
+  return (
+    <OnOffSetting
+      k="setup_auto_open"
+      e={e}
+      name={t("Open stores after setup", "فتح المتجر بعد الإعداد")}
+      sub={t("On: a store opens to customers as soon as its merchant finishes the setup. Off: it stays closed until the merchant opens it himself from his dashboard.", "عند التفعيل: يُفتح المتجر للعملاء فور إنهاء التاجر للإعداد. عند الإيقاف: يبقى مغلقًا حتى يفتحه التاجر بنفسه من لوحة التحكم.")}
+    />
+  );
+}
+
+/* Whether a store's customer may give only his email at checkout, no phone, for an order nobody delivers (pickup,
+   codes, services). On (owner, 15 Dec 2026). A delivered order always needs a phone for the courier; the server checks
+   both (server/storeOrders.ts, components/safeOrder.ts checkCheckout). */
+function EmailCheckout({ e }: { e: Entry<"email_checkout"> }) {
+  const t = useT();
+  return (
+    <OnOffSetting
+      k="email_checkout"
+      e={e}
+      name={t("Checkout with email only", "إتمام الطلب بالبريد الإلكتروني فقط")}
+      sub={t("On: for pickup and for orders with nothing to deliver, the customer can give his email instead of a phone number. Delivered orders always need a phone, for the courier. Off: every order needs a phone number.", "عند التفعيل: في الاستلام من المتجر والطلبات التي لا تحتاج توصيلًا، يمكن للعميل أن يكتب بريده الإلكتروني بدل رقم الهاتف. طلبات التوصيل تحتاج رقم الهاتف دائمًا لشركة التوصيل. عند الإيقاف: كل طلب يحتاج رقم الهاتف.")}
+    />
+  );
+}
+
 /* One platform switch with its own save button and audit line (the same save pattern as the other settings) */
-function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
+function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup" | "setup_auto_open" | "email_checkout">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
   const t = useT();
   const s = useSaver(k, e);
   const on = s.value.on;
@@ -888,7 +920,7 @@ function BiInputs({ id, value, onChange, max, labels }: { id: string; value: Bi;
 
 /* only for a page whose saved title is empty: the same names the starting pages have (platformSettings.ts LEGAL_DEFAULTS),
    so a page is never called two different things */
-const LEGAL_NAMES = { returns: ["Return and exchange policy", "سياسة الاستبدال والاسترجاع"], terms: ["Terms and conditions", "الأحكام والشروط"], privacy: ["Privacy policy", "سياسة الخصوصية"] } as const;
+const LEGAL_NAMES = { returns: ["Return and exchange policy", "سياسة الاستبدال والاسترجاع"], terms: ["Terms and conditions", "الشروط والأحكام"], privacy: ["Privacy policy", "سياسة الخصوصية"] } as const;
 
 const LockIcon = ({ open = false }: { open?: boolean }) => (
   <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1456,6 +1488,7 @@ function SwitchRow({ id, on, onChange, title, sub }: { id: string; on: boolean; 
 /* The four order emails (components/orderNoticeRules.ts): a step switched off here disappears from every merchant's
    Customer notifications page and is never sent, whatever the store chose. perDay: the most one store sends in a day. */
 const NOTICE_NAMES = {
+  received: ["Order received", "وصلنا طلبك", "Sent the moment a customer places an order on the store's page, to the email he gave.", "يُرسل فور أن يطلب العميل من صفحة المتجر، إلى البريد الذي كتبه."],
   confirmed: ["Order confirmed", "تأكيد الطلب", "Sent when the merchant confirms an order (Processing).", "يُرسل حين يؤكّد التاجر الطلب (قيد التنفيذ)."],
   shipping: ["Out for delivery", "خرج للتوصيل", "Sent when an order goes out for delivery (not for pickup).", "يُرسل حين يخرج الطلب للتوصيل (ليس للاستلام من المتجر)."],
   delivered: ["Delivered + review", "تم التوصيل + تقييم", "Sent when an order is delivered, by the merchant or by Dukkan Ship; asks how it went.", "يُرسل حين يُسلَّم الطلب، من التاجر أو من شحن دكان، ويسأل العميل عن تجربته."],

@@ -13,6 +13,7 @@ import { bigStockUnlimited, mergeOnlineSales, ONLINE_KEYS, onlineRev, renumberHa
 import { liveMissing, readyToSell, shipsByDefaultFor, type SellNeed } from "@/components/safeOrder";
 import { cleanThemeState, themeInUse, themeOwner } from "@/server/themeOwnership";
 import { stripPaidLooks } from "@/components/themeLooks";
+import { lightPage } from "@/components/storefront/lightPage";
 import { valueVersion } from "@/server/storeVersion";
 import { keepLegalPages } from "@/server/legalPages";
 import { enforcePagesSave } from "@/server/infoPages";
@@ -21,6 +22,7 @@ import { STORE_QR_KEY } from "@/components/storeQr";
 import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "@/components/orderNumbers";
 import { cleanGoalColor, GOAL_COLOR_KEY } from "@/components/goalColor";
+import { maintenanceText } from "@/components/maintenance";
 import { keepAlertsWhenOff } from "@/server/productAlerts";
 import { keepInvoiceMarksWhenOff } from "@/server/invoiceMarks";
 import { INVOICE_KEY } from "@/components/ordersContent";
@@ -242,6 +244,21 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       /* not JSON: the pages read it back as no design */
     }
   }
+  /* a design kept: always a light store (owner, 15 Dec 2026; components/storefront/lightPage.ts). A dark page background or
+     light page text becomes the starter design's light page and dark text, and the veil over a page picture is at least
+     PAGE_VEIL_MIN; the kept value comes back in "rewritten", so the designer shows what the store keeps */
+  if (designSave && set.includes(designSave)) {
+    try {
+      const design = JSON.parse(designSave[1] as string);
+      const kept = lightPage(design);
+      if (kept !== design) {
+        designSave[1] = JSON.stringify(kept);
+        rewritten["seen-storefront"] = designSave[1] as string;
+      }
+    } catch {
+      /* not JSON: the pages read it back as no design */
+    }
+  }
   /* A store opens to customers with its first design save (seen-storefront) and again when he takes it off maintenance
      (seen-maintenance): neither is kept while it is not ready to sell (safeOrder readyToSell: a way to pay that is on,
      and pickup or a valid delivery choice). A live store is never taken offline for it, but a setup save that would
@@ -356,6 +373,21 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       };
       const before = (k: string) => was.get(k) ?? null;
       const isLive = (get: (k: string) => string | null) => get("seen-storefront") !== null && !pausedIn(get("seen-maintenance"));
+      /* the design's first save (the setup's last step) leaves the store closed, "ready", until he opens it himself
+         (owner, 15 Dec 2026), unless Diwan's switch setup_auto_open is on: kept closed whatever the page sent. The pages
+         send it closed with that save (Designer.tsx); a page that sent it open gets the closed value back in "rewritten".
+         It is still checked below as a store going live, so a store that can't sell yet keeps its first design back, as
+         before. */
+      const firstSave = before("seen-storefront") === null && after("seen-storefront") !== null;
+      if (firstSave && !pausedIn(after("seen-maintenance")) && !(await readSetting("setup_auto_open")).on) {
+        const closed = maintenanceText({ on: true, ready: true, message: { en: "", ar: "" } });
+        const i = set.findIndex(([k]) => k === "seen-maintenance");
+        if (i >= 0) set[i][1] = closed;
+        else set.push(["seen-maintenance", closed]);
+        const j = remove.indexOf("seen-maintenance");
+        if (j >= 0) remove.splice(j, 1);
+        rewritten["seen-maintenance"] = closed;
+      }
       const afterSetup = setupIn(after("seen-setup"));
       const beforeSetup = setupIn(before("seen-setup"));
       /* an approval from before approvals kept their courier is tied to the courier saved until now (or to none when he
@@ -383,7 +415,7 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
          stop a live store, so a store that saved his own courier before a proof was asked (or puts it back with an Undo)
          still saves; its pages ask him for the proof instead */
       const newlyMissing = now.missing.filter((m) => m !== "setup" && !then.missing.includes(m));
-      if (isLive(after) && !isLive(before) && opening.length) hold = ["seen-storefront", "seen-maintenance"];
+      if ((isLive(after) || firstSave) && !isLive(before) && opening.length) hold = ["seen-storefront", "seen-maintenance"];
       else if (isLive(after) && isLive(before) && newlyMissing.length) hold = ["seen-setup"];
       hold = hold.filter((k) => set.some(([s]) => s === k) || remove.includes(k));
       if (hold.length) {

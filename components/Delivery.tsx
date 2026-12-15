@@ -6,6 +6,7 @@ import { DashboardBar } from "./DashboardBar";
 import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
 import { cleanLine, isPickupAddress, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
+import { PaymentMethodIcon } from "./PaymentMethodIcon";
 import { inLang, KNOWN_CITIES, orderPays, ownCities, PAYMENTS, freeKeys, OWN_SPEED_LIMITS, sameDayPast, savedCities, savedFree, savedFreeOwn, savedOwnSpeeds, savedSpeeds, shipSpeeds, speedKey, type OwnSpeed, type Payment } from "./safeOrder";
 import { FAST_LEVELS, LEVEL_NAMES, SHIP_LEVELS, type Bi, type DeliveryRules, type FastLevel, type PublicSettings } from "./diwan/platformSettings";
 import { ClockMark, CountUp, hourWords, LockMark, SpeedArt, SpeedChoice } from "./ShipSpeed";
@@ -357,7 +358,7 @@ export function Delivery() {
                 {errors.name && <p className="mt-1.5 text-xs text-rose-600">{errors.name}</p>}
               </div>
               <div>
-                <label htmlFor="d-phone" className="mb-2 block text-sm font-semibold">{s.phoneLabel}<RequiredMark /></label>
+                <label htmlFor="d-phone" className="mb-2 block text-sm font-semibold">{s.phoneLabels[kind]}<RequiredMark /></label>
                 <input id="d-phone" dir="ltr" inputMode="tel" aria-required aria-invalid={!!errors.phone} value={phone} onChange={(e) => { setPhone(typedAnyPhone(e.target.value)); setErrors((x) => ({ ...x, phone: undefined })); }} maxLength={20} placeholder="7X XXX XXXX" className={`${field} h-11 text-start ${errors.phone ? bad : ""}`} />
                 {errors.phone ? <p className="mt-1.5 text-xs text-rose-600">{errors.phone}</p> : <p className="mt-1.5 text-xs text-muted">{s.phoneHint}</p>}
               </div>
@@ -395,7 +396,7 @@ export function Delivery() {
                 <p className="mt-2 text-xs text-muted">{s.proofLimit}</p>
                 {proof.error && <p role="alert" className="mt-1 text-xs text-rose-600">{proof.error}</p>}
                 <ProofRows proofs={proof.proofs} s={s} phone={phone} onRemove={(f) => void proof.remove(f)} />
-                <p className="mt-3 text-xs text-muted">{proof.sends ? s.serverNote : s.localNote}</p>
+                {proof.sends && <p className="mt-3 text-xs text-muted">{s.serverNote}</p>}
               </div>
             </div>
           )}
@@ -437,7 +438,8 @@ export const payWords = {
   ar: {
     title: "طرق الدفع",
     sub: "اختر كيف يدفع لك العملاء عند إتمام الطلب.",
-    names: { cliq: "كليك CliQ", cash: "الدفع عند الاستلام", card: "بطاقة" } as Record<Payment, string>,
+    /* the name once, in the page's language, beside its mark (owner, 15 Dec: never «كليك CliQ» next to the CliQ logo) */
+    names: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" } as Record<Payment, string>,
     unavailable: "غير متاح على دكان حاليًا",
     /* CliQ before the Silver Dukkan Card (components/Wallet.tsx) */
     cliqLocked: "تُفتح مع البطاقة الفضية",
@@ -468,19 +470,23 @@ export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; i
           const checked = avail && value.includes(p);
           return (
             <label key={p} className={`flex items-center justify-between gap-4 px-4 py-3 ${avail ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}>
-              <span>
-                <span className="block text-sm font-semibold">{t.names[p]}</span>
-                {!avail && (
-                  <span className="mt-0.5 block text-xs text-muted">
-                    {p === "cliq" && lockedCliq ? (
-                      <a href="/wallet" className="underline underline-offset-2 hover:text-fg">
-                        {t.cliqLocked}
-                      </a>
-                    ) : (
-                      t.unavailable
-                    )}
-                  </span>
-                )}
+              <span className="flex min-w-0 items-center gap-3">
+                <PaymentMethodIcon method={p} />
+                <span className="min-w-0">
+                  {/* the CliQ logo already says "CliQ": in English the word is left to screen readers, not written twice */}
+                  <span className={p === "cliq" && lang === "en" ? "sr-only" : "block text-sm font-semibold"}>{t.names[p]}</span>
+                  {!avail && (
+                    <span className="mt-0.5 block text-xs text-muted">
+                      {p === "cliq" && lockedCliq ? (
+                        <a href="/wallet" className="underline underline-offset-2 hover:text-fg">
+                          {t.cliqLocked}
+                        </a>
+                      ) : (
+                        t.unavailable
+                      )}
+                    </span>
+                  )}
+                </span>
               </span>
               <input id={i === 0 ? id : undefined} type="checkbox" role="switch" checked={checked} disabled={!avail} onChange={(e) => onChange(PAYMENTS.filter((x) => (x === p ? e.target.checked : value.includes(x))))} className="peer sr-only" />
               <span aria-hidden dir="ltr" className="relative h-6 w-11 shrink-0 rounded-full bg-fg/20 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-checked:[&>span]:left-[22px]">

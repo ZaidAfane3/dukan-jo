@@ -115,7 +115,8 @@ export const IC = {
     tint: "M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z",
   },
   filter: { d: ["M3.5 4.5h17a.5.5 0 0 1 .38.82L14 13.5V19l-4 2v-7.5L3.12 5.32A.5.5 0 0 1 3.5 4.5Z"], tint: "M3.5 4.5h17a.5.5 0 0 1 .38.82L14 13.5h-4L3.12 5.32A.5.5 0 0 1 3.5 4.5Z" },
-  arrow: { d: ["M19 12H5.94129M11.8771 5L5.17385 11.5875C4.94205 11.8153 4.94205 12.1847 5.17385 12.4125L11.8771 19"], tint: "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18Z" },
+  /* a bare arrow between the two status pills: no tinted circle behind it (owner, 15 Dec) */
+  arrow: { d: ["M19 12H5.94129M11.8771 5L5.17385 11.5875C4.94205 11.8153 4.94205 12.1847 5.17385 12.4125L11.8771 19"] },
   mail: { d: ["M5 4H19C20.6569 4 22 5.34315 22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17V7C2 5.34315 3.34315 4 5 4ZM2 7L11.2929 11C11.7154 11.2817 12.2846 11.2817 12.7071 11L22 7"], tint: "M2 7L11.2929 11C11.7154 11.2817 12.2846 11.2817 12.7071 11L22 7V17C22 18.6569 20.6569 20 19 20H5C3.34315 20 2 18.6569 2 17Z" },
 };
 
@@ -444,6 +445,14 @@ export function OrderPanel({
                   <bdi dir="ltr">{shown}</bdi>
                   {/* PARITY: the mock-up copies by clicking the number itself; the codebase's copy control is CopyButton */}
                   <CopyButton value={row.phone} label={o.phone} size="icon" />
+                </>
+              )}
+              {/* an order placed with his email alone (pickup, or nothing delivered): the email in the phone's place */}
+              {!shown && row.email && (
+                <>
+                  <span aria-hidden>·</span>
+                  <bdi dir="ltr" className="min-w-0 truncate">{row.email}</bdi>
+                  <CopyButton value={row.email} label={o.email} size="icon" />
                 </>
               )}
             </div>

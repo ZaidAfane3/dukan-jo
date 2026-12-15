@@ -18,6 +18,8 @@ import { SETUP_STEPS } from "@/components/safeOrder";
    - setup_done: how many of the 6 setup steps are ticked in seen-setup
    - published: the store has a saved design (a seen-storefront row); published_at is the first time it was seen so
    - paused: seen-maintenance says {on: true}
+   - opened_at: the first time it was open to customers (published and not paused); never cleared. Published, paused and
+     never opened is a store its setup left closed until he opens it (owner, 15 Dec 2026): STATUS_SQL 'ready'
    - product_count: products in seen-products that are not in the bin (no deletedAt)
    - order_count: every order in seen-orders with a real id, whatever its status, but a card or CliQ test order
      (components/storeNumbers.ts isTestOrder)
@@ -156,10 +158,10 @@ export async function syncShop(
   ];
   const sql = `
     INSERT INTO shops (account_id, name, slug, phone, color, setup_done, published, paused, ship_mode, pickup_city, pickup_address,
-                       product_count, order_count, total_sales, published_at, first_product_at, first_order_at, theme_id, store_pays, counts_v, ship_name, pickup, updated_at)
+                       product_count, order_count, total_sales, published_at, first_product_at, first_order_at, theme_id, store_pays, counts_v, ship_name, pickup, opened_at, updated_at)
     VALUES ($1, $2, $3::text, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
             CASE WHEN $7 THEN now() END, COALESCE($17::timestamptz, CASE WHEN $12 > 0 THEN now() END),
-            COALESCE($15::timestamptz, CASE WHEN $13 > 0 THEN now() END), $16, $18::text, $19, $20, $21, now())
+            COALESCE($15::timestamptz, CASE WHEN $13 > 0 THEN now() END), $16, $18::text, $19, $20, $21, CASE WHEN $7 AND NOT $8 THEN now() END, now())
     ON CONFLICT (account_id) DO UPDATE SET
       name = EXCLUDED.name, slug = EXCLUDED.slug, phone = EXCLUDED.phone, color = EXCLUDED.color, setup_done = EXCLUDED.setup_done,
       published = EXCLUDED.published, paused = EXCLUDED.paused, ship_mode = EXCLUDED.ship_mode, pickup_city = EXCLUDED.pickup_city,
@@ -167,6 +169,7 @@ export async function syncShop(
       total_sales = EXCLUDED.total_sales, theme_id = EXCLUDED.theme_id, store_pays = EXCLUDED.store_pays, counts_v = EXCLUDED.counts_v,
       ship_name = EXCLUDED.ship_name, pickup = EXCLUDED.pickup,
       published_at = COALESCE(shops.published_at, EXCLUDED.published_at),
+      opened_at = COALESCE(shops.opened_at, EXCLUDED.opened_at),
       /* the oldest of: what was kept, the oldest saved time, and now when this is the first time it has any (LEAST skips
          nulls); a row that already counted some with no date stays without one */
       first_product_at = LEAST(shops.first_product_at, $17::timestamptz, CASE WHEN shops.product_count = 0 AND EXCLUDED.product_count > 0 THEN now() END),
@@ -314,8 +317,9 @@ export function touchShop(accountId: string | number): void {
 /* ---------------- what Diwan shows ---------------- */
 
 /** A shop's status for Diwan. Dukkan has no plans and no free trial, so it says nothing about paying: suspended (by
-    Dukkan) wins, then paused (the merchant closed the store for a while), else open */
-export const STATUS_SQL = `CASE WHEN s.status = 'suspended' THEN 'suspended' WHEN s.paused THEN 'paused' ELSE 'open' END`;
+    Dukkan) wins, then ready (its setup left it closed and he has not opened it yet: opened_at), then paused (the
+    merchant closed the store for a while), else open */
+export const STATUS_SQL = `CASE WHEN s.status = 'suspended' THEN 'suspended' WHEN s.paused AND s.published AND s.opened_at IS NULL THEN 'ready' WHEN s.paused THEN 'paused' ELSE 'open' END`;
 
 /** Escapes % _ and \ so a search finds them as typed */
 export const likeText = (s: string) => `%${s.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -358,7 +362,7 @@ const SORTS: Record<string, string> = {
   sales: `so.sales DESC, s.total_sales DESC`,
 };
 export const SHOP_SORTS = Object.keys(SORTS);
-export const SHOP_STATUSES = ["open", "paused", "suspended"] as const;
+export const SHOP_STATUSES = ["open", "ready", "paused", "suspended"] as const;
 
 /** The WHERE and ORDER BY of the shop list from the page's search and filters. Only values from fixed lists are put in
     the SQL; everything typed goes in as a parameter. */
