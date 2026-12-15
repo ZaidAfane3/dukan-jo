@@ -136,8 +136,10 @@ export const codeProblem = (w: W, r: CodeAnswer | undefined): string =>
   : w.noAnswer;
 
 /* What the note under the box says, kept as what happened, not as words: it is put in words when drawn, so switching
-   the page's language changes it too. `recovery`: said about a recovery code (a wrong one is not "the newest email"). */
-type Note = { ok: true; what: "sent" } | { ok: false; what: CodeAnswer | "short"; recovery?: boolean };
+   the page's language changes it too. `recovery`: said about a recovery code (a wrong one is not "the newest email").
+   `byEmail`: about a code asked for by email ("Email me the code") that could not be sent: said with the email's words,
+   while the page still talks about the WhatsApp message. */
+type Note = { ok: true; what: "sent" } | { ok: false; what: CodeAnswer | "short"; recovery?: boolean; byEmail?: boolean };
 const noteText = (w: W, n: Note): string =>
   n.ok ? w.sent
   : n.what === "short" ? (n.recovery ? w.shortRecovery : w.short)
@@ -260,7 +262,7 @@ export function EmailCodeStep({
     if (r === "ok") setDelivered(true);
     if (r === "locked") setLocked(true);
     setCode("");
-    setNote(r === "ok" ? { ok: true, what: "sent" } : problem(r));
+    setNote(r === "ok" ? { ok: true, what: "sent" } : { ok: false, what: r, recovery: byRecovery, byEmail: true });
   };
 
   /* between the emailed code and a recovery code: a locked emailed code says so again when it comes back */
@@ -310,7 +312,7 @@ export function EmailCodeStep({
         </fieldset>
         {note && (
           <p id="email-code-note" role={note.ok ? "status" : "alert"} className={`text-sm font-medium ${note.ok ? "text-emerald-700" : "text-rose-600"}`}>
-            {noteText(w, note)}
+            {noteText(!note.ok && note.byEmail ? words[lang] : w, note)}
           </p>
         )}
         {/* a locked emailed code at 2-step sign-in: the way that still works is named under the message */}

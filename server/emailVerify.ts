@@ -35,7 +35,8 @@ import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
    - per address and visitor (the address the code went to, the visitor's connection), across every ref of one kind of
      code, kept in memory: so starting again (a new sign-in, "Change my details" and a new sign-up) doesn't give new
      tries, while a stranger's wrong guesses never lock the owner out from his own connection. Across visitors the
-     guesses are held back by the caps on codes sent to one address (each code takes CODE_TRIES at most).
+     guesses are held back by the caps on codes sent to one address (each code takes CODE_TRIES at most). A merchant's
+     2-step codes count per account and visitor instead, wherever they went (phone or email: lockPerAccount).
 
    Sending: at most SEND_PER_REF codes per ref in 15 minutes and SEND_PER_IP per connection in an hour, and the caps per
    address of server/email.ts (CODE_LIMITS: each kind of code its own, per visitor and per address). Only codes really
@@ -107,6 +108,25 @@ export async function refLocked(ref: string): Promise<boolean> {
 const wrongTries = ((globalThis as { __dukkanCodeWrong?: Map<string, { n: number; until: number }> }).__dukkanCodeWrong ??= new Map());
 const WRONG_MINUTES = 60;
 const wrongKey = (purpose: string, emailHash: string, visitor: string) => `${purpose}:${emailHash}|${visitor}`;
+
+/* A merchant's 2-step codes ("login", "twostep") go to his phone or his email, as he asks (server/twoStep.ts), so a
+   lock on one place alone would let "Email me the code" give a visitor locked on the phone new tries on the email. Their
+   refs are counted under the account instead (its email's fingerprint, so an account whose codes go by email counts as
+   before): server/twoStep.ts names the account of each ref before its codes are sent (lockPerAccount). In memory, like
+   the wrong tries, for as long as they last. */
+const refAccounts = ((globalThis as { __dukkanCodeRefAccount?: Map<string, { key: string; until: number }> }).__dukkanCodeRefAccount ??= new Map());
+/** The wrong tries of `ref`'s codes count for the account whose email is `email`, wherever its codes go */
+export function lockPerAccount(ref: string, email: string): void {
+  const now = Date.now();
+  if (refAccounts.size > 10_000) refAccounts.forEach((v, k) => v.until < now && refAccounts.delete(k));
+  if (refAccounts.size > 50_000) Array.from(refAccounts.keys()).slice(0, 5_000).forEach((k) => refAccounts.delete(k));
+  refAccounts.set(ref, { key: emailKey(email), until: now + WRONG_MINUTES * 60_000 });
+}
+/* what the wrong tries of a code of `ref` that went to `destHash` count under: its account, else its address */
+const lockId = (ref: string, destHash: string) => {
+  const a = refAccounts.get(ref);
+  return a && a.until > Date.now() ? a.key : destHash;
+};
 function wrongLocked(key: string): boolean {
   const w = wrongTries.get(key);
   return !!w && w.until > Date.now() && w.n >= REF_TRIES;
@@ -229,7 +249,7 @@ export async function sendRefused(req: NextRequest, purpose: CodePurpose, ref: s
 async function refusedFor(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest): Promise<Exclude<SendResult, "sent" | "failed"> | null> {
   if (!channelOn(dest) && process.env.NODE_ENV !== "development") return "off";
   /* locked for this ref, or for this address from this visitor (wrong codes on an earlier sign-in or sign-up) */
-  if ((await refLocked(ref)) || wrongLocked(wrongKey(purpose, destKey(dest), visitorIp(req)))) return "locked";
+  if ((await refLocked(ref)) || wrongLocked(wrongKey(purpose, lockId(ref, destKey(dest)), visitorIp(req)))) return "locked";
   if (codeMailLimited(capsId(dest), purpose, visitorIp(req)) || limitReached(`code-send:${ref}`, SEND_PER_REF.max, SEND_PER_REF.minutes) || tooManyIpSends(req)) return "slow-down";
   return null;
 }
@@ -324,7 +344,7 @@ export async function checkCodeFor(ref: string, code: string): Promise<CheckResu
   const visitor = await visitorNow();
   /* the good code's kind and address, for the lock per address and visitor (see the top of this file) */
   const { rows: good } = await pool.query(`SELECT purpose, email_hash FROM email_codes WHERE ${LIVE} ORDER BY id DESC LIMIT 1`, [ref]);
-  const wk = good[0] ? wrongKey(String(good[0].purpose), String(good[0].email_hash), visitor) : null;
+  const wk = good[0] ? wrongKey(String(good[0].purpose), lockId(ref, String(good[0].email_hash)), visitor) : null;
   if (wk && wrongLocked(wk)) return { result: "locked" };
   /* one try more, counted before the code is compared, so tries sent at the same moment can't go past the limit (in
      memory right after the look above, with nothing waited for in between); given back below when it wasn't wrong */

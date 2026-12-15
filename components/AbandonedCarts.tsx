@@ -92,8 +92,6 @@ const words = {
     allStarted: "Sending {n} reminders",
     allGoing: "One by one, in your store's name. The list updates as they go.",
     allRunning: "Reminders are already being sent",
-    /* the bell's line after «remind all»: "A reminder was sent to {n} carts" */
-    allBell: "{n} carts",
     empty: "No abandoned carts",
     emptyHint: "Carts customers leave before finishing an order show up here.",
     noMatch: "No carts match.",
@@ -172,7 +170,6 @@ const words = {
     allStarted: "جارٍ إرسال {n} تذكيرات",
     allGoing: "واحدًا تلو الآخر باسم متجرك، والقائمة تتحدّث أثناء الإرسال.",
     allRunning: "التذكيرات قيد الإرسال الآن",
-    allBell: "{n} سلات",
     empty: "لا توجد سلات متروكة",
     emptyHint: "ستظهر هنا السلات التي يتركها العملاء قبل إكمال الطلب.",
     noMatch: "لا توجد سلات مطابقة.",
@@ -554,7 +551,8 @@ export function AbandonedCarts() {
     if (run.stub === true) return say(t.stub, undefined, 6000);
     /* nothing sent and nothing missed: it found no cart left to remind */
     if (!sent) return say(missed ? fill(t.missed, { n: missed, why }) : t.allDone, undefined, 5000);
-    pushNotification("reminderSent", { name: fill(t.allBell, { n: sent }) });
+    /* the bell's line ("A reminder was sent to 12 carts") is worded when drawn, in the bell's language: notifications.ts */
+    pushNotification("remindAllSent", { n: String(sent) });
     return say(fill(t.allTitle, { n: sent }), missed ? fill(t.missed, { n: missed, why }) : t.allLine, missed ? 6000 : 3200);
   };
   const sayRunRef = useRef(sayRun);

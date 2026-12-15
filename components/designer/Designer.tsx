@@ -6,7 +6,7 @@ import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } f
 import { brandName } from "../content";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
-import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
+import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, useStorePages } from "./PageLink";
 import { load as loadPages, savePages } from "../InfoPages";
 import { LangSwitch, usePrefs } from "../Prefs";
@@ -327,9 +327,10 @@ export function Designer() {
   /* the top bar's Save shows the design reaching the server (StatefulButton.tsx) */
   const saving = useSaveState();
   /* the More menu's "Save as a theme" box: its Save shows the theme reaching the server, and the box closes once it says
-     "Saved"; `themeKept`: already kept from this box, so Save again (after "Try again") only sends it again */
+     "Saved"; `themeKept`: the theme already kept from this box (its id and the name it was kept with), so Save again
+     (after "Try again") only sends it again, renaming it first when he changed the name since (as My themes' namingKept) */
   const themeSave = useSaveState();
-  const themeKept = useRef(false);
+  const themeKept = useRef<{ id: string; title: string } | null>(null);
   /* whether customers can see the store yet (it opens with its first save) */
   const [isOpen, setIsOpen] = useState(false);
   useEffect(() => setIsOpen(storeIsLive()), []);
@@ -1005,7 +1006,8 @@ export function Designer() {
     };
     saveSetup(next);
     /* the setup's end leaves the store closed, "ready", until he opens it himself on his home page (unless Diwan's
-       setup_auto_open is on): sent with the design and the setup, and the server keeps it closed whatever it gets
+       setup_auto_open is on): sent with the design and the setup, and the server keeps it closed whatever it gets, or,
+       with the switch on, saves it open even when this page's copy of the switch was behind and sent it closed
        (app/api/store PUT) */
     if (firstSave && !autoOpen) {
       saveMaintenance({ on: true, ready: true, message: { en: "", ar: "" } });
@@ -1028,7 +1030,13 @@ export function Designer() {
     /* Looks of themes he has not bought were left out: say so, so he does not think they were kept */
     const what = JSON.stringify(kept) !== JSON.stringify(draft) ? "savedExcept" : "saved";
     setFlash(what);
-    void saving.run(async () => (await sendNow()) === "ok");
+    void saving.run(async () => {
+      const ok = (await sendNow()) === "ok";
+      /* the first save's open or closed store is what the server kept (it may have changed it, see above): the bar and
+         the other pages here read it again */
+      if (firstSave) window.dispatchEvent(new Event(STORE_STATUS_EVENT));
+      return ok;
+    });
     setTimeout(() => setFlash((f) => (f === what ? null : f)), what === "savedExcept" ? 6000 : 3000);
     return true;
   };
@@ -1384,7 +1392,7 @@ export function Designer() {
                 <a href="/store?starter=1" target="_blank" rel="noreferrer" className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.templatePreview}</a>
               )}
               {themeName === null ? (
-                <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => { themeKept.current = false; themeSave.reset(); setThemeName(t.themeDefaultName); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{railIcons.bookmark}{t.saveAsTheme}</button>
+                <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => { themeKept.current = null; themeSave.reset(); setThemeName(t.themeDefaultName); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{railIcons.bookmark}{t.saveAsTheme}</button>
               ) : (
                 <div className="rounded-xl bg-soft p-3">
                   <input autoFocus value={themeName} onChange={(e) => setThemeName(e.target.value)} placeholder={t.themeNamePh} aria-label={t.themeNamePh} maxLength={40} className={`${input} h-10`} />
@@ -1407,9 +1415,18 @@ export function Designer() {
                           setFlash(what);
                           setTimeout(() => setFlash(null), 3500);
                         };
-                        if (!themeKept.current) {
-                          if (saveDesignAsTheme(themeName.trim() || t.themeDefaultName, draft.config) !== "ok") return said("themeFail");
-                          themeKept.current = true;
+                        const title = themeName.trim() || t.themeDefaultName;
+                        const kept = themeKept.current;
+                        if (kept) {
+                          /* a name changed after a failed send: the kept theme takes the new name before it is sent again */
+                          if (kept.id && title !== kept.title) {
+                            renameTheme(kept.id, title);
+                            themeKept.current = { ...kept, title };
+                          }
+                        } else {
+                          const had = new Set(loadThemeState().custom.map((c) => c.id));
+                          if (saveDesignAsTheme(title, draft.config) !== "ok") return said("themeFail");
+                          themeKept.current = { id: loadThemeState().custom.find((c) => !had.has(c.id))?.id ?? "", title };
                         }
                         void themeSave.run(async () => (await sendNow()) === "ok").then((ok) => ok && setTimeout(() => said("theme"), SAVED_CLOSE_MS));
                       }}

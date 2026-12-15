@@ -266,7 +266,7 @@ const KIND_ICON: Record<AppNotification["kind"], DkIconName> = {
   orderPlaced: "order", orderCreated: "order", lowStock: "products", outOfStock: "products", storeBusy: "alert",
   documentStatus: "alert", shopSuspended: "alert", payOff: "alert", campaignStopped: "alert", twoStepOff: "alert", twoStepOn: "alert", commissionRejected: "alert", objectionAnswered: "alert",
   paymentReceived: "pay", commissionConfirmed: "pay",
-  reminderSent: "cart",
+  reminderSent: "cart", remindAllSent: "cart",
   ticketReplied: "reply", ticketStatus: "reply", ticketCreated: "reply", supportViewed: "reply",
   shipDelivered: "shipped", shipFailed: "shipped", shipCityGone: "shipped",
   taskDone: "done", shopReactivated: "done",

@@ -117,7 +117,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
         WHERE s.account_id = $1`),
     part(
       billing,
-      `SELECT pay.id, pay.amount, pay.method, pay.reference, pay.paid_on::text AS paid_on, pay.note, st.name AS marked_by, pay.created_at
+      `SELECT pay.id, pay.amount, pay.method, pay.reference, pay.paid_on::text AS paid_on, pay.note, pay.purpose, st.name AS marked_by, pay.created_at
          FROM payments pay LEFT JOIN staff st ON st.id = pay.marked_by WHERE pay.account_id = $1 ORDER BY pay.paid_on DESC, pay.id DESC`,
       `SELECT count(*)::int AS n, COALESCE(sum(amount), 0)::numeric(14, 3) AS total FROM payments WHERE account_id = $1`,
     ),

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LEVEL_NAMES, LIMITS, SHIP_LEVELS, type Bi, type DukkanShip, type FastLevel, type ShipLevels, type ShipSpeed } from "@/components/diwan/platformSettings";
 import { hourWords, LockMark, SpeedArt } from "@/components/ShipSpeed";
 import { Dialog } from "@/components/diwan/dialogs";
@@ -110,10 +110,11 @@ function ChangedLine({ d }: { d: Data }) {
 /** Saves only the part of the Dukkan Ship setting one card changes; the server merges it into what is saved now, so
     another card's save never undoes it. Resolves to "" when saved, or what went wrong; `kept` gets the whole value
     the server saved (after its own clean-up, e.g. a city written twice kept once). */
-async function saveShip(_d: Data, part: Partial<DukkanShip>, reason = "", kept?: (v: DukkanShip) => void): Promise<string> {
-  const r = await send("/api/diwan/settings", "PUT", { key: "dukkan_ship", part, reason });
+async function saveShip(_d: Data, part: Partial<DukkanShip>, reason = "", kept?: (v: DukkanShip) => void, renamed?: { from: string; to: string }[]): Promise<string> {
+  const r = await send("/api/diwan/settings", "PUT", { key: "dukkan_ship", part, reason, ...(renamed?.length ? { renamed } : {}) });
   if (r.ok && r.data?.value) kept?.(r.data.value as DukkanShip);
-  return r.ok ? "" : r.status === 400 ? "invalid" : "failed";
+  /* "speed-cities": the cities' change would leave a switched-on speed with no city (the server refuses it) */
+  return r.ok ? "" : r.status === 400 ? (r.data?.result === "speed-cities" ? "speed-cities" : "invalid") : "failed";
 }
 
 /** A card's draft of one saved value. When the saved value changes (any card saved, the page reloaded it), the draft
@@ -320,19 +321,19 @@ function BiRows({ name, rows, setRows, max, maxRows, add }: { name: string; rows
 const keepNewer = <T,>(cur: T, sent: T, kept: T): T => (JSON.stringify(cur) === JSON.stringify(sent) ? kept : cur);
 
 /* empty rows are left out; a row with only one language is sent as it is, so the server refuses it and nothing half written is saved */
-const filled = (l: Bi[]) => l.filter((x) => x.en.trim() || x.ar.trim());
+const filled = <T extends Bi>(l: T[]): T[] => l.filter((x) => x.en.trim() || x.ar.trim());
 
 function useSave(d: Data, onSaved: () => void) {
-  const [state, setState] = useState<"idle" | "busy" | "saved" | "bad">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "saved" | "bad" | "speed-cities">("idle");
   /* the card's Save shows the save reaching the server (StatefulButton.tsx); `state` keeps why it was not kept */
   const button = useSaveState();
   /* `kept`: the card shows what the server really saved, not what was typed */
-  const save = async (part: Partial<DukkanShip>, kept?: (v: DukkanShip) => void) => {
+  const save = async (part: Partial<DukkanShip>, kept?: (v: DukkanShip) => void, renamed?: { from: string; to: string }[]) => {
     setState("busy");
     button.start();
-    const why = await saveShip(d, part, "", kept);
+    const why = await saveShip(d, part, "", kept, renamed);
     button.finish(!why);
-    if (why) return setState("bad");
+    if (why) return setState(why === "speed-cities" ? "speed-cities" : "bad");
     setState("saved");
     setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 2500);
     onSaved();
@@ -346,16 +347,32 @@ function SaveRow({ state, button, onSave, d }: { state: string; button: SaveStat
     <div className="mt-5 flex flex-wrap items-center gap-3">
       <SaveBtn onClick={onSave} state={button}>{t("Save", "حفظ")}</SaveBtn>
       {state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
+      {state === "speed-cities" && (
+        <span role="alert" className="text-sm text-red-600">
+          {t("Not saved: a delivery speed that is on would have no city left. Give it another city under Speeds, or switch it off, first.", "لم يُحفظ: ستبقى سرعة توصيل مفعّلة بلا أي مدينة. اختر لها مدينة أخرى في السرعات، أو أوقفها، أولًا.")}
+        </span>
+      )}
       <span className="ms-auto"><ChangedLine d={d} /></span>
     </div>
   );
 }
 
+/* a city row of the Cities card: `was`, the English name it was saved with (none: a row added here), so a city renamed
+   in place is sent as a rename and the speeds running in it keep it (server: platformSettings renameSpeedCities) */
+type CityRow = Bi & { was?: string };
+const cityRows = (l: Bi[]): CityRow[] => l.map((c) => ({ ...c, was: c.en }));
+
 function Cities({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const t = useT();
   const f = useFmt();
-  const [rows, setRows] = useDraft(d.value.cities);
+  const saved = useMemo(() => cityRows(d.value.cities), [d.value.cities]);
+  const [rows, setRows] = useDraft(saved);
   const s = useSave(d, onSaved);
+  const onSave = () => {
+    const sent = filled(rows);
+    const renamed = sent.flatMap((r) => (r.was && r.en.trim() && r.en.trim() !== r.was ? [{ from: r.was, to: r.en.trim() }] : []));
+    void s.save({ cities: sent.map(({ en, ar }) => ({ en, ar })) }, (v) => setRows((cur) => keepNewer(cur, rows, cityRows(v.cities))), renamed);
+  };
   return (
     <section className={card}>
       <h2 className="text-base font-bold">{t("Cities", "المدن")}</h2>
@@ -398,7 +415,7 @@ function Cities({ d, onSaved }: { d: Data; onSaved: () => void }) {
         <p className="mb-2 text-sm font-medium">{t("Edit the list (English, Arabic)", "تعديل القائمة (إنجليزي، عربي)")}</p>
         <BiRows name={t("City", "مدينة")} rows={rows} setRows={setRows} max={LIMITS.city} maxRows={LIMITS.shipCities} add={t("+ Add a city", "+ إضافة مدينة")} />
       </div>
-      <SaveRow d={d} state={s.state} button={s.button} onSave={() => { const sent = filled(rows); void s.save({ cities: sent }, (v) => setRows((cur) => keepNewer(cur, rows, v.cities))); }} />
+      <SaveRow d={d} state={s.state} button={s.button} onSave={onSave} />
     </section>
   );
 }

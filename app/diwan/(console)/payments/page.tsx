@@ -35,6 +35,9 @@ type Pay = {
   theme_id: string | null;
   /* the theme store's name for it (catalog_themes); empty for a code theme whose name Diwan never changed */
   theme_name: Bi | null;
+  /* a marked payment's: "commission" when it pays Dukkan's commission (only those lower what the store owes on its
+     Wallet), else empty */
+  purpose: string | null;
 };
 /* a card with a little less room inside (a second padding class would lose to the card's own p-5) */
 const tile = card.replace("p-5", "p-4");
@@ -97,7 +100,12 @@ export default function PaymentsPage() {
   const s = useMore<Data>(`/api/diwan/payments?${params}`, (d, n) => (n < d.pages ? `page=${n + 1}` : null));
   useListScroll(s);
   const pickMethod = (m: string) => setMethod(m);
-  const whatFor = (r: Pay) => (r.kind === "theme" ? t(`Theme: ${themeLabel(t, r)}`, `ثيم: ${themeLabel(t, r)}`) : t("Payment", "دفعة"));
+  const whatFor = (r: Pay) =>
+    r.kind === "theme"
+      ? t(`Theme: ${themeLabel(t, r)}`, `ثيم: ${themeLabel(t, r)}`)
+      : r.purpose === "commission"
+        ? t("Payment: Dukkan's commission", "دفعة: عمولة دكان")
+        : t("Payment: not the commission", "دفعة: ليست للعمولة");
   /* a theme bought while its checkout takes no money: its listed price, and that nothing was charged */
   const notCharged = (r: Pay) => r.kind === "theme" && !THEME_CHECKOUT_CHARGES;
 
@@ -352,7 +360,7 @@ export default function PaymentsPage() {
                   head={[
                     t("Paid on", "تاريخ الدفع"),
                     t("Store", "المتجر"),
-                    ...(tab === "" ? [t("What for", "البيان")] : []),
+                    t("What for", "البيان"),
                     t("Amount", "المبلغ"),
                     t("Method", "الطريقة"),
                     t("Reference", "المرجع"),
@@ -369,7 +377,7 @@ export default function PaymentsPage() {
                       <td className={`${td} min-w-[12rem] max-w-[18rem]`}>
                         <ShopAndOwner id={r.shop_id} shop={r.shop} owner={r.owner} number={r.store_number} truncate />
                       </td>
-                      {tab === "" && <td className={td}>{whatFor(r)}</td>}
+                      <td className={td}>{whatFor(r)}</td>
                       <td className={`${td} whitespace-nowrap tabular-nums`}>
                         {notCharged(r) ? (
                           <span className="text-muted" title={t("The theme's listed price. The checkout takes no money yet.", "السعر المعروض للثيم. لا يأخذ الدفع أي مبلغ بعد.")}>

@@ -57,6 +57,8 @@ export type WalletRow = {
   amount: number;
   /* Dukkan's commission on it; null for a returned order */
   fee: number | null;
+  /* due or late and partly paid already: what is left of it to pay (fee less what the confirmed payments cover) */
+  left?: number;
   state: CommissionState;
   hoursLeft?: number;
   graceLeft?: number;

@@ -2,7 +2,7 @@ import { CLIQ_LEVEL, commissionOf, levelOf, OBJECTION_SHOWN_DAYS, type Commissio
 import { SETTING_DEFAULTS, type CommissionSettings } from "@/components/diwan/platformSettings";
 import { storeToday } from "@/components/records";
 import { cleanSetup } from "@/components/safeAccount";
-import { orderPays, type Payment } from "@/components/safeOrder";
+import { orderPays, savedPays, type Payment } from "@/components/safeOrder";
 import { roundFils } from "@/components/moneyText";
 import { db } from "./db";
 import { readSettings } from "./settings";
@@ -76,8 +76,9 @@ export async function deliveredCount(accountId: string | number, q?: Q): Promise
   return Number(rows[0]?.n ?? 0);
 }
 
-/** A store's card and whether CliQ is open to its customers: from the Silver card, or kept because the store had CliQ on
-    before the cards came (cliq_kept, written once by server/schema.ts) */
+/** A store's card and whether CliQ is open to its customers: from the Silver card, or kept (cliq_kept): because the store
+    had CliQ on before the cards came (written once by server/schema.ts), or because its card fell below Silver while
+    CliQ was its only way to pay (keepCliqIfOnlyWay below) */
 export async function cardOf(accountId: string | number, q?: Q, settings?: CommissionSettings) {
   const c = await pool(q);
   const [s, delivered, kept] = await Promise.all([
@@ -96,6 +97,46 @@ export async function cliqOpenFor(accountId: string | number, q?: Q): Promise<bo
 
 /** The ways to pay with CliQ taken out when the store has not opened it yet */
 export const gatePays = <P extends string>(pays: readonly P[], cliqOpen: boolean): P[] => (cliqOpen ? [...pays] : pays.filter((p) => p !== "cliq"));
+
+/** Whether a store whose customers can pay `pays` now (what Dukkan has on and it chose: safeOrder orderPays) has CliQ
+    as its only way to pay: closing CliQ would leave its checkout refusing every order */
+export const onlyCliq = (pays: readonly string[]): boolean => pays.includes("cliq") && pays.every((p) => p === "cliq");
+
+/** Every published store with what decides its CliQ and its ways to pay: its chosen ways (shops.store_pays; undefined:
+    never chose, every way Dukkan has on), its delivered orders (its card's count) and whether CliQ is kept for it.
+    Read by Diwan's settings save (the ways to pay and the card thresholds). */
+export async function publishedPayState(q?: Q): Promise<{ id: string; chosen: Payment[] | undefined; delivered: number; kept: boolean }[]> {
+  const { rows } = await (await pool(q)).query(
+    `SELECT s.account_id, s.store_pays,
+            EXISTS (SELECT 1 FROM cliq_kept k WHERE k.account_id = s.account_id) AS kept,
+            (SELECT count(*)::int FROM store_orders o WHERE o.account_id = s.account_id AND o.status = 'delivered' AND ${COUNTED}) AS delivered
+       FROM shops s WHERE s.published`,
+  );
+  return rows.map((r) => ({
+    id: String(r.account_id),
+    chosen: r.store_pays == null ? undefined : savedPays(String(r.store_pays).split(",")),
+    delivered: Number(r.delivered ?? 0),
+    kept: !!r.kept,
+  }));
+}
+
+/** Keeps CliQ open for stores (cliq_kept) */
+export async function keepCliq(c: Q, accountIds: readonly (string | number)[]): Promise<void> {
+  if (!accountIds.length) return;
+  await c.query(`INSERT INTO cliq_kept (account_id) SELECT unnest($1::bigint[]) ON CONFLICT DO NOTHING`, [accountIds.map(String)]);
+}
+
+/** CliQ closes for a store when its card falls below Silver (a delivered order refunded or moved back). A published store
+    whose only way to pay is CliQ keeps it then (cliq_kept), so its customers can still order (owner, 15 Dec 2026: the
+    safest for them). `dukkanOn`: the ways to pay Dukkan has on now (storeOrders storePaysFrom). Run after the change,
+    inside its transaction. */
+export async function keepCliqIfOnlyWay(c: Q, accountId: string | number, dukkanOn: readonly Payment[]): Promise<void> {
+  if ((await cardOf(accountId, c)).cliqOpen) return;
+  const { rows } = await c.query(`SELECT store_pays FROM shops WHERE account_id = $1 AND published`, [accountId]);
+  if (!rows.length) return;
+  const chosen = rows[0].store_pays == null ? undefined : savedPays(String(rows[0].store_pays).split(","));
+  if (onlyCliq(orderPays(dukkanOn, chosen))) await keepCliq(c, [accountId]);
+}
 
 export type OrderRow = {
   id: string;
@@ -170,15 +211,17 @@ export function ledger(orders: OrderRow[], s: CommissionSettings, paid: number, 
   return { owed, amount, late, payBy, total, held: setAside };
 }
 
-function stateOf(o: OrderRow, x: Owed | undefined, s: CommissionSettings, now: number): Pick<WalletRow, "state" | "hoursLeft" | "graceLeft" | "fee"> {
+function stateOf(o: OrderRow, x: Owed | undefined, s: CommissionSettings, now: number): Pick<WalletRow, "state" | "hoursLeft" | "graceLeft" | "fee" | "left"> {
   if (o.status === "refunded") return { state: "back", fee: null };
   const fee = x ? x.fee : commissionOf(o.subtotal - o.discount, o.bp ?? s.rateBp);
   if (!x) return { state: "after", fee };
   if (x.open) return { state: "held", fee };
   if (x.decision === "waive") return { state: "waived", fee };
   if (x.covered >= x.fee) return { state: "paid", fee };
-  if (now < x.dueAt) return { state: "due", fee, hoursLeft: Math.max(1, Math.ceil((x.dueAt - now) / HOUR)) };
-  return { state: "late", fee, graceLeft: Math.max(0, Math.ceil((x.dueAt + s.graceDays * DAY - now) / DAY)) };
+  /* partly paid: what is left of it, which is what "due now" counts for it */
+  const left = x.covered > 0 ? { left: roundFils(x.fee - x.covered) } : {};
+  if (now < x.dueAt) return { state: "due", fee, ...left, hoursLeft: Math.max(1, Math.ceil((x.dueAt - now) / HOUR)) };
+  return { state: "late", fee, ...left, graceLeft: Math.max(0, Math.ceil((x.dueAt + s.graceDays * DAY - now) / DAY)) };
 }
 
 /** The store's disputed orders, by order id (the ledger's `held`) */

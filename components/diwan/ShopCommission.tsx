@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LEVELS, rateText, type ObjectionDecision, type ObjectionReason } from "@/components/commission";
 import { latin } from "@/components/digits";
 import type { CommissionSettings } from "@/components/diwan/platformSettings";
@@ -91,10 +91,21 @@ export function ShopCommission({ id, onChange }: { id: string; onChange?: () => 
     s.reload();
     onChange?.();
   };
+  /* a link to #shop-commission or #shop-objections (the Payments page's notices and objections): this part shows only
+     after the store and then its commission have loaded, long after the browser looked for the address's target, so it
+     is brought into view here once, when the data is in (as on the Documents page) */
+  const [jumped, setJumped] = useState(false);
+  useEffect(() => {
+    if (jumped || !s.data || typeof window === "undefined") return;
+    const hash = window.location.hash;
+    if (hash !== "#shop-commission" && hash !== "#shop-objections") return;
+    setJumped(true);
+    document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [s.data, jumped]);
 
   return (
     <section aria-labelledby="shop-commission" className="mt-10">
-      <h2 id="shop-commission" className="mb-4 text-xl font-extrabold tracking-tight">
+      <h2 id="shop-commission" className="mb-4 scroll-mt-24 text-xl font-extrabold tracking-tight">
         {t("Commission and Dukkan Card", "العمولة وبطاقة دكان")}
       </h2>
       <Loaded s={s}>
@@ -512,12 +523,23 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
   const button = useSaveState();
   const kept = o.lines.some((r) => picks[r.n]?.decision === "keep");
   const amountOk = (v: string) => /^\d{1,7}(\.\d{1,3})?$/.test(v.trim());
+  /* the orders whose corrected amount is above Dukkan's own count on them */
+  const tooHighWords = (ns: number[]) => {
+    const list = ns.map((n) => `#${n}`).join(t(", ", "، "));
+    return t(
+      `The corrected amount can't be more than Dukkan's count on the order${ns.length === 1 ? "" : "s"} (${list}). Write a lower amount, or keep it as it is.`,
+      `لا يمكن أن يزيد المبلغ المصحّح على حساب دكان للطلب (${list}). اكتب مبلغًا أقل، أو أبقِه كما هو.`,
+    );
+  };
   /* «أرسل الرد»: every order decided, a corrected amount where one is corrected, a note when one is kept, the password;
      the mock-up's words for each miss. The server checks all of it again. */
   const go = async () => {
     if (sending.current) return;
     if (o.lines.some((r) => !picks[r.n]?.decision)) return setError(t("Pick a decision for each order.", "اختر قرارًا لكل طلب."));
     if (o.lines.some((r) => picks[r.n].decision === "correct" && !amountOk(picks[r.n].corrected))) return setError(t("Write the corrected amount.", "اكتب المبلغ المصحّح."));
+    /* a corrected commission is a lower one (25 typed for 2.5 would raise what he owes under an "accepted") */
+    const over = o.lines.filter((r) => picks[r.n].decision === "correct" && Number(picks[r.n].corrected.trim()) > Number(r.fee)).map((r) => r.n);
+    if (over.length) return setError(tooHighWords(over));
     if (kept && !note.trim()) return setError(t("Write a note: an order is kept as it is.", "اكتب ملاحظة: بقي طلب كما هو."));
     if (!myPassword) return setError(t("Type your password.", "اكتب كلمة مرورك."));
     sending.current = true;
@@ -532,9 +554,11 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
     button.finish(r.ok);
     if (!r.ok)
       return setError(
-        r.data?.result === "invalid" && r.data?.fields?.includes?.("note")
-          ? t("Write a note of at least 5 characters: the merchant reads it when an order is kept.", "اكتب ملاحظة من 5 أحرف على الأقل: يقرؤها التاجر إذا بقي طلب كما هو.")
-          : failWords(t, r),
+        r.data?.result === "too-high"
+          ? tooHighWords(Array.isArray(r.data?.orders) ? r.data.orders : [])
+          : r.data?.result === "invalid" && r.data?.fields?.includes?.("note")
+            ? t("Write a note of at least 5 characters: the merchant reads it when an order is kept.", "اكتب ملاحظة من 5 أحرف على الأقل: يقرؤها التاجر إذا بقي طلب كما هو.")
+            : failWords(t, r),
       );
     // PARITY: use Toast («أُرسل الرد» · the store · #N · the result) once the shared toasts land
     button.afterSaved(saved);
@@ -612,7 +636,10 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
                       onChange={(e) => setPicks((x) => ({ ...x, [r.n]: { ...x[r.n], corrected: latin(e.target.value).replace(/[^\d.]/g, "") } }))}
                       className={`${field} h-9 max-w-[140px]`}
                     />
-                    <small className="text-xs text-muted">{t("JOD", "د.أ")}</small>
+                    <small className="text-xs text-muted">
+                      {t("JOD, at most ", "د.أ، بحدّ أقصى ")}
+                      {f.jod(r.fee)}
+                    </small>
                   </label>
                 )}
               </>

@@ -217,8 +217,11 @@ export function Orders() {
   const [toasts, toast] = useToasts();
   /* the store's archive (GET /api/orders: Diwan's switch and the time he chose); before it came, Diwan's own */
   const [archive, setArchive] = useState<ArchiveSetting | null>(null);
-  /* the table's «المؤرشفة»: his archived store orders (GET /api/orders?view=archive), fetched when it is picked */
-  const [archRows, setArchRows] = useState<Row[] | null>(null);
+  /* the table's «المؤرشفة» and its Cancelled / Refunded chips: his archived store orders (GET /api/orders?view=archive,
+     with &status= for a closed chip), fetched when one is picked, a page at a time: which list they are (`key`), the rows
+     loaded and where the next older page starts (null: none); and its "Load more" request (one at a time) */
+  const [arch, setArch] = useState<{ key: string; rows: Row[]; next: string | null } | null>(null);
+  const [archMore, setArchMore] = useState<"idle" | "busy" | "failed">("idle");
   /* «طباعة الفواتير»: the selected orders' invoices, opened one after another */
   const [printQueue, setPrintQueue] = useState<Row[]>([]);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -878,13 +881,16 @@ export function Orders() {
   }, [ofAt]);
 
   /* the table: every order on the board, one status, or the archived ones. Cancelled and refunded orders are in the
-     archive (components/orderArchive.ts), so their chips show them from there, with any he put back on the board */
+     archive (components/orderArchive.ts), so their chips show them from there (that status's own archive pages), with
+     any he put back on the board */
+  const closedChip = chip !== "all" && chip !== "arch" && archivedAtOnce(chip);
+  const archKey = layout === "table" && (chip === "arch" || closedChip) ? (chip === "arch" ? "view=archive" : `view=archive&status=${chip}`) : "";
+  const archRows = arch && arch.key === archKey ? arch.rows : null;
   const archivedList = useMemo(
     () => [...orders.filter((x) => !onBoard(x)), ...(archRows ?? [])].sort(byNew),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [orders, archRows, setting.on, setting.hours],
   );
-  const closedChip = chip !== "all" && chip !== "arch" && archivedAtOnce(chip);
   const tableRows = (
     chip === "arch"
       ? archivedList
@@ -893,16 +899,34 @@ export function Orders() {
         : all.filter((x) => onBoard(x) && (chip === "all" || x.status === chip)).sort(byNew)
   ).filter(ofMatch);
   useEffect(() => {
-    if (layout !== "table" || (chip !== "arch" && !closedChip) || !serverMode()) return;
+    setArchMore("idle");
+    if (!archKey || !serverMode()) return;
     const req = new AbortController();
-    fetch("/api/orders?view=archive", { credentials: "same-origin", cache: "no-store", signal: req.signal })
+    fetch(`/api/orders?${archKey}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { orders?: unknown } | null) => j && setArchRows(serverRows(j.orders)))
+      .then((j: { orders?: unknown; next?: unknown } | null) => j && setArch({ key: archKey, rows: serverRows(j.orders), next: typeof j.next === "string" ? j.next : null }))
       .catch(() => {
         /* offline: the ones kept in this browser */
       });
     return () => req.abort();
-  }, [layout, chip]);
+  }, [archKey]);
+  /* "Load more" under the archive's chips: the next older page of that list, added below */
+  const loadArchMore = () => {
+    if (!arch || arch.key !== archKey || !arch.next || archMore === "busy") return;
+    const { key, next } = arch;
+    setArchMore("busy");
+    fetch(`/api/orders?${key}&before=${encodeURIComponent(next)}`, { credentials: "same-origin", cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { orders?: unknown; next?: unknown } | null) => {
+        if (!j || !Array.isArray(j.orders)) return setArchMore("failed");
+        const more = serverRows(j.orders);
+        const after = typeof j.next === "string" ? j.next : null;
+        /* another chip picked meanwhile: its own list is left as it is */
+        setArch((a) => (a && a.key === key ? { key, rows: upsert(a.rows, more), next: after } : a));
+        setArchMore("idle");
+      })
+      .catch(() => setArchMore("failed"));
+  };
 
   /* the board fits the window with no page scroll (wip/fit-board.js): the columns take the height left under the title,
      the archive box and the line under it; a stage with many orders scrolls inside its own column */
@@ -1102,6 +1126,17 @@ export function Orders() {
   }, [creating, platform]);
 
   const loading = serverState === "loading";
+  /* under the archive's chips: their own "Load more" (the board's pages are not theirs) */
+  const archLine = archRows && (!!arch?.next || archMore === "failed") && (
+    <div className="mt-3 flex flex-col items-center gap-2 text-sm">
+      {arch?.next && (
+        <button type="button" onClick={loadArchMore} disabled={archMore === "busy"} className="ob-btn ob-btn--ghost ob-btn--sm">
+          {archMore === "busy" ? o.loadingMore : o.loadMore}
+        </button>
+      )}
+      {archMore === "failed" && <p role="alert" className="text-xs text-rose-600">{o.moreFailed}</p>}
+    </div>
+  );
   const moreLine = pager && pager.total > 0 && (pager.n < pager.total || !!pager.more) && (
     <div className="mt-3 flex flex-col items-center gap-2 text-sm">
       <p className="text-xs text-muted">{pager.words.replace("{n}", String(pager.n)).replace("{total}", String(pager.total))}</p>
@@ -1357,7 +1392,7 @@ export function Orders() {
               </tbody>
             </table>
             {!loading && !tableRows.length && <p className="py-8 text-center text-sm text-muted">{all.length === 0 ? o.listEmpty : o.noMatch}</p>}
-            {moreLine}
+            {archKey ? archLine : moreLine}
           </div>
         )}
       </main>

@@ -22,6 +22,7 @@ import { input } from "./designer/controls";
 import { dropUndos, offerUndo, snapshot, storageUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
+import { DESIGNER_PATH, openDesigner as openDesignerTab } from "./openDesigner";
 
 /* what a change in My themes can write: the themes he has (seen-themes) and the store design (seen-storefront), or the
    designer's draft while the store is not live yet (themes.ts designGoesToDraft) */
@@ -143,15 +144,12 @@ export function MyThemes() {
     done(undoable(() => applyTheme(t, lang), "used", (l) => t.name[l]) ? (designGoesToDraft() ? "appliedDraft" : "applied") : "failed");
   };
 
-  /* The store designer opens in a new tab, so My themes stays where he was (the mock-up's TA.openDesigner). A browser that
+  /* The store designer opens in a new tab, so My themes stays where he was (the mock-up's TA.openDesigner); this tab
+     steps aside first so the new one is not met by "Dukkan is open in another tab" (openDesigner.ts). A browser that
      blocks the new tab gets the designer in this one instead. */
   /* PARITY: use <Toast> (build-shared-2026-12-13): the mock-up also shows «فُتح مصمّم المتجر في تبويب جديد» here */
   const openDesigner = () => {
-    /* not "noopener": with it the browser answers null even when the tab opened, so a blocked tab could not be told apart;
-       the link back to this page is cut by hand instead */
-    const tab = window.open("/design", "_blank");
-    if (tab) tab.opener = null;
-    else router.push("/design");
+    if (!openDesignerTab()) router.push(DESIGNER_PATH);
   };
   /* marks a theme card for a moment (an orange glow) and brings it into view */
   const glow = (id: string) => {
@@ -291,7 +289,18 @@ export function MyThemes() {
           <motion.div key={note} {...(reduced ? {} : fadeUp())} role="status" className={`mb-[18px] flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] px-4 py-3 text-[13px] font-semibold leading-normal ${good ? "bg-[#e3f2ea] text-[#1f7a4d]" : "bg-[#fbe6e4] text-[#c0362c]"}`}>
             <span>{noteText[note]}</span>
             {/* the designer opens in a new tab, so My themes stays on screen */}
-            {(note === "applied" || note === "appliedDraft") && <a href="/design" target="_blank" rel="noopener" className="underline underline-offset-[3px]">{w.openDesigner}</a>}
+            {(note === "applied" || note === "appliedDraft") && (
+              <a
+                href={DESIGNER_PATH}
+                onClick={(e) => {
+                  e.preventDefault();
+                  openDesigner();
+                }}
+                className="underline underline-offset-[3px]"
+              >
+                {w.openDesigner}
+              </a>
+            )}
           </motion.div>
         )}
 

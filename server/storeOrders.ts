@@ -19,7 +19,7 @@ import { orderNoticeSoon, orderReceivedSoon } from "./orderNotices";
 import { invoiceEmailSoon } from "./invoiceEmails";
 import { cartsRecovered } from "./storeCarts";
 import { readSetting, readSettings } from "./settings";
-import { cardOf, cliqOpenFor, gatePays, storeCommission } from "./commission";
+import { cardOf, cliqOpenFor, gatePays, keepCliqIfOnlyWay, storeCommission } from "./commission";
 import { noteStockAlerts, stockCrossings, type StockAlert } from "./stockAlerts";
 import { ARCHIVE_HOURS, ARCHIVED_AT_ONCE, archivable, type ArchiveSetting } from "@/components/orderArchive";
 
@@ -110,6 +110,14 @@ export function catalogOf(products: unknown): { catalog: Sellable[]; images: Map
 /** The ways to pay the store checkout offers now (Diwan's platform settings), as the cart names them */
 export function storePaysFrom(methods: Record<string, { on: boolean }>): Payment[] {
   return (["cliq", "cash", "card"] as const).filter((p) => methods[p === "cash" ? "cod" : p]?.on);
+}
+
+/** After a delivered order of the store stopped being delivered (his status change, or Dukkan Ship's mark undone:
+    server/shipOrders.ts): its card may have fallen below Silver, and CliQ closes then unless it is its only way to pay
+    (server/commission.ts keepCliqIfOnlyWay). Inside the change's transaction, after it. */
+export async function keepCliqAfterUndelivered(c: PoolClient, accountId: string | number): Promise<void> {
+  const { payment_methods } = await readSettings(["payment_methods"] as const);
+  await keepCliqIfOnlyWay(c, accountId, storePaysFrom(payment_methods as unknown as Record<string, { on: boolean }>));
 }
 
 /** What Diwan has on now that decides whether a store can sell (safeOrder readyToSell): the ways to pay and the cities
@@ -926,6 +934,9 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
         WHERE id = $1 AND account_id = $2`,
       items !== null ? [serverId, accountId, status, holds, items] : [serverId, accountId, status, holds],
     );
+    /* a delivered order moved back (refunded, cancelled, not delivered after all) may take his card below Silver: CliQ
+       closes then, unless it is his only way to pay (server/commission.ts keepCliqIfOnlyWay) */
+    if (o.status === "delivered" && status !== "delivered") await keepCliqAfterUndelivered(c, accountId);
     return { result: "ok", notBack, moved: held !== holds };
   });
   if (done.result === "ok") {

@@ -1044,7 +1044,23 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
                       </span>
                     </td>
                     <td className={`end${back ? " back" : ""}`}>{cell(r.amount)}</td>
-                    <td className={`end${r.state === "paid" || back ? " muted" : ""}`}>{back ? "—" : cell(fee)}</td>
+                    {/* due or late and partly paid: what is left of it to pay (what "due now" counts), its whole commission under it */}
+                    <td className={`end${r.state === "paid" || back ? " muted" : ""}`}>
+                      {back ? (
+                        "—"
+                      ) : r.left !== undefined && (r.state === "due" || r.state === "late") ? (
+                        <>
+                          {cell(r.left)}
+                          <div className="small">
+                            {t("باقٍ من ", "left of ")}
+                            {`${w.jod} `}
+                            <span dir="ltr">{money(fee)}</span>
+                          </div>
+                        </>
+                      ) : (
+                        cell(fee)
+                      )}
+                    </td>
                     <td>
                       <span
                         className={`wl-pill ${r.state}`}
@@ -1538,7 +1554,11 @@ function PayDialog({ w, d, lang, setBusy, cancel, done }: { w: W; d: WalletData;
             ? t("أرسلت إشعارًا من قبل، وهو بانتظار التأكيد.", "You already sent a receipt, and it is awaiting confirmation.")
             : why === "nothing-due"
               ? t("لا عمولة مستحقة عليك الآن.", "No commission due right now.")
-              : t("لم يُرسل الإشعار. تحقّق من الاتصال وحاول مجددًا.", "The receipt wasn't sent. Check your connection and try again."),
+              : why === "too-many-tries"
+                ? t("محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.", "Too many tries. Wait a few minutes and try again.")
+                : why === "storage-full"
+                  ? t("لا تستطيع دكان استقبال ملفات جديدة الآن. حاول لاحقًا.", "Dukkan can't take new files right now. Try again later.")
+                  : t("لم يُرسل الإشعار. تحقّق من الاتصال وحاول مجددًا.", "The receipt wasn't sent. Check your connection and try again."),
       );
     }
     setStamped(true);

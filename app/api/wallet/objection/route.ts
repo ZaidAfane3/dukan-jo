@@ -39,7 +39,9 @@ export const GET = documentsRoute(async (req, me) => {
    (an image or a PDF ≤5 MB, checked and sealed like the pay notice's). agreed: he ticked the four acknowledgments.
    The same key twice (a resend after a lost answer) is the same case. Refused: 403 "off" (Diwan switched objections
    off), 409 "open" (one is open already), 409 "objected" (an order was objected to before: `orders`), 400 "invalid"
-   (`fields`), 423 "suspended", 503 "storage-full". */
+   (`fields`; with `orders` when picked orders no longer carry commission, refunded or no longer delivered since the
+   pop-up loaded: it takes them out of his picks and loads again), 423 "suspended", 429 "too-many-tries",
+   503 "storage-full". */
 export const POST = documentsRoute(async (req, me) => {
   if (tooManyFor(`commission-objection:${me.id}`, 10, 10)) return answer({ result: "too-many-tries" }, 429);
   /* Diwan's switch: off, no new objection (the ones open stay open and are answered as before) */

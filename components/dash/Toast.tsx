@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DUKKAN_MARK_PATH } from "../DukkanMark";
 import { usePrefs } from "../Prefs";
-import { getNotifications, markRead, notificationLink, onNotificationsChange } from "../notifications";
+import { getNotifications, markRead, notificationLink, onNotificationsChange, refreshServerNotifications } from "../notifications";
 import { merchantMoney } from "../moneyText";
 import { usePublicSettings } from "../platformPublic";
 
@@ -84,13 +84,24 @@ function ToastCard({ item }: { item: Item }) {
     timer.current = window.setTimeout(() => setOut(true), Math.max(0, left.current));
   };
 
+  /* A toast that takes him somewhere (the new order) never does it while a side drawer is open: a reply or a form typed
+     there would be lost with no question asked (the drawer's own close asks first). The click only closes it then; the
+     order stays unread in the bell. */
+  const press = item.onClick
+    ? () => {
+        if (!document.querySelector(".dk-drawer.on")) return item.onClick?.();
+        window.clearTimeout(timer.current);
+        setOut(true);
+      }
+    : undefined;
+
   const timed = !!item.ms;
   return (
     <div
       role="status"
       onMouseEnter={hold}
       onMouseLeave={go}
-      onClick={item.onClick}
+      onClick={press}
       style={timed ? ({ "--ms": `${item.ms}ms` } as React.CSSProperties) : undefined}
       className={`dk-toast${item.order ? " dk-toast--order" : ""}${out ? (timed ? " leaving" : " out") : ""}${item.onClick ? " cursor-pointer" : ""}`}
     >
@@ -147,6 +158,7 @@ export function Toaster() {
 /* the new-order pop-up: a customer's order that reaches the bell while a dashboard page is open (orderPlaced, from the
    server: notifications.ts). Orders already there when the page opened don't pop up; each one pops up once per tab. */
 const POPPED = new Set<string>();
+const OLD_GRACE_MS = 10 * 60_000;
 function useNewOrderPopup() {
   const { lang } = usePrefs();
   const router = useRouter();
@@ -158,6 +170,7 @@ function useNewOrderPopup() {
   const onRef = useRef(true);
   onRef.current = usePublicSettings().new_order_popup.on;
   useEffect(() => {
+    const openedAt = Date.now();
     const check = () => {
       const list = getNotifications().filter((n) => n.kind === "orderPlaced");
       if (known.current === null) {
@@ -169,6 +182,9 @@ function useNewOrderPopup() {
         known.current.add(n.id);
         /* still counted as seen while off, so switching it back on never pops up a pile of old orders */
         if (n.read || POPPED.has(n.id) || !onRef.current) continue;
+        /* an order from before the page opened is not new (the first answer failed offline and the bell filled later);
+           a few minutes' grace for a clock here behind the server's */
+        if (n.ts < openedAt - OLD_GRACE_MS) continue;
         POPPED.add(n.id);
         const ar = langRef.current === "ar";
         const p = n.params;
@@ -186,13 +202,25 @@ function useNewOrderPopup() {
         });
       }
     };
-    /* the list is filled from the server a moment after the page opens: what is there on that first fill is "already
-       there", so the first non-empty read sets the known list */
+    /* The list is filled from the server a moment after the page opens: what is there on that first answer is "already
+       there" and sets the known list, even when it is empty (a bell with nothing in it still pops up the first new order).
+       A list already filled (another dashboard page fetched it) sets it at once. Until the first answer, changes wait. */
+    let answered = false;
+    let alive = true;
     const first = getNotifications();
     if (first.length) check();
-    return onNotificationsChange(() => {
-      if (known.current === null && !getNotifications().length) return;
+    /* the same request the dashboard bar sends (one at a time: notifications.ts) */
+    void refreshServerNotifications().then(() => {
+      answered = true;
+      if (alive && known.current === null) check();
+    });
+    const stop = onNotificationsChange(() => {
+      if (known.current === null && !answered && !getNotifications().length) return;
       check();
     });
+    return () => {
+      alive = false;
+      stop();
+    };
   }, [router]);
 }

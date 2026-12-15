@@ -84,7 +84,8 @@ type Shop = {
 };
 /* a part of the store's history: its newest rows and how many there are; null when this role can't see that part */
 type Part<R> = { rows: R[]; count: number } | null;
-type PayRow = { id: string; amount: string; method: string; reference: string; paid_on: string; note: string; marked_by: string | null };
+/* purpose: "commission" when it pays Dukkan's commission (only those lower what the store owes on its Wallet) */
+type PayRow = { id: string; amount: string; method: string; reference: string; paid_on: string; note: string; purpose: string | null; marked_by: string | null };
 type ThemeRow = { id: string; theme_id: string; theme_name: Bi | null; price: string; method: string | null; paid_at: string };
 type TicketRow = { number: number; subject: string; kind: TKind; status: TStatus; priority: TPriority; created_at: string; updated_at: string };
 type DocRow = {
@@ -446,7 +447,13 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                   {d.payments.rows.map((r) => (
                     <Item key={r.id} lead={<b className="tabular-nums">{f.jod(r.amount)}</b>} sub={
                       <>
-                        {[f.date(r.paid_on), r.marked_by ? t(`marked by ${r.marked_by}`, `سجّلها ${r.marked_by}`) : ""].filter(Boolean).join(" · ")}
+                        {[
+                          f.date(r.paid_on),
+                          r.purpose === "commission" ? t("Dukkan's commission", "عمولة دكان") : t("not the commission", "ليست للعمولة"),
+                          r.marked_by ? t(`marked by ${r.marked_by}`, `سجّلها ${r.marked_by}`) : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                         {/* the reference (DK-2026-0001) kept whole and in its own direction, also in Arabic */}
                         {r.reference && <> · <bdi dir="ltr" className="whitespace-nowrap">{r.reference}</bdi></>}
                       </>
@@ -834,8 +841,10 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [pay, setPay] = useState({ amount: "", method: "cliq", reference: "", paidOn: todayJo() });
-  /* the payment is toward Dukkan's commission: it lowers what the store owes on its Wallet (server/commission.ts) */
-  const [forCommission, setForCommission] = useState(false);
+  /* the payment is toward Dukkan's commission: it lowers what the store owes on its Wallet (server/commission.ts).
+     Ticked at first: Dukkan has no plans, so what a store pays it is its commission unless staff untick it (a payment
+     marked wrong is put right with "Correct"). */
+  const [forCommission, setForCommission] = useState(true);
   const [busy, setBusy] = useState(false);
   /* every action here needs the staff member's own password with it (server/staffConfirm.ts passwordAgain) */
   const [myPassword, setMyPassword] = useState("");

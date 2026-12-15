@@ -47,10 +47,12 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
       await c.query("ROLLBACK");
       /* already saved by an earlier press of this form: the same payment answers as the first one did (no second log
          line or message). Sent again with another amount, way, date or reference (the first answer was lost and he
-         corrected it), it is not answered "ok" as if the new details were kept: he is told the first one is saved. */
+         corrected it, or ticked "pays Dukkan's commission" this time), it is not answered "ok" as if the new details were
+         kept: he is told the first one is saved. */
       const { rows: was } = await c.query(
-        `SELECT amount = $3::numeric AND method = $4 AND paid_on = $5::date AS same, reference FROM payments WHERE account_id = $1 AND request_key = $2`,
-        [id, key, amount, method, paidOn],
+        `SELECT amount = $3::numeric AND method = $4 AND paid_on = $5::date AND purpose IS NOT DISTINCT FROM $6 AS same, reference
+           FROM payments WHERE account_id = $1 AND request_key = $2`,
+        [id, key, amount, method, paidOn, purpose],
       );
       const first = was[0] as { same: boolean; reference: string | null } | undefined;
       return first && (!first.same || (first.reference ?? "") !== reference) ? answer({ result: "key-used" }, 409) : answer({ result: "ok" });

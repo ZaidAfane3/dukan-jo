@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { db } from "./db";
-import { maskEmail, sendCodeTo, type CodeDest, type CodeLang, type SendResult } from "./emailVerify";
+import { lockPerAccount, maskEmail, sendCodeTo, type CodeDest, type CodeLang, type SendResult } from "./emailVerify";
 import { readSetting } from "./settings";
 import { maskPhone, phoneCodesPossible } from "./whatsapp";
 
@@ -12,7 +12,8 @@ import { maskPhone, phoneCodesPossible } from "./whatsapp";
    reached: Diwan's sms_daily_cap), the code goes to the account's email instead (sendTwoStepCode), so a failing
    WhatsApp never keeps a merchant out either. Meta can also take a message the phone never gets (no WhatsApp on that
    number, the phone off): every code page that sent to the phone offers "Email me the code", which sends the same ref's
-   code to the account's own email (sendTwoStepCodeByEmail). Read by signing in (app/api/auth/login, app/api/auth/totp) and turning 2-step off
+   code to the account's own email (sendTwoStepCodeByEmail). Wrong codes lock the account for that visitor whichever
+   way they went (server/emailVerify.ts lockPerAccount), so asking for the email never gives new tries. Read by signing in (app/api/auth/login, app/api/auth/totp) and turning 2-step off
    (app/api/auth/totp/disable); turning it on with a phone is app/api/auth/totp/setup. */
 
 /** The phone can be offered and used for 2-step codes right now */
@@ -39,6 +40,7 @@ export type TwoStepSent = { sent: SendResult; dest: TwoStepDest; instead: boolea
 /** Sends a 2-step code ("login" at sign-in, "twostep" to turn it off) to wherever the account's codes go now. A
     WhatsApp message that fails goes to the account's email instead (same ref, so the code page takes it the same way) */
 export async function sendTwoStepCode(req: NextRequest, purpose: "login" | "twostep", ref: string, dest: TwoStepDest, lang: CodeLang): Promise<TwoStepSent> {
+  if (dest.email) lockPerAccount(ref, dest.email);
   const sent = await sendCodeTo(req, purpose, ref, { by: dest.by, to: dest.to }, lang);
   if (sent !== "failed" || dest.by !== "phone" || !dest.email) return { sent, dest, instead: false };
   const byEmail = emailDest(dest.email);
@@ -57,5 +59,6 @@ const emailDest = (email: string): TwoStepDest => ({ by: "email", to: email, sho
 export async function sendTwoStepCodeByEmail(req: NextRequest, purpose: "login" | "twostep", ref: string, email: string, lang: CodeLang): Promise<TwoStepSent> {
   const dest = emailDest(email);
   if (!email) return { sent: "failed", dest, instead: false };
+  lockPerAccount(ref, email);
   return { sent: await sendCodeTo(req, purpose, ref, { by: "email", to: email }, lang), dest, instead: false };
 }

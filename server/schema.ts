@@ -1384,7 +1384,8 @@ export const DIWAN_SCHEMA = `
   /* CliQ opens with the Silver card. A store that already had CliQ on when the cards came keeps it whatever its card
      (owner, 12 Dec 2026: grandfathered): those stores are written here once, the first time this runs (start_seeds
      'cliq-kept'), and never again. "Had CliQ on": it chose CliQ among its ways to pay (shops.store_pays), or it is
-     published and never chose (store_pays NULL: every way Dukkan has on, CliQ among them). */
+     published and never chose (store_pays NULL: every way Dukkan has on, CliQ among them). Later rows: a published store
+     whose card fell below Silver while CliQ was its only way to pay (server/commission.ts keepCliqIfOnlyWay). */
   CREATE TABLE IF NOT EXISTS cliq_kept (
     account_id BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
     at         TIMESTAMPTZ NOT NULL DEFAULT now()

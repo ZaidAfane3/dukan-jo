@@ -396,7 +396,8 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
          It is still checked below as a store going live, so a store that can't sell yet keeps its first design back, as
          before. */
       const firstSave = before("seen-storefront") === null && after("seen-storefront") !== null;
-      if (firstSave && !pausedIn(after("seen-maintenance")) && !(await readSetting("setup_auto_open")).on) {
+      const autoOpen = firstSave && (await readSetting("setup_auto_open")).on;
+      if (firstSave && !autoOpen && !pausedIn(after("seen-maintenance"))) {
         const closed = maintenanceText({ on: true, ready: true, message: { en: "", ar: "" } });
         const i = set.findIndex(([k]) => k === "seen-maintenance");
         if (i >= 0) set[i][1] = closed;
@@ -404,6 +405,19 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
         const j = remove.indexOf("seen-maintenance");
         if (j >= 0) remove.splice(j, 1);
         rewritten["seen-maintenance"] = closed;
+      }
+      /* With the switch on, the first save opens the store: a "ready" close sent with it (a page whose copy of the switch
+         was stale, or could not be read, sends one) is dropped and the store saved open, the open value going back in
+         "rewritten" so the page takes it. A store he paused himself (no "ready" mark) stays paused. */
+      if (autoOpen) {
+        const i = set.findIndex(([k]) => k === "seen-maintenance");
+        if (i >= 0 && readyIn(set[i][1] as string)) {
+          const m = parsed(set[i][1] as string) as { message?: { en?: unknown; ar?: unknown } } | null;
+          const text = (x: unknown) => (typeof x === "string" ? x : "");
+          const open = maintenanceText({ on: false, message: { en: text(m?.message?.en), ar: text(m?.message?.ar) } });
+          set[i][1] = open;
+          rewritten["seen-maintenance"] = open;
+        }
       }
       const afterSetup = setupIn(after("seen-setup"));
       const beforeSetup = setupIn(before("seen-setup"));

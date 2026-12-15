@@ -61,8 +61,8 @@ const notOn = (path: string) => NOT_ON.some((p) => path === p || path.startsWith
 /* this browser knows the account answered, skipped or was never to be asked: the server is not asked again ("dukkan-"
    keys are never synced) */
 const DONE = "dukkan-heard-done:";
-/* this tab asks no more for this account: Diwan has it off, or the server could not be reached or keep the answer
-   (asked again in a new tab or sign-in) */
+/* this tab asks no more for this account: Diwan has it off, or the server could not be reached or keep a skip (asked
+   again in a new tab or sign-in; a log out forgets it, components/forgetAccount.ts) */
 const CHECKED = "dukkan-heard-checked:";
 /* the same, for when the browser's storage is blocked */
 const settledHere = new Set<string>();
@@ -217,6 +217,9 @@ export function HeardAbout() {
     if (r?.status === 200) return close(true);
     /* Diwan switched it off meanwhile, or signed out: nothing more to ask in this tab */
     if (r && (r.status === 403 || r.status === 401)) return close(false);
+    /* a skip the server could not keep (offline, busy, too many requests): it goes all the same, for this tab only, and
+       is asked again at the next sign-in, so it never stays over the page. An answer stays open, to try again */
+    if (choice === "skip") return close(false);
     setFailed(true);
   };
 

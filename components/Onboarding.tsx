@@ -16,6 +16,7 @@ import { storeAddress, storeUrl } from "./siteAddress";
 import { ShareMenu } from "./ShareMenu";
 import { CopyButton } from "./CopyButton";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
+import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
@@ -1737,7 +1738,12 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
     read();
     const onStorage = (e: StorageEvent) => (e.key === null || e.key.endsWith(MAINTENANCE_KEY)) && read();
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    /* opened or closed in this tab (the account menu's switch, StoreStatus.tsx): no "storage" event comes for that */
+    window.addEventListener(STORE_STATUS_EVENT, read);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(STORE_STATUS_EVENT, read);
+    };
   }, []);
   const url = storeUrl(slug);
   const ghost = "inline-flex h-11 items-center rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white";

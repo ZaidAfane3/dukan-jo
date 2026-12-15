@@ -799,7 +799,9 @@ export const campaignTestSubject = (lang: EmailLang, subject: string) => (lang =
     heading. His own subject and message are components/orderNoticeRules.ts. */
 export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder): { heading?: string; receipt: EmailReceipt; button: string; foot: string } {
   const s = line(o.store, 80);
-  const name = line(String(o.name ?? "").trim(), 60);
+  /* his first name only, as the subject's {name} (server/orderNotices.ts): the whole name is typed by anyone at checkout,
+     and a heading in Dukkan's email must not carry a sentence of a stranger's under the store's name */
+  const name = line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40);
   const thanks =
     step !== "confirmed" && step !== "received" ? undefined : lang === "ar" ? `شكرًا ${name ? `${name} ` : ""}لطلبك من ${arStore(s)}` : `Thank you${name ? ` ${name}` : ""} for ordering from ${s}`;
   const receipt = orderReceipt(lang, o, step === "confirmed" || step === "received" ? "customer" : "short");

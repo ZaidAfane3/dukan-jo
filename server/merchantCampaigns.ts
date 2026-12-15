@@ -227,8 +227,10 @@ export async function recordMerchantOpen(t: unknown): Promise<void> {
 function audienceFrom(a: MerchantAudience): string {
   const w = [`a.marketing_off_at IS NULL`, `NOT COALESCE(a.marketing_paused_until > now(), false)`, `COALESCE(s.status, 'active') <> 'suspended'`];
   if (a.stores === "live") w.push(`COALESCE(s.published, false) AND NOT COALESCE(s.paused, false)`);
-  else if (a.stores === "notLive") w.push(`NOT COALESCE(s.published, false)`);
-  else if (a.stores === "paused") w.push(`COALESCE(s.published, false) AND COALESCE(s.paused, false)`);
+  /* not live yet: never open to customers (shops.opened_at, server/shops.ts). A store that finished its setup is saved
+     published and paused but never opened, so it is here, not under "paused"; paused: opened once, closed now. */
+  else if (a.stores === "notLive") w.push(`s.opened_at IS NULL`);
+  else if (a.stores === "paused") w.push(`COALESCE(s.published, false) AND COALESCE(s.paused, false) AND s.opened_at IS NOT NULL`);
   if (a.joined) w.push(`a.created_at >= now() - make_interval(days => ${Number(a.joined)})`);
   /* orders: the merchant's own (the shops row) and his store page's, as his Home and Diwan count them (server/shops.ts) */
   const orders = a.orders !== "any";

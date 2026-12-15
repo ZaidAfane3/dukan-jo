@@ -253,7 +253,24 @@ export function ObjectionPage() {
     if (!r || r.status !== 200) {
       send.finish(false);
       const why = r?.data?.result;
-      const nums = Array.isArray(r?.data?.orders) ? (r?.data?.orders as number[]).map((n) => `#${n}`).join("، ") : "";
+      const gone = Array.isArray(r?.data?.orders) ? (r?.data?.orders as unknown[]).map(Number).filter((n) => Number.isInteger(n)) : [];
+      const nums = gone.map((n) => `#${n}`).join(t("، ", ", "));
+      /* picked orders that no longer carry commission (refunded in another tab, delivery undone): taken out of his picks,
+         the statement loaded again, and he is back on the step where he picks, told which ones went */
+      if (why === "invalid" && gone.length) {
+        setPicks((m) => {
+          const next = new Map(m);
+          for (const n of gone) next.delete(n);
+          return next;
+        });
+        setConfirming(false);
+        setStep(2);
+        setError(
+          `${t("لم تعد هذه الطلبات عليها عمولة (أُرجعت أو لم تعد مُسلَّمة)، فأزلناها من اعتراضك: ", "These orders no longer carry commission (refunded or no longer delivered), so we took them out of your objection: ")}${nums}`,
+        );
+        void load();
+        return;
+      }
       setError(
         why === "off"
           ? t("الاعتراض على العمولة متوقف الآن.", "Objections to the commission are off right now.")
@@ -263,7 +280,11 @@ export function ObjectionPage() {
               ? `${t("اعترضت على بعض هذه الطلبات من قبل: ", "You objected to some of these orders before: ")}${nums}`
               : why === "invalid" && r?.data?.fields?.includes?.("file")
                 ? t("الإثبات صورة أو PDF فقط.", "The proof must be an image or a PDF.")
-                : t("لم يُرفع الاعتراض. تحقّق من الاتصال وحاول مجددًا.", "The objection wasn't raised. Check your connection and try again."),
+                : why === "too-many-tries"
+                  ? t("محاولات كثيرة. انتظر بضع دقائق ثم حاول مجددًا.", "Too many tries. Wait a few minutes and try again.")
+                  : why === "storage-full"
+                    ? t("لا تستطيع دكان استقبال ملفات جديدة الآن. حاول لاحقًا، أو ارفع الاعتراض دون إثبات.", "Dukkan can't take new files right now. Try again later, or raise it without the proof.")
+                    : t("لم يُرفع الاعتراض. تحقّق من الاتصال وحاول مجددًا.", "The objection wasn't raised. Check your connection and try again."),
       );
       return;
     }

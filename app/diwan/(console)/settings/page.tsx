@@ -108,12 +108,25 @@ function useSaver<K extends SettingKey>(key: K, e: Entry<K>) {
     setState("busy");
     button.start();
     const r = await send("/api/diwan/settings", "PUT", { key, value: v, ...(confirm ? { confirm: true } : {}) });
-    /* the ways to pay: a change that leaves published stores with no way to pay is asked about first, with how many */
+    /* asked about first, with how many stores: the ways to pay (a change leaving published stores with no way to pay) and
+       the card thresholds (a higher Silver that stores taking only CliQ keep CliQ under: why "cliq") */
     if (r.status === 409 && r.data?.result === "confirm" && typeof r.data.stores === "number") {
       setState("idle");
       button.reset();
       const n = r.data.stores as number;
-      const yes = await askConfirm({
+      /* the card thresholds: a higher Silver would take CliQ from stores whose only way to pay it is; they keep it */
+      const yes = r.data.why === "cliq" ? await askConfirm({
+        title: t("Stores that take only CliQ will keep it", "متاجر لا تقبل إلا كليك ستحتفظ به"),
+        body: t(
+          `${n === 1 ? "1 published store" : `${n} published stores`} would drop below the Silver card, and CliQ is the only way their customers can pay. So their customers can still order, they keep CliQ for good, whatever their card.`,
+          n === 1
+            ? "متجر منشور واحد سينزل عن البطاقة الفضية، وكليك هو طريقة الدفع الوحيدة لعملائه. حتى يبقى عملاؤه قادرين على الطلب، سيحتفظ بكليك دائمًا مهما كانت بطاقته."
+            : n === 2
+              ? "متجران منشوران سينزلان عن البطاقة الفضية، وكليك هو طريقة الدفع الوحيدة لعملائهما. حتى يبقى عملاؤهما قادرين على الطلب، سيحتفظان بكليك دائمًا مهما كانت بطاقتهما."
+              : `${n} متاجر منشورة ستنزل عن البطاقة الفضية، وكليك هو طريقة الدفع الوحيدة لعملائها. حتى يبقى عملاؤها قادرين على الطلب، ستحتفظ بكليك دائمًا مهما كانت بطاقتها.`,
+        ),
+        confirm: t("Save", "احفظ"),
+      }) : await askConfirm({
         title: t("Leave stores with no way to pay?", "ترك متاجر بلا طريقة دفع؟"),
         body: t(
           `${n === 1 ? "1 published store" : `${n} published stores`} would have no way to pay left, so customers couldn't complete an order there. Their merchants will be told in their notifications.`,

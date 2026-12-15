@@ -114,7 +114,7 @@ export async function syncShop(
 ): Promise<string | null> {
   const c: Q = q ?? (await db());
   const was = opts?.log
-    ? ((await c.query(`SELECT name, slug, setup_done, published, paused, ship_mode, theme_id, product_count, order_count FROM shops WHERE account_id = $1`, [accountId])).rows[0] as ShopWas | undefined)
+    ? ((await c.query(`SELECT name, slug, setup_done, published, paused, opened_at IS NOT NULL AS opened, ship_mode, theme_id, product_count, order_count FROM shops WHERE account_id = $1`, [accountId])).rows[0] as ShopWas | undefined)
     : undefined;
   const known = (k: string) => !!fresh && (fresh.set.has(k) || fresh.removed.has(k));
   const ask = Array.from(SHOP_KEYS).filter((k) => !known(k));
@@ -232,10 +232,10 @@ async function dropSetupSlug(c: Q, accountId: string | number, slug: string): Pr
   return done.rowCount ? next : null;
 }
 
-type ShopWas = { name: string; slug: string | null; setup_done: number; published: boolean; paused: boolean; ship_mode: string; theme_id: string | null; product_count: number; order_count: number };
+type ShopWas = { name: string; slug: string | null; setup_done: number; published: boolean; paused: boolean; opened?: boolean; ship_mode: string; theme_id: string | null; product_count: number; order_count: number };
 
 /* what a merchant's save changed in his store, as merchant log lines (server/merchantLog.ts) */
-function logShopChanges(id: string | number, was: ShopWas, now: Omit<ShopWas, "setup_done"> & { setup_done: number; done: boolean[] }) {
+function logShopChanges(id: string | number, was: ShopWas, now: Omit<ShopWas, "setup_done" | "opened"> & { setup_done: number; done: boolean[] }) {
   const log = (a: MerchantAction, meta?: MerchantMeta) => logMerchant(id, a, meta);
   if ((was.name ?? "") !== now.name && now.name) log("store.name", { from: was.name || null, to: now.name });
   if ((was.slug ?? "") !== (now.slug ?? "") && now.slug) log("store.link", { from: was.slug || null, to: now.slug });
@@ -244,10 +244,16 @@ function logShopChanges(id: string | number, was: ShopWas, now: Omit<ShopWas, "s
     if (now.setup_done >= SETUP_STEPS) log("store.setup-done");
     else log("store.setup-step", { done: now.setup_done, of: SETUP_STEPS, steps: now.done.map((d, i) => (d ? i + 1 : 0)).filter(Boolean).join(",") });
   }
-  if (!was.published && now.published) log("store.live");
-  if (was.published && !now.published) log("store.offline");
-  if (!was.paused && now.paused) log("store.paused");
-  if (was.paused && !now.paused) log("store.resumed");
+  /* a store never open to customers yet (opened_at): its first opening is "opened", not "published" or "reopened"; the
+     setup's first save makes it published and paused at once, which is one "ready" line, not "published" + "paused" */
+  if (!was.opened && now.published && !now.paused) log("store.opened");
+  else if (!was.opened && !was.published && now.published && now.paused) log("store.ready");
+  else {
+    if (!was.published && now.published) log("store.live");
+    if (was.published && !now.published) log("store.offline");
+    if (!was.paused && now.paused) log("store.paused");
+    if (was.paused && !now.paused) log("store.resumed");
+  }
   if ((was.ship_mode ?? "") !== now.ship_mode && now.ship_mode) log("store.delivery", { from: was.ship_mode || null, to: now.ship_mode });
   if ((was.theme_id ?? null) !== now.theme_id && now.theme_id) log("store.theme", { from: was.theme_id, to: now.theme_id });
   if (!Number(was.product_count) && now.product_count > 0) log("store.first-product");

@@ -11,7 +11,8 @@ import { merchantMoney } from "./moneyText";
      from /api/notifications when the bell opens and every minute while the page is in view; read marks go back to the
      server. Their ids start with "s:". */
 
-export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "ticketCreated" | "orderCreated";
+/* remindAllSent: «ذكّر الكل» / "Remind all" sent reminders ({n}: how many carts) */
+export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "remindAllSent" | "ticketCreated" | "orderCreated";
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
 export type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
@@ -24,6 +25,7 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   couponCreated: 5,
   ticketCreated: 5,
   reminderSent: 3, /* Abandoned carts */
+  remindAllSent: 3,
   orderCreated: 2, /* Orders */
   ticketReplied: 1,
   ticketStatus: 5,
@@ -234,7 +236,17 @@ export function notificationLink(item: AppNotification): string | null {
   return null;
 }
 
-/** The text of a notification from the server, in the merchant's language (content.ts, notifications.server) */
+/** "A reminder was sent to 12 carts" after «ذكّر الكل» / "Remind all", in the bell's language: the number in its counted
+    form (content.ts notifications.remindAllSent; in Arabic سلة واحدة, سلتين, 3 to 10 سلات, 11 and up سلة) */
+function remindAllText(n: number, lang: Lang): string {
+  const w = content[lang].notifications.remindAllSent;
+  const rest = n % 100;
+  const t = n === 1 ? w.one : n === 2 ? w.two : rest >= 3 && rest <= 10 ? w.few : w.many;
+  return t.split("{n}").join(String(n));
+}
+
+/** The text of a notification from the server, in the merchant's language (content.ts, notifications.server), and of
+    the ones from this browser whose words are not one template (remindAllSent) */
 export function serverNotificationText(item: AppNotification, lang: Lang): string {
   const w = content[lang].notifications.server;
   const p = item.params;
@@ -248,6 +260,8 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
      "22.00") */
   const amount = (v: string | undefined) => iso(v !== undefined && /^\d+(\.\d+)?$/.test(v) ? merchantMoney(Number(v)) : v ?? "");
   switch (item.kind) {
+    case "remindAllSent":
+      return remindAllText(Math.max(0, Math.floor(Number(p.n) || 0)), lang);
     case "announcement":
       return (lang === "ar" ? p.titleAr : p.titleEn) || p.titleEn || p.titleAr || "";
     case "ticketReplied":

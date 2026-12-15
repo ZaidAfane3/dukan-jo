@@ -23,7 +23,7 @@
 
 import { DISCOUNT_FEATURES, type DiscountFeatures } from "./diwan/platformSettings";
 import { percentOf, roundFils } from "./moneyText";
-import { COUPON_CODE, couponDates, count, discountType, storeTime, storeToday, type Coupon, type CouponRefusal, type DiscountType } from "./records";
+import { COUPON_CODE, couponDates, count, discountType, nextOrderEnded, storeTime, storeToday, type Coupon, type CouponRefusal, type DiscountType } from "./records";
 import { KNOWN_CITIES } from "./safeOrder";
 import { latin } from "./digits";
 
@@ -146,11 +146,13 @@ function cityKey(city: string | undefined): string {
   return i < 0 ? "" : KNOWN_CITIES.en[i];
 }
 
-/* Is the discount running now: switched on, inside its dates and hours, not used up, allowed by Dukkan */
+/* Is the discount running now: switched on, inside its dates and hours (a next-order code: inside its days too), not
+   used up, allowed by Dukkan */
 function running(c: Coupon, f: DiscountFeatures, today: string, now: string): CouponRefusal | null {
   if (!c.active) return "off";
   const when = couponDates(c, today, now);
   if (when !== "now") return when;
+  if (nextOrderEnded(c, today)) return "ended";
   if (c.limit > 0 && c.used >= c.limit) return "usedUp";
   if (!discountAllowed(c, f)) return "unknown";
   return null;

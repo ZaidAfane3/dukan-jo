@@ -16,7 +16,8 @@ const DECISIONS: ObjectionDecision[] = ["waive", "correct", "keep"];
 /* A merchant's objection to the commission, answered on the store's Diwan page («أرسل الرد»):
    { decisions: [{ n, decision ("waive" | "correct" | "keep"), corrected? }], note?, myPassword }.
    Every disputed order gets a decision: waive (no commission on it), correct (`corrected`, the commission it owes
-   instead, in JOD) or keep (as Dukkan counted it; its time to pay runs again from where it stopped). The note is what
+   instead, in JOD: never more than Dukkan counted on it, or the answer is 400 "too-high" with those orders' numbers, so
+   25 typed for 2.5 never raises what he owes under an "accepted") or keep (as Dukkan counted it; its time to pay runs again from where it stopped). The note is what
    the merchant reads with the answer: required (5 to 500 characters) when any order is kept, optional otherwise. The
    orders themselves are never changed: the ledger reads the decisions (server/commission.ts). The merchant's bell says
    accepted / partly accepted / turned down, linking to his Wallet. Only an open case; one answered already is 409
@@ -63,6 +64,17 @@ export const POST = staffRoute("billing", async (req, staff, ctx) => {
     if (lines.length !== asked.size || lines.some((l) => !asked.has(Number(l.number)))) {
       await c.query("ROLLBACK");
       return answer({ result: "invalid", fields: ["decisions"] }, 400);
+    }
+    /* a corrected commission is a lower one: above the order's own fee it would raise what he owes */
+    const tooHigh = lines
+      .filter((l) => {
+        const d = asked.get(Number(l.number));
+        return d?.decision === "correct" && (d.corrected as number) > Number(l.fee);
+      })
+      .map((l) => Number(l.number));
+    if (tooHigh.length) {
+      await c.query("ROLLBACK");
+      return answer({ result: "too-high", fields: ["decisions"], orders: tooHigh }, 400);
     }
     for (const l of lines) {
       const d = asked.get(Number(l.number)) as { decision: ObjectionDecision; corrected: number | null };

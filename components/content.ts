@@ -365,6 +365,9 @@ export type Content = {
     empty: string;
     viewAll: string;
     templates: Record<"taskDone" | "couponCreated" | "reminderSent" | "ticketCreated" | "orderCreated", string>;
+    /* «ذكّر الكل» / "Remind all" sent a reminder to {n} carts (components/AbandonedCarts.tsx): the counted form the
+       number takes, 1, 2, 3 to 10, 11 and up (components/notifications.ts remindAllText) */
+    remindAllSent: { one: string; two: string; few: string; many: string };
     /* what Dukkan's side sends to the bell (server/notify.ts); {name} parts come from the notification, {note} and
        {reason} already start with `sep` when there is one */
     server: {
@@ -966,6 +969,12 @@ export const content: Record<Lang, Content> = {
         reminderSent: "A reminder was sent to {name}",
         ticketCreated: "Support ticket {id} was created",
       },
+      remindAllSent: {
+        one: "A reminder was sent to 1 cart",
+        two: "A reminder was sent to 2 carts",
+        few: "A reminder was sent to {n} carts",
+        many: "A reminder was sent to {n} carts",
+      },
       server: {
         ticketReplied: "Dukkan replied to your ticket #{number}: {subject}",
         ticketSolved: "Your ticket #{number} was marked as solved: {subject}",
@@ -1547,6 +1556,12 @@ export const content: Record<Lang, Content> = {
         orderCreated: "طلب جديد رقم {id} من {name}: {total}",
         reminderSent: "أُرسل تذكير إلى {name}",
         ticketCreated: "تم إنشاء تذكرة الدعم {id}",
+      },
+      remindAllSent: {
+        one: "أُرسل تذكير إلى سلة واحدة",
+        two: "أُرسل تذكير إلى سلتين",
+        few: "أُرسل تذكير إلى {n} سلات",
+        many: "أُرسل تذكير إلى {n} سلة",
       },
       server: {
         ticketReplied: "ردّ دكان على تذكرتك رقم {number}: {subject}",

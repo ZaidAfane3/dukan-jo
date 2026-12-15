@@ -524,6 +524,24 @@ function speedOf(v: unknown, served: Bi[]): ShipSpeed | null {
   return { on: v.on, price: Number(p), time, cities };
 }
 
+/** Dukkan Ship's value with the faster speeds' cities following the Cities card's renames (`renamed`: a city's English
+    name before → after): a speed keeps running in a renamed city (speedOf drops a name no longer on the list) */
+export function renameSpeedCities(v: DukkanShip, renamed: ReadonlyMap<string, string>): DukkanShip {
+  const move = <S extends ShipSpeed>(s: S): S => (s.cities ? { ...s, cities: s.cities.map((c) => renamed.get(c) ?? c) } : s);
+  return { ...v, levels: { ...v.levels, express: move(v.levels.express), sameDay: move(v.levels.sameDay) } };
+}
+
+/** The faster speeds a change of Dukkan Ship's cities leaves switched on with no city at all (they had some before): the
+    speed would stop everywhere while merchants still offer it, so the server refuses that save */
+export function speedsLeftWithoutCity(before: DukkanShip, after: DukkanShip): FastLevel[] {
+  if (!after.levels.on) return [];
+  return FAST_LEVELS.filter((k) => {
+    const was = before.levels[k].cities;
+    const now = after.levels[k].cities;
+    return after.levels[k].on && now !== null && now.length === 0 && (was === null || was.length > 0);
+  });
+}
+
 /* The delivery speeds of a dukkan_ship value. Saved before speeds existed (no `levels`): the sample ones, so an older
    setting still reads and nothing a store offers changes (a merchant offers only standard until he picks more). */
 function levelsOf(v: unknown, served: Bi[]): ShipLevels | null {
