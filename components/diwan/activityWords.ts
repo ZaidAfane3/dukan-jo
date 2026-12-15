@@ -168,7 +168,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   starter_template: ["Starter store", "المتجر المبدئي"],
   domain_prices: ["Domain prices", "أسعار النطاقات"],
   trial_days: ["Free trial days", "أيام التجربة المجانية"],
-  shipping_companies: ["Shipping companies", "شركات الشحن"],
+  shipping_companies: ["Delivery companies", "شركات التوصيل"],
   default_themes: ["Default themes", "الثيمات الافتراضية"],
   seo_defaults: ["Search engine defaults", "إعدادات محركات البحث الافتراضية"],
 };

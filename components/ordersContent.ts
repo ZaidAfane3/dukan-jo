@@ -1054,7 +1054,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     shipping: "تفاصيل الشحن",
     method: "طريقة الدفع",
     amount: "المبلغ",
-    carrier: "شركة الشحن",
+    carrier: "شركة التوصيل",
     weight: "الوزن الإجمالي",
     eta: "المدة المتوقعة للتسليم",
     etaVal: "يومان عمل",

@@ -225,7 +225,7 @@ function DocCard({ row, statusName, kindName, onDone, onGone }: {
   useEffect(() => setSaved(null), [row]);
   const status = saved?.status ?? row.status;
   const shownNote = saved ? saved.note : row.note;
-  const partnerKindName = (k: 0 | 1) => (k === 0 ? t("shipping company", "شركة شحن") : t("a person", "شخص"));
+  const partnerKindName = (k: 0 | 1) => (k === 0 ? t("delivery company", "شركة توصيل") : t("a person", "شخص"));
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();

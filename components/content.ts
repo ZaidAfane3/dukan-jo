@@ -179,7 +179,7 @@ export type Content = {
       kinds: string[];
       nameLabels: string[];
       namePhs: string[];
-      /* the number field's label for each kind (a shipping company, a person) */
+      /* the number field's label for each kind (a delivery company, a person) */
       phoneLabels: string[];
       phoneHint: string;
       phoneInvalid: string;
@@ -699,15 +699,15 @@ export const content: Record<Lang, Content> = {
         label: "Shipping method",
         hint: "Tell us how your orders reach customers, and who you work with.",
         whoLabel: "Who delivers your orders?",
-        kinds: ["Shipping company", "An individual"],
-        nameLabels: ["Shipping company name", "Name of the person you work with"],
+        kinds: ["Delivery company", "An individual"],
+        nameLabels: ["Delivery company name", "Name of the person you work with"],
         namePhs: ["Enter the company name", "Enter the person's name"],
-        phoneLabels: ["Shipping company contact number", "Their phone number"],
+        phoneLabels: ["Delivery company contact number", "Their phone number"],
         phoneHint: "The number we can reach them on.",
         phoneInvalid: "Enter a valid mobile number, e.g. 0791234567",
         proofLabel: "Proof for this partner",
         proofHint: "Add any documents that show who they are, such as a commercial registration, ID, a contract or delivery receipts.",
-        proofExample: "For example: a photo of your contract or an invoice from the shipping company, or the driver's ID and driving licence.",
+        proofExample: "For example: a photo of your contract or an invoice from the delivery company, or the driver's ID and driving licence.",
         errProof: "Add at least one proof for this partner to finish this step.",
         errProofWait: "Wait until your files have finished uploading, then save.",
         proofMissing: "Send a proof for your delivery partner to finish this step.",
@@ -728,7 +728,7 @@ export const content: Record<Lang, Content> = {
         proofApprovedOther: "Approved for another partner. Send a new proof for this one.",
         proofRejected: "Not accepted",
         remove: "Remove",
-        previewHint: "This is how your shipping partner will look in your account",
+        previewHint: "This is how your delivery partner will look in your account",
         previewName: "Partner name",
         proofAttached: "Proof attached",
         noProof: "No proof yet",
@@ -736,7 +736,7 @@ export const content: Record<Lang, Content> = {
         pickupLabel: "Let customers pick up their order from my store",
         pickupHint: "Customers who choose pickup pay no shipping fee. You can turn this off at any time.",
         modes: [
-          { title: "I have my own shipping", desc: "A courier or shipping company I already work with." },
+          { title: "I have my own delivery", desc: "A courier or delivery company I already work with." },
           { title: "Use Dukkan Ship", desc: "Our own delivery service. One flat price for every order." },
         ],
         seenName: "Dukkan Ship",
@@ -1289,15 +1289,15 @@ export const content: Record<Lang, Content> = {
         label: "طريقة الشحن",
         hint: "عرّفنا كيف تصل طلباتك إلى عملائك، ومع من تتعامل.",
         whoLabel: "من يوصّل طلباتك؟",
-        kinds: ["شركة شحن", "شخص"],
-        nameLabels: ["اسم شركة الشحن", "اسم الشخص الذي تتعامل معه"],
+        kinds: ["شركة توصيل", "شخص"],
+        nameLabels: ["اسم شركة التوصيل", "اسم الشخص الذي تتعامل معه"],
         namePhs: ["أدخل اسم الشركة", "أدخل اسم الشخص"],
-        phoneLabels: ["رقم تواصل شركة الشحن", "رقم هاتفه"],
+        phoneLabels: ["رقم تواصل شركة التوصيل", "رقم هاتفه"],
         phoneHint: "الرقم الذي يمكننا التواصل معه عليه.",
         phoneInvalid: "أدخل رقم جوال صحيح، مثل 0791234567",
         proofLabel: "إثباتات هذه الجهة",
         proofHint: "أضف أي مستندات تثبت هويتهم، مثل السجل التجاري أو الهوية أو عقد التعاون أو إيصالات التسليم.",
-        proofExample: "مثال: صورة عقدك أو فاتورة من شركة الشحن، أو هوية السائق ورخصة القيادة.",
+        proofExample: "مثال: صورة عقدك أو فاتورة من شركة التوصيل، أو هوية السائق ورخصة القيادة.",
         errProof: "أضف إثباتًا واحدًا على الأقل لهذه الجهة لإكمال هذه الخطوة.",
         errProofWait: "انتظر حتى ينتهي رفع ملفاتك، ثم احفظ.",
         proofMissing: "أرسل إثباتًا لجهة التوصيل لإكمال هذه الخطوة.",
@@ -1318,7 +1318,7 @@ export const content: Record<Lang, Content> = {
         proofApprovedOther: "مقبول لجهة توصيل أخرى. أرسل إثباتًا جديدًا لهذه الجهة.",
         proofRejected: "غير مقبول",
         remove: "إزالة",
-        previewHint: "هكذا سيظهر شريك الشحن في حسابك",
+        previewHint: "هكذا سيظهر شريك التوصيل في حسابك",
         previewName: "اسم الشريك",
         proofAttached: "تم إرفاق إثباتات",
         noProof: "لا توجد إثباتات بعد",
@@ -1326,7 +1326,7 @@ export const content: Record<Lang, Content> = {
         pickupLabel: "السماح للعملاء باستلام الطلب بأنفسهم من متجري",
         pickupHint: "العميل الذي يختار الاستلام من المتجر لا يدفع رسوم شحن. يمكنك إيقاف هذا الخيار في أي وقت.",
         modes: [
-          { title: "لدي طريقة شحن خاصة", desc: "شركة توصيل أو شخص أتعامل معه بالفعل." },
+          { title: "لدي طريقة توصيل خاصة", desc: "شركة توصيل أو شخص أتعامل معه بالفعل." },
           { title: "استخدم شحن دكان", desc: "خدمة التوصيل الخاصة بنا، بسعر ثابت لكل طلب." },
         ],
         seenName: "شحن دكان",
@@ -1447,7 +1447,7 @@ export const content: Record<Lang, Content> = {
         totalCosts: { title: "إجمالي التكاليف", desc: "كل ما تكلّفه هذه المبيعات: تكلفة المنتجات (حسب التكلفة المسجّلة في بيانات كل منتج)، والشحن، والضرائب، ورسوم الدفع الإلكتروني، وأي رسوم إضافية مثل رسوم الدفع عند الاستلام." },
         discounts: { title: "الخصومات", desc: "قيمة الكوبونات والعروض المطبّقة على الطلبات." },
         cogs: { title: "تكلفة المنتجات المباعة", desc: "ما كلّفتك المنتجات التي بعتها." },
-        shipping: { title: "تكاليف الشحن", desc: "ما دفعته لشركات الشحن لتوصيل الطلبات." },
+        shipping: { title: "تكاليف الشحن", desc: "ما دفعته لشركات التوصيل لتوصيل الطلبات." },
         taxes: { title: "الضرائب", desc: "الضرائب المحصّلة أو المستحقة على هذه المبيعات." },
         fees: { title: "رسوم الدفع الإلكتروني", desc: "الرسوم التي تفرضها جهات الدفع على كل طلب." },
         abandoned: { title: "عدد السلات المتروكة", desc: "السلات التي أضاف فيها العميل منتجات ثم غادر دون إتمام الطلب، خلال الفترة المحددة." },
