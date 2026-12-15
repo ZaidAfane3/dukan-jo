@@ -4,21 +4,24 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { TWO_STEP_ASK, TWO_STEP_NEW } from "./accounts";
+import { TWO_STEP_ASK, TWO_STEP_BACK } from "./accounts";
 import { brandName } from "./content";
 import { DashSkeleton } from "./DashSkeleton";
+import { Select } from "./dash/Select";
 import { isStaffPage } from "./diwan/nav";
 import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
-import { signedInAs } from "./demoSandbox";
 import { merchantCall, onServer } from "./merchantApi";
 import { LangSwitch, usePrefs } from "./Prefs";
-import { loadSetup } from "./setup";
 import { DukkanMark } from "./DukkanMark";
 
 /* Right after signing up or in (accounts.ts marks the tab with TWO_STEP_ASK; signing in with a 2-step code does not), a
-   full page over the dashboard asks to turn 2-step sign-in on. Its button opens TwoStepSettings on
-   /settings#two-step-start, which opens the setup at once (the password is all it asks). "Not now" (or Esc) hides it for this sign-in only: it is
-   back on the next sign-in, until the code is on.
+   full page over the dashboard asks to turn 2-step sign-in on, before the store setup's steps (owner, 15 Dec 2026: the
+   order after signing in is the "How did you hear about us?" pop-up, then this, then the setup steps of /onboarding).
+   The merchant picks how to get the code: by email, or by text message to his phone (only while it can be chosen:
+   Diwan's two_step_phone switch and an SMS provider, server/twoStep.ts; the server's answer says). Its button opens
+   TwoStepSettings on /settings#two-step-start (#two-step-start-phone for the phone), which opens the setup at once, and
+   brings him back to the page he was on once it is on (TWO_STEP_BACK). "Not now" (or Esc) hides it for this sign-in
+   only: it is back on the next sign-in, until the code is on.
 
    When it shows. It never lands on top of something the merchant has started:
    - only as a page opens: it takes the tab's pop-up place (popupSlot) at once, before Dukkan's pop-ups and the
@@ -29,11 +32,10 @@ import { DukkanMark } from "./DukkanMark";
    - otherwise it waits for the next page that opens. The answer is kept for this tab ("off"), so there it shows the
      moment the page opens, with no wait; the place stays taken on the page it gave up, so no other pop-up drops on a
      merchant who is busy there either;
+   - right after signing up too, on the setup page (/onboarding) the new account lands on: before its steps, as the
+     page opens, so it never covers a step already started;
    - never on the settings page (visiting it makes the next page ask the server again, the code may be on now), never
-     in the designer, the platform tour, staff pages or a store's public pages (they do not draw the dashboard bar);
-   - never during or right after signing up: not until the store setup (the 6 tasks of /onboarding) is finished, or the
-     account is 3 days old with the setup still unfinished (OLD_ENOUGH, from the first time this browser saw it), and
-     not in a new account's first minutes (FIRST_WAIT). Until then the ask is kept for a later page of this sign-in.
+     in the designer, the platform tour, staff pages or a store's public pages (they do not draw the dashboard bar).
    The page is checked again on every move inside the app and right before it shows. Signed in on Dukkan's server only.
 
    While the server is asked (right after signing in, nothing known yet), the page shows the dashboard's loading look over
@@ -51,6 +53,16 @@ const words = {
       "Type your password to turn it on, and you're done.",
       "From then on, each sign-in also asks for a 6-digit code we email you.",
     ],
+    /* while the phone can be chosen (it takes WhatsApp's place as the second way) */
+    whyPhone: "Every time you sign in, we'll also send you a 6-digit code, by email or by text message. Someone who learns your password still can't get in without it.",
+    stepsPhone: [
+      "Choose how to get the code: by email or by text message to your phone.",
+      "Type your password to turn it on (for your phone, first the code we text you), and you're done.",
+      "From then on, each sign-in also asks for a 6-digit code we send you.",
+    ],
+    how: "Get the code by",
+    email: "Email",
+    phone: "Text message to my phone",
     yes: "Turn on 2-step sign-in",
     later: "Not now",
     remind: "We'll remind you the next time you sign in.",
@@ -64,6 +76,15 @@ const words = {
       "اكتب كلمة المرور لتفعيله، وانتهى.",
       "بعدها يطلب كل تسجيل دخول أيضًا رمزًا من 6 أرقام نرسله إلى بريدك.",
     ],
+    whyPhone: "في كل مرة تسجّل فيها الدخول سنرسل إليك أيضًا رمزًا من 6 أرقام، عبر البريد الإلكتروني أو برسالة نصية. فمن يعرف كلمة مرورك لن يستطيع الدخول بدونه.",
+    stepsPhone: [
+      "اختر طريقة استلام الرمز: عبر البريد الإلكتروني أو برسالة نصية إلى جوالك.",
+      "اكتب كلمة المرور لتفعيله (وللجوال، قبلها الرمز الذي نرسله إليه)، وانتهى.",
+      "بعدها يطلب كل تسجيل دخول أيضًا رمزًا من 6 أرقام نرسله إليك.",
+    ],
+    how: "استلام الرمز عبر",
+    email: "البريد الإلكتروني",
+    phone: "رسالة نصية إلى جوالي",
     yes: "فعّل التحقق بخطوتين",
     later: "ليس الآن",
     remind: "سنذكّرك عند تسجيل دخولك القادم.",
@@ -72,42 +93,12 @@ const words = {
 
 /* the server's answer later than this after the page opened: it waits for the next page instead of showing late */
 const LATE = 6000;
-/* pages it never shows on (the settings page has the setup itself; onboarding and the designer are work in progress) */
-const NOT_ON = ["/settings", "/onboarding", "/design", "/demo"];
+/* pages it never shows on (the settings page has the setup itself; the designer is work in progress). The setup page
+   (/onboarding) is not one of them: the ask comes before its steps. */
+const NOT_ON = ["/settings", "/design", "/demo"];
 const notOn = (path: string) => NOT_ON.some((p) => path === p || path.startsWith(`${p}/`));
-/* a brand-new account is not asked in its first minutes, even with the setup done quickly */
-const FIRST_WAIT = 10 * 60_000;
-/* the store setup is finished: all 6 tasks of /onboarding (SignupForm.tsx sends a signed-in store there until then) */
-const setupDone = () => (loadSetup()?.done ?? []).filter(Boolean).length >= 6;
-/* made in this tab less than FIRST_WAIT ago (accounts.ts createAccount) */
-const brandNew = () => {
-  try {
-    const at = Number(sessionStorage.getItem(TWO_STEP_NEW));
-    return at > 0 && Date.now() - at < FIRST_WAIT;
-  } catch {
-    return false;
-  }
-};
-/* a store whose setup is never finished is still asked, once the account is this old */
-const OLD_ENOUGH = 3 * 24 * 60 * 60_000;
-/* the client has no account creation time: the first time this browser saw the signed-in account stands for it */
-const FIRST_SEEN = "dukkan-2fa-first-seen:";
-const seenSince = (): number => {
-  const me = signedInAs();
-  const now = Date.now();
-  if (!me) return now;
-  try {
-    const key = FIRST_SEEN + me;
-    const at = Number(localStorage.getItem(key));
-    if (at > 0 && at <= now) return at;
-    localStorage.setItem(key, String(now));
-  } catch {
-    /* storage blocked: counted from now */
-  }
-  return now;
-};
 /* whether it may ask on this page now; when not, the ask stays for a later page */
-const mayAsk = (path: string) => !notOn(path) && !brandNew() && (setupDone() || Date.now() - seenSince() >= OLD_ENOUGH);
+const mayAsk = (path: string) => !notOn(path);
 
 /* the tab's mark: "1" asked after signing in, the server not asked yet; "off" the server said the code is off */
 const readMark = () => {
@@ -156,6 +147,10 @@ export function TwoStepPrompt() {
   const [show, setShow] = useState(false);
   /* the server is being asked whether the code is on: the loading look covers the page until the answer (or LATE) */
   const [waiting, setWaiting] = useState(false);
+  /* the phone can be chosen (the server's answer), and the way picked */
+  const [phoneOk, setPhoneOk] = useState(false);
+  const [by, setBy] = useState<"email" | "phone">("email");
+  const phone = phoneOk && by === "phone";
   /* drawn: shown, or fading away after it closed (CSS in globals.css: .two-step-in / .two-step-rise / .two-step-out) */
   const [drawn, setDrawn] = useState(false);
   if (show && !drawn) setDrawn(true);
@@ -180,8 +175,6 @@ export function TwoStepPrompt() {
   useLayoutEffect(() => {
     const path = pathname || window.location.pathname;
     if (!onServer() || isStaffPage(path, window.location.search)) return;
-    /* the account's first-seen time starts counting on its first page here (setup included) */
-    seenSince();
     const mark = readMark();
     if (notOn(path)) {
       /* the code may be turned on here: the next page asks the server again instead of trusting "off" */
@@ -189,7 +182,6 @@ export function TwoStepPrompt() {
       return;
     }
     if (mark !== "1" && mark !== "off") return;
-    /* the setup is not finished or the account is minutes old: the ask is kept for a later page */
     if (!mayAsk(path)) return;
     if (popupSlot.open) return;
     popupSlot.open = true;
@@ -232,6 +224,7 @@ export function TwoStepPrompt() {
       offNow();
       /* still checked: turned on meanwhile (another tab), or signed out: closed and not asked again */
       void merchantCall("/api/auth/totp/setup", "GET").then((r) => {
+        if (!gone && r?.status === 200) setPhoneOk(r.data.phone === true);
         if (gone || !r || r.status >= 500 || (r.status === 200 && r.data.on === false)) return;
         forget();
         setShow(false);
@@ -244,6 +237,7 @@ export function TwoStepPrompt() {
       void merchantCall("/api/auth/totp/setup", "GET").then((r) => {
         window.clearTimeout(late);
         if (gone) return;
+        if (r?.status === 200) setPhoneOk(r.data.phone === true);
         if (r?.status === 200 && r.data.on === false) return offNow();
         setWaiting(false);
         unwatch();
@@ -264,6 +258,16 @@ export function TwoStepPrompt() {
       setWaiting(false);
     };
   }, [pathname]);
+
+  /* "Turn on": the settings page sets it up, then brings him back here (TwoStepSettings.tsx) */
+  const turnOn = () => {
+    try {
+      sessionStorage.setItem(TWO_STEP_BACK, `${window.location.pathname}${window.location.search}`);
+    } catch {
+      /* storage blocked: he stays on the settings page */
+    }
+    close();
+  };
 
   /* "Not now" and "Turn on" both end it for this sign-in; the place is free for the next pop-up */
   const close = () => {
@@ -313,9 +317,12 @@ export function TwoStepPrompt() {
   if (!ready) return null;
   return createPortal(
     <>
-    {/* the answer is not in yet: the page's loading look over it (the dashboard's, as the page itself shows it first) */}
+    {/* the answer is not in yet: the page's loading look over it (the dashboard's, as the page itself shows it first).
+        Marked as one of Dukkan's own layers (data-dukkan-popup), so the calm-page check made the moment the answer comes
+        (it is still drawn then) does not take it for something the merchant opened: it kept the ask off the first page
+        after signing in */}
     {waiting && !show && (
-      <div data-two-step-wait className="fixed inset-0 z-[110] overflow-hidden bg-page">
+      <div data-two-step-wait data-dukkan-popup className="fixed inset-0 z-[110] overflow-hidden bg-page">
         <DashSkeleton variant={pathname === "/dashboard" ? "home" : "form"} />
       </div>
     )}
@@ -345,12 +352,12 @@ export function TwoStepPrompt() {
               {w.title}
             </h1>
             <p id="two-step-prompt-why" className="mt-4 text-base leading-relaxed text-muted">
-              {w.why}
+              {phoneOk ? w.whyPhone : w.why}
             </p>
 
             <p className="mt-10 text-sm font-semibold">{w.stepsTitle}</p>
             <ol className="mt-3 border-t border-fg/10">
-              {w.steps.map((s, i) => (
+              {(phoneOk ? w.stepsPhone : w.steps).map((s, i) => (
                 <li key={i} className="flex items-start gap-4 border-b border-fg/10 py-4">
                   <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-fg/20 text-sm font-semibold tabular-nums">
                     {i + 1}
@@ -360,11 +367,30 @@ export function TwoStepPrompt() {
               ))}
             </ol>
 
+            {/* how to get the code, only while the phone can be chosen (otherwise it is email) */}
+            {phoneOk && (
+              <div className="mt-8">
+                <span id="two-step-prompt-how" className="mb-1.5 block text-xs font-semibold text-muted">
+                  {w.how}
+                </span>
+                <Select
+                  aria-labelledby="two-step-prompt-how"
+                  value={by}
+                  onChange={(v) => setBy(v === "phone" ? "phone" : "email")}
+                  options={[
+                    { value: "email", label: w.email },
+                    { value: "phone", label: w.phone },
+                  ]}
+                  className="w-full"
+                />
+              </div>
+            )}
+
             <Link
               ref={yes}
-              href="/settings#two-step-start"
-              onClick={close}
-              className="mt-10 flex h-12 w-full items-center justify-center rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-page motion-reduce:hover:translate-y-0"
+              href={phone ? "/settings#two-step-start-phone" : "/settings#two-step-start"}
+              onClick={turnOn}
+              className={`${phoneOk ? "mt-6" : "mt-10"} flex h-12 w-full items-center justify-center rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-page motion-reduce:hover:translate-y-0`}
             >
               {w.yes}
             </Link>

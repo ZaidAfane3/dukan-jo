@@ -57,6 +57,7 @@ export default function SettingsPage() {
               <ProductAlerts e={d.settings.product_alerts} />
               <StoreQr e={d.settings.store_qr} />
               <SetupAutoOpen e={d.settings.setup_auto_open} />
+              <TwoStepPhone e={d.settings.two_step_phone} />
               <InfoPagesEditor e={d.settings.info_pages} />
               <CampaignOpens e={d.settings.merchant_campaign_opens} />
             </div>
@@ -651,8 +652,23 @@ function EmailCheckout({ e }: { e: Entry<"email_checkout"> }) {
   );
 }
 
+/* Whether merchants may get their 2-step sign-in code by text message to a phone they verified, besides email (owner,
+   15 Dec 2026). Off until an SMS provider is set up; with none, the phone is not offered whatever this says
+   (server/sms.ts). Off: accounts that chose the phone get their codes by email (server/twoStep.ts). */
+function TwoStepPhone({ e }: { e: Entry<"two_step_phone"> }) {
+  const t = useT();
+  return (
+    <OnOffSetting
+      k="two_step_phone"
+      e={e}
+      name={t("2-step codes by phone", "رمز التحقق بخطوتين عبر الهاتف")}
+      sub={t("On: merchants can choose to get their 2-step sign-in code by text message to a mobile they verify, instead of by email. It needs a text message (SMS) provider set up on the server: without one, the phone is not offered even when this is on. Off: codes come by email only, also for merchants who chose the phone.", "عند التفعيل: يستطيع التاجر أن يختار استلام رمز التحقق بخطوتين برسالة نصية إلى جوال يؤكّده، بدل البريد الإلكتروني. يحتاج ذلك إلى مزوّد رسائل نصية (SMS) مُعدّ على الخادم: بدونه لا يظهر خيار الهاتف حتى لو كان هذا مفعّلًا. عند الإيقاف: يصل الرمز بالبريد الإلكتروني فقط، حتى لمن اختار الهاتف.")}
+    />
+  );
+}
+
 /* One platform switch with its own save button and audit line (the same save pattern as the other settings) */
-function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup" | "setup_auto_open" | "email_checkout">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
+function OnOffSetting<K extends "invoice_printing" | "invoice_marks" | "new_order_popup" | "setup_auto_open" | "email_checkout" | "two_step_phone">({ k, e, name, sub }: { k: K; e: Entry<K>; name: string; sub: string }) {
   const t = useT();
   const s = useSaver(k, e);
   const on = s.value.on;

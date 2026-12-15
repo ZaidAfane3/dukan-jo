@@ -2,11 +2,12 @@ import { randomInt, timingSafeEqual } from "node:crypto";
 import { headers } from "next/headers";
 import type { NextRequest } from "next/server";
 import { countTry, limitReached, tooMany, visitorIp } from "./auth";
-import { blind, emailKey, seal } from "./crypto";
+import { blind, emailKey, phoneKey, seal } from "./crypto";
 import { db } from "./db";
 import { codeMailLimited, type EmailPart, emailOn, freshCodeMail, noteCodeMail, sendEmail } from "./email";
 import { codeEmail } from "./emailWords";
 import { cookieLang } from "./lang";
+import { sendSms, smsCodeText, smsOn } from "./sms";
 
 /* 6-digit codes sent by email, for three things (while Dukkan can send email, server/email.ts emailOn):
    - "signup": creating an account. Nothing is made until the code is typed (app/api/auth/signup/*): an address nobody
@@ -40,7 +41,12 @@ import { cookieLang } from "./lang";
    address of server/email.ts (CODE_LIMITS: each kind of code its own, per visitor and per address). Only codes really
    sent count toward them, so being refused never uses them up. Sends run one at a time per ref, per address and per
    connection, so requests arriving together can't all pass the caps before the first is counted. The email is waited
-   for, so the page can say when it could not be sent. */
+   for, so the page can say when it could not be sent.
+
+   By text message (added 15 Dec 2026): the 2-step sign-in codes ("login", "twostep") of a merchant who chose his phone
+   for them go to that mobile instead (sendCodeSms, through server/sms.ts), with every rule above: the same table,
+   lifetime, tries, locks and caps. The row's email_hash then holds the mobile's fingerprint (crypto.ts phoneKey), so a
+   code works only for the number it went to, and the caps count per mobile as they count per address. */
 
 export const CODE_MINUTES = 10;
 export const CODE_TRIES = 5;
@@ -131,12 +137,23 @@ async function visitorNow(): Promise<string> {
   }
 }
 
-/** After a new password (in Settings or by a reset): the account's email gets its full allowance of sign-in codes
-    again, so codes asked for with the old password (by someone who had it) no longer hold the owner back */
+/** After a new password (in Settings or by a reset): the account's email (and its 2-step mobile) gets its full
+    allowance of sign-in codes again, so codes asked for with the old password (by someone who had it) no longer hold
+    the owner back */
 export async function freshSignInCodes(accountId: string | number): Promise<void> {
-  const { rows } = await (await db()).query(`SELECT email FROM accounts WHERE id = $1`, [accountId]);
+  const { rows } = await (await db()).query(`SELECT email, two_step_phone FROM accounts WHERE id = $1`, [accountId]);
   if (rows[0]?.email) freshCodeMail(String(rows[0].email), "login");
+  if (rows[0]?.two_step_phone) freshCodeMail(capsId({ by: "phone", to: String(rows[0].two_step_phone) }), "login");
 }
+
+/** Where a code goes: an email address, or a mobile in its saved form (+9627XXXXXXXX) */
+export type CodeDest = { by: "email" | "phone"; to: string };
+/* the fingerprint written on the code's row (email_hash) and used for the one-at-a-time line and the wrong-try locks */
+const destKey = (d: CodeDest) => (d.by === "phone" ? (phoneKey(d.to) ?? "") : emailKey(d.to));
+/* what the caps of server/email.ts count a mobile under (they fingerprint what they are given): never an address */
+const capsId = (d: CodeDest) => (d.by === "phone" ? `sms:${d.to}` : d.to);
+/* nothing can send on this channel right now (the dev server writes codes to its console instead) */
+const channelOn = (d: CodeDest) => (d.by === "phone" ? smsOn() : emailOn());
 
 export type SendResult = "sent" | "failed" | "slow-down" | "locked" | "off";
 
@@ -145,11 +162,23 @@ export type SendResult = "sent" | "failed" | "slow-down" | "locked" | "off";
     made, never changed after, and is part of the code's hash: one approval code approves that one address only.
     `words`: the email's own words (staff codes). */
 export async function sendCodeEmail(req: NextRequest, purpose: CodePurpose, ref: string, email: string, lang: CodeLang, approves = "", words?: CodeEmailWords): Promise<SendResult> {
+  return sendCodeTo(req, purpose, ref, { by: "email", to: email }, lang, approves, words);
+}
+
+/** The same for a 2-step code by text message to `phone` (+9627XXXXXXXX): signing in ("login"), and turning 2-step on
+    with the phone or off ("twostep"). Same rules as the emailed codes; the text's words are server/sms.ts smsCodeText. */
+export async function sendCodeSms(req: NextRequest, purpose: "login" | "twostep", ref: string, phone: string, lang: CodeLang): Promise<SendResult> {
+  return sendCodeTo(req, purpose, ref, { by: "phone", to: phone }, lang);
+}
+
+/** Either way, by where the code goes */
+export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest, lang: CodeLang, approves = "", words?: CodeEmailWords): Promise<SendResult> {
+  const email = dest.to;
   /* one at a time for each ref, each address and each connection: many clicks at the same moment (or many sign-ups with
      one address) wait for each other instead of all passing the caps before the first send is counted. Always taken in
      this order (ref, address, connection), so two sends can never each wait for the other. */
   const inTurn = <T>(fn: () => Promise<T>) =>
-    oneAtATime(`ref:${ref}`, () => oneAtATime(`to:${emailKey(email)}`, () => oneAtATime(`ip:${visitorIp(req)}`, fn)));
+    oneAtATime(`ref:${ref}`, () => oneAtATime(`to:${destKey(dest)}`, () => oneAtATime(`ip:${visitorIp(req)}`, fn)));
   return inTurn(async () => {
     /* a code sent to this address for this ref less than a minute ago, still good: no new email (it costs, and the
        person already has a code that works). Clicking again and again sends one email. */
@@ -157,7 +186,7 @@ export async function sendCodeEmail(req: NextRequest, purpose: CodePurpose, ref:
     const { rows } = await pool.query(
       `SELECT purpose, new_email FROM email_codes WHERE ref = $1 AND email_hash = $2 AND used_at IS NULL AND expires_at > now()
           AND created_at > now() - make_interval(secs => $3) ORDER BY id DESC LIMIT 1`,
-      [ref, emailKey(email), RESEND_SECONDS],
+      [ref, destKey(dest), RESEND_SECONDS],
     );
     const want = isApproval(purpose) ? emailKey(approves) : "";
     /* an approval is reused only for the same new address */
@@ -169,7 +198,7 @@ export async function sendCodeEmail(req: NextRequest, purpose: CodePurpose, ref:
       const { rows: live } = await pool.query(`SELECT purpose, new_email FROM email_codes WHERE ${LIVE}`, [ref]);
       endOthers = live.some((x) => approvesOf(String(x.purpose), x.new_email) !== want);
     }
-    return sendNewCode(req, purpose, ref, email, lang, approves, endOthers, words);
+    return sendNewCode(req, purpose, ref, dest, lang, approves, endOthers, words);
   });
 }
 
@@ -194,19 +223,24 @@ async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
     be sent: the checks sendCodeEmail makes before sending, without counting anything. For a route that spends
     something first (a recovery code), so a send that will be refused is answered before it is spent. */
 export async function sendRefused(req: NextRequest, purpose: CodePurpose, ref: string, email: string): Promise<Exclude<SendResult, "sent" | "failed"> | null> {
-  if (!emailOn() && process.env.NODE_ENV !== "development") return "off";
+  return refusedFor(req, purpose, ref, { by: "email", to: email });
+}
+async function refusedFor(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest): Promise<Exclude<SendResult, "sent" | "failed"> | null> {
+  if (!channelOn(dest) && process.env.NODE_ENV !== "development") return "off";
   /* locked for this ref, or for this address from this visitor (wrong codes on an earlier sign-in or sign-up) */
-  if ((await refLocked(ref)) || wrongLocked(wrongKey(purpose, emailKey(email), visitorIp(req)))) return "locked";
-  if (codeMailLimited(email, purpose, visitorIp(req)) || limitReached(`code-send:${ref}`, SEND_PER_REF.max, SEND_PER_REF.minutes) || tooManyIpSends(req)) return "slow-down";
+  if ((await refLocked(ref)) || wrongLocked(wrongKey(purpose, destKey(dest), visitorIp(req)))) return "locked";
+  if (codeMailLimited(capsId(dest), purpose, visitorIp(req)) || limitReached(`code-send:${ref}`, SEND_PER_REF.max, SEND_PER_REF.minutes) || tooManyIpSends(req)) return "slow-down";
   return null;
 }
 
-async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, email: string, lang: CodeLang, approves: string, endOthers: boolean, words?: CodeEmailWords): Promise<SendResult> {
-  /* without an email provider nothing can be confirmed, except on the dev server, where the code is shown in its console */
-  const devConsole = !emailOn() && process.env.NODE_ENV === "development";
-  const refused = await sendRefused(req, purpose, ref, email);
+async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest, lang: CodeLang, approves: string, endOthers: boolean, words?: CodeEmailWords): Promise<SendResult> {
+  /* without a provider for this channel nothing can be confirmed, except on the dev server, where the code is shown in
+     its console */
+  const devConsole = !channelOn(dest) && process.env.NODE_ENV === "development";
+  const refused = await refusedFor(req, purpose, ref, dest);
   if (refused) return refused;
-  const key = emailKey(email);
+  const email = dest.to;
+  const key = destKey(dest);
   const refKey = `code-send:${ref}`;
   const pool = await db();
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -231,14 +265,16 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
   /* the staff codes always bring their words (server/staffSignin.ts) */
   const w = words ?? codeWords(purpose as MerchantCodePurpose, lang, purpose === "change-old" ? approves : "");
   try {
-    if (devConsole) console.info(`[email] (dev, no email provider) the ${purpose} code for ${email}: ${code}`);
+    if (devConsole && dest.by === "phone") console.info(`[sms] (dev, no SMS provider) the ${purpose} code for ${email}: ${code}`);
+    else if (devConsole) console.info(`[email] (dev, no email provider) the ${purpose} code for ${email}: ${code}`);
+    else if (dest.by === "phone") await sendSms(email, smsCodeText(purpose === "login" ? "login" : "twostep", code, CODE_MINUTES, lang));
     /* a staff member's code points to the owners on the team for help, a merchant's to Dukkan's contact page */
     else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code, parts: words?.parts, ...(purpose.startsWith("staff-") ? { help: "staff" as const } : {}) });
   } catch (e) {
     /* logged without the code. Nobody got this code, so it stays ended. The ones before it stay good when they went to
        this same address (the person still has that email); one sent to another address ends, since the person moved on
        from it (a new email asked for in Settings). */
-    console.error(`[email] the ${purpose} code could not be sent:`, (e as Error)?.message ?? e);
+    console.error(`[${dest.by === "phone" ? "sms" : "email"}] the ${purpose} code could not be sent:`, (e as Error)?.message ?? e);
     await pool.query(`UPDATE email_codes SET used_at = now() WHERE ref = $1 AND used_at IS NULL AND email_hash <> $2`, [ref, key]).catch(() => {});
     return "failed";
   }
@@ -251,7 +287,7 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
       WHERE ref = $1 AND (id = $2 OR used_at IS NULL)`,
     [ref, id, CODE_MINUTES],
   );
-  noteCodeMail(email, purpose, visitorIp(req));
+  noteCodeMail(capsId(dest), purpose, visitorIp(req));
   countTry(refKey, SEND_PER_REF.minutes);
   countIpSend(req);
   return "sent";

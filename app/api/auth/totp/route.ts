@@ -2,7 +2,8 @@ import type { NextRequest } from "next/server";
 import type { PoolClient } from "pg";
 import { latin } from "@/components/digits";
 import { answer, finishPendingSession, guarded, noteLogin, noteSigninPlace, pendingAccount, readJson, sameOrigin, tooMany, visitorIp } from "@/server/auth";
-import { checkCodeFor, sendCodeEmail, verifyLang } from "@/server/emailVerify";
+import { checkCodeFor, verifyLang } from "@/server/emailVerify";
+import { sendTwoStepCode, twoStepDest } from "@/server/twoStep";
 import { useRecoveryCode } from "@/server/recovery";
 import { touchShop } from "@/server/shops";
 import { logMerchant } from "@/server/merchantLog";
@@ -36,14 +37,15 @@ const noteWrong = (id: string, req: NextRequest) => {
 };
 
 /* The second step of signing in, for accounts with 2-step sign-in on, after the password (/api/auth/login answered
-   "code" and emailed the code):
-   - POST { code }: the 6-digit code from the email, or one of the account's recovery codes (XXXX-XXXX, each works once:
+   "code" and sent the code, by email or by text message to the account's 2-step phone: server/twoStep.ts):
+   - POST { code }: the 6-digit code from the email or text message, or one of the account's recovery codes (XXXX-XXXX, each works once:
      server/recovery.ts). Answers "ok" with the account, "wrong", "too-many" (this code's 5 tries: send a new one),
      "locked" (10 wrong emailed codes in an hour on this account from this visitor, across its sign-ins: wait),
      "expired" (no good code, or one from an earlier email: send a new one / use the newest), "recovery-wait" (too many
      wrong recovery codes: wait 15 minutes; nothing to do with sending codes), "gone" (no sign-in waiting: sign in
      again) or "slow-down" (too many requests from this address).
-   - POST { resend: true, lang? }: a new code to the account's email: "ok", "slow-down", "send-failed", "locked". */
+   - POST { resend: true, lang? }: a new code the same way (the account's email, or its 2-step phone): "ok",
+     "slow-down", "send-failed", "locked". */
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "totp", 30, 15)) return answer({ result: "slow-down" }, 429);
@@ -53,7 +55,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!a) return answer({ result: "gone" }, 401);
 
   if (body?.resend === true) {
-    const sent = await sendCodeEmail(req, "login", a.ref, a.email, verifyLang(req, body.lang));
+    const sent = await sendTwoStepCode(req, "login", a.ref, await twoStepDest(a.id, a.email), verifyLang(req, body.lang));
     if (sent === "sent") return answer({ result: "ok" });
     return answer({ result: sent === "failed" ? "send-failed" : sent === "locked" ? "locked" : "slow-down" }, sent === "failed" ? 502 : 429);
   }
