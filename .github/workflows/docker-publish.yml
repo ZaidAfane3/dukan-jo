@@ -122,6 +122,8 @@ jobs:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
           tags: tag:ci
+          # Always the newest stable Tailscale; the action's own default is an old release (1.82.0).
+          version: latest
 
       # Only when the server's checkout has no deploy/deploy.sh yet (the very first run) is it updated here; normally the
       # script does the checkout itself, so it can tell what was live before and roll back to it.
