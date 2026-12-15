@@ -13,7 +13,16 @@
    - SMS_PROVIDER_FROM (optional): the sender name or number the provider registered for Dukkan.
    The request below is a plain JSON POST ({ to, from, text }); once the owner picks a provider, sendSms is rewritten to
    that provider's own request (most take this shape, some want other field names), nothing else changes. What is sent
-   never goes to the log: a failure is logged with the provider's status only, never the number or the text. */
+   never goes to the log: a failure is logged with the provider's status only, never the number or the text.
+
+   Diwan's daily cap (platform setting sms_daily_cap): every text sendSms sends counts, for all of Dukkan together, so a
+   stream of "send a code" requests (to any numbers, from any accounts) can't spend the SMS credit past it. Past it,
+   sendSms throws as when the provider fails: a 2-step code then goes to the account's email (server/twoStep.ts), and
+   turning 2-step on with a phone answers that the text could not be sent. Counted in the server's memory, like the
+   other caps (server/auth.ts reserveTry), over the last 24 hours. */
+
+import { reserveTry } from "./auth";
+import { readSetting } from "./settings";
 
 const TIMEOUT_MS = 10_000;
 
@@ -30,6 +39,15 @@ export async function sendSms(to: string, text: string): Promise<void> {
   const key = process.env.SMS_PROVIDER_KEY?.trim();
   if (!url || !key) throw new Error("SMS is off (SMS_PROVIDER_URL / SMS_PROVIDER_KEY not set)");
   if (!/^\+9627\d{8}$/.test(to)) throw new Error("not a Jordan mobile");
+  /* the day's allowance first, taken before anything is waited for, so texts asked for at the same moment can't all
+     pass it; given back when the provider refused the message (nothing was spent). One that timed out stays counted:
+     it may have gone out. */
+  const { perDay } = await readSetting("sms_daily_cap");
+  const back = reserveTry("sms-dukkan-day", perDay, 24 * 60);
+  if (!back) {
+    console.warn(`[sms] Dukkan reached its ${perDay} text messages for the day (Diwan: sms_daily_cap)`);
+    throw new Error("the daily SMS cap is reached");
+  }
   const from = process.env.SMS_PROVIDER_FROM?.trim() || undefined;
   const r = await fetch(url, {
     method: "POST",
@@ -37,7 +55,10 @@ export async function sendSms(to: string, text: string): Promise<void> {
     body: JSON.stringify({ to, from, text }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!r.ok) throw new Error(`the SMS provider refused the message (${r.status})`);
+  if (!r.ok) {
+    back();
+    throw new Error(`the SMS provider refused the message (${r.status})`);
+  }
 }
 
 /** A code's text message, in the merchant's language. Short (one SMS), the code first so phones can offer to fill it in. */

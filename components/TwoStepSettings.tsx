@@ -434,7 +434,8 @@ export function TwoStepSettings({ email }: { email?: string }) {
     }
     if (r?.status !== 200) {
       if (r?.data.result !== "wrong-password") setCode("");
-      return fail(r?.data.result, step === "on" ? by === "phone" : method === "phone");
+      /* turning it off: by where the code really went (by email when the text failed, offInstead) */
+      return fail(r?.data.result, step === "on" ? by === "phone" : offByPhone);
     }
     const turnedOn = step === "on";
     if (turnedOn) setMethod(r.data.method === "phone" ? "phone" : "email");

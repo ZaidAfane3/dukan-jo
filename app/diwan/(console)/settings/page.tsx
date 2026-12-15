@@ -58,6 +58,7 @@ export default function SettingsPage() {
               <StoreQr e={d.settings.store_qr} />
               <SetupAutoOpen e={d.settings.setup_auto_open} />
               <TwoStepPhone e={d.settings.two_step_phone} />
+              <SmsDailyCap e={d.settings.sms_daily_cap} />
               <InfoPagesEditor e={d.settings.info_pages} />
               <CampaignOpens e={d.settings.merchant_campaign_opens} />
               <HeardAboutCard e={d.settings.heard_about} />
@@ -665,6 +666,52 @@ function TwoStepPhone({ e }: { e: Entry<"two_step_phone"> }) {
       name={t("2-step codes by phone", "رمز التحقق بخطوتين عبر الهاتف")}
       sub={t("On: merchants can choose to get their 2-step sign-in code by text message to a mobile they verify, instead of by email. It needs a text message (SMS) provider set up on the server: without one, the phone is not offered even when this is on. Off: codes come by email only, also for merchants who chose the phone.", "عند التفعيل: يستطيع التاجر أن يختار استلام رمز التحقق بخطوتين برسالة نصية إلى جوال يؤكّده، بدل البريد الإلكتروني. يحتاج ذلك إلى مزوّد رسائل نصية (SMS) مُعدّ على الخادم: بدونه لا يظهر خيار الهاتف حتى لو كان هذا مفعّلًا. عند الإيقاف: يصل الرمز بالبريد الإلكتروني فقط، حتى لمن اختار الهاتف.")}
     />
+  );
+}
+
+/* The most text messages Dukkan sends in a day, all stores and accounts together (server/sms.ts counts every one), so
+   nobody can spend the SMS credit by asking for code after code. Past it, a 2-step code goes to the account's email
+   instead (server/twoStep.ts). A sample number, not decided. */
+function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
+  const t = useT();
+  const s = useSaver("sms_daily_cap", e);
+  /* the box keeps what is typed; the saved value changes only on Save */
+  const [text, setText] = useState(String(e.value.perDay));
+  useEffect(() => setText(String(s.value.perDay)), [s.value.perDay]);
+  const typed = latin(text).trim();
+  const n = /^\d{1,6}$/.test(typed) ? Number(typed) : NaN;
+  const ok = Number.isInteger(n) && n >= 1 && n <= LIMITS.smsPerDayMax;
+  return (
+    <Section
+      title={t("Text messages a day", "الرسائل النصية في اليوم")}
+      sub={t(
+        "The most text messages (SMS) Dukkan sends in a day, for all stores together, so nobody can use up the SMS credit by asking for code after code. Past it, no text goes out that day: a 2-step code goes to the merchant's email instead.",
+        "أكثر عدد من الرسائل النصية (SMS) يرسله دكان في اليوم لكل المتاجر معًا، حتى لا يستطيع أحد استهلاك رصيد الرسائل بطلب رمز بعد رمز. بعده لا تُرسل أي رسالة نصية في ذلك اليوم: يصل رمز التحقق بخطوتين إلى البريد الإلكتروني للتاجر بدلها.",
+      )}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
+      onSave={() => void s.save({ perDay: ok ? n : NaN })}
+    >
+      <div>
+        <label htmlFor="sms-per-day" className="mb-1 block text-xs font-semibold text-muted">{t("Most text messages in a day", "أكثر عدد من الرسائل النصية في اليوم")}</label>
+        <input
+          id="sms-per-day"
+          dir="ltr"
+          type="text"
+          inputMode="numeric"
+          maxLength={6}
+          className={`${field} w-32`}
+          value={text}
+          aria-invalid={!ok}
+          aria-describedby={ok ? undefined : "sms-per-day-bad"}
+          onChange={(x) => setText(x.target.value)}
+        />
+        {!ok && <p id="sms-per-day-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${LIMITS.smsPerDayMax.toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${LIMITS.smsPerDayMax.toLocaleString("en")}.`)}</p>}
+        <p className="mt-1 text-xs text-muted">{t("A sample value, not decided yet.", "قيمة مبدئية، لم تُحسم بعد.")}</p>
+      </div>
+    </Section>
   );
 }
 

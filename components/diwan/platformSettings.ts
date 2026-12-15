@@ -209,6 +209,11 @@ export type PlatformSettings = {
      (server/twoStep.ts). Needs an SMS provider too (server/sms.ts): with none, the phone is not offered whatever this
      says. Starts off, until a provider is set up. */
   two_step_phone: { on: boolean };
+  /* the most text messages (SMS) Dukkan sends in a day, all stores and accounts together (server/sms.ts sendSms counts
+     every one), so nobody can spend the SMS credit by asking for code after code. Past it, no text goes out until the
+     day's count comes down: a 2-step code then goes to the account's email instead (server/twoStep.ts), as when the
+     provider fails. Not decided by the owner: the starting number is a sample staff change here. */
+  sms_daily_cap: { perDay: number };
 };
 /** One answer of the "How did you hear about Dukkan?" pop-up: its id (a-z, 0-9 and "-", never "other" or "skip") and words */
 export type HeardChoice = { id: string; en: string; ar: string };
@@ -223,7 +228,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -351,6 +356,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   },
   /* off until an SMS provider is set up (15 Dec 2026): 2-step codes by email only */
   two_step_phone: { on: false },
+  /* SAMPLE value (15 Dec 2026), not decided: 500 text messages a day for all of Dukkan */
+  sms_daily_cap: { perDay: 500 },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -430,6 +437,8 @@ export const LIMITS = {
   payeeLine: 80, cliqAlias: 40, iban: 42,
   /* a store's order emails in a day: 1 to 100,000 */
   noticesPerDayMax: 100_000,
+  /* the text messages Dukkan sends in a day, all together: 1 to 100,000 */
+  smsPerDayMax: 100_000,
   /* the working days an objection usually takes to answer: 1 to 30 */
   reviewDaysMax: 30,
   /* the days an emailed invoice link keeps opening its invoice: 1 to 365 */
@@ -689,6 +698,13 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       const steps = [received, v.confirmed, v.shipping, v.delivered, v.refund];
       if (perDay === null || steps.some((x) => typeof x !== "boolean")) return null;
       return { received: received as boolean, confirmed: v.confirmed as boolean, shipping: v.shipping as boolean, delivered: v.delivered as boolean, refund: v.refund as boolean, perDay };
+    }
+
+    case "sms_daily_cap": {
+      /* a whole number; anything else is refused, never rounded */
+      if (!isObj(v)) return null;
+      const perDay = wholeIn(v.perDay, 1, LIMITS.smsPerDayMax);
+      return perDay === null ? null : { perDay };
     }
 
     case "campaign_tracking":

@@ -273,9 +273,12 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
   } catch (e) {
     /* logged without the code. Nobody got this code, so it stays ended. The ones before it stay good when they went to
        this same address (the person still has that email); one sent to another address ends, since the person moved on
-       from it (a new email asked for in Settings). */
+       from it (a new email asked for in Settings). Not for a 2-step code ("login", "twostep"): its ref's codes go to the
+       phone or, when a text fails, to the account's email (server/twoStep.ts), both still his, so a failed send to one
+       never ends a code he already got on the other (the emailed code of the last fallback, or the last text). Turning
+       it on with a phone checks the code went to the number typed (app/api/auth/totp/setup). */
     console.error(`[${dest.by === "phone" ? "sms" : "email"}] the ${purpose} code could not be sent:`, (e as Error)?.message ?? e);
-    await pool.query(`UPDATE email_codes SET used_at = now() WHERE ref = $1 AND used_at IS NULL AND email_hash <> $2`, [ref, key]).catch(() => {});
+    if (purpose !== "login" && purpose !== "twostep") await pool.query(`UPDATE email_codes SET used_at = now() WHERE ref = $1 AND used_at IS NULL AND email_hash <> $2`, [ref, key]).catch(() => {});
     return "failed";
   }
   /* sent: this code is the good one from now on (its 10 minutes start now), and the ones before it end, in one step.

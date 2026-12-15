@@ -390,6 +390,18 @@ export function AbandonedCarts() {
       setStats(statsOf(res.data));
     } else setMoreFailed(true);
   };
+  /* while «ذكّر الكل» runs: the sums, and the carts already shown that are on the first page, read again in place. The
+     list is not replaced, so the pages loaded with "Show more" (and one loading now) stay; it is read once in full at
+     the run's end */
+  const refreshShown = useCallback(async (rg: number) => {
+    const n = reading.current;
+    const res = await merchantCall(`/api/abandoned-carts?range=${rg}`, "GET");
+    if (n !== reading.current || res?.status !== 200 || res.data.result !== "ok" || !Array.isArray(res.data.carts)) return;
+    const fresh = new Map((res.data.carts as Cart[]).map((x) => [x.id, x]));
+    setCarts((list) => (list ? list.map((x) => fresh.get(x.id) ?? x) : list));
+    setStats(statsOf(res.data));
+    setNow(Date.now());
+  }, []);
   useEffect(() => {
     if (live) void read(range);
   }, [live, range, read]);
@@ -511,7 +523,9 @@ export function AbandonedCarts() {
 
   /* «ذكّر الكل»: every cart of the period not reminded yet. The server sends them one by one, paced, through the same path
      as one cart's reminder, in the background (POST /api/abandoned-carts/remind-all answers at once): the page then asks
-     every few seconds how far it got (GET), reads the list again each time, and once it is done says how many went out. */
+     every few seconds how far it got (GET), refreshes the carts shown each time, reads the list again once it is done,
+     and says how many went out when the server says this page is the one to tell (`tell`: once per run, whichever tab
+     or visit looks first). */
   const remindAll = async () => {
     if (!canRemindAll || sendingAll || sending) return;
     if (tour) {
@@ -538,7 +552,8 @@ export function AbandonedCarts() {
     const missed = Number(run.missed) || 0;
     const why = t.why[String(run.why ?? "")] ?? t.why.failed;
     if (run.stub === true) return say(t.stub, undefined, 6000);
-    if (!sent) return say(missed ? fill(t.missed, { n: missed, why }) : t.why.none, undefined, 5000);
+    /* nothing sent and nothing missed: it found no cart left to remind */
+    if (!sent) return say(missed ? fill(t.missed, { n: missed, why }) : t.allDone, undefined, 5000);
     pushNotification("reminderSent", { name: fill(t.allBell, { n: sent }) });
     return say(fill(t.allTitle, { n: sent }), missed ? fill(t.missed, { n: missed, why }) : t.allLine, missed ? 6000 : 3200);
   };
@@ -546,14 +561,20 @@ export function AbandonedCarts() {
   useEffect(() => {
     sayRunRef.current = sayRun;
   });
-  /* a «ذكّر الكل» already going when the page opens (pressed in another tab, or before a reload): followed the same way */
+  /* a «ذكّر الكل» already going when the page opens (pressed in another tab, or before a reload): followed the same way.
+     One that ended while no page was watching, and was never told, is told now (the server keeps the last one's end) */
   useEffect(() => {
     if (!live) return;
     void merchantCall("/api/abandoned-carts/remind-all", "GET").then((res) => {
-      if (res?.status === 200 && (res.data.run as { running?: unknown } | undefined)?.running === true) setSendingAll(true);
+      if (res?.status !== 200 || res.data.result !== "ok") return;
+      const run = (res.data.run ?? {}) as Record<string, unknown>;
+      if (run.running === true) setSendingAll(true);
+      else if (res.data.tell === true) sayRunRef.current(run);
     });
   }, [live]);
-  /* while one is going: every few seconds, how far it got, and the list read again; at its end, what happened */
+  /* while one is going: every few seconds, how far it got, and the carts shown refreshed in place; at its end the list
+     read again, and what happened said by the one page the server picks (tell). When the server has no run any more
+     (it restarted meanwhile, so it doesn't know how it ended), the page stops quietly and just reads the list again */
   useEffect(() => {
     if (!live || !sendingAll) return;
     let stop = false;
@@ -561,18 +582,18 @@ export function AbandonedCarts() {
       const res = await merchantCall("/api/abandoned-carts/remind-all", "GET");
       if (stop || res?.status !== 200 || res.data.result !== "ok") return;
       const run = (res.data.run ?? {}) as Record<string, unknown>;
-      void read(range);
-      if (run.running === true) return;
+      if (run.running === true) return void refreshShown(range);
       stop = true;
       window.clearInterval(id);
       setSendingAll(false);
-      sayRunRef.current(run);
+      void read(range);
+      if (res.data.tell === true) sayRunRef.current(run);
     }, 4_000);
     return () => {
       stop = true;
       window.clearInterval(id);
     };
-  }, [live, sendingAll, range, read]);
+  }, [live, sendingAll, range, read, refreshShown]);
 
   /* what a real cart's button says, and why it can't be pressed now */
   const actionOf = (c: Cart): { label: string; tip?: string; can: boolean } => {

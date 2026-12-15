@@ -1,3 +1,4 @@
+import { PACE_MS as RESEND_PACE_MS, resendTurn } from "./resendPace";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -537,6 +538,12 @@ export async function sendMerchantTest(me: { id: string; email: string }, body: 
 /* ---------------- the worker ---------------- */
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/* the wait before the next request to Resend: at least PACE_MS after this one, then a turn on the clock shared with the
+   stores' campaigns and «ذكّر الكل» (server/resendPace.ts), so the three together stay under Resend's limit */
+async function paceNext(): Promise<void> {
+  await sleep(PACE_MS - RESEND_PACE_MS);
+  await resendTurn();
+}
 /* one worker per server process, kept across Next's reloads of this file in development */
 const g = globalThis as typeof globalThis & { dukkanMerchantCampaigns?: { running: boolean; again: boolean; retry: ReturnType<typeof setTimeout> | null } };
 const run = (g.dukkanMerchantCampaigns ??= { running: false, again: false, retry: null });
@@ -574,7 +581,7 @@ async function work(): Promise<void> {
       const out = await sendBatch(pool, String(r.id));
       if (out === "sent") sentAny = true;
       if (out === "busy") wait = Math.max(wait, 15_000);
-      if (out !== "idle") await sleep(PACE_MS);
+      if (out !== "idle") await paceNext();
     }
     if (wait) await sleep(wait);
     /* nothing to do but batches another process is still sending: look again in a while */
@@ -810,7 +817,7 @@ async function deliver(pool: Pool, s: MerchantCampaign, key: string, rows: Taken
     else if (v === "back") later.push(ids[i]);
     else if (v === "failed" || v === "refused") failed += await settle(pool, s.id, [ids[i]], "failed");
     /* "keep": left under its own key for resumeStale */
-    await sleep(PACE_MS);
+    await paceNext();
   }
   await giveBack(pool, s.id, later);
   console.error(`[merchant campaigns] campaign ${s.id}: a batch was refused (${status}); sent one by one: ${sent} sent, ${failed} failed, ${later.length} for later`);
@@ -853,6 +860,6 @@ async function resumeStale(pool: Pool): Promise<void> {
     /* the very same batch as the first time (the same addresses, even one who turned the emails off since), so its key
        is answered without sending twice */
     await deliver(pool, s, String(b.batch), mine.rows.map((r) => ({ account_id: String(r.account_id), email: r.email == null ? null : String(r.email), lang: String(r.lang) })), true);
-    await sleep(PACE_MS);
+    await paceNext();
   }
 }

@@ -585,6 +585,24 @@ export function visitorEmail(s: unknown): string {
   return /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(t) && !/\.\.|^\.|\.@|@-|-\./.test(t) ? t.toLowerCase() : "";
 }
 
+/** The inbox an email lands in, for counting what is sent to one person (never shown or saved): lower case, the
+    "+tag" dropped (name+1@x and name+2@x reach name@x), and for Gmail the dots too (n.ame@gmail.com is name@gmail.com;
+    googlemail.com is gmail.com). So one address written many ways counts as one. */
+export function inboxKey(s: unknown): string {
+  if (typeof s !== "string") return "";
+  const t = s.trim().toLowerCase();
+  const at = t.lastIndexOf("@");
+  if (at < 1) return t;
+  let local = t.slice(0, at);
+  let domain = t.slice(at + 1);
+  local = local.split("+")[0] || local;
+  if (domain === "gmail.com" || domain === "googlemail.com") {
+    domain = "gmail.com";
+    local = local.replace(/\./g, "");
+  }
+  return `${local}@${domain}`;
+}
+
 /* ============================== stock taken by an order ============================== */
 
 /** The saved products after an order took what it bought: each size bought leaves its own stock (and a product in

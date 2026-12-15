@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { latin } from "@/components/digits";
+import { inboxKey } from "@/components/safeOrder";
 import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable } from "@/server/auth";
 import { STORE_ORDERS_HOUR, storeBusy } from "@/server/storeBusy";
 import { findStoreAttempt, placeStoreOrder, previousAttempts, reserveCouponGuess, type PlaceResult } from "@/server/storeOrders";
@@ -52,7 +53,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     const shopKey = `store-order-shop:${String(p.slug ?? "").toLowerCase().slice(0, 64)}`;
     const customer = body.customer && typeof body.customer === "object" ? (body.customer as Record<string, unknown>) : {};
     const mobile = typeof customer.phone === "string" ? latin(customer.phone).replace(/\D/g, "").slice(-9) : "";
-    const mail = typeof customer.email === "string" ? customer.email.trim().toLowerCase().slice(0, 254) : "";
+    /* by the inbox it lands in (components/safeOrder.ts inboxKey): name+1@gmail.com and n.ame@gmail.com count as
+       name@gmail.com, so a new "+tag" or dot each time doesn't make a new allowance for the same person */
+    const mail = typeof customer.email === "string" ? inboxKey(customer.email.slice(0, 254)) : "";
     const phoneKey = mobile ? `${shopKey}:${mobile}` : null;
     const mailKey = mail ? `${shopKey}:@${mail}` : null;
     /* each allowance is taken before the order is placed, so orders sent at the same moment can't all pass the look while

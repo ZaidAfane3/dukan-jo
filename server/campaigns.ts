@@ -14,6 +14,7 @@ import { blind, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
 import { campaignFoot, campaignTestSubject } from "./emailWords";
+import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
 
 /* Marketing campaigns (Marketing > Campaigns; tables store_campaigns, store_campaign_recipients, store_unsubscribes in
@@ -28,7 +29,8 @@ import { readSetting } from "./settings";
    Starting one ("Send now", startCampaign) fixes its recipients in one transaction: the campaign must still be a draft
    (so a double click or a second tab starts it once), the store not suspended, email set up, and the store under its 3
    campaigns a day (one that failed with none sent doesn't count). Then a worker in this server (kickCampaigns) sends it
-   in batches of BATCH through Resend's batch sending, one request every PACE_MS for all stores together (Resend allows a
+   in batches of BATCH through Resend's batch sending, each request on its turn of the one clock all bulk email shares
+   (server/resendPace.ts: one request every PACE_MS for all stores' campaigns and «ذكّر الكل» together; Resend allows a
    few requests a second for the whole of Dukkan, and sign-in codes must still get through). Every batch carries its own
    key (Resend's Idempotency-Key):
    - a batch whose answer never came (a restart, a timeout) is sent again with the same key, which Resend answers without
@@ -58,10 +60,9 @@ import { readSetting } from "./settings";
 const DRAFTS_MAX = 100;
 /* one page of the merchant's list */
 const LIST_PAGE = 30;
-/* emails per request to Resend (it takes up to 100), and the wait between two requests, for all stores together (also
-   the wait between two of «ذكّر الكل»'s reminders, server/storeCarts.ts) */
+/* emails per request to Resend (it takes up to 100); the wait between two requests is server/resendPace.ts's, shared
+   with «ذكّر الكل» */
 const BATCH = 50;
-export const PACE_MS = 1_200;
 /* a batch handed to Resend with no outcome noted for this long belongs to a process that is gone: it is sent again */
 const STALE_MINUTES = 3;
 /* Resend keeps a key 24 hours: a batch still unanswered after this many hours is counted failed, never sent again */
@@ -700,8 +701,8 @@ async function work(): Promise<void> {
     for (const r of rows) {
       const out = await sendBatch(pool, String(r.id));
       if (out === "sent") sentAny = true;
+      /* each request waits for its own turn (resendTurn, in sendUnderKey) */
       if (out === "busy") wait = Math.max(wait, 15_000);
-      if (out !== "idle") await sleep(PACE_MS);
     }
     if (wait) await sleep(wait);
     /* nothing to do but batches another process is still sending: look again in a while */
@@ -846,12 +847,15 @@ async function sendBatch(pool: Pool, id: string): Promise<Outcome> {
 const unclear = (status: number) => status === 0 || status >= 500;
 
 /** Sends one request under its key, and again under the same key (which Resend answers without sending twice) while the
-    answer is unclear, a few times. `maybe`: whether any try under this key, this time or before, may have gone out. */
+    answer is unclear, a few times; every try on its turn of the shared clock (resendTurn). `maybe`: whether any try under
+    this key, this time or before, may have gone out. */
 async function sendUnderKey(emails: Email[], key: string, maybe: boolean): Promise<{ status: number; maybe: boolean }> {
+  await resendTurn();
   let status = await sendEmailBatch(emails, key);
   maybe ||= unclear(status);
   for (let i = 0; i < 2 && unclear(status); i++) {
     await sleep(5_000 * (i + 1));
+    await resendTurn();
     status = await sendEmailBatch(emails, key);
   }
   return { status, maybe };
@@ -940,7 +944,6 @@ async function deliver(pool: Pool, s: Sending, key: string, rows: { contact_hash
     else if (v === "back") later.push(hashes[i]);
     else if (v === "failed" || v === "refused") failed += await settle(pool, s.id, [hashes[i]], "failed");
     /* "keep": left under its own key for resumeStale */
-    await sleep(PACE_MS);
   }
   await giveBack(pool, s.id, later);
   console.error(`[campaigns] campaign ${s.id}: a batch was refused (${status}); sent one by one: ${sent} sent, ${failed} failed, ${later.length} for later`);
@@ -980,7 +983,6 @@ async function resumeStale(pool: Pool): Promise<void> {
       continue;
     }
     await deliver(pool, s, String(b.batch), mine.rows, true);
-    await sleep(PACE_MS);
   }
 }
 

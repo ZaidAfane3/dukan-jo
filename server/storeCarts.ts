@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
 import { storeHome } from "@/components/campaignRules";
 import { jordanMobile } from "@/components/phone";
@@ -9,9 +9,9 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
 import { db } from "./db";
-import { PACE_MS } from "./campaigns";
 import { emailOn, sendEmail } from "./email";
 import { cartReminderEmail } from "./emailWords";
+import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
 import { catalogOf, findShop, isOpen } from "./storeOrders";
 
@@ -396,15 +396,17 @@ export async function remindStoreCart(accountId: string, cartId: string): Promis
 /** Where one store's «ذكّر الكل» is: running, how many carts it took (queued), and so far (or in the end) the emails
     that went out (sent; in development without email, `stub` says they were only written to the console) and the carts
     that could not be reminded (missed, with the first reason, `why`). */
-export type RemindAllRun = { running: boolean; queued: number; sent: number; missed: number; why?: string; stub?: true };
+export type RemindAllRun = { id?: string; running: boolean; queued: number; sent: number; missed: number; why?: string; stub?: true };
 
-type Run = { running: boolean; queued: number; sent: number; stubs: number; missed: number; why?: string };
-/* the runs of this server process, by store (the last one of each is kept, so the page can say how it ended), and the
-   time the next reminder of any store's «ذكّر الكل» may go to Resend: kept across Next's reloads of this file */
-const ga = globalThis as typeof globalThis & { dukkanRemindAll?: { runs: Map<string, Run>; next: number } };
-const runs = (ga.dukkanRemindAll ??= { runs: new Map(), next: 0 });
+/* `id`: this run's own (none: no run since the server started); `told`: a page already said how it ended */
+type Run = { id: string; running: boolean; told: boolean; queued: number; sent: number; stubs: number; missed: number; why?: string };
+/* the runs of this server process, by store (the last one of each is kept, so the page can say how it ended, once):
+   kept across Next's reloads of this file */
+const ga = globalThis as typeof globalThis & { dukkanRemindAll?: { runs: Map<string, Run> } };
+const runs = (ga.dukkanRemindAll ??= { runs: new Map() });
 
 const viewOf = (x: Run): RemindAllRun => ({
+  id: x.id,
   running: x.running,
   queued: x.queued,
   sent: x.sent + x.stubs,
@@ -413,21 +415,27 @@ const viewOf = (x: Run): RemindAllRun => ({
   ...(x.stubs && !x.sent ? { stub: true as const } : {}),
 });
 
-/** The store's «ذكّر الكل» as it is now (none started since the server started: not running, nothing queued) */
-export function remindAllState(accountId: string): RemindAllRun {
+/** The store's «ذكّر الكل» as it is now (none started since the server started: no id, not running, nothing queued).
+    `tell`: it has ended and no page said so yet. It is true for one look only (the run is marked told at once), so
+    the page that looks first says how it ended and puts it on the bell, and no other tab, or later visit, says it
+    again; a merchant who left the page during the run hears it on his next visit. */
+export function remindAllState(accountId: string): { run: RemindAllRun; tell: boolean } {
   const x = runs.runs.get(accountId);
-  return x ? viewOf(x) : { running: false, queued: 0, sent: 0, missed: 0 };
+  if (!x) return { run: { running: false, queued: 0, sent: 0, missed: 0 }, tell: false };
+  const tell = !x.running && !x.told;
+  if (tell) x.told = true;
+  return { run: viewOf(x), tell };
 }
 
 /** «ذكّر الكل»: a reminder to every open cart of the range (as listStoreCarts) never reminded and remindable now, at most
     REMIND_ALL_MAX, one after another through the same path as one cart's (every limit holds for each). Refused while
-    Diwan has cart reminders or «remind all» off.
+    Diwan has cart reminders or «remind all» off, and stopped ("off") when Diwan switches either off during the run.
     Resend takes only a few requests a second for the whole of Dukkan (sign-in codes and every store's order emails
-    too), so the reminders go one every PACE_MS (server/campaigns.ts: the campaigns' own wait), for all stores' «ذكّر
-    الكل» together, and stop at the first "too many" from Resend (the rest count as missed, "busy"). That takes longer
-    than the page waits for an answer, so they are sent in the background: the answer comes at once ("started", with
-    how many carts it took), and remindAllState says how far it got. A second press while one is running starts
-    nothing ("running"). */
+    too), so each reminder waits for its turn on the clock all bulk email shares (server/resendPace.ts: one request
+    every PACE_MS for all stores' «ذكّر الكل» and campaigns together), and they stop at the first "too many" from Resend
+    (the rest count as missed, "busy"). That takes longer than the page waits for an answer, so they are sent in the
+    background: the answer comes at once ("started", with how many carts it took), and remindAllState says how far it
+    got. A second press while one is running starts nothing ("running"). */
 export async function remindAllStoreCarts(
   accountId: string,
   range: number,
@@ -438,7 +446,7 @@ export async function remindAllStoreCarts(
   const going = runs.runs.get(accountId);
   if (going?.running) return { status: 200, body: { result: "running", run: viewOf(going) } };
   /* taken before the carts are read, so two presses at the same moment can't both start one */
-  const run: Run = { running: true, queued: 0, sent: 0, stubs: 0, missed: 0 };
+  const run: Run = { id: randomUUID(), running: true, told: false, queued: 0, sent: 0, stubs: 0, missed: 0 };
   runs.runs.set(accountId, run);
   try {
     const r = range === 1 || range === 2 ? range : 0;
@@ -466,7 +474,22 @@ export async function remindAllStoreCarts(
   }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/* Diwan's switches as «ذكّر الكل» reads them before each email (cart reminders, and «remind all»), read from the
+   database at most every SWITCH_MS, so a long run stops soon after either is switched off */
+const SWITCH_MS = 5_000;
+let switchRead: { at: number; on: Promise<boolean> } | null = null;
+function remindAllOn(): Promise<boolean> {
+  if (!switchRead || Date.now() - switchRead.at > SWITCH_MS) {
+    const on = readSetting("cart_reminders").then((s) => s.on && s.remindAll);
+    const mine = { at: Date.now(), on };
+    switchRead = mine;
+    /* a failed read is not kept: the next one asks the database again */
+    on.catch(() => {
+      if (switchRead === mine) switchRead = null;
+    });
+  }
+  return switchRead.on;
+}
 
 /* the reminders of one «ذكّر الكل», one after another */
 async function remindEach(accountId: string, ids: string[], run: Run): Promise<void> {
@@ -486,26 +509,25 @@ async function remindEach(accountId: string, ids: string[], run: Run): Promise<v
       return;
     }
     run.why ??= one.body.result;
-    /* the store can't sell: the rest would be refused the same way (a "slow-down" may be one address's own allowance,
-       so the others are still tried; once the store's is used up each try stops at once, before any email) */
-    if (one.body.result === "closed") {
+    /* the store can't sell, or Diwan switched reminders off meanwhile: the rest would be refused the same way (a
+       "slow-down" may be one address's own allowance, so the others are still tried; once the store's is used up each
+       try stops at once, before any email) */
+    if (one.body.result === "closed" || one.body.result === "off") {
+      /* the reason the rest were not tried, over a single cart's own reason before */
+      run.why = one.body.result;
       run.missed = ids.length - run.sent - run.stubs;
       return;
     }
   }
 }
 
-/* «ذكّر الكل»'s turn at Resend: waits until PACE_MS after the last of any store's, and books its own. `busy`: Resend
-   answered "too many" */
+/* `busy`: Resend answered "too many" to a reminder of «ذكّر الكل» */
 type Pace = { busy: boolean };
-async function paceTurn(): Promise<void> {
-  const at = Math.max(Date.now(), runs.next);
-  runs.next = at + PACE_MS;
-  if (at > Date.now()) await sleep(at - Date.now());
-}
 
-/* one cart's reminder, once the switch was checked. `pace` (from «ذكّر الكل»): its email waits for its turn
-   (paceTurn), and pace.busy says when Resend refused it as too many for now */
+/* one cart's reminder, once the switch was checked. `pace` (from «ذكّر الكل»): it first waits for its turn on the
+   shared clock (resendTurn), then looks at Diwan's switches again ("off" when either went off meanwhile), and only
+   then claims the cart, so a restart during the wait leaves the cart as it was; pace.busy says when Resend refused
+   it as too many for now */
 async function sendReminder(accountId: string, cartId: string, pace?: Pace): Promise<RemindResult> {
   if (!emailOn() && !isDev()) return { status: 503, body: { result: "no-sender" } };
   const backShop = reserveTry(`cart-mail-shop:${accountId}`, SHOP_MAILS_DAY, 24 * 60);
@@ -513,6 +535,11 @@ async function sendReminder(accountId: string, cartId: string, pace?: Pace): Pro
   let backAddress: (() => void) | null = null;
   let sent = false;
   try {
+    if (pace) {
+      /* in development without email nothing goes to Resend: no turn is waited for */
+      if (emailOn()) await resendTurn();
+      if (!(await remindAllOn())) return { status: 409, body: { result: "off" } };
+    }
     const pool = await db();
     const shop = await pool.query(`SELECT slug, name, status, paused, published FROM shops WHERE account_id = $1`, [accountId]);
     const s = shop.rows[0] as { slug: string; name: string; status: string; paused: boolean; published: boolean } | undefined;
@@ -555,7 +582,6 @@ async function sendReminder(accountId: string, cartId: string, pace?: Pace): Pro
     let stub = false;
     try {
       if (emailOn()) {
-        if (pace) await paceTurn();
         await sendEmail({ to: row.email, lang, subject: words.subject, heading: words.heading, text: words.text, button: words.button, sender: store, contact: storeHome(s.slug), foot: { lang, text: words.foot } });
         sent = true;
       } else {

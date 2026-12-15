@@ -8,7 +8,7 @@ import { maskPhone, smsCodesPossible } from "./sms";
    'phone', two_step_phone). The phone is used only while Diwan's two_step_phone switch is on and codes can go by text
    message (server/sms.ts: a provider, or the dev server's console). Otherwise an account that chose the phone gets its
    codes by email, so nobody is locked out when texts stop. And when a text message fails this time (the provider is out
-   of credit, down, slow), the code goes to the account's email instead (sendTwoStepCode), so a failing provider never
+   of credit, down, slow, or Dukkan's daily number of texts is reached: Diwan's sms_daily_cap), the code goes to the account's email instead (sendTwoStepCode), so a failing provider never
    keeps a merchant out either. Read by signing in (app/api/auth/login, app/api/auth/totp) and turning 2-step off
    (app/api/auth/totp/disable); turning it on with a phone is app/api/auth/totp/setup. */
 
