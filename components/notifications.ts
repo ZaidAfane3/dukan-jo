@@ -37,7 +37,7 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   shipCityGone: 1, /* Dukkan Ship no longer picks up from his city */
   payOff: 1, /* Dukkan switched off the last way to pay his store had */
   twoStepOff: 1, /* his 2-step sign-in was turned off (by Dukkan, or by him in Settings) */
-  twoStepOn: 1, /* 2-step sign-in was turned on in his Settings (by email, or by text message to a phone) */
+  twoStepOn: 1, /* 2-step sign-in was turned on in his Settings (by email, or by WhatsApp to a phone) */
   lowStock: 1, /* an order took a product down to his low-stock number */
   outOfStock: 1, /* an order took a product's last piece */
   campaignStopped: 1, /* Dukkan stopped one of his marketing campaigns */

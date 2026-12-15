@@ -10,9 +10,12 @@ import { CodeInput, RecoveryInput, recoveryReady } from "./TwoStepSettings";
    place of the form, in the page's own language. The code box, Continue, "Send a new code" (it waits a minute after
    each code, and after "too many" too, so pressing it again and again can't use the allowance up), and a way back.
    At sign-in, a recovery code can be typed instead (the mailbox can't be reached). With 2-step codes by phone (owner,
-   15 Dec 2026), the sign-in's code comes by text message instead (`by` "phone"): the same page, its words about the
-   text message (phoneWords). When a text message fails, the code goes to the account's email instead (server/twoStep.ts):
-   the page then talks about the email and says the text could not be sent (`where`, read again after each new code). */
+   15 Dec 2026), the sign-in's code comes by WhatsApp instead (`by` "phone"): the same page, its words about the
+   WhatsApp message (phoneWords). When a WhatsApp message fails, the code goes to the account's email instead
+   (server/twoStep.ts): the page then talks about the email and says WhatsApp could not be sent (`where`, read again
+   after each new code). WhatsApp can also take a message the phone never gets, so a code that went to the phone comes
+   with "Didn't get it on WhatsApp? Email me the code" (`onEmailInstead`): the same code's ref, to the account's own
+   email, and the page then names that email. */
 
 /** "1 second", "5 seconds"; in Arabic the counted form the number takes after "بعد" (in): ثانية واحدة, ثانيتين,
     3 to 10 ثوانٍ, 11 and up ثانية. Also for other countdowns (TwoStepSettings.tsx). */
@@ -27,7 +30,7 @@ const words = {
   en: {
     sentTo: "We sent a 6-digit code to",
     notSentTo: "We couldn't send the code to",
-    sentInstead: "We couldn't send the text message, so we emailed a 6-digit code to",
+    sentInstead: "We couldn't send the WhatsApp message, so we emailed a 6-digit code to",
     notSentHow: "Press “Send a new code” to try again.",
     recoveryHow: "Type one of the recovery codes you saved when you turned on 2-step sign-in. Each code works once.",
     label: "6-digit code",
@@ -56,11 +59,12 @@ const words = {
     useRecovery: "Can't reach your email? Use a recovery code",
     useEmail: "Use the code from the email",
     recovery: "Recovery code",
+    emailMe: "Didn't get it on WhatsApp? Email me the code",
   },
   ar: {
     sentTo: "أرسلنا رمزًا من 6 أرقام إلى",
     notSentTo: "لم نتمكّن من إرسال الرمز إلى",
-    sentInstead: "لم نتمكّن من إرسال الرسالة النصية، فأرسلنا رمزًا من 6 أرقام إلى بريدك",
+    sentInstead: "لم نتمكّن من إرسال رسالة واتساب، فأرسلنا رمزًا من 6 أرقام إلى بريدك",
     notSentHow: "اضغط «إرسال رمز جديد» لتحاول مرة أخرى.",
     recoveryHow: "اكتب أحد رموز الاسترداد التي حفظتها عند تفعيل التحقّق بخطوتين. يصلح كل رمز مرة واحدة.",
     label: "رمز من 6 أرقام",
@@ -89,30 +93,31 @@ const words = {
     useRecovery: "لا يمكنك الوصول إلى بريدك؟ الدخول برمز استرداد",
     useEmail: "الدخول بالرمز المُرسَل إلى بريدك",
     recovery: "رمز الاسترداد",
+    emailMe: "لم يصلك على واتساب؟ أرسل الرمز إلى بريدي",
   },
 };
 
-/* the words that change when the code came by text message (2-step sign-in by phone) */
+/* the words that change when the code came by WhatsApp (2-step sign-in by phone) */
 const phoneWords = {
   en: {
-    sent: "We sent a new code. Use the code in the newest text message; it works for 10 minutes.",
-    short: "Type the 6 digits from the text message.",
-    wrong: "That code isn't right. Use the code in the newest text message from Dukkan.",
+    sent: "We sent a new code. Use the code in the newest WhatsApp message; it works for 10 minutes.",
+    short: "Type the 6 digits from the WhatsApp message.",
+    wrong: "That code isn't right. Use the code in the newest WhatsApp message from Dukkan.",
     lockedRecovery: "Too many wrong tries with codes sent to your phone. You can still sign in with a recovery code.",
     slowDown: "Too many codes were sent to this number. Try again later.",
-    sendFailed: "We couldn't send the text message. Try again in a moment.",
+    sendFailed: "We couldn't send the WhatsApp message. Try again in a moment.",
     useRecovery: "Can't reach your phone? Use a recovery code",
-    useEmail: "Use the code from the text message",
+    useEmail: "Use the code sent to WhatsApp",
   },
   ar: {
-    sent: "أرسلنا رمزًا جديدًا. استخدم الرمز الموجود في أحدث رسالة نصية، وهو صالح لمدة 10 دقائق.",
-    short: "اكتب الأرقام الستة الموجودة في الرسالة النصية.",
-    wrong: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة نصية من دكان.",
+    sent: "أرسلنا رمزًا جديدًا. استخدم الرمز الموجود في أحدث رسالة واتساب، وهو صالح لمدة 10 دقائق.",
+    short: "اكتب الأرقام الستة الموجودة في رسالة واتساب.",
+    wrong: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة واتساب من دكان.",
     lockedRecovery: "محاولات خاطئة كثيرة بالرموز المُرسَلة إلى جوالك. لا يزال بإمكانك الدخول برمز استرداد.",
     slowDown: "أُرسلت رموز كثيرة إلى هذا الرقم. حاول مرة أخرى لاحقًا.",
-    sendFailed: "لم نتمكّن من إرسال الرسالة النصية. حاول مرة أخرى بعد قليل.",
+    sendFailed: "لم نتمكّن من إرسال رسالة واتساب. حاول مرة أخرى بعد قليل.",
     useRecovery: "لا يمكنك الوصول إلى جوالك؟ الدخول برمز استرداد",
-    useEmail: "الدخول بالرمز المُرسَل إلى جوالك",
+    useEmail: "الدخول بالرمز المُرسَل على واتساب",
   },
 };
 
@@ -155,6 +160,7 @@ export function EmailCodeStep({
   locked: lockedAtStart = false,
   by: byAtStart = "email",
   where,
+  onEmailInstead,
 }: {
   title: string;
   /** the address the code went to (partly hidden at sign-in) */
@@ -171,11 +177,14 @@ export function EmailCodeStep({
   compact?: boolean;
   /** no code was sent because of too many wrong codes this hour: the page opens locked */
   locked?: boolean;
-  /** how the code came: by email, or by text message (2-step sign-in by phone) */
+  /** how the code came: by email, or by WhatsApp (2-step sign-in by phone) */
   by?: "email" | "phone";
-  /** where the newest code went, read again after each new code (2-step sign-in: by text message, or by email when the
-      text failed: `instead`) */
+  /** where the newest code went, read again after each new code (2-step sign-in: by WhatsApp, or by email when
+      WhatsApp failed: `instead`, or when he asked for it) */
   where?: () => { by: "email" | "phone"; to: string; instead?: boolean };
+  /** "Didn't get it on WhatsApp? Email me the code": the same code's ref to the account's own email (`where` then
+      names it) */
+  onEmailInstead?: () => Promise<CodeAnswer>;
 }) {
   const { lang } = usePrefs();
   const at = where?.();
@@ -232,6 +241,21 @@ export function EmailCodeStep({
     const r = await onResend();
     setBusy(null);
     /* after a code, and after being refused for asking too often, the button waits a minute either way */
+    if (r === "ok" || r === "slow-down") wait();
+    if (r === "ok") setDelivered(true);
+    if (r === "locked") setLocked(true);
+    setCode("");
+    setNote(r === "ok" ? { ok: true, what: "sent" } : problem(r));
+  };
+
+  /* the code went to the phone but never came: a new one to the account's email. Not held by the minute's wait (that
+     is for the same way again); the server's caps on codes still count it. */
+  const emailInstead = async () => {
+    if (busy || locked || !onEmailInstead) return;
+    setBusy("send");
+    setNote(null);
+    const r = await onEmailInstead();
+    setBusy(null);
     if (r === "ok" || r === "slow-down") wait();
     if (r === "ok") setDelivered(true);
     if (r === "locked") setLocked(true);
@@ -300,6 +324,12 @@ export function EmailCodeStep({
         {!byRecovery && !locked && (
           <button type="button" onClick={() => void resend()} disabled={!!busy || left > 0} className="font-semibold text-primary underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline">
             {busy === "send" ? w.sending : left > 0 ? w.resendIn(left) : w.resend}
+          </button>
+        )}
+        {/* by WhatsApp: the account's email instead, for a message that never came */}
+        {by === "phone" && onEmailInstead && !byRecovery && !locked && (
+          <button type="button" onClick={() => void emailInstead()} disabled={!!busy} className="font-semibold text-primary underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline">
+            {w.emailMe}
           </button>
         )}
         {recovery && (

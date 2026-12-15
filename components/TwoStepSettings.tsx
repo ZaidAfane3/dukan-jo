@@ -12,12 +12,15 @@ import { isJordanMobile, phoneError, shownMobile, typedPhone } from "./phone";
 import { usePrefs } from "./Prefs";
 
 /* Optional 2-step sign-in for merchants: after the password, every sign-in asks for a 6-digit code sent to the account's
-   email, or by text message to a phone he verified (owner, 15 Dec 2026; the phone only while the server says it can be
-   chosen: Diwan's two_step_phone switch and an SMS provider, server/twoStep.ts. Until then WhatsApp shows in the list
-   as soon). Two pieces:
+   email, or by WhatsApp to a phone he verified (owner, 15 Dec 2026; the phone only while the server says it can be
+   chosen: Diwan's two_step_phone switch and WhatsApp set up, server/twoStep.ts. Until then WhatsApp shows in the list
+   as soon). WhatsApp can take a message the phone never gets, so where a code went to the phone there is a way to
+   email: turning it off, "Email me the code" (the same code's ref to the account's own email); turning it on, "Get the
+   codes by email instead" (the email way, password only: a code emailed there would not prove the number is his).
+   Two pieces:
    - TwoStepSettings: on the settings page, choosing how to get the code and turning it on (by email the password only:
-     the email was confirmed with a code when the account was made or its email changed; by phone first a code texted to
-     the number, then that code and the password) or off (a code sent the way it is on, or a recovery code, and the
+     the email was confirmed with a code when the account was made or its email changed; by phone first a code sent to
+     the number by WhatsApp, then that code and the password) or off (a code sent the way it is on, or a recovery code, and the
      password);
    - the full page asking to turn it on after signing up or in without it is its own piece (TwoStepPrompt.tsx), which
      leads here and starts it at once (/settings#two-step-start, #two-step-start-phone with the phone picked), and is
@@ -37,17 +40,17 @@ const words = {
     title: "2-step sign-in",
     offHint: "Optional, and strongly suggested. After your password, Dukkan also asks for a 6-digit code it sends you, so a stolen password alone can't open your store.",
     onHint: "On. Every sign-in asks for your password and a code we email you.",
-    onHintPhone: "On. Every sign-in asks for your password and a code we text to your phone.",
+    onHintPhone: "On. Every sign-in asks for your password and a code we send to your phone on WhatsApp.",
     on: "On",
     off: "Off",
     how: "Get the code by",
     email: "Email",
     whatsapp: "WhatsApp (coming soon)",
-    phone: "Text message to my phone",
-    phoneIntro: "We'll text a 6-digit code to this number to check it's yours. After that, each sign-in sends the code there.",
+    phone: "WhatsApp on my phone",
+    phoneIntro: "We'll send a 6-digit code to this number on WhatsApp to check it's yours. After that, each sign-in sends the code there.",
     phoneLabel: "Mobile number",
     sendCode: "Send code",
-    phoneSent: (to: string) => `We sent a 6-digit code to ${to}. Type it and your password to turn 2-step sign-in on.`,
+    phoneSent: (to: string) => `We sent a 6-digit code to ${to} on WhatsApp. Type it and your password to turn 2-step sign-in on.`,
     otherNumber: "Use another number",
     yourPhone: "your phone",
     start: "Turn on",
@@ -55,7 +58,7 @@ const words = {
     offNoCode: "We couldn't send a code to your email just now. Type one of your recovery codes and your password to turn 2-step sign-in off, or send a new code.",
     offNoCodePhone: "We couldn't send a code to your phone just now. Type one of your recovery codes and your password to turn 2-step sign-in off, or send a new code.",
     sentToOff: (to: string) => `We sent a 6-digit code to ${to}. Type it (or a recovery code) and your password to turn 2-step sign-in off.`,
-    sentToOffInstead: (to: string) => `We couldn't send the text message, so we emailed a 6-digit code to ${to}. Type it (or a recovery code) and your password to turn 2-step sign-in off.`,
+    sentToOffInstead: (to: string) => `We couldn't send the WhatsApp message, so we emailed a 6-digit code to ${to}. Type it (or a recovery code) and your password to turn 2-step sign-in off.`,
     yourEmail: "your email",
     code: "6-digit code",
     password: "Your password",
@@ -64,32 +67,34 @@ const words = {
     resend: "Send a new code",
     resendIn: (n: number) => `Send a new code in ${secondsText(n, "en")}`,
     resent: "We sent a new code. Use the code in the newest email.",
-    resentPhone: "We sent a new code. Use the code in the newest text message.",
+    resentPhone: "We sent a new code. Use the code in the newest WhatsApp message.",
     nowOn: "2-step sign-in is on.",
     nowOff: "2-step sign-in is off.",
     turnOff: "Turn off",
     offTitle: "Turn off 2-step sign-in",
     wrongCode: "That code isn't right. Use the code in the newest email from Dukkan.",
-    wrongCodePhone: "That code isn't right. Use the code in the newest text message from Dukkan.",
+    wrongCodePhone: "That code isn't right. Use the code in the newest WhatsApp message from Dukkan.",
     expired: "This code has expired. Send a new code.",
     tooMany: "Too many wrong tries for this code. Send a new code.",
     locked: "Too many wrong tries. For your safety, wait an hour and try again.",
     wrongPassword: "The password isn't right.",
     slow: "Too many tries. Wait a few minutes and try again.",
     sendFailed: "We couldn't send the email just now. Try again in a moment.",
-    sendFailedPhone: "We couldn't send the text message just now. Try again in a moment.",
+    sendFailedPhone: "We couldn't send the WhatsApp message just now. Try again in a moment.",
     unavailable: "Dukkan can't send email right now. Try again later.",
-    unavailablePhone: "Codes by text message aren't available right now. Choose email, or try again later.",
+    unavailablePhone: "Codes by WhatsApp aren't available right now. Choose email, or try again later.",
     server: "We couldn't reach Dukkan right now. Try again.",
     lost: "Can't reach your email? Use one of your recovery codes instead of the emailed code, or contact Dukkan support.",
-    lostPhone: "Can't reach your phone? Use one of your recovery codes instead of the code we text you, or contact Dukkan support.",
+    lostPhone: "Can't reach your phone? Use one of your recovery codes instead of the code we send you on WhatsApp, or contact Dukkan support.",
     useRecovery: "Use a recovery code instead",
     useEmail: "Use the code from the email",
-    usePhone: "Use the code from the text message",
+    usePhone: "Use the code from the WhatsApp message",
+    emailMe: "Didn't get it on WhatsApp? Email me the code",
+    emailInstead: "Didn't get it on WhatsApp? Get the codes by email instead",
     recovery: "Recovery code",
     codesTitle: "Your recovery codes",
     codesHint: "If you can't reach your email, each of these opens your store once instead of the emailed code. Save them somewhere safe now: they won't be shown again.",
-    codesHintPhone: "If you can't reach your phone, each of these opens your store once instead of the code we text you. Save them somewhere safe now: they won't be shown again.",
+    codesHintPhone: "If you can't reach your phone, each of these opens your store once instead of the code we send you on WhatsApp. Save them somewhere safe now: they won't be shown again.",
     copyAll: "Copy all",
     copied: "Copied",
     saved: "I saved them",
@@ -100,18 +105,18 @@ const words = {
     title: "التحقق بخطوتين",
     offHint: "اختياري، وننصح به بشدة. بعد كلمة المرور يطلب دكان أيضًا رمزًا من 6 أرقام يرسله إليك، فلا تكفي كلمة مرور مسروقة وحدها لفتح متجرك.",
     onHint: "مفعّل. يطلب كل تسجيل دخول كلمة المرور ورمزًا نرسله إلى بريدك.",
-    onHintPhone: "مفعّل. يطلب كل تسجيل دخول كلمة المرور ورمزًا نرسله برسالة نصية إلى جوالك.",
+    onHintPhone: "مفعّل. يطلب كل تسجيل دخول كلمة المرور ورمزًا نرسله إلى جوالك عبر واتساب.",
     on: "مفعّل",
     off: "غير مفعّل",
     how: "استلام الرمز عبر",
     email: "البريد الإلكتروني",
     whatsapp: "واتساب (قريبًا)",
-    phone: "رسالة نصية إلى جوالي",
-    phoneIntro: "سنرسل رمزًا من 6 أرقام برسالة نصية إلى هذا الرقم لنتأكد أنه لك. بعدها يُرسَل الرمز إليه في كل تسجيل دخول.",
+    phone: "واتساب على جوالي",
+    phoneIntro: "سنرسل رمزًا من 6 أرقام عبر واتساب إلى هذا الرقم لنتأكد أنه لك. بعدها يُرسَل الرمز إليه في كل تسجيل دخول.",
     phoneLabel: "رقم الجوال",
     sendCode: "إرسال الرمز",
     /* the number kept left to right inside the Arabic sentence (\u2066 … \u2069) */
-    phoneSent: (to: string) => `أرسلنا رمزًا من 6 أرقام إلى \u2066${to}\u2069. اكتبه مع كلمة المرور لتفعيل التحقق بخطوتين.`,
+    phoneSent: (to: string) => `أرسلنا رمزًا من 6 أرقام عبر واتساب إلى \u2066${to}\u2069. اكتبه مع كلمة المرور لتفعيل التحقق بخطوتين.`,
     otherNumber: "استخدام رقم آخر",
     yourPhone: "جوالك",
     start: "تفعيل",
@@ -119,7 +124,7 @@ const words = {
     offNoCode: "لم نتمكّن من إرسال رمز إلى بريدك الآن. اكتب أحد رموز الاسترداد مع كلمة المرور لإيقاف التحقق بخطوتين، أو أرسل رمزًا جديدًا.",
     offNoCodePhone: "لم نتمكّن من إرسال رمز إلى جوالك الآن. اكتب أحد رموز الاسترداد مع كلمة المرور لإيقاف التحقق بخطوتين، أو أرسل رمزًا جديدًا.",
     sentToOff: (to: string) => `أرسلنا رمزًا من 6 أرقام إلى \u2066${to}\u2069. اكتبه (أو رمز استرداد) مع كلمة المرور لإيقاف التحقق بخطوتين.`,
-    sentToOffInstead: (to: string) => `لم نتمكّن من إرسال الرسالة النصية، فأرسلنا رمزًا من 6 أرقام إلى بريدك \u2066${to}\u2069. اكتبه (أو رمز استرداد) مع كلمة المرور لإيقاف التحقق بخطوتين.`,
+    sentToOffInstead: (to: string) => `لم نتمكّن من إرسال رسالة واتساب، فأرسلنا رمزًا من 6 أرقام إلى بريدك \u2066${to}\u2069. اكتبه (أو رمز استرداد) مع كلمة المرور لإيقاف التحقق بخطوتين.`,
     yourEmail: "بريدك الإلكتروني",
     code: "رمز من 6 أرقام",
     password: "كلمة المرور",
@@ -128,32 +133,34 @@ const words = {
     resend: "إرسال رمز جديد",
     resendIn: (n: number) => `إرسال رمز جديد بعد ${secondsText(n, "ar")}`,
     resent: "أرسلنا رمزًا جديدًا. استخدم الرمز الموجود في أحدث رسالة.",
-    resentPhone: "أرسلنا رمزًا جديدًا. استخدم الرمز الموجود في أحدث رسالة نصية.",
+    resentPhone: "أرسلنا رمزًا جديدًا. استخدم الرمز الموجود في أحدث رسالة واتساب.",
     nowOn: "تم تفعيل التحقق بخطوتين.",
     nowOff: "تم إيقاف التحقق بخطوتين.",
     turnOff: "إيقاف",
     offTitle: "إيقاف التحقق بخطوتين",
     wrongCode: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة من دكان.",
-    wrongCodePhone: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة نصية من دكان.",
+    wrongCodePhone: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة واتساب من دكان.",
     expired: "انتهت صلاحية هذا الرمز. أرسل رمزًا جديدًا.",
     tooMany: "محاولات خاطئة كثيرة لهذا الرمز. أرسل رمزًا جديدًا.",
     locked: "محاولات خاطئة كثيرة. حفاظًا على أمانك، انتظر ساعة ثم حاول مرة أخرى.",
     wrongPassword: "كلمة المرور غير صحيحة.",
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
     sendFailed: "لم نتمكّن من إرسال الرسالة الآن. حاول مرة أخرى بعد قليل.",
-    sendFailedPhone: "لم نتمكّن من إرسال الرسالة النصية الآن. حاول مرة أخرى بعد قليل.",
+    sendFailedPhone: "لم نتمكّن من إرسال رسالة واتساب الآن. حاول مرة أخرى بعد قليل.",
     unavailable: "لا يستطيع دكان إرسال البريد الآن. حاول لاحقًا.",
-    unavailablePhone: "إرسال الرمز برسالة نصية غير متاح الآن. اختر البريد الإلكتروني، أو حاول لاحقًا.",
+    unavailablePhone: "إرسال الرمز عبر واتساب غير متاح الآن. اختر البريد الإلكتروني، أو حاول لاحقًا.",
     server: "تعذّر الاتصال بدكان الآن. حاول مرة أخرى.",
     lost: "لا يمكنك الوصول إلى بريدك؟ استخدم أحد رموز الاسترداد بدل الرمز المرسَل، أو تواصل مع دعم دكان.",
-    lostPhone: "لا يمكنك الوصول إلى جوالك؟ استخدم أحد رموز الاسترداد بدل الرمز الذي نرسله إليه، أو تواصل مع دعم دكان.",
+    lostPhone: "لا يمكنك الوصول إلى جوالك؟ استخدم أحد رموز الاسترداد بدل الرمز الذي نرسله إليه عبر واتساب، أو تواصل مع دعم دكان.",
     useRecovery: "استخدم رمز استرداد بدلًا منه",
     useEmail: "استخدم الرمز من الرسالة",
-    usePhone: "استخدم الرمز من الرسالة النصية",
+    usePhone: "استخدم الرمز من رسالة واتساب",
+    emailMe: "لم يصلك على واتساب؟ أرسل الرمز إلى بريدي",
+    emailInstead: "لم يصلك على واتساب؟ استلم الرموز عبر البريد الإلكتروني بدلًا منه",
     recovery: "رمز الاسترداد",
     codesTitle: "رموز الاسترداد",
     codesHint: "إذا لم تستطع الوصول إلى بريدك، يفتح كل رمز منها متجرك مرة واحدة بدل الرمز المرسَل. احفظها في مكان آمن الآن: لن تظهر مرة أخرى.",
-    codesHintPhone: "إذا لم تستطع الوصول إلى جوالك، يفتح كل رمز منها متجرك مرة واحدة بدل الرمز الذي نرسله إليه. احفظها في مكان آمن الآن: لن تظهر مرة أخرى.",
+    codesHintPhone: "إذا لم تستطع الوصول إلى جوالك، يفتح كل رمز منها متجرك مرة واحدة بدل الرمز الذي نرسله إليه عبر واتساب. احفظها في مكان آمن الآن: لن تظهر مرة أخرى.",
     copyAll: "نسخ الكل",
     copied: "تم النسخ",
     saved: "حفظتها",
@@ -237,11 +244,13 @@ export function TwoStepSettings({ email }: { email?: string }) {
   const [busy, setBusy] = useState(false);
   const [byRecovery, setByRecovery] = useState(false);
   /* turning it off: whether the last code asked for really went (if not, the form still opens for a recovery code),
-     and where it went as the server names it (the email, or the phone partly hidden). `offInstead`: the text message
-     failed, so the code went to the account's email (server/twoStep.ts); 2-step itself stays by phone. */
+     and where it went as the server names it (the email, or the phone partly hidden). `offInstead`: the code went to the
+     account's email although 2-step is by phone: WhatsApp failed (server/twoStep.ts), or he asked for it ("Email me the
+     code": `offAsked`, and new codes then keep going there); 2-step itself stays by phone. */
   const [offSent, setOffSent] = useState(false);
   const [offTo, setOffTo] = useState("");
   const [offInstead, setOffInstead] = useState(false);
+  const [offAsked, setOffAsked] = useState(false);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [left, setLeft] = useState<number | null>(null);
   /* the phone can be chosen now (the server's answer), the account's own mobile to start the number with, how it is
@@ -278,7 +287,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
     setNow(Date.now());
   };
 
-  /* the codes go (or would go) by phone: the words say "text message" instead of "email" */
+  /* the codes go (or would go) by phone: the words say "WhatsApp" instead of "email" */
   const phoneOn = state === "on" && method === "phone";
   const turningOnByPhone = step === "on" && by === "phone";
 
@@ -357,27 +366,36 @@ export function TwoStepSettings({ email }: { email?: string }) {
 
   /* turning it off: a code sent the way it is on (the email, or the phone). When it can't be sent (refused, failed,
      locked), the form opens anyway with a recovery code: a merchant who can't get the code can still turn it off.
-     Within a minute of the last code, opening the form again sends nothing: the code already sent still works. */
-  const sendOff = async (again = false) => {
+     Within a minute of the last code, opening the form again sends nothing: the code already sent still works.
+     `toEmail`: "Email me the code" (the account's own email, not held by the minute's wait; the server's caps still
+     count it); once asked, "Send a new code" keeps sending there. */
+  const sendOff = async (again = false, toEmail = false) => {
     if (busy) return;
-    if (wait && !again) {
+    if (wait && !again && !toEmail) {
       setStep("off");
       setByRecovery(!offSent);
       return;
     }
-    if (again && wait) return;
+    if (again && wait && !toEmail) return;
+    const byEmail = toEmail || (again && offAsked);
     setBusy(true);
     setError("");
     setNote("");
-    const r = await merchantCall("/api/auth/totp/disable", "POST", { send: true, lang });
+    const r = await merchantCall("/api/auth/totp/disable", "POST", { send: true, lang, ...(byEmail ? { by: "email" } : {}) });
     setBusy(false);
     /* already off (in another tab) */
     if (r?.status === 200 && r.data.on === false) {
       reset();
       return setState("off");
     }
-    const instead = r?.status === 200 && r.data.instead === true;
+    /* the email asked for could not go: the code already sent (to the phone) still works, so nothing else changes */
+    if (byEmail && r?.status !== 200) {
+      if (r?.data.result === "slow-down") startWait();
+      return fail(r?.data.result);
+    }
+    const instead = r?.status === 200 && (r.data.instead === true || byEmail);
     setOffInstead(instead);
+    setOffAsked(instead && byEmail);
     if (!instead && (r?.data.by === "phone" || r?.data.by === "email")) setMethod(r.data.by);
     if (typeof r?.data.to === "string") setOffTo(r.data.to);
     /* refused for asking too often: the button waits a minute too */
@@ -392,7 +410,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
     startWait();
     setOffSent(true);
     setByRecovery(false);
-    if (again) setNote(r.data.by === "phone" && !instead ? w.resentPhone : w.resent);
+    if (again || byEmail) setNote(r.data.by === "phone" && !instead ? w.resentPhone : w.resent);
   };
 
   /* opened with a link to it: #two-step scrolls to it; #two-step-start (the full page after signing in,
@@ -434,7 +452,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
     }
     if (r?.status !== 200) {
       if (r?.data.result !== "wrong-password") setCode("");
-      /* turning it off: by where the code really went (by email when the text failed, offInstead) */
+      /* turning it off: by where the code really went (by email when WhatsApp failed or he asked, offInstead) */
       return fail(r?.data.result, step === "on" ? by === "phone" : offByPhone);
     }
     const turnedOn = step === "on";
@@ -565,7 +583,9 @@ export function TwoStepSettings({ email }: { email?: string }) {
                 : w.onIntro(email || w.yourEmail)
               : offSent
                 ? offInstead
-                  ? w.sentToOffInstead(offTo || email || w.yourEmail)
+                  ? offAsked
+                    ? w.sentToOff(offTo || email || w.yourEmail)
+                    : w.sentToOffInstead(offTo || email || w.yourEmail)
                   : w.sentToOff(offByPhone ? offTo || w.yourPhone : email || offTo || w.yourEmail)
                 : offByPhone
                   ? w.offNoCodePhone
@@ -597,6 +617,11 @@ export function TwoStepSettings({ email }: { email?: string }) {
               <button type="button" onClick={() => (setNumberTo(""), setCode(""), setError(""), setNote(""), requestAnimationFrame(() => numberBox.current?.focus({ preventScroll: true })))} className={link}>
                 {w.otherNumber}
               </button>
+              {/* no WhatsApp on that number: the email way instead (the password only), not a code by email, which would
+                  not show the number is his */}
+              <button type="button" disabled={busy} onClick={() => openOn("email")} className={link}>
+                {w.emailInstead}
+              </button>
             </div>
           )}
           {step === "off" && (
@@ -604,6 +629,12 @@ export function TwoStepSettings({ email }: { email?: string }) {
               {!byRecovery && (
                 <button type="button" disabled={busy || wait > 0} onClick={() => void sendOff(true)} className={link}>
                   {wait > 0 ? w.resendIn(wait) : w.resend}
+                </button>
+              )}
+              {/* the code went (or was meant to go) to the phone by WhatsApp: the account's email instead */}
+              {!byRecovery && offByPhone && (
+                <button type="button" disabled={busy} onClick={() => void sendOff(true, true)} className={link}>
+                  {w.emailMe}
                 </button>
               )}
               <button type="button" onClick={() => (setByRecovery((v) => !v), setCode(""), setError(""))} className={link}>

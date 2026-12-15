@@ -654,23 +654,24 @@ function EmailCheckout({ e }: { e: Entry<"email_checkout"> }) {
   );
 }
 
-/* Whether merchants may get their 2-step sign-in code by text message to a phone they verified, besides email (owner,
-   15 Dec 2026). Off until an SMS provider is set up; with none, the phone is not offered whatever this says
-   (server/sms.ts). Off: accounts that chose the phone get their codes by email (server/twoStep.ts). */
+/* Whether merchants may get their 2-step sign-in code by WhatsApp to a phone they verified, besides email (owner,
+   15 Dec 2026). Off until WhatsApp is set up on the server; without it, the phone is not offered whatever this says
+   (server/whatsapp.ts). Off: accounts that chose the phone get their codes by email (server/twoStep.ts). */
 function TwoStepPhone({ e }: { e: Entry<"two_step_phone"> }) {
   const t = useT();
   return (
     <OnOffSetting
       k="two_step_phone"
       e={e}
-      name={t("2-step codes by phone", "رمز التحقق بخطوتين عبر الهاتف")}
-      sub={t("On: merchants can choose to get their 2-step sign-in code by text message to a mobile they verify, instead of by email. It needs a text message (SMS) provider set up on the server: without one, the phone is not offered even when this is on. Off: codes come by email only, also for merchants who chose the phone.", "عند التفعيل: يستطيع التاجر أن يختار استلام رمز التحقق بخطوتين برسالة نصية إلى جوال يؤكّده، بدل البريد الإلكتروني. يحتاج ذلك إلى مزوّد رسائل نصية (SMS) مُعدّ على الخادم: بدونه لا يظهر خيار الهاتف حتى لو كان هذا مفعّلًا. عند الإيقاف: يصل الرمز بالبريد الإلكتروني فقط، حتى لمن اختار الهاتف.")}
+      name={t("2-step codes by WhatsApp", "رمز التحقق بخطوتين عبر واتساب")}
+      sub={t("On: merchants can choose to get their 2-step sign-in code on WhatsApp, on a mobile they verify, instead of by email. It needs WhatsApp set up on the server (Meta's WhatsApp Business account and an approved code template): without it, WhatsApp is not offered even when this is on. Off: codes come by email only, also for merchants who chose WhatsApp.", "عند التفعيل: يستطيع التاجر أن يختار استلام رمز التحقق بخطوتين عبر واتساب على جوال يؤكّده، بدل البريد الإلكتروني. يحتاج ذلك إلى إعداد واتساب على الخادم (حساب واتساب للأعمال من Meta وقالب رمز معتمد): بدونه لا يظهر خيار واتساب حتى لو كان هذا مفعّلًا. عند الإيقاف: يصل الرمز بالبريد الإلكتروني فقط، حتى لمن اختار واتساب.")}
     />
   );
 }
 
-/* The most text messages Dukkan sends in a day, all stores and accounts together (server/sms.ts counts every one), so
-   nobody can spend the SMS credit by asking for code after code. Past it, a 2-step code goes to the account's email
+/* The most WhatsApp messages Dukkan sends in a day, all stores and accounts together (server/whatsapp.ts counts every
+   one), so nobody can spend the WhatsApp credit by asking for code after code. Its setting keeps its first key,
+   sms_daily_cap. Past it, a 2-step code goes to the account's email
    instead (server/twoStep.ts). A sample number, not decided. */
 function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
   const t = useT();
@@ -683,10 +684,10 @@ function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
   const ok = Number.isInteger(n) && n >= 1 && n <= LIMITS.smsPerDayMax;
   return (
     <Section
-      title={t("Text messages a day", "الرسائل النصية في اليوم")}
+      title={t("WhatsApp messages a day", "رسائل واتساب في اليوم")}
       sub={t(
-        "The most text messages (SMS) Dukkan sends in a day, for all stores together, so nobody can use up the SMS credit by asking for code after code. Past it, no text goes out that day: a 2-step code goes to the merchant's email instead.",
-        "أكثر عدد من الرسائل النصية (SMS) يرسله دكان في اليوم لكل المتاجر معًا، حتى لا يستطيع أحد استهلاك رصيد الرسائل بطلب رمز بعد رمز. بعده لا تُرسل أي رسالة نصية في ذلك اليوم: يصل رمز التحقق بخطوتين إلى البريد الإلكتروني للتاجر بدلها.",
+        "The most WhatsApp messages Dukkan sends in a day, for all stores together, so nobody can run up the WhatsApp bill by asking for code after code. Past it, no WhatsApp message goes out that day: a 2-step code goes to the merchant's email instead.",
+        "أكثر عدد من رسائل واتساب يرسله دكان في اليوم لكل المتاجر معًا، حتى لا يستطيع أحد رفع تكلفة واتساب بطلب رمز بعد رمز. بعده لا تُرسل أي رسالة واتساب في ذلك اليوم: يصل رمز التحقق بخطوتين إلى البريد الإلكتروني للتاجر بدلها.",
       )}
       info={s.info}
       state={s.state}
@@ -695,7 +696,7 @@ function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
       onSave={() => void s.save({ perDay: ok ? n : NaN })}
     >
       <div>
-        <label htmlFor="sms-per-day" className="mb-1 block text-xs font-semibold text-muted">{t("Most text messages in a day", "أكثر عدد من الرسائل النصية في اليوم")}</label>
+        <label htmlFor="sms-per-day" className="mb-1 block text-xs font-semibold text-muted">{t("Most WhatsApp messages in a day", "أكثر عدد من رسائل واتساب في اليوم")}</label>
         <input
           id="sms-per-day"
           dir="ltr"

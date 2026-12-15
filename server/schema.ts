@@ -849,7 +849,7 @@ export const DIWAN_SCHEMA = `
      app's codes keep signing them in too (app/api/auth/totp): nobody loses their way in, even while email is down. It
      goes when 2-step is turned off or on again. */
   UPDATE accounts SET two_step_method = 'email' WHERE totp_on AND two_step_method IS NULL;
-  /* 2-step codes by text message (added 15 Dec 2026): two_step_method 'phone' sends them to two_step_phone, a mobile
+  /* 2-step codes by phone, sent by WhatsApp (added 15 Dec 2026): two_step_method 'phone' sends them to two_step_phone, a mobile
      (+9627XXXXXXXX, sealed like the account's other private values: server/encryptData.ts) the merchant verified with a
      code before it was saved. It can differ from the account's own mobile. Cleared whenever 2-step is turned off. */
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS two_step_phone TEXT;

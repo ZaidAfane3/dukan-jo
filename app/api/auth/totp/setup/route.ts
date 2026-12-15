@@ -5,25 +5,25 @@ import { answer, checkPassword, currentAccount, guarded, readJson, sameOrigin, t
 import { phoneKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { emailOn } from "@/server/email";
-import { checkCodeFor, sendCodeSms, verifyLang } from "@/server/emailVerify";
+import { checkCodeFor, sendCodeWhatsApp, verifyLang } from "@/server/emailVerify";
 import { newRecoveryCodes, recoveryLeft } from "@/server/recovery";
 import { logMerchant } from "@/server/merchantLog";
 import { notify } from "@/server/notify";
-import { maskPhone } from "@/server/sms";
+import { maskPhone } from "@/server/whatsapp";
 import { phoneMethodOn, twoStepDest } from "@/server/twoStep";
 
 export const dynamic = "force-dynamic";
 
 /* Turning on 2-step sign-in (optional for merchants): after the password, every sign-in asks for a 6-digit code sent to
-   the account's email (server/emailVerify.ts), or by text message to a phone the merchant verified (owner, 15 Dec 2026:
-   server/twoStep.ts; only while Diwan's two_step_phone switch is on and texts can be sent, server/sms.ts).
+   the account's email (server/emailVerify.ts), or by WhatsApp to a phone the merchant verified (owner, 15 Dec 2026:
+   server/twoStep.ts; only while Diwan's two_step_phone switch is on and WhatsApp is set up, server/whatsapp.ts).
    GET: { on, method, recoveryLeft, available, phone, mobile }. available: Dukkan can send email now; phone: the phone
    can be chosen now; mobile: the account's own mobile, offered as the number to verify; method: where the codes go now
    ("email" or "phone").
    POST { password, method: "email" }: the account's password (a session someone else got hold of can't turn it on and
    lock the owner out). No emailed code: the email was confirmed with a code when the account was made (or when it was
    changed), so it is known to work.
-   POST { method: "phone", phone, send: true, lang? }: a code by text message to that Jordan mobile (ref "tp:<account
+   POST { method: "phone", phone, send: true, lang? }: a code by WhatsApp to that Jordan mobile (ref "tp:<account
    id>", with every rule of the emailed codes: 10 minutes, 5 tries, one use, locks and caps), answered with the number
    partly hidden. Asked again within a minute it sends nothing new: the code just sent still works.
    POST { method: "phone", phone, code, password }: the password and that code, for that same number (a code works only
@@ -56,14 +56,14 @@ export const POST = guarded(async (req: NextRequest) => {
   const pool = await db();
 
   if (method === "phone") {
-    /* Diwan's switch, and a way to send texts: refused here whatever the page shows */
+    /* Diwan's switch, and WhatsApp set up: refused here whatever the page shows */
     if (!(await phoneMethodOn())) return answer({ result: "unavailable" }, 503);
     const phone = typeof body?.phone === "string" ? savedMobile(body.phone) : "";
     if (!phone) return answer({ result: "bad-phone" }, 400);
     const ref = `tp:${a.id}`;
     if (body?.send === true) {
       if (tooMany(req, "totp-setup-send", 10, 15)) return answer({ result: "slow-down" }, 429);
-      const sent = await sendCodeSms(req, "twostep", ref, phone, verifyLang(req, body.lang));
+      const sent = await sendCodeWhatsApp(req, "twostep", ref, phone, verifyLang(req, body.lang));
       return sent === "sent" ? answer({ result: "ok", sent: true, to: maskPhone(phone) }) : sendAnswer(sent);
     }
     if (tooMany(req, "totp-setup", 10, 15) || tooManyFor(`account-password:${a.id}`, 10, 15)) return answer({ result: "slow-down" }, 429);

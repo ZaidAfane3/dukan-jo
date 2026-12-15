@@ -203,16 +203,18 @@ export type PlatformSettings = {
      id the answers are counted by (Diwan's funnel page) and its words; `other`: an «أخرى» / "Other" choice at the end,
      with a short optional line of his own. Not decided by the owner: the starting list is a sample staff change here. */
   heard_about: HeardAboutSetting;
-  /* whether merchants may get their 2-step sign-in code by text message to a phone they verified (owner, 15 Dec 2026),
+  /* whether merchants may get their 2-step sign-in code by WhatsApp to a phone they verified (owner, 15 Dec 2026),
      besides by email. Off: the phone is not offered in Settings or the 2-step ask, turning it on with a phone is refused
      (app/api/auth/totp/setup), and accounts that chose it get their codes by email until it is back on
-     (server/twoStep.ts). Needs an SMS provider too (server/sms.ts): with none, the phone is not offered whatever this
-     says. Starts off, until a provider is set up. */
+     (server/twoStep.ts). Needs WhatsApp set up too (server/whatsapp.ts): without it, the phone is not offered whatever
+     this says. Starts off, until WhatsApp is set up. */
   two_step_phone: { on: boolean };
-  /* the most text messages (SMS) Dukkan sends in a day, all stores and accounts together (server/sms.ts sendSms counts
-     every one), so nobody can spend the SMS credit by asking for code after code. Past it, no text goes out until the
-     day's count comes down: a 2-step code then goes to the account's email instead (server/twoStep.ts), as when the
-     provider fails. Not decided by the owner: the starting number is a sample staff change here. */
+  /* the most WhatsApp messages Dukkan sends in a day, all stores and accounts together (server/whatsapp.ts
+     sendWhatsAppCode counts every one), so nobody can run up the WhatsApp bill by asking for code after code. Past it,
+     no message goes out until the day's count comes down: a 2-step code then goes to the account's email instead
+     (server/twoStep.ts), as when Meta refuses one. The key keeps its first name (codes were to go by SMS before
+     WhatsApp, 15 Dec 2026), so values saved under it and Diwan's activity log stay as they are. Not decided by the
+     owner: the starting number is a sample staff change here. */
   sms_daily_cap: { perDay: number };
 };
 /** One answer of the "How did you hear about Dukkan?" pop-up: its id (a-z, 0-9 and "-", never "other" or "skip") and words */
@@ -354,9 +356,9 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     ],
     other: true,
   },
-  /* off until an SMS provider is set up (15 Dec 2026): 2-step codes by email only */
+  /* off until WhatsApp is set up (15 Dec 2026): 2-step codes by email only */
   two_step_phone: { on: false },
-  /* SAMPLE value (15 Dec 2026), not decided: 500 text messages a day for all of Dukkan */
+  /* SAMPLE value (15 Dec 2026), not decided: 500 WhatsApp messages a day for all of Dukkan */
   sms_daily_cap: { perDay: 500 },
 };
 
@@ -437,7 +439,7 @@ export const LIMITS = {
   payeeLine: 80, cliqAlias: 40, iban: 42,
   /* a store's order emails in a day: 1 to 100,000 */
   noticesPerDayMax: 100_000,
-  /* the text messages Dukkan sends in a day, all together: 1 to 100,000 */
+  /* the WhatsApp messages Dukkan sends in a day, all together: 1 to 100,000 */
   smsPerDayMax: 100_000,
   /* the working days an objection usually takes to answer: 1 to 30 */
   reviewDaysMax: 30,

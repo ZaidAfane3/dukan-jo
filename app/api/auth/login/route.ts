@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
    checked for 5 minutes, except from an address the account signed in from before, so nobody can keep the owner out
    where he usually signs in: server/auth.ts signInTries. Before that they only make each try wait longer); "suspended" (Dukkan suspended the store: no sign-in until it is back; with the reason staff wrote and since
    when, told only after the right password); "code" (the account has 2-step sign-in on: a code went to its email, or by
-   text message to the phone it chose (server/twoStep.ts; its email when the text fails), and the session waits for it, given to /api/auth/totp within
+   WhatsApp to the phone it chose (server/twoStep.ts; its email when WhatsApp fails), and the session waits for it, given to /api/auth/totp within
    15 minutes). */
 
 /* an unknown email or mobile is checked against this, so it takes as long as a wrong password */
@@ -68,12 +68,12 @@ export const POST = guarded(async (req: NextRequest) => {
   /* told only to someone who knows the password, and the reason only then */
   if (a.suspended) return answer(suspendedReply(a.suspend_reason, a.suspended_at), 403);
 
-  /* 2-step on: the session waits for the code, sent now by email or by text message to the account's 2-step phone
+  /* 2-step on: the session waits for the code, sent now by email or by WhatsApp to the account's 2-step phone
      (server/twoStep.ts, server/emailVerify.ts), and given to /api/auth/totp. `method`: "email" or "phone"; `to`: the
-     address or mobile it went to, partly hidden (the sign-in may have used the mobile). `instead`: true when the text
+     address or mobile it went to, partly hidden (the sign-in may have used the mobile). `instead`: true when the WhatsApp
      message failed and the code went to the account's email (`method` "email" then: server/twoStep.ts). `sent`: false
-     when it could not be sent this time, with `why`: "slow-down" (too many codes lately) or "failed" (the email or text
-     failed): the code page can ask for a new one; "locked": 10 wrong codes in the last hour on this account from this
+     when it could not be sent this time, with `why`: "slow-down" (too many codes lately) or "failed" (the email or WhatsApp
+     message failed): the code page can ask for a new one; "locked": 10 wrong codes in the last hour on this account from this
      visitor, over its earlier sign-ins too, so signing in again doesn't start fresh (server/emailVerify.ts). */
   if (a.totp_on) {
     const dest = await twoStepDest(a.id, a.email);

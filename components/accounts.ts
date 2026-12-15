@@ -195,20 +195,31 @@ export async function signupCancel(): Promise<void> {
   await call("/api/auth/signup/code", "POST", { cancel: true });
 }
 
-/** A new 2-step sign-in code, the same way as the first (the account's email, or its 2-step phone; its email when the
-    text message fails: where it went is kept for the code page, loginCodeTo) */
+/** A new 2-step sign-in code, the same way as the first (the account's email, or its 2-step phone by WhatsApp; its email
+    when WhatsApp fails: where it went is kept for the code page, loginCodeTo). Once he asked for the email ("Email me
+    the code", logInByEmail), new codes keep going there. */
 export async function logInResend(lang: "ar" | "en"): Promise<CodeAnswer> {
-  const r = await call("/api/auth/totp", "POST", { resend: true, lang });
+  return lastCodeTo.asked ? logInByEmail(lang) : resendLogin(lang, false);
+}
+
+/** "Didn't get it on WhatsApp? Email me the code": the sign-in's code to the account's own email instead */
+export async function logInByEmail(lang: "ar" | "en"): Promise<CodeAnswer> {
+  return resendLogin(lang, true);
+}
+
+async function resendLogin(lang: "ar" | "en", byEmail: boolean): Promise<CodeAnswer> {
+  const r = await call("/api/auth/totp", "POST", { resend: true, lang, ...(byEmail ? { by: "email" } : {}) });
   if (r?.reply.result !== "ok") return codeAnswer(r?.reply.result);
   if (typeof r.reply.to === "string" && (r.reply.by === "phone" || r.reply.by === "email"))
-    lastCodeTo = { ...lastCodeTo, to: r.reply.to, by: r.reply.by, sent: true, instead: r.reply.instead === true };
+    lastCodeTo = { ...lastCodeTo, to: r.reply.to, by: r.reply.by, sent: true, instead: r.reply.instead === true, asked: byEmail };
   return "ok";
 }
 
-/* where the last 2-step sign-in code went ("sa••••@gmail.com", or "+962 7• ••• •567" by text message: `by`), and
-   whether it could be sent, for the code page. `locked`: none was sent because of too many wrong codes this hour (the
-   page opens locked; a recovery code still works). `instead`: the text message failed, so it went to the email. */
-let lastCodeTo: { to: string; by: "email" | "phone"; sent: boolean; locked: boolean; instead: boolean } = { to: "", by: "email", sent: true, locked: false, instead: false };
+/* where the last 2-step sign-in code went ("sa••••@gmail.com", or "+962 7• ••• •567" by WhatsApp: `by`), and whether
+   it could be sent, for the code page. `locked`: none was sent because of too many wrong codes this hour (the page
+   opens locked; a recovery code still works). `instead`: the WhatsApp message failed, so it went to the email.
+   `asked`: he asked for the email himself ("Email me the code"). */
+let lastCodeTo: { to: string; by: "email" | "phone"; sent: boolean; locked: boolean; instead: boolean; asked: boolean } = { to: "", by: "email", sent: true, locked: false, instead: false, asked: false };
 export const loginCodeTo = () => lastCodeTo;
 
 /** Signs in with an email (or mobile) and password, and brings back that account's store. "wrong": no such account,
@@ -221,7 +232,7 @@ export async function logIn(id: string, password: string, lang?: "ar" | "en"): P
   forgetSuspension();
   const r = await call("/api/auth/login", "POST", { id, password, lang });
   const result = r?.reply.result;
-  if (result === "code") lastCodeTo = { to: typeof r?.reply.to === "string" ? r.reply.to : "", by: r?.reply.method === "phone" ? "phone" : "email", sent: r?.reply.sent !== false, locked: r?.reply.sent === false && r.reply.why === "locked", instead: r?.reply.instead === true };
+  if (result === "code") lastCodeTo = { to: typeof r?.reply.to === "string" ? r.reply.to : "", by: r?.reply.method === "phone" ? "phone" : "email", sent: r?.reply.sent !== false, locked: r?.reply.sent === false && r.reply.why === "locked", instead: r?.reply.instead === true, asked: false };
   const suspension = asSuspension(r?.reply);
   if (suspension) rememberSuspension(suspension);
   if (result === "wrong" || result === "slow-down" || result === "suspended" || result === "code") return result;

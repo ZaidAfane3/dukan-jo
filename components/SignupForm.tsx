@@ -1,6 +1,6 @@
 "use client";
 
-import { createAccount, logIn, logInCode, logInResend, loginCodeTo, madeProfile, signupCancel, signupCode, signupResend, signupWaiting } from "./accounts";
+import { createAccount, logIn, logInByEmail, logInCode, logInResend, loginCodeTo, madeProfile, signupCancel, signupCode, signupResend, signupWaiting } from "./accounts";
 import { EmailCodeStep } from "./EmailCodeStep";
 import { useLogOut } from "./LogOut";
 import { startGuest } from "./guest";
@@ -501,6 +501,7 @@ export function SignupForm() {
                   return r;
                 }}
                 onResend={() => logInResend(lang)}
+                onEmailInstead={() => logInByEmail(lang)}
                 onBack={() => {
                   focusAfterCode.current = "s-loginId";
                   codeStep.done("cancel");

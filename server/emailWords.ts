@@ -454,7 +454,7 @@ export const twoStepOffEmail = (lang: EmailLang, self = false): EmailWords => {
       };
 };
 
-/** 2-step sign-in was turned on in the merchant's Settings: its codes go to his email, or by text message to `phone`
+/** 2-step sign-in was turned on in the merchant's Settings: its codes go to his email, or by WhatsApp to `phone`
     (partly hidden: never the whole number). A safety notice, so an owner who never asked for it (someone with his
     password set it to their own phone) knows at once. The same meaning as the bell's line (components/content.ts
     twoStepOnEmail / twoStepOnPhone). */
@@ -464,13 +464,13 @@ export const twoStepOnEmail = (lang: EmailLang, phone = ""): EmailWords => {
     ? {
         subject: "شُغّل التحقق بخطوتين في حسابك على دكان",
         heading: "شُغّل التحقق بخطوتين",
-        text: `شُغّل التحقق بخطوتين في حسابك من الإعدادات، بكلمة المرور. ${phone ? `تصل رموز الدخول الآن برسالة نصية إلى \u2066${phone}\u2069.` : "تصل رموز الدخول الآن إلى بريدك."}\nإذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.`,
+        text: `شُغّل التحقق بخطوتين في حسابك من الإعدادات، بكلمة المرور. ${phone ? `تصل رموز الدخول الآن عبر واتساب إلى \u2066${phone}\u2069.` : "تصل رموز الدخول الآن إلى بريدك."}\nإذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.`,
         button,
       }
     : {
         subject: "2-step sign-in was turned on for your Dukkan account",
         heading: "2-step sign-in is on",
-        text: `2-step sign-in was turned on for your account in Settings, with your password. ${phone ? `Sign-in codes now go by text message to ${phone}.` : "Sign-in codes now go to your email."}\nIf this wasn't you, change your password now and contact Dukkan support.`,
+        text: `2-step sign-in was turned on for your account in Settings, with your password. ${phone ? `Sign-in codes now go on WhatsApp to ${phone}.` : "Sign-in codes now go to your email."}\nIf this wasn't you, change your password now and contact Dukkan support.`,
         button,
       };
 };

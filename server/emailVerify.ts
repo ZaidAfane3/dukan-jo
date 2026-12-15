@@ -7,7 +7,7 @@ import { db } from "./db";
 import { codeMailLimited, type EmailPart, emailOn, freshCodeMail, noteCodeMail, sendEmail } from "./email";
 import { codeEmail } from "./emailWords";
 import { cookieLang } from "./lang";
-import { sendSms, smsCodeText, smsOn } from "./sms";
+import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
 
 /* 6-digit codes sent by email, for three things (while Dukkan can send email, server/email.ts emailOn):
    - "signup": creating an account. Nothing is made until the code is typed (app/api/auth/signup/*): an address nobody
@@ -43,8 +43,8 @@ import { sendSms, smsCodeText, smsOn } from "./sms";
    connection, so requests arriving together can't all pass the caps before the first is counted. The email is waited
    for, so the page can say when it could not be sent.
 
-   By text message (added 15 Dec 2026): the 2-step sign-in codes ("login", "twostep") of a merchant who chose his phone
-   for them go to that mobile instead (sendCodeSms, through server/sms.ts), with every rule above: the same table,
+   By WhatsApp (added 15 Dec 2026): the 2-step sign-in codes ("login", "twostep") of a merchant who chose his phone
+   for them go to that mobile instead (sendCodeWhatsApp, through server/whatsapp.ts), with every rule above: the same table,
    lifetime, tries, locks and caps. The row's email_hash then holds the mobile's fingerprint (crypto.ts phoneKey), so a
    code works only for the number it went to, and the caps count per mobile as they count per address. */
 
@@ -151,9 +151,9 @@ export type CodeDest = { by: "email" | "phone"; to: string };
 /* the fingerprint written on the code's row (email_hash) and used for the one-at-a-time line and the wrong-try locks */
 const destKey = (d: CodeDest) => (d.by === "phone" ? (phoneKey(d.to) ?? "") : emailKey(d.to));
 /* what the caps of server/email.ts count a mobile under (they fingerprint what they are given): never an address */
-const capsId = (d: CodeDest) => (d.by === "phone" ? `sms:${d.to}` : d.to);
+const capsId = (d: CodeDest) => (d.by === "phone" ? `phone:${d.to}` : d.to);
 /* nothing can send on this channel right now (the dev server writes codes to its console instead) */
-const channelOn = (d: CodeDest) => (d.by === "phone" ? smsOn() : emailOn());
+const channelOn = (d: CodeDest) => (d.by === "phone" ? whatsappOn() : emailOn());
 
 export type SendResult = "sent" | "failed" | "slow-down" | "locked" | "off";
 
@@ -165,9 +165,10 @@ export async function sendCodeEmail(req: NextRequest, purpose: CodePurpose, ref:
   return sendCodeTo(req, purpose, ref, { by: "email", to: email }, lang, approves, words);
 }
 
-/** The same for a 2-step code by text message to `phone` (+9627XXXXXXXX): signing in ("login"), and turning 2-step on
-    with the phone or off ("twostep"). Same rules as the emailed codes; the text's words are server/sms.ts smsCodeText. */
-export async function sendCodeSms(req: NextRequest, purpose: "login" | "twostep", ref: string, phone: string, lang: CodeLang): Promise<SendResult> {
+/** The same for a 2-step code by WhatsApp to `phone` (+9627XXXXXXXX): signing in ("login"), and turning 2-step on
+    with the phone or off ("twostep"). Same rules as the emailed codes; the message is Meta's approved authentication
+    template (server/whatsapp.ts). */
+export async function sendCodeWhatsApp(req: NextRequest, purpose: "login" | "twostep", ref: string, phone: string, lang: CodeLang): Promise<SendResult> {
   return sendCodeTo(req, purpose, ref, { by: "phone", to: phone }, lang);
 }
 
@@ -265,19 +266,20 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
   /* the staff codes always bring their words (server/staffSignin.ts) */
   const w = words ?? codeWords(purpose as MerchantCodePurpose, lang, purpose === "change-old" ? approves : "");
   try {
-    if (devConsole && dest.by === "phone") console.info(`[sms] (dev, no SMS provider) the ${purpose} code for ${email}: ${code}`);
+    if (devConsole && dest.by === "phone") console.info(`[whatsapp] (dev, WhatsApp not set up) the ${purpose} code for ${email}: ${code}`);
     else if (devConsole) console.info(`[email] (dev, no email provider) the ${purpose} code for ${email}: ${code}`);
-    else if (dest.by === "phone") await sendSms(email, smsCodeText(purpose === "login" ? "login" : "twostep", code, CODE_MINUTES, lang));
+    else if (dest.by === "phone") await sendWhatsAppCode(email, code, lang);
     /* a staff member's code points to the owners on the team for help, a merchant's to Dukkan's contact page */
     else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code, parts: words?.parts, ...(purpose.startsWith("staff-") ? { help: "staff" as const } : {}) });
   } catch (e) {
     /* logged without the code. Nobody got this code, so it stays ended. The ones before it stay good when they went to
        this same address (the person still has that email); one sent to another address ends, since the person moved on
        from it (a new email asked for in Settings). Not for a 2-step code ("login", "twostep"): its ref's codes go to the
-       phone or, when a text fails, to the account's email (server/twoStep.ts), both still his, so a failed send to one
-       never ends a code he already got on the other (the emailed code of the last fallback, or the last text). Turning
+       phone by WhatsApp or, when that fails or he asks for it, to the account's email (server/twoStep.ts), both still his,
+       so a failed send to one never ends a code he already got on the other (the emailed code of the last fallback, or
+       the last WhatsApp message). Turning
        it on with a phone checks the code went to the number typed (app/api/auth/totp/setup). */
-    console.error(`[${dest.by === "phone" ? "sms" : "email"}] the ${purpose} code could not be sent:`, (e as Error)?.message ?? e);
+    console.error(`[${dest.by === "phone" ? "whatsapp" : "email"}] the ${purpose} code could not be sent:`, (e as Error)?.message ?? e);
     if (purpose !== "login" && purpose !== "twostep") await pool.query(`UPDATE email_codes SET used_at = now() WHERE ref = $1 AND used_at IS NULL AND email_hash <> $2`, [ref, key]).catch(() => {});
     return "failed";
   }

@@ -18,8 +18,8 @@ import { DukkanMark } from "./DukkanMark";
 /* Right after signing up or in (accounts.ts marks the tab with TWO_STEP_ASK; signing in with a 2-step code does not), a
    full page over the dashboard asks to turn 2-step sign-in on, before the store setup's steps (owner, 15 Dec 2026: the
    order after signing in is the "How did you hear about us?" pop-up, then this, then the setup steps of /onboarding).
-   The merchant picks how to get the code: by email, or by text message to his phone (only while it can be chosen:
-   Diwan's two_step_phone switch and an SMS provider, server/twoStep.ts; the server's answer says). Its button opens
+   The merchant picks how to get the code: by email, or by WhatsApp to his phone (only while it can be chosen:
+   Diwan's two_step_phone switch and WhatsApp set up, server/twoStep.ts; the server's answer says). Its button opens
    TwoStepSettings on /settings#two-step-start (#two-step-start-phone for the phone), which opens the setup at once, and
    brings him back to the page he was on once it is on (TWO_STEP_BACK). "Not now" (or Esc) hides it for this sign-in
    only: it is back on the next sign-in, until the code is on.
@@ -54,16 +54,16 @@ const words = {
       "Type your password to turn it on, and you're done.",
       "From then on, each sign-in also asks for a 6-digit code we email you.",
     ],
-    /* while the phone can be chosen (it takes WhatsApp's place as the second way) */
-    whyPhone: "Every time you sign in, we'll also send you a 6-digit code, by email or by text message. Someone who learns your password still can't get in without it.",
+    /* while the phone can be chosen (WhatsApp, no longer "coming soon", as the second way) */
+    whyPhone: "Every time you sign in, we'll also send you a 6-digit code, by email or on WhatsApp. Someone who learns your password still can't get in without it.",
     stepsPhone: [
-      "Choose how to get the code: by email or by text message to your phone.",
-      "Type your password to turn it on (for your phone, first the code we text you), and you're done.",
+      "Choose how to get the code: by email or on WhatsApp on your phone.",
+      "Type your password to turn it on (for your phone, first the code we send you on WhatsApp), and you're done.",
       "From then on, each sign-in also asks for a 6-digit code we send you.",
     ],
     how: "Get the code by",
     email: "Email",
-    phone: "Text message to my phone",
+    phone: "WhatsApp on my phone",
     yes: "Turn on 2-step sign-in",
     later: "Not now",
     remind: "We'll remind you the next time you sign in.",
@@ -77,15 +77,15 @@ const words = {
       "اكتب كلمة المرور لتفعيله، وانتهى.",
       "بعدها يطلب كل تسجيل دخول أيضًا رمزًا من 6 أرقام نرسله إلى بريدك.",
     ],
-    whyPhone: "في كل مرة تسجّل فيها الدخول سنرسل إليك أيضًا رمزًا من 6 أرقام، عبر البريد الإلكتروني أو برسالة نصية. فمن يعرف كلمة مرورك لن يستطيع الدخول بدونه.",
+    whyPhone: "في كل مرة تسجّل فيها الدخول سنرسل إليك أيضًا رمزًا من 6 أرقام، عبر البريد الإلكتروني أو واتساب. فمن يعرف كلمة مرورك لن يستطيع الدخول بدونه.",
     stepsPhone: [
-      "اختر طريقة استلام الرمز: عبر البريد الإلكتروني أو برسالة نصية إلى جوالك.",
-      "اكتب كلمة المرور لتفعيله (وللجوال، قبلها الرمز الذي نرسله إليه)، وانتهى.",
+      "اختر طريقة استلام الرمز: عبر البريد الإلكتروني أو واتساب على جوالك.",
+      "اكتب كلمة المرور لتفعيله (وللجوال، قبلها الرمز الذي نرسله إليه عبر واتساب)، وانتهى.",
       "بعدها يطلب كل تسجيل دخول أيضًا رمزًا من 6 أرقام نرسله إليك.",
     ],
     how: "استلام الرمز عبر",
     email: "البريد الإلكتروني",
-    phone: "رسالة نصية إلى جوالي",
+    phone: "واتساب على جوالي",
     yes: "فعّل التحقق بخطوتين",
     later: "ليس الآن",
     remind: "سنذكّرك عند تسجيل دخولك القادم.",
