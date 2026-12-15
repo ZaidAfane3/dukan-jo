@@ -27,7 +27,8 @@ import { readSetting } from "./settings";
    - the order has the customer's email, and the store isn't suspended;
    - it is not "out for delivery" for an order that isn't delivered (pickup, or nothing to deliver);
    - the order never got this step's email (store_order_notices_sent, claimed before sending, given back on failure);
-   - the store is under Diwan's daily number of these emails (perDay).
+   - the store is under Diwan's daily number of these emails (perDay; «وصلنا طلبك» counts apart from the other steps
+     and the invoice, which share theirs, so orders anyone can place can't use up the emails of real ones).
    It is one email in the language the customer ordered in (store_orders.lang; Arabic for orders from before), from the
    store's name, with his words (or the starting ones), the order under them (server/emailWords.ts orderNoticeFrame: the
    whole receipt on "confirmed", with a "Thank you ... for ordering from ..." heading; its number, products and total on
@@ -148,8 +149,10 @@ async function sendOrderNotice(accountId: string, orderId: string, step: NoticeS
   /* nothing goes out for delivery when the customer picks it up, or nothing is delivered */
   if (step === "shipping" && (o.fulfil === "pickup" || o.shipBy === "pickup" || o.shipBy === "none")) return;
 
-  /* the day's allowance first, then the claim: two changes at once can't both send, and a refused one takes nothing */
-  const back = reserveTry(`order-notice-shop:${accountId}`, perDay, 24 * 60);
+  /* the day's allowance first, then the claim: two changes at once can't both send, and a refused one takes nothing.
+     «وصلنا طلبك» has an allowance of its own (the same number): it goes for every order a stranger can place from the
+     store's page, so a flood of those can't use up the one the later steps and the invoice share. */
+  const back = reserveTry(step === "received" ? `order-received-shop:${accountId}` : `order-notice-shop:${accountId}`, perDay, 24 * 60);
   if (!back) return void console.warn(`[order notices] store ${accountId} reached its ${perDay} order emails for the day`);
   const claimed = await pool.query(`INSERT INTO store_order_notices_sent (order_id, step) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [orderId, step]);
   if (!claimed.rows.length) return back();

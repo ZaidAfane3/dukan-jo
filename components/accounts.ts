@@ -16,7 +16,7 @@ import { endGuest, isGuest } from "./guest";
    The pages only call createAccount, logIn and logOut, and syncOnOpen runs on every page. */
 
 export type PublicAccount = { email: string; name: string; phone: string };
-type Reply = { result?: string; account?: PublicAccount; data?: Record<string, string>; rev?: number; versions?: Record<string, string>; reason?: string; since?: string | null; email?: string; to?: string; method?: string; sent?: boolean; why?: string; pending?: boolean };
+type Reply = { result?: string; account?: PublicAccount; data?: Record<string, string>; rev?: number; versions?: Record<string, string>; reason?: string; since?: string | null; email?: string; to?: string; method?: string; by?: string; instead?: boolean; sent?: boolean; why?: string; pending?: boolean };
 
 /* Kept for this tab, as the sign-up form does, so setup and settings can show the account's name, email and number */
 function rememberProfile(a: PublicAccount) {
@@ -195,16 +195,20 @@ export async function signupCancel(): Promise<void> {
   await call("/api/auth/signup/code", "POST", { cancel: true });
 }
 
-/** A new 2-step sign-in code, the same way as the first (the account's email, or its 2-step phone) */
+/** A new 2-step sign-in code, the same way as the first (the account's email, or its 2-step phone; its email when the
+    text message fails: where it went is kept for the code page, loginCodeTo) */
 export async function logInResend(lang: "ar" | "en"): Promise<CodeAnswer> {
   const r = await call("/api/auth/totp", "POST", { resend: true, lang });
-  return r?.reply.result === "ok" ? "ok" : codeAnswer(r?.reply.result);
+  if (r?.reply.result !== "ok") return codeAnswer(r?.reply.result);
+  if (typeof r.reply.to === "string" && (r.reply.by === "phone" || r.reply.by === "email"))
+    lastCodeTo = { ...lastCodeTo, to: r.reply.to, by: r.reply.by, sent: true, instead: r.reply.instead === true };
+  return "ok";
 }
 
 /* where the last 2-step sign-in code went ("sa••••@gmail.com", or "+962 7• ••• •567" by text message: `by`), and
    whether it could be sent, for the code page. `locked`: none was sent because of too many wrong codes this hour (the
-   page opens locked; a recovery code still works) */
-let lastCodeTo: { to: string; by: "email" | "phone"; sent: boolean; locked: boolean } = { to: "", by: "email", sent: true, locked: false };
+   page opens locked; a recovery code still works). `instead`: the text message failed, so it went to the email. */
+let lastCodeTo: { to: string; by: "email" | "phone"; sent: boolean; locked: boolean; instead: boolean } = { to: "", by: "email", sent: true, locked: false, instead: false };
 export const loginCodeTo = () => lastCodeTo;
 
 /** Signs in with an email (or mobile) and password, and brings back that account's store. "wrong": no such account,
@@ -217,7 +221,7 @@ export async function logIn(id: string, password: string, lang?: "ar" | "en"): P
   forgetSuspension();
   const r = await call("/api/auth/login", "POST", { id, password, lang });
   const result = r?.reply.result;
-  if (result === "code") lastCodeTo = { to: typeof r?.reply.to === "string" ? r.reply.to : "", by: r?.reply.method === "phone" ? "phone" : "email", sent: r?.reply.sent !== false, locked: r?.reply.sent === false && r.reply.why === "locked" };
+  if (result === "code") lastCodeTo = { to: typeof r?.reply.to === "string" ? r.reply.to : "", by: r?.reply.method === "phone" ? "phone" : "email", sent: r?.reply.sent !== false, locked: r?.reply.sent === false && r.reply.why === "locked", instead: r?.reply.instead === true };
   const suspension = asSuspension(r?.reply);
   if (suspension) rememberSuspension(suspension);
   if (result === "wrong" || result === "slow-down" || result === "suspended" || result === "code") return result;

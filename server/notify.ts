@@ -4,7 +4,7 @@ import { db } from "./db";
 import { emailOn, sendEmailSoon } from "./email";
 import {
   commissionConfirmedEmail, commissionRejectedEmail, documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
-  ticketRepliedEmail, twoStepOffEmail, wordsIn,
+  ticketRepliedEmail, twoStepOffEmail, twoStepOnEmail, wordsIn,
 } from "./emailWords";
 import { stockAlertEmail, type ReceiptOrder } from "./emailWords";
 import { shopOf } from "./campaigns";
@@ -30,6 +30,10 @@ import type { StockAlert } from "./stockAlerts";
      twoStepOff      { by? }                    the merchant's 2-step sign-in was turned off: by Diwan (no `by`,
                                                 app/api/diwan/shops/[id]/totp) or by the merchant in Settings (by "self",
                                                 app/api/auth/totp/disable)
+     twoStepOn       { method, to? }            2-step sign-in was turned on in Settings (app/api/auth/totp/setup): its
+                                                codes go by "email", or by "phone" to `to` (the number partly hidden,
+                                                never whole). Emailed too, so an owner who never asked for it knows,
+                                                even when someone else set it to their own phone
      lowStock        { id, name, left }         an order took a product down to its "warn me at" number or below
      outOfStock      { id, name }               an order took a product's last piece (server/stockAlerts.ts)
      campaignStopped { subject }                Dukkan's staff stopped one of his marketing campaigns while it was
@@ -47,7 +51,7 @@ import type { StockAlert } from "./stockAlerts";
    this: they are rows in announcements, shown to whoever they are for. */
 export type NotifyKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff"
+  | "paymentReceived" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn"
   | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered";
 
 /* the free-text details (a ticket's subject, a staff note, a suspension reason) are stored encrypted; numbers, kinds
@@ -77,7 +81,7 @@ export function emailNotice(accountId: string | number, kind: NotifyKind, params
    Each email is in the owner's saved language (accounts.lang, server/lang.ts), or in Arabic then English while none is saved.
    Sent with sendEmailSoon: never waited for and never thrown, so an email can't slow down or undo what caused it. */
 const EMAILED = new Set<NotifyKind>([
-  "orderPlaced", "ticketReplied", "documentStatus", "shopSuspended", "shopReactivated", "shipFailed", "twoStepOff",
+  "orderPlaced", "ticketReplied", "documentStatus", "shopSuspended", "shopReactivated", "shipFailed", "twoStepOff", "twoStepOn",
   /* his commission payment confirmed or turned down: always emailed, with no switch on Customize notifications (owner
      decision 2026-12-14), so they stay out of PREF_OF */
   "commissionConfirmed", "commissionRejected",
@@ -104,6 +108,8 @@ function wordsFor(kind: NotifyKind, p: Params): Words | null {
       return (l) => shipFailedEmail(l, { number: p.number, note: String(p.note ?? "") });
     case "twoStepOff":
       return (l) => twoStepOffEmail(l, p.by === "self");
+    case "twoStepOn":
+      return (l) => twoStepOnEmail(l, p.method === "phone" ? String(p.to ?? "") : "");
     case "commissionConfirmed":
       return (l) => commissionConfirmedEmail(l, { amount: String(p.amount ?? "0") });
     case "commissionRejected":

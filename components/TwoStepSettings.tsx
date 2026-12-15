@@ -55,6 +55,7 @@ const words = {
     offNoCode: "We couldn't send a code to your email just now. Type one of your recovery codes and your password to turn 2-step sign-in off, or send a new code.",
     offNoCodePhone: "We couldn't send a code to your phone just now. Type one of your recovery codes and your password to turn 2-step sign-in off, or send a new code.",
     sentToOff: (to: string) => `We sent a 6-digit code to ${to}. Type it (or a recovery code) and your password to turn 2-step sign-in off.`,
+    sentToOffInstead: (to: string) => `We couldn't send the text message, so we emailed a 6-digit code to ${to}. Type it (or a recovery code) and your password to turn 2-step sign-in off.`,
     yourEmail: "your email",
     code: "6-digit code",
     password: "Your password",
@@ -118,6 +119,7 @@ const words = {
     offNoCode: "لم نتمكّن من إرسال رمز إلى بريدك الآن. اكتب أحد رموز الاسترداد مع كلمة المرور لإيقاف التحقق بخطوتين، أو أرسل رمزًا جديدًا.",
     offNoCodePhone: "لم نتمكّن من إرسال رمز إلى جوالك الآن. اكتب أحد رموز الاسترداد مع كلمة المرور لإيقاف التحقق بخطوتين، أو أرسل رمزًا جديدًا.",
     sentToOff: (to: string) => `أرسلنا رمزًا من 6 أرقام إلى \u2066${to}\u2069. اكتبه (أو رمز استرداد) مع كلمة المرور لإيقاف التحقق بخطوتين.`,
+    sentToOffInstead: (to: string) => `لم نتمكّن من إرسال الرسالة النصية، فأرسلنا رمزًا من 6 أرقام إلى بريدك \u2066${to}\u2069. اكتبه (أو رمز استرداد) مع كلمة المرور لإيقاف التحقق بخطوتين.`,
     yourEmail: "بريدك الإلكتروني",
     code: "رمز من 6 أرقام",
     password: "كلمة المرور",
@@ -235,9 +237,11 @@ export function TwoStepSettings({ email }: { email?: string }) {
   const [busy, setBusy] = useState(false);
   const [byRecovery, setByRecovery] = useState(false);
   /* turning it off: whether the last code asked for really went (if not, the form still opens for a recovery code),
-     and where it went as the server names it (the email, or the phone partly hidden) */
+     and where it went as the server names it (the email, or the phone partly hidden). `offInstead`: the text message
+     failed, so the code went to the account's email (server/twoStep.ts); 2-step itself stays by phone. */
   const [offSent, setOffSent] = useState(false);
   const [offTo, setOffTo] = useState("");
+  const [offInstead, setOffInstead] = useState(false);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [left, setLeft] = useState<number | null>(null);
   /* the phone can be chosen now (the server's answer), the account's own mobile to start the number with, how it is
@@ -372,7 +376,9 @@ export function TwoStepSettings({ email }: { email?: string }) {
       reset();
       return setState("off");
     }
-    if (r?.data.by === "phone" || r?.data.by === "email") setMethod(r.data.by);
+    const instead = r?.status === 200 && r.data.instead === true;
+    setOffInstead(instead);
+    if (!instead && (r?.data.by === "phone" || r?.data.by === "email")) setMethod(r.data.by);
     if (typeof r?.data.to === "string") setOffTo(r.data.to);
     /* refused for asking too often: the button waits a minute too */
     if (r?.data.result === "slow-down") startWait();
@@ -386,7 +392,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
     startWait();
     setOffSent(true);
     setByRecovery(false);
-    if (again) setNote(r.data.by === "phone" ? w.resentPhone : w.resent);
+    if (again) setNote(r.data.by === "phone" && !instead ? w.resentPhone : w.resent);
   };
 
   /* opened with a link to it: #two-step scrolls to it; #two-step-start (the full page after signing in,
@@ -458,7 +464,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
   /* by phone the code box shows once the number's code was sent */
   const askCode = step === "off" || (turningOnByPhone && !!numberTo);
   const ready6 = (step === "on" && !turningOnByPhone) || (byRecovery ? recoveryReady(code) : code.length === 6);
-  const offByPhone = method === "phone";
+  const offByPhone = method === "phone" && !offInstead;
   /* the choice of how to get the code: the phone only while it can be chosen (otherwise WhatsApp shows as soon); while
      on, how it is on */
   const options = [
@@ -557,7 +563,9 @@ export function TwoStepSettings({ email }: { email?: string }) {
                 ? w.phoneSent(numberTo)
                 : w.onIntro(email || w.yourEmail)
               : offSent
-                ? w.sentToOff(offByPhone ? offTo || w.yourPhone : email || offTo || w.yourEmail)
+                ? offInstead
+                  ? w.sentToOffInstead(offTo || email || w.yourEmail)
+                  : w.sentToOff(offByPhone ? offTo || w.yourPhone : email || offTo || w.yourEmail)
                 : offByPhone
                   ? w.offNoCodePhone
                   : w.offNoCode}

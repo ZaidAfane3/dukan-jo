@@ -932,7 +932,7 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
     emailStockNotices(accountId, alerts);
     /* the customer's email for the step this status starts (server/orderNotices.ts), once it is committed */
     if (before !== status) orderNoticeSoon(accountId, serverId, status as string);
-    /* and his invoice, when this is the status the store sends it at (server/invoiceEmails.ts) */
+    /* and his invoice, once the order reaches (or passes) the stage the store sends it at, once per order (server/invoiceEmails.ts) */
     if (before !== status) invoiceEmailSoon(accountId, serverId, status as string);
   }
   return done;

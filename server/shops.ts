@@ -389,9 +389,12 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
   if (setup === "done") where.push(`s.setup_done >= 6`);
   else if (setup === "partial") where.push(`s.setup_done BETWEEN 1 AND 5`);
   else if (setup === "none") where.push(`s.setup_done = 0`);
+  /* «منشور»: opened to customers at least once (opened_at), the same rule as Diwan's Home tile and the funnel
+     (app/api/diwan/overview, funnel), so one word means one number. A store whose setup is saved but that waits closed
+     for its merchant («جاهز، لم يُفتح بعد») is not published here, though its design is saved (s.published). */
   const pub = p.get("published");
-  if (pub === "yes") where.push(`s.published`);
-  else if (pub === "no") where.push(`NOT s.published`);
+  if (pub === "yes") where.push(`s.opened_at IS NOT NULL`);
+  else if (pub === "no") where.push(`s.opened_at IS NULL`);
   const ship = p.get("ship");
   if (ship === "yes") where.push(SHIP_SQL("s"));
   else if (ship === "no") where.push(`NOT ${SHIP_SQL("s")}`);
@@ -404,7 +407,7 @@ export function shopListSql(p: URLSearchParams): { sql: string; params: unknown[
     (app/api/diwan/shops/[id]/contacts), or all together in the export (SHOP_EXPORT_COLUMNS), which needs it too. The
     search still finds an owner by the full email or mobile typed (their fingerprints, shopListSql). */
 export const SHOP_LIST_COLUMNS = `s.account_id AS id, s.name, s.slug, s.store_number, a.name AS owner,
-  (${STATUS_SQL}) AS status, s.setup_done, s.published, s.paused, s.ship_mode, s.product_count, ${STORE_PAGE_SQL},
+  (${STATUS_SQL}) AS status, s.setup_done, s.published, (s.opened_at IS NOT NULL) AS opened, s.paused, s.ship_mode, s.product_count, ${STORE_PAGE_SQL},
   s.last_seen_at, s.created_at,
   /* the theme the store uses, for the list's «الثيم» column (the redesign mock-up, html:1312): its id, and the theme
      store's name when it is a theme made in Diwan (Dukkan's built-in ones are named by the page) */

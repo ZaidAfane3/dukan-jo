@@ -44,8 +44,9 @@ const noteWrong = (id: string, req: NextRequest) => {
      "expired" (no good code, or one from an earlier email: send a new one / use the newest), "recovery-wait" (too many
      wrong recovery codes: wait 15 minutes; nothing to do with sending codes), "gone" (no sign-in waiting: sign in
      again) or "slow-down" (too many requests from this address).
-   - POST { resend: true, lang? }: a new code the same way (the account's email, or its 2-step phone): "ok",
-     "slow-down", "send-failed", "locked". */
+   - POST { resend: true, lang? }: a new code the same way (the account's email, or its 2-step phone; its email when
+     the text message fails: server/twoStep.ts): "ok" with { by, to, instead } (where it went, partly hidden; instead:
+     by email because the text failed), "slow-down", "send-failed", "locked". */
 export const POST = guarded(async (req: NextRequest) => {
   if (!sameOrigin(req)) return answer({ result: "forbidden" }, 403);
   if (tooMany(req, "totp", 30, 15)) return answer({ result: "slow-down" }, 429);
@@ -55,8 +56,8 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!a) return answer({ result: "gone" }, 401);
 
   if (body?.resend === true) {
-    const sent = await sendTwoStepCode(req, "login", a.ref, await twoStepDest(a.id, a.email), verifyLang(req, body.lang));
-    if (sent === "sent") return answer({ result: "ok" });
+    const { sent, dest, instead } = await sendTwoStepCode(req, "login", a.ref, await twoStepDest(a.id, a.email), verifyLang(req, body.lang));
+    if (sent === "sent") return answer({ result: "ok", by: dest.by, to: dest.shown, instead });
     return answer({ result: sent === "failed" ? "send-failed" : sent === "locked" ? "locked" : "slow-down" }, sent === "failed" ? 502 : 429);
   }
 

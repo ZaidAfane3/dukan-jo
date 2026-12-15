@@ -11,7 +11,8 @@ import { CodeInput, RecoveryInput, recoveryReady } from "./TwoStepSettings";
    each code, and after "too many" too, so pressing it again and again can't use the allowance up), and a way back.
    At sign-in, a recovery code can be typed instead (the mailbox can't be reached). With 2-step codes by phone (owner,
    15 Dec 2026), the sign-in's code comes by text message instead (`by` "phone"): the same page, its words about the
-   text message (phoneWords). */
+   text message (phoneWords). When a text message fails, the code goes to the account's email instead (server/twoStep.ts):
+   the page then talks about the email and says the text could not be sent (`where`, read again after each new code). */
 
 /** "1 second", "5 seconds"; in Arabic the counted form the number takes after "بعد" (in): ثانية واحدة, ثانيتين,
     3 to 10 ثوانٍ, 11 and up ثانية. Also for other countdowns (TwoStepSettings.tsx). */
@@ -26,6 +27,7 @@ const words = {
   en: {
     sentTo: "We sent a 6-digit code to",
     notSentTo: "We couldn't send the code to",
+    sentInstead: "We couldn't send the text message, so we emailed a 6-digit code to",
     notSentHow: "Press “Send a new code” to try again.",
     recoveryHow: "Type one of the recovery codes you saved when you turned on 2-step sign-in. Each code works once.",
     label: "6-digit code",
@@ -58,6 +60,7 @@ const words = {
   ar: {
     sentTo: "أرسلنا رمزًا من 6 أرقام إلى",
     notSentTo: "لم نتمكّن من إرسال الرمز إلى",
+    sentInstead: "لم نتمكّن من إرسال الرسالة النصية، فأرسلنا رمزًا من 6 أرقام إلى بريدك",
     notSentHow: "اضغط «إرسال رمز جديد» لتحاول مرة أخرى.",
     recoveryHow: "اكتب أحد رموز الاسترداد التي حفظتها عند تفعيل التحقّق بخطوتين. يصلح كل رمز مرة واحدة.",
     label: "رمز من 6 أرقام",
@@ -141,7 +144,7 @@ const WAIT_SECONDS = 60;
 
 export function EmailCodeStep({
   title,
-  to,
+  to: toAtStart,
   sent = true,
   onSubmit,
   onResend,
@@ -150,7 +153,8 @@ export function EmailCodeStep({
   recovery = false,
   compact = false,
   locked: lockedAtStart = false,
-  by = "email",
+  by: byAtStart = "email",
+  where,
 }: {
   title: string;
   /** the address the code went to (partly hidden at sign-in) */
@@ -169,8 +173,15 @@ export function EmailCodeStep({
   locked?: boolean;
   /** how the code came: by email, or by text message (2-step sign-in by phone) */
   by?: "email" | "phone";
+  /** where the newest code went, read again after each new code (2-step sign-in: by text message, or by email when the
+      text failed: `instead`) */
+  where?: () => { by: "email" | "phone"; to: string; instead?: boolean };
 }) {
   const { lang } = usePrefs();
+  const at = where?.();
+  const by = at?.by ?? byAtStart;
+  const to = at?.to || toAtStart;
+  const instead = by === "email" && !!at?.instead;
   const w: W = by === "phone" ? { ...words[lang], ...phoneWords[lang] } : words[lang];
   const [code, setCode] = useState("");
   const [byRecovery, setByRecovery] = useState(false);
@@ -258,7 +269,7 @@ export function EmailCodeStep({
             w.recoveryHow
           ) : (
             <>
-              {delivered ? w.sentTo : w.notSentTo} <bdi dir="ltr" className="break-all font-semibold text-fg">{to}</bdi>
+              {delivered ? (instead ? w.sentInstead : w.sentTo) : w.notSentTo} <bdi dir="ltr" className="break-all font-semibold text-fg">{to}</bdi>
               {!delivered && <>. {w.notSentHow}</>}
             </>
           )}

@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 
 /* Turns 2-step sign-in off, in two steps (components/TwoStepSettings.tsx: "Turn off" sends the code at once):
    POST { send: true, lang? }: a code to wherever the account's 2-step codes go (its email, or its 2-step phone by text
-   message: server/twoStep.ts), answered with { by: "email" | "phone", to } (partly hidden) for the page to name (ref
+   message: server/twoStep.ts; its email when the text message fails), answered with { by: "email" | "phone", to }
+   (where it went, partly hidden) and `instead` (true: by email because the text failed) for the page to name (ref
    "t:<account id>"; its own 10 minutes, 5 tries, one use, locks and caps on sending: server/emailVerify.ts). Pressed
    again within a minute it sends nothing new: the code just sent still works. A new code ends the ones before it, so
    only the newest message's code turns it off.
@@ -29,9 +30,8 @@ export const POST = guarded(async (req: NextRequest) => {
   const ref = `t:${a.id}`;
   if (body?.send === true) {
     if (!a.totpOn) return answer({ result: "ok", on: false });
-    const dest = await twoStepDest(a.id, a.email);
-    const sent = await sendTwoStepCode(req, "twostep", ref, dest, verifyLang(req, body.lang));
-    if (sent === "sent") return answer({ result: "ok", sent: true, by: dest.by, to: dest.shown });
+    const { sent, dest, instead } = await sendTwoStepCode(req, "twostep", ref, await twoStepDest(a.id, a.email), verifyLang(req, body.lang));
+    if (sent === "sent") return answer({ result: "ok", sent: true, by: dest.by, to: dest.shown, instead });
     return answer({ result: sent === "failed" ? "send-failed" : sent === "locked" ? "locked" : "slow-down", by: dest.by, to: dest.shown }, sent === "failed" ? 502 : 429);
   }
   if (tooMany(req, "totp-disable", 10, 15) || tooManyFor(`account-password:${a.id}`, 10, 15)) return answer({ result: "slow-down" }, 429);

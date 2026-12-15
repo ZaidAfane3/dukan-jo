@@ -218,7 +218,7 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
     emailStockNotices(o.account_id, alerts);
     /* Dukkan delivered it: the customer's "delivered" email (server/orderNotices.ts), as when the merchant marks it */
     if (status === "delivered" && o.status !== "delivered") orderNoticeSoon(o.account_id, id, status);
-    /* and his invoice, when the store sends it on delivery (server/invoiceEmails.ts) */
+    /* and his invoice, when the store sends it at delivery or an earlier stage this jump passed (server/invoiceEmails.ts) */
     if (status === "delivered" && o.status !== "delivered") invoiceEmailSoon(o.account_id, id, status);
     done = { account: o.account_id, number: Number(o.number), from: o.ship_state };
   } catch (e) {

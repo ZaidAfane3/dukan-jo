@@ -1434,15 +1434,20 @@ export const DIWAN_SCHEMA = `
     sent_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (order_id, step)
   );
-  /* store_invoice_emails_sent: the order statuses at which an order's invoice was already emailed to its customer
-     (server/invoiceEmails.ts; claimed before it is sent, given back when it could not go), so it is never sent twice
-     for one order and one moment. Added 2026-12-14, a new table only. */
+  /* store_invoice_emails_sent: the orders whose invoice was already emailed to their customer, and the status it went
+     at (server/invoiceEmails.ts; claimed before it is sent, given back when it could not go), so it is never sent twice
+     for one order. Added 2026-12-14, a new table only. 15 Dec: one row per order (it was one per order and status, so
+     moving the store's «متى تُرسل الفاتورة» later could send a second one): the extra rows of an order are dropped
+     (its first kept), then order_id is made unique. Both are safe to run again. */
   CREATE TABLE IF NOT EXISTS store_invoice_emails_sent (
     order_id BIGINT NOT NULL REFERENCES store_orders (id) ON DELETE CASCADE,
     status   TEXT NOT NULL,
     sent_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (order_id, status)
   );
+  DELETE FROM store_invoice_emails_sent a USING store_invoice_emails_sent b
+    WHERE a.order_id = b.order_id AND (a.sent_at, a.status) > (b.sent_at, b.status);
+  CREATE UNIQUE INDEX IF NOT EXISTS store_invoice_emails_sent_order ON store_invoice_emails_sent (order_id);
 
   /* ---------- who opened a store's campaign and who pressed its button (server/campaigns.ts) ----------
      Added 2026-12-13, only new columns. tracked: the campaign's emails carry the counting (Diwan's campaign_tracking

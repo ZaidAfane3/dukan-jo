@@ -58,9 +58,10 @@ import { readSetting } from "./settings";
 const DRAFTS_MAX = 100;
 /* one page of the merchant's list */
 const LIST_PAGE = 30;
-/* emails per request to Resend (it takes up to 100), and the wait between two requests, for all stores together */
+/* emails per request to Resend (it takes up to 100), and the wait between two requests, for all stores together (also
+   the wait between two of «ذكّر الكل»'s reminders, server/storeCarts.ts) */
 const BATCH = 50;
-const PACE_MS = 1_200;
+export const PACE_MS = 1_200;
 /* a batch handed to Resend with no outcome noted for this long belongs to a process that is gone: it is sent again */
 const STALE_MINUTES = 3;
 /* Resend keeps a key 24 hours: a batch still unanswered after this many hours is counted failed, never sent again */

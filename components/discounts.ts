@@ -204,52 +204,52 @@ function productSavings(c: Coupon, lines: DiscountLine[]): { off: number[] } | {
     else if (g) onlyGet += l.qty;
   }
   if (!onlyGet && !both) return { why: "items" };
-  /* the pieces that are got: first those only in the "get" list (they were not bought), then those in both lists, each
-     the cheapest first (the merchant's side, as stores usually do), so a piece in both lists is got only when the "get"
-     list has no other; `gotFor(k)`: how many of each line are got k times over */
+  /* The pieces that are got k times over (`gotFor(k)`: how many of each line, null when the cart can't earn it k times):
+     the cheapest first (the merchant's side, as stores usually do; at the same price one only in the "get" list first).
+     A piece in both lists that is got is no longer bought, so it is got only while what is left still earns the k times
+     (k x bq pieces, or k x the amount spent): `room` is what the bought pieces have to spare, in pieces or in money.
+     When a cheap piece in both lists would leave too little bought, a dearer one only in the "get" list is got instead
+     (buy 2 get 1, with 2 X and 1 Z: Z is free). */
+  const byAmount = c.buyBy === "amt";
+  const need = c.buyAmt ?? 0;
   const getOrder = lines
     .map((l, i) => ({ l, i }))
     .filter(({ l }) => getIds.includes(l.id))
-    .sort((a, b) => Number(buyIds.includes(a.l.id)) - Number(buyIds.includes(b.l.id)) || a.l.price - b.l.price);
-  const gotFor = (k: number): number[] => {
+    .sort((a, b) => a.l.price - b.l.price || Number(buyIds.includes(a.l.id)) - Number(buyIds.includes(b.l.id)));
+  const gotFor = (k: number): number[] | null => {
+    let room = byAmount ? fils(buyAmount - k * need) : onlyBuy + both - k * bq;
+    if (room < 0) return null;
     const got = lines.map(() => 0);
     let left = k * gq;
     for (const { l, i } of getOrder) {
       if (left <= 0) break;
-      got[i] = Math.min(left, l.qty);
-      left -= got[i];
+      let n = Math.min(left, l.qty);
+      if (buyIds.includes(l.id)) {
+        const cost = byAmount ? l.price : 1;
+        if (cost > 0) n = Math.min(n, Math.floor(room / cost + 1e-9));
+        room = fils(room - n * cost);
+      }
+      got[i] = n;
+      left -= n;
     }
-    return got;
+    return left > 0 ? null : got;
   };
+  /* the most times k the cart earns: k x the amount spent on the "buy" products, or k x bq pieces bought, with k x gq
+     pieces got, never the same piece twice */
   let times = 0;
-  if (c.buyBy === "amt") {
-    /* the most times k that what is paid for the "buy" products, without the pieces got, reaches k x the amount */
-    const need = c.buyAmt ?? 0;
-    if (need > 0) {
-      for (let k = Math.min(Math.floor(fils(buyAmount) / need + 1e-9), Math.floor((onlyGet + both) / gq)); k >= 1; k--) {
-        const got = gotFor(k);
-        const spent = fils(lines.reduce((n, l, i) => n + (buyIds.includes(l.id) ? (l.qty - got[i]) * l.price : 0), 0));
-        if (Math.floor(spent / need + 1e-9) >= k) {
-          times = k;
-          break;
-        }
-      }
-    }
-  } else {
-    /* the most times k with k x bq pieces bought and k x gq pieces got, never the same piece twice */
-    const most = Math.floor((onlyBuy + onlyGet + both) / (bq + gq));
-    for (let k = most; k >= 1; k--) {
-      const fromBoth = Math.max(0, k * gq - onlyGet);
-      if (fromBoth <= both && k * bq <= onlyBuy + both - fromBoth) {
-        times = k;
-        break;
-      }
+  const most = byAmount
+    ? need > 0 ? Math.min(Math.floor(fils(buyAmount) / need + 1e-9), Math.floor((onlyGet + both) / gq)) : 0
+    : Math.floor((onlyBuy + onlyGet + both) / (bq + gq));
+  for (let k = most; k >= 1; k--) {
+    if (gotFor(k)) {
+      times = k;
+      break;
     }
   }
   if (c.perOrder) times = Math.min(times, c.perOrder);
   if (times < 1) return { why: (onlyBuy + both) > 0 ? "min" : "items" };
-  /* the pieces got (gotFor above) are the ones discounted */
-  gotFor(times).forEach((n, i) => {
+  /* the pieces got (gotFor above; fewer times always fit too) are the ones discounted */
+  (gotFor(times) ?? []).forEach((n, i) => {
     if (!n) return;
     const l = lines[i];
     const each = c.getKind === "pct" ? percentOf(l.price, c.getVal ?? 0) : c.getKind === "each" ? Math.min(l.price, c.getVal ?? 0) : l.price;

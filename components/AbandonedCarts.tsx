@@ -88,6 +88,10 @@ const words = {
     sentLine: "{name} · an email in your store's name",
     allTitle: "{n} reminders sent",
     allLine: "Each customer got an email in your store's name",
+    /* «remind all» goes on in the background (one email every second or so): said when it starts, or is still going */
+    allStarted: "Sending {n} reminders",
+    allGoing: "One by one, in your store's name. The list updates as they go.",
+    allRunning: "Reminders are already being sent",
     /* the bell's line after «remind all»: "A reminder was sent to {n} carts" */
     allBell: "{n} carts",
     empty: "No abandoned carts",
@@ -121,6 +125,7 @@ const words = {
       closed: "Your store isn't open now, so the link in the email wouldn't work.",
       "no-email": "This customer left only a mobile number.",
       "slow-down": "Too many reminders for now. Try again tomorrow.",
+      busy: "Email is busy right now. Remind the rest in a few minutes.",
       suspended: "Your store is suspended, so nothing can be sent.",
       off: "Cart reminders are switched off for now.",
       none: "This cart is no longer there.",
@@ -164,6 +169,9 @@ const words = {
     sentLine: "{name} · بريد إلكتروني باسم متجرك",
     allTitle: "أُرسلت {n} تذكيرات",
     allLine: "وصل كل عميل بريد باسم متجرك",
+    allStarted: "جارٍ إرسال {n} تذكيرات",
+    allGoing: "واحدًا تلو الآخر باسم متجرك، والقائمة تتحدّث أثناء الإرسال.",
+    allRunning: "التذكيرات قيد الإرسال الآن",
     allBell: "{n} سلات",
     empty: "لا توجد سلات متروكة",
     emptyHint: "ستظهر هنا السلات التي يتركها العملاء قبل إكمال الطلب.",
@@ -195,6 +203,7 @@ const words = {
       closed: "متجرك غير مفتوح الآن، فلن يعمل الرابط في الرسالة.",
       "no-email": "ترك هذا العميل رقم جواله فقط.",
       "slow-down": "أرسلت تذكيرات كثيرة الآن. حاول غدًا.",
+      busy: "خدمة البريد مشغولة الآن. ذكّر الباقي بعد دقائق.",
       suspended: "متجرك موقوف، فلا يمكن إرسال شيء.",
       off: "تذكير السلات متوقف حاليًا.",
       none: "لم تعد هذه السلة موجودة.",
@@ -500,8 +509,9 @@ export function AbandonedCarts() {
     if (["recovered", "max", "wait", "active", "none", "no-email"].includes(why)) void read(range);
   };
 
-  /* «ذكّر الكل»: every cart of the period not reminded yet. The server sends them one by one through the same path as one
-     cart's reminder (POST /api/abandoned-carts/remind-all) and says how many went out; the list is then read again. */
+  /* «ذكّر الكل»: every cart of the period not reminded yet. The server sends them one by one, paced, through the same path
+     as one cart's reminder, in the background (POST /api/abandoned-carts/remind-all answers at once): the page then asks
+     every few seconds how far it got (GET), reads the list again each time, and once it is done says how many went out. */
   const remindAll = async () => {
     if (!canRemindAll || sendingAll || sending) return;
     if (tour) {
@@ -512,20 +522,57 @@ export function AbandonedCarts() {
     }
     setSendingAll(true);
     const res = await merchantCall("/api/abandoned-carts/remind-all", "POST", { range });
-    setSendingAll(false);
-    if (res?.status === 200 && res.data.result === "ok") {
-      const sent = Number(res.data.sent) || 0;
-      const missed = Number(res.data.missed) || 0;
-      const why = t.why[String(res.data.why ?? "")] ?? t.why.failed;
+    if (res?.status === 200 && (res.data.result === "started" || res.data.result === "running")) {
+      const run = (res.data.run ?? {}) as Record<string, unknown>;
       setStill(true);
-      void read(range);
-      if (res.data.stub === true) return say(t.stub, undefined, 6000);
-      if (!sent) return say(missed ? fill(t.missed, { n: missed, why }) : t.why.none, undefined, 5000);
-      pushNotification("reminderSent", { name: fill(t.allBell, { n: sent }) });
-      return say(fill(t.allTitle, { n: sent }), missed ? fill(t.missed, { n: missed, why }) : t.allLine, missed ? 6000 : 3200);
+      /* sendingAll stays on: the watch below follows it to its end */
+      if (res.data.result === "running") return say(t.allRunning, t.allGoing, 4000);
+      return say(fill(t.allStarted, { n: Number(run.queued) || 0 }), t.allGoing, 5000);
     }
+    setSendingAll(false);
     say(t.why[res ? String(res.data.result ?? "") : "offline"] ?? t.why.offline, undefined, 4000);
   };
+  /* how a «ذكّر الكل» ended (the server's run: sent, missed, why, stub) */
+  const sayRun = (run: Record<string, unknown>) => {
+    const sent = Number(run.sent) || 0;
+    const missed = Number(run.missed) || 0;
+    const why = t.why[String(run.why ?? "")] ?? t.why.failed;
+    if (run.stub === true) return say(t.stub, undefined, 6000);
+    if (!sent) return say(missed ? fill(t.missed, { n: missed, why }) : t.why.none, undefined, 5000);
+    pushNotification("reminderSent", { name: fill(t.allBell, { n: sent }) });
+    return say(fill(t.allTitle, { n: sent }), missed ? fill(t.missed, { n: missed, why }) : t.allLine, missed ? 6000 : 3200);
+  };
+  const sayRunRef = useRef(sayRun);
+  useEffect(() => {
+    sayRunRef.current = sayRun;
+  });
+  /* a «ذكّر الكل» already going when the page opens (pressed in another tab, or before a reload): followed the same way */
+  useEffect(() => {
+    if (!live) return;
+    void merchantCall("/api/abandoned-carts/remind-all", "GET").then((res) => {
+      if (res?.status === 200 && (res.data.run as { running?: unknown } | undefined)?.running === true) setSendingAll(true);
+    });
+  }, [live]);
+  /* while one is going: every few seconds, how far it got, and the list read again; at its end, what happened */
+  useEffect(() => {
+    if (!live || !sendingAll) return;
+    let stop = false;
+    const id = window.setInterval(async () => {
+      const res = await merchantCall("/api/abandoned-carts/remind-all", "GET");
+      if (stop || res?.status !== 200 || res.data.result !== "ok") return;
+      const run = (res.data.run ?? {}) as Record<string, unknown>;
+      void read(range);
+      if (run.running === true) return;
+      stop = true;
+      window.clearInterval(id);
+      setSendingAll(false);
+      sayRunRef.current(run);
+    }, 4_000);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, [live, sendingAll, range, read]);
 
   /* what a real cart's button says, and why it can't be pressed now */
   const actionOf = (c: Cart): { label: string; tip?: string; can: boolean } => {
@@ -623,7 +670,7 @@ export function AbandonedCarts() {
                     top.remindable > 0 && (
                       <button type="button" className="cz-hb cz-all" onClick={() => void remindAll()} disabled={sendingAll} aria-busy={sendingAll}>
                         <Ico d={P.send} size={16} />
-                        {fill(t.remindAll, { n: top.remindable })}
+                        {sendingAll ? t.sending : fill(t.remindAll, { n: top.remindable })}
                       </button>
                     )
                   ) : (

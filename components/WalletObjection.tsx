@@ -425,7 +425,7 @@ export function ObjectionPage() {
       {cut > 0 && (
         <p className="mt-3 text-xs font-medium text-muted">
           {lang === "ar"
-            ? `لا يظهر هنا ${ordersText(cut, "ar")} أقدم من هذه الفترة لا عمولة باقية عليها، ولا هي في المجموع. كل طلب عليه عمولة لم تُدفع ظاهر في الجدول.`
+            ? `لا يظهر هنا ${ordersText(cut, "ar")} من أوائل هذه الفترة لا عمولة باقية عليها، ولا هي في المجموع. كل طلب عليه عمولة لم تُدفع ظاهر في الجدول.`
             : `${ordersText(cut, "en")} from earlier in this period, with nothing left to pay, ${cut === 1 ? "isn't" : "aren't"} shown here or in the total. Every order with commission still to pay is in the table.`}
         </p>
       )}

@@ -15,7 +15,7 @@ export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "ticketC
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
 export type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered";
+  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered";
 export type NotificationKind = LocalKind | ServerKind;
 
 /** Which filter tab a notification belongs to (matches the tab order in content.ts). */
@@ -37,6 +37,7 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   shipCityGone: 1, /* Dukkan Ship no longer picks up from his city */
   payOff: 1, /* Dukkan switched off the last way to pay his store had */
   twoStepOff: 1, /* his 2-step sign-in was turned off (by Dukkan, or by him in Settings) */
+  twoStepOn: 1, /* 2-step sign-in was turned on in his Settings (by email, or by text message to a phone) */
   lowStock: 1, /* an order took a product down to his low-stock number */
   outOfStock: 1, /* an order took a product's last piece */
   campaignStopped: 1, /* Dukkan stopped one of his marketing campaigns */
@@ -74,7 +75,7 @@ function localList(): AppNotification[] {
 
 /* ---------------- from the server ---------------- */
 
-const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "commissionConfirmed", "commissionRejected", "objectionAnswered"]);
+const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "twoStepOn", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "commissionConfirmed", "commissionRejected", "objectionAnswered"]);
 let serverList: AppNotification[] = [];
 let loading: Promise<void> | null = null;
 /* a request asked for after the one on its way (refreshServerNotifications `again`) */
@@ -213,8 +214,8 @@ export function notificationLink(item: AppNotification): string | null {
   if (item.kind === "shipCityGone") return "/delivery";
   /* the last way to pay his store had was switched off by Dukkan: the Ways to pay card, where he turns on another */
   if (item.kind === "payOff") return "/delivery#ways-to-pay";
-  /* his 2-step sign-in was turned off: Settings, where he turns it on again */
-  if (item.kind === "twoStepOff") return "/settings#two-step";
+  /* his 2-step sign-in was turned off (Settings, where he turns it on again) or on (where he sees how) */
+  if (item.kind === "twoStepOff" || item.kind === "twoStepOn") return "/settings#two-step";
   /* a product running low or out: Products opens it, where he adds stock */
   if ((item.kind === "lowStock" || item.kind === "outOfStock") && /^-?\d+$/.test(item.params.id ?? "")) return `/products?open=${item.params.id}`;
   /* one of his campaigns was stopped: his campaigns, where it shows as stopped */
@@ -278,6 +279,8 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return w.payOff;
     case "twoStepOff":
       return p.by === "self" ? w.twoStepOffSelf : w.twoStepOff;
+    case "twoStepOn":
+      return p.method === "phone" ? fill(w.twoStepOnPhone) : w.twoStepOnEmail;
     case "lowStock":
       return fill(w.lowStock);
     case "outOfStock":

@@ -24,6 +24,8 @@ type Row = {
   status: string;
   setup_done: number;
   published: boolean;
+  /* opened to customers at least once: what the list's «منشور» filter and the export's "published" mean (server/shops.ts) */
+  opened: boolean;
   paused: boolean;
   ship_mode: string;
   product_count: number;
@@ -107,7 +109,7 @@ export default function ShopsPage() {
         r.phone,
         r.status,
         `${r.setup_done}/6`,
-        r.published ? "yes" : "no",
+        r.opened ? "yes" : "no",
         r.ship_mode === "seen" ? "yes" : r.ship_mode === "" && r.published ? "yes (default, not chosen)" : "no",
         r.product_count,
         r.store_orders,

@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { storeHome } from "@/components/campaignRules";
 import { dateLocale, type Lang } from "@/components/content";
 import { pagesForShow, starterLegalPages } from "@/components/diwan/platformSettings";
-import { INVOICE_KEY, invoiceWords, type InvoiceSettings } from "@/components/ordersContent";
+import { BOARD_STAGES, INVOICE_KEY, invoiceWords, type InvoiceSettings } from "@/components/ordersContent";
 import { cleanInvoice } from "@/components/records";
 import { safeStoredImage } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
@@ -26,14 +26,16 @@ import { readSetting, readSettings } from "./settings";
 
    The merchant picks on «تخصيص الفواتير» the order status his invoice goes out at (components/ordersContent.ts
    INVOICE_SEND_AT: confirmed, on its way or delivered; saved in his invoice settings, "seen-invoice"). When one of his
-   store's orders reaches that status (server/storeOrders.ts setStoreOrderStatus, server/shipOrders.ts markShipOrder),
-   invoiceEmailSoon sends the customer one email from the store with a button to the invoice. It goes when:
+   store's orders reaches that status or a later stage of the board (BOARD_STAGES; server/storeOrders.ts
+   setStoreOrderStatus, server/shipOrders.ts markShipOrder, which can jump stages), invoiceEmailSoon sends the customer
+   one email from the store with a button to the invoice. It goes when:
    - Diwan has invoice emails on (platform setting invoice_emails);
-   - the new status is the one the store's invoice settings name;
+   - the new status is the one the store's invoice settings name, or a later stage;
    - the order has the customer's email, and the store isn't suspended;
-   - the order never got its invoice at this status (store_invoice_emails_sent, claimed before sending, given back
-     on failure), so moving an order back and forth never sends it twice;
-   - the store is under Diwan's daily number of order emails (order_notices.perDay, shared with the order emails).
+   - the order never got its invoice (store_invoice_emails_sent, one row per order, claimed before sending, given back
+     on failure), so moving an order back and forth, or the store changing its choice later, never sends it twice;
+   - the store is under Diwan's daily number of order emails (order_notices.perDay, shared with the order emails but
+     not «وصلنا طلبك», which has its own: server/orderNotices.ts).
    It never stops or slows the status change; a failure is only logged. Nothing is logged of the address.
 
    The invoice is a link, not an attached PDF: the app makes no PDFs (the merchant prints the A4 sheet from his browser),
@@ -101,7 +103,11 @@ async function sendInvoiceEmail(accountId: string, orderId: string, status: stri
   if (!emailOn() && !isDev()) return;
   if (!(await readSetting("invoice_emails")).on) return;
   const settings = await invoiceSettingsOf(accountId);
-  if (settings.sendStatuses[settings.sendStatuses.length - 1] !== status) return;
+  /* this status is the chosen one or a later stage of the board (Dukkan Ship can take an order from confirmed straight
+     to delivered, and a cash order can go from new to delivered: the chosen stage was passed, not skipped) */
+  const stages = BOARD_STAGES as readonly string[];
+  const want = stages.indexOf(settings.sendStatuses[settings.sendStatuses.length - 1] ?? "delivered");
+  if (want < 0 || stages.indexOf(status) < want) return;
   const pool = await db();
   const shop = await shopOf(pool, accountId);
   if (!shop || shop.status === "suspended") return;
@@ -113,9 +119,10 @@ async function sendInvoiceEmail(accountId: string, orderId: string, status: stri
   const { perDay } = await readSetting("order_notices");
   const back = reserveTry(`order-notice-shop:${accountId}`, perDay, 24 * 60);
   if (!back) return void console.warn(`[invoice emails] store ${accountId} reached its ${perDay} order emails for the day`);
+  /* once per order, whatever status it went at (order_id is unique: server/schema.ts) */
   const claimed = await pool.query(`INSERT INTO store_invoice_emails_sent (order_id, status) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [orderId, status]);
   if (!claimed.rows.length) return back();
-  const unclaim = () => pool.query(`DELETE FROM store_invoice_emails_sent WHERE order_id = $1 AND status = $2`, [orderId, status]).catch(() => {});
+  const unclaim = () => pool.query(`DELETE FROM store_invoice_emails_sent WHERE order_id = $1`, [orderId]).catch(() => {});
 
   const lang = o.lang === "en" ? "en" : "ar";
   const w = invoiceEmail(lang, o);
@@ -132,7 +139,7 @@ async function sendInvoiceEmail(accountId: string, orderId: string, status: stri
     foot: { lang, text: w.foot },
   } as const;
   if (!emailOn()) {
-    /* development without email: the claim stays (as if it went), so the once-per-status rule can be tried */
+    /* development without email: the claim stays (as if it went), so the once-per-order rule can be tried */
     back();
     console.info(`[dev] invoice email at "${status}" for order #${o.number} to ${masked(to)} in ${lang} (email is off, nothing was sent): ${w.subject} ${email.button.url}`);
     return;

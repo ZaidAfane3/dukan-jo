@@ -1071,7 +1071,7 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
       {tab !== "due" && d.rowsCut > 0 && (
         <p className="mt-3 text-xs font-medium text-muted">
           {lang === "ar"
-            ? `لا يظهر هنا ${ordersText(d.rowsCut, "ar")} أقدم من هذه الفترة لا عمولة مستحقة عليها. كل طلب عليه عمولة مستحقة ظاهر في الجدول.`
+            ? `لا يظهر هنا ${ordersText(d.rowsCut, "ar")} من أوائل هذه الفترة لا عمولة مستحقة عليها. كل طلب عليه عمولة مستحقة ظاهر في الجدول.`
             : `${ordersText(d.rowsCut, "en")} from earlier in this period, with nothing left to pay, ${d.rowsCut === 1 ? "isn't" : "aren't"} shown here. Every order with commission due is in the table.`}
         </p>
       )}

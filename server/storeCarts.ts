@@ -9,6 +9,7 @@ import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
 import { db } from "./db";
+import { PACE_MS } from "./campaigns";
 import { emailOn, sendEmail } from "./email";
 import { cartReminderEmail } from "./emailWords";
 import { readSetting } from "./settings";
@@ -390,49 +391,122 @@ export async function remindStoreCart(accountId: string, cartId: string): Promis
   return sendReminder(accountId, cartId);
 }
 
+/* ---------------- «ذكّر الكل» ---------------- */
+
+/** Where one store's «ذكّر الكل» is: running, how many carts it took (queued), and so far (or in the end) the emails
+    that went out (sent; in development without email, `stub` says they were only written to the console) and the carts
+    that could not be reminded (missed, with the first reason, `why`). */
+export type RemindAllRun = { running: boolean; queued: number; sent: number; missed: number; why?: string; stub?: true };
+
+type Run = { running: boolean; queued: number; sent: number; stubs: number; missed: number; why?: string };
+/* the runs of this server process, by store (the last one of each is kept, so the page can say how it ended), and the
+   time the next reminder of any store's «ذكّر الكل» may go to Resend: kept across Next's reloads of this file */
+const ga = globalThis as typeof globalThis & { dukkanRemindAll?: { runs: Map<string, Run>; next: number } };
+const runs = (ga.dukkanRemindAll ??= { runs: new Map(), next: 0 });
+
+const viewOf = (x: Run): RemindAllRun => ({
+  running: x.running,
+  queued: x.queued,
+  sent: x.sent + x.stubs,
+  missed: x.missed,
+  ...(x.why ? { why: x.why } : {}),
+  ...(x.stubs && !x.sent ? { stub: true as const } : {}),
+});
+
+/** The store's «ذكّر الكل» as it is now (none started since the server started: not running, nothing queued) */
+export function remindAllState(accountId: string): RemindAllRun {
+  const x = runs.runs.get(accountId);
+  return x ? viewOf(x) : { running: false, queued: 0, sent: 0, missed: 0 };
+}
+
 /** «ذكّر الكل»: a reminder to every open cart of the range (as listStoreCarts) never reminded and remindable now, at most
     REMIND_ALL_MAX, one after another through the same path as one cart's (every limit holds for each). Refused while
-    Diwan has cart reminders or «remind all» off. sent: the emails that went out (in development without email, `stub`
-    counts the ones only written to the console); missed: the carts that could not be reminded, with the first reason. */
+    Diwan has cart reminders or «remind all» off.
+    Resend takes only a few requests a second for the whole of Dukkan (sign-in codes and every store's order emails
+    too), so the reminders go one every PACE_MS (server/campaigns.ts: the campaigns' own wait), for all stores' «ذكّر
+    الكل» together, and stop at the first "too many" from Resend (the rest count as missed, "busy"). That takes longer
+    than the page waits for an answer, so they are sent in the background: the answer comes at once ("started", with
+    how many carts it took), and remindAllState says how far it got. A second press while one is running starts
+    nothing ("running"). */
 export async function remindAllStoreCarts(
   accountId: string,
   range: number,
-): Promise<{ status: 200; body: { result: "ok"; sent: number; missed: number; why?: string; stub?: true } } | { status: 409; body: { result: "off" } } | { status: 503; body: { result: "no-sender" } }> {
+): Promise<{ status: 200; body: { result: "started" | "running"; run: RemindAllRun } } | { status: 409; body: { result: "off" } } | { status: 503; body: { result: "no-sender" } }> {
   const set = await readSetting("cart_reminders");
   if (!set.on || !set.remindAll) return { status: 409, body: { result: "off" } };
   if (!emailOn() && !isDev()) return { status: 503, body: { result: "no-sender" } };
-  const r = range === 1 || range === 2 ? range : 0;
-  const { rows } = await (await db()).query(
-    `SELECT id FROM store_carts
-      WHERE account_id = $1 AND updated_at >= ${SINCE} AND jsonb_array_length(items) > 0 AND ${ABANDONED} AND ${REMIND_ALL}
-      ORDER BY updated_at DESC, id DESC LIMIT ${REMIND_ALL_MAX}`,
-    [accountId, r],
-  );
-  let sent = 0;
-  let stubs = 0;
-  let missed = 0;
-  let why: string | undefined;
-  for (const row of rows) {
-    const one = await sendReminder(accountId, String(row.id));
+  const going = runs.runs.get(accountId);
+  if (going?.running) return { status: 200, body: { result: "running", run: viewOf(going) } };
+  /* taken before the carts are read, so two presses at the same moment can't both start one */
+  const run: Run = { running: true, queued: 0, sent: 0, stubs: 0, missed: 0 };
+  runs.runs.set(accountId, run);
+  try {
+    const r = range === 1 || range === 2 ? range : 0;
+    const { rows } = await (await db()).query(
+      `SELECT id FROM store_carts
+        WHERE account_id = $1 AND updated_at >= ${SINCE} AND jsonb_array_length(items) > 0 AND ${ABANDONED} AND ${REMIND_ALL}
+        ORDER BY updated_at DESC, id DESC LIMIT ${REMIND_ALL_MAX}`,
+      [accountId, r],
+    );
+    run.queued = rows.length;
+    const ids = rows.map((x: Record<string, unknown>) => String(x.id));
+    void remindEach(accountId, ids, run)
+      .catch((e) => {
+        console.error("[carts] remind all stopped:", (e as Error)?.message ?? e);
+        run.missed = Math.max(0, run.queued - run.sent - run.stubs);
+        run.why ??= "failed";
+      })
+      .finally(() => {
+        run.running = false;
+      });
+    return { status: 200, body: { result: "started", run: viewOf(run) } };
+  } catch (e) {
+    run.running = false;
+    throw e;
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/* the reminders of one «ذكّر الكل», one after another */
+async function remindEach(accountId: string, ids: string[], run: Run): Promise<void> {
+  for (const id of ids) {
+    const pace: Pace = { busy: false };
+    const one = await sendReminder(accountId, id, pace);
     if (one.status === 200) {
-      if (one.body.stub) stubs++;
-      else sent++;
+      if (one.body.stub) run.stubs++;
+      else run.sent++;
       continue;
     }
-    missed++;
-    why ??= one.body.result;
+    run.missed++;
+    /* Resend said too many for now: the rest would only add to it (and hold up other stores' emails) */
+    if (pace.busy) {
+      run.why ??= "busy";
+      run.missed = ids.length - run.sent - run.stubs;
+      return;
+    }
+    run.why ??= one.body.result;
     /* the store can't sell: the rest would be refused the same way (a "slow-down" may be one address's own allowance,
        so the others are still tried; once the store's is used up each try stops at once, before any email) */
     if (one.body.result === "closed") {
-      missed += rows.length - sent - stubs - missed;
-      break;
+      run.missed = ids.length - run.sent - run.stubs;
+      return;
     }
   }
-  return { status: 200, body: { result: "ok", sent: sent + stubs, missed, ...(why ? { why } : {}), ...(stubs && !sent ? { stub: true as const } : {}) } };
 }
 
-/* one cart's reminder, once the switch was checked */
-async function sendReminder(accountId: string, cartId: string): Promise<RemindResult> {
+/* «ذكّر الكل»'s turn at Resend: waits until PACE_MS after the last of any store's, and books its own. `busy`: Resend
+   answered "too many" */
+type Pace = { busy: boolean };
+async function paceTurn(): Promise<void> {
+  const at = Math.max(Date.now(), runs.next);
+  runs.next = at + PACE_MS;
+  if (at > Date.now()) await sleep(at - Date.now());
+}
+
+/* one cart's reminder, once the switch was checked. `pace` (from «ذكّر الكل»): its email waits for its turn
+   (paceTurn), and pace.busy says when Resend refused it as too many for now */
+async function sendReminder(accountId: string, cartId: string, pace?: Pace): Promise<RemindResult> {
   if (!emailOn() && !isDev()) return { status: 503, body: { result: "no-sender" } };
   const backShop = reserveTry(`cart-mail-shop:${accountId}`, SHOP_MAILS_DAY, 24 * 60);
   if (!backShop) return { status: 429, body: { result: "slow-down" } };
@@ -481,6 +555,7 @@ async function sendReminder(accountId: string, cartId: string): Promise<RemindRe
     let stub = false;
     try {
       if (emailOn()) {
+        if (pace) await paceTurn();
         await sendEmail({ to: row.email, lang, subject: words.subject, heading: words.heading, text: words.text, button: words.button, sender: store, contact: storeHome(s.slug), foot: { lang, text: words.foot } });
         sent = true;
       } else {
@@ -489,6 +564,8 @@ async function sendReminder(accountId: string, cartId: string): Promise<RemindRe
       }
     } catch (e) {
       await giveBack();
+      /* server/email.ts sendEmail names Resend's status in its error: 429 is "too many for now" */
+      if (pace && /\(429\)/.test(String((e as Error)?.message ?? ""))) pace.busy = true;
       console.error("[carts] reminder could not be sent:", (e as Error)?.message ?? e);
       return { status: 503, body: { result: "failed" } };
     }

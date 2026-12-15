@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
    orders per visitor and per store in a while, so a script can't fill a store with orders or empty its stock.
    Answers: 200 { result: "ok", order }, 400 "invalid" (with the fields), 404 "none", 409 "closed" / "no-delivery" (no delivery choice and no pickup) / "changed" (with the
    cart priced again) / "coupon" (with why) / "too-big" (the order comes to more than a store amount can be), 403 "forbidden", 413 "too-big"
-   (the request itself), 429 "slow-down" (this visitor or this mobile sent too many) / "store-busy" (the store as a whole
+   (the request itself), 429 "slow-down" (this visitor, this mobile or this email sent too many) / "store-busy" (the store as a whole
    took as many orders as it can in an hour: said apart, so the checkout doesn't blame a customer who sent nothing). */
 
 const MAX_BODY = 16_000;
@@ -44,14 +44,17 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     }
     /* per visitor, for placing an order: enough for a team testing from one office, too few to empty a store */
     if (tooMany(req, "store-order", 20, 15)) return answer({ result: "slow-down" }, 429);
-    /* per store, from every visitor together, and per customer mobile (or his email, when he gave only that: owner, 15 Dec
-       2026, a pickup or not-delivered order may have no mobile): only orders that went in count, so a stranger
-       sending empty or broken orders can't use up a store's allowance and lock its real customers out */
+    /* per store, from every visitor together, per customer mobile and per customer email (a pickup or not-delivered
+       order may have no mobile: owner, 15 Dec 2026): only orders that went in count, so a stranger sending empty or
+       broken orders can't use up a store's allowance and lock its real customers out. The email counts even when a
+       mobile is given: else a script giving one person's email and a new mobile each time could send him «وصلنا طلبك»
+       without end under the store's name. */
     const shopKey = `store-order-shop:${String(p.slug ?? "").toLowerCase().slice(0, 64)}`;
     const customer = body.customer && typeof body.customer === "object" ? (body.customer as Record<string, unknown>) : {};
     const mobile = typeof customer.phone === "string" ? latin(customer.phone).replace(/\D/g, "").slice(-9) : "";
-    const mail = !mobile && typeof customer.email === "string" ? customer.email.trim().toLowerCase().slice(0, 254) : "";
-    const phoneKey = mobile ? `${shopKey}:${mobile}` : mail ? `${shopKey}:@${mail}` : null;
+    const mail = typeof customer.email === "string" ? customer.email.trim().toLowerCase().slice(0, 254) : "";
+    const phoneKey = mobile ? `${shopKey}:${mobile}` : null;
+    const mailKey = mail ? `${shopKey}:@${mail}` : null;
     /* each allowance is taken before the order is placed, so orders sent at the same moment can't all pass the look while
        the first ones are still being written, and given back below when the order didn't go in. A coupon code also
        takes one try of the store's allowance for wrong codes, the same one as the cart's coupon box (server/storeOrders.ts
@@ -68,10 +71,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
       return answer({ result: "store-busy" }, 429);
     }
     const backPhone = phoneKey ? reserveTry(phoneKey, 5, 60) : nothing;
-    const backCoupon = backPhone && (hasCoupon ? reserveCouponGuess(p.slug) : nothing);
-    if (!backPhone || !backCoupon) {
+    const backMail = backPhone && (mailKey ? reserveTry(mailKey, 5, 60) : nothing);
+    const backCoupon = backPhone && backMail && (hasCoupon ? reserveCouponGuess(p.slug) : nothing);
+    if (!backPhone || !backMail || !backCoupon) {
       backShop();
-      backPhone?.();
+      if (backPhone) backPhone();
+      if (backMail) backMail();
       return answer({ result: "slow-down" }, 429);
     }
     let r: PlaceResult | null = null;
@@ -82,6 +87,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
       if (r?.status !== 200) {
         backShop();
         backPhone();
+        backMail();
       }
       /* only a wrong code counts (a code that works but needs a bigger basket, "min", is not a guess) */
       if (!(r?.status === 409 && r.body.result === "coupon" && r.body.why === "unknown")) backCoupon();

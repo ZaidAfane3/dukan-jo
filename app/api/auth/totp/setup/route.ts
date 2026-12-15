@@ -8,6 +8,7 @@ import { emailOn } from "@/server/email";
 import { checkCodeFor, sendCodeSms, verifyLang } from "@/server/emailVerify";
 import { newRecoveryCodes, recoveryLeft } from "@/server/recovery";
 import { logMerchant } from "@/server/merchantLog";
+import { notify } from "@/server/notify";
 import { maskPhone } from "@/server/sms";
 import { phoneMethodOn, twoStepDest } from "@/server/twoStep";
 
@@ -28,7 +29,8 @@ export const dynamic = "force-dynamic";
    POST { method: "phone", phone, code, password }: the password and that code, for that same number (a code works only
    for the number it went to): the phone is verified and saved (sealed) as where the codes go.
    Either way, once right: on, and the answer carries 10 recovery codes, shown this once (for when the mailbox or phone
-   can't be reached). Answers "wrong-password", "wrong-code", "expired", "too-many", "locked", "bad-phone", "slow-down",
+   can't be reached). The owner is told in the bell and by email (notify "twoStepOn", naming the way and the number
+   partly hidden), so one who never asked for it (someone with the password set it to their own phone) knows at once. Answers "wrong-password", "wrong-code", "expired", "too-many", "locked", "bad-phone", "slow-down",
    "send-failed", "already-on", "unavailable". Turning it off asks for a code sent the same way
    (app/api/auth/totp/disable), so a code never does both. */
 
@@ -82,6 +84,7 @@ export const POST = guarded(async (req: NextRequest) => {
     );
     if (!rowCount) return answer({ result: "already-on" }, 409);
     logMerchant(a.id, "twostep.on", { method: "phone" });
+    await notify(a.id, "twoStepOn", { method: "phone", to: maskPhone(phone) });
     return answer({ result: "ok", on: true, method: "phone", recoveryCodes: codes });
   }
 
@@ -93,7 +96,13 @@ export const POST = guarded(async (req: NextRequest) => {
   const password = typeof body?.password === "string" && body.password.length <= 128 ? body.password : "";
   if (!password || !rows[0] || !(await checkPassword(password, rows[0].password_hash))) return answer({ result: "wrong-password" }, 400);
   const { codes, hashes } = newRecoveryCodes();
-  await pool.query(`UPDATE accounts SET totp_on = true, two_step_method = 'email', two_step_phone = NULL, totp_secret = NULL, totp_recovery = $2 WHERE id = $1`, [a.id, hashes]);
+  /* only while still off: two requests at once turn it on (and tell the owner) once */
+  const { rowCount } = await pool.query(
+    `UPDATE accounts SET totp_on = true, two_step_method = 'email', two_step_phone = NULL, totp_secret = NULL, totp_recovery = $2 WHERE id = $1 AND NOT totp_on`,
+    [a.id, hashes],
+  );
+  if (!rowCount) return answer({ result: "already-on" }, 409);
   logMerchant(a.id, "twostep.on", { method: "email" });
+  await notify(a.id, "twoStepOn", { method: "email" });
   return answer({ result: "ok", on: true, method: "email", recoveryCodes: codes });
 });

@@ -402,6 +402,10 @@ export type Content = {
       objectionRejected: string;
       /* he turned it off himself in Settings */
       twoStepOffSelf: string;
+      /* 2-step sign-in was turned on in Settings: its codes go to his email, or by text message to {to} (the number
+         partly hidden) */
+      twoStepOnEmail: string;
+      twoStepOnPhone: string;
       statusWords: Record<string, string>;
       sep: string;
       announcement: string;
@@ -991,6 +995,8 @@ export const content: Record<Lang, Content> = {
         objectionPartly: "Dukkan partly accepted your objection #{case} to the commission",
         objectionRejected: "Dukkan turned down your objection #{case} to the commission",
         twoStepOffSelf: "2-step sign-in was turned off on your account in Settings. You can turn it on again there. If this wasn't you, change your password now.",
+        twoStepOnEmail: "2-step sign-in was turned on for your account in Settings: sign-in codes now go to your email. If this wasn't you, change your password now and contact Dukkan support.",
+        twoStepOnPhone: "2-step sign-in was turned on for your account in Settings: sign-in codes now go by text message to {to}. If this wasn't you, change your password now and contact Dukkan support.",
         statusWords: { approved: "approved", rejected: "not accepted", waiting: "waiting" },
         sep: ": ",
         announcement: "From Dukkan",
@@ -1571,6 +1577,8 @@ export const content: Record<Lang, Content> = {
         objectionPartly: "قبل دكان اعتراضك #{case} على العمولة جزئيًا",
         objectionRejected: "لم يقبل دكان اعتراضك #{case} على العمولة",
         twoStepOffSelf: "أُوقف التحقق بخطوتين في حسابك من الإعدادات. يمكنك تشغيله من جديد من هناك. إذا لم تكن أنت، فغيّر كلمة المرور الآن.",
+        twoStepOnEmail: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن إلى بريدك. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.",
+        twoStepOnPhone: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن برسالة نصية إلى {to}. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.",
         statusWords: { approved: "مقبول", rejected: "غير مقبول", waiting: "بالانتظار" },
         sep: ": ",
         announcement: "من دكان",
