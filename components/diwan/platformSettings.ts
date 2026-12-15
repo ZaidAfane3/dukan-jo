@@ -342,12 +342,10 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   heard_about: {
     on: true,
     choices: [
-      { id: "instagram", en: "Instagram", ar: "إنستغرام" },
-      { id: "tiktok", en: "TikTok", ar: "تيك توك" },
-      { id: "facebook", en: "Facebook", ar: "فيسبوك" },
+      /* social media is one choice, not one per app (owner, 15 Dec 2026) */
+      { id: "social", en: "Social media", ar: "وسائل التواصل الاجتماعي" },
       { id: "google", en: "Google search", ar: "بحث جوجل" },
       { id: "friend", en: "A friend or another store owner", ar: "صديق أو صاحب متجر آخر" },
-      { id: "whatsapp", en: "WhatsApp", ar: "واتساب" },
     ],
     other: true,
   },
