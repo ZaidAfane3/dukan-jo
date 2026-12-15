@@ -517,7 +517,11 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const priceOf = (k: K) => draft[k].price;
   const badPrice = (k: K) => !okPrice(priceOf(k));
   const badTime = (k: K, l: "en" | "ar") => !okTime(draft[k].time[l]);
-  const anyBad = SHIP_LEVELS.some((k) => badPrice(k) || badTime(k, "en") || badTime(k, "ar"));
+  /* a faster speed switched on with no city Dukkan Ship serves (switched on again after its cities were emptied, or its
+     only city taken off or renamed while this draft was open): the server refuses it (platformSettings
+     speedsWithoutCity), so it is stopped here first */
+  const noCity = (k: K) => k !== "standard" && draft.on && draft[k].on && draft[k].cities !== null && !draft[k].cities.some((c) => served.some((x) => x.en === c));
+  const anyBad = SHIP_LEVELS.some((k) => badPrice(k) || badTime(k, "en") || badTime(k, "ar") || noCity(k));
   const set = (k: K, part: Record<string, unknown>) => setDraft((x) => ({ ...x, [k]: { ...x[k], ...part } }));
   const save = () => {
     setTried(true);
@@ -614,7 +618,14 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
                 ))}
                 <div className="sm:col-span-3">
                   <p className="mb-1.5 text-[11.5px] font-semibold text-muted">{t("Cities", "المدن")}{!fast && ` · ${t("Every Dukkan Ship city", "كل مدن شحن دكان")}`}</p>
-                  <div role="group" aria-label={`${name}: ${t("Cities", "المدن")}`} className="flex flex-wrap gap-1.5">
+                  <div
+                    role="group"
+                    tabIndex={-1}
+                    aria-label={`${name}: ${t("Cities", "المدن")}`}
+                    aria-invalid={tried && noCity(k)}
+                    aria-describedby={tried && noCity(k) ? `speed-${k}-cities-e` : undefined}
+                    className="flex flex-wrap gap-1.5 outline-none"
+                  >
                     {served.map((c) => {
                       const pressed = list.includes(c.en);
                       return (
@@ -637,6 +648,11 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
                       );
                     })}
                   </div>
+                  {tried && noCity(k) && (
+                    <p id={`speed-${k}-cities-e`} className="mt-1.5 text-[11.5px] font-medium text-red-600">
+                      {t("Choose at least one city for this speed, or switch it off.", "اختر مدينة واحدة على الأقل لهذه السرعة، أو أوقفها.")}
+                    </p>
+                  )}
                 </div>
                 {k === "sameDay" && (
                   <label className={label}>
@@ -654,7 +670,13 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
       <div className="flex flex-wrap items-center gap-3.5">
         <SaveBtn onClick={save} state={s.button}>{t("Save", "حفظ")}</SaveBtn>
         {s.state === "bad" && <span role="alert" className="text-sm text-red-600">{t("Not saved: check the values.", "لم يُحفظ: تحقق من القيم.")}</span>}
-        {logged && s.state !== "bad" && (
+        {/* refused by the server: the list of cities changed meanwhile and a speed that is on has none left */}
+        {s.state === "speed-cities" && (
+          <span role="alert" className="text-sm text-red-600">
+            {t("Not saved: a delivery speed that is on would have no city left. Choose a city for it, or switch it off, first.", "لم يُحفظ: ستبقى سرعة توصيل مفعّلة بلا أي مدينة. اختر لها مدينة، أو أوقفها، أولًا.")}
+          </span>
+        )}
+        {logged && s.state !== "bad" && s.state !== "speed-cities" && (
           <span aria-live="polite" className="text-xs text-muted">
             {t("Written to the staff log:", "سُجّل في سجل الفريق:")} <b dir="auto" className="text-fg">{t(`${d.by ?? "You"} changed Dukkan Ship speeds`, `${d.by ?? "أنت"} غيّر سرعات شحن دكان`)}</b> · <bdi>{logged}</bdi>
           </span>

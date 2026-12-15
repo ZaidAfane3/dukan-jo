@@ -334,11 +334,14 @@ export function Designer() {
   /* whether customers can see the store yet (it opens with its first save) */
   const [isOpen, setIsOpen] = useState(false);
   useEffect(() => setIsOpen(storeIsLive()), []);
-  /* saved but closed (the setup's end leaves it closed until he opens it on his home page, or he took it offline): the
-     bar says it is not open, not "Published" */
-  const [closed, setClosed] = useState(false);
+  /* saved but closed: the bar says so, not "Published". "ready": the setup's end left it closed and it was never opened
+     (he opens it on his home page); "paused": he took it offline himself (the account menu's switch makes it live again) */
+  const [closed, setClosed] = useState<"ready" | "paused" | null>(null);
   useEffect(() => {
-    const read = () => setClosed(loadMaintenance().on);
+    const read = () => {
+      const m = loadMaintenance();
+      setClosed(!m.on ? null : m.ready ? "ready" : "paused");
+    };
     read();
     const onStorage = (e: StorageEvent) => (e.key === null || e.key.endsWith(MAINTENANCE_KEY)) && read();
     window.addEventListener(STORE_STATUS_EVENT, read);
@@ -1008,10 +1011,11 @@ export function Designer() {
     /* the setup's end leaves the store closed, "ready", until he opens it himself on his home page (unless Diwan's
        setup_auto_open is on): sent with the design and the setup, and the server keeps it closed whatever it gets, or,
        with the switch on, saves it open even when this page's copy of the switch was behind and sent it closed
-       (app/api/store PUT) */
+       (app/api/store PUT). A copy behind the other way (on here, off in Diwan) sends none: the server closes it anyway
+       and this browser takes the closed value from its answer (serverSync.ts outcome), so the bar says so below. */
     if (firstSave && !autoOpen) {
       saveMaintenance({ on: true, ready: true, message: { en: "", ar: "" } });
-      setClosed(true);
+      setClosed("ready");
       window.dispatchEvent(new Event(STORE_STATUS_EVENT));
     }
     /* the theme in use, when it is one of his own (a copy or a design he saved), keeps what he just saved; a theme being tried
@@ -1119,8 +1123,8 @@ export function Designer() {
             <span className="truncate">{t.trying}: {trying.name[lang]}</span>
           </span>
         ) : isOpen && closed ? (
-        <span title={t.closedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-800">
-          {t.closed}
+        <span title={closed === "ready" ? t.closedHint : t.pausedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-800">
+          {closed === "ready" ? t.closed : t.paused}
         </span>
         ) : isOpen ? (
         <span title={t.publishedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700">

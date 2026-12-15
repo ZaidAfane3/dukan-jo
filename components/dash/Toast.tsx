@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DUKKAN_MARK_PATH } from "../DukkanMark";
 import { usePrefs } from "../Prefs";
-import { getNotifications, markRead, notificationLink, onNotificationsChange, refreshServerNotifications } from "../notifications";
+import { getNotifications, markRead, notificationLink, notificationsComplete, onNotificationsChange, refreshServerNotifications } from "../notifications";
 import { merchantMoney } from "../moneyText";
 import { usePublicSettings } from "../platformPublic";
 
@@ -84,12 +84,12 @@ function ToastCard({ item }: { item: Item }) {
     timer.current = window.setTimeout(() => setOut(true), Math.max(0, left.current));
   };
 
-  /* A toast that takes him somewhere (the new order) never does it while a side drawer is open: a reply or a form typed
-     there would be lost with no question asked (the drawer's own close asks first). The click only closes it then; the
-     order stays unread in the bell. */
+  /* A toast that takes him somewhere (the new order) never does it while a side drawer or a pop-up is open (a campaign
+     or a customer notice being written, a reply, a form): what was typed there would be lost with no question asked (their
+     own close asks first). The click only closes it then; the order stays unread in the bell. */
   const press = item.onClick
     ? () => {
-        if (!document.querySelector(".dk-drawer.on")) return item.onClick?.();
+        if (!somethingOpen()) return item.onClick?.();
         window.clearTimeout(timer.current);
         setOut(true);
       }
@@ -130,6 +130,14 @@ function ToastCard({ item }: { item: Item }) {
         </>
       )}
     </div>
+  );
+}
+
+/* a drawer or pop-up open over the page (the dashboard marks them aria-modal: Drawer.tsx, DashModal.tsx, ...); a
+   drawer on its way out (no longer .on) and one hidden on the page do not count */
+function somethingOpen() {
+  return Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"]')).some(
+    (el) => !(el.classList.contains("dk-drawer") && !el.classList.contains("on")) && el.getClientRects().length > 0,
   );
 }
 
@@ -204,18 +212,19 @@ function useNewOrderPopup() {
     };
     /* The list is filled from the server a moment after the page opens: what is there on that first answer is "already
        there" and sets the known list, even when it is empty (a bell with nothing in it still pops up the first new order).
-       A list already filled (another dashboard page fetched it) sets it at once. Until the first answer, changes wait. */
+       A list the server already answered (another dashboard page fetched it) sets it at once. Before that the list holds
+       only this tab's own notices (kept over a reload), never his orders: taking the known list from them would pop up
+       every unread order of the last minutes again after a reload, so until the first answer, changes wait. */
     let answered = false;
     let alive = true;
-    const first = getNotifications();
-    if (first.length) check();
+    if (notificationsComplete()) check();
     /* the same request the dashboard bar sends (one at a time: notifications.ts) */
     void refreshServerNotifications().then(() => {
       answered = true;
       if (alive && known.current === null) check();
     });
     const stop = onNotificationsChange(() => {
-      if (known.current === null && !answered && !getNotifications().length) return;
+      if (known.current === null && !answered && !notificationsComplete()) return;
       check();
     });
     return () => {

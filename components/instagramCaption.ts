@@ -16,17 +16,26 @@ const HASHTAG = /(^|[^\p{L}\p{N}_&])#[\p{L}\p{N}_]+/gu;
 /* emoji and what joins or colours them (skin tones, flags, keycaps, the variation marks) */
 const EMOJI = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}‍︎️⃣]/gu;
 
+/* space within a line only: a price never runs across a line break («20 دينار\n0791234567» is one price, not two) */
+const H = String.raw`[^\S\r\n]*`;
 /* an amount as written: digits, then a decimal part ("15.5", "15,500") */
 const AMOUNT = String.raw`(\d{1,7}(?:[.,]\d{1,3})?)`;
 /* Jordan's dinar as people write it: JD, JOD, J.D, دينار (أردني), دنانير, د.أ */
-const CURRENCY = String.raw`(?:(?<![A-Za-z])(?:JOD|JD|J\.D\.?)(?![A-Za-z])|دنانير|دينار(?:\s*أردني)?|د\.?\s?أ(?![\p{L}]))`;
+const CURRENCY = String.raw`(?:(?<![A-Za-z])(?:JOD|JD|J\.D\.?)(?![A-Za-z])|دنانير|دينار(?:${H}أردني)?|د\.?[^\S\r\n]?أ(?![\p{L}]))`;
 const PRICE_WORD = String.raw`(?:(?<![A-Za-z])price(?![A-Za-z])|السعر|سعره|سعرها|بسعر)`;
 /* the ways a price is written: the amount before the currency, after it, or after the word "price" / «السعر» */
 const PRICE_PATTERNS = [
-  new RegExp(`${AMOUNT}\\s*${CURRENCY}`, "giu"),
-  new RegExp(`${CURRENCY}\\s*[:：]?\\s*${AMOUNT}`, "giu"),
-  new RegExp(`${PRICE_WORD}\\s*[:：\\-–]?\\s*${AMOUNT}`, "giu"),
+  new RegExp(`${AMOUNT}${H}${CURRENCY}`, "giu"),
+  new RegExp(`${CURRENCY}${H}[:：]?${H}${AMOUNT}`, "giu"),
+  new RegExp(`${PRICE_WORD}${H}[:：\\-–]?${H}${AMOUNT}`, "giu"),
 ];
+/* in a name, what is left around a price taken out of it (marked PRICE_MARK): the word that leads to it ("Price:",
+   «السعر», «بسعر», «بـ», "for", "at") and the «فقط» / "only" after it, so «عطر بسعر 20 دينار فقط» is «عطر» */
+const PRICE_MARK = "\u0000";
+const PRICE_AROUND = new RegExp(
+  String.raw`(?:(?:${PRICE_WORD}|(?<![\p{L}\p{N}])(?:بـ?|for|at|only))${H}[:：\-–]?${H})?${PRICE_MARK}(?:${H}(?:فقط|only)(?![\p{L}]))?`,
+  "giu",
+);
 
 /* "15", "15.5", "15,500" (fils: 15.5), "1,500" (thousands) as a number, or null */
 function amountOf(raw: string): number | null {
@@ -57,10 +66,14 @@ export function captionPrice(caption: string): number | null {
 }
 
 /* a line as a name: no hashtags, no emoji, no separators left hanging at its ends, and no price written in it when the
-   caption's price is clear (`price`; two prices, "was 20 JD now 15 JD", stay in the name, as no price is taken) */
+   caption's price is clear, with the words around it (PRICE_AROUND: «فستان السعر 25 دينار» is «فستان»; `price`; two
+   prices, "was 20 JD now 15 JD", stay in the name, as no price is taken) */
 function nameOf(line: string, price: boolean): string {
   let t = plain(line).replace(HASHTAG, "$1").replace(EMOJI, " ");
-  if (price) for (const re of PRICE_PATTERNS) t = t.replace(re, " ");
+  if (price) {
+    for (const re of PRICE_PATTERNS) t = t.replace(re, PRICE_MARK);
+    t = t.replace(PRICE_AROUND, " ");
+  }
   t = t.replace(/\s+/g, " ").replace(/^[\s\-–—|:：•·*.,،/]+|[\s\-–—|:：•·*,،/]+$/gu, "");
   return cleanLine(t, PRODUCT_MAX.name);
 }

@@ -114,8 +114,11 @@ export function storePaysFrom(methods: Record<string, { on: boolean }>): Payment
 
 /** After a delivered order of the store stopped being delivered (his status change, or Dukkan Ship's mark undone:
     server/shipOrders.ts): its card may have fallen below Silver, and CliQ closes then unless it is its only way to pay
-    (server/commission.ts keepCliqIfOnlyWay). Inside the change's transaction, after it. */
-export async function keepCliqAfterUndelivered(c: PoolClient, accountId: string | number): Promise<void> {
+    (server/commission.ts keepCliqIfOnlyWay). `wasOpen`: whether CliQ was open to the store before the change
+    (cliqOpenFor, read in the same transaction before the UPDATE): a store that never had CliQ open keeps nothing.
+    Inside the change's transaction, after it. */
+export async function keepCliqAfterUndelivered(c: PoolClient, accountId: string | number, wasOpen: boolean): Promise<void> {
+  if (!wasOpen) return;
   const { payment_methods } = await readSettings(["payment_methods"] as const);
   await keepCliqIfOnlyWay(c, accountId, storePaysFrom(payment_methods as unknown as Record<string, { on: boolean }>));
 }
@@ -166,8 +169,13 @@ export const BIG_ORDER_ITEMS = 7;
 export type Terms = { fee: number | null; freeDelivery: { on: boolean; min: number }; coupon?: Coupon | null; discounts?: Coupon[]; notFor?: string[]; speed?: string };
 
 /* a coupon's terms for the cart: what it takes off and from what, never its note or how often it was used (its dates
-   only matter to the server, which checks them) */
-const couponTerms = (c: Coupon): Coupon => ({ ...discountTerms(c), id: c.id, name: c.method === "auto" ? c.name : "", start: "", end: "", active: true });
+   only matter to the server, which checks them). A next-order code's days are counted by the cart too
+   (records.ts nextOrderEnded: from its start date, or the day it was made): with its start date left out, `from` carries
+   the day they are counted from, so the cart never calls it ended while the server still takes it. */
+const couponTerms = (c: Coupon): Coupon => {
+  const daysFrom = c.type === 3 ? c.start || c.from : undefined;
+  return { ...discountTerms(c), id: c.id, name: c.method === "auto" ? c.name : "", start: "", end: "", active: true, ...(daysFrom ? { from: daysFrom } : {}) };
+};
 
 /** The automatic discounts a store's customers can be told about now (the store page and a "changed" answer): switched
     on, allowed by Dukkan's switches, inside their dates or still to come, not used up; only what the cart needs */
@@ -342,7 +350,7 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const ownBlocked = checkoutShipMode(setup) === "own" && !(await courierApproved(c, id, setup?.shipping?.phone));
     const offer = ownBlocked ? null : storeDelivery(checkoutShipMode(setup), { price: ship.price, cities: { en: ship.cities.map((x) => x.en), ar: ship.cities.map((x) => x.ar) } }, setup?.shipping ?? {});
     const pickup = setup?.pickup === true;
-    /* CliQ only once the store holds the Silver Dukkan Card, or kept from before the cards (server/commission.ts): the
+    /* CliQ only once the store holds the Silver Dukkan Card, or kept for it (cliq_kept, server/commission.ts): the
        same rule as its public page, so a customer can't pay by CliQ by sending it from an old page or by hand */
     const card = await storeCommission(id, c);
     const pays = gatePays(orderPays(storePaysFrom(settings.payment_methods as unknown as Record<string, { on: boolean }>), setup?.pays), (await cardOf(id, c, card)).cliqOpen);
@@ -814,11 +822,14 @@ export async function storeOrderByNumber(accountId: string, number: string, q?: 
 export const paidSet = (p: string) => `payment_status = CASE WHEN payment_method = 'cash' AND ${p}::text = 'delivered' THEN 'paid'
                                         WHEN payment_method = 'cash' AND payment_status = 'paid' THEN 'test' ELSE payment_status END`;
 const PAID_SET = paidSet("$3");
-/** delivered_at, set in the same UPDATE as the status (`p`: the new status's parameter; in SET, status is still the one
-    the order had): the moment it becomes delivered, kept while it stays delivered, cleared when it moves away (Dukkan's
-    commission is owed from delivery: server/commission.ts) */
+/** delivered_at and first_delivered_at, set in the same UPDATE as the status (`p`: the new status's parameter; in SET,
+    status is still the one the order had). delivered_at: the moment it becomes delivered, kept while it stays delivered,
+    cleared when it moves away (the order board's times). first_delivered_at: the first time it became delivered, never
+    changed after: Dukkan's commission is owed from it (server/commission.ts DELIVERED_AT), so moving an order out of
+    Delivered and back (or undoing Dukkan Ship's mark and marking it again) never restarts its time to pay. */
 export const deliveredSet = (p: string) =>
-  `delivered_at = CASE WHEN ${p}::text <> 'delivered' THEN NULL WHEN status = 'delivered' THEN delivered_at ELSE now() END`;
+  `delivered_at = CASE WHEN ${p}::text <> 'delivered' THEN NULL WHEN status = 'delivered' THEN delivered_at ELSE now() END,
+   first_delivered_at = CASE WHEN ${p}::text = 'delivered' THEN COALESCE(first_delivered_at, delivered_at, now()) ELSE first_delivered_at END`;
 
 /* an order is on (not cancelled or refunded): its coupon's use counts */
 const holdsStock = (status: string) => status !== "cancelled" && status !== "refunded";
@@ -926,6 +937,9 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
       const by = holdsStock(status) ? 1 : -1;
       if (Array.isArray(list)) await writeKey(c, accountId, "seen-coupons", JSON.stringify(ids ? countDiscountUses(list, ids, { online: true, by }) : countCouponUse(list, o.coupon ?? "", { online: true, by })));
     }
+    /* a delivered order moving away: whether CliQ was open to the store before (keepCliqAfterUndelivered below) */
+    const undelivered = o.status === "delivered" && status !== "delivered";
+    const cliqWasOpen = undelivered && (await cliqOpenFor(accountId, c));
     /* moved on from waiting for him (a big order) or brought back from cancelled or refunded: it is Dukkan Ship's to
        deliver from now (Diwan's red number, server/badges.ts). In SET, status is still the one it had. */
     await c.query(
@@ -935,8 +949,8 @@ export async function setStoreOrderStatus(accountId: string, serverId: string, s
       items !== null ? [serverId, accountId, status, holds, items] : [serverId, accountId, status, holds],
     );
     /* a delivered order moved back (refunded, cancelled, not delivered after all) may take his card below Silver: CliQ
-       closes then, unless it is his only way to pay (server/commission.ts keepCliqIfOnlyWay) */
-    if (o.status === "delivered" && status !== "delivered") await keepCliqAfterUndelivered(c, accountId);
+       closes then, unless it was open and is his only way to pay (server/commission.ts keepCliqIfOnlyWay) */
+    if (undelivered) await keepCliqAfterUndelivered(c, accountId, cliqWasOpen);
     return { result: "ok", notBack, moved: held !== holds };
   });
   if (done.result === "ok") {

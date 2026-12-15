@@ -1249,15 +1249,23 @@ export const DIWAN_SCHEMA = `
   );
 
   /* ---------- Dukkan's commission and the Dukkan Card (components/commission.ts, server/commission.ts) ----------
-     Added 2026-12-12 (objections 2026-12-13). Only new tables and columns: no existing row is changed. */
+     Added 2026-12-12 (objections 2026-12-13). Only new tables and columns: no existing row is changed, but for
+     first_delivered_at below, given its order's own delivered_at. */
   /* delivered_at: when the order was last marked delivered (server/storeOrders.ts setStoreOrderStatus, Dukkan Ship's mark
      in server/shipOrders.ts); NULL while it is not delivered. Orders delivered before this column have none: the
-     commission reads their delivery time from ship_at or updated_at instead (server/commission.ts DELIVERED_AT).
+     commission reads their delivery time from ship_at or updated_at instead (server/commission.ts DELIVERED_AT, which
+     reads first_delivered_at below first).
      commission_bp / commission_hours: the commission rate (hundredths of a percent) and the hours to pay as they were for
      the store when the order was placed (the terms: "at the rate shown in your dashboard when the order is placed"), so a
      later change applies to new orders only. NULL on orders placed before: they take the store's values as they are now, and
      are given those values before Diwan changes them (server/commission.ts keepOrderTerms), so they never change either. */
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
+  /* first_delivered_at (added 2026-12-15): the first time the order became delivered, never changed after (the same
+     deliveredSet keeps it). Dukkan's commission is owed from it (server/commission.ts DELIVERED_AT), so moving an order out
+     of Delivered and back never restarts its time to pay. Orders delivered before it take their delivered_at, once
+     (only rows that have one and none yet: safe to run again). */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS first_delivered_at TIMESTAMPTZ;
+  UPDATE store_orders SET first_delivered_at = delivered_at WHERE first_delivered_at IS NULL AND delivered_at IS NOT NULL;
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_bp INTEGER;
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_hours INTEGER;
   /* a store's delivered orders, counted for its card and its commission */

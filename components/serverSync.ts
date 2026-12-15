@@ -945,6 +945,17 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
         window.dispatchEvent(new Event(SETUP));
       }
     }
+    /* the store's open or closed state the server added to the save although this browser did not send it: the design's
+       first save closes the store, "ready", while Diwan's setup_auto_open is off, also when this page's copy of the
+       switch said on and sent none (app/api/store PUT). This browser takes it, with its version, so the pages show the
+       store closed as customers see it, unless the page changed it here since (waiting to go, or on its way on its own:
+       saveNow); that change is the one that counts. */
+    const added = "seen-maintenance";
+    const shut = r.rewritten?.[added];
+    if (typeof shut === "string" && !Object.hasOwn(sent, added) && !removed.includes(added) && me && signedInAs() === me && !pending.has(added) && !marks.has(added) && restoreAccountValue(added, shut, accountValue(added))) {
+      const ver = r.versions?.[added];
+      if (typeof ver === "string") writeBases(me, { [added]: baseOf(added, ver, shut) });
+    }
     for (const k of Object.keys(sent)) withPictureData.delete(k);
     /* a paid theme he has not bought was put on the store: those keys were not kept. This browser takes the server's copy
        back (the store stays on the theme it had), unless the page changed the key again since, and the page says why

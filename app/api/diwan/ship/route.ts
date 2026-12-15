@@ -1,4 +1,4 @@
-import { cleanSetting, SETTING_DEFAULTS, type DukkanShip } from "@/components/diwan/platformSettings";
+import { cleanSetting, SETTING_DEFAULTS, shipCityOf, type DukkanShip } from "@/components/diwan/platformSettings";
 import { answer } from "@/server/auth";
 import { db } from "@/server/db";
 import { prepareShops, SHIP_SQL } from "@/server/shops";
@@ -40,7 +40,9 @@ export const GET = staffRoute("settings", async (req, me) => {
   for (const c of byCity.rows as { city: string | null; n: number }[]) {
     const name = (c.city ?? "").trim();
     if (!name) continue;
-    const i = value.cities.findIndex((x) => x.en === name || x.ar === name);
+    /* a store still saved under a renamed city's old name counts under that city (shipCityOf) */
+    const city = shipCityOf(value, name);
+    const i = city ? value.cities.findIndex((x) => x.en === city.en) : -1;
     if (i >= 0) cityCounts[i] += c.n;
     else gone.set(name, (gone.get(name) ?? 0) + c.n);
   }

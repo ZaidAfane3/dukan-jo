@@ -24,7 +24,8 @@ import type { Lang } from "./content";
 
 /* the posts sent in one import call: small enough that a call ends well within a minute, pictures and all */
 const IMPORT_BATCH = 5;
-/* a call to Instagram through Dukkan (the list pages through up to a thousand posts, an import call fetches pictures) */
+/* a call to Instagram through Dukkan (the list pages through up to a thousand posts, an import call fetches pictures:
+   the server stops fetching after 60 s, server/instagram.ts IMPORT_FETCH_BUDGET, so it answers within this) */
 const WAIT = 90_000;
 
 type Post = { id: string; thumb: string; type: string; pictures: number; at: number; link: string; name: string; price: number | null; imported: boolean };
@@ -310,7 +311,8 @@ function ImportBox({ lang, status, setStatus, onClose, onImported }: { lang: Lan
     /* the posts made into products are marked and no longer picked */
     setPosts((cur) => (cur ?? []).map((p) => (done.has(p.id) ? { ...p, imported: true } : p)));
     setChosen((cur) => new Set([...cur].filter((id) => !done.has(id))));
-    if (s.added) {
+    /* a call with no answer (cut off, no connection) may still have added its products on the server: fetched too */
+    if (s.added || s.stopped === "offline") {
       /* the new products onto this browser: fetched as the server has them (a browser with no products yet takes the
          server's copy), then the page reads them */
       await pullOnlineKeys();

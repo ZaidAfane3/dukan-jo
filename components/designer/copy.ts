@@ -182,6 +182,9 @@ export const dc = {
     notLiveHintClosed: "Customers can't see your store yet. Save it, then open it from your dashboard's home page.",
     closed: "Not open yet",
     closedHint: "Your design is saved. Customers can't see your store until you open it from your dashboard's home page.",
+    /* he took the store offline himself (the account menu's switch): it was live before, so not "not open yet" */
+    paused: "Not live",
+    pausedHint: "Your design is saved. Customers can't see your store. To make it live again, use the \"Store not live\" switch in the account menu at the top of the page.",
     modal: { title: "You have unsaved changes", body: "If you leave now, your changes will be lost.", saveExit: "Save and leave", leave: "Leave without saving", stay: "Keep editing", draftBody: "Your store name or a contact number is missing, so your changes will be kept as a draft. Come back any time to finish them. Customers won't see them until you do.", draftExit: "Keep as draft and leave" },
     errorsSave: "Fix the highlighted fields before saving.",
     errorsStorage: "Could not save: the browser is full. Remove a picture and try again.",
@@ -363,6 +366,8 @@ export const dc = {
     notLiveHintClosed: "لا يرى العملاء متجرك بعد. احفظه، ثم افتحه من الصفحة الرئيسية في لوحة التحكم.",
     closed: "لم يُفتح بعد",
     closedHint: "تصميمك محفوظ. لا يرى العملاء متجرك حتى تفتحه من الصفحة الرئيسية في لوحة التحكم.",
+    paused: "غير منشور",
+    pausedHint: "تصميمك محفوظ. لا يرى العملاء متجرك. لنشره من جديد استخدم مفتاح «المتجر غير منشور» في قائمة الحساب أعلى الصفحة.",
     modal: { title: "لديك تغييرات غير محفوظة", body: "إذا غادرت الآن ستضيع تغييراتك.", saveExit: "احفظ ثم غادر", leave: "غادر دون حفظ", stay: "تابع التعديل", draftBody: "اسم المتجر أو رقم التواصل ناقص، لذلك ستُحفظ تغييراتك كمسودة. يمكنك العودة وإكمالها في أي وقت، ولن يراها العملاء قبل ذلك.", draftExit: "احفظ كمسودة ثم غادر" },
     errorsSave: "صحّح الحقول المحددة قبل الحفظ.",
     errorsStorage: "تعذّر الحفظ: ذاكرة المتصفح ممتلئة. أزل صورة وحاول مجددًا.",

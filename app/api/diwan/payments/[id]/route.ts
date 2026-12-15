@@ -67,8 +67,9 @@ export const PATCH = staffRoute("billing", async (req: NextRequest, staff, ctx) 
   const amount = jodOf(typeof b?.amount === "string" ? b.amount.replace(",", ".") : b?.amount);
   const method = typeof b?.method === "string" && METHODS.includes(b.method) ? b.method : null;
   const paidOn = dayOf(b?.paidOn);
-  /* a payment of 0 isn't a payment (QA 31), as when it is recorded */
-  if (!version || !amount || !(Number(amount) > 0) || !method || !paidOn) return answer({ result: "invalid" }, 400);
+  /* a payment of 0 isn't a payment (QA 31), and it can't be paid on a day still to come (Jordan's day), as when it is recorded */
+  const todayJo = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Amman" }).format(new Date());
+  if (!version || !amount || !(Number(amount) > 0) || !method || !paidOn || paidOn > todayJo) return answer({ result: "invalid" }, 400);
   const reference = textOf(b?.reference, 100);
   const note = textOf(b?.note, 300);
   const purpose = b?.purpose === "commission" ? "commission" : "";

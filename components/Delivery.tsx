@@ -191,7 +191,8 @@ export function Delivery() {
       /* a city Dukkan Ship no longer serves is never saved again: he chooses one it serves */
       if (!city || !shipServes(platform, city)) next.city = s.errCity;
       if (!isPickupAddress(address)) next.address = s.errAddress;
-      shipping = { mode: "seen", kind: 0, name: s.seenName, phone: "", city, address: cleanLine(address, 120), ...(speeds.length ? { speeds } : {}), ...(free ? { free } : {}) };
+      /* a city Diwan renamed since he chose it is saved under its name now (what the picker shows) */
+      shipping = { mode: "seen", kind: 0, name: s.seenName, phone: "", city: shipCityShown(platform, city, lang) || city, address: cleanLine(address, 120), ...(speeds.length ? { speeds } : {}), ...(free ? { free } : {}) };
     } else if (mode === "own") {
       if (visibleLength(name) < 2) next.name = s.errName;
       if (!isJordanMobile(phone)) next.phone = s.phoneInvalid;

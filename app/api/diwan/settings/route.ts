@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { enPath, SITE_PAGES } from "@/components/site/sitePages";
 import type { NextRequest } from "next/server";
-import { cleanSetting, LIMITS, renameSpeedCities, SETTING_DEFAULTS, SETTING_KEYS, speedsLeftWithoutCity, type FastLevel, type SettingKey } from "@/components/diwan/platformSettings";
+import { cityMoves, cleanSetting, formerAfter, LIMITS, renameSpeedCities, SETTING_DEFAULTS, SETTING_KEYS, speedsWithoutCity, type FastLevel, type SettingKey } from "@/components/diwan/platformSettings";
 import { cleanLine } from "@/components/safe";
 import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
@@ -9,7 +9,7 @@ import { audit, staffRoute } from "@/server/staff";
 import { forgetConfirmation, hasRealPassword, staffConfirmed } from "@/server/staffConfirm";
 import { inTransaction } from "@/server/tickets";
 import { notify } from "@/server/notify";
-import type { CommissionSettings, DukkanShip, PaymentMethods } from "@/components/diwan/platformSettings";
+import type { Bi, CommissionSettings, DukkanShip, PaymentMethods } from "@/components/diwan/platformSettings";
 import { orderPays } from "@/components/safeOrder";
 import { storePaysFrom } from "@/server/storeOrders";
 import { plainParams } from "@/server/crypto";
@@ -49,8 +49,11 @@ export const GET = staffRoute("settings", async (_req, me) => {
     CliQ keeps it (server/commission.ts keepCliqIfOnlyWay, cliq_kept), so its checkout still works; the save is answered
     409 "confirm" with how many such stores (`stores`, `why: "cliq"`) until it is sent again with `confirm: true`.
     Dukkan Ship's cities: the Cities card sends `renamed` ([{ from, to }], English names) with a city renamed in place,
-    so the faster speeds running in it keep it under its new name; a change of the cities that would leave a switched-on
-    speed with no city is refused (400 "speed-cities", `speeds`: which).
+    so the faster speeds running in it keep it under its new name. A renamed city (either language) keeps its old names
+    in the setting (`former`, platformSettings shipCityOf) and the stores picking up from it get its new name
+    (shops.pickup_city), so none of them is told it is no longer served; any save that would leave a switched-on speed with no
+    city (a city taken off, a stale Speeds draft, a speed switched on with none) is refused (400 "speed-cities", `speeds`:
+    which).
     The legal pages new stores start with are locked: only an owner who typed his password again in the last 10 minutes
     (POST ./unlock) can save them (403 "owner-only" / "locked"), and the save locks them again. */
 export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
@@ -86,6 +89,8 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
   const REFUSED = new Error("refused");
   let refusal: { result: "all-off" } | { result: "confirm"; stores: number; why?: "cliq" } | { result: "speed-cities"; speeds: FastLevel[] } | null = null;
   let payOff: string[] = [];
+  /* Dukkan Ship: what each city of the list saved before became (cityMoves) */
+  let moves: { from: Bi; to: Bi | null }[] = [];
   const out = await inTransaction(async (c) => {
     /* the row exists before it is locked, so a first save of a setting is locked too */
     await c.query(
@@ -97,12 +102,19 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
     const now = cleanSetting(key, saved) ?? SETTING_DEFAULTS[key];
     /* a renamed city: the speeds running in it follow it (renameSpeedCities) */
     const base = renamed.size ? renameSpeedCities(now as DukkanShip, renamed) : now;
-    const value = cleanSetting(key, part ? { ...(base as Record<string, unknown>), ...part } : body?.value);
+    let value = cleanSetting(key, part ? { ...(base as Record<string, unknown>), ...part } : body?.value);
     /* thrown, so the transaction is rolled back and nothing (not even the starting row above) is kept */
     if (value === null) throw BAD;
-    /* Dukkan Ship's cities changed: no switched-on speed may be left running nowhere */
-    if (key === "dukkan_ship" && JSON.stringify((now as DukkanShip).cities) !== JSON.stringify((value as DukkanShip).cities)) {
-      const speeds = speedsLeftWithoutCity(now as DukkanShip, value as DukkanShip);
+    if (key === "dukkan_ship") {
+      /* what each city became (kept, renamed in either language, or taken off), and the old names of the renamed ones:
+         worked out here from what was saved, never taken from the browser */
+      const was = now as DukkanShip;
+      const { former: _sent, ...rest } = value as DukkanShip;
+      moves = cityMoves(was.cities, rest.cities, renamed);
+      const former = formerAfter(was, rest.cities, moves);
+      value = { ...rest, ...(former.length ? { former } : {}) };
+      /* no switched-on speed may be left running nowhere, whichever card saved */
+      const speeds = speedsWithoutCity(value as DukkanShip);
       if (speeds.length) {
         refusal = { result: "speed-cities", speeds };
         throw REFUSED;
@@ -140,6 +152,8 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
       }
     }
     await c.query(`UPDATE platform_settings SET value = $2, updated_by = $3, updated_at = now() WHERE key = $1`, plainParams([key, JSON.stringify(value), me.id]));
+    /* the stores picking up from a renamed city: its new name, in the language they saved it in (Diwan's counts) */
+    if (key === "dukkan_ship") await carryRenamedCities(c, moves);
     /* the log keeps the value that was in effect before the save (the starting one on a first save, flagged "first"), so
        every change can be told from what to what, e.g. Dukkan Ship's price history */
     return { before: now, first: rows[0]?.updated_by == null, value };
@@ -168,22 +182,33 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
     }
   }
   if (key === "store_legal_templates") await forgetConfirmation(req);
-  if (key === "dukkan_ship") await tellCityGone(out.before as DukkanShip, value as DukkanShip);
+  if (key === "dukkan_ship") await tellCityGone(out.before as DukkanShip, moves);
   if (key === "payment_methods") await tellPayOff(payOff);
   return answer({ result: "ok", value });
 });
 
-/* Cities taken off Dukkan Ship's list: the merchants whose saved pickup city is one of them (saved in English or Arabic)
-   get a message in their bell saying to choose another pickup city (their Home and Delivery options say so too). Sent
-   after the save, once per store; a failure is logged and does not undo the save. */
-async function tellCityGone(before: DukkanShip, after: DukkanShip) {
-  const gone = before.cities.filter((c) => !after.cities.some((x) => x.en === c.en || x.ar === c.ar));
+/* A city renamed in this save (moves: cityMoves): the stores whose pickup city is its old name, English or Arabic, get
+   the new one in the same language. Only Diwan reads shops.pickup_city; a merchant's own pages find the city by its old
+   name too (platformSettings shipCityOf), and his next setup save writes his saved name back, which shipCityOf finds. */
+async function carryRenamedCities(c: { query: (sql: string, values?: unknown[]) => Promise<unknown> }, moves: { from: Bi; to: Bi | null }[]) {
+  for (const { from, to } of moves) {
+    if (!to) continue;
+    for (const [old, now] of [[from.en, to.en], [from.ar, to.ar]])
+      if (old !== now) await c.query(`UPDATE shops SET pickup_city = $2 WHERE ship_mode = 'seen' AND pickup_city = $1`, plainParams([old, now]));
+  }
+}
+
+/* Cities taken off Dukkan Ship's list (a renamed one is not: moves, cityMoves): the merchants whose saved pickup city is
+   one of them (saved in English or Arabic, or a name it had before a rename) get a message in their bell saying to choose
+   another pickup city (their Home and Delivery options say so too). Sent after the save, once per store; a failure is
+   logged and does not undo the save. */
+async function tellCityGone(before: DukkanShip, moves: { from: Bi; to: Bi | null }[]) {
+  const gone = moves.flatMap((m) => (m.to ? [] : [m.from]));
   if (!gone.length) return;
   try {
     const pool = await db();
-    const { rows } = await pool.query(`SELECT account_id, pickup_city FROM shops WHERE ship_mode = 'seen' AND pickup_city = ANY($1::text[])`, [
-      gone.flatMap((c) => [c.en, c.ar]),
-    ]);
+    const names = gone.flatMap((c) => [c.en, c.ar, ...(before.former ?? []).filter((f) => f.en === c.en).map((f) => f.name)]);
+    const { rows } = await pool.query(`SELECT account_id, pickup_city FROM shops WHERE ship_mode = 'seen' AND pickup_city = ANY($1::text[])`, [names]);
     for (const r of rows as { account_id: string; pickup_city: string }[]) await notify(r.account_id, "shipCityGone", { city: r.pickup_city });
   } catch (e) {
     console.error("[settings] ship city notices", e);

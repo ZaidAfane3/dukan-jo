@@ -79,12 +79,18 @@ function localList(): AppNotification[] {
 
 const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "twoStepOn", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "commissionConfirmed", "commissionRejected", "objectionAnswered"]);
 let serverList: AppNotification[] = [];
+/* the server's list has been answered at least once since the page loaded (an empty answer counts) */
+let serverAnswered = false;
 let loading: Promise<void> | null = null;
 /* a request asked for after the one on its way (refreshServerNotifications `again`) */
 let again: Promise<void> | null = null;
 
 /** True when the bell (and Support) talk to the server: a merchant is signed in and the tour is not running */
 export const serverMode = () => typeof window !== "undefined" && !demoActive() && !!signedInAs();
+
+/** True when getNotifications() holds the whole list: the server's part has been answered once since the page
+    loaded, or there is no server part (the tour, signed out). Before that it holds only this tab's own notices. */
+export const notificationsComplete = () => serverAnswered || !serverMode();
 
 const changed = () => window.dispatchEvent(new Event(EVENT));
 
@@ -119,6 +125,7 @@ export function refreshServerNotifications(o: { again?: boolean } = {}): Promise
           at: Number(x.ts) || 0,
           read: !!x.read,
         }));
+      serverAnswered = true;
       changed();
     })
     .catch(() => {

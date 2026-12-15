@@ -117,7 +117,7 @@ export function ShopCommission({ id, onChange }: { id: string; onChange?: () => 
               <div className={`${card} space-y-3`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-bold">{t("Where the store stands", "وضع المتجر")}</h3>
-                  {d.card.kept && <Badge tone="blue">{t("CliQ kept from before the cards", "كليك محفوظ من قبل البطاقات")}</Badge>}
+                  {d.card.kept && <Badge tone="blue">{t("CliQ kept for this store", "كليك محفوظ لهذا المتجر")}</Badge>}
                 </div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                   <dt className="text-muted">{t("Dukkan Card", "بطاقة دكان")}</dt>

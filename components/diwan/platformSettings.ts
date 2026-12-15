@@ -21,8 +21,15 @@ export type ThemePay = (typeof THEME_PAYS)[number];
 export const THEME_CHECKOUT_CHARGES = false;
 export type Bi = { en: string; ar: string };
 /* Dukkan Ship, Dukkan's own delivery service: its flat price per order (also what a store's customer pays for delivery), the
-   cities it picks up from, the short line under the price, the points listed beside it and its delivery speeds (`levels`) */
-export type DukkanShip = { price: number; cities: Bi[]; policy: Bi; features: Bi[]; levels: ShipLevels; rules: DeliveryRules };
+   cities it picks up from, the short line under the price, the points listed beside it and its delivery speeds (`levels`).
+   `former`: the names its cities had before Diwan renamed them (kept by the server, never edited: formerAfter) */
+export type DukkanShip = { price: number; cities: Bi[]; policy: Bi; features: Bi[]; levels: ShipLevels; rules: DeliveryRules; former?: FormerCity[] };
+/* A name (English or Arabic) a city of Dukkan Ship's list had before it was renamed, and the English name of that city
+   now. A store keeps its pickup city as the merchant saved it (his setup, shops.pickup_city), so a renamed city must
+   still be found under its old name (shipCityOf), or every store there would read "no longer picks up from" it. */
+export type FormerCity = { name: string; en: string };
+/* the most former names kept (the oldest go first) */
+const FORMER_MAX = 120;
 
 /* Free delivery and speeds, for every store (owner, 14 Dec 2026: "all those details should be changeable"; "own
    courier speeds optional, they fill them as they want, Dukkan Ship adjustable from Diwan"). Kept with Dukkan Ship's
@@ -541,14 +548,63 @@ export function renameSpeedCities(v: DukkanShip, renamed: ReadonlyMap<string, st
   return { ...v, levels: { ...v.levels, express: move(v.levels.express), sameDay: move(v.levels.sameDay) } };
 }
 
-/** The faster speeds a change of Dukkan Ship's cities leaves switched on with no city at all (they had some before): the
-    speed would stop everywhere while merchants still offer it, so the server refuses that save */
-export function speedsLeftWithoutCity(before: DukkanShip, after: DukkanShip): FastLevel[] {
-  if (!after.levels.on) return [];
+/* The former names of a dukkan_ship value: only those of a city still on the list and not the name of a city on it now
+   (a city named so again is that city); one name once, the newest kept. Anything unusable is left out, never refused. */
+function formerOf(v: unknown, cities: Bi[]): FormerCity[] {
+  if (!Array.isArray(v)) return [];
+  const out: FormerCity[] = [];
+  for (const x of v.slice().reverse()) {
+    if (!isObj(x)) continue;
+    const name = cleanLine(x.name, LIMITS.city);
+    const en = cleanLine(x.en, LIMITS.city);
+    if (!visibleLength(name) || !cities.some((c) => c.en === en) || cities.some((c) => c.en === name || c.ar === name)) continue;
+    if (!out.some((y) => y.name === name)) out.push({ name, en });
+    if (out.length >= FORMER_MAX) break;
+  }
+  return out.reverse();
+}
+
+/** The city of Dukkan Ship's list a saved pickup city is (its name now in either language, or a name it had before
+    Diwan renamed it), or undefined when the list no longer has it. "" is no city. */
+export function shipCityOf(v: Pick<DukkanShip, "cities" | "former">, name: string): Bi | undefined {
+  if (!name) return undefined;
+  const now = v.cities.find((c) => c.en === name || c.ar === name);
+  if (now) return now;
+  const en = v.former?.find((f) => f.name === name)?.en;
+  return en === undefined ? undefined : v.cities.find((c) => c.en === en);
+}
+
+/** What each city of a save's `before` list became in its `after` list: the same English name, a rename the Cities card
+    sent (`renamed`: English name before → after), or the same Arabic name (its English name changed); `to` null: taken
+    off the list */
+export function cityMoves(before: Bi[], after: Bi[], renamed: ReadonlyMap<string, string>): { from: Bi; to: Bi | null }[] {
+  return before.map((from) => {
+    const ren = renamed.get(from.en);
+    const to = after.find((c) => c.en === from.en) ?? (ren !== undefined ? after.find((c) => c.en === ren) : undefined) ?? after.find((c) => c.ar === from.ar) ?? null;
+    return { from, to };
+  });
+}
+
+/** The former names after a save (`moves`: cityMoves): the ones kept before, following their city if it was renamed now
+    (dropped with a city taken off), and each name a renamed city had in this save, in either language */
+export function formerAfter(before: DukkanShip, after: Bi[], moves: { from: Bi; to: Bi | null }[]): FormerCity[] {
+  const target = (en: string) => moves.find((m) => m.from.en === en)?.to?.en ?? null;
+  const kept = (before.former ?? []).flatMap((f) => {
+    const en = target(f.en);
+    return en === null ? [] : [{ name: f.name, en }];
+  });
+  const added = moves.flatMap(({ from, to }) => (to ? [from.en, from.ar].filter((n) => n !== to.en && n !== to.ar).map((name) => ({ name, en: to.en })) : []));
+  return formerOf([...kept, ...added], after);
+}
+
+/** The faster speeds a Dukkan Ship value has switched on with no city at all: such a speed would stop everywhere while
+    merchants still offer it, so the server refuses any save that leaves one, whatever the save changed (a city taken
+    off or renamed by another staff member while a Speeds draft was open, a speed switched on again with none, ...) */
+export function speedsWithoutCity(v: DukkanShip): FastLevel[] {
+  if (!v.levels.on) return [];
   return FAST_LEVELS.filter((k) => {
-    const was = before.levels[k].cities;
-    const now = after.levels[k].cities;
-    return after.levels[k].on && now !== null && now.length === 0 && (was === null || was.length > 0);
+    const cities = v.levels[k].cities;
+    return v.levels[k].on && cities !== null && cities.length === 0;
   });
 }
 
@@ -622,7 +678,8 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       const levels = levelsOf(v.levels, cities);
       const rules = rulesOf(v.rules);
       if (!levels || !rules) return null;
-      return { price: Number(p), cities, features, policy: { en: cleanLine(v.policy.en, LIMITS.shipPolicy), ar: cleanLine(v.policy.ar, LIMITS.shipPolicy) }, levels, rules };
+      const former = formerOf(v.former, cities);
+      return { price: Number(p), cities, features, policy: { en: cleanLine(v.policy.en, LIMITS.shipPolicy), ar: cleanLine(v.policy.ar, LIMITS.shipPolicy) }, levels, rules, ...(former.length ? { former } : {}) };
     }
 
     case "store_legal_templates": {

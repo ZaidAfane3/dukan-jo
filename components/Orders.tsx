@@ -551,8 +551,6 @@ export function Orders() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, filter, serverState, allLoaded]);
 
-  const current = all.find((x) => keyOf(x) === selected) ?? null;
-
   /* "Load more": the next older page of his store orders, added below. With a status or a search picked (and their
      pages from the server in: `view`), the next older page of those orders only, so each click adds orders the list
      shows (before, it went on with every order, and a click could add none of them: testing PERF-013) */
@@ -676,6 +674,8 @@ export function Orders() {
       const moved = (x: Row): Row => (x.serverId === serverId ? { ...x, status: st, ...(x.status !== st ? { archived: closes ? Date.now() : undefined, boardAt: undefined } : {}) } : x);
       serverNow.current = serverNow.current.map(moved);
       setServerOrders((list) => list.map(moved));
+      /* one opened from the table's archive lists (not in the board's pages) shows its new status there too */
+      setArch((a) => a && { ...a, rows: a.rows.map(moved) });
       /* the counts follow at once (the next list brings the server's own) */
       /* (the counts are the board's: one that went into the archive is not counted in its new status) */
       if (from && from !== st) setServerCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - 1), [st]: c[st] + (closes ? 0 : 1) } : c));
@@ -766,6 +766,7 @@ export function Orders() {
       const paid = (x: Row): Row => (x.serverId === serverId ? { ...x, payment: "paid" } : x);
       serverNow.current = serverNow.current.map(paid);
       setServerOrders((list) => list.map(paid));
+      setArch((a) => a && { ...a, rows: a.rows.map(paid) });
       if (j?.moved === true) void pullOnlineKeys();
       return;
     }
@@ -778,8 +779,10 @@ export function Orders() {
         .then((g: { orders?: unknown } | null) => {
           const got = serverRows(g?.orders).find((x) => x.serverId === serverId);
           if (!got) return;
-          serverNow.current = serverNow.current.map((x) => (x.serverId === serverId ? got : x));
-          setServerOrders((list) => list.map((x) => (x.serverId === serverId ? got : x)));
+          const take = (x: Row): Row => (x.serverId === serverId ? got : x);
+          serverNow.current = serverNow.current.map(take);
+          setServerOrders((list) => list.map(take));
+          setArch((a) => a && { ...a, rows: a.rows.map(take) });
         })
         .catch(() => {
           /* offline: the next list brings it */
@@ -882,12 +885,18 @@ export function Orders() {
 
   /* the table: every order on the board, one status, or the archived ones. Cancelled and refunded orders are in the
      archive (components/orderArchive.ts), so their chips show them from there (that status's own archive pages), with
-     any he put back on the board */
-  const closedChip = chip !== "all" && chip !== "arch" && archivedAtOnce(chip);
+     any he put back on the board. With Diwan's archive off there is no archive: they are board orders like the others,
+     with the board's own "Load more" (the archive's pages would be empty) */
+  const closedChip = setting.on && chip !== "all" && chip !== "arch" && archivedAtOnce(chip);
   const archKey = layout === "table" && (chip === "arch" || closedChip) ? (chip === "arch" ? "view=archive" : `view=archive&status=${chip}`) : "";
   const archRows = arch && arch.key === archKey ? arch.rows : null;
+  /* every order the page holds: the board's pages and the archive list open in the table (an archived order is only in
+     the latter), so clicking one opens it, the selection bar prints it and a status change shows on it */
+  const pageRows = archRows ? [...all, ...archRows.filter((x) => !all.some((y) => keyOf(y) === keyOf(x)))] : all;
+  const current = pageRows.find((x) => keyOf(x) === selected) ?? null;
+  /* (one moved off the archive from here is on the board again: it leaves «المؤرشفة») */
   const archivedList = useMemo(
-    () => [...orders.filter((x) => !onBoard(x)), ...(archRows ?? [])].sort(byNew),
+    () => [...orders.filter((x) => !onBoard(x)), ...(archRows ?? []).filter((x) => !!x.archived)].sort(byNew),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [orders, archRows, setting.on, setting.hours],
   );
@@ -995,6 +1004,7 @@ export function Orders() {
       const put = (x: Row): Row => (x.serverId && ids.includes(x.serverId) ? { ...x, archived: on ? now : undefined } : x);
       serverNow.current = serverNow.current.map(put);
       setServerOrders((list) => list.map(put));
+      setArch((a) => a && { ...a, rows: a.rows.map(put) });
       setServerCounts((c) => (c ? { ...c, delivered: Math.max(0, c.delivered + (on ? -ids.length : ids.length)) } : c));
     };
     mark(true);
@@ -1079,7 +1089,7 @@ export function Orders() {
     });
   };
   const allPicked = (rows: Row[]) => rows.length > 0 && rows.every((x) => sel.has(keyOf(x)));
-  const picked = all.filter((x) => sel.has(keyOf(x)));
+  const picked = pageRows.filter((x) => sel.has(keyOf(x)));
   const anyNext = picked.some((x) => nextStage(x.status));
   const allDone = picked.length > 0 && picked.every((x) => x.status === "delivered") && setting.on;
   const endSelection = () => {

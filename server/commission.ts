@@ -33,9 +33,11 @@ const DAY = 24 * HOUR;
 
 /** An order that counts: not a card or CliQ order nobody marked paid (a test order) */
 export const COUNTED = `NOT (o.payment_method IN ('card', 'cliq') AND o.payment_status <> 'paid')`;
-/** When an order was delivered. Orders delivered before delivered_at was kept (2026-12-12) have none: Dukkan Ship's mark
-    (ship_at) or the order's last change (updated_at) stands for it. */
-export const DELIVERED_AT = `COALESCE(o.delivered_at, o.ship_at, o.updated_at)`;
+/** When an order was delivered, for its commission: the FIRST time it became delivered (first_delivered_at, never
+    changed after: storeOrders deliveredSet), so moving it out of Delivered and back never restarts its time to pay.
+    Orders delivered before first_delivered_at was kept have their delivered_at; orders delivered before that was kept
+    (2026-12-12) have neither: Dukkan Ship's mark (ship_at) or the order's last change (updated_at) stands for it. */
+export const DELIVERED_AT = `COALESCE(o.first_delivered_at, o.delivered_at, o.ship_at, o.updated_at)`;
 
 /** Before Diwan changes a commission rate or hours to pay (Dukkan's default, or one store's own), every order still
     without its own (placed before orders kept theirs: store_orders.commission_bp / commission_hours NULL) is given the
@@ -78,7 +80,7 @@ export async function deliveredCount(accountId: string | number, q?: Q): Promise
 
 /** A store's card and whether CliQ is open to its customers: from the Silver card, or kept (cliq_kept): because the store
     had CliQ on before the cards came (written once by server/schema.ts), or because its card fell below Silver while
-    CliQ was its only way to pay (keepCliqIfOnlyWay below) */
+    CliQ was open and its only way to pay (keepCliqIfOnlyWay below) */
 export async function cardOf(accountId: string | number, q?: Q, settings?: CommissionSettings) {
   const c = await pool(q);
   const [s, delivered, kept] = await Promise.all([
@@ -128,8 +130,10 @@ export async function keepCliq(c: Q, accountIds: readonly (string | number)[]): 
 
 /** CliQ closes for a store when its card falls below Silver (a delivered order refunded or moved back). A published store
     whose only way to pay is CliQ keeps it then (cliq_kept), so its customers can still order (owner, 15 Dec 2026: the
-    safest for them). `dukkanOn`: the ways to pay Dukkan has on now (storeOrders storePaysFrom). Run after the change,
-    inside its transaction. */
+    safest for them). Only for a store CliQ was open to before the change: the caller checks that first (storeOrders
+    keepCliqAfterUndelivered), so a store that never reached Silver can't open CliQ for good by moving an order back.
+    `dukkanOn`: the ways to pay Dukkan has on now (storeOrders storePaysFrom). Run after the change, inside its
+    transaction. */
 export async function keepCliqIfOnlyWay(c: Q, accountId: string | number, dukkanOn: readonly Payment[]): Promise<void> {
   if ((await cardOf(accountId, c)).cliqOpen) return;
   const { rows } = await c.query(`SELECT store_pays FROM shops WHERE account_id = $1 AND published`, [accountId]);

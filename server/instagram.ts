@@ -27,6 +27,12 @@ const POST_FIELDS = "id,caption,media_type,media_url,thumbnail_url,permalink,tim
 /* how long one call to Instagram, and one picture, may take */
 const GRAPH_WAIT = 20_000;
 const PICTURE_WAIT = 20_000;
+/* the most one import call spends reading posts and fetching pictures, all together: well inside the page's wait
+   (components/InstagramImport.tsx WAIT, 90 s), so the products it makes are always answered to the page. A post not
+   read or with no picture fetched by then fails as "pictures"; he imports it again. */
+const IMPORT_FETCH_BUDGET = 60_000;
+/* less time left than this: nothing more is asked */
+const MIN_WAIT = 1_000;
 /* the most pictures a product has (components/Products.tsx MAX_PHOTOS, records.ts cleanProduct) */
 const MAX_PICTURES = 6;
 /* pictures fetched at the same time, for one import call */
@@ -52,12 +58,12 @@ export function cleanToken(v: unknown): string | null {
 }
 
 /* One call to Instagram. The token goes in the address (Instagram's way); the address is never written to a log. */
-async function graph(url: URL, token: string): Promise<Record<string, unknown>> {
+async function graph(url: URL, token: string, wait = GRAPH_WAIT): Promise<Record<string, unknown>> {
   if (url.origin !== GRAPH) throw new IgError("down");
   url.searchParams.set("access_token", token);
   let r: Response;
   try {
-    r = await fetch(url, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(GRAPH_WAIT) });
+    r = await fetch(url, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(wait) });
   } catch {
     throw new IgError("down");
   }
@@ -72,11 +78,11 @@ async function graph(url: URL, token: string): Promise<Record<string, unknown>> 
   throw new IgError("down");
 }
 
-/** The Instagram account a token reads: { id, username }, or an IgError */
-export async function tokenAccount(token: string): Promise<{ id: string; username: string }> {
+/** The Instagram account a token reads: { id, username }, or an IgError. `wait`: the most to wait for Instagram. */
+export async function tokenAccount(token: string, wait = GRAPH_WAIT): Promise<{ id: string; username: string }> {
   const u = new URL(`${GRAPH}/me`);
   u.searchParams.set("fields", "id,username");
-  const j = await graph(u, token);
+  const j = await graph(u, token, wait);
   const id = typeof j.id === "string" || typeof j.id === "number" ? String(j.id) : "";
   const username = typeof j.username === "string" ? j.username.slice(0, 60) : "";
   if (!/^\d{1,40}$/.test(id) || !/^[A-Za-z0-9._]{1,60}$/.test(username)) throw new IgError("token");
@@ -167,13 +173,14 @@ export async function listPosts(token: string, max: number): Promise<{ posts: Ig
   return { posts, more };
 }
 
-/** One post of his, read again from Instagram (a post the list did not keep, see rememberPosts), or null when it is not his */
-export async function readPost(token: string, id: string): Promise<IgPost | null> {
+/** One post of his, read again from Instagram (a post the list did not keep, see rememberPosts), or null when it is not
+    his. `wait`: the most to wait for Instagram. */
+export async function readPost(token: string, id: string, wait = GRAPH_WAIT): Promise<IgPost | null> {
   if (!INSTAGRAM_ID.test(id)) return null;
   const u = new URL(`${GRAPH}/${id}`);
   u.searchParams.set("fields", POST_FIELDS);
   try {
-    return postOf(await graph(u, token));
+    return postOf(await graph(u, token, wait));
   } catch (e) {
     /* a post that is not there, or not his, is answered like a token that can't read it: only that post fails */
     if (e instanceof IgError && e.problem === "token") return null;
@@ -246,9 +253,9 @@ export async function importedOf(pool: Pick<Pool, "query">, accountId: string, i
 /* ---------------- pictures ---------------- */
 
 /** One picture's bytes from Instagram's picture servers, or null. A redirect is followed only to another of those
-    servers (at most 3); at most MEDIA_LIMITS.picture bytes; never longer than PICTURE_WAIT in all. */
-export async function fetchPicture(url: string): Promise<Uint8Array | null> {
-  const signal = AbortSignal.timeout(PICTURE_WAIT);
+    servers (at most 3); at most MEDIA_LIMITS.picture bytes; never longer than `wait` (PICTURE_WAIT) in all. */
+export async function fetchPicture(url: string, wait = PICTURE_WAIT): Promise<Uint8Array | null> {
+  const signal = AbortSignal.timeout(wait);
   let at = url;
   try {
     for (let hop = 0; hop < 4; hop++) {
@@ -322,7 +329,8 @@ const MAX_TOTAL = 20_000_000;
     store order at the same moment waits and then sees them; the page then fetches the products again
     (serverSync.ts pullOnlineKeys), and a page still holding an older list merges them in on its next save
     (components/listMerge.ts: an item only the server added is kept). `created`: the time each new product gets, newest
-    post first (the page gives the start of the import and each post's place in it). */
+    post first (the page gives the start of the import and each post's place in it). Reading the posts and fetching
+    their pictures stop at IMPORT_FETCH_BUDGET: what was fetched by then is still added. */
 export async function importPosts(
   pool: Pool,
   accountId: string,
@@ -331,6 +339,9 @@ export async function importPosts(
   o: { lang: "ar" | "en"; created: (id: string) => number },
 ): Promise<ImportResult> {
   const result: ImportResult = { added: [], skipped: [], failed: [] };
+  const until = Date.now() + IMPORT_FETCH_BUDGET;
+  /* the most the next call to Instagram may wait: PICTURE_WAIT / GRAPH_WAIT, or the time left when that is less */
+  const left = (most: number) => Math.min(most, until - Date.now());
   const done = await importedOf(pool, accountId, ids);
   const todo: IgPost[] = [];
   let tokenChecked = false;
@@ -339,18 +350,32 @@ export async function importPosts(
       result.skipped.push(id);
       continue;
     }
-    const post = rememberedPost(accountId, id) ?? (await readPost(token, id));
-    if (post) {
-      todo.push(post);
-      continue;
+    try {
+      let post = rememberedPost(accountId, id);
+      if (!post) {
+        if (left(GRAPH_WAIT) < MIN_WAIT) throw new IgError("down");
+        post = (await readPost(token, id, left(GRAPH_WAIT))) ?? undefined;
+      }
+      if (post) {
+        todo.push(post);
+        continue;
+      }
+      /* Instagram answers a post that is not there like a token that no longer works: the token is asked about once,
+         and one that no longer works stops the import (IgError "token") instead of failing every post as gone */
+      if (!tokenChecked) {
+        if (left(GRAPH_WAIT) < MIN_WAIT) throw new IgError("down");
+        await tokenAccount(token, left(GRAPH_WAIT));
+        tokenChecked = true;
+      }
+      result.failed.push({ id, why: "gone" });
+    } catch (e) {
+      /* out of time (not asked, or Instagram cut off at the end of the budget): this post fails, the call goes on */
+      if (e instanceof IgError && e.problem === "down" && left(GRAPH_WAIT) < MIN_WAIT) {
+        result.failed.push({ id, why: "pictures" });
+        continue;
+      }
+      throw e;
     }
-    /* Instagram answers a post that is not there like a token that no longer works: the token is asked about once, and
-       one that no longer works stops the import (IgError "token") instead of failing every post as gone */
-    if (!tokenChecked) {
-      tokenChecked = true;
-      await tokenAccount(token);
-    }
-    result.failed.push({ id, why: "gone" });
   }
 
   /* every picture of every post, fetched and kept a few at a time; a post keeps the ones that worked, in order */
@@ -359,7 +384,9 @@ export async function importPosts(
   const jobs = todo.flatMap((p) => p.pictures.map((url, i) => ({ post: p.id, i, url })));
   await eachLimited(jobs, PICTURES_AT_ONCE, async (j) => {
     if (problem.get(j.post) === "full" || problem.get(j.post) === "space") return;
-    const bytes = await fetchPicture(j.url);
+    /* out of time: the rest of the pictures are left (a post with none fails as "pictures") */
+    if (left(PICTURE_WAIT) < MIN_WAIT) return;
+    const bytes = await fetchPicture(j.url, left(PICTURE_WAIT));
     if (!bytes) return;
     const r = await putMedia(pool, accountId, "product", bytes).catch(() => null);
     if (r?.ok) kept.get(j.post)![j.i] = r.url;

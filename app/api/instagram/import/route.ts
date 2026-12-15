@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { answer, guarded, readJsonOr, startRunning, unreadable } from "@/server/auth";
 import { db } from "@/server/db";
 import { INSTAGRAM_ID } from "@/components/records";
+import { LIMITS } from "@/components/diwan/platformSettings";
 import { IgError, importPosts, readLink } from "@/server/instagram";
 import { igCall } from "../guard";
 
@@ -15,12 +16,16 @@ export const dynamic = "force-dynamic";
    Refused: 400 "invalid", 409 "not-connected", 400 "token" (Instagram no longer takes the token), 429 "busy" (an import
    of his is running already), "limit" or "slow-down", 502 "down". */
 
-/* the most posts one call takes: the page sends 5 */
+/* the most posts one call takes: the page sends 5 (components/InstagramImport.tsx IMPORT_BATCH) */
 const IMPORT_BATCH = 10;
+const PAGE_BATCH = 5;
+/* the calls one import may make in 15 minutes: twice the calls of the largest import Diwan can allow
+   (LIMITS.instagramPostsMax posts, 1,000 at 5 a call is 200), so the page's tries again after a refusal fit too */
+const IMPORT_CALLS = Math.ceil(LIMITS.instagramPostsMax / PAGE_BATCH) * 2;
 
 export const POST = guarded(async (req: NextRequest) => {
   /* a whole import is many calls (200 posts at 5 a call is 40) */
-  const g = await igCall(req, { name: "ig-import", max: 120, minutes: 15 });
+  const g = await igCall(req, { name: "ig-import", max: IMPORT_CALLS, minutes: 15 });
   if (!("a" in g)) return g;
   const read = await readJsonOr(req, 8_000);
   if (!("body" in read)) return unreadable(read.why);

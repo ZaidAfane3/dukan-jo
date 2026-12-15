@@ -7,6 +7,7 @@ import { invoiceEmailSoon } from "./invoiceEmails";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { audit, type Staff } from "./staff";
 import { holdsStockAfter } from "@/components/safeOrder";
+import { cliqOpenFor } from "./commission";
 import { archiveSet, deliveredSet, holdsStockNow, keepCliqAfterUndelivered, levelOf, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
 import { SHIP_LEVELS, type ShipLevel } from "@/components/diwan/platformSettings";
 import type { StockAlert } from "./stockAlerts";
@@ -207,12 +208,15 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
         alerts = m.alerts;
       }
     }
+    /* an undone delivery: whether CliQ was open to the store before it (keepCliqAfterUndelivered below) */
+    const undelivered = o.status === "delivered" && status !== "delivered";
+    const cliqWasOpen = undelivered && (await cliqOpenFor(o.account_id, c));
     await c.query(
       `UPDATE store_orders SET ship_state = $2, ship_note = $3, ship_at = $4, ship_staff = $5, status = $6, ${paidSet("$6")}, ${deliveredSet("$6")}, ${archiveSet("$6")}, stock_taken = $7${items !== null ? ", items = $8" : ""}, updated_at = now() WHERE id = $1`,
       [id, state, state === "failed" ? seal(note) : null, state === "waiting" ? null : new Date(), state === "waiting" ? null : me.id, status, holds, ...(items !== null ? [items] : [])],
     );
-    /* an undone delivery may take the store below Silver: CliQ stays when it is its only way to pay */
-    if (o.status === "delivered" && status !== "delivered") await keepCliqAfterUndelivered(c, o.account_id);
+    /* an undone delivery may take the store below Silver: CliQ stays when it was open and is its only way to pay */
+    if (undelivered) await keepCliqAfterUndelivered(c, o.account_id, cliqWasOpen);
     if (state === "delivered" && o.ship_state !== "delivered") await notify(o.account_id, "shipDelivered", { number: o.number }, c);
     if (state === "failed") await notify(o.account_id, "shipFailed", { number: o.number, note }, c);
     await c.query("COMMIT");
