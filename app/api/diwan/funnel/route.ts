@@ -6,8 +6,8 @@ import { staffRoute } from "@/server/staff";
 
 export const dynamic = "force-dynamic";
 
-/* How far the shops that signed up in a period got: signed up, finished setup (6 of 6), added a product, published,
-   got a first order. period: 7, 30 or 90 (days) or all. Each step counts the shops that reached it, whatever the
+/* How far the shops that signed up in a period got: signed up, finished setup (6 of 6), added a product, published (opened to
+   customers at least once), got a first order. period: 7, 30 or 90 (days) or all. Each step counts the shops that reached it, whatever the
    order they did things in.
    heard: how the same shops' merchants heard about Dukkan (the «كيف سمعت عن دكان؟» pop-up, components/HeardAbout.tsx):
    a count per answer, each with its words from Diwan's heard_about setting (null for a choice since removed: shown by
@@ -20,7 +20,9 @@ export const GET = staffRoute("shops.read", async (req) => {
     `SELECT count(*)::int AS signed_up,
             count(*) FILTER (WHERE setup_done >= 6)::int AS setup,
             count(*) FILTER (WHERE product_count > 0 OR first_product_at IS NOT NULL)::int AS product,
-            count(*) FILTER (WHERE published OR published_at IS NOT NULL)::int AS published,
+            /* published: opened to customers at least once. Since 15 Dec 2026 a finished setup leaves the store closed
+               («جاهز، لم يُفتح بعد») until its merchant opens it, so being published (or published_at) no longer says that */
+            count(*) FILTER (WHERE opened_at IS NOT NULL)::int AS published,
             /* a platform figure: only an order a customer placed on its page that is not a card/CliQ test order (the
                merchant's own rule, server/shops.ts STORE_ORDERS_SQL); orders he added himself are not counted here
                (STORE_PAGE_SQL) */

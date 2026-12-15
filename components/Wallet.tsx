@@ -72,10 +72,13 @@ type W = ReturnType<typeof words>;
 
 /* ---------- the period ---------- */
 const monthStart = (today: string) => `${today.slice(0, 7)}-01`;
+type Period = ReturnType<typeof periodOf>;
 function periodOf(per: Per, range: Range, today: string) {
   if (range) return { from: range.from, to: range.to, kind: range.from === range.to ? (range.from === today ? ("day" as const) : ("date" as const)) : ("range" as const) };
   return per === "day" ? { from: today, to: today, kind: "day" as const } : { from: monthStart(today), to: today, kind: "month" as const };
 }
+/* the day a year after a Jordan day (a range's longest end): "2025-03-04" → "2026-03-03" */
+const yearAfter = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 364 * 86_400_000).toISOString().slice(0, 10);
 /* a Jordan day ("2026-12-12") written in the page's language; noon UTC keeps it on its own day */
 const dayDate = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
@@ -231,6 +234,7 @@ function emptyWallet(from: string, to: string, today: string): WalletData {
     notice: null,
     pays: ["cash"],
     rows: [],
+    rowsCut: 0,
     now: Date.now(),
   };
 }
@@ -250,9 +254,14 @@ export function Wallet() {
   const [per, setPer] = useState<Per>("month");
   const [range, setRange] = useState<Range>(null);
   const [rangeOpen, setRangeOpen] = useState(false);
-  const p = periodOf(per, range, today);
+  /* the period whose figures are on screen: the heading, the figures and the table's period always name the same one,
+     so while a new period loads (or if it fails) everything still speaks of the last one that came back */
+  const [shown, setShown] = useState<Period | null>(null);
+  const p = shown ?? periodOf(per, range, today);
   const [data, setData] = useState<WalletData | null>(null);
   const [failed, setFailed] = useState(false);
+  /* only the latest request's answer counts: a quick daily → monthly switch never writes the daily answer last */
+  const asked = useRef(0);
   const [tab, setTab] = useState<Tab>("all");
   const [modal, setModal] = useState<Modal>(null);
   const tableRef = useRef<HTMLElement>(null);
@@ -262,10 +271,16 @@ export function Wallet() {
     const day = storeToday();
     setToday(day);
     const q = periodOf(per, range, day);
-    if (!onServer()) return setData(emptyWallet(q.from, q.to, day));
+    const n = ++asked.current;
+    if (!onServer()) {
+      setShown(q);
+      return setData(emptyWallet(q.from, q.to, day));
+    }
     const r = await merchantCall(`/api/wallet?from=${q.from}&to=${q.to}`, "GET");
+    if (n !== asked.current) return;
     if (r?.status === 200 && r.data.wallet) {
       setFailed(false);
+      setShown(q);
       setData(r.data.wallet as WalletData);
     } else setFailed(true);
   }, [per, range]);
@@ -433,9 +448,11 @@ export function Wallet() {
           </div>
         </div>
 
-        {failed && !d && (
+        {failed && (
           <p role="alert" className="rounded-xl bg-amber-500/15 px-4 py-3 text-sm font-medium text-amber-900">
-            {t("تعذّر تحميل المحفظة الآن. حاول مجددًا بعد قليل.", "Your Wallet couldn't load right now. Try again in a moment.")}{" "}
+            {d
+              ? t("تعذّر تحميل الفترة التي اخترتها، فالأرقام أدناه ما زالت للفترة السابقة. حاول مجددًا بعد قليل.", "The period you picked couldn't load, so the figures below are still for the previous one. Try again in a moment.")
+              : t("تعذّر تحميل المحفظة الآن. حاول مجددًا بعد قليل.", "Your Wallet couldn't load right now. Try again in a moment.")}{" "}
             <button type="button" className="font-bold underline underline-offset-2" onClick={() => void load()}>
               {t("حاول مجددًا", "Try again")}
             </button>
@@ -564,10 +581,20 @@ function PeriodControls({ w, per, range, today, open, setOpen, pick, pickRange }
       document.removeEventListener("keydown", esc);
     };
   }, [open, setOpen]);
+  /* a range is at most a year (the Wallet's answer refuses more than 400 days): a later end is brought back to a year
+     after the start, the end field shows it and a line under the picker says so */
+  const [capped, setCapped] = useState(false);
   const apply = (a: string, b: string) => {
     if (!a) return;
-    const end = b && b >= a ? b : a;
-    pickRange({ from: a, to: end > today ? today : end });
+    let end = b && b >= a ? b : a;
+    if (end > today) end = today;
+    const most = yearAfter(a);
+    setCapped(end > most);
+    if (end > most) {
+      end = most;
+      setTo(end);
+    }
+    pickRange({ from: a, to: end });
   };
   return (
     <div className="wl-perw" ref={box}>
@@ -609,6 +636,7 @@ function PeriodControls({ w, per, range, today, open, setOpen, pick, pickRange }
               apply(r.start, r.end);
             }}
           />
+          {capped && <p style={{ fontSize: 12, fontWeight: 500, color: "var(--w-muted)" }}>{t("الفترة سنة على الأكثر، فقصّرنا نهايتها.", "A range is a year at most, so its end was brought forward.")}</p>}
         </div>
       )}
     </div>
@@ -1038,6 +1066,15 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
           </tbody>
         </table>
       </div>
+      {/* the table keeps the period's newest settled orders (server/commission.ts ROWS_MAX); every order still owing is
+          always in it, so only older paid ones can be left out, and it says how many */}
+      {tab !== "due" && d.rowsCut > 0 && (
+        <p className="mt-3 text-xs font-medium text-muted">
+          {lang === "ar"
+            ? `لا يظهر هنا ${ordersText(d.rowsCut, "ar")} أقدم من هذه الفترة لا عمولة مستحقة عليها. كل طلب عليه عمولة مستحقة ظاهر في الجدول.`
+            : `${ordersText(d.rowsCut, "en")} from earlier in this period, with nothing left to pay, ${d.rowsCut === 1 ? "isn't" : "aren't"} shown here. Every order with commission due is in the table.`}
+        </p>
+      )}
     </section>
   );
 }

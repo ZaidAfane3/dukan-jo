@@ -160,7 +160,8 @@ export function salesFigures(orders: CountedOrder[], products: Product[], span: 
   const costed = new Set<string>();
   for (const o of list) {
     sales += o.total;
-    discounts += o.coupon?.discount ?? 0;
+    /* every discount, typed code or automatic (records.ts Order.discount; the coupon for older orders) */
+    discounts += o.discount ?? o.coupon?.discount ?? 0;
     if (o.delivery !== undefined) {
       shipping += o.delivery;
       shippingSaved = true;

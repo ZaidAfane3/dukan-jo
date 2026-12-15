@@ -94,6 +94,11 @@ const pausedIn = (v: string | null) => {
   const m = parsed(v);
   return !!m && typeof m === "object" && (m as { on?: unknown }).on === true;
 };
+/* closed since the setup ended, never opened yet (components/maintenance.ts `ready`) */
+const readyIn = (v: string | null) => {
+  const m = parsed(v);
+  return pausedIn(v) && (m as { ready?: unknown }).ready === true;
+};
 
 /** All of the account's saved data, as { key: value }, or only the keys asked for (?keys=a,b). "rev": the newest store
     order the saved products and coupons include, read in the same query so it always matches them. "times": when each
@@ -373,6 +378,18 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       };
       const before = (k: string) => was.get(k) ?? null;
       const isLive = (get: (k: string) => string | null) => get("seen-storefront") !== null && !pausedIn(get("seen-maintenance"));
+      /* the closed "ready" mark belongs to the design's first save only (Designer.tsx sends it when its own copy has no
+         design yet). A designer whose copy is behind (another device finished the setup since, and may have opened the
+         store) sends it with a design the server already has: never kept then, whatever happens to the design, so an
+         open store is never closed by it. Dropped, and answered "stale" with the server's copy for the browser to take
+         back (the same copy as sent: taken without a word). */
+      const sentPause = set.findIndex(([k]) => k === "seen-maintenance");
+      if (sentPause >= 0 && before("seen-storefront") !== null && readyIn(set[sentPause][1] as string)) {
+        set.splice(sentPause, 1);
+        delete rewritten["seen-maintenance"];
+        const cur = before("seen-maintenance");
+        stale["seen-maintenance"] = { value: cur, v: cur === null ? "" : valueVersion(cur) };
+      }
       /* the design's first save (the setup's last step) leaves the store closed, "ready", until he opens it himself
          (owner, 15 Dec 2026), unless Diwan's switch setup_auto_open is on: kept closed whatever the page sent. The pages
          send it closed with that save (Designer.tsx); a page that sent it open gets the closed value back in "rewritten".

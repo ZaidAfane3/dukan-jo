@@ -11,7 +11,7 @@ import { storeToday } from "./records";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { FILE_MAX, Line, money, WalletGlyph, WalletToast, X_PATH, type Lang, type WalletToastMsg } from "./walletBits";
 import {
-  hoursText, OBJECTION_NOTE_MAX, OBJECTION_REASONS, rateText,
+  hoursText, OBJECTION_NOTE_MAX, OBJECTION_REASONS, ordersText, rateText,
   type ObjectionCase, type ObjectionData, type ObjectionReason, type TapeLine,
 } from "./commission";
 import { Drawer, Money, OrderPanel, SumRow, xIcon } from "./OrderBoard";
@@ -347,77 +347,89 @@ export function ObjectionPage() {
   };
 
   /* the statement: the same table in step 1 (to read) and step 2 (a checkbox per order) */
+  /* every order still owing is always on it; past the server's cap (server/objections.ts TAPE_MAX) only the period's
+     older paid ones are left out, and a line under it says how many */
+  const cut = data?.tapeCut ?? 0;
   const statement = (pick: boolean) => (
-    <div className="wl-otw">
-      <table className="wl-ot">
-        <caption className="sr-only">{t("قبل أن تعترض، هذا كل ما حسبناه", "Before you object, here is everything we counted")}</caption>
-        <thead>
-          <tr>
-            {pick && (
-              <th scope="col" className="ck">
-                <span className="sr-only">{t("اعترض", "Object")}</span>
-              </th>
-            )}
-            <th scope="col">{t("رقم الطلب", "Order")}</th>
-            <th scope="col">{t("تاريخ التسليم", "Delivered")}</th>
-            <th scope="col" className="end">{t("المنتجات بعد الخصم", "Products after discount")}</th>
-            <th scope="col" className="end">{t("النسبة", "Rate")}</th>
-            <th scope="col" className="end">{t("العمولة", "Commission")}</th>
-            <th scope="col">{t("تاريخ الاستحقاق", "Due date")}</th>
-            <th scope="col">{t("الحالة", "Status")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((x) => {
-            const on = pick && picks.has(x.n);
-            return (
-              <tr key={x.n} className={on ? "sel clk" : "clk"} onClick={rowOpen(x.n)}>
-                {pick && (
-                  <td className="ck">
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      disabled={!flaggable(x)}
-                      aria-label={`${t("اعترض على الطلب ", "Object to order ")}#${x.n}`}
-                      title={x.objected ? t("اعترضت على هذا الطلب من قبل", "You objected to this order before") : undefined}
-                      onChange={(e) => toggle(x.n, e.target.checked)}
-                    />
-                  </td>
-                )}
-                <td>{orderBtn(x.n)}</td>
-                <td>{short(x.at)}</td>
-                <td className="b end">{jod(x.base)}</td>
-                <td className="end">
-                  <bdi dir="ltr">{rateText(x.bp)}%</bdi>
-                </td>
-                <td className="b end">
-                  {x.was !== undefined && (
-                    <>
-                      <s className="font-normal text-muted">{jod(x.was)}</s>{" "}
-                    </>
+    <>
+      <div className="wl-otw">
+        <table className="wl-ot">
+          <caption className="sr-only">{t("قبل أن تعترض، هذا كل ما حسبناه", "Before you object, here is everything we counted")}</caption>
+          <thead>
+            <tr>
+              {pick && (
+                <th scope="col" className="ck">
+                  <span className="sr-only">{t("اعترض", "Object")}</span>
+                </th>
+              )}
+              <th scope="col">{t("رقم الطلب", "Order")}</th>
+              <th scope="col">{t("تاريخ التسليم", "Delivered")}</th>
+              <th scope="col" className="end">{t("المنتجات بعد الخصم", "Products after discount")}</th>
+              <th scope="col" className="end">{t("النسبة", "Rate")}</th>
+              <th scope="col" className="end">{t("العمولة", "Commission")}</th>
+              <th scope="col">{t("تاريخ الاستحقاق", "Due date")}</th>
+              <th scope="col">{t("الحالة", "Status")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((x) => {
+              const on = pick && picks.has(x.n);
+              return (
+                <tr key={x.n} className={on ? "sel clk" : "clk"} onClick={rowOpen(x.n)}>
+                  {pick && (
+                    <td className="ck">
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        disabled={!flaggable(x)}
+                        aria-label={`${t("اعترض على الطلب ", "Object to order ")}#${x.n}`}
+                        title={x.objected ? t("اعترضت على هذا الطلب من قبل", "You objected to this order before") : undefined}
+                        onChange={(e) => toggle(x.n, e.target.checked)}
+                      />
+                    </td>
                   )}
-                  {jod(x.fee)}
-                </td>
-                <td>{x.state === "held" ? "—" : short(x.dueAt)}</td>
-                <td className="st">
-                  <span className={`wl-pill ${x.state}`}>{stateWords(t, lang, x, now)}</span>
-                  {on && <span className="wl-otag wl-obfade">{t("معترض عليه", "Disputed")}</span>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colSpan={pick ? 3 : 2}>{t("المجموع", "Total")}</td>
-            <td className="b end">{jod(totals.sales)}</td>
-            <td />
-            <td className="b end">{jod(totals.all)}</td>
-            <td colSpan={2} />
-          </tr>
-        </tfoot>
-      </table>
-    </div>
+                  <td>{orderBtn(x.n)}</td>
+                  <td>{short(x.at)}</td>
+                  <td className="b end">{jod(x.base)}</td>
+                  <td className="end">
+                    <bdi dir="ltr">{rateText(x.bp)}%</bdi>
+                  </td>
+                  <td className="b end">
+                    {x.was !== undefined && (
+                      <>
+                        <s className="font-normal text-muted">{jod(x.was)}</s>{" "}
+                      </>
+                    )}
+                    {jod(x.fee)}
+                  </td>
+                  <td>{x.state === "held" ? "—" : short(x.dueAt)}</td>
+                  <td className="st">
+                    <span className={`wl-pill ${x.state}`}>{stateWords(t, lang, x, now)}</span>
+                    {on && <span className="wl-otag wl-obfade">{t("معترض عليه", "Disputed")}</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={pick ? 3 : 2}>{t("المجموع", "Total")}</td>
+              <td className="b end">{jod(totals.sales)}</td>
+              <td />
+              <td className="b end">{jod(totals.all)}</td>
+              <td colSpan={2} />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {cut > 0 && (
+        <p className="mt-3 text-xs font-medium text-muted">
+          {lang === "ar"
+            ? `لا يظهر هنا ${ordersText(cut, "ar")} أقدم من هذه الفترة لا عمولة باقية عليها، ولا هي في المجموع. كل طلب عليه عمولة لم تُدفع ظاهر في الجدول.`
+            : `${ordersText(cut, "en")} from earlier in this period, with nothing left to pay, ${cut === 1 ? "isn't" : "aren't"} shown here or in the total. Every order with commission still to pay is in the table.`}
+        </p>
+      )}
+    </>
   );
 
   const backLink = (

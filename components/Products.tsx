@@ -787,7 +787,22 @@ export function Products() {
     const saved = itemsNow.current.find((x) => x.id === savedId);
     setEditing(savedId);
     opened.current = saved ?? null;
-    setClean(snapshot(draft, photos, focus));
+    /* The editor now shows the stock that was saved (what he typed, less what sold meanwhile), each size on its own, so
+       the next save (Try again, Ctrl+S, a change before it closes) starts from the same stock as `opened` and never
+       puts those sold pieces back. */
+    const after: Draft = !saved || saved.unlimited
+      ? draft
+      : sized
+        ? {
+            ...draft,
+            sizes: draft.sizes.map((z) => {
+              const hit = (saved.sizes ?? []).find((x) => x.name.toLowerCase() === sizeName(z.name).toLowerCase());
+              return hit ? { ...z, quantity: String(hit.quantity) } : z;
+            }),
+          }
+        : { ...draft, quantity: String(saved.quantity) };
+    if (after !== draft) setDraft(after);
+    setClean(snapshot(after, photos, focus));
     /* saved: its row flashes and comes into view; a filter it no longer fits goes back to all */
     if (saved && filter !== "all" && !test(filter)(saved)) {
       setFilter("all");

@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useSaveState } from "../StatefulButton";
-import { area, SaveBtn, send, useApi, useFmt, useT } from "./ui";
+import { area, LoadMore, SaveBtn, send, useFmt, useMore, useT } from "./ui";
 
 /* The team's internal notes about one store (the redesign mock-up's store panel, html:1423 «ملاحظات داخلية»): each a
-   yellow sticky note with its writer's name after a dash («— رما»), newest first, and a box to add one. Only Diwan reads
+   yellow sticky note with its writer's name after a dash («— رما»), newest first (50 at a time, then «عرض المزيد» /
+   "Load more", as Diwan's other long lists), and a box to add one. Only Diwan reads
    them; the merchant never does (app/api/diwan/shops/[id]/notes). A note is written once and stays, like a ticket's
    internal note, so there is no edit or delete: the Staff log keeps who added what. */
 
@@ -25,7 +26,7 @@ export function StickyNote({ children, className = "" }: { children: React.React
 export function ShopNotes({ shopId }: { shopId: string }) {
   const t = useT();
   const f = useFmt();
-  const s = useApi<{ rows: Note[] }>(`/api/diwan/shops/${encodeURIComponent(shopId)}/notes`);
+  const s = useMore<{ rows: Note[]; next: string | null }>(`/api/diwan/shops/${encodeURIComponent(shopId)}/notes`, (d) => (d.next ? `before=${d.next}` : null));
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   /* the note just added, shown at once while the list loads again */
@@ -73,6 +74,8 @@ export function ShopNotes({ shopId }: { shopId: string }) {
       ) : (
         s.data && <p className="text-[13px] text-dk-muted">{t("No notes about this store yet.", "لا ملاحظات عن هذا المتجر بعد.")}</p>
       )}
+      {/* the older notes, past the first 50 */}
+      <LoadMore s={s} />
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
         <label className="min-w-0 flex-1">
           <span className="sr-only">{t("A new internal note", "ملاحظة داخلية جديدة")}</span>

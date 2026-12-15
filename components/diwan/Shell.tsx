@@ -352,7 +352,7 @@ function TopSearch() {
         ...(num ? [{ href: `/diwan/tickets/${num}`, label: t(`Open ticket #${num}`, `افتح التذكرة #${num}`), icon: "chat" as const }] : []),
         ...DIWAN_NAV.filter((i) => i.en.toLowerCase().includes(low) || i.ar.includes(text)).map((i) => ({ href: i.href, label: t(i.en, i.ar), icon: i.icon })),
         { href: `/diwan/shops?q=${encodeURIComponent(text)}`, label: t(`Stores matching “${text}”`, `المتاجر: «${text}»`), icon: "store" as const },
-        { href: `/diwan/tickets?q=${encodeURIComponent(text)}&tab=all`, label: t(`Tickets matching “${text}”`, `التذاكر: «${text}»`), icon: "chat" as const },
+        { href: `/diwan/tickets?q=${encodeURIComponent(text)}&status=`, label: t(`Tickets matching “${text}”`, `التذاكر: «${text}»`), icon: "chat" as const },
       ].slice(0, 7)
     : [];
   const go = (href: string) => {

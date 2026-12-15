@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
-import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
+import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
 import { jordanMobile, jordanNumber } from "./phone";
 import { latin } from "./digits";
 import { KNOWN_CITIES, inLang, isCity, lineMost, productSizes, sellableStock, unitPrice, type Fulfil } from "./safeOrder";
@@ -370,7 +370,7 @@ export const SumRow = ({ label, children }: { label: React.ReactNode; children: 
 
 /** The order panel: number, time and status, the customer, the products and under them every money line of the order as
     one receipt (owner, 15 Dec 2026: "everything should be under the summary of order"): the products' subtotal, the
-    coupon, the delivery fee, any fees, the total, then how it is paid and whether it is paid. Then the delivery, the
+    discount (a code's or an automatic one's, with their names), the delivery fee, any fees, the total, then how it is paid and whether it is paid. Then the delivery, the
     page's extras, the journey through the five stages, and the footer's invoice and one-step move. No money line lives
     anywhere else in the panel. `fees`: fee lines in the total the page adds (SumRow), before the total. `below`: money
     that is not in the total (Dukkan's commission on the objection page), as its own block under a divider at the end
@@ -478,11 +478,17 @@ export function OrderPanel({
               <Money n={sub} lang={lang} />
             </div>
           )}
-          {/* the coupon the customer used at checkout (the total is already after it) */}
-          {row.coupon && (
+          {/* what the discounts took off at checkout, a typed code's or an automatic one's, with their names (the total is
+              already after it; free delivery shows in the delivery line) */}
+          {!!row.discount && (
             <div className="ob-row text-[var(--o-good)]">
-              <span>{b.coupon} <bdi dir="ltr">{row.coupon.code}</bdi></span>
-              <span dir="ltr" className="whitespace-nowrap font-semibold">−{merchantMoney(row.coupon.discount)} {lang === "ar" ? "د.أ" : "JOD"}</span>
+              <span>
+                {invoiceWords[lang].discount}
+                {row.discountNames?.map((n, i) => (
+                  <span key={i}>{i > 0 ? (lang === "ar" ? "، " : ", ") : " "}<bdi>{n}</bdi></span>
+                ))}
+              </span>
+              <span dir="ltr" className="whitespace-nowrap font-semibold">−{merchantMoney(row.discount)} {lang === "ar" ? "د.أ" : "JOD"}</span>
             </div>
           )}
           {feeText !== null && (

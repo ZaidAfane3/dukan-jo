@@ -159,12 +159,6 @@ export function HeardAbout() {
     const opened = Date.now();
     /* anything the merchant starts on this page before it shows (the same rule for every pop-up) */
     const watch = watchStarted();
-    const giveBack = () => {
-      if (!h.on) return;
-      h.on = false;
-      popupSlot.open = false;
-      popupSlotChanged();
-    };
     const show = (a: Ask) => {
       if (gone) return;
       const busy = watch.busy();
@@ -184,9 +178,13 @@ export function HeardAbout() {
         }
         watch.stop();
         /* nothing to ask: for good (answered, skipped, an older account), or for this tab (Diwan has it off, signed out,
-           the server unreachable) */
+           the server unreachable). As close() does: the place is freed first, then settled (the 2-step ask takes the
+           place now, on this first page), then handed on to the others */
+        const held = h.on;
+        h.on = false;
+        if (held) popupSlot.open = false;
         settle(r?.status === 200 && r.data.done === true);
-        giveBack();
+        if (held) popupSlotChanged();
       });
     }
     return () => {

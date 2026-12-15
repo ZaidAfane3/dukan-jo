@@ -53,6 +53,8 @@ export type SheetData = {
   subtotal: number;
   delivery: number;
   discount?: number;
+  /* the discounts that took it off (a code, or the name customers saw) */
+  discountNames?: string[];
   total: number;
   note?: string;
   policy?: string;
@@ -132,7 +134,8 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     return { name: it.name, qty: it.qty, price: it.price, image: it.image, desc: [it.size ? `${w.size}: ${it.size}` : "", desc].filter(Boolean).join(" · ") };
   });
   const delivery = pickup ? 0 : o.delivery ?? 0;
-  const discount = o.coupon?.discount || 0;
+  /* what its discounts took off (a typed code's or an automatic one's: records.ts discountOf), and their names */
+  const discount = o.discount || o.coupon?.discount || 0;
   /* an order added by hand has no lines, only its total: the subtotal is what the total says */
   const subtotal = items.length ? items.reduce((n, it) => n + it.qty * it.price, 0) : Math.max(0, o.total - delivery + discount);
   const facts = storeFacts(L);
@@ -148,7 +151,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     items,
     subtotal,
     delivery,
-    ...(discount ? { discount } : {}),
+    ...(discount ? { discount, ...(o.discountNames?.length ? { discountNames: o.discountNames } : {}) } : {}),
     total: o.total,
     note: o.note || undefined,
     policy: returnPolicy(L) || undefined,
@@ -289,8 +292,19 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
           <div className="mt-[10px] border-y border-[#dcd9d2] [&>p+p]:border-t [&>p+p]:border-[#ecebe6]">
             <p className="flex justify-between bg-[#f7f6f2] px-[10px] py-[6px]" style={sub}><span>{w.sub}</span><span dir="ltr">{money(data.subtotal)}</span></p>
             <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.ship}</span><span dir="ltr">+ {money(data.delivery)}</span></p>
-            {/* a coupon's discount (an order only; the total is already after it), so the lines add up to the total */}
-            {!!data.discount && <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.discount}</span><span dir="ltr">− {money(data.discount)}</span></p>}
+            {/* the order's discount, a typed code's or an automatic one's, with their names (an order only; the total is
+                already after it), so the lines add up to the total */}
+            {!!data.discount && (
+              <p className="flex justify-between gap-3 px-[10px] py-[6px]" style={sub}>
+                <span>
+                  {w.discount}
+                  {data.discountNames?.map((n, i) => (
+                    <span key={i}>{i > 0 ? (rtl ? "، " : ", ") : " "}<bdi>{n}</bdi></span>
+                  ))}
+                </span>
+                <span dir="ltr">− {money(data.discount)}</span>
+              </p>
+            )}
             {s.zeroTax && <p className="flex justify-between bg-[#f7f6f2] px-[10px] py-[6px]" style={sub}><span>{w.tax0}</span><span dir="ltr">{money(0)}</span></p>}
             <p className="flex justify-between !border-t-[1.5px] !border-dashed !border-[#c9c6be] px-[10px] py-[6px] text-[13.5px]" style={main}><span>{w.grand}</span><span dir="ltr">{money(data.total)}</span></p>
           </div>

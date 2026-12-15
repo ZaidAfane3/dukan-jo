@@ -570,6 +570,11 @@ export type MerchantStoreOrder = {
   note?: string;
   pay: Payment;
   coupon?: { code: string; discount: number };
+  /* what its discounts took off the products and the order (already in the total; free delivery is in `delivery`),
+     whether a code was typed or not, and the discounts it got as kept with it (their codes and names: the order panel
+     and the invoice name them); left out when nothing was taken off / on orders placed before discounts were kept */
+  discount?: number;
+  discounts?: AppliedDiscount[];
   delivery: number;
   created: number;
   /* "paid": a cash order marked delivered, or a card/CliQ order he marked "Payment received"; "test": nothing paid yet
@@ -594,6 +599,15 @@ const SHIP_STATES: ShipState[] = ["waiting", "delivered", "failed"];
 
 /* one store order as the merchant's Orders page reads it */
 const ms = (v: unknown): number | undefined => (v ? new Date(v as string).getTime() : undefined);
+/* the discounts an order got, as placeStoreOrder kept them (store_orders.discounts), each part checked */
+function appliedOf(v: unknown): AppliedDiscount[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 20).flatMap((d): AppliedDiscount[] => {
+    if (!d || typeof d !== "object" || typeof d.id !== "string") return [];
+    const amount = Number(d.amount);
+    return [{ id: d.id.slice(0, 60), code: typeof d.code === "string" ? d.code.slice(0, 20) : "", name: typeof d.name === "string" ? d.name.slice(0, 80) : "", dtype: d.dtype, amount: Number.isFinite(amount) && amount > 0 ? amount : 0 }];
+  });
+}
 function merchantRow(r: Record<string, any>): MerchantStoreOrder {
   return {
     serverId: String(r.id),
@@ -610,6 +624,9 @@ function merchantRow(r: Record<string, any>): MerchantStoreOrder {
     ...(r.notes ? { note: String(r.notes) } : {}),
     pay: r.payment_method as Payment,
     ...(r.coupon ? { coupon: { code: String(r.coupon), discount: Number(r.discount) } } : {}),
+    /* an automatic discount has no code: the amount and the discounts' names come whether a code was typed or not */
+    ...(Number(r.discount) > 0 ? { discount: Number(r.discount) } : {}),
+    ...(appliedOf(r.discounts).length ? { discounts: appliedOf(r.discounts) } : {}),
     delivery: Number(r.delivery_fee),
     ...(typeof r.fee_open === "boolean" ? { feeOpen: r.fee_open } : {}),
     created: new Date(r.created_at).getTime(),
@@ -695,7 +712,7 @@ export async function setStoreArchiveHours(accountId: string, hours: number | nu
   await (await db()).query(`UPDATE shops SET archive_hours = $2 WHERE account_id = $1`, [accountId, hours]);
 }
 
-const ROW = `id, number, created_at, status, items, subtotal, discount, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
+const ROW = `id, number, created_at, status, items, subtotal, discount, discounts, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
              customer_email, city, address, notes, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed,
              board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at`;
 

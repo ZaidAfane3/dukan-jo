@@ -481,6 +481,16 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const t = useT();
   const lang = t("en", "ar") as "en" | "ar";
   const [draft, setDraft] = useDraft(draftOf(d.value.levels, d.value.price));
+  /* standard's price is also changed by the price card above: when the saved price moves while this card holds other
+     unsaved edits (useDraft keeps those), the price here follows it unless it was changed here, so Save never sends
+     back the old price */
+  const lastPrice = useRef(d.value.price);
+  useEffect(() => {
+    const before = lastPrice.current;
+    if (d.value.price === before) return;
+    lastPrice.current = d.value.price;
+    setDraft((cur) => (Number(cur.standard.price) === before ? { ...cur, standard: { ...cur.standard, price: fils(d.value.price) } } : cur));
+  }, [d.value.price, setDraft]);
   const s = useSave(d, onSaved);
   const [tried, setTried] = useState(false);
   /* the time of the last save made here: the staff log line under Save */

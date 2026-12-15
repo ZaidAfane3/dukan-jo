@@ -15,8 +15,9 @@ const SALE = `((o.payment_method NOT IN ('card', 'cliq') AND o.status = 'deliver
    a merchant's products, orders or customers):
    - the four "waiting" tiles: commission payments merchants sent to confirm, courier proofs to review, open tickets and
      new store reports, and (for the figures kept from before) bug reports and ideas and documents;
-   - the main numbers (stores, new this week, active, published);
-   - sales across all stores in the period (7 or 30 days: one bar a day; all: the last 12 months, one bar a month);
+   - the main numbers (stores, new this week, active, published: opened to customers at least once);
+   - sales across all stores in the period (7 or 30 days: one bar a day; all: the last 12 months, one bar a month), the
+     total over the same days or months as the bars;
    - the newest stores with their theme and setup steps, the three latest tickets, and the latest internal store note.
    period: 7 (default), 30 or all; it picks the sales and the new stores (the funnel card asks /api/diwan/funnel). */
 export const GET = staffRoute("shops.read", async (req) => {
@@ -34,7 +35,9 @@ export const GET = staffRoute("shops.read", async (req) => {
                 never counted as active, QA 169) */
              count(*) FILTER (WHERE s.last_seen_at > now() - interval '14 days' AND s.status <> 'suspended')::int AS active,
              count(*) FILTER (WHERE s.status = 'suspended')::int AS suspended,
-             count(*) FILTER (WHERE s.published)::int AS published
+             /* published: opened to customers at least once (opened_at). A store whose setup is saved but that waits
+                closed for its merchant to open it («جاهز، لم يُفتح بعد», since 15 Dec 2026) is not counted */
+             count(*) FILTER (WHERE s.opened_at IS NOT NULL)::int AS published
         FROM shops s`),
     pool.query(`
       /* tickets: the support tickets the Tickets page lists under "Needs work" (bug reports and ideas have their own
@@ -73,10 +76,13 @@ export const GET = staffRoute("shops.read", async (req) => {
        ORDER BY n.created_at DESC LIMIT 1`),
   ]);
   const k = shops.rows[0];
+  /* the big number is the sum of the bars: the same calendar days (or months, for All: the last 12) in Jordan's time,
+     not a rolling "now minus N days" that would take in part of a day no bar shows */
   const total = await pool.query(
     `SELECT COALESCE(sum(o.total), 0)::numeric(14, 3) AS total FROM store_orders o
-      WHERE ${SALE} AND ${REAL_STORE_ORDER()} AND ($1::int IS NULL OR o.created_at > now() - make_interval(days => $1::int))`,
-    [days],
+      WHERE ${SALE} AND ${REAL_STORE_ORDER()}
+        AND o.created_at AT TIME ZONE 'Asia/Amman' >= date_trunc('${unit}', now() AT TIME ZONE 'Asia/Amman') - ($1::int - 1) * interval '1 ${unit}'`,
+    [steps],
   );
   const n = note.rows[0];
   return answer({

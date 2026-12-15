@@ -87,7 +87,10 @@ export type WalletData = {
   notice: { status: "waiting" | "rejected"; at: number; reason?: string } | null;
   /* the ways to pay the store has on now (his choice of what Dukkan has on, CliQ only once it is open) */
   pays: WalletPay[];
+  /* the table's orders: every one with commission still open, and the period's newest settled ones; rowsCut: how many
+     of the period's older settled ones were left out (the table says so) */
   rows: WalletRow[];
+  rowsCut: number;
   now: number;
 };
 
@@ -134,7 +137,10 @@ export type ObjectionLine = { n: number; fee: number; reason: ObjectionReason; c
 export type ObjectionCase = ObjectionBrief & { answeredAt: number | null; answer: string; note: string; file: string; lines: ObjectionLine[] };
 /** GET /api/wallet/objection */
 export type ObjectionData = {
+  /* every order still owing, and the period's paid ones; tapeCut: how many of the oldest paid ones were left out (the
+     statement says so) */
   tape: TapeLine[];
+  tapeCut: number;
   stats: ObjectionStats;
   latest: ObjectionCase | null;
   on: boolean;

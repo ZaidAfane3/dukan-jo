@@ -74,8 +74,10 @@ export function Drawer({
   useEffect(() => {
     if (!open) return;
     const back = document.activeElement as HTMLElement | null;
+    /* an Escape something inside already used (a dropdown's list closing: dash/Select.tsx marks it with preventDefault;
+       React's own listener on the document runs before this one) closes only that, not the drawer */
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
         e.stopPropagation();
         closeRef.current();
       }

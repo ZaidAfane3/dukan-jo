@@ -14,7 +14,8 @@
      minimum, its products);
    - the code the customer typed is always taken when it can be; then the automatic ones, the one saving the most first,
      each only when it combines with every one already taken: two discounts go together only when each one's
-     "combinations" tick the other's kind (products, the order, delivery);
+     "combinations" tick the other's kind (products, the order, delivery); a free delivery whose minimum the cart doesn't
+     reach takes nothing off and keeps no other discount out;
    - one product discount per product (the one taking the most off it), any number of order discounts (on what the
      products come to after the product discounts), one free delivery.
 
@@ -203,11 +204,37 @@ function productSavings(c: Coupon, lines: DiscountLine[]): { off: number[] } | {
     else if (g) onlyGet += l.qty;
   }
   if (!onlyGet && !both) return { why: "items" };
+  /* the pieces that are got: first those only in the "get" list (they were not bought), then those in both lists, each
+     the cheapest first (the merchant's side, as stores usually do), so a piece in both lists is got only when the "get"
+     list has no other; `gotFor(k)`: how many of each line are got k times over */
+  const getOrder = lines
+    .map((l, i) => ({ l, i }))
+    .filter(({ l }) => getIds.includes(l.id))
+    .sort((a, b) => Number(buyIds.includes(a.l.id)) - Number(buyIds.includes(b.l.id)) || a.l.price - b.l.price);
+  const gotFor = (k: number): number[] => {
+    const got = lines.map(() => 0);
+    let left = k * gq;
+    for (const { l, i } of getOrder) {
+      if (left <= 0) break;
+      got[i] = Math.min(left, l.qty);
+      left -= got[i];
+    }
+    return got;
+  };
   let times = 0;
   if (c.buyBy === "amt") {
+    /* the most times k that what is paid for the "buy" products, without the pieces got, reaches k x the amount */
     const need = c.buyAmt ?? 0;
-    times = need > 0 ? Math.floor(fils(buyAmount) / need + 1e-9) : 0;
-    times = Math.min(times, Math.floor((onlyGet + both) / gq));
+    if (need > 0) {
+      for (let k = Math.min(Math.floor(fils(buyAmount) / need + 1e-9), Math.floor((onlyGet + both) / gq)); k >= 1; k--) {
+        const got = gotFor(k);
+        const spent = fils(lines.reduce((n, l, i) => n + (buyIds.includes(l.id) ? (l.qty - got[i]) * l.price : 0), 0));
+        if (Math.floor(spent / need + 1e-9) >= k) {
+          times = k;
+          break;
+        }
+      }
+    }
   } else {
     /* the most times k with k x bq pieces bought and k x gq pieces got, never the same piece twice */
     const most = Math.floor((onlyBuy + onlyGet + both) / (bq + gq));
@@ -221,16 +248,13 @@ function productSavings(c: Coupon, lines: DiscountLine[]): { off: number[] } | {
   }
   if (c.perOrder) times = Math.min(times, c.perOrder);
   if (times < 1) return { why: (onlyBuy + both) > 0 ? "min" : "items" };
-  /* the cheapest "get" pieces are the ones discounted (the merchant's side, as stores usually do) */
-  let left = times * gq;
-  const order = lines.map((l, i) => ({ l, i })).filter(({ l }) => getIds.includes(l.id)).sort((a, b) => a.l.price - b.l.price);
-  for (const { l, i } of order) {
-    if (left <= 0) break;
-    const n = Math.min(left, l.qty);
-    left -= n;
+  /* the pieces got (gotFor above) are the ones discounted */
+  gotFor(times).forEach((n, i) => {
+    if (!n) return;
+    const l = lines[i];
     const each = c.getKind === "pct" ? percentOf(l.price, c.getVal ?? 0) : c.getKind === "each" ? Math.min(l.price, c.getVal ?? 0) : l.price;
-    off[i] = fils(Math.min(l.qty * l.price, off[i] + n * each));
-  }
+    off[i] = fils(Math.min(l.qty * l.price, n * each));
+  });
   return { off };
 }
 
@@ -271,6 +295,9 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
       return { value: Math.min(subtotal, c.kind === "percent" ? percentOf(subtotal, c.value) : c.value) };
     }
     if (!shipFits(c)) return { why: "items" };
+    /* (its minimum is on what is paid after the discounts it goes with, never more than the cart: a cart below it can't
+       reach it, so it is not ranked above the ones it would keep out) */
+    if (!meetsMin(c, subtotal, pieces)) return { why: "min" };
     return { value: input.fee ?? 0 };
   };
 
@@ -307,53 +334,78 @@ export function priceDiscounts(input: DiscountInput): DiscountResult {
     .sort((x, y) => y.a.value - x.a.value)
     .map((x) => x.c);
 
-  const chosen: Coupon[] = coupon ? [coupon] : [];
-  for (const c of autos) {
-    if (classOf(discountType(c)) === "ship" && chosen.some((x) => discountType(x) === "ship")) continue;
-    if (chosen.every((x) => combine(x, c, f.combine !== false))) chosen.push(c);
+  /* the code, then each automatic one that combines with every one already taken (`out`: left out, see below) */
+  const pick = (out: Set<string>): Coupon[] => {
+    const chosen: Coupon[] = coupon ? [coupon] : [];
+    for (const c of autos) {
+      if (out.has(c.id)) continue;
+      if (classOf(discountType(c)) === "ship" && chosen.some((x) => discountType(x) === "ship")) continue;
+      if (chosen.every((x) => combine(x, c, f.combine !== false))) chosen.push(c);
+    }
+    return chosen;
+  };
+
+  /* what the chosen discounts take off, each by its id */
+  const settle = (chosen: Coupon[]) => {
+    /* products: one discount per line, the best one */
+    const lineBest = lines.map(() => ({ off: 0, id: "" }));
+    for (const c of chosen) {
+      const t = discountType(c);
+      if (t !== "prod" && t !== "bxgy") continue;
+      const s = productSavings(c, lines);
+      if ("why" in s) continue;
+      s.off.forEach((v, i) => {
+        if (v > lineBest[i].off) lineBest[i] = { off: v, id: c.id };
+      });
+    }
+    const amountOf = new Map<string, number>();
+    for (const b of lineBest) if (b.id) amountOf.set(b.id, fils((amountOf.get(b.id) ?? 0) + b.off));
+    const productOff = fils(Math.min(subtotal, lineBest.reduce((n, b) => n + b.off, 0)));
+
+    /* the order: each on what the products come to after their discounts; its minimum on the cart before any */
+    const base = fils(subtotal - productOff);
+    let orderOff = 0;
+    for (const c of chosen) {
+      if (discountType(c) !== "order" || !meetsMin(c, subtotal, pieces)) continue;
+      const v = fils(Math.min(base - orderOff, c.kind === "percent" ? percentOf(base, c.value) : c.value));
+      if (v > 0) {
+        orderOff = fils(orderOff + v);
+        amountOf.set(c.id, v);
+      }
+    }
+
+    /* delivery: its minimum on what is paid for the products after the discounts (as the old free delivery offer did) */
+    const paid = fils(subtotal - productOff - orderOff);
+    let freeDelivery = false;
+    for (const c of chosen) {
+      if (discountType(c) !== "ship" || !shipFits(c) || !meetsMin(c, paid, pieces)) continue;
+      freeDelivery = true;
+      amountOf.set(c.id, input.fee ?? 0);
+    }
+    return { amountOf, productOff, orderOff, freeDelivery };
+  };
+
+  /* A free delivery the cart is delivered to but doesn't reach (its minimum is on what is paid after the discounts it
+     goes with) takes nothing off, yet it kept out the discounts that don't combine with it: the discounts are chosen
+     again without it, until every free delivery taken applies. A code for free delivery is then refused for its
+     minimum, as any coupon. */
+  const out = new Set<string>();
+  let chosen = pick(out);
+  let got = settle(chosen);
+  for (;;) {
+    const missed = chosen.filter((c) => discountType(c) === "ship" && !got.amountOf.has(c.id) && input.delivery && shipFits(c));
+    if (!missed.length) break;
+    for (const c of missed) {
+      if (c === coupon) {
+        coupon = null;
+        refusal = "min";
+      } else out.add(c.id);
+    }
+    chosen = pick(out);
+    got = settle(chosen);
   }
   if (!chosen.length) return { ...empty, refusal };
-
-  /* products: one discount per line, the best one */
-  const lineBest = lines.map(() => ({ off: 0, id: "" }));
-  for (const c of chosen) {
-    const t = discountType(c);
-    if (t !== "prod" && t !== "bxgy") continue;
-    const s = productSavings(c, lines);
-    if ("why" in s) continue;
-    s.off.forEach((v, i) => {
-      if (v > lineBest[i].off) lineBest[i] = { off: v, id: c.id };
-    });
-  }
-  const amountOf = new Map<string, number>();
-  for (const b of lineBest) if (b.id) amountOf.set(b.id, fils((amountOf.get(b.id) ?? 0) + b.off));
-  const productOff = fils(Math.min(subtotal, lineBest.reduce((n, b) => n + b.off, 0)));
-
-  /* the order: each on what the products come to after their discounts; its minimum on the cart before any */
-  const base = fils(subtotal - productOff);
-  let orderOff = 0;
-  for (const c of chosen) {
-    if (discountType(c) !== "order" || !meetsMin(c, subtotal, pieces)) continue;
-    const v = fils(Math.min(base - orderOff, c.kind === "percent" ? percentOf(base, c.value) : c.value));
-    if (v > 0) {
-      orderOff = fils(orderOff + v);
-      amountOf.set(c.id, v);
-    }
-  }
-
-  /* delivery: its minimum on what is paid for the products after the discounts (as the old free delivery offer did) */
-  const paid = fils(subtotal - productOff - orderOff);
-  let freeDelivery = false;
-  for (const c of chosen) {
-    if (discountType(c) !== "ship" || !shipFits(c) || !meetsMin(c, paid, pieces)) continue;
-    freeDelivery = true;
-    amountOf.set(c.id, input.fee ?? 0);
-  }
-  /* a code for free delivery the cart doesn't reach yet: refused for its minimum, as any coupon */
-  if (coupon && discountType(coupon) === "ship" && !amountOf.has(coupon.id) && input.delivery && shipFits(coupon)) {
-    coupon = null;
-    refusal = "min";
-  }
+  const { amountOf, productOff, orderOff, freeDelivery } = got;
 
   /* the ones that took something off (free delivery: that it applied, whatever the fee) */
   const applied: AppliedDiscount[] = chosen

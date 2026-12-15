@@ -15,7 +15,8 @@ import { readSettings } from "./settings";
    is open and counts the answer after; the orders themselves are never changed. */
 
 const WEEK = 7 * 86_400_000;
-/** The most lines the tape prints: every order still owing comes first, then the period's paid ones */
+/** The most paid lines the tape prints: every order still owing is always printed, then the period's newest paid ones up
+    to this many (the statement says how many more were left out) */
 const TAPE_MAX = 200;
 /** The weeks the "Your numbers" sparkline shows */
 const WEEKS = 8;
@@ -58,11 +59,11 @@ export async function objectionData(accountId: string, from: string, to: string)
       objected: held.has(x.id),
     });
   }
-  /* the orders still owing first when there are too many, then printed oldest first, as a till roll */
-  const tape = lines
-    .sort((a, b) => Number(a.state === "paid" || a.state === "waived") - Number(b.state === "paid" || b.state === "waived") || b.at - a.at)
-    .slice(0, TAPE_MAX)
-    .sort((a, b) => a.at - b.at || a.n - b.n);
+  /* every order still owing, and the newest paid ones when there are too many, printed oldest first, as a till roll */
+  const done = (x: TapeLine) => x.state === "paid" || x.state === "waived";
+  const settled = lines.filter(done).sort((a, b) => b.at - a.at);
+  const tape = [...lines.filter((x) => !done(x)), ...settled.slice(0, TAPE_MAX)].sort((a, b) => a.at - b.at || a.n - b.n);
+  const tapeCut = Math.max(0, settled.length - TAPE_MAX);
 
   /* his numbers, of all time: the delivered orders that carry commission, their products after discount, the commission
      on them, what he paid, what is due now, and the commission of each of the last 8 weeks (oldest first) */
@@ -77,6 +78,7 @@ export async function objectionData(accountId: string, from: string, to: string)
   }
   return {
     tape,
+    tapeCut,
     stats: { delivered: l.owed.length, sales: roundFils(sales), owed: l.total, paid, due: l.amount, weeks },
     latest,
     on: set.on,

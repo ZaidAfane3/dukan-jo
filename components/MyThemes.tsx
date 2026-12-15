@@ -75,8 +75,9 @@ export function MyThemes() {
   /* "Save" of the current design as a theme shows it reaching the server (StatefulButton.tsx); the box closes once it
      says "Saved" */
   const namingSave = useSaveState();
-  /* the design is already kept as a theme from this box: Save again (after "Try again") only sends it again */
-  const namingKept = useRef(false);
+  /* the design is already kept as a theme from this box (its id and the name it was kept with): Save again (after "Try
+     again") only sends it again, renaming it first when he changed the name since */
+  const namingKept = useRef<{ id: string; title: string } | null>(null);
   /* the theme shown in the preview window (the eye, or a click on its picture) */
   const [previewing, setPreviewing] = useState<ThemeInfo | null>(null);
   /* the theme whose name he is changing, and the name typed so far */
@@ -189,18 +190,25 @@ export function MyThemes() {
     const title = (naming ?? "").replace(/\s+/g, " ").trim() || w.defaultName;
     /* already saved and about to close */
     if (namingSave.state === "success") return;
-    if (!namingKept.current) {
+    const kept = namingKept.current;
+    if (kept) {
+      /* a name changed after a failed send: the kept theme takes the new name before it is sent again */
+      if (kept.id && title !== kept.title) {
+        setState(undoable(() => renameTheme(kept.id, title), "renamed", () => title));
+        namingKept.current = { ...kept, title };
+      }
+    } else {
       const had = new Set((state?.custom ?? []).map((c) => c.id));
       const r = undoable(() => saveDesignAsTheme(title), "saved", () => title);
       if (r !== "ok") {
         setNaming(null);
         return done(r);
       }
-      namingKept.current = true;
       const now = loadThemeState();
       setState(now);
       /* the new design glows in its place, among his own designs (the mock-up's P.fresh) */
       const made = now.custom.find((c) => !had.has(c.id));
+      namingKept.current = { id: made?.id ?? "", title };
       if (made) {
         if (show !== "all" && show !== "mine") setShow("mine");
         glow(made.id);
@@ -245,7 +253,7 @@ export function MyThemes() {
         <ThemesHead icon="palette" chip={w.title} title={w.head} sub={w.sub} lang={lang}>
           {/* the head's own button; it steps aside while its box is open */}
           {naming === null && (
-            <button type="button" onClick={() => { setNote(""); setAsking(null); namingKept.current = false; setNaming(w.defaultName); }} className={`${btnGhost} px-4 py-[9px] text-[13px]`}>{w.saveCurrent}</button>
+            <button type="button" onClick={() => { setNote(""); setAsking(null); namingKept.current = null; setNaming(w.defaultName); }} className={`${btnGhost} px-4 py-[9px] text-[13px]`}>{w.saveCurrent}</button>
           )}
         </ThemesHead>
 

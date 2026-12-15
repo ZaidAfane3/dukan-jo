@@ -255,6 +255,11 @@ export type Order = {
   /* Orders from his store preview (the Discounts page): the ids of the discounts it got, so a cancel gives each one's
      use back. Older orders have none (their coupon code is used) */
   discounts?: string[];
+  /* What its discounts took off the products and the order (the total is already after it; free delivery is in
+     `delivery`), a typed code's or an automatic one's, and their names (a code, or the name customers saw), for the order
+     panel and the invoice. Left out when nothing was taken off. */
+  discount?: number;
+  discountNames?: string[];
   /* Orders from the store: the delivery fee the customer paid (already in the total; 0 when delivery was free). Older
      orders and orders added by hand have none, so Reports leaves their delivery out instead of guessing it */
   delivery?: number;
@@ -313,6 +318,7 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(couponOf(x.coupon) ? { coupon: couponOf(x.coupon) } : {}),
     /* saved as the discounts it got ({ id, ... }) or their ids: kept as ids */
     ...(Array.isArray(x.discounts) ? { discounts: x.discounts.flatMap((d) => (typeof d === "string" ? [d] : d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" ? [(d as { id: string }).id] : [])).map((d) => cleanLine(d, 60)).filter(Boolean).slice(0, 20) } : {}),
+    ...discountOf(x),
     ...(money(x.delivery) !== null ? { delivery: money(x.delivery) as number } : {}),
     ...(typeof x.feeOpen === "boolean" ? { feeOpen: x.feeOpen } : {}),
     ...(typeof x.held === "boolean" ? { held: x.held } : {}),
@@ -343,6 +349,23 @@ function couponOf(v: unknown): Order["coupon"] {
   const code = typeof o.code === "string" ? o.code.toUpperCase() : "";
   const discount = money(o.discount);
   return COUPON_CODE.test(code) && discount !== null ? { code, discount } : undefined;
+}
+
+/* An order's discount and the names of the discounts that took it off: as sent (`discount`, the server's order) or worked
+   out from the discounts it got (`discounts` as { code, name, dtype, amount }: his store preview's orders), else its
+   coupon's; the names from those discounts (free delivery left out: it is in the delivery line), or as kept
+   (`discountNames`), else the coupon's code */
+function discountOf(x: Record<string, unknown>): Pick<Order, "discount" | "discountNames"> {
+  const took = (Array.isArray(x.discounts) ? x.discounts : []).filter(
+    (d): d is Record<string, unknown> => !!d && typeof d === "object" && (d as Record<string, unknown>).dtype !== "ship" && (money((d as Record<string, unknown>).amount) ?? 0) > 0,
+  );
+  const coupon = couponOf(x.coupon);
+  const sum = took.reduce((n, d) => n + (money(d.amount) ?? 0), 0);
+  const amount = money(x.discount) || coupon?.discount || (sum ? roundFils(sum) : 0);
+  if (!amount) return {};
+  const named = took.length ? took.map((d) => (typeof d.code === "string" && d.code) || d.name) : Array.isArray(x.discountNames) ? x.discountNames : coupon ? [coupon.code] : [];
+  const names = named.map((n) => cleanLine(n, 80)).filter(Boolean).slice(0, 10);
+  return { discount: amount, ...(names.length ? { discountNames: names } : {}) };
 }
 
 /* ============================== coupons ============================== */

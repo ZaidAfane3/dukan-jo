@@ -247,7 +247,8 @@ export async function paidOf(accountId: string | number, c: Q, from?: string, to
   return roundFils(Number(rows[0]?.paid ?? 0));
 }
 
-/** The most rows the Wallet's table gets */
+/** The most settled rows (nothing left to pay) the Wallet's table gets; every order with commission still open is
+    always listed on top of them, so "See the orders" always adds up to "Dukkan commission due" */
 const ROWS_MAX = 300;
 
 /** Everything the merchant's Wallet shows (GET /api/wallet), for the Jordan days from `from` to `to` (inclusive) */
@@ -290,12 +291,14 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
   const delivered = new Map(orders.map((o) => [o.id, o.delivered] as const));
   const commission = roundFils(l.owed.filter((x) => inPeriod(delivered.get(x.id) as number)).reduce((n, x) => n + x.fee, 0));
 
-  /* the table: the orders placed in the period, and every order whose commission is still open whenever it was placed
-     (the "due" view), newest first */
-  const shown = orders
-    .filter((o) => inPeriod(o.placed) || (byId.has(o.id) && (byId.get(o.id) as Owed).covered < (byId.get(o.id) as Owed).fee))
-    .sort((a, b) => b.placed - a.placed || b.number - a.number)
-    .slice(0, ROWS_MAX);
+  /* the table: every order whose commission is still open whenever it was placed (the "due" view; never cut), and the
+     orders placed in the period, newest first; past ROWS_MAX the period's oldest settled ones are left out and the
+     table says how many (rowsCut) */
+  const owing = (o: OrderRow) => byId.has(o.id) && (byId.get(o.id) as Owed).covered < (byId.get(o.id) as Owed).fee;
+  const newest = (a: OrderRow, b: OrderRow) => b.placed - a.placed || b.number - a.number;
+  const settled = orders.filter((o) => !owing(o) && inPeriod(o.placed)).sort(newest);
+  const shown = [...orders.filter(owing), ...settled.slice(0, ROWS_MAX)].sort(newest);
+  const rowsCut = Math.max(0, settled.length - ROWS_MAX);
   const names = shown.length
     ? new Map(
         (await c.query(`SELECT id, customer_name FROM store_orders WHERE account_id = $1 AND id = ANY($2::bigint[])`, [accountId, shown.map((o) => o.id)])).rows.map(
@@ -335,6 +338,7 @@ export async function walletOf(accountId: string, from: string, to: string): Pro
         : null,
     pays,
     rows,
+    rowsCut,
     now,
   };
 }

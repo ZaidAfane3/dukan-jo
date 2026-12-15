@@ -301,7 +301,17 @@ function Editor({ form, setForm, onSaved }: { form: Form; setForm: (f: Form | nu
     once.end();
     if (r.ok && !form.id) once.made();
     st.finish(r.ok);
-    if (!r.ok) return setErr(draft && r.data?.field === "titleEn" ? t("Write a title first, in either language.", "اكتب عنوانًا أولًا، بأي لغة.") : fields[r.data?.field] ?? t("It was not saved. Try again.", "لم يُحفظ. حاول مرة أخرى."));
+    if (!r.ok) {
+      /* publishing a draft starts it now at the earliest, so an end that has passed while it waited is refused too */
+      const passed = !draft && form.draft && r.data?.field === "endsAt" && !!body.endsAt && new Date(body.endsAt) <= new Date();
+      return setErr(
+        draft && r.data?.field === "titleEn"
+          ? t("Write a title first, in either language.", "اكتب عنوانًا أولًا، بأي لغة.")
+          : passed
+            ? t("The end has already passed. A draft goes out from now when published, so choose a later end.", "موعد النهاية مضى. المسودة تُنشر من الآن، فاختر نهاية لاحقة.")
+            : fields[r.data?.field] ?? t("It was not saved. Try again.", "لم يُحفظ. حاول مرة أخرى."),
+      );
+    }
     /* an edit keeps its id; a new one has the id the server answered with */
     const id = form.id ?? (r.data?.id ? String(r.data.id) : null);
     st.afterSaved(() => onSaved(id, body, (r.data?.row as Row | undefined) ?? null));

@@ -991,8 +991,12 @@ export function Support() {
         </div>
       )}
 
+      {/* one ThreadView per conversation (key): opening another while the last one is still closing (500 ms) starts a
+          fresh one, so the last one's held reply goes out to its own ticket as it leaves and its typed words never show
+          up in the next ticket's box */}
       {server && threadNo !== null && (
         <ThreadView
+          key={threadNo}
           number={threadNo}
           open={openNo !== null}
           onClose={() => {

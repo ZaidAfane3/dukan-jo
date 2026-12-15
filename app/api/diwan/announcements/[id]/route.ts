@@ -25,6 +25,11 @@ export const PUT = staffRoute("announce", async (req, staff, ctx) => {
   const was = (await pool.query(`SELECT draft FROM announcements WHERE id = $1`, [id])).rows[0];
   if (!was) return answer({ result: "none" }, 404);
   if (draft && !was.draft) return answer({ result: "bad", field: "draft" }, 400);
+  /* publishing a draft starts it now at the earliest (below), so its end must be after now too: a draft whose end has
+     passed while it waited would go straight to Past and no merchant would ever see it */
+  if (was.draft && !draft && a.endsAt && a.endsAt <= new Date(Math.max(a.startsAt.getTime(), Date.now()))) {
+    return answer({ result: "bad", field: "endsAt" }, 400);
+  }
   const { rowCount } = await pool.query(
     `UPDATE announcements SET title_en = $2, title_ar = $3, body_en = $4, body_ar = $5, audience = $6, banner = $7,
             starts_at = CASE WHEN draft AND NOT $10::boolean THEN GREATEST($8::timestamptz, now()) ELSE $8::timestamptz END,

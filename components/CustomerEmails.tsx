@@ -551,7 +551,7 @@ const noticesOf = (v: unknown): Notice[] | null =>
       })
     : null;
 
-/* The four cards in one row (one under the other below 1100px, as the mock-up): the document icon, the step's name,
+/* The five cards in one row (one under the other below 1100px, as the mock-up): the document icon, the step's name,
    «تعديل →» and its switch. A switch saves at once; when the save fails it goes back and the line under the cards says
    so. A step Dukkan's team has off in Diwan isn't sent by the server, so it has no card. */
 function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
@@ -600,14 +600,14 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
     );
   if (!list)
     return (
-      <div className="grid gap-[18px] min-[1100px]:grid-cols-4" role="status" aria-label={c.loading}>
+      <div className="grid gap-[18px] min-[1100px]:grid-cols-5" role="status" aria-label={c.loading}>
         {NOTICE_STEPS.map((k) => <div key={k} className="h-[148px] animate-pulse rounded-[18px] bg-fg/[0.06] motion-reduce:animate-none" />)}
       </div>
     );
   if (!list.length) return null;
   return (
     <section aria-label={c.list}>
-      <div className="grid gap-[18px] min-[1100px]:grid-cols-4">
+      <div className="grid gap-[18px] min-[1100px]:grid-cols-5">
         {list.map((n, i) => (
           <article
             key={n.step}

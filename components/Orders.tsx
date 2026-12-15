@@ -61,11 +61,23 @@ const contactBtn =
 type OrderFilter = { city: Set<string>; prod: Set<string>; pay: Set<string>; pcs: Set<string> };
 const noFilter = (): OrderFilter => ({ city: new Set(), prod: new Set(), pay: new Set(), pcs: new Set() });
 
-/* The server's rows added to those already loaded: a row loaded again replaces its older copy, and none is ever dropped
-   (the newest page moves on as new orders come in, and the older pages loaded stay) */
+/* The server's rows added to those already loaded: a row loaded again replaces its older copy, and none is dropped here
+   (the newest page moves on as new orders come in, and the older pages loaded stay). The board's check takes out the
+   ones that left the board since (`gone`, below). */
 const upsert = (list: Row[], rows: Row[]): Row[] => {
   const fresh = new Map(rows.map((r) => [r.serverId, r]));
   return [...list.map((x) => fresh.get(x.serverId) ?? x), ...rows.filter((r) => !list.some((x) => x.serverId === r.serverId))];
+};
+
+/* The board's check read every board order from the newest down to its last page (`more`: older pages are still there):
+   a store order loaded before, in that stretch, still on the board here and missing from the answer has left the board
+   (archived when his time passed, or from another tab or device), so it goes, and its card with it. Orders older than
+   the stretch, and ones already in the archive here (a cancelled one the status picked shows), are kept. */
+const gone = (list: Row[], fetched: Row[], more: boolean): Row[] => {
+  const seen = new Set(fetched.flatMap((x) => (x.serverId ? [x.serverId] : [])));
+  const floor = more && seen.size ? [...seen].map((id) => BigInt(id)).reduce((a, b) => (b < a ? b : a)) : null;
+  const kept = list.filter((x) => !x.serverId || !!x.archived || seen.has(x.serverId) || (floor !== null && BigInt(x.serverId) < floor));
+  return kept.length === list.length ? list : kept;
 };
 
 /* What is saved is checked again when it is read: storage can hold old, broken or hand-changed orders */
@@ -385,7 +397,10 @@ export function Orders() {
           /* where the older pages start: taken from the first answer only (the pages loaded after go on from their own) */
           if (first) setCursor((c) => (c === undefined ? (typeof got.next === "string" ? got.next : null) : c));
           loaded = true;
-          if (first || meets || typeof got.next !== "string") break;
+          if (first || meets || typeof got.next !== "string") {
+            setServerOrders((list) => gone(list, fetched, typeof got.next === "string"));
+            break;
+          }
           url = `/api/orders?view=board&before=${encodeURIComponent(got.next)}`;
         }
         ok = true;

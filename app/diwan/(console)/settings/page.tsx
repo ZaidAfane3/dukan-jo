@@ -1121,13 +1121,13 @@ function LegalTemplates({ e, legal }: { e: Entry<"store_legal_templates">; legal
 
       {unlocked ? (
         <p role="status" className="mt-4 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-500/30">
-          {t("Unlocked for 10 minutes. Saving changes what the legal pages say for every store that goes live after it (live stores keep theirs), and locks them again.", "مفتوحة لمدة 10 دقائق. الحفظ يغيّر ما تقوله الصفحات القانونية لكل متجر يُنشر بعده (المتاجر المنشورة تحتفظ بنصوصها)، ويعيد قفلها.")}
+          {t("Unlocked for 10 minutes. Saving changes the policies of every store that uses «Use automated policy» at once, live stores too (a policy the merchant writes himself, and a store that went live before 13 Dec 2026, keep theirs), and locks them again.", "مفتوحة لمدة 10 دقائق. الحفظ يغيّر فورًا سياسات كل متجر يشغّل «استخدم السياسة التلقائية»، والمتاجر المنشورة أيضًا (السياسة التي يكتبها التاجر بنفسه، والمتجر المنشور قبل 13 ديسمبر 2026، يحتفظان بنصّيهما)، ويعيد قفلها.")}
         </p>
       ) : (
         <p className="mt-4 flex items-start gap-2 rounded-xl bg-soft px-3 py-2 text-sm ring-1 ring-fg/10">
           <span className="mt-0.5 shrink-0 text-muted"><LockIcon /></span>
           <span>
-            {t("Locked: changing these changes what the legal pages say for every store that goes live after it. Live stores keep theirs.", "مقفلة: تغييرها يغيّر ما تقوله الصفحات القانونية لكل متجر يُنشر بعده. المتاجر المنشورة تحتفظ بنصوصها.")}
+            {t("Locked: changing these changes the policies of every store that uses «Use automated policy» at once, live stores too.", "مقفلة: تغييرها يغيّر فورًا سياسات كل متجر يشغّل «استخدم السياسة التلقائية»، والمتاجر المنشورة أيضًا.")}
             {!legal.owner && <strong className="ms-1 font-semibold">{t("Only an owner can change these.", "يستطيع المالك فقط تغيير هذه الصفحات.")}</strong>}
           </span>
         </p>
@@ -1459,7 +1459,7 @@ function Objections({ e }: { e: Entry<"commission_objection"> }) {
   const s = useSaver("commission_objection", e);
   const v = s.value;
   const [days, setDays] = useState(String(e.value.reviewDays));
-  useEffect(() => setDays(String(s.value.reviewDays)), [s.value]);
+  useEffect(() => setDays(String(s.value.reviewDays)), [s.value.reviewDays]);
   const n = wholeIn(days, 1, LIMITS.reviewDaysMax);
   return (
     <Section
