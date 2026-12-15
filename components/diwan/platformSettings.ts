@@ -216,6 +216,12 @@ export type PlatformSettings = {
      WhatsApp, 15 Dec 2026), so values saved under it and Diwan's activity log stay as they are. Not decided by the
      owner: the starting number is a sample staff change here. */
   sms_daily_cap: { perDay: number };
+  /* The Products page's «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026; components/InstagramImport.tsx):
+     a merchant pastes his Instagram access token, sees his posts and adds them as hidden products, in one go. `on`:
+     whether merchants have it at all (off: the button is gone and app/api/instagram refuses every call). `maxPosts`: the
+     most posts read from his account and shown to pick from, newest first, which is also the most one import adds. Not
+     decided by the owner: the starting number is a sample staff change here. */
+  instagram_import: { on: boolean; maxPosts: number };
 };
 /** One answer of the "How did you hear about Dukkan?" pop-up: its id (a-z, 0-9 and "-", never "other" or "skip") and words */
 export type HeardChoice = { id: string; en: string; ar: string };
@@ -230,7 +236,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone", "sms_daily_cap", "instagram_import"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -360,6 +366,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   two_step_phone: { on: false },
   /* SAMPLE value (15 Dec 2026), not decided: 500 WhatsApp messages a day for all of Dukkan */
   sms_daily_cap: { perDay: 500 },
+  /* on (owner asked for it, 15 Dec 2026); 200 posts is a SAMPLE value, not decided */
+  instagram_import: { on: true, maxPosts: 200 },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -448,6 +456,8 @@ export const LIMITS = {
   /* the "How did you hear about Dukkan?" pop-up: at most 12 choices of 40 letters, and his own words with «أخرى» at most
      120 letters */
   heardChoices: 12, heardChoice: 40, heardNote: 120,
+  /* the most Instagram posts read and imported at a time: 1 to 1,000 */
+  instagramPostsMax: 1_000,
 };
 
 /** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
@@ -718,6 +728,13 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       const steps = [received, v.confirmed, v.shipping, v.delivered, v.refund];
       if (perDay === null || steps.some((x) => typeof x !== "boolean")) return null;
       return { received: received as boolean, confirmed: v.confirmed as boolean, shipping: v.shipping as boolean, delivered: v.delivered as boolean, refund: v.refund as boolean, perDay };
+    }
+
+    case "instagram_import": {
+      /* the switch and a whole number; anything else is refused, never rounded */
+      if (!isObj(v) || typeof v.on !== "boolean") return null;
+      const maxPosts = wholeIn(v.maxPosts, 1, LIMITS.instagramPostsMax);
+      return maxPosts === null ? null : { on: v.on, maxPosts };
     }
 
     case "sms_daily_cap": {

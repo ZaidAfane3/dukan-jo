@@ -36,6 +36,7 @@ import { leaveUnasked, pullOnlineKeys, sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
+import { InstagramImport } from "./InstagramImport";
 
 type Draft = {
   kind: ProductKind;
@@ -915,7 +916,11 @@ export function Products() {
             </h1>
             <p>{p.headP}</p>
           </div>
-          <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* «استيراد من إنستغرام»: his posts as hidden products, in one go (Diwan's switch instagram_import hides it) */}
+            <InstagramImport lang={lang} onImported={read} />
+            <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>
+          </div>
         </div>
 
         {/* the list at the start (on the right in Arabic), the editor beside it; under 1100 px one of them, with a way back */}

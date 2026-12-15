@@ -138,6 +138,9 @@ export type Product = {
   /* How many the public store sold online, per size ("" without sizes): kept as it is, so the server can tell how many
      orders his copy has not seen yet (safeOrder.ts SOLD_ONLINE) */
   soldOnline?: Record<string, number>;
+  /* Made from one of his Instagram posts (components/InstagramImport.tsx): Instagram's id of the post. The server also
+     keeps it (instagram_imports), so the same post is never imported twice */
+  instagram?: string;
 };
 
 /** The limits of each product field, shared by the form and the checks. */
@@ -212,8 +215,12 @@ export function cleanProduct(x: Record<string, unknown>): Product | null {
     created: time(x.created, 0),
     ...(x.deletedAt !== undefined && x.deletedAt !== null ? { deletedAt: time(x.deletedAt, Date.now()) } : {}),
     ...(Object.keys(soldOnline(x.soldOnline)).length ? { soldOnline: soldOnline(x.soldOnline) } : {}),
+    ...(typeof x.instagram === "string" && INSTAGRAM_ID.test(x.instagram) ? { instagram: x.instagram } : {}),
   };
 }
+
+/** Instagram's id of a post: digits (and, to be safe, "_" between its parts), at most 40 */
+export const INSTAGRAM_ID = /^[0-9][0-9_]{0,39}$/;
 
 /** A category name as it is saved, or "" when nothing is left of it. */
 export const cleanCategory = (v: unknown) => cleanLine(v, PRODUCT_MAX.category);

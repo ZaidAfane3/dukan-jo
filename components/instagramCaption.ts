@@ -1,0 +1,100 @@
+/* An Instagram post's caption as a product (components/InstagramImport.tsx, server/instagram.ts): its first line is the
+   name, the rest the description, and a price written in it clearly ("15 JD", «١٥ دينار», "JOD 15", "السعر: 15") the
+   price. Shared by the server (which makes the products) and the page (which shows what each post will become). No
+   React and no browser APIs. */
+
+import { latin } from "./digits";
+import { money, PRODUCT_MAX } from "./records";
+import { cleanLine, cleanLines, visibleLength } from "./safe";
+
+/** The longest name a post gives its product: shorter than a product name may be, as a caption's first line is often a
+    whole sentence (the rest goes to the description) */
+export const IG_NAME_MAX = 80;
+
+/* hashtags (#سهرة, #dress_2024), with what is in front of them kept */
+const HASHTAG = /(^|[^\p{L}\p{N}_&])#[\p{L}\p{N}_]+/gu;
+/* emoji and what joins or colours them (skin tones, flags, keycaps, the variation marks) */
+const EMOJI = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}‍︎️⃣]/gu;
+
+/* an amount as written: digits, then a decimal part ("15.5", "15,500") */
+const AMOUNT = String.raw`(\d{1,7}(?:[.,]\d{1,3})?)`;
+/* Jordan's dinar as people write it: JD, JOD, J.D, دينار (أردني), دنانير, د.أ */
+const CURRENCY = String.raw`(?:(?<![A-Za-z])(?:JOD|JD|J\.D\.?)(?![A-Za-z])|دنانير|دينار(?:\s*أردني)?|د\.?\s?أ(?![\p{L}]))`;
+const PRICE_WORD = String.raw`(?:(?<![A-Za-z])price(?![A-Za-z])|السعر|سعره|سعرها|بسعر)`;
+/* the ways a price is written: the amount before the currency, after it, or after the word "price" / «السعر» */
+const PRICE_PATTERNS = [
+  new RegExp(`${AMOUNT}\\s*${CURRENCY}`, "giu"),
+  new RegExp(`${CURRENCY}\\s*[:：]?\\s*${AMOUNT}`, "giu"),
+  new RegExp(`${PRICE_WORD}\\s*[:：\\-–]?\\s*${AMOUNT}`, "giu"),
+];
+
+/* "15", "15.5", "15,500" (fils: 15.5), "1,500" (thousands) as a number, or null */
+function amountOf(raw: string): number | null {
+  let t = raw;
+  /* a comma with three digits after it and no dot is a thousands mark when what is before it is not 0 ("1,500"); in
+     "0,500" it is the fils */
+  if (/^[1-9]\d{0,2},\d{3}$/.test(t)) t = t.replace(",", "");
+  else t = t.replace(",", ".");
+  return money(t);
+}
+
+/* the caption with Arabic digits made Latin, so the patterns read «١٥» as 15 */
+const plain = (s: string) => latin(s);
+
+/** The price the caption gives, when it gives one clearly: every amount written as a price is the same one. Two
+    different ones ("was 20 JD, now 15 JD"), none, or one Dukkan does not accept: null, and the product waits for his price. */
+export function captionPrice(caption: string): number | null {
+  const text = plain(caption);
+  const found = new Set<number>();
+  for (const re of PRICE_PATTERNS) {
+    re.lastIndex = 0;
+    for (const m of text.matchAll(re)) {
+      const n = amountOf(m[1]);
+      if (n !== null && n > 0) found.add(n);
+    }
+  }
+  return found.size === 1 ? [...found][0] : null;
+}
+
+/* a line as a name: no hashtags, no emoji, no separators left hanging at its ends, and no price written in it when the
+   caption's price is clear (`price`; two prices, "was 20 JD now 15 JD", stay in the name, as no price is taken) */
+function nameOf(line: string, price: boolean): string {
+  let t = plain(line).replace(HASHTAG, "$1").replace(EMOJI, " ");
+  if (price) for (const re of PRICE_PATTERNS) t = t.replace(re, " ");
+  t = t.replace(/\s+/g, " ").replace(/^[\s\-–—|:：•·*.,،/]+|[\s\-–—|:：•·*,،/]+$/gu, "");
+  return cleanLine(t, PRODUCT_MAX.name);
+}
+
+/* at most `max` letters, cut at the last space before it when there is one past the middle */
+function shorten(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return (space > max / 2 ? cut.slice(0, space) : cut).trim();
+}
+
+/** What a post becomes: the name (the first line that still says something once hashtags, emoji and the price are taken
+    out of it, at most IG_NAME_MAX letters; "" when no line does), the description (the caption after that line; the
+    whole of that line too when the name had to be shortened, so nothing he wrote is lost) and the price (captionPrice). */
+export function productFromCaption(caption: string): { name: string; description: string; price: number | null } {
+  const text = typeof caption === "string" ? caption.replace(/\r\n?/g, "\n") : "";
+  const lines = text.split("\n");
+  const price = captionPrice(text);
+  let name = "";
+  let rest = "";
+  for (let i = 0; i < lines.length; i++) {
+    const n = nameOf(lines[i], price !== null);
+    if (visibleLength(n) < 2) continue;
+    name = shorten(n, IG_NAME_MAX);
+    rest = lines.slice(name === n ? i + 1 : i).join("\n");
+    break;
+  }
+  return { name, description: cleanLines(rest, PRODUCT_MAX.description), price };
+}
+
+/** The name for a post whose caption gives none: «منشور إنستغرام 15/12/2026» / "Instagram post 15/12/2026" */
+export function fallbackName(lang: "ar" | "en", at: number): string {
+  const d = new Date(Number.isFinite(at) && at > 0 ? at : Date.now());
+  const date = `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()}`;
+  return lang === "ar" ? `منشور إنستغرام ${date}` : `Instagram post ${date}`;
+}

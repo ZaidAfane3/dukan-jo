@@ -164,6 +164,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   heard_about: ["“How did you hear about Dukkan?”", "«كيف سمعت عن دكان؟»"],
   two_step_phone: ["2-step codes by WhatsApp", "رمز التحقق بخطوتين عبر واتساب"],
   sms_daily_cap: ["WhatsApp messages a day", "رسائل واتساب في اليوم"],
+  instagram_import: ["Import from Instagram", "الاستيراد من إنستغرام"],
   starter_template: ["Starter store", "المتجر المبدئي"],
   domain_prices: ["Domain prices", "أسعار النطاقات"],
   trial_days: ["Free trial days", "أيام التجربة المجانية"],

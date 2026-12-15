@@ -59,6 +59,7 @@ export default function SettingsPage() {
               <SetupAutoOpen e={d.settings.setup_auto_open} />
               <TwoStepPhone e={d.settings.two_step_phone} />
               <SmsDailyCap e={d.settings.sms_daily_cap} />
+              <InstagramImport e={d.settings.instagram_import} />
               <InfoPagesEditor e={d.settings.info_pages} />
               <CampaignOpens e={d.settings.merchant_campaign_opens} />
               <HeardAboutCard e={d.settings.heard_about} />
@@ -724,6 +725,68 @@ function SmsDailyCap({ e }: { e: Entry<"sms_daily_cap"> }) {
         />
         {!ok && <p id="sms-per-day-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${LIMITS.smsPerDayMax.toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${LIMITS.smsPerDayMax.toLocaleString("en")}.`)}</p>}
         <p className="mt-1 text-xs text-muted">{t("A sample value, not decided yet.", "قيمة مبدئية، لم تُحسم بعد.")}</p>
+      </div>
+    </Section>
+  );
+}
+
+/* The Products page's «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026; components/InstagramImport.tsx):
+   on or off for every store (off: the button is gone and app/api/instagram refuses every call), and the most posts read
+   from a merchant's account to pick from, which is also the most one import adds. A sample number, not decided. */
+function InstagramImport({ e }: { e: Entry<"instagram_import"> }) {
+  const t = useT();
+  const s = useSaver("instagram_import", e);
+  const v = s.value;
+  const name = t("Import from Instagram", "الاستيراد من إنستغرام");
+  /* the box keeps what is typed; the saved value changes only on Save */
+  const [posts, setPosts] = useState(String(e.value.maxPosts));
+  useEffect(() => setPosts(String(s.value.maxPosts)), [s.value.maxPosts]);
+  const n = wholeIn(posts, 1, LIMITS.instagramPostsMax);
+  return (
+    <Section
+      title={name}
+      sub={t(
+        "Merchants connect their Instagram business or creator account with an access token, pick from their posts and add them as hidden products in one go: the caption's first line becomes the name, the rest the description, the post's pictures the product's pictures.",
+        "يربط التاجر حساب إنستغرام التجاري أو حساب صانع المحتوى برمز وصول، ويختار من منشوراته ويضيفها منتجات مخفية دفعة واحدة: السطر الأول من الوصف يصبح اسم المنتج، والباقي وصفه، وصور المنشور صور المنتج.",
+      )}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
+      onSave={() => void s.save({ on: v.on, maxPosts: n ?? NaN })}
+    >
+      <div className="flex items-center gap-3">
+        <p className="flex-1 text-sm font-semibold">{v.on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
+        {/* a switch, read by screen readers as one */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={v.on}
+          aria-label={name}
+          onClick={() => s.setValue({ ...v, on: !v.on })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-primary" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
+      <div>
+        <label htmlFor="instagram-max-posts" className="mb-1 block text-xs font-semibold text-muted">
+          {t("Most posts shown and imported at a time", "أكثر عدد من المنشورات يُعرض ويُستورد في المرة الواحدة")}
+        </label>
+        <input
+          id="instagram-max-posts"
+          dir="ltr"
+          type="text"
+          inputMode="numeric"
+          maxLength={5}
+          className={`${field} w-32`}
+          value={posts}
+          aria-invalid={n === null}
+          aria-describedby={n === null ? "instagram-max-posts-bad" : undefined}
+          onChange={(x) => setPosts(latin(x.target.value))}
+        />
+        {n === null && <p id="instagram-max-posts-bad" className="mt-1 text-xs text-red-600">{t(`A whole number from 1 to ${LIMITS.instagramPostsMax.toLocaleString("en")}.`, `عدد صحيح من 1 إلى ${LIMITS.instagramPostsMax.toLocaleString("en")}.`)}</p>}
+        <p className="mt-1 text-xs text-muted">{t("The newest posts first. A sample value, not decided yet.", "الأحدث أولًا. قيمة مبدئية، لم تُحسم بعد.")}</p>
       </div>
     </Section>
   );
