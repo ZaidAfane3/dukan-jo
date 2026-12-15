@@ -9,7 +9,9 @@ import { CodeInput, RecoveryInput, recoveryReady } from "./TwoStepSettings";
    with 2-step on, and in Settings for a new email or for turning 2-step on or off (server/emailVerify.ts). It takes the
    place of the form, in the page's own language. The code box, Continue, "Send a new code" (it waits a minute after
    each code, and after "too many" too, so pressing it again and again can't use the allowance up), and a way back.
-   At sign-in, a recovery code can be typed instead (the mailbox can't be reached). */
+   At sign-in, a recovery code can be typed instead (the mailbox can't be reached). With 2-step codes by phone (owner,
+   15 Dec 2026), the sign-in's code comes by text message instead (`by` "phone"): the same page, its words about the
+   text message (phoneWords). */
 
 /** "1 second", "5 seconds"; in Arabic the counted form the number takes after "بعد" (in): ثانية واحدة, ثانيتين,
     3 to 10 ثوانٍ, 11 and up ثانية. Also for other countdowns (TwoStepSettings.tsx). */
@@ -87,6 +89,30 @@ const words = {
   },
 };
 
+/* the words that change when the code came by text message (2-step sign-in by phone) */
+const phoneWords = {
+  en: {
+    sent: "We sent a new code. Use the code in the newest text message; it works for 10 minutes.",
+    short: "Type the 6 digits from the text message.",
+    wrong: "That code isn't right. Use the code in the newest text message from Dukkan.",
+    lockedRecovery: "Too many wrong tries with codes sent to your phone. You can still sign in with a recovery code.",
+    slowDown: "Too many codes were sent to this number. Try again later.",
+    sendFailed: "We couldn't send the text message. Try again in a moment.",
+    useRecovery: "Can't reach your phone? Use a recovery code",
+    useEmail: "Use the code from the text message",
+  },
+  ar: {
+    sent: "أرسلنا رمزًا جديدًا. استخدم الرمز الموجود في أحدث رسالة نصية، وهو صالح لمدة 10 دقائق.",
+    short: "اكتب الأرقام الستة الموجودة في الرسالة النصية.",
+    wrong: "الرمز غير صحيح. استخدم الرمز الموجود في أحدث رسالة نصية من دكان.",
+    lockedRecovery: "محاولات خاطئة كثيرة بالرموز المُرسَلة إلى جوالك. لا يزال بإمكانك الدخول برمز استرداد.",
+    slowDown: "أُرسلت رموز كثيرة إلى هذا الرقم. حاول مرة أخرى لاحقًا.",
+    sendFailed: "لم نتمكّن من إرسال الرسالة النصية. حاول مرة أخرى بعد قليل.",
+    useRecovery: "لا يمكنك الوصول إلى جوالك؟ الدخول برمز استرداد",
+    useEmail: "الدخول بالرمز المُرسَل إلى جوالك",
+  },
+};
+
 type W = (typeof words)["en"];
 export const codeProblem = (w: W, r: CodeAnswer | undefined): string =>
   r === "wrong" ? w.wrong
@@ -124,6 +150,7 @@ export function EmailCodeStep({
   recovery = false,
   compact = false,
   locked: lockedAtStart = false,
+  by = "email",
 }: {
   title: string;
   /** the address the code went to (partly hidden at sign-in) */
@@ -140,9 +167,11 @@ export function EmailCodeStep({
   compact?: boolean;
   /** no code was sent because of too many wrong codes this hour: the page opens locked */
   locked?: boolean;
+  /** how the code came: by email, or by text message (2-step sign-in by phone) */
+  by?: "email" | "phone";
 }) {
   const { lang } = usePrefs();
-  const w = words[lang];
+  const w: W = by === "phone" ? { ...words[lang], ...phoneWords[lang] } : words[lang];
   const [code, setCode] = useState("");
   const [byRecovery, setByRecovery] = useState(false);
   const [busy, setBusy] = useState<"check" | "send" | null>(null);
@@ -215,7 +244,11 @@ export function EmailCodeStep({
     <div className={compact ? "space-y-4" : "space-y-6"}>
       <div>
         <span aria-hidden className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-primary">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="h-6 w-6"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m3.5 7 8.5 6 8.5-6" strokeLinejoin="round" /></svg>
+          {by === "phone" ? (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="h-6 w-6"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5" /><path d="M10.5 18.5h3" strokeLinecap="round" /></svg>
+          ) : (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="h-6 w-6"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m3.5 7 8.5 6 8.5-6" strokeLinejoin="round" /></svg>
+          )}
         </span>
         <h1 className={`mt-4 font-extrabold ${compact ? "text-lg" : "text-2xl"}`}>{title}</h1>
         {/* what the box wants: a recovery code, or the emailed code (and whether it could be sent at all). Locked before any
@@ -266,7 +299,7 @@ export function EmailCodeStep({
         <button type="button" onClick={onBack} className="font-semibold text-muted underline-offset-4 hover:text-fg hover:underline">
           {backLabel}
         </button>
-        {!byRecovery && delivered && <p className="text-xs text-muted">{w.spam}</p>}
+        {!byRecovery && delivered && by === "email" && <p className="text-xs text-muted">{w.spam}</p>}
       </div>
     </div>
   );

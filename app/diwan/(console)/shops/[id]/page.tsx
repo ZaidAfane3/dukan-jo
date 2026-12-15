@@ -71,6 +71,8 @@ type Shop = {
   last_login_at: string | null;
   login_count: number;
   totp_on: boolean;
+  /* how its 2-step codes come while on: by email, or by text message to a phone the merchant verified */
+  two_step_method: "email" | "phone" | null;
   signed_up: string;
   /* «كيف سمعت عن دكان؟» (components/HeardAbout.tsx): a choice's id, "other", "skip", or null (not answered yet, or never
      asked when heard_about_at is set: an account made before the question); heard_label: the choice's words */
@@ -322,7 +324,10 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 <Line k={t("Sign-ins", "مرات الدخول")} v={f.num(sh.login_count)} />
                 {/* "seen" is noted at most every 5 minutes (touchShop), so a sign-in can be newer: never older than it */}
                 <Line k={t("Last seen", "آخر ظهور")} v={f.ago(sh.last_login_at && (!sh.last_seen_at || sh.last_login_at > sh.last_seen_at) ? sh.last_login_at : sh.last_seen_at)} />
-                <Line k={t("2-step code", "رمز التحقق بخطوتين")} v={sh.totp_on ? t("On", "مفعّل") : t("Off", "غير مفعّل")} />
+                <Line
+                  k={t("2-step code", "رمز التحقق بخطوتين")}
+                  v={!sh.totp_on ? t("Off", "غير مفعّل") : sh.two_step_method === "phone" ? t("On, by text message to the phone", "مفعّل، برسالة نصية إلى الجوال") : t("On, by email", "مفعّل، عبر البريد الإلكتروني")}
+                />
                 <Line k={t("Heard about Dukkan", "سمع عن دكان")} v={heardText(t, sh)} />
                 <p className="pt-2 text-xs text-muted">{t("Email and mobile: Contact the merchant, above.", "البريد والجوال: «التواصل مع التاجر» في الأعلى.")}</p>
               </Info>

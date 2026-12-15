@@ -9,7 +9,7 @@ import { emailKey, open, phoneKey, PRIVATE_PARAMS, seal, sealDeep } from "./cryp
 
 /* table -> its key columns and the private columns to seal */
 const SEALED: { table: string; key: string[]; cols: string[] }[] = [
-  { table: "accounts", key: ["id"], cols: ["email", "name", "phone", "totp_secret", "city", "dob", "gender"] },
+  { table: "accounts", key: ["id"], cols: ["email", "name", "phone", "totp_secret", "city", "dob", "gender", "two_step_phone"] },
   { table: "staff", key: ["id"], cols: ["email", "totp_secret"] },
   { table: "store_data", key: ["account_id", "key"], cols: ["value"] },
   { table: "shops", key: ["account_id"], cols: ["phone", "pickup_address", "suspend_reason"] },

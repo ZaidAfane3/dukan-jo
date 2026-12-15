@@ -16,7 +16,7 @@ import { endGuest, isGuest } from "./guest";
    The pages only call createAccount, logIn and logOut, and syncOnOpen runs on every page. */
 
 export type PublicAccount = { email: string; name: string; phone: string };
-type Reply = { result?: string; account?: PublicAccount; data?: Record<string, string>; rev?: number; versions?: Record<string, string>; reason?: string; since?: string | null; email?: string; to?: string; sent?: boolean; why?: string; pending?: boolean };
+type Reply = { result?: string; account?: PublicAccount; data?: Record<string, string>; rev?: number; versions?: Record<string, string>; reason?: string; since?: string | null; email?: string; to?: string; method?: string; sent?: boolean; why?: string; pending?: boolean };
 
 /* Kept for this tab, as the sign-up form does, so setup and settings can show the account's name, email and number */
 function rememberProfile(a: PublicAccount) {
@@ -152,7 +152,7 @@ function madeAccount(account: PublicAccount) {
   setOnlineRev(0);
   markSynced();
   watchSession();
-  askTwoStep(true);
+  askTwoStep();
 }
 
 /* "recovery-wait": too many wrong recovery codes at sign-in (wait 15 minutes; no new code helps) */
@@ -195,15 +195,16 @@ export async function signupCancel(): Promise<void> {
   await call("/api/auth/signup/code", "POST", { cancel: true });
 }
 
-/** A new 2-step sign-in code to the account's email */
+/** A new 2-step sign-in code, the same way as the first (the account's email, or its 2-step phone) */
 export async function logInResend(lang: "ar" | "en"): Promise<CodeAnswer> {
   const r = await call("/api/auth/totp", "POST", { resend: true, lang });
   return r?.reply.result === "ok" ? "ok" : codeAnswer(r?.reply.result);
 }
 
-/* where the last 2-step sign-in code went ("sa••••@gmail.com"), and whether it could be sent, for the code page.
-   `locked`: none was sent because of too many wrong codes this hour (the page opens locked; a recovery code still works) */
-let lastCodeTo: { to: string; sent: boolean; locked: boolean } = { to: "", sent: true, locked: false };
+/* where the last 2-step sign-in code went ("sa••••@gmail.com", or "+962 7• ••• •567" by text message: `by`), and
+   whether it could be sent, for the code page. `locked`: none was sent because of too many wrong codes this hour (the
+   page opens locked; a recovery code still works) */
+let lastCodeTo: { to: string; by: "email" | "phone"; sent: boolean; locked: boolean } = { to: "", by: "email", sent: true, locked: false };
 export const loginCodeTo = () => lastCodeTo;
 
 /** Signs in with an email (or mobile) and password, and brings back that account's store. "wrong": no such account,
@@ -216,7 +217,7 @@ export async function logIn(id: string, password: string, lang?: "ar" | "en"): P
   forgetSuspension();
   const r = await call("/api/auth/login", "POST", { id, password, lang });
   const result = r?.reply.result;
-  if (result === "code") lastCodeTo = { to: typeof r?.reply.to === "string" ? r.reply.to : "", sent: r?.reply.sent !== false, locked: r?.reply.sent === false && r.reply.why === "locked" };
+  if (result === "code") lastCodeTo = { to: typeof r?.reply.to === "string" ? r.reply.to : "", by: r?.reply.method === "phone" ? "phone" : "email", sent: r?.reply.sent !== false, locked: r?.reply.sent === false && r.reply.why === "locked" };
   const suspension = asSuspension(r?.reply);
   if (suspension) rememberSuspension(suspension);
   if (result === "wrong" || result === "slow-down" || result === "suspended" || result === "code") return result;
@@ -278,16 +279,16 @@ async function signedIn(a: PublicAccount): Promise<boolean> {
   return true;
 }
 
-/* Just signed in or up without 2-step codes: the first dashboard page asks to turn them on, once per sign-in
-   (TwoStepPrompt.tsx) */
+/* Just signed in or up without 2-step codes: the first page asks to turn them on, before the setup steps, once per
+   sign-in (TwoStepPrompt.tsx) */
 export const TWO_STEP_ASK = "dukkan-2fa-ask";
-/* when this tab made a brand-new account: it is not asked in its first minutes (TwoStepPrompt.tsx) */
-export const TWO_STEP_NEW = "dukkan-2fa-new";
-function askTwoStep(newAccount = false) {
+/* the page the ask was answered "Turn on" from, to go back to once it is on (TwoStepSettings.tsx) */
+export const TWO_STEP_BACK = "dukkan-2fa-back";
+function askTwoStep() {
   try {
     sessionStorage.setItem(TWO_STEP_ASK, "1");
-    if (newAccount) sessionStorage.setItem(TWO_STEP_NEW, String(Date.now()));
-    else sessionStorage.removeItem(TWO_STEP_NEW);
+    /* (a tab's mark from before 15 Dec 2026, when a new account was not asked in its first minutes) */
+    sessionStorage.removeItem("dukkan-2fa-new");
   } catch {
     /* storage blocked */
   }

@@ -96,6 +96,8 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
               a.name AS owner, a.last_login_at, a.login_count, a.totp_on, a.created_at AS signed_up,
               /* how he heard about Dukkan (components/HeardAbout.tsx): his answer, his own words with "other", and when */
               a.heard_about, a.heard_about_note, a.heard_about_at,
+              /* how its 2-step codes come ('email' or 'phone'): the way only, never the number */
+              CASE WHEN a.totp_on THEN COALESCE(a.two_step_method, 'email') END AS two_step_method,
               /* how many orders customers placed on its public page (in order_count too), and the card/CliQ test orders
                  left out of both: counts only, never the orders (they are the shop's) */
               so.n AS storefront_orders, so.test AS storefront_test,

@@ -203,6 +203,12 @@ export type PlatformSettings = {
      id the answers are counted by (Diwan's funnel page) and its words; `other`: an «أخرى» / "Other" choice at the end,
      with a short optional line of his own. Not decided by the owner: the starting list is a sample staff change here. */
   heard_about: HeardAboutSetting;
+  /* whether merchants may get their 2-step sign-in code by text message to a phone they verified (owner, 15 Dec 2026),
+     besides by email. Off: the phone is not offered in Settings or the 2-step ask, turning it on with a phone is refused
+     (app/api/auth/totp/setup), and accounts that chose it get their codes by email until it is back on
+     (server/twoStep.ts). Needs an SMS provider too (server/sms.ts): with none, the phone is not offered whatever this
+     says. Starts off, until a provider is set up. */
+  two_step_phone: { on: boolean };
 };
 /** One answer of the "How did you hear about Dukkan?" pop-up: its id (a-z, 0-9 and "-", never "other" or "skip") and words */
 export type HeardChoice = { id: string; en: string; ar: string };
@@ -217,7 +223,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about", "two_step_phone"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -345,6 +351,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
     ],
     other: true,
   },
+  /* off until an SMS provider is set up (15 Dec 2026): 2-step codes by email only */
+  two_step_phone: { on: false },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -701,6 +709,7 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
     case "store_qr":
     case "setup_auto_open":
     case "email_checkout":
+    case "two_step_phone":
       return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
     case "heard_about": {
       /* the switch, 1 to 12 choices each with its own id and both languages, and the «أخرى» switch; a choice with one

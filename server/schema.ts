@@ -812,7 +812,7 @@ export const DIWAN_SCHEMA = `
      sending the same code at once is answered "ok" too). cancelled_at: the email change was given up.
      signup_pending: a sign-up whose email code isn't typed yet. Nothing in accounts until it is, so an address
      nobody confirmed holds nothing. Its browser holds the token (cookie dukkan-signup). Kept an hour.
-     two_step_method: how a merchant with 2-step on (totp_on) gets the code: 'email' (WhatsApp later). The authenticator
+     two_step_method: how a merchant with 2-step on (totp_on) gets the code: 'email', or 'phone' (two_step_phone below). The authenticator
      app is gone: accounts that used it get their codes by email. */
   CREATE TABLE IF NOT EXISTS email_codes (
     id           BIGSERIAL PRIMARY KEY,
@@ -849,6 +849,10 @@ export const DIWAN_SCHEMA = `
      app's codes keep signing them in too (app/api/auth/totp): nobody loses their way in, even while email is down. It
      goes when 2-step is turned off or on again. */
   UPDATE accounts SET two_step_method = 'email' WHERE totp_on AND two_step_method IS NULL;
+  /* 2-step codes by text message (added 15 Dec 2026): two_step_method 'phone' sends them to two_step_phone, a mobile
+     (+9627XXXXXXXX, sealed like the account's other private values: server/encryptData.ts) the merchant verified with a
+     code before it was saved. It can differ from the account's own mobile. Cleared whenever 2-step is turned off. */
+  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS two_step_phone TEXT;
 
   /* ---------- the merchant log: what each merchant did with his account and store (server/merchantLog.ts) ----------
      Diwan's "Merchant log" and each store's page read it. Only what happened, never his products, orders or customers:

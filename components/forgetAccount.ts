@@ -25,6 +25,7 @@ const TAB_NOTES = [
   "dukkan-synced",
   "dukkan-2fa-ask",
   "dukkan-2fa-new",
+  "dukkan-2fa-back",
   "dukkan-theme-back",
   "seen-notifications",
   "seen-tickets",

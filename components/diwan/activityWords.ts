@@ -162,6 +162,7 @@ const SETTING: Record<string, [en: string, ar: string]> = {
   merchant_campaign_opens: ["Count email opens", "عدّ فتح الإيميلات"],
   setup_auto_open: ["Open stores after setup", "فتح المتجر بعد الإعداد"],
   heard_about: ["“How did you hear about Dukkan?”", "«كيف سمعت عن دكان؟»"],
+  two_step_phone: ["2-step codes by phone", "رمز التحقق بخطوتين عبر الهاتف"],
   starter_template: ["Starter store", "المتجر المبدئي"],
   domain_prices: ["Domain prices", "أسعار النطاقات"],
   trial_days: ["Free trial days", "أيام التجربة المجانية"],

@@ -491,6 +491,7 @@ export function SignupForm() {
                 to={codeStep.to}
                 sent={codeStep.sent}
                 locked={codeStep.locked}
+                by={loginCodeTo().by}
                 recovery
                 backLabel={w.backToSignIn}
                 onSubmit={async (code) => {
