@@ -4,6 +4,8 @@ export const themeWords = {
   en: {
     store: {
       title: "Theme store",
+      /* the page head's big title; its last words are in the orange script style */
+      head: ["Ready designs that ", "become yours"],
       sub: "Ready-made designs for your store. Buy one, use it, then make it yours in the store designer.",
       featured: "Featured",
       inside: "What is inside",
@@ -33,10 +35,14 @@ export const themeWords = {
       methodOff: "This way to pay was just switched off. Choose another one.",
       priceChanged: "The price of this theme just changed. Nothing was charged. Check the new price, then pay again.",
       failed: "The purchase didn't go through. Nothing was charged. Please try again.",
+      /* staff took the theme out of the store (Diwan) while the checkout was open: the server answers "invalid" */
+      gone: "This theme was just taken out of the theme store, so it can't be bought now. Nothing was charged.",
       close: "Close",
     },
     mine: {
       title: "My themes",
+      /* the page head's big title; its last words are in the orange script style */
+      head: ["Your ", "saved themes"],
       sub: "The themes you bought. Use one to make it your store design.",
       emptyTitle: "Want more designs?",
       emptyBody: "Besides the free designs above, the theme store has more designs for your store.",
@@ -101,6 +107,7 @@ export const themeWords = {
   ar: {
     store: {
       title: "متجر الثيمات",
+      head: ["تصاميم جاهزة ", "تصبح لك"],
       sub: "تصاميم جاهزة لمتجرك. اشترِ واحدًا، واستخدمه، ثم اجعله لك في مصمّم المتجر.",
       featured: "مميّز",
       inside: "ماذا يحتوي",
@@ -129,10 +136,12 @@ export const themeWords = {
       methodOff: "أُوقفت طريقة الدفع هذه للتو. اختر طريقة أخرى.",
       priceChanged: "تغيّر سعر هذا الثيم للتو ولم يُسحب أي مبلغ. راجع السعر الجديد ثم ادفع مرة أخرى.",
       failed: "لم تكتمل عملية الشراء ولم يُسحب أي مبلغ. حاول مرة أخرى.",
+      gone: "أُزيل هذا الثيم من متجر الثيمات للتو، لذلك لا يمكن شراؤه الآن. لم يُسحب أي مبلغ.",
       close: "إغلاق",
     },
     mine: {
       title: "ثيماتي",
+      head: ["ثيماتك ", "المحفوظة"],
       sub: "الثيمات التي اشتريتها. استخدم أحدها ليصبح تصميم متجرك.",
       emptyTitle: "تريد تصاميم أكثر؟",
       emptyBody: "إلى جانب التصاميم المجانية أعلاه، في متجر الثيمات تصاميم أخرى لمتجرك.",

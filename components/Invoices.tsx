@@ -1,390 +1,167 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { brandName } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import {
-  STATUS_KEYS,
-  defaultInvoice,
-  invoiceCopy,
-  invoiceWords,
-  ordersCopy,
-  type InvoiceSettings,
-  type Pos,
-  type StatusKey,
-} from "./ordersContent";
+import { INVOICE_SEND_AT, defaultInvoice, invoiceCopy, invoiceWords, ordersCopy, type InvoiceSettings, type Pos, type StatusKey } from "./ordersContent";
 import { usePrefs } from "./Prefs";
 import { pickPicture } from "./designer/image";
-import { ImageCropper } from "./ImageCropper";
 import { DitherPicture } from "./DitherUpload";
-import { imageRules, initialOf, uploadProblemFor, type UploadProblem } from "./safe";
+import { imageRules, uploadProblemFor, type UploadProblem } from "./safe";
 import { cleanInvoice, taxNumber } from "./records";
 import { loadSetup } from "./setup";
-import { LogoMark, onColor, resolveLogo } from "./storefront/parts";
-import { loadConfig } from "./storefront/storage";
-import type { LogoConfig } from "./storefront/config";
 import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
-import { merchantMoney } from "./moneyText";
+import { sendNow } from "./serverSync";
+import { keepPicture } from "./media";
+import { usePublicSettings } from "./platformPublic";
+import { StatefulButton, useSaveState } from "./StatefulButton";
+import { INVOICE_KEY, InvoiceSheet, loadInvoice, sampleSheet } from "./InvoiceSheet";
 
-const KEY = "seen-invoice";
+/* «تخصيص الفواتير»: the settings of the merchant's one invoice, the A4 invoice, with a live preview beside them. Built from
+   the owner's mock-up of 13 Dec 2026 (redesign/wip/store-settings.js, item 29): the same boxes in the same order (the
+   show/hide options, the invoice settings, design and branding, then how it is issued with Save), the same words in
+   both languages, and the sheet the order's «الفاتورة» prints (components/InvoiceSheet.tsx). */
+
 /* the undo note at the bottom (UndoToast.tsx) */
 const undoSaved: Record<Lang, string> = { en: "Invoice settings saved", ar: "حُفظت إعدادات الفاتورة" };
-const card = "rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10 sm:p-7";
-const field =
-  "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+const card = "grid gap-[18px] rounded-[18px] border border-fg/10 bg-card px-[26px] py-6 max-[620px]:p-[18px]";
+const h2 = "text-[17px] font-bold leading-[1.3]";
+const field = "h-[46px] w-full rounded-xl border border-fg/10 bg-card px-[14px] text-[14px] outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/25";
+const label = "mb-[7px] block text-[13px] font-semibold leading-[1.4]";
+const hint = "-mt-[3px] mb-[9px] text-[12px] leading-[1.55] text-muted";
+/* a box of choices, the ones after the first split off by a dashed line */
+const group = "grid gap-3 [&+&]:border-t [&+&]:border-dashed [&+&]:border-fg/10 [&+&]:pt-4";
 
-function load(): InvoiceSettings {
-  try {
-    const raw = localStorage.getItem(KEY);
-    /* every saved setting is checked again: a broken one goes back to its default */
-    return raw ? cleanInvoice(JSON.parse(raw)) : defaultInvoice;
-  } catch {
-    return defaultInvoice;
-  }
-}
+const tick = (
+  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M5 12L9.66667 17L19 7" />
+  </svg>
+);
 
-function Check({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+function Check({ checked, onChange, text, sub }: { checked: boolean; onChange: (v: boolean) => void; text: string; sub?: string }) {
   return (
-    <label className="flex cursor-pointer items-start gap-3">
+    <label className="flex cursor-pointer items-start gap-[11px]">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
-      <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border border-fg/25 bg-card text-transparent transition peer-checked:border-primary peer-checked:bg-primary peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">
-        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="m5 12 5 5 9-10" />
-        </svg>
+      <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-[7px] border-[1.6px] border-fg/30 text-transparent transition peer-checked:border-brand peer-checked:bg-brand peer-checked:text-white peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">
+        {tick}
       </span>
-      <span className="min-w-0">
-        <span className="block text-sm font-medium">{label}</span>
-        {hint && <span className="mt-0.5 block text-xs text-muted">{hint}</span>}
+      <span className="pt-px text-[13.5px] leading-[1.5]">
+        {text}
+        {sub && <small className="mt-0.5 block text-[12px] text-muted">{sub}</small>}
       </span>
     </label>
   );
 }
 
-function Radio({ checked, onChange, label, name }: { checked: boolean; onChange: () => void; label: string; name: string }) {
+/** Two or three choices side by side, the chosen one raised (`dark`: the chosen one filled, inside a grey box) */
+function Seg<T extends string>({ value, options, onChange, label: name, dark }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string; dark?: boolean }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2.5 text-sm">
-      <input type="radio" name={name} checked={checked} onChange={onChange} className="peer sr-only" />
-      <span className="grid h-5 w-5 place-items-center rounded-full border border-fg/30 transition peer-checked:border-primary peer-checked:[&>span]:scale-100 peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40">
-        <span className="h-2.5 w-2.5 scale-0 rounded-full bg-primary transition" />
-      </span>
-      {label}
-    </label>
-  );
-}
-
-function Slider({ label, value, onChange, id }: { label: string; value: number; onChange: (v: number) => void; id: string }) {
-  return (
-    <div>
-      <label htmlFor={id} className="mb-2 block text-sm font-medium text-muted">{label}</label>
-      <div dir="ltr" className="flex items-center gap-4">
-        <input
-          type="number"
-          min={0}
-          max={100}
-          value={value}
-          onChange={(e) => onChange(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
-          aria-label={label}
-          className="h-10 w-16 rounded-lg border border-fg/15 bg-card text-center text-sm outline-none focus:border-primary"
-        />
-        <span className="text-xs font-bold">0</span>
-        <input id={id} type="range" min={0} max={100} value={value} onChange={(e) => onChange(Number(e.target.value))} className="h-1.5 flex-1 cursor-pointer accent-[rgb(var(--primary))]" />
-        <span className="text-xs font-bold">100</span>
-      </div>
-    </div>
-  );
-}
-
-function PosPicker({ value, onChange, labels, name, vertical }: { value: Pos; onChange: (p: Pos) => void; labels: Record<Pos, string>; name: string; vertical: "top" | "bottom" }) {
-  const align: Record<Pos, string> = { left: "justify-start", center: "justify-center", right: "justify-end" };
-  return (
-    /* drawn left to right in both languages, so each tile sits where its picture puts the logo: Left on the left */
-    <div dir="ltr" className="flex flex-wrap gap-3">
-      {(["left", "center", "right"] as Pos[]).map((p) => (
-        <label key={p} className="cursor-pointer text-center text-xs">
-          <input type="radio" name={name} checked={value === p} onChange={() => onChange(p)} className="peer sr-only" />
-          <span dir="ltr" className={`flex h-16 w-16 rounded-lg border bg-white p-1.5 transition dark:bg-white/[0.06] peer-checked:border-primary peer-checked:ring-2 peer-checked:ring-primary/30 peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 border-fg/20 ${vertical === "top" ? "items-start" : "items-end"} ${align[p]}`}>
-            <span className="h-3 w-3 rounded-sm bg-zinc-300 dark:bg-white/40" />
-          </span>
-          <span className={`mt-1 block ${value === p ? "font-bold text-primary" : "text-muted"}`}>{labels[p]}</span>
-        </label>
+    <div role="group" aria-label={name} className={`inline-grid auto-cols-fr grid-flow-col gap-1 rounded-[14px] p-1 max-[620px]:w-full max-[620px]:min-w-0 ${dark ? "min-w-[170px] bg-card" : "min-w-[220px] bg-soft"}`}>
+      {options.map(([v, t]) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={value === v}
+          onClick={() => onChange(v)}
+          className={`h-[38px] rounded-[10px] px-[14px] text-[13px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${value === v ? (dark ? "bg-fg text-white" : "bg-card text-fg shadow-[0_1px_3px_rgba(27,18,12,.14)]") : "text-muted"}`}
+        >
+          {t}
+        </button>
       ))}
     </div>
   );
 }
 
-function ImagePick({ title, copy, url, onPick, choose }: { title: string; copy: { drop: string; dropHint: string; choose: string; remove: string }; url: string; onPick: (u: string) => void; choose?: string }) {
+function Slider({ id, text, value, onChange, onWhite }: { id: string; text: string; value: number; onChange: (v: number) => void; onWhite?: boolean }) {
+  return (
+    <div>
+      <label htmlFor={id} className={label}>{text}</label>
+      <div dir="ltr" className="flex items-center gap-[14px]">
+        <input id={id} type="range" min={0} max={100} value={value} onChange={(e) => onChange(Number(e.target.value))} className="h-1 flex-1 cursor-pointer accent-[rgb(var(--brand))]" />
+        <output htmlFor={id} className={`min-w-[48px] rounded-[10px] py-1.5 text-center text-[13px] font-semibold ${onWhite ? "bg-card" : "bg-soft"}`}>{value}</output>
+      </div>
+    </div>
+  );
+}
+
+/** Right, center, left: each tile shows where the mark sits on the paper */
+function PosPicker({ value, onChange, labels, name }: { value: Pos; onChange: (p: Pos) => void; labels: Record<Pos, string>; name: string }) {
+  const at: Record<Pos, string> = { right: "justify-end", center: "justify-center", left: "justify-start" };
+  return (
+    <div role="group" aria-label={name} className="grid grid-cols-3 gap-2">
+      {(["right", "center", "left"] as Pos[]).map((p) => (
+        <button
+          key={p}
+          type="button"
+          aria-pressed={value === p}
+          onClick={() => onChange(p)}
+          className={`grid justify-items-center gap-1.5 rounded-[14px] border px-1.5 py-2.5 text-[12.5px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${value === p ? "border-brand bg-brand-mist text-fg" : "border-fg/10 bg-card text-muted"}`}
+        >
+          <span dir="ltr" className={`flex h-[22px] w-[34px] rounded-[5px] border border-fg/10 bg-soft p-1 ${at[p]}`}>
+            <i className={`h-[9px] w-[9px] rounded-[3px] ${value === p ? "bg-brand" : "bg-fg/35"}`} />
+          </span>
+          {labels[p]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function FontBox({ title, bold, color, onBold, onColor, c }: { title: string; bold: boolean; color: string; onBold: (b: boolean) => void; onColor: (x: string) => void; c: (typeof invoiceCopy)[Lang] }) {
+  return (
+    <div className="grid gap-2.5 rounded-[14px] bg-soft p-[14px]">
+      <b className="text-[13px] font-semibold">{title}</b>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Seg dark label={title} value={bold ? "1" : "0"} options={[["1", c.bold], ["0", c.regular]]} onChange={(v) => onBold(v === "1")} />
+        {/* the colour box only: he presses it and slides, no hex code (owner, 9 Dec) */}
+        <input type="color" value={color} onChange={(e) => onColor(e.target.value)} aria-label={`${title} · ${c.colorLabel}`} className="ms-auto h-[38px] w-[38px] cursor-pointer rounded-[10px] border border-fg/10 bg-transparent p-[3px] max-[620px]:ms-0" />
+      </div>
+    </div>
+  );
+}
+
+function Switch({ on, onChange, name }: { on: boolean; onChange: (v: boolean) => void; name: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={name} onClick={() => onChange(!on)} className={`relative h-[22px] w-[38px] shrink-0 rounded-full transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "bg-[#1f7a4d]" : "bg-fg/15"}`}>
+      <span className={`absolute top-[3px] h-4 w-4 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,.25)] transition-all ${on ? "start-[19px]" : "start-[3px]"}`} />
+    </button>
+  );
+}
+
+/** The watermark or the stamp: a switch, and while it is on the picture (printed on the store's invoices), its opacity
+    and (the stamp) its place */
+function ImageBox({ title, choose, on, onToggle, url, onPick, onBusy, opacity, onOpacity, id, c, children }: {
+  title: string; choose: string; on: boolean; onToggle: (v: boolean) => void; url: string; onPick: (u: string) => void; onBusy: (busy: boolean) => void; opacity: number; onOpacity: (v: number) => void; id: string; c: (typeof invoiceCopy)[Lang]; children?: React.ReactNode;
+}) {
   const { lang } = usePrefs();
   const [problem, setProblem] = useState<UploadProblem | null>(null);
-  /* the chosen picture, waiting to be cropped */
-  const [pending, setPending] = useState("");
-  const before = useRef(url);
-  /* reads the chosen picture; what it gives back opens the cropper once the dither scan has shown it arriving */
+  /* a PNG or JPG only (the mock-up's words), read and checked from its bytes and drawn again (its hidden data, such as
+     GPS, is dropped). Then it is kept on Dukkan's server like the store's other pictures (components/media.ts, POST
+     /api/media, the logo's limits and checks) and the settings keep its address; signed out, in the tour, or when it
+     can't be sent now, the picture itself is kept and the next save sends it. */
   const take = async (f: File) => {
     const picked = await pickPicture(f, imageRules.invoice, 1600, "image/png");
     setProblem("problem" in picked ? picked.problem : null);
     if (!("url" in picked)) return;
-    return () => {
-      /* the invoice preview shows the cut picture while he crops; Cancel puts this one back */
-      before.current = url;
-      setPending(picked.url);
-    };
+    const kept = await keepPicture(picked.url, "logo");
+    return () => onPick(kept);
   };
   return (
-    <div>
-      <p className="mb-2 text-sm font-semibold">{title}</p>
-      {pending && <ImageCropper lang={lang} scan src={pending} shapes={["original", "square", "wide"]} out={800} onLive={onPick} onCancel={() => { setPending(""); onPick(before.current); }} onDone={(u) => { setPending(""); onPick(u); }} />}
-      {!pending && (
-        <DitherPicture
-          lang={lang}
-          bare
-          scanHere={false}
-          fit="contain"
-          zoneClassName="h-48"
-          accept="image/png,image/jpeg,image/webp"
-          value={url}
-          name={title}
-          label={choose ?? copy.drop}
-          hint={copy.dropHint}
-          onFile={take}
-          onRemove={() => {
-            if (url.startsWith("blob:")) URL.revokeObjectURL(url);
-            onPick("");
-          }}
-        />
-      )}
-      {/* the real reason, with this box's own kinds and limits */}
-      {problem && <p role="alert" className="mt-2 text-xs text-rose-600">{uploadProblemFor(problem, imageRules.invoice, lang)}</p>}
-    </div>
-  );
-}
-
-function FontRow({ title, bold, color, onBold, onColor, copy, name }: { title: string; bold: boolean; color: string; onBold: (b: boolean) => void; onColor: (c: string) => void; copy: { bold: string; regular: string; colorLabel: string }; name: string }) {
-  return (
-    <div>
-      <p className="mb-2 text-sm font-semibold">{title}</p>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Radio name={name} checked={bold} onChange={() => onBold(true)} label={copy.bold} />
-        <Radio name={name} checked={!bold} onChange={() => onBold(false)} label={copy.regular} />
-        <label className="flex items-center gap-3 rounded-xl border border-fg/15 px-3 py-2 text-sm">
-          <input type="color" value={color} onChange={(e) => onColor(e.target.value)} aria-label={`${title}: ${copy.colorLabel}`} className="h-6 w-6 cursor-pointer rounded-full border-0 bg-transparent p-0" />
-          <span dir="ltr" className="font-mono text-xs uppercase text-muted">{color}</span>
-        </label>
+    <div className="grid gap-3 rounded-[14px] bg-soft p-[14px]">
+      <div className="flex items-center justify-between gap-2.5">
+        <b className="text-[13.5px] font-semibold">{title}</b>
+        <Switch on={on} onChange={onToggle} name={title} />
       </div>
-    </div>
-  );
-}
-
-function StatusPicker({ value, onChange, copy, labels }: { value: StatusKey[]; onChange: (v: StatusKey[]) => void; copy: { pickStatuses: string; search: string }; labels: Record<StatusKey, string> }) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
-  const list = STATUS_KEYS.filter((k) => labels[k].toLowerCase().includes(q.trim().toLowerCase()));
-  const toggle = (k: StatusKey) => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k]);
-
-  return (
-    <div ref={box} className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className={`${field} flex h-12 items-center justify-between gap-2 text-start`}>
-        <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-          {value.length === 0 ? (
-            <span className="text-muted/70">{copy.pickStatuses}</span>
-          ) : (
-            value.map((k) => <span key={k} className="rounded-md bg-fg/10 px-2 py-0.5 text-xs font-semibold">{labels[k]}</span>)
-          )}
-        </span>
-        <svg viewBox="0 0 24 24" className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="m6 9 6 6 6-6" />
-        </svg>
-      </button>
-      {open && (
-        <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-xl bg-card shadow-2xl ring-1 ring-fg/15">
-          <div className="p-2">
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={copy.search} aria-label={copy.search} className={`${field} h-10`} />
-          </div>
-          <ul className="max-h-64 divide-y divide-fg/10 overflow-y-auto border-t border-fg/10">
-            {list.map((k) => (
-              <li key={k} className="px-4 py-3">
-                <Check checked={value.includes(k)} onChange={() => toggle(k)} label={labels[k]} />
-              </li>
-            ))}
-          </ul>
+      {on && (
+        <div className="grid animate-[fadeIn_.25s_ease_both] gap-3">
+          <DitherPicture lang={lang} bare fit="contain" zoneClassName="h-[104px]" accept="image/png,image/jpeg" value={url} name={choose} label={c.drop} hint={c.dropHint} onFile={take} onBusy={onBusy} onRemove={() => onPick("")} />
+          {problem && <p role="alert" className="text-[12px] text-rose-600">{problem === "type" || problem === "broken" ? c.badImage : uploadProblemFor(problem, imageRules.invoice, lang)}</p>}
+          <Slider id={id} text={c.opacity} value={opacity} onChange={onOpacity} onWhite />
+          {children}
         </div>
       )}
-    </div>
-  );
-}
-
-/* ---------------- The sample invoice ---------------- */
-
-function Barcode() {
-  const bars = useMemo(() => Array.from({ length: 34 }, (_, i) => ((i * 7 + 3) % 5) + 1), []);
-  return (
-    <span dir="ltr" aria-hidden className="flex h-5 items-stretch gap-[1px]">
-      {bars.map((w, i) => <span key={i} className="bg-black" style={{ width: w * 0.6 }} />)}
-    </span>
-  );
-}
-
-function Preview({ s, watermark, stamp, store }: { s: InvoiceSettings; watermark: string; stamp: string; store: string }) {
-  const w = invoiceWords[s.invoiceLang];
-  const rtl = s.invoiceLang === "ar";
-  const title = s.titleMode === "custom" && s.customTitle.trim() ? s.customTitle.trim() : w.title;
-  const shop = s.storeName.trim() || store;
-  const main = { color: s.primaryColor, fontWeight: s.primaryBold ? 700 : 400 };
-  const sub = { color: s.secondaryColor, fontWeight: s.secondaryBold ? 700 : 400 };
-  const jc: Record<Pos, string> = { right: rtl ? "justify-start" : "justify-end", center: "justify-center", left: rtl ? "justify-end" : "justify-start" };
-  const logo = 22 + s.logoSize * 0.5;
-  /* The store's own logo: the one set in the store designer, or the picture uploaded in setup, or its first letter in the store color */
-  const [mark, setMark] = useState<{ logo: LogoConfig; color: string } | null>(null);
-  useEffect(() => {
-    const setup = loadSetup();
-    setMark({ logo: resolveLogo(loadConfig().identity.logo, setup?.logo ?? ""), color: setup?.color || "#e67726" });
-  }, []);
-  const money = (n: number) => `${merchantMoney(n)} ${w.cur}`;
-  /* The sample order: tax is 16% of the products, then shipping is added on top */
-  const subtotal = 30;
-  const shipping = 3;
-  const tax = Math.round(subtotal * 0.16 * 100) / 100;
-  const grand = subtotal + shipping + tax;
-
-  return (
-    <div dir={rtl ? "rtl" : "ltr"} className="store-preview relative overflow-hidden bg-white p-5 text-[11px] leading-5 text-black">
-      {watermark && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={watermark} alt="" className="pointer-events-none absolute left-1/2 top-1/2 w-2/3 -translate-x-1/2 -translate-y-1/2 object-contain" style={{ opacity: s.watermarkOpacity / 100 * 0.5 }} />
-      )}
-      <div className="relative">
-        <div className={`flex ${jc[s.logoPos]}`}>
-          <div className="text-center">
-            {mark ? (
-              <span className="mx-auto block" style={{ width: logo, height: logo, fontSize: logo * 0.45, ["--sf-primary" as string]: mark.color, ["--sf-on" as string]: onColor(mark.color) }}>
-                <LogoMark logo={mark.logo} name={shop} className="h-full w-full rounded-xl" />
-              </span>
-            ) : (
-              <span className="mx-auto grid place-items-center rounded-full bg-primary font-extrabold text-white" style={{ width: logo, height: logo, fontSize: logo * 0.45 }}>{initialOf(shop)}</span>
-            )}
-            <p className="mt-1 text-sm" style={{ ...main, color: "#9ca3af" }}>{title}</p>
-          </div>
-        </div>
-        <hr className="my-3 border-black" />
-
-        <div style={sub} className="space-y-0.5">
-          <p>{w.no}: <span dir="ltr">#33</span></p>
-          <p>{w.orderNo}: <span dir="ltr">42723324</span></p>
-          <p>{w.date}: <span dir="ltr">2026-10-19</span></p>
-        </div>
-        <hr className="my-3 border-black" />
-
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <p className="font-semibold underline" style={main}>{w.to}</p>
-            <p style={sub}>{w.customer}</p>
-            {s.address && <p style={sub}>{w.address}</p>}
-            {s.receiver && <p style={sub}>{w.receiver}: {w.receiverName}</p>}
-          </div>
-          <div>
-            <p className="font-semibold underline" style={main}>{w.from}</p>
-            <p style={sub}>{shop}</p>
-            {s.taxNumber && <p style={sub}>{w.taxNo}: <span dir="ltr">{s.taxNumber}</span></p>}
-            {s.address && <p style={sub}>{w.storeAddress}: {w.address}</p>}
-          </div>
-        </div>
-        <hr className="my-3 border-black/40" />
-
-        <div className="grid grid-cols-2 gap-3" style={sub}>
-          <div>
-            <p className="font-semibold" style={{ ...main, color: "#9ca3af" }}>{w.shipping}</p>
-            <p>{w.carrier}: {w.carrier1}</p>
-            <p>{w.weight}: <span dir="ltr">0.4 {w.kg}</span></p>
-            <p>{w.eta}: {w.etaVal}</p>
-          </div>
-          <div>
-            <p className="font-semibold" style={{ ...main, color: "#9ca3af" }}>{w.payment}</p>
-            <p>{w.amount}: <span dir="ltr">{money(grand)}</span></p>
-            <p>{w.method}: {w.method1}</p>
-          </div>
-        </div>
-
-        <div className="mt-3 flex bg-zinc-200 px-2 py-1 font-semibold" style={main}>
-          <span className="flex-1">{w.product}</span>
-          <span className="w-10 text-center">{w.qty}</span>
-          <span className="w-16 text-center">{w.price}</span>
-          <span className="w-16 text-end">{w.sum}</span>
-        </div>
-        <div className="flex items-start gap-2 px-2 py-2" style={sub}>
-          <div className="flex min-w-0 flex-1 items-start gap-2">
-            {s.image && <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded bg-zinc-800 text-white">S</span>}
-            <div className="min-w-0">
-              <p style={main}>{w.product1}</p>
-              {s.description && <p>{w.desc}</p>}
-              {s.barcode && <Barcode />}
-            </div>
-          </div>
-          <span className="w-10 text-center">1</span>
-          <span className="w-16 text-center" dir="ltr">{money(subtotal)}</span>
-          <span className="w-16 text-end" dir="ltr">{money(subtotal)}</span>
-        </div>
-
-        {s.summary && (
-          <div className="mt-1 divide-y divide-black/20 border-y border-black/20">
-            {[
-              [w.sub, money(subtotal), true],
-              [w.ship, `+ ${money(shipping)}`, false],
-              [w.tax, `+ ${money(tax)}`, true],
-              [w.grand, money(grand), false],
-            ].map(([k, v, shade], i) => (
-              <p key={i} className={`flex justify-between px-2 py-1.5 ${shade ? "bg-zinc-100" : ""}`} style={i === 3 ? main : sub}>
-                <span>{k}</span>
-                <span dir="ltr">{v}</span>
-              </p>
-            ))}
-            {s.zeroTax && (
-              <p className="flex justify-between px-2 py-1.5" style={sub}>
-                <span>{w.tax.replace("16%", "0%")}</span>
-                <span dir="ltr">{money(0)}</span>
-              </p>
-            )}
-          </div>
-        )}
-        {s.orderBarcode && <div className="mt-3 flex justify-center"><Barcode /></div>}
-
-        <div className="mt-4 grid grid-cols-2 gap-3" style={sub}>
-          {s.contact && (
-            <div>
-              <p className="font-semibold" style={main}>{w.contact}</p>
-              <p>{shop}</p>
-              <p dir="ltr" className={rtl ? "text-end" : ""}>+962 7X XXX XXXX</p>
-            </div>
-          )}
-          {s.notes && (
-            <div>
-              <p className="font-semibold" style={main}>{w.notes}</p>
-              <p>{w.orderNote}</p>
-            </div>
-          )}
-        </div>
-
-        {s.policy && (
-          <div className="mt-3" style={sub}>
-            <p className="font-semibold" style={main}>{w.returns}</p>
-            <p>{w.returnsText}</p>
-          </div>
-        )}
-
-        {stamp && (
-          <div className={`mt-4 flex ${jc[s.stampPos]}`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={stamp} alt="" className="h-16 w-auto max-w-[8rem] object-contain" style={{ opacity: s.stampOpacity / 100 }} />
-          </div>
-        )}
-      </div>
     </div>
   );
 }
@@ -400,15 +177,23 @@ export function Invoices() {
   const [s, setS] = useState<InvoiceSettings>(defaultInvoice);
   const [store, setStore] = useState("");
   const [ready, setReady] = useState(false);
-  const [flash, setFlash] = useState(false);
-  /* Images are only used in this preview. They are never stored or sent. */
-  const [watermark, setWatermark] = useState("");
-  const [stamp, setStamp] = useState("");
+  /* the title and store name boxes show the default words until he types in them (the mock-up's boxes start filled) */
+  const [typed, setTyped] = useState({ title: false, store: false });
+  /* Save shows the settings reaching the server (StatefulButton.tsx) */
+  const saving = useSaveState();
+  /* the watermark or the stamp on its way to the server: Save waits for it */
+  const [busy, setBusy] = useState({ watermark: false, stamp: false });
+  const uploading = busy.watermark || busy.stamp;
+  /* Diwan's switch for the watermark and the stamp (platform setting invoice_marks): off, both boxes are gone */
+  const platform = usePublicSettings();
+  const marks = platform.invoice_marks.on;
+  /* Diwan's switch for invoice emails (platform setting invoice_emails): off, «متى تُرسل الفاتورة» is gone */
+  const emails = platform.invoice_emails.on;
 
   usePageTitle(`${brandName(lang)} | ${c.title}`);
 
   useEffect(() => {
-    const l = load();
+    const l = loadInvoice();
     setSaved(l);
     setS(l);
     setStore(loadSetup()?.name ?? "");
@@ -417,32 +202,36 @@ export function Invoices() {
 
   const dirty = ready && JSON.stringify(s) !== JSON.stringify(saved);
   const set = <K extends keyof InvoiceSettings>(k: K, v: InvoiceSettings[K]) => setS((x) => ({ ...x, [k]: v }));
+  const sample = useMemo(() => (ready ? sampleSheet(s.invoiceLang) : null), [ready, s.invoiceLang]);
 
   /* only this page can put its settings back: its undo goes when it closes */
   useEffect(() => () => dropUndos("invoices"), []);
 
   const save = () => {
+    /* nothing changed since the last save (the button still says "Saved"), or a picture is still on its way */
+    if (!dirty || uploading) return;
     /* saved the way it is read back: cleaned, so what he sees is what was kept */
     const kept = cleanInvoice(s);
-    const before = load();
+    const before = loadInvoice();
     try {
-      localStorage.setItem(KEY, JSON.stringify(kept));
+      localStorage.setItem(INVOICE_KEY, JSON.stringify(kept));
     } catch {
-      /* storage unavailable */
+      /* storage unavailable: not kept, the button says so */
+      saving.finish(false);
+      return;
     }
     setS(kept);
     setSaved(kept);
-    setFlash(true);
-    setTimeout(() => setFlash(false), 1800);
+    void saving.run(async () => (await sendNow()) === "ok");
     /* an Undo puts the settings saved before back, unless they were saved again since; changes typed since stay */
-    const after = load();
+    const after = loadInvoice();
     const undo = valueUndo({
       before,
       after,
-      now: load,
+      now: loadInvoice,
       put: (v) => {
         try {
-          localStorage.setItem(KEY, JSON.stringify(v));
+          localStorage.setItem(INVOICE_KEY, JSON.stringify(v));
         } catch {
           return false;
         }
@@ -453,118 +242,188 @@ export function Invoices() {
     if (undo) offerUndo({ scope: "invoices", label: (l) => undoSaved[l], undo });
   };
 
-  const shopName = store || brandName(lang);
-  const previewCopy = { ...c };
-  void previewCopy;
+  const reset = () => {
+    setS(defaultInvoice);
+    setTyped({ title: false, store: false });
+  };
+
+  const sendAt = s.sendStatuses[s.sendStatuses.length - 1] ?? "delivered";
+  const thanksPh = invoiceWords[s.invoiceLang].thanks;
 
   return (
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="orders" subtabs={o.tabs} subHrefs={["/orders", "/orders/invoices"]} activeSub={1} />
 
       <main data-lang-fade className="mx-auto max-w-[1720px] px-5 py-8 md:px-10">
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]">
-          <div className="space-y-5">
+        {/* the page's head: its name, the title with its last words in the brand's script, and Restore defaults */}
+        <span className="inline-flex items-center gap-2 rounded-full bg-brand-mist px-[14px] py-[7px] text-[12.5px] font-semibold leading-none text-primary">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" fill="#FBD9BF" stroke="none" />
+            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6" stroke="#1B120C" />
+          </svg>
+          {c.eyebrow}
+        </span>
+        <div className="mb-[22px] mt-[10px] flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-[32px] font-bold leading-[1.2] tracking-[-.01em]">
+              {c.headTitle}
+              <span className={`font-bold text-brand ${lang === "ar" ? "text-[1.12em] [font-family:var(--font-ruqaa),serif]" : "italic [font-family:var(--font-elegant-ar),Georgia,serif]"}`}>{c.headAccent}</span>
+            </h1>
+            <p className="mt-1.5 max-w-[620px] text-muted">{c.headSub}</p>
+          </div>
+          <button type="button" onClick={reset} className="inline-flex items-center gap-2 rounded-full border border-fg/10 bg-card px-4 py-[9px] text-[13px] font-semibold transition hover:bg-soft">
+            {c.reset}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-12 items-start gap-[18px]">
+          <div className="col-span-5 grid content-start gap-[18px] max-[1100px]:col-span-12">
+            {/* the show/hide options: the box with the order rows first (owner, 9 Dec) */}
             <section className={card}>
-              <h2 className="font-bold">{c.issueTitle}</h2>
-
-              <div className="mt-5 space-y-6">
-                <div>
-                  <p className="text-sm font-semibold">{c.invoiceTitle}</p>
-                  <p className="mt-0.5 text-xs text-muted">{c.invoiceTitleHint}</p>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
-                    <Radio name="title-mode" checked={s.titleMode === "default"} onChange={() => set("titleMode", "default")} label={c.titleDefault} />
-                    <Radio name="title-mode" checked={s.titleMode === "custom"} onChange={() => set("titleMode", "custom")} label={c.titleCustom} />
-                  </div>
-                  {s.titleMode === "custom" && (
-                    <input value={s.customTitle} onChange={(e) => set("customTitle", e.target.value)} placeholder={c.customPh} maxLength={30} aria-label={c.invoiceTitle} className={`${field} mt-3 h-11`} />
-                  )}
-                </div>
-
-                <div>
-                  <p className="mb-3 text-sm font-semibold">{c.language}</p>
-                  <div className="flex gap-6">
-                    <Radio name="inv-lang" checked={s.invoiceLang === "ar"} onChange={() => set("invoiceLang", "ar")} label={c.langs[0]} />
-                    <Radio name="inv-lang" checked={s.invoiceLang === "en"} onChange={() => set("invoiceLang", "en")} label={c.langs[1]} />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="inv-store" className="text-sm font-semibold">{c.storeName}</label>
-                  <p className="mt-0.5 text-xs text-muted">{c.storeNameHint}</p>
-                  <input id="inv-store" value={s.storeName} onChange={(e) => set("storeName", e.target.value)} placeholder={shopName} maxLength={50} className={`${field} mt-3 h-11`} />
-                </div>
-
-                <div>
-                  <label htmlFor="inv-tax" className="text-sm font-semibold">{c.taxNumber}</label>
-                  <p className="mt-0.5 text-xs text-muted">{c.taxNumberHint}</p>
-                  <input id="inv-tax" dir="ltr" inputMode="numeric" value={s.taxNumber} onChange={(e) => set("taxNumber", taxNumber(e.target.value))} maxLength={15} className={`${field} mt-3 h-11 text-start`} />
-                </div>
-              </div>
-            </section>
-
-            {c.groups.map((g, gi) => (
-              <section key={g.title} className={card}>
-                <h2 className="font-bold">{g.title}</h2>
-                <div className="mt-5 space-y-4">
+              {c.groups.map((g) => (
+                <div key={g.title} className={group}>
+                  <b className="text-[13.5px] font-semibold">{g.title}</b>
                   {g.rows.map((r) => (
-                    <Check key={r.key} checked={s[r.key] as boolean} onChange={(v) => set(r.key, v as never)} label={r.label} hint={r.hint} />
+                    <Check key={r.key} checked={s[r.key] as boolean} onChange={(v) => set(r.key, v as never)} text={r.label} sub={r.hint} />
                   ))}
-                  {gi === 1 && (
-                    <div className="pt-2">
-                      <p className="text-sm font-semibold">{c.sendWhen}</p>
-                      <p className="mb-3 mt-0.5 text-xs text-muted">{c.sendWhenHint}</p>
-                      <StatusPicker value={s.sendStatuses} onChange={(v) => set("sendStatuses", v)} copy={c} labels={o.statuses} />
-                    </div>
-                  )}
                 </div>
-              </section>
-            ))}
+              ))}
+            </section>
 
             <section className={card}>
-              <h2 className="font-bold">{c.design}</h2>
-              <div className="mt-5 space-y-6">
-                <Slider id="logo-size" label={c.logoSize} value={s.logoSize} onChange={(v) => set("logoSize", v)} />
-                <div>
-                  <p className="mb-2 text-sm font-semibold">{c.logoPos}</p>
-                  <PosPicker name="logo-pos" value={s.logoPos} onChange={(p) => set("logoPos", p)} labels={c.positions} vertical="top" />
-                </div>
-                <FontRow name="font-1" title={c.primaryFont} bold={s.primaryBold} color={s.primaryColor} onBold={(b) => set("primaryBold", b)} onColor={(x) => set("primaryColor", x)} copy={c} />
-                <FontRow name="font-2" title={c.secondaryFont} bold={s.secondaryBold} color={s.secondaryColor} onBold={(b) => set("secondaryBold", b)} onColor={(x) => set("secondaryColor", x)} copy={c} />
-                <ImagePick title={c.watermark} copy={c} url={watermark} onPick={setWatermark} choose={c.chooseWatermark} />
-                <Slider id="wm-opacity" label={c.opacity} value={s.watermarkOpacity} onChange={(v) => set("watermarkOpacity", v)} />
-                <ImagePick title={c.stamp} copy={c} url={stamp} onPick={setStamp} choose={c.chooseStamp} />
-                <Slider id="stamp-opacity" label={c.opacity} value={s.stampOpacity} onChange={(v) => set("stampOpacity", v)} />
-                <div>
-                  <p className="mb-2 text-sm font-semibold">{c.stampPos}</p>
-                  <PosPicker name="stamp-pos" value={s.stampPos} onChange={(p) => set("stampPos", p)} labels={c.positions} vertical="bottom" />
-                </div>
+              <h2 className={h2}>{c.shared}</h2>
+              {/* one box, «فاتورة» to start with (owner, 9 Dec); left empty, the invoice says «فاتورة» / "Invoice" in its own language */}
+              <div>
+                <label htmlFor="iv-title" className={label}>{c.invoiceTitle}</label>
+                <p className={hint}>{c.invoiceTitleHint}</p>
+                <input
+                  id="iv-title"
+                  value={typed.title ? s.customTitle : s.customTitle || c.customPh}
+                  onChange={(e) => { setTyped((t) => ({ ...t, title: true })); set("customTitle", e.target.value); }}
+                  placeholder={c.customPh}
+                  maxLength={40}
+                  className={field}
+                />
+              </div>
+              <div>
+                <p className={label}>{c.language}</p>
+                <Seg label={c.language} value={s.invoiceLang} options={[["ar", c.langs[0]], ["en", c.langs[1]]]} onChange={(v) => set("invoiceLang", v)} />
+              </div>
+              {/* off to start with; on opens its box (owner, 9 Dec) */}
+              <div className={group}>
+                <Check checked={s.taxOn} onChange={(v) => set("taxOn", v)} text={c.taxNumber} sub={c.taxNumberHint} />
+                {s.taxOn && (
+                  <input dir="ltr" inputMode="numeric" value={s.taxNumber} onChange={(e) => set("taxNumber", taxNumber(e.target.value))} maxLength={15} placeholder="—" aria-label={c.taxNumber} className={`${field} mt-2 text-start`} />
+                )}
+              </div>
+              <div className={group}>
+                <Check checked={s.logo} onChange={(v) => set("logo", v)} text={c.showLogo} />
+                <Check checked={s.thanks} onChange={(v) => set("thanks", v)} text={c.thanks} />
+                {/* the note's own words while «ملاحظة شكر» is on (owner, 9 Dec) */}
+                {s.thanks && (
+                  <div className="mb-2 mt-0.5">
+                    <label htmlFor="iv-thx" className={label}>{c.thanksText}</label>
+                    <input id="iv-thx" value={s.thanksText} onChange={(e) => set("thanksText", e.target.value.slice(0, 60))} maxLength={60} autoComplete="off" placeholder={thanksPh} className={field} />
+                    <small className="mt-1.5 flex justify-between gap-2.5 text-[11.5px] text-muted">
+                      <span>{c.thanksHint}</span>
+                      <span dir="ltr">{s.thanksText.length}/60</span>
+                    </small>
+                  </div>
+                )}
+                <Check checked={s.qr} onChange={(v) => set("qr", v)} text={c.qr} sub={c.qrHint} />
               </div>
             </section>
 
-            <section className={`${card} flex flex-wrap items-center gap-4`}>
-              <button type="button" onClick={save} disabled={!dirty} className="h-11 rounded-xl bg-ink px-8 text-sm font-semibold text-onink transition hover:bg-deep disabled:cursor-not-allowed disabled:opacity-40">{c.save}</button>
-              {flash ? <p role="status" className="text-sm font-semibold text-primary">{c.saved}</p> : dirty ? <p className="text-sm text-muted">{c.unsaved}</p> : null}
+            <section className={card}>
+              <h2 className={h2}>{c.design}</h2>
+              <Slider id="iv-logoSize" text={c.logoSize} value={s.logoSize} onChange={(v) => set("logoSize", v)} />
+              <div>
+                <p className={label}>{c.logoPos}</p>
+                <PosPicker name={c.logoPos} value={s.logoPos} onChange={(p) => set("logoPos", p)} labels={c.positions} />
+              </div>
+              <FontBox title={c.primaryFont} bold={s.primaryBold} color={s.primaryColor} onBold={(b) => set("primaryBold", b)} onColor={(x) => set("primaryColor", x)} c={c} />
+              <FontBox title={c.secondaryFont} bold={s.secondaryBold} color={s.secondaryColor} onBold={(b) => set("secondaryBold", b)} onColor={(x) => set("secondaryColor", x)} c={c} />
+              {marks && (
+                <>
+                  <ImageBox id="iv-wmOpacity" title={c.watermark} choose={c.chooseWatermark} on={s.watermarkOn} onToggle={(v) => set("watermarkOn", v)} url={s.watermarkImage} onPick={(u) => set("watermarkImage", u)} onBusy={(b) => setBusy((x) => ({ ...x, watermark: b }))} opacity={s.watermarkOpacity} onOpacity={(v) => set("watermarkOpacity", v)} c={c} />
+                  <ImageBox id="iv-stampOpacity" title={c.stamp} choose={c.chooseStamp} on={s.stampOn} onToggle={(v) => set("stampOn", v)} url={s.stampImage} onPick={(u) => set("stampImage", u)} onBusy={(b) => setBusy((x) => ({ ...x, stamp: b }))} opacity={s.stampOpacity} onOpacity={(v) => set("stampOpacity", v)} c={c}>
+                    <div>
+                      <p className={label}>{c.stampPos}</p>
+                      <PosPicker name={c.stampPos} value={s.stampPos} onChange={(p) => set("stampPos", p)} labels={c.positions} />
+                    </div>
+                  </ImageBox>
+                </>
+              )}
+            </section>
+
+            <section className={card}>
+              <h2 className={h2}>{c.issueTitle}</h2>
+              <div>
+                <label htmlFor="iv-store" className={label}>{c.storeName}</label>
+                <p className={hint}>{c.storeNameHint}</p>
+                <input
+                  id="iv-store"
+                  value={typed.store ? s.storeName : s.storeName || store}
+                  onChange={(e) => { setTyped((t) => ({ ...t, store: true })); set("storeName", e.target.value); }}
+                  placeholder={store || brandName(lang)}
+                  maxLength={50}
+                  className={field}
+                />
+              </div>
+              {emails && (
+                <div>
+                  <p className={label}>{c.sendWhen}</p>
+                  <p className={hint}>{c.sendWhenHint}</p>
+                  {/* one status: pressing one picks it, pressing the one picked keeps it */}
+                  <div role="radiogroup" aria-label={c.pickStatuses} className="flex flex-wrap gap-2">
+                    {INVOICE_SEND_AT.map((k: StatusKey) => {
+                      const on = sendAt === k;
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          onClick={() => set("sendStatuses", [k])}
+                          className={`inline-flex h-9 items-center gap-[7px] rounded-full border px-[14px] text-[13px] font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "border-fg bg-fg text-white" : "border-fg/10 text-fg"}`}
+                        >
+                          <i className={`grid h-4 w-4 place-items-center rounded-full border-[1.5px] transition ${on ? "border-brand bg-brand text-white" : "border-fg/30 text-transparent"}`}>{tick}</i>
+                          {o.statuses[k]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {/* Save closes the page, under the last box */}
+              <div className="flex items-center gap-3 pt-1.5">
+                {/* always dark, as in the mock-up: with nothing changed it does nothing */}
+                <StatefulButton type="button" onClick={save} state={saving.state} successText={c.saved} className="h-[46px] rounded-full bg-btn-ink px-[26px] text-[13px] font-semibold text-white transition hover:-translate-y-0.5 enabled:hover:bg-btn-ink-hover">
+                  {c.save}
+                </StatefulButton>
+              </div>
             </section>
           </div>
 
-          <aside className="lg:sticky lg:top-24">
-            <div className="rounded-2xl bg-card p-4 shadow-sm ring-1 ring-fg/10">
-              <div className="mb-3 flex">
-                <button
-                  type="button"
-                  onClick={() => { setS(defaultInvoice); if (watermark) URL.revokeObjectURL(watermark); if (stamp) URL.revokeObjectURL(stamp); setWatermark(""); setStamp(""); }}
-                  className="rounded-lg border border-primary/60 px-3 py-1.5 text-xs font-semibold text-primary transition hover:bg-primary hover:text-white"
-                >
-                  {c.reset}
-                </button>
-              </div>
-              <p className="mb-3 rounded-xl bg-soft px-4 py-3 text-xs">{c.sampleNote}</p>
-              <div className="max-h-[calc(100vh-14rem)] overflow-y-auto rounded-lg">
-                <Preview s={s} watermark={watermark} stamp={stamp} store={shopName} />
-              </div>
+          <aside className="sticky top-[84px] col-span-7 grid gap-2.5 rounded-[18px] bg-soft p-5 max-[1100px]:static max-[1100px]:col-span-12 max-[620px]:p-[14px]">
+            <h2 className="text-[16px] font-bold">{c.preview}</h2>
+            <p className="text-[12px] text-muted">{c.sampleNote}</p>
+            <div className="max-h-[calc(100vh-190px)] overflow-auto rounded-[18px] bg-[repeating-linear-gradient(135deg,transparent_0_10px,rgb(var(--fg)/0.06)_10px_11px)] p-4 [scrollbar-width:thin] max-[1100px]:max-h-none max-[620px]:p-2">
+              {sample && <InvoiceSheet s={s} data={sample} marks={marks} />}
             </div>
           </aside>
         </div>
+
+        {/* changes not saved yet: a bar at the start side, under the settings (owner, 9 Dec), light espresso like every note at the bottom (.dk-snack, owner 15 Dec) */}
+        {dirty && saving.state !== "loading" && (
+          <div role="status" className="sticky bottom-[18px] z-20 me-auto mt-[18px] flex w-max max-w-[calc(100%-24px)] animate-[fadeIn_.45s_ease_both] items-center gap-[14px] rounded-full py-2 pe-2 ps-[18px] dk-snack">
+            <span className="flex items-center gap-2 text-[13px] font-semibold">
+              <span className="h-2 w-2 rounded-full bg-brand shadow-[0_0_0_4px_rgb(var(--brand)/0.3)]" />
+              {c.unsaved}
+            </span>
+            <button type="button" onClick={save} className="h-[38px] rounded-full bg-brand px-5 text-[13px] font-semibold text-white transition hover:brightness-105">{c.save}</button>
+          </div>
+        )}
       </main>
     </div>
   );

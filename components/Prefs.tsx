@@ -6,7 +6,6 @@ import { flushSync } from "react-dom";
 import type { Lang } from "./content";
 import { UP } from "./loadFailKeys";
 export type { Lang };
-type Theme = "light" | "dark";
 
 /* The landing page's first words, kept as `t` for any page that still reads it. The landing page itself no longer reads
    them from here: its words come from components/siteContent.ts (through useSiteContent.ts). */
@@ -48,22 +47,14 @@ export type Copy = typeof en;
 
 export const dict: Record<Lang, Copy> = { en, ar };
 
-/* circleFrom: the button the new colours spread out from (the circle); spotFrom: the button pressed, with the usual fade,
-   so a quick second press on it is still caught while the page is switching */
-type ThemeSwitch = { circleFrom?: HTMLElement | null; spotFrom?: HTMLElement | null };
-
 type Ctx = {
   lang: Lang;
-  theme: Theme;
   /** quiet: shows the page in a language without keeping it as the visitor's choice (no saving, no animation), for a
       page that opens in a language of its own, e.g. the language of the email a link came from (app/unsubscribe/dukkan).
       firstChoice (with quiet): a visitor who never chose a language keeps this one as his choice (the English home page
       at /en: its links to sign-up, the legal pages and the rest of the site then open in English, not the first visit's
       Arabic); a choice he made stays */
   setLang: (l: Lang, o?: { quiet?: boolean; firstChoice?: boolean }) => void;
-  /** circleFrom: the new colours spread as a circle from this button (the sign-up page) instead of the usual fade. It can
-      also be given straight to onClick (the click it then gets changes nothing). */
-  toggleTheme: (o?: ThemeSwitch | React.SyntheticEvent) => void;
   t: Copy;
 };
 
@@ -119,9 +110,9 @@ function saveLang(l: Lang) {
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export function PrefsProvider({ children }: { children: React.ReactNode }) {
-  /* a first visit is Arabic and light; a saved choice wins (app/layout.tsx applies it before the first paint) */
+  /* a first visit is Arabic; a saved choice wins (app/layout.tsx applies it before the first paint). Dukkan is always
+     light: there is no dark mode (owner, 13 Dec 2026) */
   const [lang, setLangState] = useState<Lang>("ar");
-  const [theme, setTheme] = useState<Theme>("light");
   /* false on the server and in the browser's first drawing, until the saved choice and the address have been read below */
   const [ready, setReady] = useState(false);
 
@@ -148,7 +139,12 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
       quietLang.current = asked;
       setLangState(asked);
     } else if (savedLang === "ar" || savedLang === "en") setLangState(savedLang);
-    setTheme(safeGet("seen-theme") === "dark" ? "dark" : "light");
+    /* the dark mode is gone: a dark choice saved before is dropped, so the page is light */
+    try {
+      localStorage.removeItem("seen-theme");
+    } catch {
+      /* storage unavailable: nothing was saved */
+    }
     setReady(true);
     delete document.documentElement.dataset.boot;
     /* the page's code is running: a file that fails from now on is left to the pages' error pages (components/loadFailScript.ts) */
@@ -164,10 +160,6 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     if (quietLang.current !== lang) langCookie(lang);
   }, [lang, ready]);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
 
   const switching = useRef(false);
   /* presses of a language switch made while the page is still moving from the last one: each asks for the other
@@ -361,106 +353,8 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   const setLangRef = useRef<typeof setLang | null>(null);
   setLangRef.current = setLang;
 
-  /* Switch between light and dark as one smooth fade of the whole page. Many parts of the page have their own colour
-     transitions (some short, some long, some none), so letting each one change by itself left the page half light and
-     half dark for a moment. While the theme switches, those transitions are turned off (html[data-theme-switching] in
-     globals.css): every colour changes at once, and the browser crossfades a picture of the old page into the new one.
-     Browsers without that crossfade, and visitors who asked for less motion, get the new colours at once. */
-  const themeSwitches = useRef(0);
-  /* the colours the latest press asked for, until they are on screen: a second quick press flips from these (the page
-     can still show the old ones while the first switch is drawing) */
-  const wantTheme = useRef<Theme | null>(null);
-  const toggleTheme = useCallback((o?: ThemeSwitch | React.SyntheticEvent) => {
-    const root = document.documentElement;
-    /* onClick={toggleTheme} hands over the click itself: only a real button asks for the circle */
-    const from = o && typeof o === "object" && "circleFrom" in o && o.circleFrom instanceof HTMLElement ? o.circleFrom : null;
-    const next: Theme = (wantTheme.current ?? root.dataset.theme) === "dark" ? "light" : "dark";
-    wantTheme.current = next;
-    safeSet("seen-theme", next);
-
-    const turn = ++themeSwitches.current;
-    root.dataset.themeSwitching = "";
-    const apply = () => {
-      root.dataset.theme = next;
-      flushSync(() => setTheme(next));
-    };
-    /* Only the latest switch puts the transitions back, so pressing twice quickly never leaves them off or on too early */
-    const done = () => {
-      if (turn === themeSwitches.current) {
-        wantTheme.current = null;
-        delete root.dataset.themeSwitching;
-        delete root.dataset.themeCircle;
-      }
-    };
-
-    const doc = document as Document & { startViewTransition?: (update: () => void) => { ready: Promise<void>; finished: Promise<void>; skipTransition?: () => void } };
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (typeof doc.startViewTransition === "function" && !reduced) {
-      /* the circle: the page in its new colours is uncovered from the middle of the button out to the farthest corner
-         (globals.css turns the usual fade off for it) */
-      const r = from?.getBoundingClientRect();
-      if (r) root.dataset.themeCircle = "";
-      else delete root.dataset.themeCircle;
-      const vt = doc.startViewTransition(apply);
-      /* While the new colours are being uncovered, the browser lays a picture of the page over everything, so a second
-         quick press never reaches the button: a press on the button's spot is taken as that second press */
-      const spotFrom = o && typeof o === "object" && "spotFrom" in o && o.spotFrom instanceof HTMLElement ? o.spotFrom : null;
-      const btn = from ?? spotFrom ?? (o && typeof o === "object" && "currentTarget" in o && o.currentTarget instanceof HTMLElement ? o.currentTarget : null);
-      const spot = btn?.getBoundingClientRect();
-      const again = (e: PointerEvent) => {
-        if (!spot || e.clientX < spot.left || e.clientX > spot.right || e.clientY < spot.top || e.clientY > spot.bottom) return;
-        document.removeEventListener("pointerdown", again, true);
-        /* on a phone the tap's click can still reach the button once the picture is gone: that click is the same
-           press, so it is dropped (else two taps would switch twice) */
-        const swallow = (c: MouseEvent) => {
-          c.stopPropagation();
-          c.preventDefault();
-        };
-        document.addEventListener("click", swallow, { capture: true, once: true });
-        window.setTimeout(() => document.removeEventListener("click", swallow, true), 700);
-        /* the second press ends the first switch's picture at once and turns the colours back with no second picture
-           (two at once can freeze the page) */
-        vt.skipTransition?.();
-        const back: Theme = next === "dark" ? "light" : "dark";
-        const flip = () => {
-          ++themeSwitches.current;
-          wantTheme.current = null;
-          safeSet("seen-theme", back);
-          root.dataset.theme = back;
-          setTheme(back);
-          delete root.dataset.themeSwitching;
-          delete root.dataset.themeCircle;
-        };
-        vt.finished.then(flip, flip);
-      };
-      if (spot) {
-        document.addEventListener("pointerdown", again, true);
-        const off = () => document.removeEventListener("pointerdown", again, true);
-        vt.finished.then(off, off);
-      }
-      if (r) {
-        const x = r.left + r.width / 2;
-        const y = r.top + r.height / 2;
-        const far = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
-        vt.ready
-          .then(() => {
-            root.animate(
-              { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
-              { duration: 550, easing: "cubic-bezier(.65,0,.35,1)", pseudoElement: "::view-transition-new(root)" },
-            );
-          })
-          .catch(() => undefined);
-      }
-      vt.finished.then(done, done);
-      return;
-    }
-    apply();
-    /* The page takes its new colours in the next frame with the transitions still off, and only then are they put back */
-    requestAnimationFrame(() => requestAnimationFrame(done));
-  }, []);
-
   return (
-    <PrefsContext.Provider value={{ lang, theme, setLang, toggleTheme, t: dict[lang], ready }}>
+    <PrefsContext.Provider value={{ lang, setLang, t: dict[lang], ready }}>
       {children}
     </PrefsContext.Provider>
   );
@@ -485,31 +379,6 @@ export function LangSwitch({ onDark = false, iconOnly = false }: { onDark?: bool
         <path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" />
       </svg>
       {!iconOnly && (target === "en" ? "EN" : "AR")}
-    </button>
-  );
-}
-
-export function ThemeToggle({ onDark = false, circle = false }: { onDark?: boolean; circle?: boolean }) {
-  const { theme, toggleTheme } = usePrefs();
-  const dark = theme === "dark";
-
-  return (
-    <button
-      data-nav-item
-      onClick={(e) => toggleTheme(circle ? { circleFrom: e.currentTarget } : { spotFrom: e.currentTarget })}
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className={`grid h-9 w-9 place-items-center rounded-lg border transition ${onDark ? "border-white/30 text-white hover:bg-white/10" : "border-fg/15 text-fg hover:bg-card"}`}
-    >
-      {dark ? (
-        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-        </svg>
-      ) : (
-        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
-        </svg>
-      )}
     </button>
   );
 }

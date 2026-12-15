@@ -6,6 +6,7 @@ import { serverMode } from "./notifications";
 import { cleanOrder, cleanProduct, parseList, type Product } from "./records";
 import type { CountedOrder } from "./storeNumbers";
 import { timeoutSignal } from "./timeoutSignal";
+import { SHIP_LEVELS, type ShipLevel } from "./diwan/platformSettings";
 
 /* The orders and products the merchant's numbers are worked out from (the home page and Reports, storeNumbers.ts): the
    orders kept in his browser ("seen-orders": added by hand, or from his own store preview) and, for a signed-in store,
@@ -14,15 +15,22 @@ import { timeoutSignal } from "./timeoutSignal";
 
 /** A store order as the Orders page and the numbers read it: serverId is its id on the server, payment "test" means it
     was placed while payment is not open (nothing was charged). */
-export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship };
+/* `speedName`: his own courier's option the order goes with, as he named it (left out: standard, or not his courier) */
+export type StoreOrderRow = CountedOrder & { serverId?: string; ship?: Ship; speedName?: { en: string; ar: string } };
 
-/** Dukkan Ship's delivery of a store order, when Dukkan Ship delivers it (staff mark it in Diwan) */
-export type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number };
+/** Dukkan Ship's delivery of a store order, when Dukkan Ship delivers it (staff mark it in Diwan), and the speed it goes
+    at (an older order, or an answer without it: standard) */
+export type Ship = { state: "waiting" | "delivered" | "failed"; note?: string; at?: number; level: ShipLevel };
 function shipOf(v: unknown): { ship?: Ship } {
   if (!v || typeof v !== "object") return {};
   const s = v as Record<string, unknown>;
   if (s.state !== "waiting" && s.state !== "delivered" && s.state !== "failed") return {};
-  return { ship: { state: s.state, ...(typeof s.note === "string" && s.note ? { note: s.note.slice(0, 300) } : {}), ...(typeof s.at === "number" ? { at: s.at } : {}) } };
+  return { ship: { state: s.state, ...(typeof s.note === "string" && s.note ? { note: s.note.slice(0, 300) } : {}), ...(typeof s.at === "number" ? { at: s.at } : {}), level: SHIP_LEVELS.includes(s.level as ShipLevel) ? (s.level as ShipLevel) : "standard" } };
+}
+
+function speedNameOf(v: unknown): { speedName?: { en: string; ar: string } } {
+  const n = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+  return n && typeof n.en === "string" && typeof n.ar === "string" ? { speedName: { en: n.en.slice(0, 60), ar: n.ar.slice(0, 60) } } : {};
 }
 
 /** The server's answer, checked like the orders read from storage (cleanOrder). Every one is a store order (channel 1). */
@@ -33,7 +41,7 @@ export function serverRows(list: unknown): StoreOrderRow[] {
     if (!x || typeof x !== "object") continue;
     const r = x as Record<string, unknown>;
     const o = cleanOrder(r);
-    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship) });
+    if (o && typeof r.serverId === "string" && /^\d+$/.test(r.serverId)) out.push({ ...o, channel: 1, serverId: r.serverId, payment: r.payment === "unpaid" ? "unpaid" : r.payment === "paid" && (o.pay === "card" || o.pay === "cliq") ? "paid" : "test", ...shipOf(r.ship), ...speedNameOf(r.speedName) });
   }
   return out;
 }

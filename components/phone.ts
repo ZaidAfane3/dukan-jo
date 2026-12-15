@@ -47,8 +47,8 @@ export const typedPhone = (value: string) => latin(value).replace(/[^\d\s]/g, ""
 
 /** The message shown when the number is not a Jordan mobile. */
 export const phoneError = {
-  en: "Enter a valid mobile number, e.g. 0791234567",
-  ar: "أدخل رقم جوال صحيح، مثل 0791234567",
+  en: "Enter a valid Jordan mobile number, e.g. 0791234567",
+  ar: "أدخل رقم موبايل أردني صحيح، مثل 0791234567",
 };
 
 /** The message shown when a number is not a Jordan mobile or landline. */

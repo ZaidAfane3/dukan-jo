@@ -13,7 +13,7 @@ import { AMMAN_ROUTE } from "./ammanRoute";
    2. payments: today's sales count up as each order drops in;
    3. shipping: a truck follows a real route on a map of Amman (OpenStreetMap, credited) through four steps.
    It is a picture only (aria-hidden). Its texts are in content.ts (signup.side), its look in globals.css (.sp): the
-   "Espresso" colours of the site's dark mode, in both modes, with light cards. A language switch keeps the page it is
+   dark "Espresso" colours (a design of its own, the site has no dark mode), with light cards. A language switch keeps the page it is
    on: Prefs.tsx slides it out and back in ([data-lang-slide]). Below 1024 px it isn't shown. */
 
 const DUR = [11800, 7000, 8200];

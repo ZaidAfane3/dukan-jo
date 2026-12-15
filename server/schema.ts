@@ -175,6 +175,11 @@ export const DIWAN_SCHEMA = `
   /* a ticket's pictures are found by their ticket (the chat and the Bugs and ideas board), without reading the table */
   CREATE INDEX IF NOT EXISTS ticket_pictures_ticket ON ticket_pictures (ticket_id, id);
   CREATE INDEX IF NOT EXISTS ticket_pictures_message ON ticket_pictures (message_id) WHERE message_id IS NOT NULL;
+  /* close_request (added 2026-12-15): the ticket is the merchant's request to close his account (Settings > Close
+     account, app/api/account/close). One open at a time per account: a second is refused until staff resolve or close
+     the first (or the merchant closes it in Support). */
+  ALTER TABLE tickets ADD COLUMN IF NOT EXISTS close_request BOOLEAN NOT NULL DEFAULT false;
+  CREATE UNIQUE INDEX IF NOT EXISTS tickets_one_close_request ON tickets (account_id) WHERE close_request AND status NOT IN ('resolved', 'closed');
 
   /* ---------- deleted orders: the number and the reason only, never the order ---------- */
   CREATE TABLE IF NOT EXISTS order_deletions (
@@ -262,6 +267,9 @@ export const DIWAN_SCHEMA = `
     products   JSONB NOT NULL DEFAULT '{}',
     PRIMARY KEY (account_id, day)
   );
+  /* hours: the day's visits by the hour they started (Jordan time, "0" to "23"), for the Reports page's busiest times.
+     Days rolled up before this column came have none: they read as no visits by hour (their day totals still count). */
+  ALTER TABLE store_visit_days ADD COLUMN IF NOT EXISTS hours JSONB NOT NULL DEFAULT '{}';
 
   /* ---------- themes bought ---------- */
   CREATE TABLE IF NOT EXISTS theme_purchases (
@@ -414,6 +422,18 @@ export const DIWAN_SCHEMA = `
     created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
   );
+
+  /* The team's internal notes about a store (Diwan's store page, «ملاحظات داخلية»: the redesign mock-up's yellow sticky
+     notes, html:1423). Only Diwan reads them; the merchant never sees them. The text is staff-written about the merchant,
+     so it is stored sealed (server/crypto.ts), like the suspend reasons. Added 13 Dec 2026. */
+  CREATE TABLE IF NOT EXISTS shop_notes (
+    id         BIGSERIAL PRIMARY KEY,
+    account_id BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    staff_id   BIGINT REFERENCES staff (id),
+    body       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS shop_notes_account ON shop_notes (account_id, created_at DESC);
 
   /* ---------- platform-wide settings and features ---------- */
   CREATE TABLE IF NOT EXISTS platform_settings (
@@ -752,6 +772,10 @@ export const DIWAN_SCHEMA = `
      stores" still means the stores made since it first went out); the bell dates it from this instead, so it is at the
      top again. Null: never started again. */
   ALTER TABLE announcements ADD COLUMN IF NOT EXISTS restarted_at TIMESTAMPTZ;
+  /* draft: an announcement saved with «حفظ كمسودة» ("Save draft", the redesign mock-up, 13 Dec 2026). It stays in
+     Diwan's list to be finished later and never reaches a merchant's bell or home page (server/announce.ts FOR_ACCOUNT)
+     until it is published. Rows from before are all published, so the default is false. */
+  ALTER TABLE announcements ADD COLUMN IF NOT EXISTS draft BOOLEAN NOT NULL DEFAULT false;
 
   /* ---------- store files: the platform's own, the way their bytes are kept, and files taken down ----------
      A file with no account (account_id NULL) is the platform's: a picture of a theme store design or of the starter
@@ -788,7 +812,7 @@ export const DIWAN_SCHEMA = `
      sending the same code at once is answered "ok" too). cancelled_at: the email change was given up.
      signup_pending: a sign-up whose email code isn't typed yet. Nothing in accounts until it is, so an address
      nobody confirmed holds nothing. Its browser holds the token (cookie dukkan-signup). Kept an hour.
-     two_step_method: how a merchant with 2-step on (totp_on) gets the code: 'email' (WhatsApp later). The authenticator
+     two_step_method: how a merchant with 2-step on (totp_on) gets the code: 'email', or 'phone' (two_step_phone below). The authenticator
      app is gone: accounts that used it get their codes by email. */
   CREATE TABLE IF NOT EXISTS email_codes (
     id           BIGSERIAL PRIMARY KEY,
@@ -825,6 +849,10 @@ export const DIWAN_SCHEMA = `
      app's codes keep signing them in too (app/api/auth/totp): nobody loses their way in, even while email is down. It
      goes when 2-step is turned off or on again. */
   UPDATE accounts SET two_step_method = 'email' WHERE totp_on AND two_step_method IS NULL;
+  /* 2-step codes by phone, sent by WhatsApp (added 15 Dec 2026): two_step_method 'phone' sends them to two_step_phone, a mobile
+     (+9627XXXXXXXX, sealed like the account's other private values: server/encryptData.ts) the merchant verified with a
+     code before it was saved. It can differ from the account's own mobile. Cleared whenever 2-step is turned off. */
+  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS two_step_phone TEXT;
 
   /* ---------- the merchant log: what each merchant did with his account and store (server/merchantLog.ts) ----------
      Diwan's "Merchant log" and each store's page read it. Only what happened, never his products, orders or customers:
@@ -849,7 +877,7 @@ export const DIWAN_SCHEMA = `
      kind 'newsletter': an email left in the store's newsletter block; source: where the block was ('home', 'page': an
      info page, page_id its id, 'product'). kind 'back_in_stock': "Remind me when it's back" on a sold-out product;
      product_id, size (the sold-out size, '' for the whole product) and product_name (its name then, for when it is
-     gone). Only the store's own merchant sees them (Marketing > Customer emails). email: sealed. email_hash: a keyed
+     gone). Only the store's own merchant sees them (Marketing > Customer notifications). email: sealed. email_hash: a keyed
      fingerprint of the email for this shop only (the same email in two shops gives two different ones): an email is
      kept once per shop in the newsletter, and once per product and size for back in stock. The merchant sees numbers
      only, never the addresses (owner decision 2026-11-24). Back in stock: when he says a product is back, Dukkan emails
@@ -1049,6 +1077,9 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS store_carts_phone ON store_carts (account_id, phone_hash) WHERE recovered_at IS NULL;
   CREATE INDEX IF NOT EXISTS store_carts_updated ON store_carts (updated_at);
   ALTER TABLE store_carts ADD COLUMN IF NOT EXISTS abandoned_at TIMESTAMPTZ;
+  /* city: the city he picked at checkout (sealed, as his name), shown on the merchant's cart card; null until he picks
+     one (carts kept before 13 Dec 2026 have none) */
+  ALTER TABLE store_carts ADD COLUMN IF NOT EXISTS city TEXT;
 
   /* ---------- marketing campaigns (server/campaigns.ts, Marketing > Campaigns) ----------
      store_campaigns: one message a merchant writes once for his store's customers. channel 'email', or 'mobile' (SMS /
@@ -1178,6 +1209,13 @@ export const DIWAN_SCHEMA = `
   /* key_at: when the row's key (batch) was first handed to the email service; claimed_at moves with every try, so the
      key is given up after 23 hours by this one, as in store_campaign_recipients. Rows from before it: NULL (claimed_at counts). */
   ALTER TABLE merchant_campaign_recipients ADD COLUMN IF NOT EXISTS key_at TIMESTAMPTZ;
+  /* Opens of Dukkan's campaigns to merchants (Diwan's «فتح» column, the redesign mock-up html:1334; added 13 Dec 2026).
+     opens_counted: the campaign's emails carry the 1×1 picture that reports an open, decided once when it starts (from the
+     platform setting merchant_campaign_opens), so a batch sent again is still the very same email. opened: this
+     merchant's email of it was opened at least once (a yes/no only, no time and no count, so nobody is followed). Diwan
+     reads the number of yeses per campaign, never whose. Campaigns from before: not counted (Diwan shows «—»). */
+  ALTER TABLE merchant_campaigns ADD COLUMN IF NOT EXISTS opens_counted BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE merchant_campaign_recipients ADD COLUMN IF NOT EXISTS opened BOOLEAN NOT NULL DEFAULT false;
   /* merchant_marketing_reasons: why a merchant last paused ('pause') or stopped ('off') Dukkan's marketing emails, picked
      on the unsubscribe page (optional; reason NULL: none given). One row per merchant, the latest. Diwan shows counts per
      reason among the merchants who have them paused or stopped now, never who. */
@@ -1208,5 +1246,347 @@ export const DIWAN_SCHEMA = `
     message_ar TEXT,
     message_en TEXT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  /* ---------- Dukkan's commission and the Dukkan Card (components/commission.ts, server/commission.ts) ----------
+     Added 2026-12-12 (objections 2026-12-13). Only new tables and columns: no existing row is changed, but for
+     first_delivered_at below, given its order's own delivered_at. */
+  /* delivered_at: when the order was last marked delivered (server/storeOrders.ts setStoreOrderStatus, Dukkan Ship's mark
+     in server/shipOrders.ts); NULL while it is not delivered. Orders delivered before this column have none: the
+     commission reads their delivery time from ship_at or updated_at instead (server/commission.ts DELIVERED_AT, which
+     reads first_delivered_at below first).
+     commission_bp / commission_hours: the commission rate (hundredths of a percent) and the hours to pay as they were for
+     the store when the order was placed (the terms: "at the rate shown in your dashboard when the order is placed"), so a
+     later change applies to new orders only. NULL on orders placed before: they take the store's values as they are now, and
+     are given those values before Diwan changes them (server/commission.ts keepOrderTerms), so they never change either. */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
+  /* first_delivered_at (added 2026-12-15): the first time the order became delivered, never changed after (the same
+     deliveredSet keeps it). Dukkan's commission is owed from it (server/commission.ts DELIVERED_AT), so moving an order out
+     of Delivered and back never restarts its time to pay. Orders delivered before it take their delivered_at, once
+     (only rows that have one and none yet: safe to run again). */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS first_delivered_at TIMESTAMPTZ;
+  UPDATE store_orders SET first_delivered_at = delivered_at WHERE first_delivered_at IS NULL AND delivered_at IS NOT NULL;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_bp INTEGER;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS commission_hours INTEGER;
+  /* a store's delivered orders, counted for its card and its commission */
+  CREATE INDEX IF NOT EXISTS store_orders_delivered ON store_orders (account_id) WHERE status = 'delivered';
+
+  /* One store's own commission values, set on its Diwan page; a NULL column takes Diwan's default (platform_settings
+     'commission'). No row: every value is the default. level_silver / level_gold / level_black are no longer read or
+     written: the card thresholds are the same for every store (owner, 14 Dec 2026). The columns and any values saved
+     before stay, unused. */
+  CREATE TABLE IF NOT EXISTS shop_commission (
+    account_id   BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    rate_bp      INTEGER CHECK (rate_bp BETWEEN 0 AND 5000),
+    pay_hours    INTEGER CHECK (pay_hours BETWEEN 1 AND 720),
+    grace_days   INTEGER CHECK (grace_days BETWEEN 0 AND 90),
+    level_silver INTEGER CHECK (level_silver BETWEEN 1 AND 100000),
+    level_gold   INTEGER CHECK (level_gold BETWEEN 1 AND 100000),
+    level_black  INTEGER CHECK (level_black BETWEEN 1 AND 100000),
+    updated_by   BIGINT REFERENCES staff (id),
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+
+  /* A merchant's "I've paid" for the commission, from his Wallet: the proof of the transfer (an image or a PDF, kept like
+     a document's file: sealed bytes, server/documents.ts checkUpload) and his optional note (sealed), with the amount he
+     owed when he sent it. Diwan confirms it (a payment is marked received, linked both ways: payment_id here,
+     payments.notice_id there) or rejects it with a reason the merchant reads (sealed). One waiting notice per store. */
+  CREATE TABLE IF NOT EXISTS commission_notices (
+    id          BIGSERIAL PRIMARY KEY,
+    public_id   TEXT NOT NULL DEFAULT replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+    account_id  BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    amount      NUMERIC(12, 3) NOT NULL CHECK (amount >= 0),
+    note        TEXT NOT NULL DEFAULT '',
+    file_name   TEXT NOT NULL,
+    data        BYTEA,
+    mime        TEXT NOT NULL,
+    bytes       INTEGER NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'confirmed', 'rejected')),
+    reason      TEXT,
+    payment_id  BIGINT REFERENCES payments (id) ON DELETE SET NULL,
+    reviewed_by BIGINT REFERENCES staff (id),
+    reviewed_at TIMESTAMPTZ,
+    request_key TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_notices_public ON commission_notices (public_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_notices_waiting ON commission_notices (account_id) WHERE status = 'waiting';
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_notices_request ON commission_notices (account_id, request_key) WHERE request_key IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS commission_notices_account ON commission_notices (account_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS commission_notices_queue ON commission_notices (created_at) WHERE status = 'waiting';
+  /* what a payment Diwan marked received was for: 'commission' counts toward the commission a store owes (the Wallet's
+     amount due is all the commission owed minus these). NULL: a payment for anything else, as every payment marked
+     before this column. notice_id: the merchant's notice it confirmed, if any. */
+  ALTER TABLE payments ADD COLUMN IF NOT EXISTS purpose TEXT;
+  ALTER TABLE payments ADD COLUMN IF NOT EXISTS notice_id BIGINT REFERENCES commission_notices (id) ON DELETE SET NULL;
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payments_purpose_check') THEN
+      ALTER TABLE payments ADD CONSTRAINT payments_purpose_check CHECK (purpose IS NULL OR purpose IN ('commission'));
+    END IF;
+  END $$;
+  CREATE INDEX IF NOT EXISTS payments_commission ON payments (account_id, paid_on) WHERE purpose = 'commission';
+
+  /* A merchant's objection to the commission («اعترض على العمولة», his Wallet; added 2026-12-13): the delivered orders he
+     disputes (commission_objection_orders), his optional note (sealed) and proof (sealed bytes, server/documents.ts
+     checkUpload), and Dukkan's answer. Its id is the case number he sees ("#12"). One open objection per store. While it
+     is open, the disputed orders' commission is set aside (not due, never late); once answered, each order's decision
+     changes what the ledger counts for it (server/commission.ts ledger), never the order itself. result: accepted (no
+     order kept), partly, or rejected (every order kept). answer: the staff member's note to the merchant (sealed). */
+  CREATE TABLE IF NOT EXISTS commission_objections (
+    id          BIGSERIAL PRIMARY KEY,
+    public_id   TEXT NOT NULL DEFAULT replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+    account_id  BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    amount      NUMERIC(12, 3) NOT NULL CHECK (amount >= 0),
+    note        TEXT NOT NULL DEFAULT '',
+    file_name   TEXT,
+    data        BYTEA,
+    mime        TEXT,
+    bytes       INTEGER,
+    status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'answered')),
+    result      TEXT CHECK (result IS NULL OR result IN ('accepted', 'partly', 'rejected')),
+    answer      TEXT,
+    reviewed_by BIGINT REFERENCES staff (id),
+    reviewed_at TIMESTAMPTZ,
+    request_key TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_objections_public ON commission_objections (public_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_objections_open ON commission_objections (account_id) WHERE status = 'open';
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_objections_request ON commission_objections (account_id, request_key) WHERE request_key IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS commission_objections_account ON commission_objections (account_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS commission_objections_queue ON commission_objections (created_at) WHERE status = 'open';
+  /* One disputed order of an objection: Dukkan's count when it was raised (fee, and how much of it the confirmed payments
+     already covered: kept aside for it while the objection is open, so a later payment pays the undisputed orders
+     first), what the merchant says (reason, and his amount for 'wrong_amount') and the staff decision (waive: no
+     commission; correct: the corrected amount instead; keep: as it was, its time to pay running again from where it stopped).
+     An order is objected to once: the unique index (a staff "reopen" would have to lift it). */
+  CREATE TABLE IF NOT EXISTS commission_objection_orders (
+    objection_id BIGINT NOT NULL REFERENCES commission_objections (id) ON DELETE CASCADE,
+    order_id     BIGINT NOT NULL REFERENCES store_orders (id) ON DELETE CASCADE,
+    number       INTEGER NOT NULL,
+    fee          NUMERIC(12, 3) NOT NULL CHECK (fee >= 0),
+    covered      NUMERIC(12, 3) NOT NULL DEFAULT 0 CHECK (covered >= 0),
+    reason       TEXT NOT NULL CHECK (reason IN ('cancelled', 'returned', 'not_delivered', 'wrong_amount', 'other')),
+    claimed      NUMERIC(12, 3) CHECK (claimed IS NULL OR claimed >= 0),
+    decision     TEXT CHECK (decision IS NULL OR decision IN ('waive', 'correct', 'keep')),
+    corrected    NUMERIC(12, 3) CHECK (corrected IS NULL OR corrected >= 0),
+    PRIMARY KEY (objection_id, order_id)
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS commission_objection_orders_once ON commission_objection_orders (order_id);
+
+  /* ---------- Dukkan Ship's delivery speeds (docs/ship-options-spec.md) ----------
+     Added 2026-12-13. ship_level: the speed a Dukkan Ship order is delivered at, kept as it was placed
+     (server/storeOrders.ts placeStoreOrder). NULL: not a Dukkan Ship order, or one placed before speeds existed, which
+     every page reads as standard. A new column only: no existing row is changed. */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS ship_level TEXT;
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'store_orders_ship_level_check') THEN
+      ALTER TABLE store_orders ADD CONSTRAINT store_orders_ship_level_check CHECK (ship_level IS NULL OR ship_level IN ('standard', 'express', 'sameDay'));
+    END IF;
+  END $$;
+  /* Added 2026-12-14. ship_speed: the store's own courier option an order goes with (safeOrder ownSpeeds), kept as it
+     was when placed: { id, name: { en, ar }, time: { en, ar } }, the merchant's own words (made safe). NULL: standard,
+     or not his own courier. A new column only: no existing row is changed. */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS ship_speed JSONB;
+
+  /* CliQ opens with the Silver card. A store that already had CliQ on when the cards came keeps it whatever its card
+     (owner, 12 Dec 2026: grandfathered): those stores are written here once, the first time this runs (start_seeds
+     'cliq-kept'), and never again. "Had CliQ on": it chose CliQ among its ways to pay (shops.store_pays), or it is
+     published and never chose (store_pays NULL: every way Dukkan has on, CliQ among them). Later rows: a published store
+     whose card fell below Silver while CliQ was its only way to pay (server/commission.ts keepCliqIfOnlyWay). */
+  CREATE TABLE IF NOT EXISTS cliq_kept (
+    account_id BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    at         TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'cliq-kept') THEN
+      INSERT INTO cliq_kept (account_id)
+        SELECT account_id FROM shops
+         WHERE 'cliq' = ANY(string_to_array(COALESCE(store_pays, ''), ',')) OR (store_pays IS NULL AND published)
+      ON CONFLICT DO NOTHING;
+      INSERT INTO start_seeds (key) VALUES ('cliq-kept');
+    END IF;
+  END $$;
+
+  /* ---------- the emails a store's customer gets after each step of his order (server/orderNotices.ts) ----------
+     Added 2026-12-13. Only new tables and columns: no existing row is changed. */
+  /* lang: the language the customer ordered in (the checkout's), so his order emails come in it alone. NULL on orders
+     placed before: Arabic, the site's default. */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS lang TEXT CHECK (lang IN ('ar', 'en'));
+  /* store_order_notices: one store's choice for one step (components/orderNoticeRules.ts NOTICE_STEPS): on or off, and his
+     own subject and message per language (plain text, sealed; NULL: the starting words). No row: the step's starting
+     choice (NOTICE_ON_DEFAULT) and words. Kept in a table of its own, not in store_data, so the browser's saving of the
+     store's data can never write it without the server's cleaning. */
+  CREATE TABLE IF NOT EXISTS store_order_notices (
+    account_id BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    step       TEXT NOT NULL CHECK (step IN ('received', 'confirmed', 'shipping', 'delivered', 'refund')),
+    enabled    BOOLEAN NOT NULL,
+    subject_ar TEXT,
+    body_ar    TEXT,
+    subject_en TEXT,
+    body_en    TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, step)
+  );
+  /* store_order_notices_sent: which step's email an order already got (claimed before it is sent, given back when it
+     could not go), so moving an order back and forth never emails the customer twice for one step */
+  /* 'received' (owner, 15 Dec 2026: the «وصلنا طلبك» email when the order is placed): a database made before it gets it once */
+  DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'store_order_notices_step_check' AND pg_get_constraintdef(oid) NOT LIKE '%received%') THEN
+      ALTER TABLE store_order_notices DROP CONSTRAINT store_order_notices_step_check;
+      ALTER TABLE store_order_notices ADD CONSTRAINT store_order_notices_step_check CHECK (step IN ('received', 'confirmed', 'shipping', 'delivered', 'refund'));
+    END IF;
+  END $$;
+  CREATE TABLE IF NOT EXISTS store_order_notices_sent (
+    order_id BIGINT NOT NULL REFERENCES store_orders (id) ON DELETE CASCADE,
+    step     TEXT NOT NULL,
+    sent_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (order_id, step)
+  );
+  /* store_invoice_emails_sent: the orders whose invoice was already emailed to their customer, and the status it went
+     at (server/invoiceEmails.ts; claimed before it is sent, given back when it could not go), so it is never sent twice
+     for one order. Added 2026-12-14, a new table only. 15 Dec: one row per order (it was one per order and status, so
+     moving the store's «متى تُرسل الفاتورة» later could send a second one): the extra rows of an order are dropped
+     (its first kept), then order_id is made unique. Both are safe to run again. */
+  CREATE TABLE IF NOT EXISTS store_invoice_emails_sent (
+    order_id BIGINT NOT NULL REFERENCES store_orders (id) ON DELETE CASCADE,
+    status   TEXT NOT NULL,
+    sent_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (order_id, status)
+  );
+  DELETE FROM store_invoice_emails_sent a USING store_invoice_emails_sent b
+    WHERE a.order_id = b.order_id AND (a.sent_at, a.status) > (b.sent_at, b.status);
+  CREATE UNIQUE INDEX IF NOT EXISTS store_invoice_emails_sent_order ON store_invoice_emails_sent (order_id);
+
+  /* ---------- who opened a store's campaign and who pressed its button (server/campaigns.ts) ----------
+     Added 2026-12-13, only new columns. tracked: the campaign's emails carry the counting (Diwan's campaign_tracking
+     was on when it started; fixed then, so a batch sent again is the very same email). opened / clicked: how many of
+     its readers did, each counted once (opened_at / clicked_at on their row). Campaigns from before count nothing. */
+  ALTER TABLE store_campaigns ADD COLUMN IF NOT EXISTS tracked BOOLEAN NOT NULL DEFAULT false;
+  ALTER TABLE store_campaigns ADD COLUMN IF NOT EXISTS opened INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE store_campaigns ADD COLUMN IF NOT EXISTS clicked INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE store_campaign_recipients ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ;
+  ALTER TABLE store_campaign_recipients ADD COLUMN IF NOT EXISTS clicked_at TIMESTAMPTZ;
+
+  /* ---------- the order archive (components/orderArchive.ts, server/storeOrders.ts) ----------
+     Added 2026-12-13. Only new columns: no existing row is changed. Archiving only takes a delivered order off the
+     merchant's board: it stays a delivered order everywhere else (the home page, Reports, Dukkan's commission).
+     archived_at: when he moved it to the archive himself (dragged onto «الأرشيف», or the selection bar); NULL: not by hand.
+     board_at: when he put it back on the board from the archive; the archive time he chose counts again from then, so an
+     order put back does not leave again at once. A delivered order with neither is archived once his chosen time has
+     passed since it was delivered. Both are cleared when the order's status changes.
+     shops.archive_hours: the time he chose on the Archive page (48, 72, 168, 336, 720, or 0: only when he moves them);
+     NULL takes Diwan's default (platform_settings 'order_archive'). */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS board_at TIMESTAMPTZ;
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS archive_hours INTEGER CHECK (archive_hours IS NULL OR archive_hours BETWEEN 0 AND 8760);
+
+  /* The Discounts page (13 Dec 2026): the discounts an order got, [{ id, code, name, dtype, amount }] (its code, if any,
+     is also in "coupon" as before), so a cancel gives each one's use back; and fingerprints of the customer's mobile and
+     email (server/crypto.ts blind), so a discount for new or returning customers, or once per customer, can find his
+     earlier orders without opening every order. Orders placed before have none of these (NULL): their customers are
+     found by opening those orders (server/storeOrders.ts customerHistory). */
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS discounts JSONB;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS customer_phone_hash TEXT;
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS customer_email_hash TEXT;
+  CREATE INDEX IF NOT EXISTS store_orders_customer_phone ON store_orders (account_id, customer_phone_hash) WHERE customer_phone_hash IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS store_orders_customer_email ON store_orders (account_id, customer_email_hash) WHERE customer_email_hash IS NOT NULL;
+
+  /* ---------- the store number (owner, 14 Dec 2026) ----------
+     Added 2026-12-14. Each store has its own random 5-digit number (10000-99999), never shared with another store: the
+     number on his Dukkan Card, and the one he writes in his bank or CliQ transfer note so Dukkan knows who paid (Diwan
+     finds the store by it). It is not the store's id: links and everything inside still use account_id.
+     give_store_number(account): gives the store a free number if it has none yet, and returns its number (NULL when
+     there is no such store). A number picked by another store at the same moment is caught and another one is tried;
+     run inside a transaction it only undoes its own try, never the caller's work. server/storeNumber.ts calls it each
+     time a shop row is made; the line after it gives one to every store made before, the first time this runs. */
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS store_number INTEGER;
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'shops_store_number_check') THEN
+      ALTER TABLE shops ADD CONSTRAINT shops_store_number_check CHECK (store_number IS NULL OR store_number BETWEEN 10000 AND 99999);
+    END IF;
+  END $$;
+  CREATE UNIQUE INDEX IF NOT EXISTS shops_store_number ON shops (store_number) WHERE store_number IS NOT NULL;
+  CREATE OR REPLACE FUNCTION give_store_number(acct BIGINT) RETURNS INTEGER AS $f$
+  DECLARE
+    n INTEGER;
+  BEGIN
+    SELECT store_number INTO n FROM shops WHERE account_id = acct;
+    IF NOT FOUND OR n IS NOT NULL THEN RETURN n; END IF;
+    FOR i IN 1..100 LOOP
+      n := 10000 + floor(random() * 90000)::int;
+      CONTINUE WHEN EXISTS (SELECT 1 FROM shops WHERE store_number = n);
+      BEGIN
+        UPDATE shops SET store_number = n WHERE account_id = acct AND store_number IS NULL;
+        SELECT store_number INTO n FROM shops WHERE account_id = acct;
+        RETURN n;
+      EXCEPTION WHEN unique_violation THEN
+        NULL; /* another store took this number at the same moment: try another */
+      END;
+    END LOOP;
+    RAISE EXCEPTION 'no free store number found for account %', acct;
+  END $f$ LANGUAGE plpgsql;
+  SELECT give_store_number(account_id) FROM shops WHERE store_number IS NULL;
+
+  /* ---------- a store closed after its setup until its merchant opens it (owner, 15 Dec 2026) ----------
+     Added 2026-12-15. Finishing the setup no longer opens the store (unless Diwan's setup_auto_open is on): it waits,
+     "ready", until the merchant opens it himself (app/api/store PUT).
+     opened_at: the first time the store was open to customers (published and not paused), set by server/shops.ts
+     syncShop and never cleared. Published, paused and never opened is Diwan's «جاهز، لم يُفتح بعد» / "Ready, not
+     opened yet" (shops.ts STATUS_SQL 'ready').
+     open_greeted_at: when the merchant was shown the «مبروك! متجرك مفتوح الآن» pop-up (app/api/shop/opened), so it
+     shows once per store, on whichever device he is on.
+     Added once, inside the check: every store published before this change went live with its first save, so it
+     counts as opened (since it was published) and as greeted, and none of them gets the pop-up or the "ready" state. */
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'shops' AND column_name = 'opened_at') THEN
+      ALTER TABLE shops ADD COLUMN opened_at TIMESTAMPTZ;
+      ALTER TABLE shops ADD COLUMN open_greeted_at TIMESTAMPTZ;
+      UPDATE shops SET opened_at = COALESCE(published_at, now()), open_greeted_at = now() WHERE published;
+    END IF;
+  END $$;
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS open_greeted_at TIMESTAMPTZ;
+
+  /* ---------- «كيف سمعت عن دكان؟» / "How did you hear about Dukkan?" (owner, 15 Dec 2026) ----------
+     Added 2026-12-15. A new merchant is asked once, right after he is signed in (components/HeardAbout.tsx,
+     app/api/account/heard-about); answered or skipped, he is never asked again, on any device.
+     heard_about_at: when he answered or skipped; NULL: still to be asked.
+     heard_about: what he picked: the id of one of Diwan's choices (platform setting heard_about), 'other', or 'skip';
+       NULL with heard_about_at set: never asked (the account was made before the question existed).
+     heard_about_note: his own words with 'other' (at most 120 letters), sealed like the account's other details.
+     Added once, inside the check: every account made before this change counts as asked, so none of them gets it. */
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'accounts' AND column_name = 'heard_about_at') THEN
+      ALTER TABLE accounts ADD COLUMN heard_about_at TIMESTAMPTZ;
+      UPDATE accounts SET heard_about_at = now();
+    END IF;
+  END $$;
+  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS heard_about TEXT;
+  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS heard_about_note TEXT;
+
+  /* ---------- «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026) ----------
+     Added 2026-12-15. A merchant connects his Instagram business or creator account by pasting an access token
+     (components/InstagramImport.tsx, app/api/instagram) and adds his posts as hidden products (server/instagram.ts).
+     instagram_links: one per account. token: his access token, sealed (server/crypto.ts), never sent back to a page;
+       ig_user_id and username: the account it reads, as Instagram gave them when it was checked; refreshed_at: when the
+       token was last renewed with Instagram (a long-lived token lasts 60 days and is renewed now and then on use).
+       Disconnecting deletes the row.
+     instagram_imports: every post made into a product, so the same post is never imported twice (also after he
+       disconnects and connects again, or deletes the product): media_id is Instagram's id of the post, product_id the
+       product's id in his products ("seen-products"). */
+  CREATE TABLE IF NOT EXISTS instagram_links (
+    account_id   BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    token        TEXT NOT NULL,
+    ig_user_id   TEXT NOT NULL,
+    username     TEXT NOT NULL,
+    connected_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    refreshed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE TABLE IF NOT EXISTS instagram_imports (
+    account_id BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    media_id   TEXT NOT NULL,
+    product_id BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, media_id)
   );
 `;

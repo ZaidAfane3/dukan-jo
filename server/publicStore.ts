@@ -1,6 +1,9 @@
 import { MAINTENANCE_MAX } from "@/components/maintenance";
 import { PUBLIC_PRODUCT_FIELDS, type PublicSetup, type PublicStore } from "@/components/publicStore";
-import { money, PRODUCT_MAX } from "@/components/records";
+import { cleanCoupon, parseList, PRODUCT_MAX } from "@/components/records";
+import { freeDeliveryShown, legacyFreeDelivery } from "@/components/discounts";
+import { readSettings } from "./settings";
+import { publicDiscounts } from "./storeOrders";
 import { cleanLine, cleanLines, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { checkoutShipMode } from "@/components/safeOrder";
@@ -8,25 +11,29 @@ import { safePicture, sanitizeDesign, sanitizePages } from "@/components/safeDes
 import { defaultConfig, type PageRef } from "@/components/storefront/config";
 import { stripPaidLooks, withLookOf } from "@/components/themeLooks";
 import { db } from "./db";
+import { cliqOpenFor } from "./commission";
 import { courierApproved } from "./courierProof";
 import { keepLegalPages } from "./legalPages";
+import { pagesForShow } from "@/components/diwan/platformSettings";
 import { themeInUse, themeOwner } from "./themeOwnership";
 
 /* A store as anyone sees it at its address (app/[slug] and GET /api/public/store/<slug>). The shop is found by its link
    name in the shops table; its saved data (store_data, opened by db()) is read only for the few keys a storefront
    shows, and each of those is cut down to what a visitor may see before it leaves this file. Orders, customers,
-   coupons, subscribers, settings and anything about the account are never read here at all.
+   subscribers, settings and anything about the account are never read here at all. Of the discounts (seen-coupons)
+   only the automatic ones that run leave this file, without their uses (server/storeOrders.ts publicDiscounts): codes
+   never do.
 
    - no shop with that link: null (the page answers "not found")
    - suspended by Dukkan: only "unavailable", nothing about the store
    - not published yet (its design was never saved): only its name, for a "not open yet" page
    - paused by the merchant: its name, logo, colour and his "back soon" message
    - open: the store's public setup, design (with the free default theme in place of a paid theme it did not buy, and
-     without the looks of one), visible products, published pages and free delivery offer */
+     without the looks of one), visible products, published pages, free delivery offer and automatic discounts */
 
 /* the only keys of the merchant's saved data this file ever asks the database for. Of "seen-themes" only the theme in
    use is read (server/themeOwnership.ts themeInUse), to know whether the store bought it; nothing of it is sent out. */
-const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes"];
+const READ_KEYS = ["seen-setup", "seen-storefront", "seen-products", "seen-pages", "seen-freedelivery", "seen-maintenance", "seen-themes", "seen-coupons"];
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const parse = (v: string | undefined): unknown => {
@@ -96,7 +103,7 @@ export async function publicStore(slug: string): Promise<PublicStore | null> {
     const kept = await keepLegalPages(pool, shop.account_id).catch((e) => (console.error("[pages] keeping legal pages", shop.account_id, e), null));
     if (kept !== null) data.set("seen-pages", kept);
   }
-  return shapePublicStore(
+  const shaped = await shapePublicStore(
     shop,
     data,
     async () => {
@@ -107,7 +114,15 @@ export async function publicStore(slug: string): Promise<PublicStore | null> {
     () => themeOwner(pool, shop.account_id),
     /* asked only for an open store that delivers with its own courier: approved for that courier (its phone) */
     (phone) => courierApproved(pool, shop.account_id, phone),
+    () => cliqOpenFor(shop.account_id, pool as never),
   );
+  /* a policy with «استخدم السياسة التلقائية» on shows Diwan's template as it is now, and with the formatting switched
+     off in Diwan every page shows its plain text (platformSettings.ts pagesForShow) */
+  if (shaped.status === "open" && shaped.pages) {
+    const s = await readSettings(["store_legal_templates", "info_pages"]);
+    shaped.pages = pagesForShow(shaped.pages as Parameters<typeof pagesForShow>[0], s.store_legal_templates, s.info_pages);
+  }
+  return shaped;
 }
 
 /** What a visitor may see of a shop, from its shops row and its saved data (only READ_KEYS are looked at). `starter`
@@ -118,6 +133,7 @@ export async function shapePublicStore(
   starter: () => Promise<unknown>,
   owner?: () => Promise<(themeId: string) => boolean>,
   courierOk?: (phone: string) => Promise<boolean>,
+  cliqOpen?: () => Promise<boolean>,
 ): Promise<PublicStore> {
   if (shop.status === "suspended") return { status: "unavailable" };
   const setup = cleanSetup(parse(data.get("seen-setup")));
@@ -126,6 +142,10 @@ export async function shapePublicStore(
   const logo = setup?.logo ?? "";
 
   if (!shop.published) return { status: "soon", name: storeName };
+  /* closed since its setup ended and never opened yet (components/maintenance.ts `ready`, owner 15 Dec 2026): to
+     visitors it is still "coming soon", not "under maintenance" */
+  const maint = parse(data.get("seen-maintenance"));
+  if (shop.paused && isObj(maint) && maint.ready === true) return { status: "soon", name: storeName };
   if (shop.paused) {
     /* the logo his open store and his own preview of the paused page show (resolveLogo, app/store/StorePreview.tsx): the
        designer's choice of logo, read from his saved design and nothing else of it. "auto" is the setup logo, a picture
@@ -156,10 +176,14 @@ export async function shapePublicStore(
     shipping: setup?.shipping?.mode === "own" && courierOk && !(await courierOk(setup.shipping.phone))
       ? null
       : setup?.shipping
-      ? { mode: setup.shipping.mode, ...(setup.shipping.fee !== undefined ? { fee: setup.shipping.fee } : {}), ...(setup.shipping.cities ? { cities: setup.shipping.cities } : {}) }
+      ? { mode: setup.shipping.mode, ...(setup.shipping.fee !== undefined ? { fee: setup.shipping.fee } : {}), ...(setup.shipping.cities ? { cities: setup.shipping.cities } : {}), ...(setup.shipping.speeds ? { speeds: setup.shipping.speeds } : {}), ...(setup.shipping.free ? { free: setup.shipping.free } : {}), ...(setup.shipping.options ? { options: setup.shipping.options } : {}) }
       : { mode: checkoutShipMode(setup) },
     ...(setup?.pays ? { pays: setup.pays } : {}),
   };
+  /* CliQ is offered only once the store holds the Silver Dukkan Card, or kept from before the cards
+     (server/commission.ts): below it his ways to pay are sent without CliQ (none chosen: every way but CliQ), so the
+     checkout offers what the server accepts for his orders */
+  if (cliqOpen && !(await cliqOpen())) publicSetup.pays = (setup?.pays ?? (["cliq", "cash", "card"] as const)).filter((p) => p !== "cliq");
 
   const rawPages = data.has("seen-pages") ? sanitizePages(parse(data.get("seen-pages"))) : undefined;
   const rawDesign = parse(data.get("seen-storefront"));
@@ -194,9 +218,13 @@ export async function shapePublicStore(
     ? rawPages.filter((p) => isObj(p) && p.published === true && !(typeof p.id === "number" && p.id >= 9100 && p.id < 9300))
     : null;
 
-  const fd = parse(data.get("seen-freedelivery"));
-  const min = isObj(fd) ? money(fd.min) : null;
-  const freeDelivery = { on: isObj(fd) && fd.on === true, min: min !== null && min > 0 ? min : 25 };
+  /* the discounts (the Discounts page), with the old free delivery offer read as one of them (components/discounts.ts):
+     the automatic ones the cart applies by itself, and the "free delivery above N" line the store's bar shows */
+  const { discount_features } = await readSettings(["discount_features"] as const);
+  const legacyFd = legacyFreeDelivery(parse(data.get("seen-freedelivery")));
+  const all = [...parseList(data.get("seen-coupons") ?? null, cleanCoupon), ...(legacyFd ? [legacyFd] : [])];
+  const freeDelivery = freeDeliveryShown(all, discount_features);
+  const discounts = publicDiscounts(all, discount_features);
 
-  return { status: "open", setup: publicSetup, design, template, products, pages, freeDelivery };
+  return { status: "open", setup: publicSetup, design, template, products, pages, freeDelivery, discounts };
 }

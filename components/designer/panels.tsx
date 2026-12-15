@@ -35,6 +35,7 @@ import { emptyForCustomers, sellsOf } from "../storefront/sections";
 import { usePublicSettings } from "../platformPublic";
 import { load as loadInfoPages } from "../InfoPages";
 import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
+import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "../storefront/lightPage";
 
 export type Identity = { name: string; description: string; color: string; phone: string };
 export type Draft = { config: StorefrontConfig; identity: Identity };
@@ -233,7 +234,7 @@ const popT = {
     nAfterLink: "Show it, then go to...",
     nSubs: "Subscribers",
     nSubsOpen: "See the emails",
-    nSubsHint: "The emails visitors leave on your live store are saved for you in Marketing > Customer emails. Nothing is sent to them automatically.",
+    nSubsHint: "The emails visitors leave on your live store are saved for you in Marketing > Customer notifications. Nothing is sent to them automatically.",
     colHidden: "This column is hidden, so customers don't see what you fill in here. Show it with its switch in Footer columns.",
     colHiddenOpen: "Open Footer columns",
     sizesTitle: "Footer text sizes",
@@ -336,7 +337,7 @@ const popT = {
     nButton: "Button",
     nPlaceholder: "Email field text",
     nThanks: "Thank-you message",
-    nHint: "The visitor writes an email and presses the button. On your live store the emails are saved for you in Marketing > Customer emails.",
+    nHint: "The visitor writes an email and presses the button. On your live store the emails are saved for you in Marketing > Customer notifications.",
     perks: "Perks", perkNew: "New perk", perkIcon: "Icon", perkTitlePh: "For example: Fast delivery", perkSubPh: "For example: Across Jordan in 2 days", perksLook: "How the boxes look", perksBg: "Box background", perksBorder: "Border", borderNone: "None", borderThin: "Thin", borderThick: "Thick", borderColor: "Border color",
     nBg: "Block color",
     nAccentColor: "Colored word color",
@@ -508,7 +509,7 @@ const popT = {
     nAfterLink: "إظهارها ثم الذهاب إلى...",
     nSubs: "المشتركون",
     nSubsOpen: "عرض الإيميلات",
-    nSubsHint: "الإيميلات التي يتركها الزوّار في متجرك المنشور تُحفظ لك في التسويق > إيميلات العملاء. لا يُرسل إليهم شيء تلقائيًا.",
+    nSubsHint: "الإيميلات التي يتركها الزوّار في متجرك المنشور تُحفظ لك في التسويق > إشعارات العملاء. لا يُرسل إليهم شيء تلقائيًا.",
     colHidden: "هذا العمود مخفي، فلا يرى العملاء ما تكتبه هنا. أظهره من مفتاحه في «أعمدة التذييل».",
     colHiddenOpen: "فتح أعمدة التذييل",
     sizesTitle: "أحجام نصوص التذييل",
@@ -611,7 +612,7 @@ const popT = {
     nButton: "الزر",
     nPlaceholder: "نص حقل الإيميل",
     nThanks: "رسالة الشكر",
-    nHint: "يكتب الزائر إيميله ويضغط الزر، وفي متجرك المنشور تُحفظ الإيميلات لك في التسويق > إيميلات العملاء.",
+    nHint: "يكتب الزائر إيميله ويضغط الزر، وفي متجرك المنشور تُحفظ الإيميلات لك في التسويق > إشعارات العملاء.",
     perks: "المزايا", perkNew: "ميزة جديدة", perkIcon: "الأيقونة", perkTitlePh: "مثال: توصيل سريع", perkSubPh: "مثال: لكل مناطق الأردن خلال يومين", perksLook: "شكل المربعات", perksBg: "خلفية المربع", perksBorder: "الإطار", borderNone: "بدون", borderThin: "رفيع", borderThick: "عريض", borderColor: "لون الإطار",
     nBg: "لون الكتلة",
     nAccentColor: "لون الكلمة الملوّنة",
@@ -703,7 +704,7 @@ function ThemeMark({ lang, theme, on = false }: { lang?: Lang; theme?: string; o
   const t = theme && loadThemeState().owned.some((o) => o.id === theme) ? findTheme(theme) : null;
   if (!t) return null;
   const tip = lang ? popT[lang].fromTheme.replace("{t}", t.name[lang]) : undefined;
-  return <span title={tip} aria-label={tip} className={`ms-1 inline-block shrink-0 text-sm font-extrabold leading-none ${on ? "text-[#ffe680]" : "text-[#e6a817] dark:text-[#f8c841]"}`}>*</span>;
+  return <span title={tip} aria-label={tip} className={`ms-1 inline-block shrink-0 text-sm font-extrabold leading-none ${on ? "text-[#ffe680]" : "text-[#e6a817]"}`}>*</span>;
 }
 
 /* the theme the page uses (or is built over), from the designer: a theme's own options are offered only while it is used */
@@ -734,13 +735,14 @@ function FillPicker({ lang, value, fallback, onChange, label, list }: { lang: La
   const w = popT[lang];
   const bad = dc[lang].identity.hexBad;
   const grad = isGradient(value);
-  const [a, b] = grad ? [fillColors(value)[0] ?? fallback, fillColors(value)[1] ?? "#6fe3cf"] : [value || fallback, ""];
+  const [a, b] = grad ? [fillColors(value)[0] ?? fallback, fillColors(value)[1] ?? "#fbd9bf"] : [value || fallback, ""];
+  /* switching to a gradient starts it fading into the pale orange tint #fbd9bf (it was mint) */
   /* a moving gradient stays moving when its colors change */
   const flow = isFlowing(value);
   const make = (x: string, y: string) => (flow ? flowingOf(x, y) : gradientOf(x, y));
   return (
     <div className="space-y-3">
-      <Seg value={grad ? "gradient" : "solid"} onChange={(k) => onChange(k === "gradient" ? gradientOf(a, "#6fe3cf") : a)} options={[{ key: "solid", label: w.fillSolid }, { key: "gradient", label: w.fillGradient }]} />
+      <Seg value={grad ? "gradient" : "solid"} onChange={(k) => onChange(k === "gradient" ? gradientOf(a, "#fbd9bf") : a)} options={[{ key: "solid", label: w.fillSolid }, { key: "gradient", label: w.fillGradient }]} />
       {grad ? (
         <>
           {/* how the gradient looks */}
@@ -955,7 +957,7 @@ function LinkAsk({ lang, onYes, onNo, text }: { lang: Lang; onYes: () => void; o
   return (
     /* the question on its line, and the two answers side by side under it, the same size */
     <div className="rounded-lg bg-rose-500/10 p-3">
-      <p className="text-xs font-semibold text-rose-700 dark:text-rose-400">{text ?? popT[lang].linkAsk}</p>
+      <p className="text-xs font-semibold text-rose-700">{text ?? popT[lang].linkAsk}</p>
       <div className="mt-2.5 flex gap-2">
         <button type="button" onClick={onYes} className="inline-flex h-8 flex-1 items-center justify-center rounded-md bg-rose-600 px-3 text-xs font-semibold text-white transition hover:bg-rose-700">{t.deleteYes}</button>
         <button type="button" onClick={onNo} className="inline-flex h-8 flex-1 items-center justify-center rounded-md border border-fg/20 bg-card px-3 text-xs font-semibold transition hover:bg-soft">{t.cancel}</button>
@@ -1040,7 +1042,7 @@ const ShopNow = createContext("");
    destination say, and the note's look (it opens the place to choose a destination) */
 const hiddenWords = { en: "Hidden from customers: choose where it goes.", ar: "مخفي عن العملاء: اختر وجهته." };
 const hasWords = (b?: { en?: string; ar?: string }) => !!(b?.en?.trim() || b?.ar?.trim());
-const flagCls = "flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20";
+const flagCls = "flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100";
 /* the note on a closed item card: opens the card, then the part inside it that the note points at */
 const openFlagged = (from: HTMLElement) => {
   const card = from.closest<HTMLElement>("[data-item-card]");
@@ -1057,7 +1059,7 @@ function Leads({ lang, label, value, onChange, warn = true, words }: { lang: Lan
       <p className="mb-1.5 text-xs font-semibold text-fg/80">{label}</p>
       <LinkPicker lang={lang} value={value} onChange={onChange} label={label} />
       {hidden && (
-        <p role="status" className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">
+        <p role="status" className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">
           <span aria-hidden>⚠</span>
           {hiddenWords[lang]}
         </p>
@@ -1243,7 +1245,7 @@ function ItemList({ children }: { children: React.ReactNode }) {
 function CharCount({ value, max, always }: { value: string; max: number; always?: boolean }) {
   if (!always && value.length < max * 0.6) return null;
   const near = value.length >= max - Math.max(3, Math.round(max * 0.1));
-  return <p dir="ltr" aria-live="polite" className={`mt-1 text-end text-[11px] tabular-nums ${near ? "font-semibold text-amber-600 dark:text-amber-300" : "text-muted"}`}>{value.length}/{max}</p>;
+  return <p dir="ltr" aria-live="polite" className={`mt-1 text-end text-[11px] tabular-nums ${near ? "font-semibold text-amber-600" : "text-muted"}`}>{value.length}/{max}</p>;
 }
 
 /** What a list with a limit is called: "Links" beside its count, and the sentence said when it is full (see limitWords) */
@@ -1255,7 +1257,7 @@ function LimitLine({ count, max, words, note }: { count: number; max: number; wo
   const done = count >= max;
   return (
     <p className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
-      <span className={done || note ? "font-semibold text-amber-700 dark:text-amber-300" : ""}>{done ? words.full(max) : note ?? ""}</span>
+      <span className={done || note ? "font-semibold text-amber-700" : ""}>{done ? words.full(max) : note ?? ""}</span>
       <span className="shrink-0 tabular-nums">{words.counted}: <span dir="ltr">{count}/{max}</span></span>
     </p>
   );
@@ -1323,7 +1325,7 @@ function Accordion({ title, info, open, onToggle, children }: { title: string; i
   return (
     <section className="border-b border-fg/10">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-start">
-        <span className="text-sm font-bold text-black dark:text-white">{title}</span>
+        <span className="text-sm font-bold text-black">{title}</span>
         <span className={`grid h-6 w-6 place-items-center rounded-full border border-fg/15 text-muted transition-transform ${open ? "rotate-180" : ""}`}>{ic.chevron}</span>
       </button>
       {open && (
@@ -1561,7 +1563,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
         </ul>
         {/* a page with no blocks: say so, and make adding the first one the obvious next step */}
         {cfg.sections.length === 0 && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-xs leading-relaxed text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200">
+          <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-xs leading-relaxed text-amber-900">
             <p className="text-sm font-bold">{lang === "ar" ? "هذه الصفحة فارغة" : "This page is empty"}</p>
             <p className="mt-1">{lang === "ar" ? "لا يرى عملاؤك فيها إلا رأس الصفحة وتذييلها. أضف أول عنصر لتبدأ، مثل الغلاف الرئيسي أو شبكة المنتجات." : "Your customers see only the header and the footer. Add your first block to start, like a main cover or a product grid."}</p>
           </div>
@@ -1769,9 +1771,10 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       if (split) {
         /* the panel's words: the page's text color where it reads on the panel, else the page text's rule (surfaceInk) */
         const text = legibleOn(pageText, splitPanel);
-        return key === "button" ? (splitLight ? onColor(page.primary) : "#12262b") : key === "eyebrow" && splitLight ? legibleOn(page.accent, splitPanel, text) : text;
+        return key === "button" ? (splitLight ? onColor(page.primary) : "#34251a") : key === "eyebrow" && splitLight ? legibleOn(page.accent, splitPanel, text) : text;
       }
-      return key === "button" ? "#12262b" : onBanner;
+      /* the white cover button's own words: the lighter espresso the store gives them (sections.tsx, Hero) */
+      return key === "button" ? "#34251a" : onBanner;
     };
     /* what each text sits on (as the store draws it), so a chosen color that vanishes there is warned about: the page in the pop
        and orbit layouts, the text panel in the split one, every colored picture of the cover (a photo has its own dark fade) */
@@ -2107,7 +2110,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     const icons: PerkIcon[] = ["truck", "shield", "returns", "gift", "clock", "chat"];
     body = (
       <>
-        <p className="text-sm font-bold text-black dark:text-white">{popT[lang].perks}</p>
+        <p className="text-sm font-bold text-black">{popT[lang].perks}</p>
         {/* each perk folds up on its own: its icon and name in the row, everything else inside */}
         <ItemList>
           {items.map((p, i) => (
@@ -2149,7 +2152,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
               />
             </Field>
             <Field label={popT[lang].perksBg}>
-              <FillPicker lang={lang} value={s.settings.cardBg ?? ""} fallback="#ffffff" onChange={(cardBg) => onChange({ ...s, settings: { ...s.settings, cardBg: cardBg || undefined } })} label={popT[lang].perksBg} list={["#ffffff", "#f6f3ee", "#e6f4f1", "#12262b", storeColor]} />
+              <FillPicker lang={lang} value={s.settings.cardBg ?? ""} fallback="#ffffff" onChange={(cardBg) => onChange({ ...s, settings: { ...s.settings, cardBg: cardBg || undefined } })} label={popT[lang].perksBg} list={["#ffffff", "#f6f3ee", "#fbd9bf", "#1b120c", storeColor]} />
             </Field>
             <Field label={popT[lang].perksBorder}>
               <Seg value={s.settings.border ?? "thin"} cols={3} onChange={(border) => onChange({ ...s, settings: { ...s.settings, border } })} options={[{ key: "none", label: popT[lang].borderNone }, { key: "thin", label: popT[lang].borderThin }, { key: "thick", label: popT[lang].borderThick }]} />
@@ -2169,7 +2172,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         <button type="button" onClick={onBack} aria-label={t.form.back} className={roundBtn}>{ic.back}</button>
         <div>
           <p className="text-xs text-muted">{t.form.now}</p>
-          <p className="font-bold text-black dark:text-white">{t.elements[s.type]}</p>
+          <p className="font-bold text-black">{t.elements[s.type]}</p>
         </div>
       </div>
       {/* every part of the element on its own, with a thin line between them */}
@@ -2392,9 +2395,9 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
           <div>
             <p className="mb-1.5 flex items-center justify-between text-sm font-semibold">
               <span>{t.veil}</span>
-              <span dir="ltr" className="text-xs text-muted">{bg.veil}%</span>
+              <span dir="ltr" className="text-xs text-muted">{Math.max(PAGE_VEIL_MIN, bg.veil)}%</span>
             </p>
-            <input type="range" min={0} max={90} value={bg.veil} onChange={(e) => set({ veil: Number(e.target.value) })} aria-label={t.veil} className="h-1.5 w-full cursor-pointer accent-[rgb(var(--primary))]" />
+            <input type="range" min={PAGE_VEIL_MIN} max={90} value={Math.max(PAGE_VEIL_MIN, bg.veil)} onChange={(e) => set({ veil: Number(e.target.value) })} aria-label={t.veil} className="h-1.5 w-full cursor-pointer accent-[rgb(var(--primary))]" />
             <p className="mt-1 text-xs text-muted">{t.veilHint}</p>
           </div>
           {/* the part of the picture that stays in view on wide and narrow screens */}
@@ -2519,7 +2522,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
         )}
       </Part>
       <ColorChip lang={lang} label={popT[lang].priceColor} value={draft.config.cards.priceColor || undefined} on={[cardGround(draft.config.cards, draft.config.theme.background), draft.config.theme.background]} onChange={(priceColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor: "" } } }))} />
-      <Blocked when={!(draft.config.cards.showAdd ?? true) || draft.config.cards.add !== "plus"} why={!(draft.config.cards.showAdd ?? true) ? why(lang, `غير متاح لأن «${t.showAdd}» مُطفأ.`, `Not available because “${t.showAdd}” is off.`) : why(lang, `غير متاح لأن «${popT[lang].cardAdd}» ليس «${popT[lang].addPlus}».`, `Not available because “${popT[lang].cardAdd}” isn't “${popT[lang].addPlus}”.`)}><ColorChip lang={lang} label={popT[lang].addColor} value={draft.config.cards.addColor} auto="#b9f3d0" onChange={(addColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor: undefined } } }))} /></Blocked>
+      <Blocked when={!(draft.config.cards.showAdd ?? true) || draft.config.cards.add !== "plus"} why={!(draft.config.cards.showAdd ?? true) ? why(lang, `غير متاح لأن «${t.showAdd}» مُطفأ.`, `Not available because “${t.showAdd}” is off.`) : why(lang, `غير متاح لأن «${popT[lang].cardAdd}» ليس «${popT[lang].addPlus}».`, `Not available because “${popT[lang].cardAdd}” isn't “${popT[lang].addPlus}”.`)}><ColorChip lang={lang} label={popT[lang].addColor} value={draft.config.cards.addColor} auto="#1b120c" onChange={(addColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor: undefined } } }))} /></Blocked>
       <Part lang={lang} label={t.cardImage}>
         <div className="grid grid-cols-3 gap-2">
           {(["portrait", "square", "wide"] as const).map((r) => (
@@ -2562,7 +2565,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       </Blocked>
       <div>
       <Part lang={lang} label={t.titles}>
-        <ColorPicker value={th.titleColor || th.text} onChange={(titleColor) => set({ titleColor })} label={t.titles} bad={dc[lang].identity.hexBad} list={["#e67726", "#348d9c", "#1f7a4d", "#2f6fde", "#d9534f", "#e08a1e", "#7a3ea1", "#161616"]} />
+        <ColorPicker value={th.titleColor || th.text} onChange={(titleColor) => set({ titleColor })} label={t.titles} bad={dc[lang].identity.hexBad} list={["#e67726", "#f0964f", "#1f7a4d", "#2f6fde", "#d9534f", "#e08a1e", "#7a3ea1", "#161616"]} />
         {th.titleColor && (
           <button type="button" onClick={() => set({ titleColor: "" })} className="mt-3 text-sm font-semibold text-primary hover:underline">
             {t.sameAsText}
@@ -2579,7 +2582,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
   }
   return (
     <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">
-      <h2 className="font-bold text-black dark:text-white">{t.title}</h2>
+      <h2 className="font-bold text-black">{t.title}</h2>
       <ul className="!py-2">
         <RowLink icon={nameLogoIcon} label={dc[lang].rows.nameLogo} onClick={() => setScreen("identity")} />
         <RowLink icon={sectionsIcon} label={sectionsWord[lang]} onClick={() => setScreen("sections")} />
@@ -2588,12 +2591,12 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       {/* The page background: a color, or a picture / GIF / video he attaches (the color still shows through its veil) */}
       <div data-attn="background" className={attn === "background" ? "attention" : ""}>
       <Part lang={lang} force={attn === "background"} label={popT[lang].pageBgTitle}>
-        <PageBgChoice lang={lang} draft={draft} update={update} color={<ColorPicker value={th.background} onChange={(background) => set({ background })} label={t.background} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f4f1ea", "#ead7b8", "#b9e3d4", "#b6d3f4", "#f6bfca", "#d3d6dc"]} />} />
+        <PageBgChoice lang={lang} draft={draft} update={update} color={<ColorPicker value={th.background} onChange={(background) => set({ background })} label={t.background} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f4f1ea", "#ead7b8", "#b9e3d4", "#b6d3f4", "#f6bfca", "#d3d6dc"]} accept={isLightPageBg} refuse={t.bgTooDark} />} />
       </Part>
       </div>
       <div data-attn="text" className={attn === "text" ? "attention" : ""}>
       <Part lang={lang} force={attn === "text"} label={t.text}>
-        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#12262b", "#1f2937", "#111111", "#2b2118", "#1b2a41", "#3b1f2b"]} />
+        <ColorPicker value={th.text} onChange={(text) => set({ text })} label={t.text} bad={dc[lang].identity.hexBad} list={["#1b120c", "#1f2937", "#111111", "#2b2118", "#1b2a41", "#3b1f2b"]} accept={isDarkPageText} refuse={t.textTooLight} />
       </Part>
       {/* outside the boxes, so it shows while he changes the background too */}
       <Bad show={!readsOn(th.text, th.background)} text={popT[lang].lowContrastText} />
@@ -2690,7 +2693,7 @@ export function TextsPanel({ lang, draft, update }: { lang: Lang; draft: Draft; 
   return (
     <div className="space-y-5 p-4">
       <div>
-        <h2 className="font-bold text-black dark:text-white">{t.title}</h2>
+        <h2 className="font-bold text-black">{t.title}</h2>
         <p className="mt-1 text-xs text-muted">{t.hint}</p>
       </div>
       {/* An empty field shows the store's own wording faintly, so he sees what customers read. ("allFilter" is kept in saved designs but not offered: the store no longer has an "All" filter row.) */}
@@ -3026,7 +3029,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
               <span
                 aria-hidden
                 className="h-7 w-11 shrink-0 rounded-md ring-1 ring-black/10"
-                style={{ background: b.kind === "image" && b.image ? `center / cover url(${b.image})` : b.color || `linear-gradient(120deg, ${draftColor}, color-mix(in srgb, ${draftColor} 62%, #6fe3cf))` }}
+                style={{ background: b.kind === "image" && b.image ? `center / cover url(${b.image})` : b.color || `linear-gradient(120deg, ${draftColor}, color-mix(in srgb, ${draftColor} 62%, #fbd9bf))` }}
               />
             }
             force={crop?.i === i}
@@ -3152,7 +3155,8 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
 }
 
 const draftColor = "#e67726";
-const bgSwatches = ["#e67726", "#004956", "#348d9c", "#1f7a4d", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
+/* espresso second, so "Add color" after the orange slide gives an espresso one (it was the old dark teal) */
+const bgSwatches = ["#e67726", "#1b120c", "#f0964f", "#1f7a4d", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
 /* a new color slide takes the first color of the list that no other slide has yet (an empty color is the store color) */
 const nextColor = (list: HeroBg[]) => {
   const used = list.filter((b) => b.kind === "color").map((b) => (b.color || draftColor).toLowerCase());
@@ -3187,7 +3191,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
         {source === "all" && <p className="text-xs text-muted">{t.gridAllHint}</p>}
         {source === "categories" && (
           <div>
-            <p className="text-sm font-bold text-black dark:text-white">{t.gridCats}</p>
+            <p className="text-sm font-bold text-black">{t.gridCats}</p>
             <p className="mt-0.5 text-xs text-muted">{t.gridCatsHint}</p>
             {cats && offered.length === 0 ? (
               <div className="mt-3 rounded-xl bg-soft px-4 py-4 text-sm text-muted">
@@ -3213,7 +3217,7 @@ function GridProducts({ lang, s, onChange }: { lang: Lang; s: Extract<SectionCon
         {source === "picked" && (
           <>
             <ProductChecklist lang={lang} ids={ids} onChange={(productIds) => set({ productIds })} hint={t.gridPickedHint} empty={t.gridPickedEmpty} title={t.gridPickTitle} />
-            {limit > 0 && live > limit && <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">{t.gridLimitNote(limit, live)}</p>}
+            {limit > 0 && live > limit && <p className="text-xs font-semibold text-amber-700">{t.gridLimitNote(limit, live)}</p>}
           </>
         )}
       </div>
@@ -3262,7 +3266,7 @@ function ProductsPageNote({ lang, kind }: { lang: Lang; kind: "discounts" | "fea
         <a href="/products" target="_blank" rel="noopener" className="font-semibold text-primary underline underline-offset-2 hover:no-underline">{w.page}</a>.
       </p>
       {kind === "discounts" && onSale === 0 && (
-        <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">{w.none}</p>
+        <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800">{w.none}</p>
       )}
     </div>
   );
@@ -3291,10 +3295,10 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: L
   const orderBtnXs = "grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-fg/15 text-muted transition hover:bg-soft hover:text-fg disabled:opacity-30 [&_svg]:h-3.5 [&_svg]:w-3.5";
   return (
       <div>
-        <p className="text-sm font-bold text-black dark:text-white">{title ?? t.collection}</p>
+        <p className="text-sm font-bold text-black">{title ?? t.collection}</p>
         <p className="mt-0.5 text-xs text-muted">{hint ?? t.collectionHint}</p>
         {gone > 0 && (
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800">
             <span>{t.pickedGone(gone)}</span>
             <button type="button" onClick={() => onChange(live)} className="shrink-0 underline underline-offset-2 hover:no-underline">{t.pickedGoneRemove}</button>
           </div>
@@ -3359,7 +3363,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
       <Part lang={lang} label={popT[lang].viewAllLeads}>
         <LinkPicker lang={lang} value={s.settings.link ?? ""} onChange={(link) => set({ link })} label={popT[lang].viewAllLeads} />
       </Part>
-      <Toggle on={!!s.settings.background} onChange={(on) => set(on ? { background: "#f2eee6", color: "#0f2a22" } : { background: "", color: "" })} label={popT[lang].bandOn} />
+      <Toggle on={!!s.settings.background} onChange={(on) => set(on ? { background: "#f2eee6", color: "#1b120c" } : { background: "", color: "" })} label={popT[lang].bandOn} />
       <Blocked when={!s.settings.background} why={why(lang, `غير متاح لأن «${popT[lang].bandOn}» مُطفأ.`, `Not available because “${popT[lang].bandOn}” is off.`)}>
         <div className="space-y-2">
           <FillPicker lang={lang} label={popT[lang].bandBg} value={s.settings.background ?? ""} fallback="#f2eee6" onChange={(background) => set({ background })} />
@@ -3432,7 +3436,7 @@ function SubShell({ lang, title, spot, tag = true, onBack, children }: { lang: L
         <button type="button" onClick={onBack} aria-label={t.form.back} className={roundBtn}>{ic.back}</button>
         <div>
           <p className="text-xs text-muted">{t.sub.now}</p>
-          <p className="text-sm font-bold text-black dark:text-white">{title}</p>
+          <p className="text-sm font-bold text-black">{title}</p>
         </div>
       </div>
       {/* a thin line between every option, so the screen reads as a list; its parts point at their own places inside it */}
@@ -3782,8 +3786,8 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
         <Seg value={cfg.nav.style} onChange={(style) => setCfg((c) => ({ ...c, nav: { ...c.nav, style } }))} cols={3} options={[{ key: "button", label: lx.navButton }, { key: "links", label: lx.navLinks }, { key: "pill", label: popT[lang].navPill }]} />
       </Part>
       {/* a style that would show nothing says why, instead of seeming to do nothing (outside the fold, so it shows while closed) */}
-      {cfg.nav.style === "button" && !cfg.header.showMenu && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && l.to?.trim()) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">{popT[lang].navSidebarOff}</p>}
-      {cfg.nav.style !== "button" && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && l.to?.trim()) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">{popT[lang].navNoLinks}</p>}
+      {cfg.nav.style === "button" && !cfg.header.showMenu && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && l.to?.trim()) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navSidebarOff}</p>}
+      {cfg.nav.style !== "button" && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && l.to?.trim()) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navNoLinks}</p>}
       <Blocked when={cfg.nav.style !== "links" || cfg.identity.align !== "center"} why={cfg.nav.style !== "links" ? why(lang, `غير متاح لأن «${lx.navStyle}» ليس «${lx.navLinks}».`, `Not available because “${lx.navStyle}” isn't “${lx.navLinks}”.`) : why(lang, `غير متاح لأن «${popT[lang].namePlace}» ليس «${popT[lang].placeCenter}».`, `Not available because “${popT[lang].namePlace}” isn't “${popT[lang].placeCenter}”.`)}>
         <Part lang={lang} label={popT[lang].navPlace}>
           <Seg value={cfg.nav.place ?? "below"} onChange={(place) => setCfg((c) => ({ ...c, nav: { ...c.nav, place } }))} options={[{ key: "below", label: popT[lang].navBelow }, { key: "start", label: popT[lang].navStart }]} />
@@ -3792,6 +3796,8 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
       <Blocked when={cfg.nav.style !== "pill"} why={why(lang, `غير متاح لأن «${lx.navStyle}» ليس «${popT[lang].navPill}».`, `Not available because “${lx.navStyle}” isn't “${popT[lang].navPill}”.`)}>
         <div className="space-y-3">
           <ColorChip lang={lang} label={popT[lang].navActive} value={cfg.nav.activeColor} auto="#ff8fb1" onChange={(activeColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor: undefined } }))} />
+          {/* the round basket button's color; "Automatic" is Dukkan's orange (the store draws it in StorefrontTheme's pillCart) */}
+          <ColorChip lang={lang} label={popT[lang].navCart} value={cfg.nav.cartColor} auto="#e67726" onChange={(cartColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, cartColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, cartColor: undefined } }))} />
         </div>
       </Blocked>
       <div className="space-y-3.5">
@@ -3812,14 +3818,14 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                   /* everything set, but it leads to a part customers see empty: nothing to fix on the link itself */
                   if (!noName && !noTo && l.to && emptyPart(l.to.trim()))
                     return (
-                      <p className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">
+                      <p className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800">
                         <span aria-hidden>⚠</span>
                         {navEmptyPart[lang]}
                       </p>
                     );
                   if (!noName && !noTo) return null;
                   return (
-                    <button type="button" onClick={() => setAim({ i, to: noTo })} className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20">
+                    <button type="button" onClick={() => setAim({ i, to: noTo })} className="flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100">
                       <span aria-hidden>⚠</span>
                       {navMissing[lang][noName ? (noTo ? "both" : "name") : "to"]}
                     </button>
@@ -3872,7 +3878,7 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
           <p className="text-sm font-semibold text-fg/80">{t.textColor}</p>
           {m.textColor && <button type="button" onClick={() => put({ textColor: "" })} className="text-xs font-semibold text-primary hover:underline">{t.auto}</button>}
         </div>
-        <ColorPicker value={m.textColor || onColor(m.color)} onChange={(textColor) => put({ textColor })} label={t.textColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#12262b", "#ffd166", "#96edd9", "#ffb4b4"]} />
+        <ColorPicker value={m.textColor || onColor(m.color)} onChange={(textColor) => put({ textColor })} label={t.textColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#1b120c", "#ffd166", "#fbd9bf", "#ffb4b4"]} />
         <Bad show={!!m.textColor && !readsOn(m.textColor, m.color)} text={popT[lang].lowContrast} />
       </div>
     </>
@@ -4040,7 +4046,7 @@ function ColOff({ lang, cfg, kind, go }: { lang: Lang; cfg: StorefrontConfig; ki
   if (colOn(cfg.footer, colOf(cfg.footer, kind))) return null;
   const pp = popT[lang];
   return (
-    <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+    <div className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-800">
       <p>{pp.colHidden}</p>
       <button type="button" onClick={() => go("layout")} className="mt-1 font-semibold underline">{pp.colHiddenOpen}</button>
     </div>
@@ -4062,7 +4068,7 @@ function Block({ id, title, icon: ico, preview, open, onToggle, children }: { id
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2.5 text-start">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-soft text-primary">{ico}</span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-bold leading-snug text-black [overflow-wrap:anywhere] dark:text-white">{title}</span>
+          <span className="block text-sm font-bold leading-snug text-black [overflow-wrap:anywhere]">{title}</span>
           {preview && !open && <span dir="auto" className="block truncate text-xs text-muted">{preview}</span>}
         </span>
         <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-md transition duration-300 ${open ? "rotate-180 text-primary" : "text-muted"}`}>{ic.chevron}</span>
@@ -4180,7 +4186,7 @@ function FooterLookForm({ lang, cfg, setCfg, storeColor }: { lang: Lang; cfg: St
         <Part lang={lang} label={t.luxe.footerText} preview={colorPreview(f.text)} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: drawn.text }} />}>
           <div className="space-y-3">
             <Seg value={f.text ? "own" : "auto"} onChange={(k) => set({ text: k === "auto" ? "" : hexOr(drawn.text, autoText) })} options={[{ key: "auto", label: pp.autoColor }, { key: "own", label: pp.pickColor }]} />
-            {f.text ? <ColorPicker value={f.text} onChange={(v) => set({ text: v })} label={t.luxe.footerText} bad={t.identity.hexBad} list={["#e9e1d3", "#ffffff", "#c9a46a", "#1c1a17", "#12262b"]} /> : autoRow(autoText)}
+            {f.text ? <ColorPicker value={f.text} onChange={(v) => set({ text: v })} label={t.luxe.footerText} bad={t.identity.hexBad} list={["#e9e1d3", "#ffffff", "#c9a46a", "#1c1a17", "#34251a"]} /> : autoRow(autoText)}
           </div>
           <Bad show={!!f.text && drawn.autoText} text={pp.lowContrast} />
         </Part>
@@ -4214,7 +4220,7 @@ function ServiceForm({ lang, draft, update, go }: { lang: Lang; draft: Draft; up
       <ColOff lang={lang} cfg={draft.config} kind="contact" go={go} />
       <ColTitle lang={lang} cfg={draft.config} setCfg={setCfg} kind="contact" />
       <p className="text-xs text-muted">{t.sub.service.hint}</p>
-      {!hasStoreContact(draft.identity.phone, f.whatsapp) && <p role="alert" className="rounded-lg bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-400">{pp.contactNeeded}</p>}
+      {!hasStoreContact(draft.identity.phone, f.whatsapp) && <p role="alert" className="rounded-lg bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700">{pp.contactNeeded}</p>}
       <Part lang={lang} label={t.footerFields.servicePhone} hint={t.footerFields.servicePhoneHint} field="phone" preview={draft.identity.phone ? `+962 ${draft.identity.phone}` : ""}>
         <span dir="ltr" className="flex h-11 items-center overflow-hidden rounded-xl border border-fg/15 bg-card text-sm focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
           <span className="flex h-full items-center border-e border-fg/15 bg-soft/60 px-3 font-semibold">+962</span>
@@ -4895,7 +4901,7 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
 /** A small amber note that appears when a choice may make the store harder to use. */
 function Tip({ text }: { text: string }) {
   return (
-    <p role="note" className="flex items-start gap-2 rounded-xl bg-amber-500/12 px-3 py-2.5 text-xs leading-relaxed text-amber-800 dark:text-amber-300">
+    <p role="note" className="flex items-start gap-2 rounded-xl bg-amber-500/12 px-3 py-2.5 text-xs leading-relaxed text-amber-800">
       <svg viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M12 3 2.500 20h19L12 3ZM12 10v4.500M12 17.500v.01" />
       </svg>
@@ -5030,7 +5036,7 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
         <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#16120f", "#e67726", "#1c1a17", "#ffffff"]} />
       </Part>
       <Part lang={lang} label={pp.nAccentColor}>
-        <ColorPicker value={st.accent} onChange={(accent) => set({ accent })} label={pp.nAccentColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#b9f3d0", "#c9b6ff", "#ffffff"]} />
+        <ColorPicker value={st.accent} onChange={(accent) => set({ accent })} label={pp.nAccentColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#e67726", "#c9b6ff", "#ffffff"]} />
       </Part>
       <Part lang={lang} label={pp.nAfter}>
         <Seg value={st.after ?? "message"} onChange={(after) => set({ after })} options={[{ key: "message", label: pp.nAfterMsg }, { key: "link", label: pp.nAfterLink }, { key: "popup", label: pp.nAfterPop }]} cols={1} />
@@ -5046,10 +5052,10 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
             {text(pop.text, (t) => setPop({ text: t }), pp.popText, true, "popup", <SubFontField lang={lang} value={pop.textFont} onChange={(textFont) => setPop({ textFont })} />)}
             {text(pop.button, (button) => setPop({ button }), pp.popButton, false, "popup")}
             <Part lang={lang} label={pp.popBg} field="popup">
-              <FillPicker lang={lang} value={pop.background} fallback="#ffffff" onChange={(background) => setPop({ background })} label={pp.popBg} list={["#ffffff", "#fff6ea", "#b9f3d0", "#ffe36e", "#2b1b47"]} />
+              <FillPicker lang={lang} value={pop.background} fallback="#ffffff" onChange={(background) => setPop({ background })} label={pp.popBg} list={["#ffffff", "#fff6ea", "#fbd9bf", "#ffe36e", "#2b1b47"]} />
             </Part>
             <Part lang={lang} label={pp.popAccent} field="popup">
-              <ColorPicker value={pop.accent} onChange={(accent) => setPop({ accent })} label={pp.popAccent} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#b9f3d0", "#c9b6ff", "#ffffff"]} />
+              <ColorPicker value={pop.accent} onChange={(accent) => setPop({ accent })} label={pp.popAccent} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#e67726", "#c9b6ff", "#ffffff"]} />
             </Part>
             <Part lang={lang} label={pp.popPic} field="popup">
               <PhotoPicker lang={lang} value={pop.image ?? ""} onChange={(image) => setPop({ image, imagePos: undefined })} max={1000} />
@@ -5060,7 +5066,7 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
       })()}
       <SubscribersBox lang={lang} />
       <Part lang={lang} label={pp.nButtonColor}>
-        <ColorPicker value={st.buttonColor} onChange={(buttonColor) => set({ buttonColor })} label={pp.nButtonColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#b9f3d0", "#c9b6ff", "#ffffff"]} />
+        <ColorPicker value={st.buttonColor} onChange={(buttonColor) => set({ buttonColor })} label={pp.nButtonColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#e67726", "#c9b6ff", "#ffffff"]} />
       </Part>
     </>
   );
@@ -5325,17 +5331,17 @@ function OwnLinksForm({ lang, tabs, update, title, hint, add, others = [], web =
                 <input value={x.label?.[lang] ?? ""} onChange={(e) => { const v = linkWords(e.target.value); update((all) => all.map((y) => (y.id === x.id ? { ...y, label: { ...y.label, [lang]: v } } : y))); }} placeholder={x.label?.[other]?.trim() || listB[lang].linkPh} aria-label={pp.tabLabel} aria-invalid={noWords} maxLength={30} className={`${input} h-10`} />
                 <CharCount value={x.label?.[lang] ?? ""} max={30} />
                 <RudeNote lang={lang} text={x.label?.[lang]} />
-                {noWords && <p className="mt-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400">{ol.labelEmpty}</p>}
+                {noWords && <p className="mt-1.5 text-xs font-semibold text-amber-700">{ol.labelEmpty}</p>}
               </Field>
               <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(x.id, { link })} label={pp.tabLabel} web={web} />
-              {problem === "target" && <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">{pp.linkPickTarget}</p>}
+              {problem === "target" && <p className="text-xs font-semibold text-amber-700">{pp.linkPickTarget}</p>}
               {problem === "web" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.webBad}</p>}
               {problem === "page" && <p role="alert" className="text-xs font-semibold text-rose-600">{ol.pageGone}</p>}
               {tabs.length > 1 && <MoveRow lang={lang} first={i === 0} last={i === tabs.length - 1} onMove={(d) => move(i, i + d)} />}
               {asking === x.id && <LinkAsk lang={lang} onYes={() => { update((all) => all.filter((y) => y.id !== x.id)); setAsking(null); }} onNo={() => setAsking(null)} />}
             </ItemCard>
             {/* a problem shows under the card while it is folded (open, it shows by its field) */}
-            {(noWords || problem) && <p className="mt-1 px-3 text-[11px] font-semibold text-amber-700 dark:text-amber-400">{noWords ? ol.labelEmpty : problem === "target" ? pp.linkPickTarget : problem === "web" ? ol.webBad : ol.pageGone}</p>}
+            {(noWords || problem) && <p className="mt-1 px-3 text-[11px] font-semibold text-amber-700">{noWords ? ol.labelEmpty : problem === "target" ? pp.linkPickTarget : problem === "web" ? ol.webBad : ol.pageGone}</p>}
           </div>
         );
       })}
@@ -5475,7 +5481,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
                     {pp.tabAdd}
                   </button>
                 ) : (
-                  <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">{limitWords[lang].links.full(8)}</span>
+                  <span className="text-xs font-semibold text-amber-700">{limitWords[lang].links.full(8)}</span>
                 )}
               </div>
             )}
@@ -5495,7 +5501,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
             {/* the licenses column is on but has nothing to show: said under it, folded or not */}
             {col.kind === "licenses" && on && !hasLicense(f) && (
               <div className="mt-1 px-3">
-                <p className="text-xs text-amber-700 dark:text-amber-400">{pp.licensesEmpty}</p>
+                <p className="text-xs text-amber-700">{pp.licensesEmpty}</p>
                 <button type="button" onClick={() => go("licenses")} className="mt-1 text-xs font-semibold text-primary hover:underline">{pp.licensesOpen}</button>
               </div>
             )}

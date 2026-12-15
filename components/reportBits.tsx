@@ -60,15 +60,16 @@ export function Money({ value, currency }: { value: number; currency: string }) 
   );
 }
 
-/** Refresh icon: spins while the widget reloads. */
-export function RefreshButton({ busy, onClick, label }: { busy: boolean; onClick: () => void; label: string }) {
+/** Refresh icon: spins while the widget reloads. `title`: its tooltip when it says more than its name (the home page's
+    "Updated at 14:05" after a refresh) */
+export function RefreshButton({ busy, onClick, label, title }: { busy: boolean; onClick: () => void; label: string; title?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={busy}
       aria-label={label}
-      title={label}
+      title={title ?? label}
       className="grid h-8 w-8 place-items-center rounded-full text-primary transition hover:bg-primary/10 disabled:cursor-progress"
     >
       <svg viewBox="0 0 24 24" className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

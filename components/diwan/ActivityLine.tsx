@@ -70,6 +70,23 @@ const FIELD: Record<string, [string, string]> = {
   title: ["title", "العنوان"],
   body: ["text", "النص"],
   slug: ["address", "العنوان في الرابط"],
+  /* a page's fields (Diwan > Pages) */
+  titleEn: ["title (English)", "العنوان (إنجليزي)"],
+  titleAr: ["title (Arabic)", "العنوان (عربي)"],
+  summaryEn: ["summary (English)", "الملخص (إنجليزي)"],
+  summaryAr: ["summary (Arabic)", "الملخص (عربي)"],
+  bodyEn: ["text (English)", "النص (إنجليزي)"],
+  bodyAr: ["text (Arabic)", "النص (عربي)"],
+  inMenu: ["in the menu", "في القائمة"],
+  audience: ["who sees it", "من يراها"],
+  /* the parts of the platform settings (Dukkan Ship, ways to pay, the store legal pages, the support contact) */
+  cities: ["cities", "المدن"],
+  policy: ["short line", "السطر القصير"],
+  returns: ["return policy", "سياسة الاسترجاع"],
+  terms: ["terms", "الشروط والأحكام"],
+  privacy: ["privacy policy", "سياسة الخصوصية"],
+  phone: ["phone", "الهاتف"],
+  whatsapp: ["WhatsApp", "واتساب"],
   /* a corrected payment (shop.payment_edit) */
   amount: ["amount", "المبلغ"],
   method: ["method", "الطريقة"],
@@ -132,7 +149,7 @@ function valueWords(t: T, action: string, field: string, v: string | null): stri
   return v;
 }
 
-const fieldWords = (t: T, f: string) => (FIELD[f] ? t(FIELD[f][0], FIELD[f][1]) : f);
+const fieldWords = (t: T, f: string) => (FIELD[f] ? t(FIELD[f][0], FIELD[f][1]) : methodText(t, f));
 /* an arrow that points the way the text reads */
 const arrow = (t: T) => t(" → ", " ← ");
 
@@ -275,8 +292,12 @@ export function ActivityText({ row }: { row: ActivityRow }) {
   /* a page's title in the staff's language, else the other (server/activityDetail.ts withPageTitles) */
   if (d.titles) bits.push(`“${t(d.titles.en || d.titles.ar, d.titles.ar || d.titles.en)}”`);
   else if (d.title) bits.push(`“${d.title}”`);
-  if (row.action === "shop.payment" && d.amount) bits.push(`${f.jod(d.amount)}${d.method ? `${t(", ", "، ")}${methodText(t, d.method)}` : ""}`);
+  if ((row.action === "shop.payment" || row.action === "shop.commission_confirm") && d.amount) bits.push(`${f.jod(d.amount)}${d.method ? `${t(", ", "، ")}${methodText(t, d.method)}` : ""}`);
   if (row.action === "settings.change" && row.targetId) bits.push(settingWords(t, row.targetId));
+  /* an objection to the commission: the orders and amount it disputed, or how it was answered */
+  if (row.action === "shop.objection_raise" && d.amount) bits.push(f.jod(d.amount));
+  if (row.action === "shop.objection_answer" && d.status)
+    bits.push(d.status === "accepted" ? t("accepted", "مقبول") : d.status === "partly" ? t("partly accepted", "مقبول جزئيًا") : t("turned down", "مرفوض"));
   const said = [
     ...changes.map((c) => changeWords(t, row.action, c, !(row.action === "document.review" || (row.action === "staff.role" && c.field === "role")))),
     ...(more ? [more] : []),

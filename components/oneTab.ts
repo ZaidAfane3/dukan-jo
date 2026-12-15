@@ -304,6 +304,24 @@ async function handOver(to: string) {
   setTimer(watchFree, RENEW_MS);
 }
 
+/** Gives this tab's place to a tab it is opening itself (the store designer, which opens in a new tab: components/
+    openDesigner.ts). The same as a hand-over that tab asked for, without the asking: what waits is sent (at most 3
+    seconds; the outbox keeps the rest), this tab turns into "Dukkan is open in another tab" (its "Use here" brings it
+    back), and the lease is marked let go, so the new tab takes it at once instead of showing that screen itself. The two
+    tabs never save at the same time, which is the whole point of the one-tab rule. Nothing happens when this tab doesn't
+    hold the lease (the tour, a page outside the rule). */
+export async function stepAside(): Promise<void> {
+  if (state !== "active" || handing) return;
+  handing = true;
+  const sending = flushSaves();
+  state = "inactive";
+  emit();
+  await Promise.race([sending, new Promise((r) => setTimeout(r, HANDOFF_WAIT))]);
+  writeLease({ id: myId, at: Date.now(), left: true });
+  handing = false;
+  setTimer(watchFree, RENEW_MS);
+}
+
 function post(m: Message) {
   try {
     if (channel) channel.postMessage(m);

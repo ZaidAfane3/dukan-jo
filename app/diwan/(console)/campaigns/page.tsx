@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { askConfirm, Dialog, tell } from "@/components/diwan/dialogs";
 import { ShopAndOwner, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { CampaignsSkeleton } from "@/components/diwan/skeletons";
-import { Badge, Btn, DataTable, Loaded, LoadMore, PageHead, refusedWords, send, td, useFmt, useMore, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Badge, Btn, DataTable, Loaded, LoadMore, PageHead, refusedWords, send, td, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
 import { oneOf, useListScroll, useListState } from "@/components/diwan/useListState";
 import { timeoutSignal } from "@/components/timeoutSignal";
 
@@ -36,7 +36,8 @@ async function readOne(id: string): Promise<Full | null> {
 const STATUSES = ["", "sending", "sent", "stopped", "failed"] as const;
 const LIST = { status: oneOf(STATUSES) };
 const STATUS: Record<Row["status"], { en: string; ar: string; tone: Tone }> = {
-  sending: { en: "Sending", ar: "جارٍ الإرسال", tone: "blue" },
+  /* the mock-up's words and pills (html:1329): «قيد الإرسال» pale yellow, «أُرسلت» pale green */
+  sending: { en: "Sending", ar: "قيد الإرسال", tone: "amber" },
   sent: { en: "Sent", ar: "أُرسلت", tone: "green" },
   failed: { en: "Failed", ar: "فشلت", tone: "red" },
   stopped: { en: "Stopped", ar: "أُوقفت", tone: "amber" },
@@ -97,7 +98,8 @@ export default function CampaignsPage() {
     }
   };
 
-  const stop = async (c: Full) => {
+  /* Stop: from the row's pale-red «إيقاف» (the mock-up, html:1329) or from inside the opened campaign; either asks first */
+  const stop = async (c: Row) => {
     const left = Math.max(0, c.recipients - c.sent - c.failed - c.skipped);
     const yes = await askConfirm({
       title: t("Stop this campaign?", "إيقاف هذه الحملة؟"),
@@ -111,7 +113,7 @@ export default function CampaignsPage() {
     if (!yes) return;
     const r = await send(`/api/diwan/campaigns/${c.id}/stop`, "POST", {});
     if (r.ok && r.data?.campaign) {
-      setOpen(r.data.campaign as Full);
+      setOpen((o) => (o && o.id === c.id ? (r.data.campaign as Full) : o));
       keep(r.data.campaign as Row);
     } else {
       const why = refusedWords(t, r) ?? (r.data?.result === "not-sending" ? t("It isn't sending any more: it already finished or was stopped.", "لم تعد قيد الإرسال: انتهت أو أُوقفت بالفعل.") : t("It couldn't be stopped. Try again.", "تعذّر الإيقاف. حاول مجددًا."));
@@ -123,7 +125,6 @@ export default function CampaignsPage() {
     }
   };
 
-  const chip = (on: boolean) => `inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${on ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`;
   const statusLabel = (r: Row) =>
     r.status === "stopped" && r.note === "dukkan" ? t("Stopped by Dukkan", "أوقفها دكان") : r.status === "stopped" && r.note === "suspended" ? t("Stopped: store suspended", "أُوقفت: المتجر موقوف") : t(STATUS[r.status].en, STATUS[r.status].ar);
   const channel = (c: Row["channel"]) => (c === "email" ? t("Email", "بريد إلكتروني") : t("SMS / WhatsApp", "رسالة نصية / واتساب"));
@@ -131,11 +132,19 @@ export default function CampaignsPage() {
 
   return (
     <div>
+      {/* the mock-up's heading (html:1329): «ما ترسله المتاجر» and «أعداد فقط، بلا عناوين.» */}
       <PageHead
         title={t("Store campaigns", "حملات المتاجر")}
-        sub={t("The marketing campaigns stores send their customers: what each said and how it went. Counts only, never who got them.", "الحملات التسويقية التي ترسلها المتاجر لعملائها: ماذا قالت وكيف سارت. أعداد فقط، دون معرفة من استلمها.")}
+        headline={
+          <>
+            {t("What stores ", "ما ترسله ")}
+            <Accent>{t("send", "المتاجر")}</Accent>
+          </>
+        }
+        sub={t("Counts only, never addresses.", "أعداد فقط، بلا عناوين.")}
       />
       <ShopOnly id={shop} name={s.data?.rows[0] ? s.data.rows[0].shop || s.data.rows[0].owner : null} onClear={() => setShop("")} />
+      {/* PARITY: use <Pill> (wip/pill-nav.js) */}
       <div className="mb-5 flex flex-wrap gap-2">
         {STATUSES.map((x) => (
           <button key={x || "all"} onClick={() => setList({ status: x })} className={chip(status === x)}>
@@ -148,28 +157,37 @@ export default function CampaignsPage() {
         {(d) => (
           <>
             <DataTable
-              head={[t("Campaign", "الحملة"), t("Store", "المتجر"), t("Status", "الحالة"), t("Recipients", "المستلمون"), t("Sent / failed", "أُرسلت / فشلت"), t("Started", "بدأت"), ""]}
+              /* the mock-up's four columns first, «المتجر / الحملة / المستلمون / الحالة» (html:1329); what the app adds
+                 (sent and failed, when it started, Open) after them */
+              head={[t("Store", "المتجر"), t("Campaign", "الحملة"), t("Recipients", "المستلمون"), t("Status", "الحالة"), t("Sent / failed", "أُرسلت / فشلت"), t("Started", "بدأت"), ""]}
               empty={d.rows.length === 0 && t("No campaigns here.", "لا توجد حملات هنا.")}
             >
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className={td}>
-                    <p className="max-w-[18rem] truncate font-semibold" dir="auto" title={titleOf(r)}>{titleOf(r)}</p>
-                    <p className="mt-0.5 text-xs text-muted">{channel(r.channel)}</p>
-                  </td>
-                  <td className={td}>
                     <ShopAndOwner id={r.accountId} shop={r.shop} owner={r.owner} truncate className="max-w-[14rem]" />
                   </td>
                   <td className={td}>
-                    <Badge tone={STATUS[r.status].tone}>{statusLabel(r)}</Badge>
+                    <p className="max-w-[18rem] truncate font-semibold" dir="auto" title={titleOf(r)}>{titleOf(r)}</p>
+                    <p className="mt-0.5 text-xs text-muted">{channel(r.channel)}</p>
                   </td>
                   <td className={`${td} tabular-nums`}>{f.num(r.recipients)}</td>
+                  <td className={td}>
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      <Badge tone={STATUS[r.status].tone}>{statusLabel(r)}</Badge>
+                      {r.status === "sending" && (
+                        <Btn kind="danger" className="dk-btn--sm" onClick={() => void stop(r)}>
+                          {t("Stop", "إيقاف")}
+                        </Btn>
+                      )}
+                    </span>
+                  </td>
                   <td className={`${td} tabular-nums`}>
                     {f.num(r.sent)} / {f.num(r.failed)}
                   </td>
                   <td className={`${td} whitespace-nowrap text-muted`}>{f.dateTime(r.startedAt)}</td>
                   <td className={`${td} text-end`}>
-                    <Btn kind="ghost" className="h-9" onClick={() => void show(r.id)} disabled={opening === r.id}>
+                    <Btn kind="ghost" className="dk-btn--sm" onClick={() => void show(r.id)} disabled={opening === r.id}>
                       {t("Open", "فتح")}
                     </Btn>
                   </td>

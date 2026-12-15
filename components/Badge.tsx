@@ -2,7 +2,7 @@
    circle with the white number, a pill once the number has two digits or more, "99+" past 99, and nothing at all for 0.
    One look for the merchant dashboard (the side menu and the bell, components/DashboardBar.tsx) and for Diwan (its side
    menu, components/diwan/badges.tsx NewBadge). The red is darker than a phone's so the white number stays readable
-   (4.8:1), in both the light and the dark theme. */
+   (4.8:1). */
 
 /** How the number is written: up to 99, then "99+". `num` writes a number in the page's own digits. */
 export const badgeText = (n: number, num: (v: number) => string = String) => (n > 99 ? `${num(99)}+` : num(Math.floor(n)));

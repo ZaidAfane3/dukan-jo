@@ -18,6 +18,9 @@ const words = {
     paused: "Store not live",
     openHint: "Visitors can see your store.",
     pausedHint: "Visitors can't see your store right now.",
+    /* switched on but never published (its design not saved yet): visitors can't see it anyway */
+    notLive: "Store not live yet",
+    notLiveHint: "Visitors can't see your store until you save its design.",
     see: "See what visitors see",
     saving: "Saving…",
     failed: "Couldn't save. Try again.",
@@ -37,6 +40,8 @@ const words = {
     paused: "المتجر غير منشور",
     openHint: "يستطيع الزوار رؤية متجرك.",
     pausedHint: "لا يستطيع الزوار رؤية متجرك الآن.",
+    notLive: "المتجر لم يُنشر بعد",
+    notLiveHint: "لا يستطيع الزوار رؤية متجرك حتى تحفظ تصميمه.",
     see: "عرض ما يراه الزوار",
     saving: "جارٍ الحفظ…",
     failed: "تعذّر الحفظ. حاول مرة أخرى.",
@@ -71,6 +76,15 @@ async function putStatus(on: boolean): Promise<boolean> {
   return ok;
 }
 
+/** Opens the store from the home page's «افتح متجرك» (Dashboard.tsx), once the setup left it closed: the same change as
+    the account menu's switch, sent to the server at once on its own. False when the server did not keep it (not ready
+    to sell: this browser then holds the server's state again, and the home page lists what is missing; or no
+    connection), or another change of it is still on its way. */
+export async function openStore(): Promise<boolean> {
+  if (inFlight) return false;
+  return putStatus(false);
+}
+
 /* What a paused store still needs before it opens again: by the rule that keeps a live store selling once it was live
    (liveMissing: setup steps left don't stop it, only going live the first time needs them, testing S-1). His own
    courier counts only once Dukkan approved its proof (useSellReady proof), as the server checks it. */
@@ -83,8 +97,10 @@ function useOpenNeeds() {
 /** The profile menu's switch to take the store offline and make it live again ("live" / "not live" to him). Visitors
     of a store that is not live see Dukkan's own "under maintenance" page (MaintenancePage.tsx); the merchant can't write his own text on it.
     The switch goes to the server at once, on its own, and says "Saving…" until the server kept it: a pause that never
-    reached the server would leave the store open while the menu says paused. Not kept: it shows the server's state again. */
-export function StoreStatus({ lang, disabled = false, disabledTitle, onLink }: { lang: Lang; disabled?: boolean; disabledTitle?: string; onLink?: () => void }) {
+    reached the server would leave the store open while the menu says paused. Not kept: it shows the server's state again.
+    `live`: the store was published (its design saved once). Until then visitors can't see it anyway, so the switch
+    never says they can. */
+export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, live: published = true }: { lang: Lang; disabled?: boolean; disabledTitle?: string; onLink?: () => void; live?: boolean }) {
   const w = words[lang];
   const [m, setM] = useState<Maintenance | null>(null);
   const [saving, setSaving] = useState(false);
@@ -125,6 +141,8 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink }: {
   const sell = useOpenNeeds();
   if (!m) return null;
   const open = !m.on;
+  /* switched on but never published: visitors still can't see it */
+  const waiting = open && !published;
   const needs = sell.needs;
   const cantOpen = !open && sell.read && needs.length > 0;
   const flip = async (sure = false) => {
@@ -164,18 +182,20 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink }: {
         className={`flex w-full items-center justify-between gap-3 text-start text-sm ${disabled ? "cursor-not-allowed opacity-40" : cantOpen ? "cursor-not-allowed" : saving ? "cursor-wait" : ""}`}
       >
         <span className="flex min-w-0 items-start gap-3">
-          <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${open ? "bg-emerald-500" : "bg-amber-500"}`} />
+          <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${open && !waiting ? "bg-emerald-500" : "bg-amber-500"}`} />
           <span className="min-w-0">
-            <span className="block font-semibold">{open ? w.open : w.paused}</span>
-            <span aria-live="polite" className="block text-xs text-muted">{saving ? w.saving : open ? w.openHint : w.pausedHint}</span>
+            <span className="block font-semibold">{waiting ? w.notLive : open ? w.open : w.paused}</span>
+            <span aria-live="polite" className="block text-xs text-muted">{saving ? w.saving : waiting ? w.notLiveHint : open ? w.openHint : w.pausedHint}</span>
           </span>
         </span>
-        <span aria-hidden dir="ltr" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${open ? "bg-emerald-500" : "bg-amber-500"} ${saving ? "opacity-60" : ""}`}>
-          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${open ? "left-[22px]" : "left-0.5"}`} />
+        {/* drawn as the dashboard's switch (mock-up glass-switch.js: a 46×22 track, orange when on, the warm line colour
+            when off, a white pill knob); the dot beside the words keeps saying live or paused in green or amber */}
+        <span aria-hidden dir="ltr" className={`relative h-[22px] w-[46px] shrink-0 rounded-full transition-colors duration-300 ${open ? "bg-[rgb(var(--brand))]" : "bg-[#e3dbd0]"} ${saving ? "opacity-60" : ""}`}>
+          <span className={`absolute top-[2px] h-[18px] w-[26px] rounded-full bg-white shadow-[0_1px_3px_rgba(27,18,12,.25)] transition-all duration-300 ${open ? "left-[18px]" : "left-[2px]"}`} />
         </span>
       </button>
       {asking && open && !saving && (
-        <div role="group" aria-label={w.askTitle} className="ms-5 mt-2 rounded-lg bg-amber-500/15 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+        <div role="group" aria-label={w.askTitle} className="ms-5 mt-2 rounded-lg bg-amber-500/15 px-3 py-2.5 text-xs text-amber-900">
           <p className="font-semibold">{w.askTitle}</p>
           <p className="mt-0.5">{w.askBody}</p>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -189,12 +209,12 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink }: {
         </div>
       )}
       {failed && !saving && (
-        <p role="alert" className="ms-5 mt-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+        <p role="alert" className="ms-5 mt-1.5 text-xs font-semibold text-rose-600">
           {w.failed}
         </p>
       )}
       {cantOpen && !disabled && (
-        <div role="status" className="ms-5 mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+        <div role="status" className="ms-5 mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-900">
           <p className="font-semibold">{sellWords[lang].notReady}</p>
           <ul className="mt-1 list-disc space-y-0.5 ps-4">
             {sellLines(lang, needs, sell.why).map((x) => (
@@ -261,7 +281,7 @@ export function OpenStoreButton({ lang, onOpened }: { lang: Lang; onOpened: () =
         {busy ? w.saving : w.goLive}
       </button>
       {failed && !busy && (
-        <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">{w.failed}</p>
+        <p role="alert" className="text-xs font-semibold text-rose-600">{w.failed}</p>
       )}
       {tried && cantOpen && <SellNeeds lang={lang} missing={sell.needs} why={sell.why} className="w-full text-start" />}
       {!busy && !cantOpen && refused && <SellNeeds lang={lang} missing={refused.missing} why={refused.why} className="w-full text-start" />}

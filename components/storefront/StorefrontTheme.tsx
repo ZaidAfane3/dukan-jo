@@ -16,6 +16,7 @@ import { categoriesOf, inCategory, matchCategory, sampleProducts, storeDataReady
 import { cartQty, ORDER_LIMITS, productId, toFils } from "../safeOrder";
 import { CartPanel, type LostLine } from "./Cart";
 import { footerColors, footerDim, footerNameSize, legibleOn, readsOn } from "./footerColors";
+import { lightPage } from "./lightPage";
 import { jordanNumber, shownMobile } from "../phone";
 import { latin } from "../digits";
 import { hasArabic } from "../safe";
@@ -27,6 +28,14 @@ import { useVisitorStore } from "./visitorStore";
 import { sendVisit } from "../storeVisits";
 import { usePageTitle } from "../pageTitle";
 import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visitorBasket";
+import { RichBody } from "../richText";
+
+/* The store fills the whole browser (owner, 15 Dec): its page colour, header, footer and bands reach the edges, while its
+   content keeps this comfortable column in the middle, the width the designer draws it at. The header and the footer
+   pad themselves to it (COLUMN_PAD, the room on each side of the column); the pages sit in it (<main>); a band that
+   reaches the edges spreads into that room with --sf-gut (sections.tsx bleed). */
+const STORE_COLUMN = 1180;
+const COLUMN_PAD = `max(0px, calc((100% - ${STORE_COLUMN}px) / 2))`;
 
 /* The public store gives each product, each page and each category of the store its own address: /<store>?p=<product
    id>, ?page=<page id> or ?category=<category name>, and a search on the home page /<store>?q=<words>. A reload or a
@@ -67,10 +76,11 @@ function addressOf(v: View): string {
 }
 
 /* In the designer: the open settings point at a part of the store that is empty or hidden. It gets a dashed place with what
-   will show there, so he sees where his change goes (customers never see it). */
+   will show there, so he sees where his change goes (customers never see it). Dukkan's orange edge on the pale orange
+   tint, with espresso words (about 14:1 on the tint), like the designer's editing frame (it was teal). */
 function SpotHole({ spot, text, className = "" }: { spot: string; text: string; className?: string }) {
   return (
-    <span data-spot={spot} className={`inline-flex items-center justify-center rounded-lg border-2 border-dashed border-[#14b8a6] bg-[#14b8a6]/10 px-3 py-1.5 text-xs font-bold text-[#0f766e] ${className}`}>
+    <span data-spot={spot} className={`inline-flex items-center justify-center rounded-lg border-2 border-dashed border-[#e67726] bg-[#fbd9bf] px-3 py-1.5 text-xs font-bold text-[#1b120c] ${className}`}>
       {text}
     </span>
   );
@@ -119,7 +129,9 @@ type Props = {
   firstLang?: "en" | "ar";
 };
 
-export function StorefrontTheme({ config = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCart = false, showMenu = false, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang }: Props) {
+export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCart = false, showMenu = false, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang }: Props) {
+  /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
+  const config = useMemo(() => lightPage(given), [given]);
   const prefs = usePrefs();
   const { setLang } = prefs;
   /* before the first paint, so a browser whose own choice differs never shows the server's language */
@@ -745,6 +757,8 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
     "--sf-syc": config.theme.spacing === "airy" ? "56px" : "28px",
     "--sf-sb": config.theme.spacing === "airy" ? "16px" : "40px",
     "--sf-sbc": config.theme.spacing === "airy" ? "8px" : "28px",
+    /* the room on each side of the content's column on a wide screen (0 on a phone, in the designer) */
+    "--sf-gut": `${Math.max(0, Math.floor((width - STORE_COLUMN) / 2))}px`,
     background: config.theme.background,
     color: pageText,
     fontFamily: fontFamily[config.theme.font] || undefined,
@@ -833,7 +847,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
     goHome();
   };
   const brand = (
-    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#14b8a6]" : ""}`}>
+    <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#e67726]" : ""}`}>
       {config.identity.showLogo && <LogoMark logo={logo} name={data.name} />}
       {(nameShown || tagline || taglineHole) && (
         <span className={`flex min-w-0 flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
@@ -1138,8 +1152,11 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
       )}
     </>
   );
+  /* The round basket button of the Lamma-style header: the merchant's color, or Dukkan's orange with a white bag when he
+     picked none (it used to be Lamma's mint in every theme; Lamma keeps its mint because its theme sets cartColor itself) */
+  const pillCartBg = config.nav.cartColor || "#e67726";
   const pillCart = h.showCart && (
-    <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]" style={{ background: config.nav.cartColor || "#b9f3d0", ...surfaceInk(ctx, config.nav.cartColor || "#b9f3d0") }}>
+    <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-[var(--sf-text)]" style={{ background: pillCartBg, ...surfaceInk(ctx, pillCartBg), ...(config.nav.cartColor ? {} : { color: "#ffffff" }) }}>
       {icons.bag}
       {cart.count > 0 && <span className="absolute -start-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[var(--sf-text)] px-1 text-[10px] font-extrabold text-[var(--sf-text)]" style={config.theme.saleColor ? { background: "var(--sf-sale)", color: "var(--sf-onsale)" } : { background: "#ff8fb1", ...surfaceInk(ctx, "#ff8fb1") }}>{cart.count}</span>}
     </button>
@@ -1230,7 +1247,7 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
 
       <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang)) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
 
-      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} style={{ background: pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)" }}>
+      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} style={{ background: pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)", paddingInline: COLUMN_PAD }}>
         {pillHeader ? (
           centered ? (
             /* The name in the middle: menu | name | buttons, and the links under it */
@@ -1359,13 +1376,13 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
             ))}
           </nav>
         )}
-        {design && <span aria-hidden className={`pointer-events-none absolute inset-1 rounded-xl ring-2 ring-[#14b8a6] transition ${design.selected === "header" ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />}
+        {design && <span aria-hidden className={`pointer-events-none absolute inset-1 rounded-xl ring-2 ring-[#e67726] transition ${design.selected === "header" ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />}
       </header>
 
       {design && showCart && (
         /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added */
         <div className={`absolute inset-x-0 z-[60] ${cartAt ? "" : "top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height } : undefined}>
-          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} lines={cartLines.length ? cartLines : data.products.filter((p) => p.quantity > 0).slice(0, 2).map((p) => ({ p, qty: 1 }))} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} />
+          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} lines={cartLines.length ? cartLines : data.products.filter((p) => p.quantity > 0).slice(0, 2).map((p) => ({ p, qty: 1 }))} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} />
         </div>
       )}
       {/* on the public store the order goes to Dukkan's server for the merchant (a test order: no payment yet), in his preview it is saved in his browser */}
@@ -1376,8 +1393,8 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
             : `Your cart can hold up to ${ORDER_LIMITS.lines} different products. Place this order first, then add more in a new one.`}
         </p>
       )}
-      {!design && interactive && <CartPanel onDiscount={setCartOff} open={cartOpen} onClose={() => setCartOpen(false)} lang={lang} lines={cartLines} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} orderTo={visitor ? visitor.setup.slug : undefined} notice={basketLost} onNoticeSeen={noticeSeen} />}
-      <main>
+      {!design && interactive && <CartPanel onDiscount={setCartOff} open={cartOpen} onClose={() => setCartOpen(false)} lang={lang} lines={cartLines} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={basketLost} onNoticeSeen={noticeSeen} />}
+      <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto" }}>
         {shownProduct ? (
           <>
           {sampleProduct && (
@@ -1400,7 +1417,11 @@ export function StorefrontTheme({ config = defaultConfig, device = "auto", inter
                   {lang === "ar" ? "العودة إلى المتجر" : "Back to the store"}
                 </button>
                 <h1 className={`mt-6 font-extrabold leading-tight text-[var(--sf-title)] ${compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>{shownPage.title}</h1>
-                {shownPage.content.trim() && (
+                {/* a page written with the formatting bar shows its formatting (drawn with React elements only: richText.tsx);
+                    one saved before shows its plain text, a paragraph per line */}
+                {shownPage.rich ? (
+                  <RichBody doc={shownPage.rich} className={`mt-8 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`} />
+                ) : shownPage.content.trim() && (
                   <div className={`mt-8 space-y-5 leading-[2] text-sf-text/85 ${compact ? "text-base" : "text-lg"}`}>
                     {shownPage.content.split("\n").map((l) => l.trim()).filter((l, i) => l && !(i === 0 && l === shownPage.title)).map((l, i) => (
                       <p key={i}>{l}</p>
@@ -1686,7 +1707,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   } as React.CSSProperties;
   /* In the designer a click on a text opens its field in the side panel */
   const edit = (field?: string) => (design ? (e: React.MouseEvent) => { e.stopPropagation(); design.select(field === "name" ? "identity" : "footer", field === "name" ? undefined : field); } : undefined);
-  const hot = design ? "cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#14b8a6]" : "";
+  const hot = design ? "cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#e67726]" : "";
   /* the same, for pieces with corners of their own (icons, the badge) */
   const hotShape = hot.replace("rounded-md ", "");
   const newTab = <span className="sr-only"> ({c.newTab})</span>;
@@ -1927,7 +1948,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     );
   };
 
-  const ring = design && <span aria-hidden className={`pointer-events-none absolute inset-1 rounded-xl ring-2 ring-[#14b8a6] transition ${design.selected === "footer" ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />;
+  const ring = design && <span aria-hidden className={`pointer-events-none absolute inset-1 rounded-xl ring-2 ring-[#e67726] transition ${design.selected === "footer" ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />;
   /* The copyright line and "Made with Dukkan" are fixed. The merchant can neither change nor remove them, nor the
      "Report this store" link beside it (ReportStore.tsx) that customers of a live store get. */
   const bottom = (
@@ -1943,7 +1964,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   /* The simple footer: the columns in one row that wraps, then the copyright line */
   if (simple)
     return (
-      <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.autoBg ? "transparent" : fc.bg, ...ownVars }}>
+      <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.autoBg ? "transparent" : fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
         <div className={`flex flex-wrap items-start justify-between gap-x-10 gap-y-5 ${compact ? "px-4 py-6" : "px-8 py-8"}`} style={{ fontSize: sizeText }}>
           {shown.map(column)}
         </div>
@@ -1953,7 +1974,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
     );
   /* The full footer: columns that wrap onto more rows (the about column twice as wide), one under the other on a phone */
   return (
-    <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars }}>
+    <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
       <div className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
         {shown.map(column)}
       </div>

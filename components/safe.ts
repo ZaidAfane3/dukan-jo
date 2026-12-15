@@ -243,8 +243,8 @@ export const imageRules = {
   picture: designerPicture,
   background: { ...designerPicture, kinds: [...PICTURE_KINDS, "mp4", "webm"], maxByKind: { gif: PICTURE_GIF_MAX, mp4: PICTURE_VIDEO_MAX, webm: PICTURE_VIDEO_MAX } },
   productPhoto: { kinds: ["png", "jpeg", "webp", "gif"], max: 8 * MB, maxByKind: { gif: 1.2 * MB } },
-  /* a WebP watermark or stamp is redrawn as a PNG */
-  invoice: { ...rules.invoice, kinds: ["png", "jpeg", "webp"] },
+  /* the invoice's watermark and stamp: a PNG or JPG, as the page says (owner's mock-up, 13 Dec 2026) */
+  invoice: rules.invoice,
   proof: rules.proof,
   /* A store's picture kept on Dukkan's server (server/media.ts, POST /api/media): what any picker above can end up sending,
      after the browser shrank it. Never an SVG here: the browser has already drawn an SVG into a PNG or WebP. The page
@@ -614,6 +614,13 @@ const PAGES_ADDED_LATER = [
   "store-link", "delivery", "diwan", "from-dukkan", "media", "suspended", "unsubscribe", "privacy", "terms", "your-store", "yourstore",
   /* the website's own pages (components/site/sitePages.ts SITE_SECTIONS), added 2026-12-07 */
   "solutions", "industries", "guides", "faq", "about", "contact",
+  /* the merchant's Wallet (app/wallet), added 2026-12-12; its pages under it (/wallet/objection, the commission objection,
+     13 Dec) are covered by this one name, as a store's address is one path part */
+  "wallet",
+  /* the dashboard's Store design page (app/store-design), added 2026-12-13 */
+  "store-design",
+  /* the invoice page a store's customer opens from his invoice email (app/invoice), added 2026-12-14 */
+  "invoice",
 ];
 
 /* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
@@ -623,7 +630,8 @@ const PAGES_ADDED_LATER = [
 export const APP_PAGES = new Set([
   "dashboard", "delivery", "demo", "design", "diwan", "en", "from-dukkan", "onboarding", "orders", "pages", "preview",
   "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
-  "unsubscribe", "your-store", "solutions", "industries", "guides", "faq", "about", "contact",
+  "unsubscribe", "your-store", "solutions", "industries", "guides", "faq", "about", "contact", "wallet",
+  "store-design", "invoice",
 ]);
 
 /** Dukkan's public website, for anyone, signed in or not: the landing page (in Arabic and English), the privacy policy,
@@ -641,7 +649,7 @@ export const isSitePage = (pathname: string): boolean =>
    stores at their links, Diwan, the suspended and unsubscribe pages. */
 const DASHBOARD_PAGES = new Set([
   "dashboard", "delivery", "design", "from-dukkan", "marketing", "onboarding", "orders", "pages", "preview", "products",
-  "reports", "settings", "store", "store-link", "support", "themes",
+  "reports", "settings", "store", "store-design", "store-link", "support", "themes", "wallet",
 ]);
 
 /** Who may open a page: "merchant" (a dashboard page: signed-in merchants only), "staff" (the starter template and theme
@@ -741,5 +749,22 @@ export const isOfficialSlug = (s: string): boolean => {
 /** A name the platform keeps, a rude one, or one that looks like Dukkan's own, when a store chooses or changes its link. A
     store that already has such a link keeps it (app/api/store checks only a link that changes). */
 export const reservedForNew = (s: string) => RESERVED_SLUGS.has(s) || RESERVED_FOR_NEW.has(s) || isRudeSlug(s) || isOfficialSlug(s);
+/** Two dashes in a row ("a--b"): a new link can't have them (the Store link page's rule, mock-up 6 Dec 2026), since they
+    are easy to misread and to mistype. A store that already has such a link keeps it (isSlug still accepts it). */
+export const hasDoubleDash = (s: string): boolean => s.includes("--");
 /** A link a store may choose now */
-export const isNewSlug = (s: unknown): s is string => isSlug(s) && !RESERVED_FOR_NEW.has(s) && !isRudeSlug(s) && !isOfficialSlug(s);
+export const isNewSlug = (s: unknown): s is string => isSlug(s) && !hasDoubleDash(s) && !RESERVED_FOR_NEW.has(s) && !isRudeSlug(s) && !isOfficialSlug(s);
+
+/** Why a typed link can't be chosen, the first reason only, in the order the Store link page says them: too short, too
+    long, kept by Dukkan (also a rude word or one that looks like Dukkan's own page: it is not said which), a dash at the
+    start or the end, two dashes in a row. Null when the rules allow it (another store may still have it: the server
+    says). `v` is what is in the box: lower-case letters, digits and dashes only. */
+export type SlugProblem = "short" | "long" | "reserved" | "dash-end" | "double-dash";
+export function slugProblem(v: string): SlugProblem | null {
+  if (v.length < 3) return "short";
+  if (v.length > 30) return "long";
+  if (reservedForNew(v)) return "reserved";
+  if (/^-|-$/.test(v)) return "dash-end";
+  if (hasDoubleDash(v)) return "double-dash";
+  return SLUG_RULE.test(v) ? null : "short";
+}

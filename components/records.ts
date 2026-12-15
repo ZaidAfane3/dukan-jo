@@ -4,11 +4,11 @@
 
    No React and no browser APIs here: once Dukkan has a backend, the server runs the same rules on what it receives. */
 
-import { STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
+import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, type StatusKey } from "./ordersContent";
 import { latin } from "./digits";
 import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
-import { isKnownCity, isUnlimited, kindHasSizes, productKind, productSizes, soldOnline, visitorEmail, type ProductKind, type SizeStock } from "./safeOrder";
+import { isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, productKind, productSizes, soldOnline, visitorEmail, type ProductKind, type SizeStock } from "./safeOrder";
 
 /* ============================== shared ============================== */
 
@@ -81,6 +81,15 @@ export function storeToday(now = new Date(), timeZone = "Asia/Amman"): string {
   }
 }
 
+/** The time of day in the store's time zone (HH:MM). A discount's start and end hours are compared with this. */
+export function storeTime(now = new Date(), timeZone = "Asia/Amman"): string {
+  try {
+    return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
+  } catch {
+    return now.toISOString().slice(11, 16);
+  }
+}
+
 /* ============================== products ============================== */
 
 export type SendBy = "whatsapp" | "email" | "both";
@@ -129,10 +138,17 @@ export type Product = {
   /* How many the public store sold online, per size ("" without sizes): kept as it is, so the server can tell how many
      orders his copy has not seen yet (safeOrder.ts SOLD_ONLINE) */
   soldOnline?: Record<string, number>;
+  /* Made from one of his Instagram posts (components/InstagramImport.tsx): Instagram's id of the post. The server also
+     keeps it (instagram_imports), so the same post is never imported twice */
+  instagram?: string;
 };
 
 /** The limits of each product field, shared by the form and the checks. */
-export const PRODUCT_MAX = { name: 80, category: 40, categories: 10, brand: 40, notes: 60, badge: 20, description: 2000 };
+/* (13 Dec 2026, the mock-up's limits: name 120, brand 60, notes 120, badge 24. A new category is typed in at most 30,
+   while one saved before at up to 40 still reads whole.) */
+export const PRODUCT_MAX = { name: 120, category: 40, categories: 10, brand: 60, notes: 120, badge: 24, description: 2000 };
+/** The most a new category can be typed in (the product form's box) */
+export const NEW_CATEGORY_MAX = 30;
 
 export type ProductProblem = "name" | "price" | "sale" | "images" | "quantity" | "sizes";
 
@@ -199,8 +215,12 @@ export function cleanProduct(x: Record<string, unknown>): Product | null {
     created: time(x.created, 0),
     ...(x.deletedAt !== undefined && x.deletedAt !== null ? { deletedAt: time(x.deletedAt, Date.now()) } : {}),
     ...(Object.keys(soldOnline(x.soldOnline)).length ? { soldOnline: soldOnline(x.soldOnline) } : {}),
+    ...(typeof x.instagram === "string" && INSTAGRAM_ID.test(x.instagram) ? { instagram: x.instagram } : {}),
   };
 }
+
+/** Instagram's id of a post: digits (and, to be safe, "_" between its parts), at most 40 */
+export const INSTAGRAM_ID = /^[0-9][0-9_]{0,39}$/;
 
 /** A category name as it is saved, or "" when nothing is left of it. */
 export const cleanCategory = (v: unknown) => cleanLine(v, PRODUCT_MAX.category);
@@ -220,7 +240,8 @@ export type Order = {
   id: number;
   customer: string;
   phone: string;
-  /* The customer's email: every store order now has a phone and an email; older ones may have only one of them */
+  /* The customer's email. A store order has his phone or his email, or both (owner, 15 Dec 2026: an order nobody delivers
+     may have the email alone, then `phone` is ""; a delivered one always has the phone) */
   email?: string;
   total: number;
   status: StatusKey;
@@ -238,6 +259,14 @@ export type Order = {
   pay?: "cliq" | "cash" | "card";
   /* The coupon used at checkout: its code and what it took off (the total is already after it) */
   coupon?: { code: string; discount: number };
+  /* Orders from his store preview (the Discounts page): the ids of the discounts it got, so a cancel gives each one's
+     use back. Older orders have none (their coupon code is used) */
+  discounts?: string[];
+  /* What its discounts took off the products and the order (the total is already after it; free delivery is in
+     `delivery`), a typed code's or an automatic one's, and their names (a code, or the name customers saw), for the order
+     panel and the invoice. Left out when nothing was taken off. */
+  discount?: number;
+  discountNames?: string[];
   /* Orders from the store: the delivery fee the customer paid (already in the total; 0 when delivery was free). Older
      orders and orders added by hand have none, so Reports leaves their delivery out instead of guessing it */
   delivery?: number;
@@ -248,6 +277,15 @@ export type Order = {
      2026-11-22 it takes it only once he confirms it (safeOrder holdsStockAfter), and is saved with false until then;
      left out on older ones, which took it when they were placed (they hold it unless cancelled or refunded). */
   held?: boolean;
+  /* The order archive (components/orderArchive.ts): when it went to the archive (by hand; on a store order the server
+     also sends the time the store's rule took it there), when he put it back on the board, and when it was delivered (an
+     order he added himself keeps its own, set when he marks it delivered). Left out while there is none. */
+  archived?: number;
+  boardAt?: number;
+  doneAt?: number;
+  /* who takes it to the customer (the order panel's «الطريقة»): Dukkan Ship, the store's own courier, or pickup. Store
+     orders have it from the server; one added by hand keeps the way he chose. */
+  shipBy?: "dukkan" | "own" | "pickup" | "none";
   created: number;
 };
 
@@ -285,9 +323,16 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(typeof x.note === "string" ? { note: cleanLines(x.note, 500) } : {}),
     ...(x.pay !== undefined ? { pay: oneOf(x.pay, ["cliq", "cash", "card"] as const, "cash") } : {}),
     ...(couponOf(x.coupon) ? { coupon: couponOf(x.coupon) } : {}),
+    /* saved as the discounts it got ({ id, ... }) or their ids: kept as ids */
+    ...(Array.isArray(x.discounts) ? { discounts: x.discounts.flatMap((d) => (typeof d === "string" ? [d] : d && typeof d === "object" && typeof (d as { id?: unknown }).id === "string" ? [(d as { id: string }).id] : [])).map((d) => cleanLine(d, 60)).filter(Boolean).slice(0, 20) } : {}),
+    ...discountOf(x),
     ...(money(x.delivery) !== null ? { delivery: money(x.delivery) as number } : {}),
     ...(typeof x.feeOpen === "boolean" ? { feeOpen: x.feeOpen } : {}),
     ...(typeof x.held === "boolean" ? { held: x.held } : {}),
+    ...(time(x.archived, 0) ? { archived: time(x.archived, 0) } : {}),
+    ...(time(x.boardAt, 0) ? { boardAt: time(x.boardAt, 0) } : {}),
+    ...(time(x.doneAt, 0) ? { doneAt: time(x.doneAt, 0) } : {}),
+    ...(x.shipBy === "dukkan" || x.shipBy === "own" || x.shipBy === "pickup" || x.shipBy === "none" ? { shipBy: x.shipBy } : {}),
     created: time(x.created, 0),
   };
 }
@@ -311,6 +356,23 @@ function couponOf(v: unknown): Order["coupon"] {
   const code = typeof o.code === "string" ? o.code.toUpperCase() : "";
   const discount = money(o.discount);
   return COUPON_CODE.test(code) && discount !== null ? { code, discount } : undefined;
+}
+
+/* An order's discount and the names of the discounts that took it off: as sent (`discount`, the server's order) or worked
+   out from the discounts it got (`discounts` as { code, name, dtype, amount }: his store preview's orders), else its
+   coupon's; the names from those discounts (free delivery left out: it is in the delivery line), or as kept
+   (`discountNames`), else the coupon's code */
+function discountOf(x: Record<string, unknown>): Pick<Order, "discount" | "discountNames"> {
+  const took = (Array.isArray(x.discounts) ? x.discounts : []).filter(
+    (d): d is Record<string, unknown> => !!d && typeof d === "object" && (d as Record<string, unknown>).dtype !== "ship" && (money((d as Record<string, unknown>).amount) ?? 0) > 0,
+  );
+  const coupon = couponOf(x.coupon);
+  const sum = took.reduce((n, d) => n + (money(d.amount) ?? 0), 0);
+  const amount = money(x.discount) || coupon?.discount || (sum ? roundFils(sum) : 0);
+  if (!amount) return {};
+  const named = took.length ? took.map((d) => (typeof d.code === "string" && d.code) || d.name) : Array.isArray(x.discountNames) ? x.discountNames : coupon ? [coupon.code] : [];
+  const names = named.map((n) => cleanLine(n, 80)).filter(Boolean).slice(0, 10);
+  return { discount: amount, ...(names.length ? { discountNames: names } : {}) };
 }
 
 /* ============================== coupons ============================== */
@@ -343,10 +405,59 @@ export type Coupon = {
   /* When it was made (ms), kept when it is edited: two copies of it with the same id are the same coupon saved twice,
      not two (listMerge.ts sameMaking). Coupons made before it have none. */
   created?: number;
+
+  /* ---- The «الخصومات» / Discounts page (13 Dec 2026): coupons and the free delivery offer became one list of discounts.
+     Every field below is optional and left out when it has its starting value, so a coupon saved before them reads the
+     same as it always did (a code, the whole order, every customer, no other discount with it) and is never rewritten.
+     The checkout rules for them are in components/discounts.ts. ---- */
+  /* what it takes off: products, buy X get Y, the order, or the delivery. Left out: worked out from `kind` (discountType) */
+  dtype?: DiscountType;
+  /* "auto": applied by itself, with no code (its `name` is what customers see). Left out: a code the customer types */
+  method?: "auto";
+  /* amount off products: chosen categories ("cats") instead of chosen products (left out) */
+  applies?: "cats";
+  /* the chosen products (ids) or categories (names) */
+  picks?: number[];
+  cats?: string[];
+  /* buy X get Y: the customer buys `buyQty` pieces, or spends `buyAmt` JOD ("amt"), of `buyPicks`, and gets `getQty`
+     pieces of `getPicks` free, `getVal` percent off, or `getVal` JOD off each ("each"); at most `perOrder` times in one
+     order (left out: as many times as the cart allows) */
+  buyBy?: "amt";
+  buyQty?: number;
+  buyAmt?: number;
+  buyPicks?: number[];
+  getQty?: number;
+  getPicks?: number[];
+  getKind?: "pct" | "each";
+  getVal?: number;
+  perOrder?: number;
+  /* free delivery: only to these cities (KNOWN_CITIES English names; left out: every city), and only when the delivery
+     fee is at most `cap` JOD */
+  cities?: string[];
+  cap?: number;
+  /* who can use it: customers with no order at the store yet ("new") or with one ("back"); left out: everyone */
+  who?: "new" | "back";
+  /* a minimum number of pieces instead of `minOrder` (an amount) */
+  minQty?: number;
+  /* once per customer, known by the mobile number or email used at checkout */
+  oneEach?: boolean;
+  /* the other kinds of discount it can be used with in one cart; left out: none */
+  comb?: { prod?: boolean; order?: boolean; ship?: boolean };
+  /* the hour it starts and ends on its days (HH:MM, Jordan time). Left out: the whole day, as coupons always had */
+  startT?: string;
+  endT?: string;
 };
 
-/** A coupon code: 3 to 16 Latin capital letters and digits. */
-export const COUPON_CODE = /^[A-Z0-9]{3,16}$/;
+/** The four kinds of discount, in the order the type window lists them */
+export const DISCOUNT_TYPES = ["prod", "bxgy", "order", "ship"] as const;
+export type DiscountType = (typeof DISCOUNT_TYPES)[number];
+
+/** What a discount takes off. A coupon saved before discounts had types: a free shipping one is free delivery, any other
+    (discount, custom, next order) is an amount off the order. */
+export const discountType = (c: Pick<Coupon, "dtype" | "kind">): DiscountType => c.dtype ?? (c.kind === "shipping" ? "ship" : "order");
+
+/** A coupon code: 3 to 20 Latin capital letters and digits (16 before the Discounts page: those codes still pass). */
+export const COUPON_CODE = /^[A-Z0-9]{3,20}$/;
 
 /** The limits of the coupon's text fields. */
 export const COUPON_MAX = { name: 50, description: 300 };
@@ -367,7 +478,7 @@ export const cleanCouponDescription = (v: unknown) => {
 export const couponName = (c: { name: string; code: string }) => cleanCouponName(c.name) || c.code;
 
 /* The name is optional, so it is not checked: an empty one shows the code (couponName) */
-export type CouponProblem = "code" | "dup" | "value" | "percent" | "overMin" | "past" | "dates" | "days";
+export type CouponProblem = "code" | "dup" | "value" | "percent" | "overMin" | "min" | "past" | "dates" | "days";
 
 /** What is wrong with a coupon before it is saved. `taken` are the codes of his other coupons; `keepEnd` is the end
     date it already had (an expired coupon can be edited without moving its date). */
@@ -381,6 +492,8 @@ export function couponProblems(c: Omit<Coupon, "id" | "used" | "active">, taken:
     /* A fixed discount bigger than the smallest allowed order would make the order free */
     else if (c.kind === "fixed" && c.minOrder > 0 && c.value > c.minOrder) out.push("overMin");
   }
+  /* a minimum above what a store can charge would be read back as no minimum at all (money() gives null) */
+  if (c.minOrder > 0 && money(c.minOrder) === null) out.push("min");
   if ((c.start && !cleanDate(c.start)) || (c.end && !cleanDate(c.end))) out.push("dates");
   else if (c.end && c.end < today && c.end !== keepEnd) out.push("past");
   /* both dates count, so a coupon may start and end on the same day */
@@ -392,9 +505,10 @@ export function couponProblems(c: Omit<Coupon, "id" | "used" | "active">, taken:
 /** Where a coupon is in its dates today, in Jordan time with both days counting: before its start day ("soon"), after
     its end day ("ended"), or inside them ("now"). The checkout (checkCoupon, here and on the server) and the merchant's
     coupons list (Coupons.tsx) both go by this. */
-export function couponDates(c: { start: string; end: string }, today = storeToday()): "soon" | "ended" | "now" {
-  if (c.start && today < c.start) return "soon";
-  if (c.end && today > c.end) return "ended";
+export function couponDates(c: { start: string; end: string; startT?: string; endT?: string }, today = storeToday(), now = storeTime()): "soon" | "ended" | "now" {
+  /* a discount with hours (the Discounts page) starts and ends at them on its first and last day */
+  if (c.start && (today < c.start || (today === c.start && !!c.startT && now < c.startT))) return "soon";
+  if (c.end && (today > c.end || (today === c.end && !!c.endT && now > c.endT))) return "ended";
   return "now";
 }
 
@@ -409,14 +523,17 @@ export function nextOrderEnded(c: { type?: CouponType; validDays?: number; start
 }
 
 /** Why a code typed at checkout is not taken */
-export type CouponRefusal = "unknown" | "off" | "soon" | "ended" | "usedUp" | "min";
+/* (Discounts, components/discounts.ts: "items": none of the products it is for is in the cart; "customer": this
+   customer can't use it, a new customers' code on a second order or a once-per-customer code used before) */
+export type CouponRefusal = "unknown" | "off" | "soon" | "ended" | "usedUp" | "min" | "items" | "customer";
 
 /** A coupon code typed at checkout, checked against the store's coupons. The server must do the same with its own list:
     found whatever its case and spaces, switched on, inside its dates (Jordan time, both days count), not used up, and the
     order reaching its minimum. The discount is worked out from the subtotal and never goes over it. */
 export function checkCoupon(code: unknown, coupons: Coupon[], subtotal: number, today = storeToday()): { ok: true; coupon: Coupon; discount: number; freeDelivery: boolean } | { ok: false; why: CouponRefusal } {
   const typed = typeof code === "string" ? latin(code).replace(/\s+/g, "").toUpperCase() : "";
-  const c = COUPON_CODE.test(typed) ? coupons.find((x) => x.code.toUpperCase() === typed) : undefined;
+  /* an automatic discount has no code to type */
+  const c = COUPON_CODE.test(typed) ? coupons.find((x) => x.method !== "auto" && x.code.toUpperCase() === typed) : undefined;
   if (!c) return { ok: false, why: "unknown" };
   if (!c.active) return { ok: false, why: "off" };
   const when = couponDates(c, today);
@@ -440,7 +557,8 @@ export function countCouponUse(list: unknown[], code: string, o: { online?: bool
   return list.map((c) => {
     if (!c || typeof c !== "object" || Array.isArray(c)) return c;
     const x = c as Record<string, unknown>;
-    if (typeof x.code !== "string" || x.code.toUpperCase() !== typed) return x;
+    /* an automatic discount has no code: never counted by one (countDiscountUses counts it by its id) */
+    if (!typed || x.method === "auto" || typeof x.code !== "string" || x.code.toUpperCase() !== typed) return x;
     const used = Math.max(0, (typeof x.used === "number" && x.used >= 0 ? x.used : 0) + by);
     if (!o.online) return { ...x, used };
     /* an order on the public store also counts as an online use (see mergeUsedOnline); none left: left out */
@@ -473,17 +591,29 @@ export function mergeUsedOnline(incoming: unknown[], stored: unknown[]): unknown
 
 const KINDS: readonly CouponKind[] = ["percent", "fixed", "shipping"];
 
+/* a list of product ids or of short names, each once, at most `max` */
+const idList = (v: unknown, max = 500): number[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is number => recordId(x) !== null))].slice(0, max) : []);
+const nameList = (v: unknown, max: number, len: number): string[] => (Array.isArray(v) ? [...new Set(v.map((x) => cleanLine(x, len)).filter(Boolean))].slice(0, max) : []);
+const cityList = (v: unknown): string[] => (Array.isArray(v) ? KNOWN_CITIES.en.filter((c) => v.includes(c)) : []);
+const hhmm = (v: unknown): string => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : "");
+
 export function cleanCoupon(x: Record<string, unknown>): Coupon | null {
+  const auto = x.method === "auto";
   const code = typeof x.code === "string" ? x.code.toUpperCase() : "";
-  if (typeof x.id !== "string" || !x.id || !COUPON_CODE.test(code)) return null;
+  /* a code discount needs its code; an automatic one needs the name customers see instead */
+  if (typeof x.id !== "string" || !x.id || (auto ? !cleanCouponName(x.name) : !COUPON_CODE.test(code))) return null;
   const type = oneOf(x.type, [0, 1, 2, 3] as const, 0);
   const kind = type === 1 ? "shipping" : oneOf(x.kind, KINDS, "percent");
   const value = kind === "shipping" ? 0 : money(x.value) ?? 0;
+  const dtype = x.dtype === undefined ? undefined : oneOf(x.dtype, DISCOUNT_TYPES, kind === "shipping" ? "ship" : "order");
+  const pos = (v: unknown) => count(v, 0);
+  const amt = (v: unknown) => money(v) ?? 0;
+  const comb = record(x.comb);
   return {
     id: cleanLine(x.id, 60),
     type,
     name: cleanCouponName(x.name),
-    code,
+    code: auto ? "" : code,
     description: cleanCouponDescription(x.description),
     kind,
     value: kind === "percent" ? Math.min(100, value) : value,
@@ -497,6 +627,29 @@ export function cleanCoupon(x: Record<string, unknown>): Coupon | null {
     ...(count(x.usedOnline) > 0 ? { usedOnline: count(x.usedOnline) } : {}),
     active: x.active !== false,
     ...(time(x.created, 0) ? { created: time(x.created, 0) } : {}),
+    /* the Discounts fields: each only when it is set (see the type above) */
+    ...(dtype ? { dtype } : {}),
+    ...(auto ? { method: "auto" as const } : {}),
+    ...(x.applies === "cats" ? { applies: "cats" as const } : {}),
+    ...(idList(x.picks).length ? { picks: idList(x.picks) } : {}),
+    ...(nameList(x.cats, 50, PRODUCT_MAX.category).length ? { cats: nameList(x.cats, 50, PRODUCT_MAX.category) } : {}),
+    ...(x.buyBy === "amt" ? { buyBy: "amt" as const } : {}),
+    ...(pos(x.buyQty) ? { buyQty: pos(x.buyQty) } : {}),
+    ...(amt(x.buyAmt) ? { buyAmt: amt(x.buyAmt) } : {}),
+    ...(idList(x.buyPicks).length ? { buyPicks: idList(x.buyPicks) } : {}),
+    ...(pos(x.getQty) ? { getQty: pos(x.getQty) } : {}),
+    ...(idList(x.getPicks).length ? { getPicks: idList(x.getPicks) } : {}),
+    ...(x.getKind === "pct" || x.getKind === "each" ? { getKind: x.getKind } : {}),
+    ...(amt(x.getVal) ? { getVal: x.getKind === "pct" ? Math.min(100, amt(x.getVal)) : amt(x.getVal) } : {}),
+    ...(pos(x.perOrder) ? { perOrder: pos(x.perOrder) } : {}),
+    ...(cityList(x.cities).length ? { cities: cityList(x.cities) } : {}),
+    ...(amt(x.cap) ? { cap: amt(x.cap) } : {}),
+    ...(x.who === "new" || x.who === "back" ? { who: x.who } : {}),
+    ...(pos(x.minQty) ? { minQty: pos(x.minQty) } : {}),
+    ...(x.oneEach === true ? { oneEach: true } : {}),
+    ...(comb && (comb.prod === true || comb.order === true || comb.ship === true) ? { comb: { ...(comb.prod === true ? { prod: true } : {}), ...(comb.order === true ? { order: true } : {}), ...(comb.ship === true ? { ship: true } : {}) } } : {}),
+    ...(hhmm(x.startT) ? { startT: hhmm(x.startT) } : {}),
+    ...(hhmm(x.endT) ? { endT: hhmm(x.endT) } : {}),
   };
 }
 
@@ -526,6 +679,13 @@ export function cleanReminder(x: Record<string, unknown>): Reminder | null {
 
 const POS = ["right", "center", "left"] as const;
 
+/* The watermark's or the stamp's picture: its address on Dukkan's server ("/media/<id>"), or picture data (a PNG, JPEG or
+   WebP) while it could not be sent yet (signed out, the tour, no connection: the next save sends it, components/media.ts
+   picturesOutOf); anything else is no picture */
+const INVOICE_PICTURE_MAX = 3_000_000;
+const invoicePicture = (v: unknown): string =>
+  typeof v === "string" && (isMediaUrl(v) || (v.length <= INVOICE_PICTURE_MAX && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v))) ? v : "";
+
 /** Invoice settings from storage: each field keeps its saved value only when it is the right kind, else the default. */
 /** A sales tax number: digits only (Arabic digits become Latin), at most 15. */
 export const taxNumber = (v: unknown): string => (typeof v === "string" ? latin(v).replace(/\D/g, "").slice(0, 15) : "");
@@ -536,19 +696,28 @@ export function cleanInvoice(raw: unknown): InvoiceSettings {
   const out = { ...d } as Record<string, unknown>;
   for (const [k, def] of Object.entries(d)) if (typeof def === "boolean") out[k] = typeof x[k] === "boolean" ? x[k] : def;
   const pct = (v: unknown, def: number) => count(typeof v === "number" ? Math.round(v) : v, def, 100);
+  /* the one status it is sent at: the last of the three allowed ones saved (settings saved before 13 Dec 2026 could
+     have several, or none), else "delivered" */
+  const sendAt = Array.isArray(x.sendStatuses) ? x.sendStatuses.filter((s): s is (typeof INVOICE_SEND_AT)[number] => (INVOICE_SEND_AT as readonly unknown[]).includes(s)).pop() : undefined;
+  const tax = taxNumber(x.taxNumber);
   return {
     ...(out as InvoiceSettings),
-    titleMode: oneOf(x.titleMode, ["default", "custom"] as const, d.titleMode),
-    customTitle: cleanLine(x.customTitle, 30),
+    /* before 13 Dec 2026 a title was used only with titleMode "custom": a saved "default" keeps the default title */
+    customTitle: x.titleMode === "default" ? "" : cleanLine(x.customTitle, 40),
     invoiceLang: oneOf(x.invoiceLang, ["ar", "en"] as const, d.invoiceLang),
     storeName: cleanLine(x.storeName, 50),
-    taxNumber: taxNumber(x.taxNumber),
-    sendStatuses: Array.isArray(x.sendStatuses) ? Array.from(new Set(x.sendStatuses.filter((s): s is StatusKey => STATUS_KEYS.includes(s)))) : d.sendStatuses,
+    taxNumber: tax,
+    /* a tax number saved before it had its own on/off (13 Dec 2026) was always shown: it stays on */
+    taxOn: typeof x.taxOn === "boolean" ? x.taxOn : !!tax,
+    thanksText: cleanLine(x.thanksText, 60),
+    sendStatuses: [sendAt ?? "delivered"],
     logoSize: pct(x.logoSize, d.logoSize),
     logoPos: oneOf(x.logoPos, POS, d.logoPos),
     primaryColor: safeColor(x.primaryColor, d.primaryColor),
     secondaryColor: safeColor(x.secondaryColor, d.secondaryColor),
+    watermarkImage: invoicePicture(x.watermarkImage),
     watermarkOpacity: pct(x.watermarkOpacity, d.watermarkOpacity),
+    stampImage: invoicePicture(x.stampImage),
     stampOpacity: pct(x.stampOpacity, d.stampOpacity),
     stampPos: oneOf(x.stampPos, POS, d.stampPos),
   };

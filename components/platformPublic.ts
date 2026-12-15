@@ -1,7 +1,7 @@
 import { jordanNumber } from "./phone";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { arCount } from "./undo";
-import { cleanSetting, PUBLIC_KEYS, SETTING_DEFAULTS, THEME_PAYS, type Bi, type PayMethod, type PublicSettings, type ThemePay } from "./diwan/platformSettings";
+import { cleanSetting, PUBLIC_KEYS, SETTING_DEFAULTS, shipCityOf, THEME_PAYS, type Bi, type PayMethod, type PublicSettings, type ThemePay } from "./diwan/platformSettings";
 import { moneyText } from "./moneyText";
 
 export { THEME_PAYS, type ThemePay };
@@ -160,14 +160,13 @@ export function shipWords(s: Pick<PublicSettings, "dukkan_ship">, lang: "en" | "
 /** Dukkan Ship's pickup cities in both languages, for turning a saved city into the page's language */
 export const shipCityLists = (s: Pick<PublicSettings, "dukkan_ship">) => ({ en: s.dukkan_ship.cities.map((c) => c.en), ar: s.dukkan_ship.cities.map((c) => c.ar) });
 
-/** Whether Dukkan Ship still picks up from a saved city (in either language); "" is no city, not a removed one */
-export const shipServes = (s: Pick<PublicSettings, "dukkan_ship">, city: string) =>
-  !city || s.dukkan_ship.cities.some((c) => c.en === city || c.ar === city);
+/** Whether Dukkan Ship still picks up from a saved city (in either language, or a name Diwan renamed since:
+    platformSettings shipCityOf); "" is no city, not a removed one */
+export const shipServes = (s: Pick<PublicSettings, "dukkan_ship">, city: string) => !city || !!shipCityOf(s.dukkan_ship, city);
 
-/** A saved city as the city picker shows it: its name in the page's language from Dukkan Ship's list now, or "" when the
-    list no longer has it (the picker then asks for a city) */
-export const shipCityShown = (s: Pick<PublicSettings, "dukkan_ship">, city: string, lang: "en" | "ar") =>
-  s.dukkan_ship.cities.find((c) => c.en === city || c.ar === city)?.[lang] ?? "";
+/** A saved city as the city picker shows it: its name in the page's language from Dukkan Ship's list now (a city Diwan
+    renamed shows its new name), or "" when the list no longer has it (the picker then asks for a city) */
+export const shipCityShown = (s: Pick<PublicSettings, "dukkan_ship">, city: string, lang: "en" | "ar") => shipCityOf(s.dukkan_ship, city)?.[lang] ?? "";
 
 /** True once this page heard the server's settings (or the ask failed), so a page never warns from the starting values
     or an old copy in this browser (a city they still list may be gone, or the other way round) */

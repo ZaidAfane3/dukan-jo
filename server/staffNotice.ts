@@ -26,7 +26,7 @@ export function tellOtherStaff(actor: { id: string; name: string }, change: Staf
       /* the local development sign-in (server/staff.ts) has no real mailbox */
       if (!to.includes("@") || to === DEV_EMAIL) continue;
       const w = wordsIn(r.lang, words);
-      sendEmailSoon({ to, lang: w.lang, ...w.words }, `the staff ${change} notice`);
+      sendEmailSoon({ to, lang: w.lang, help: "staff", ...w.words }, `the staff ${change} notice`);
     }
   })().catch((e) => console.error(`[email] the staff ${change} notice: the staff list could not be read:`, (e as Error)?.message ?? e));
 }

@@ -11,11 +11,12 @@ import { merchantMoney } from "./moneyText";
      from /api/notifications when the bell opens and every minute while the page is in view; read marks go back to the
      server. Their ids start with "s:". */
 
-export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "ticketCreated" | "orderCreated";
+/* remindAllSent: «ذكّر الكل» / "Remind all" sent reminders ({n}: how many carts) */
+export type LocalKind = "taskDone" | "couponCreated" | "reminderSent" | "remindAllSent" | "ticketCreated" | "orderCreated";
 /* supportViewed is no longer sent ("Log in as merchant" was removed on 2026-11-16); kept so older messages still read */
 export type ServerKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy";
+  | "paymentReceived" | "supportViewed" | "announcement" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn" | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered";
 export type NotificationKind = LocalKind | ServerKind;
 
 /** Which filter tab a notification belongs to (matches the tab order in content.ts). */
@@ -24,23 +25,28 @@ export const NOTIFICATION_TAB: Record<NotificationKind, 1 | 2 | 3 | 4 | 5> = {
   couponCreated: 5,
   ticketCreated: 5,
   reminderSent: 3, /* Abandoned carts */
-  orderCreated: 1, /* Important */
+  remindAllSent: 3,
+  orderCreated: 2, /* Orders */
   ticketReplied: 1,
   ticketStatus: 5,
   documentStatus: 1,
   shopSuspended: 1,
   shopReactivated: 1,
   paymentReceived: 4, /* Payments */
-  orderPlaced: 1, /* a customer's order on the public store */
-  shipDelivered: 1, /* Dukkan Ship delivered one of his orders */
-  shipFailed: 1, /* Dukkan Ship could not deliver it */
+  orderPlaced: 2, /* a customer's order on the public store (Orders) */
+  shipDelivered: 2, /* Dukkan Ship delivered one of his orders */
+  shipFailed: 2, /* Dukkan Ship could not deliver it */
   shipCityGone: 1, /* Dukkan Ship no longer picks up from his city */
   payOff: 1, /* Dukkan switched off the last way to pay his store had */
   twoStepOff: 1, /* his 2-step sign-in was turned off (by Dukkan, or by him in Settings) */
+  twoStepOn: 1, /* 2-step sign-in was turned on in his Settings (by email, or by WhatsApp to a phone) */
   lowStock: 1, /* an order took a product down to his low-stock number */
   outOfStock: 1, /* an order took a product's last piece */
   campaignStopped: 1, /* Dukkan stopped one of his marketing campaigns */
   storeBusy: 1, /* his store took as many orders as it can in an hour: new customers are asked to try again */
+  commissionConfirmed: 4, /* Dukkan confirmed the commission he paid (Payments) */
+  commissionRejected: 4, /* Dukkan could not confirm it */
+  objectionAnswered: 4, /* Dukkan answered his objection to the commission */
   supportViewed: 1,
   announcement: 1,
 };
@@ -71,14 +77,20 @@ function localList(): AppNotification[] {
 
 /* ---------------- from the server ---------------- */
 
-const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "lowStock", "outOfStock", "campaignStopped", "storeBusy"]);
+const SERVER_KINDS = new Set<string>(["ticketReplied", "ticketStatus", "documentStatus", "shopSuspended", "shopReactivated", "paymentReceived", "supportViewed", "announcement", "orderPlaced", "shipDelivered", "shipFailed", "shipCityGone", "payOff", "twoStepOff", "twoStepOn", "lowStock", "outOfStock", "campaignStopped", "storeBusy", "commissionConfirmed", "commissionRejected", "objectionAnswered"]);
 let serverList: AppNotification[] = [];
+/* the server's list has been answered at least once since the page loaded (an empty answer counts) */
+let serverAnswered = false;
 let loading: Promise<void> | null = null;
 /* a request asked for after the one on its way (refreshServerNotifications `again`) */
 let again: Promise<void> | null = null;
 
 /** True when the bell (and Support) talk to the server: a merchant is signed in and the tour is not running */
 export const serverMode = () => typeof window !== "undefined" && !demoActive() && !!signedInAs();
+
+/** True when getNotifications() holds the whole list: the server's part has been answered once since the page
+    loaded, or there is no server part (the tour, signed out). Before that it holds only this tab's own notices. */
+export const notificationsComplete = () => serverAnswered || !serverMode();
 
 const changed = () => window.dispatchEvent(new Event(EVENT));
 
@@ -113,6 +125,7 @@ export function refreshServerNotifications(o: { again?: boolean } = {}): Promise
           at: Number(x.ts) || 0,
           read: !!x.read,
         }));
+      serverAnswered = true;
       changed();
     })
     .catch(() => {
@@ -210,28 +223,52 @@ export function notificationLink(item: AppNotification): string | null {
   if (item.kind === "shipCityGone") return "/delivery";
   /* the last way to pay his store had was switched off by Dukkan: the Ways to pay card, where he turns on another */
   if (item.kind === "payOff") return "/delivery#ways-to-pay";
-  /* his 2-step sign-in was turned off: Settings, where he turns it on again */
-  if (item.kind === "twoStepOff") return "/settings#two-step";
+  /* his 2-step sign-in was turned off (Settings, where he turns it on again) or on (where he sees how) */
+  if (item.kind === "twoStepOff" || item.kind === "twoStepOn") return "/settings#two-step";
   /* a product running low or out: Products opens it, where he adds stock */
   if ((item.kind === "lowStock" || item.kind === "outOfStock") && /^-?\d+$/.test(item.params.id ?? "")) return `/products?open=${item.params.id}`;
   /* one of his campaigns was stopped: his campaigns, where it shows as stopped */
   if (item.kind === "campaignStopped") return "/marketing/campaigns";
   /* his store was turning customers away for an hour's worth of orders: Orders, where they all are */
   if (item.kind === "storeBusy") return "/orders";
+  /* his commission payment was confirmed or not: his Wallet, where what he owes and the reason show */
+  if (item.kind === "commissionConfirmed" || item.kind === "commissionRejected") return "/wallet";
+  /* his objection to the commission was answered: his Wallet, with the case's stub open (each order's answer) */
+  if (item.kind === "objectionAnswered") return "/wallet/objection";
+  /* "Support ticket #1008 was created": Support, with that ticket open when it was sent to Dukkan */
+  if (item.kind === "ticketCreated") {
+    const n = /^#(\d+)$/.exec(item.params.id ?? "")?.[1];
+    return n && serverMode() ? `/support?ticket=${n}` : "/support";
+  }
   return null;
 }
 
-/** The text of a notification from the server, in the merchant's language (content.ts, notifications.server) */
+/** "A reminder was sent to 12 carts" after «ذكّر الكل» / "Remind all", in the bell's language: the number in its counted
+    form (content.ts notifications.remindAllSent; in Arabic سلة واحدة, سلتين, 3 to 10 سلات, 11 and up سلة) */
+function remindAllText(n: number, lang: Lang): string {
+  const w = content[lang].notifications.remindAllSent;
+  const rest = n % 100;
+  const t = n === 1 ? w.one : n === 2 ? w.two : rest >= 3 && rest <= 10 ? w.few : w.many;
+  return t.split("{n}").join(String(n));
+}
+
+/** The text of a notification from the server, in the merchant's language (content.ts, notifications.server), and of
+    the ones from this browser whose words are not one template (remindAllSent) */
 export function serverNotificationText(item: AppNotification, lang: Lang): string {
   const w = content[lang].notifications.server;
   const p = item.params;
+  /* what the merchant or staff wrote (a file's name, a subject, a note) keeps its own direction, so English inside an
+     Arabic sentence (or the other way) does not scramble the words and marks around it */
+  const iso = (v: string) => (v ? `\u2068${v}\u2069` : "");
   const fill = (t: string, extra: Record<string, string> = {}) =>
-    Object.entries({ ...p, ...extra }).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), t);
-  const note = p.note ? `${w.sep}${p.note}` : "";
+    Object.entries({ ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, iso(v)])), ...extra }).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), t);
+  const note = p.note ? `${w.sep}${iso(p.note)}` : "";
   /* an amount the server sent ("14.475", or "22.000" in older notices) written as on the merchant's other pages ("14.475",
      "22.00") */
-  const amount = (v: string | undefined) => (v !== undefined && /^\d+(\.\d+)?$/.test(v) ? merchantMoney(Number(v)) : v ?? "");
+  const amount = (v: string | undefined) => iso(v !== undefined && /^\d+(\.\d+)?$/.test(v) ? merchantMoney(Number(v)) : v ?? "");
   switch (item.kind) {
+    case "remindAllSent":
+      return remindAllText(Math.max(0, Math.floor(Number(p.n) || 0)), lang);
     case "announcement":
       return (lang === "ar" ? p.titleAr : p.titleEn) || p.titleEn || p.titleAr || "";
     case "ticketReplied":
@@ -241,7 +278,7 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
     case "documentStatus":
       return fill(p.status === "approved" ? w.documentApproved : p.status === "rejected" ? w.documentRejected : w.documentOther, { note, status: w.statusWords[p.status] ?? p.status ?? "" });
     case "shopSuspended":
-      return fill(w.shopSuspended, { reason: p.reason ? `${w.sep}${p.reason}` : "" });
+      return fill(w.shopSuspended, { reason: p.reason ? `${w.sep}${iso(p.reason)}` : "" });
     case "shopReactivated":
       return w.shopReactivated;
     case "paymentReceived":
@@ -263,12 +300,20 @@ export function serverNotificationText(item: AppNotification, lang: Lang): strin
       return w.payOff;
     case "twoStepOff":
       return p.by === "self" ? w.twoStepOffSelf : w.twoStepOff;
+    case "twoStepOn":
+      return p.method === "phone" ? fill(w.twoStepOnPhone) : w.twoStepOnEmail;
     case "lowStock":
       return fill(w.lowStock);
     case "outOfStock":
       return fill(w.outOfStock);
     case "campaignStopped":
       return fill(w.campaignStopped);
+    case "commissionConfirmed":
+      return fill(w.commissionConfirmed, { amount: amount(p.amount) });
+    case "commissionRejected":
+      return fill(w.commissionRejected, { reason: p.reason ? `${w.sep}${iso(p.reason)}` : "" });
+    case "objectionAnswered":
+      return fill(p.result === "accepted" ? w.objectionAccepted : p.result === "partly" ? w.objectionPartly : w.objectionRejected);
     case "storeBusy":
       /* the limit as a number with its thousands comma ("1,000"); 1,000 in a notice that somehow has none */
       return fill(w.storeBusy, { max: (Number(p.max) || 1000).toLocaleString("en-US") });

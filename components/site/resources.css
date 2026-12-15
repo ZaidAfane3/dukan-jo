@@ -1,5 +1,5 @@
 /* The resource pages' own styles (guides, FAQ, about, contact: components/site/{guides,faq,about,contact}.tsx), beside
-   the landing page's (components/home.css). Every rule is inside .lp and uses its palette, so dark mode follows. */
+   the landing page's (components/home.css). Every rule is inside .lp and uses its palette. */
 
 /* a hero with no paragraph under the title (the guides) leaves no empty line */
 .lp .phero .lead:empty{display:none}

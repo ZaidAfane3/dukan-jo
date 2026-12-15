@@ -1,6 +1,6 @@
 "use client";
 
-import { createAccount, logIn, logInCode, logInResend, loginCodeTo, madeProfile, signupCancel, signupCode, signupResend, signupWaiting } from "./accounts";
+import { createAccount, logIn, logInByEmail, logInCode, logInResend, loginCodeTo, madeProfile, signupCancel, signupCode, signupResend, signupWaiting } from "./accounts";
 import { EmailCodeStep } from "./EmailCodeStep";
 import { useLogOut } from "./LogOut";
 import { startGuest } from "./guest";
@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { FlagJO } from "./Flag";
 import { Logo } from "./Nav";
-import { LangSwitch, ThemeToggle, usePrefs } from "./Prefs";
+import { LangSwitch, usePrefs } from "./Prefs";
 import type { Lang } from "./content";
 import { isJordanMobile, jordanMobile, phoneError, savedMobile, typedPhone } from "./phone";
 import { cleanLine, dashboardNext, emailOf, isBlank, passwordProblem, visibleLength } from "./safe";
@@ -254,6 +254,12 @@ export function SignupForm() {
   };
   const loginValid = !isBlank(form.loginId) && !isBlank(form.password);
 
+  /* Where a sign-in goes (with or without the 2-step code, and after a password reset), once logIn brought his store
+     here: the store setup every time until its six tasks are done (owner, 12 Dec 2026), even when he was sent to sign in
+     from another dashboard page; once they are, that page (?next=) or the dashboard. A new account always starts with
+     its setup. A visit with a session still open is not a sign-in: the dashboard never sends him to the setup by itself. */
+  const afterSignIn = () => ((loadSetup()?.done ?? []).filter((d) => d === true).length >= SETUP_STEPS ? nextPage ?? "/dashboard" : "/onboarding");
+
   /* Creates the account (or signs in) on the server, then goes to first-time setup or the dashboard */
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -318,9 +324,7 @@ export function SignupForm() {
         document.getElementById("s-password")?.focus();
         return;
       }
-      /* back to the dashboard page he was sent here from; else his store is ready: the dashboard, or the setup if it is
-         not finished. A new account always starts with its setup. */
-      goTo = nextPage ?? ((loadSetup()?.done ?? []).filter(Boolean).length >= 6 ? "/dashboard" : "/onboarding");
+      goTo = afterSignIn();
     }
     if (valid) enter(tab, { name, email, phone }, goTo);
   };
@@ -398,7 +402,7 @@ export function SignupForm() {
     } catch {
       /* storage unavailable */
     }
-    router.push(tour ? "/demo" : nextPage ?? ((loadSetup()?.done ?? []).filter(Boolean).length >= 6 ? "/dashboard" : "/onboarding"));
+    router.push(tour ? "/demo" : afterSignIn());
   };
 
   const creating = tab === "create";
@@ -434,13 +438,12 @@ export function SignupForm() {
           <Logo />
           <div className="flex items-center gap-2">
             <LangSwitch />
-            <ThemeToggle circle />
           </div>
         </header>
 
         <div data-lang-fade className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
           {tour && (
-            <p className="mb-5 rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep dark:text-primary">
+            <p className="mb-5 rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep">
               {lang === "ar" ? "سجّل دخولك أو أنشئ حسابًا لتجربة المنصة." : "Log in or create an account to try the platform."}
             </p>
           )}
@@ -488,6 +491,8 @@ export function SignupForm() {
                 to={codeStep.to}
                 sent={codeStep.sent}
                 locked={codeStep.locked}
+                by={loginCodeTo().by}
+                where={loginCodeTo}
                 recovery
                 backLabel={w.backToSignIn}
                 onSubmit={async (code) => {
@@ -496,6 +501,7 @@ export function SignupForm() {
                   return r;
                 }}
                 onResend={() => logInResend(lang)}
+                onEmailInstead={() => logInByEmail(lang)}
                 onBack={() => {
                   focusAfterCode.current = "s-loginId";
                   codeStep.done("cancel");
@@ -534,7 +540,7 @@ export function SignupForm() {
           <form method="post" action="#" onSubmit={onSubmit} className="mt-8 space-y-5" noValidate>
             <RequiredNote text={requiredNote[lang]} show={hasErrors(errors)} />
             {notice && tab === "login" && (
-              <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep dark:text-primary">
+              <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm font-medium text-deep">
                 {notice(lang)}
               </p>
             )}
@@ -616,7 +622,7 @@ export function SignupForm() {
                 <LegalText text={LEGAL_WORDS.signupAgree[lang]} newTab />
               </p>
             )}
-            {formErr && <p role="alert" className="text-center text-sm text-rose-600 dark:text-rose-400">{formErr(lang)}</p>}
+            {formErr && <p role="alert" className="text-center text-sm text-rose-600">{formErr(lang)}</p>}
 
           </form>
 

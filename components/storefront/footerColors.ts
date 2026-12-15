@@ -5,7 +5,8 @@ import { fillColors, gradientOf, isGradient, onColor } from "./parts";
 
 const DEFAULT_PRIMARY = "#e67726";
 const SOFT_LIGHT = "#f4efe6";
-const SOFT_DARK = "#10242a";
+/* the dark words on a light or mid color: espresso, the same dark as onColor in parts.tsx (it was a teal-black) */
+const SOFT_DARK = "#1b120c";
 
 /** "#abc" / "#aabbcc" as "#aabbcc", anything else "" */
 export const hex = (v?: string): string => {
@@ -76,7 +77,7 @@ const bannerPanel = (b: Banner): { color: string; cover: number; ink: string } =
 export function bannerSurface(b: Banner, primary: string, storeColor: string): string {
   if (b.variant === "card") return b.bg || primary;
   const plain = hex(storeColor) || DEFAULT_PRIMARY;
-  const fill = [plain, mix(plain, "#6fe3cf", 0.6)];
+  const fill = [plain, mix(plain, "#fbd9bf", 0.6)];
   if (b.panel === "light" || b.panel === "dark") {
     const p = bannerPanel(b);
     return b.image ? p.color : gradientOf(mix(p.color, fill[0], p.cover), mix(p.color, fill[1], p.cover));

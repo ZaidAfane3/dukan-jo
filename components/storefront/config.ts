@@ -326,7 +326,7 @@ export type StorefrontConfig = {
 const none: Bi = { en: "", ar: "" };
 
 export const defaultConfig: StorefrontConfig = {
-  theme: { primary: "", background: "#fafaf8", text: "#12262b", titleColor: "", radius: "xl", font: "readex", headingFont: "", accent: "", titleStyle: "bold", spacing: "normal" },
+  theme: { primary: "", background: "#fafaf8", text: "#1b120c", titleColor: "", radius: "xl", font: "readex", headingFont: "", accent: "", titleStyle: "bold", spacing: "normal" },
   nav: { style: "button", links: [] },
   drawer: { items: [{ kind: "categories", visible: true }, { kind: "pages", visible: true }, { kind: "links", visible: false }, { kind: "custom", visible: true }], custom: [] },
   texture: { pattern: "none", watermark: { en: "", ar: "" } },

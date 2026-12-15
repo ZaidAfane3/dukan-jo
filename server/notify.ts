@@ -3,10 +3,12 @@ import { PRIVATE_PARAMS, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmailSoon } from "./email";
 import {
-  documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
-  ticketRepliedEmail, twoStepOffEmail, wordsIn,
+  commissionConfirmedEmail, commissionRejectedEmail, documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
+  ticketRepliedEmail, twoStepOffEmail, twoStepOnEmail, wordsIn,
 } from "./emailWords";
-import { stockAlertEmail } from "./emailWords";
+import { stockAlertEmail, type ReceiptOrder } from "./emailWords";
+import { shopOf } from "./campaigns";
+import { orderForEmail } from "./orderEmailData";
 import type { StockAlert } from "./stockAlerts";
 
 /* Puts a message in a merchant's bell (the notifications table). The bell shows it in their language from the kind and
@@ -28,10 +30,20 @@ import type { StockAlert } from "./stockAlerts";
      twoStepOff      { by? }                    the merchant's 2-step sign-in was turned off: by Diwan (no `by`,
                                                 app/api/diwan/shops/[id]/totp) or by the merchant in Settings (by "self",
                                                 app/api/auth/totp/disable)
+     twoStepOn       { method, to? }            2-step sign-in was turned on in Settings (app/api/auth/totp/setup): its
+                                                codes go by "email", or by "phone" to `to` (the number partly hidden,
+                                                never whole). Emailed too, so an owner who never asked for it knows,
+                                                even when someone else set it to their own phone
      lowStock        { id, name, left }         an order took a product down to its "warn me at" number or below
      outOfStock      { id, name }               an order took a product's last piece (server/stockAlerts.ts)
      campaignStopped { subject }                Dukkan's staff stopped one of his marketing campaigns while it was
                                                 sending (Diwan > Campaigns, server/campaigns.ts)
+     commissionConfirmed { amount }             Dukkan confirmed his commission payment (his Wallet's notice); emailed
+                                                too, always (app/api/diwan/shops/[id]/commission/notices/[nid])
+     commissionRejected  { reason }             Dukkan could not confirm it, and why (the Wallet says it too); emailed
+                                                too, always
+     objectionAnswered { case, result }         Dukkan answered his objection to the commission (#case): accepted,
+                                                partly accepted or turned down (bell only; his Wallet's stub shows each order)
      storeBusy       { max }                    the store took `max` orders in an hour, so new customers are asked to
                                                 try again shortly; at most one an hour, bell only (server/storeBusy.ts)
    Dukkan has no plans or free trial, so the old planChanged kind is no longer sent, and "Log in as merchant" was removed
@@ -39,8 +51,8 @@ import type { StockAlert } from "./stockAlerts";
    this: they are rows in announcements, shown to whoever they are for. */
 export type NotifyKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
-  | "paymentReceived" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff"
-  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy";
+  | "paymentReceived" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn"
+  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered";
 
 /* the free-text details (a ticket's subject, a staff note, a suspension reason) are stored encrypted; numbers, kinds
    and statuses stay plain so the bell can find a ticket's notices. db() opens them again on the way out. */
@@ -68,7 +80,12 @@ export function emailNotice(accountId: string | number, kind: NotifyKind, params
    (PREF_OF below). The stock notices (lowStock, outOfStock) are emailed together by emailStockNotices, not from here.
    Each email is in the owner's saved language (accounts.lang, server/lang.ts), or in Arabic then English while none is saved.
    Sent with sendEmailSoon: never waited for and never thrown, so an email can't slow down or undo what caused it. */
-const EMAILED = new Set<NotifyKind>(["orderPlaced", "ticketReplied", "documentStatus", "shopSuspended", "shopReactivated", "shipFailed", "twoStepOff"]);
+const EMAILED = new Set<NotifyKind>([
+  "orderPlaced", "ticketReplied", "documentStatus", "shopSuspended", "shopReactivated", "shipFailed", "twoStepOff", "twoStepOn",
+  /* his commission payment confirmed or turned down: always emailed, with no switch on Customize notifications (owner
+     decision 2026-12-14), so they stay out of PREF_OF */
+  "commissionConfirmed", "commissionRejected",
+]);
 
 type Params = Record<string, string | number>;
 
@@ -91,6 +108,12 @@ function wordsFor(kind: NotifyKind, p: Params): Words | null {
       return (l) => shipFailedEmail(l, { number: p.number, note: String(p.note ?? "") });
     case "twoStepOff":
       return (l) => twoStepOffEmail(l, p.by === "self");
+    case "twoStepOn":
+      return (l) => twoStepOnEmail(l, p.method === "phone" ? String(p.to ?? "") : "");
+    case "commissionConfirmed":
+      return (l) => commissionConfirmedEmail(l, { amount: String(p.amount ?? "0") });
+    case "commissionRejected":
+      return (l) => commissionRejectedEmail(l, { reason: String(p.reason ?? "") });
     default:
       return null;
   }
@@ -112,7 +135,8 @@ async function owner(accountId: string): Promise<{ to: string; lang: unknown; pr
 /* The notices a merchant can switch off by email on Settings, Customize notifications (components/notifyPrefs.ts
    LIVE_EMAIL), by the event they belong to. Read when the email goes, so a switch turned off a moment ago (while new
    orders were being grouped, say) already counts. The bell gets every notice whatever he chose: it is his record. The
-   others (a ticket answered, a paper checked, the store suspended...) are about his account and are always emailed. */
+   others (a ticket answered, a paper checked, the store suspended, his commission payment answered...) are about his
+   account and are always emailed. */
 const PREF_OF: Partial<Record<NotifyKind, NotifyEvent>> = { orderPlaced: "newOrder", lowStock: "lowStock", outOfStock: "outOfStock" };
 
 /* only when the email switch of `kind`'s event is on (a kind with no switch: always) */
@@ -150,8 +174,22 @@ type OrderBatch = NewOrder & { lastSent: number; count: number; timer?: ReturnTy
 const g = globalThis as unknown as { dukkanOrderEmails?: Map<string, OrderBatch> };
 const batches = (g.dukkanOrderEmails ??= new Map());
 
-const sendOrders = (accountId: string, b: NewOrder & { count: number }) =>
-  sendToOwner(accountId, allowed("orderPlaced", (l) => orderPlacedEmail(l, b)), "the orderPlaced email");
+/* One order on its own: the order itself is read first (server/orderEmailData.ts), so the email shows it in full like a
+   receipt; if it can't be read, the email still goes with its number and total. Grouped orders: the newest one's
+   number and total only. */
+function sendOrders(accountId: string, b: NewOrder & { count: number }) {
+  const send = (order?: ReceiptOrder) => sendToOwner(accountId, allowed("orderPlaced", (l) => orderPlacedEmail(l, { ...b, ...(order ? { order } : {}) })), "the orderPlaced email");
+  if (b.count > 1) return send();
+  void (async () => {
+    const pool = await db();
+    const shop = await shopOf(pool, accountId);
+    return orderForEmail(pool, accountId, { number: b.number }, shop?.store ?? "");
+  })()
+    .then((o) => send(o ?? undefined), (e) => {
+      console.error("[email] the new order could not be read for its email:", (e as Error)?.message ?? e);
+      send();
+    });
+}
 
 function orderPlaced(accountId: string, o: NewOrder) {
   const { number } = o;

@@ -1,0 +1,63 @@
+/* The gooey dropdown (components/dash/Select.tsx, GooeyMenu): a beige pill that drops a liquid panel, the two joined by
+   an SVG "metaball" filter, rows sliding in one after another, an orange dot on the chosen row. Mock-up wip/gooey.js,
+   based on easyui Gooey Menu (MIT, Copyright (c) 2026 Suraj Maurya, licenses/gooey-menu-LICENSE.txt). The spring curves
+   come in from the component as CSS variables (--gx-drop, --gx-snap, --gx-row, --gx-chev), since they are worked out from
+   the original's spring numbers. Light only. */
+:root {
+  --gx-bg: #f1ebe3;
+  --gx-fg: #1b120c;
+  --gx-row-fg: #4a3b30;
+  /* the row under the mouse or the arrow keys: the shared light espresso brown (globals.css --dk-hover; owner, 15 Dec) */
+  --gx-act: rgb(var(--dk-hover));
+  --gx-act-fg: #1b120c;
+  --gx-mute: #8a7a6c;
+  --gx-chev-c: #6e5f52;
+  --gx-shadow: drop-shadow(0 10px 24px rgba(27, 18, 12, .14)) drop-shadow(0 2px 6px rgba(27, 18, 12, .08));
+}
+
+/* the pill that stands in for a <select> (gooey.js:41-45) */
+.dk-gx-trig { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; height: var(--gx-h, 44px); padding: 0 18px; border: 0; border-radius: 999px; background: var(--gx-bg); color: var(--gx-fg); font: 500 14px/1.2 var(--font-plex), var(--font-sans), system-ui, sans-serif; letter-spacing: .1px; cursor: pointer; text-align: start; vertical-align: middle; transition: box-shadow .2s; }
+.dk-gx-trig.dk-gx-sm { --gx-h: 36px; padding: 0 14px; font-size: 13px; }
+.dk-gx-trig > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dk-gx-trig.is-ph > span { color: var(--gx-mute); }
+.dk-gx-trig svg, .dk-gx-head svg { width: 17px; height: 17px; flex: none; stroke: var(--gx-chev-c); transition: rotate var(--gx-chev, .3s ease); }
+/* while open, the liquid layer draws the pill's face on top: the real one steps aside */
+.dk-gx-trig[aria-expanded="true"].dk-gx-hide { visibility: hidden; }
+.dk-gx-trig:focus-visible, .dk-gx-head:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.dk-gx-trig:disabled { opacity: .45; cursor: default; }
+.dk-gx-trig.is-bad { box-shadow: 0 0 0 2px rgb(var(--dk-bad)); }
+
+/* the layer the liquid lives in: fixed to the window, above the page and the top bar's menus */
+.dk-gx-layer { position: fixed; z-index: 120; left: 0; top: 0; width: 0; height: 0; overflow: visible; filter: var(--gx-shadow); }
+.dk-gx-surf { position: absolute; pointer-events: none; transform: translateZ(0); isolation: isolate; }
+.dk-gx-pill, .dk-gx-panel { position: absolute; left: 0; top: 0; background: var(--gx-bg); }
+.dk-gx-panel { transform-origin: 0 0; will-change: translate, scale; }
+.dk-gx-head { position: absolute; left: 0; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 18px; border: 0; background: none; color: var(--gx-fg); font: 500 14px/1.2 var(--font-plex), var(--font-sans), system-ui, sans-serif; cursor: pointer; text-align: start; }
+.dk-gx-head.dk-gx-sm { padding: 0 14px; font-size: 13px; }
+.dk-gx-head > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-gx-layer.is-open .dk-gx-head svg { rotate: 180deg; }
+/* a face that is not a select's (the account chip): only drawn, clicks pass to the real chip under it */
+.dk-gx-head.is-face { padding: 0; display: block; }
+
+/* what the panel holds; its scrollbar stays hidden like the original's */
+.dk-gx-box { position: absolute; margin: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; outline: none; color: var(--gx-fg); }
+.dk-gx-box::-webkit-scrollbar { display: none; }
+.dk-gx-list { margin: 0; padding: 10px 0; list-style: none; outline: none; }
+
+/* rows (gooey.js:55-59): they wait above, see-through, and slide in one after another (120 ms, then 35 ms apart);
+   closing, they leave the other way, last row first, 15 ms apart */
+.dk-gx-row, .dk-gx-stag > * { opacity: 0; translate: 0 -10px; transition: background-color .2s ease-out, color .2s ease-out, opacity var(--gx-snap, .3s ease), translate var(--gx-snap, .3s ease); transition-delay: 0ms, 0ms, calc((var(--n, 4) - 1 - var(--i, 0)) * 15ms), calc((var(--n, 4) - 1 - var(--i, 0)) * 15ms); }
+.dk-gx-layer.is-open .dk-gx-row, .dk-gx-layer.is-open .dk-gx-stag > * { opacity: 1; translate: 0 0; transition: background-color .2s ease-out, color .2s ease-out, opacity var(--gx-row, .3s ease), translate var(--gx-row, .3s ease); transition-delay: 0ms, 0ms, calc(120ms + var(--i, 0) * 35ms), calc(120ms + var(--i, 0) * 35ms); }
+.dk-gx-stag > :nth-child(2) { --i: 1; } .dk-gx-stag > :nth-child(3) { --i: 2; } .dk-gx-stag > :nth-child(4) { --i: 3; }
+.dk-gx-stag > :nth-child(5) { --i: 4; } .dk-gx-stag > :nth-child(6) { --i: 5; } .dk-gx-stag > :nth-child(7) { --i: 6; } .dk-gx-stag > :nth-child(8) { --i: 7; }
+.dk-gx-row { margin: 0 10px; height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; border-radius: 14px; color: var(--gx-row-fg); font: 400 14.5px/1.2 var(--font-plex), var(--font-sans), system-ui, sans-serif; cursor: pointer; width: calc(100% - 20px); border: 0; background: none; text-align: start; }
+.dk-gx-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.dk-gx-row.is-act { background: var(--gx-act); color: var(--gx-act-fg); }
+.dk-gx-row[aria-disabled="true"] { opacity: .4 !important; cursor: default; }
+/* the chosen row's orange dot */
+.dk-gx-row > i { width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--brand)); flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-gx-surf { filter: none !important; }
+  .dk-gx-panel, .dk-gx-row, .dk-gx-stag > *, .dk-gx-trig svg, .dk-gx-head svg { transition: none !important; }
+}

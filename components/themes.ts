@@ -241,6 +241,9 @@ export function withListing(t: ThemeInfo, l: ListingRow | undefined | null = lis
   return { ...t, name: l.name ?? t.name, tagline: l.tagline ?? t.tagline, about: l.about ?? t.about, features: l.features ?? t.features, tags: l.tags ?? t.tags, price: l.price };
 }
 
+/** Whether the theme store's list from the server is known here (this browser's copy of it, or the server's answer) */
+export const catalogKnown = () => listing !== null;
+
 /** Takes the theme store's list from the server (components/catalog.ts) */
 export function setCatalog(rows: ListingRow[]) {
   listing = new Map(rows.map((r) => [r.id, r]));
@@ -429,7 +432,7 @@ export function markThemeInUse(id: string): boolean {
 
 /** Adds the theme to the merchant's themes (prototype: no payment is taken). `method`: the way he chose to pay (one Diwan
     has on; the server checks it again). */
-export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: true; state: ThemeState } | { ok: false; why: "method-off" | "failed" | "other-account" } | { ok: false; why: "price-changed"; price: number }> {
+export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: true; state: ThemeState } | { ok: false; why: "method-off" | "failed" | "gone" | "other-account" } | { ok: false; why: "price-changed"; price: number }> {
   /* a signed-in account asks Dukkan first (/api/themes/purchase takes the price from the theme store's list on the server and
      checks the way to pay is still open); the theme is saved as theirs only when the server took it. It sends the price the
      checkout shows, so he is never charged one he did not see, and names the account the page is for. */
@@ -445,7 +448,8 @@ export async function buyTheme(t: ThemeInfo, method?: string): Promise<{ ok: tru
         lostSession();
         return { ok: false, why: "other-account" };
       }
-      const why = result === "method-off" ? "method-off" : "failed";
+      /* "invalid": staff took the theme out of the store (Diwan) since the page got the list */
+      const why = result === "method-off" ? "method-off" : result === "invalid" ? "gone" : "failed";
       /* the way to pay was switched off since the page last asked: get the current ones so the checkout shows them */
       if (why === "method-off") void refreshPublicSettings(true);
       return { ok: false, why };

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePageTitle } from "@/components/pageTitle";
-import { LangSwitch, ThemeToggle } from "@/components/Prefs";
+import { LangSwitch } from "@/components/Prefs";
 import { DiwanMark } from "@/components/diwan/icons";
 import { PAPER } from "@/components/diwan/Shell";
 import { passwordWords, STAFF_PASSWORD_MIN } from "@/components/diwan/staffRules";
@@ -199,7 +199,7 @@ export function LoginForm() {
   const back = () => { setStep("password"); setError(""); setNote(""); };
 
   /* the one place a problem is shown, just above the button; role="alert" reads it out as soon as it appears */
-  const problem = error ? <p role="alert" className="rounded-xl bg-red-500/10 px-3.5 py-2.5 text-sm leading-relaxed text-red-700 dark:text-red-300">{error}</p> : null;
+  const problem = error ? <p role="alert" className="rounded-xl bg-red-500/10 px-3.5 py-2.5 text-sm leading-relaxed text-red-700">{error}</p> : null;
 
   const codeField = (
     <div>
@@ -259,10 +259,9 @@ export function LoginForm() {
 
   return (
     <div className={`min-h-screen text-fg ${PAPER}`}>
-      {/* language and theme, small, in the page's top corner */}
+      {/* the language, small, in the page's top corner */}
       <div className="flex justify-end gap-2 px-4 pt-4">
         <LangSwitch iconOnly />
-        <ThemeToggle />
       </div>
 
       <main className="mx-auto w-full max-w-sm px-4 pb-16 pt-6 sm:pt-12">
@@ -277,7 +276,7 @@ export function LoginForm() {
           <h1 className="text-xl font-bold tracking-tight">{title}</h1>
           <p className="mt-1.5 text-sm leading-relaxed text-muted">{sub}</p>
 
-          {note && <p role="status" className="mt-5 rounded-xl bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-800 dark:text-emerald-300">{note}</p>}
+          {note && <p role="status" className="mt-5 rounded-xl bg-emerald-500/10 px-3.5 py-2.5 text-sm text-emerald-800">{note}</p>}
 
           {step === "password" && (
             <form onSubmit={signIn} className="mt-6 space-y-5">

@@ -1,0 +1,473 @@
+import { SITE_HOST } from "@/components/siteAddress";
+
+/* The one look of every email Dukkan sends (owner, 2026-12-14: "make sample emails, with a nice design"; then the same
+   day: "on top right, the bottom-left part of the D of Dukkan, and bottom left, the upper-right part of the D ... with
+   some creative touch, a different font, and the title different, and with some footer: 'if you need any help don't
+   hesitate'"). Sending lives in server/email.ts; this file only turns an email into its HTML and its plain-text copy. It
+   is kept apart, with no database or server imports, so scripts/email-samples.mjs can draw the very same emails for the
+   owner's preview page.
+
+   What an email looks like, top to bottom, on Dukkan's Espresso palette (light only: there is no dark mode):
+   - the header: Dukkan's logo (the chamfered «D» on its own, as in the dashboard: public/brand/dukkan-email-logo.png) and its name; a store's own
+     email to its customers (a campaign, an order step, a cart reminder, back in stock) shows the store's name instead;
+   - a white card with a big cropped piece of the «D» in two opposite corners (public/brand/dukkan-email-corner-*.png,
+     drawn by scripts/email-corners.mjs): the D's bottom-left part in the top corner at the end of the reading line, its
+     upper-right part in the bottom corner at the start, so an Arabic email has them mirrored. Inside it: a short orange
+     line and the heading in Readex Pro (the site's own heading font), a one-time code shown large when there is one,
+     the text (a paragraph per line), a small details box when there are facts to read at a glance (an order's number,
+     an amount), an order's paper receipt when the email is about an order (receiptBox: its number and date, each
+     product with its picture, quantity and price, the totals and how it is paid), and at most one orange button;
+   - at the card's foot, beside the lower corner piece, a friendly help line ("Need any help? Don't hesitate to reach
+     out") with where to reach someone: Support for a signed-in merchant, Dukkan's contact page for anyone else, the
+     store's own page for a store's email when the sender gave it (`contact`), and no link for Diwan's team (they ask an
+     owner);
+   - under the card: who sent it and why the reader got it, a way to stop them only on campaigns (a store's, or Dukkan's
+     own to merchants: the caller passes `foot.link`), and the site's address;
+   - at the very bottom, centred: a small «D» and «مدعوم من دكان» / "Powered by Dukkan" in muted text, linking to Dukkan's
+     website (owner, 15 Dec 2026). On every email, a store's own emails to its customers too.
+
+   Mail apps are old-fashioned: the layout is tables with every style inline, 600px wide at most, and it shrinks on a
+   phone. Arabic reads right to left (dir="rtl"), English left to right. Gmail and Outlook don't show SVG, so the logo
+   and the corner pieces are small PNGs at an absolute address on Dukkan's own site (SITE_HOST, the same setting every
+   other link uses). Many mail apps (Gmail, Outlook) also ignore web fonts: the heading then falls back to Segoe UI or
+   Tahoma, which still read well in both languages. */
+
+export type EmailLang = "ar" | "en";
+type Button = { label: string; url: string };
+/** One fact in the details box: "Order" → "#1042" */
+export type EmailDetail = { label: string; value: string };
+
+/** One line of a receipt's sums: what it is ("Delivery fee"), an optional small line under it (the discount's code),
+    and its amount */
+export type ReceiptRow = { label: string; note?: string; value: string };
+/** One product on a receipt: its name, a small grey line (its size), how many, its line price (none on the short
+    receipt), its picture (an https address on Dukkan's own site; anything else is not shown) and the letter its tile
+    shows when it has no picture */
+export type ReceiptItem = { name: string; note?: string; qty: number; price?: string; image?: string; initial: string };
+/** An order written out as a paper receipt (an order's emails: server/emailWords.ts orderReceipt): the store's name as
+    its letterhead, the receipt's title and facts (number, date, where it goes), the products, the sums, the total, and
+    how it is paid, as a plain line */
+export type EmailReceipt = {
+  store: string;
+  title: string;
+  facts: EmailDetail[];
+  items: ReceiptItem[];
+  /* the products past the most a receipt names, on one line ("3 more products") */
+  more?: ReceiptRow;
+  sums: ReceiptRow[];
+  total: ReceiptRow;
+  stamp?: { label: string; value: string };
+};
+
+export type Email = {
+  to: string | string[];
+  subject: string;
+  /* the message, a paragraph per line */
+  text: string;
+  lang: EmailLang;
+  /* a short title at the top of the card */
+  heading?: string;
+  /* a one-time code, shown large on its own */
+  code?: string;
+  /* facts read at a glance, in a small box under the text (an order's number and total, an amount) */
+  details?: EmailDetail[];
+  /* an order written out in full (its number and date, each product, the totals and the payment), under the text */
+  receipt?: EmailReceipt;
+  /* one button, to where the email asks the reader to go (an https address on Dukkan's site) */
+  button?: Button;
+  /* a two-language email (emailWords.ts bothLangs): each language in its own block with its own reading direction,
+     Arabic first. heading/text/button above are then only a fallback. */
+  parts?: EmailPart[];
+  /* who the reader can turn to for help (the help line at the card's foot): "dashboard" a signed-in merchant (Support),
+     "staff" Diwan's team (an owner on the team, no link); none: Dukkan's contact page. A store's email (`sender`) always
+     points to the store instead. */
+  help?: "dashboard" | "staff";
+  /* a store's email: the store's own page on Dukkan (its contact details are in its footer), linked from the help line.
+     Only when the sender has it at hand; without it the help line names the store and has no link. */
+  contact?: string;
+  /* a store's own email to its customers (a campaign, server/campaigns.ts): the store's name as the sender's name and on
+     top of the email instead of Dukkan's, its own line under the email instead of Dukkan's (why it came, with the link
+     that stops them), and mail headers (List-Unsubscribe, so mail apps offer their own "Unsubscribe") */
+  sender?: string;
+  foot?: { lang: EmailLang; text: string; link?: Button };
+  headers?: Record<string, string>;
+  /* a store's campaign whose opens are counted: the address of its invisible 1×1 picture (an https address on Dukkan's
+     site, server/campaigns.ts; Dukkan's own campaigns to merchants too, server/merchantCampaigns.ts) */
+  pixel?: string;
+};
+
+export type EmailPart = { lang: EmailLang; heading: string; text: string; button?: Button; details?: EmailDetail[]; receipt?: EmailReceipt };
+
+/* Espresso (components: globals.css tokens; the owner's Dukkan-Colorings palette) */
+const PAGE = "#F8F5EF";
+const CARD = "#FFFFFF";
+const INK = "#1B120C";
+const MUTED = "#6B5D52";
+const LINE = "#E3D9CC";
+const ORANGE = "#E67726";
+const PALE = "#FBD9BF";
+/* the code box: a lighter wash of the pale orange, so the digits stand out */
+const PALE_SOFT = "#FEF3EA";
+
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Tahoma,Arial,sans-serif";
+/* the headings, the button and the help line: Readex Pro where the mail app loads web fonts (Apple Mail, iOS), else
+   Segoe UI (Windows) or Tahoma, both of which draw Arabic well */
+const DISPLAY = "'Readex Pro','Segoe UI',Tahoma,Arial,sans-serif";
+const DISPLAY_LINK = "https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&display=swap";
+const MONO = "'SFMono-Regular',Menlo,Consolas,'Courier New',monospace";
+
+/** Where the email's pictures live: Dukkan's own site (public/brand/). The preview swaps this for its local copies. */
+export const EMAIL_BRAND_URL = `https://${SITE_HOST}/brand/`;
+/** The logo's address: the dashboard's «D» on its own (scripts/email-logo.mjs), a 120×138 PNG drawn at 26×30, sharp on phone screens */
+export const EMAIL_LOGO_URL = `${EMAIL_BRAND_URL}dukkan-email-logo.png`;
+/* the corner pieces: 240px PNGs drawn at 120px (76px on a phone); "-rtl" is the mirrored pair for Arabic */
+const CORNER = 120;
+const cornerUrl = (where: "top" | "bottom", lang: EmailLang) => `${EMAIL_BRAND_URL}dukkan-email-corner-${where}${lang === "ar" ? "-rtl" : ""}.png`;
+
+const NAME = { ar: "دكان", en: "Dukkan" };
+const FOOT = {
+  ar: {
+    sent: "أُرسلت هذه الرسالة من دكان، ولا يُستقبل الرد عليها.",
+    why: "وصلتك لأن لديك متجرًا على دكان.",
+  },
+  en: {
+    sent: "Sent by Dukkan. Replies to this email aren't read.",
+    why: "You got it because you have a store on Dukkan.",
+  },
+};
+/* the centred line at the very bottom of every email (owner, 15 Dec 2026), stores' own emails too */
+const POWERED = { ar: "مدعوم من دكان", en: "Powered by Dukkan" };
+/* Dukkan's website in the email's language (the English pages are under /en); both languages: the main page */
+const poweredUrl = (langs: EmailLang[]) => `https://${SITE_HOST}${langs.length === 1 && langs[0] === "en" ? "/en" : ""}`;
+const poweredWords = (langs: EmailLang[]) => langs.map((l) => POWERED[l]).filter((x, i, a) => a.indexOf(x) === i).join(" · ");
+
+/* a merchant's notice says why it came; a code says only who sent it (where to get help is the help line's job) */
+const footLine = (lang: EmailLang, help: Email["help"]) => (help === "dashboard" ? `${FOOT[lang].sent} ${FOOT[lang].why}` : FOOT[lang].sent);
+
+/* the help line at the card's foot (owner: "if you need any help don't hesitate"), the same promise in both languages */
+const HELP = {
+  ar: {
+    title: "تحتاج مساعدة؟",
+    us: "لا تتردد في التواصل معنا، فريق دكان هنا ليساعدك.",
+    staff: "لا تتردد في سؤال أحد المالكين في فريق ديوان.",
+    store: (store: string) => `لا تتردد في التواصل مع «${store}».`,
+    support: "افتح صفحة الدعم",
+    contact: "تواصل معنا",
+    storeLink: "تواصل مع المتجر",
+    report: "تريد الإبلاغ عن هذا المتجر؟",
+    reportLink: "تواصل مع دعم دكان",
+  },
+  en: {
+    title: "Need any help?",
+    us: "Don't hesitate to reach out: Dukkan's team is here to help.",
+    staff: "Don't hesitate to ask an owner on your Diwan team.",
+    store: (store: string) => `Don't hesitate to reach out to ${store}.`,
+    support: "Open Support",
+    contact: "Contact us",
+    storeLink: "Contact the store",
+    report: "Want to report this store?",
+    reportLink: "Contact Dukkan support",
+  },
+};
+/* the help line's words and link for this email in one language (see `help` and `contact` on Email) */
+function helpOf(lang: EmailLang, e: Pick<Email, "help" | "contact" | "sender">): { title: string; text: string; link: Button | null; report?: { text: string; link: Button } } {
+  const w = HELP[lang];
+  const site = (p: string) => `https://${SITE_HOST}${p}`;
+  if (e.sender) {
+    const url = e.contact ? safeUrl(e.contact) : null;
+    /* a store's own email also says where to report the store to Dukkan (owner, 15 Dec 2026) */
+    const report = { text: w.report, link: { label: w.reportLink, url: site(lang === "en" ? "/en/contact" : "/contact") } };
+    return { title: w.title, text: w.store(e.sender), link: url ? { label: w.storeLink, url } : null, report };
+  }
+  if (e.help === "staff") return { title: w.title, text: w.staff, link: null };
+  if (e.help === "dashboard") return { title: w.title, text: w.us, link: { label: w.support, url: site("/support") } };
+  return { title: w.title, text: w.us, link: { label: w.contact, url: site("/contact") } };
+}
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** Only an https address on Dukkan's own site becomes a button or a link: an email can't be made to point elsewhere */
+export const safeUrl = (u: string) => {
+  try {
+    const url = new URL(u);
+    return url.protocol === "https:" && url.host === SITE_HOST ? url.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
+const dirOf = (lang: EmailLang) => (lang === "ar" ? "rtl" : "ltr");
+const startOf = (lang: EmailLang) => (lang === "ar" ? "right" : "left");
+const endOf = (lang: EmailLang) => (lang === "ar" ? "left" : "right");
+/* padding given by reading side (start/end), turned into CSS's left/right for this language; sideClass names the class
+   (dk-l or dk-r) the phone rule uses to narrow that side's 32px */
+const padOf = (lang: EmailLang, top: number, start: number, bottom: number, end: number) =>
+  lang === "ar" ? `padding:${top}px ${start}px ${bottom}px ${end}px` : `padding:${top}px ${end}px ${bottom}px ${start}px`;
+const sideClass = (lang: EmailLang, side: "start" | "end") => ((side === "start") === (lang === "ar") ? "dk-r" : "dk-l");
+
+/* the short line above a heading: a stroke of orange and a dot of pale orange, a quiet echo of the corner pieces */
+const eyebrow = `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 14px"><tr>
+<td width="28" height="4" bgcolor="${ORANGE}" style="width:28px;height:4px;font-size:0;line-height:0;background:${ORANGE};border-radius:2px">&nbsp;</td>
+<td width="5" style="width:5px;font-size:0;line-height:0">&nbsp;</td>
+<td width="8" height="4" bgcolor="${PALE}" style="width:8px;height:4px;font-size:0;line-height:0;background:${PALE};border-radius:2px">&nbsp;</td>
+</tr></table>`;
+
+/* a heading in the display font. Letters are spaced a touch tighter in English only: spacing would pull Arabic's joined
+   letters apart. */
+function headingOf(lang: EmailLang, heading: string, size: number): string {
+  const tight = lang === "en" ? "letter-spacing:-0.3px;" : "";
+  return `<h1 dir="${dirOf(lang)}" style="margin:0;font-family:${DISPLAY};font-size:${size}px;line-height:1.35;font-weight:700;${tight}color:${INK};text-align:${startOf(lang)}">${escapeHtml(heading)}</h1>`;
+}
+
+/* the details box: a row per fact, its name on the reading side and its value across from it */
+function detailsBox(lang: EmailLang, details: EmailDetail[]): string {
+  const rows = details
+    .filter((d) => d.label.trim() || d.value.trim())
+    .map(
+      (d, n) => `<tr>
+<td dir="${dirOf(lang)}" style="padding:10px 16px;${n ? `border-top:1px solid ${LINE};` : ""}font-family:${FONT};font-size:14px;line-height:1.5;color:${MUTED};text-align:${startOf(lang)}">${escapeHtml(d.label)}</td>
+<td dir="${dirOf(lang)}" style="padding:10px 16px;${n ? `border-top:1px solid ${LINE};` : ""}font-family:${FONT};font-size:14px;line-height:1.5;font-weight:700;color:${INK};text-align:${endOf(lang)}">${escapeHtml(d.value)}</td>
+</tr>`,
+    )
+    .join("");
+  if (!rows) return "";
+  return `<table role="presentation" dir="${dirOf(lang)}" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 22px;border-collapse:separate;background:${PAGE};border:1px solid ${LINE};border-radius:12px">${rows}</table>`;
+}
+
+/* The receipt (the owner picked the paper receipt on 2026-12-14, then asked for product pictures, no dotted leaders
+   and "more touch"): a slip narrower than the card, on paper with a faint grain, torn zig-zag at both ends (PNGs:
+   scripts/email-receipt-edges.mjs). On it: the store's name as a letterhead with a short orange rule; the order's
+   facts; each product with its picture (or a pale tile with its first letter), its name, its size, a small "×2" and
+   its price; the sums over a faint «D»; the total, larger, in the display font; and how it is paid as a plain line under it. Mail apps that show no background pictures
+   (Outlook on Windows) draw the plain paper colour. */
+const PAPER = "#FBF7F1";
+const SLIP_W = 460;
+const THUMB = 48;
+const brand = (f: string) => `${EMAIL_BRAND_URL}dukkan-email-receipt-${f}.png`;
+const edgeImg = (where: "top" | "bottom") =>
+  `<img src="${escapeHtml(brand(where))}" width="${SLIP_W}" height="12" alt="" style="display:block;width:100%;max-width:${SLIP_W}px;height:12px;border:0">`;
+const dashed = (pad = "14px 0") => `<div style="margin:${pad};height:0;line-height:0;font-size:0;border-top:1px dashed #D9CBB9">&nbsp;</div>`;
+
+/* a product's picture, or its tile: a picture that fails to load shows the tile's colour and its letter (the alt) */
+function thumbOf(it: ReceiptItem): string {
+  const url = it.image ? safeUrl(it.image) : null;
+  const tile = `width:${THUMB}px;height:${THUMB}px;border-radius:10px;background:${PALE_SOFT};border:1px solid ${PALE}`;
+  if (url)
+    return `<img src="${escapeHtml(url)}" width="${THUMB}" height="${THUMB}" alt="${escapeHtml(it.initial)}" style="display:block;${tile};object-fit:cover;font-family:${DISPLAY};font-size:18px;font-weight:700;line-height:${THUMB}px;text-align:center;color:${ORANGE}">`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="${THUMB}" height="${THUMB}" align="center" valign="middle" bgcolor="${PALE_SOFT}" style="${tile};font-family:${DISPLAY};font-size:19px;font-weight:700;line-height:1;color:${ORANGE};text-align:center;vertical-align:middle">${escapeHtml(it.initial)}</td></tr></table>`;
+}
+
+function receiptBox(lang: EmailLang, r: EmailReceipt): string {
+  const dir = dirOf(lang);
+  const start = startOf(lang);
+  const end = endOf(lang);
+  const td = (side: string, style: string, inner: string) => `<td dir="${dir}" style="padding:4px 0;font-family:${FONT};text-align:${side};${style}">${inner}</td>`;
+
+  const head = `<p style="margin:0;font-family:${DISPLAY};font-size:21px;font-weight:700;line-height:1.3;color:${INK};text-align:center">${escapeHtml(r.store)}</p>
+<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:8px auto 6px"><tr>
+<td width="8" height="3" bgcolor="${PALE}" style="width:8px;height:3px;font-size:0;line-height:0;background:${PALE};border-radius:2px">&nbsp;</td><td width="5" style="width:5px;font-size:0">&nbsp;</td>
+<td width="28" height="3" bgcolor="${ORANGE}" style="width:28px;height:3px;font-size:0;line-height:0;background:${ORANGE};border-radius:2px">&nbsp;</td><td width="5" style="width:5px;font-size:0">&nbsp;</td>
+<td width="8" height="3" bgcolor="${PALE}" style="width:8px;height:3px;font-size:0;line-height:0;background:${PALE};border-radius:2px">&nbsp;</td></tr></table>
+<p style="margin:0;font-family:${DISPLAY};font-size:11px;font-weight:600;${lang === "en" ? "letter-spacing:3px;text-transform:uppercase;" : ""}color:${MUTED};text-align:center">${escapeHtml(r.title)}</p>`;
+
+  const facts = r.facts.length
+    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px">${r.facts
+        .map((f) => `<tr>${td(start, `font-size:13px;line-height:1.5;color:${MUTED}`, escapeHtml(f.label))}${td(end, `font-size:13px;line-height:1.5;font-weight:700;color:${INK}`, escapeHtml(f.value))}</tr>`)
+        .join("")}</table>`
+    : "";
+
+  /* "×2" kept left to right, so an Arabic line doesn't turn it into "2×" */
+  const pill = (n: number) =>
+    `<span dir="ltr" style="display:inline-block;margin-top:5px;padding:1px 8px;border-radius:999px;background:#FFFFFF;border:1px solid ${LINE};font-family:${DISPLAY};font-size:11px;font-weight:700;line-height:1.6;color:${INK}">×${n}</span>`;
+  const item = (it: ReceiptItem) => `<tr>
+<td width="${THUMB}" valign="top" style="width:${THUMB}px;padding:7px 0;vertical-align:top">${thumbOf(it)}</td>
+<td dir="${dir}" valign="top" style="padding:7px 12px;vertical-align:top;font-family:${FONT};text-align:${start}"><span style="font-size:14px;font-weight:700;line-height:1.4;color:${INK}">${escapeHtml(it.name)}</span>${it.note ? `<br><span style="font-size:12px;line-height:1.5;color:${MUTED}">${escapeHtml(it.note)}</span>` : ""}<br>${pill(it.qty)}</td>
+<td dir="${dir}" valign="top" style="padding:7px 0;vertical-align:top;font-family:${FONT};font-size:14px;font-weight:700;line-height:1.4;color:${INK};text-align:${end};white-space:nowrap">${escapeHtml(it.price ?? "")}</td></tr>`;
+  const more = r.more
+    ? `<tr><td colspan="2" dir="${dir}" style="padding:6px 0;font-family:${FONT};font-size:13px;color:${MUTED};text-align:${start}">${escapeHtml(r.more.label)}</td><td dir="${dir}" style="padding:6px 0;font-family:${FONT};font-size:14px;font-weight:700;color:${INK};text-align:${end};white-space:nowrap">${escapeHtml(r.more.value)}</td></tr>`
+    : "";
+  const items = `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0">${r.items.map(item).join("")}${more}</table>`;
+
+  const sums = r.sums.length
+    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0">${r.sums
+        .map((x) => `<tr>${td(start, `font-size:14px;line-height:1.5;color:${MUTED}`, `${escapeHtml(x.label)}${x.note ? `<br><span style="font-size:12px">${escapeHtml(x.note)}</span>` : ""}`)}${td(end, `font-size:14px;line-height:1.5;font-weight:700;color:${INK};white-space:nowrap;vertical-align:top`, escapeHtml(x.value))}</tr>`)
+        .join("")}</table>`
+    : "";
+  const total = `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:${r.sums.length ? 10 : 0}px;border-top:2px solid ${INK}"><tr>
+<td dir="${dir}" style="padding:12px 0 4px;font-family:${DISPLAY};font-size:18px;font-weight:700;color:${INK};text-align:${start}">${escapeHtml(r.total.label)}</td>
+<td dir="${dir}" style="padding:12px 0 4px;font-family:${DISPLAY};font-size:23px;font-weight:700;color:${INK};text-align:${end};white-space:nowrap">${escapeHtml(r.total.value)}</td></tr></table>`;
+  /* how it is paid: a plain line under the total, like the sums above it (owner, 15 Dec 2026: no rubber stamp) */
+  const stamp = r.stamp
+    ? `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6px;border-top:1px dashed ${LINE}"><tr>${td(start, `padding-top:10px;font-size:14px;line-height:1.5;color:${MUTED}`, escapeHtml(r.stamp.label))}${td(end, `padding-top:10px;font-size:14px;line-height:1.5;font-weight:700;color:${INK};white-space:nowrap`, escapeHtml(r.stamp.value))}</tr></table>`
+    : "";
+  /* the watermark sits behind the sums and the stamp, at the end of the line; a short receipt (the total alone) has no
+     room for it beside the amount */
+  const mark = r.sums.length ? `background-image:url('${brand("mark")}');background-repeat:no-repeat;background-position:${end} bottom;background-size:84px 97px` : "";
+
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 24px"><tr><td align="center">
+<table role="presentation" width="${SLIP_W}" cellpadding="0" cellspacing="0" style="width:100%;max-width:${SLIP_W}px;margin:0 auto">
+<tr><td style="font-size:0;line-height:0">${edgeImg("top")}</td></tr>
+<tr><td class="dk-slip" bgcolor="${PAPER}" style="background-color:${PAPER};background-image:url('${brand("paper")}');padding:10px 26px 20px">
+${head}${facts}${dashed()}${items}${r.sums.length ? dashed("10px 0 12px") : `<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>`}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${mark}">${sums}${total}${stamp}</td></tr></table>
+</td></tr>
+<tr><td style="font-size:0;line-height:0">${edgeImg("bottom")}</td></tr>
+</table></td></tr></table>`;
+}
+
+/* the receipt in the plain-text copy */
+const receiptText = (r: EmailReceipt) =>
+  [
+    [r.store, r.title, ...r.facts.map((f) => `${f.label}: ${f.value}`)].join("\n"),
+    [...r.items.map((it) => `${it.name}${it.note ? ` (${it.note})` : ""} ×${it.qty}${it.price ? `: ${it.price}` : ""}`), ...(r.more ? [`${r.more.label}: ${r.more.value}`] : [])].join("\n"),
+    [...r.sums.map((x) => `${x.label}${x.note ? ` (${x.note})` : ""}: ${x.value}`), `${r.total.label}: ${r.total.value}`, ...(r.stamp ? [`${r.stamp.label}: ${r.stamp.value}`] : [])].join("\n"),
+  ].join("\n\n");
+
+/* the one button: a table cell painted orange around the link, so Outlook (which ignores a link's padding) draws it too */
+function buttonOf(lang: EmailLang, button: Button | undefined): string {
+  const url = button ? safeUrl(button.url) : null;
+  if (!button || !url) return "";
+  return `<table role="presentation" dir="${dirOf(lang)}" cellpadding="0" cellspacing="0" align="${startOf(lang)}" style="margin:8px 0 4px"><tr>
+<td bgcolor="${ORANGE}" style="border-radius:12px;background:${ORANGE}">
+<a href="${escapeHtml(url)}" target="_blank" style="display:inline-block;padding:14px 28px;border-radius:12px;font-family:${DISPLAY};font-size:15px;font-weight:700;line-height:1.2;color:#FFFFFF;text-decoration:none">${escapeHtml(button.label)}</a>
+</td></tr></table>`;
+}
+
+/* one language's block: its heading (unless the card's top row already shows it), the code, its paragraphs, its details
+   and its button, in its own direction */
+function blockOf(lang: EmailLang, heading: string | undefined, text: string, button: Button | undefined, code?: string, details?: EmailDetail[], receipt?: EmailReceipt): string {
+  const dir = dirOf(lang);
+  const align = startOf(lang);
+  const h = heading ? `${eyebrow}<div style="margin:0 0 16px">${headingOf(lang, heading, 22)}</div>` : "";
+  const codeBox = code
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 22px"><tr>
+<td align="center" dir="ltr" bgcolor="${PALE_SOFT}" style="padding:18px 8px;border:1px solid ${PALE};border-radius:12px;background:${PALE_SOFT}">
+<span dir="ltr" style="font-family:${MONO};font-size:34px;font-weight:700;letter-spacing:10px;padding-left:10px;color:${INK}">${escapeHtml(code)}</span>
+</td></tr></table>`
+    : "";
+  const lines = text
+    .split("\n")
+    .filter((l) => l.trim())
+    .map((l) => `<p dir="${dir}" style="margin:0 0 14px;font-family:${FONT};font-size:15px;line-height:1.75;color:${INK};text-align:${align}">${escapeHtml(l)}</p>`)
+    .join("");
+  const box = (details?.length ? detailsBox(lang, details) : "") + (receipt ? receiptBox(lang, receipt) : "");
+  return `<div dir="${dir}" lang="${lang}" style="text-align:${align}">${h}${codeBox}${lines}${box}${buttonOf(lang, button)}</div>`;
+}
+
+/* the header: Dukkan's logo and name, or a store's name on its own emails */
+function headerOf(lang: EmailLang, sender: string | undefined, both: boolean): string {
+  const dir = dirOf(lang);
+  if (sender)
+    return `<td dir="${dir}" style="padding:0 4px 18px;font-family:${DISPLAY};font-size:19px;font-weight:700;line-height:1.3;color:${INK};text-align:${startOf(lang)}">${escapeHtml(sender)}</td>`;
+  const name = both ? `${NAME.ar} · ${NAME.en}` : NAME[lang];
+  return `<td dir="${dir}" style="padding:0 4px 18px;text-align:${startOf(lang)}">
+<table role="presentation" dir="${dir}" cellpadding="0" cellspacing="0" align="${startOf(lang)}"><tr>
+<td style="padding:0;vertical-align:middle"><img src="${escapeHtml(EMAIL_LOGO_URL)}" width="26" height="30" alt="${escapeHtml(name)}" style="display:block;width:26px;height:30px;border:0"></td>
+<td dir="${dir}" style="padding:0 10px;vertical-align:middle;font-family:${DISPLAY};font-size:19px;font-weight:700;line-height:1;color:${INK}">${escapeHtml(name)}</td>
+</tr></table></td>`;
+}
+
+/* a corner piece: a picture flush in its cell, so it meets the card's edges; decoration only (empty alt) */
+const cornerImg = (where: "top" | "bottom", lang: EmailLang) =>
+  `<img class="dk-orn" src="${escapeHtml(cornerUrl(where, lang))}" width="${CORNER}" height="${CORNER}" alt="" style="display:block;width:${CORNER}px;height:${CORNER}px;border:0">`;
+
+/* the help line in one language: a bold question, the promise, and where to go (orange, underlined) */
+function helpBlock(lang: EmailLang, e: Pick<Email, "help" | "contact" | "sender">): string {
+  const h = helpOf(lang, e);
+  const link = h.link
+    ? ` <a href="${escapeHtml(h.link.url)}" target="_blank" style="color:${ORANGE};font-weight:700;text-decoration:underline;white-space:nowrap">${escapeHtml(h.link.label)}</a>`
+    : "";
+  /* the store's emails: a quieter second line, "want to report this store? contact Dukkan support" */
+  const report = h.report
+    ? `<p dir="${dirOf(lang)}" lang="${lang}" style="margin:0 0 10px;font-family:${FONT};font-size:12.5px;line-height:1.7;color:${MUTED};text-align:${startOf(lang)}">${escapeHtml(h.report.text)} <a href="${escapeHtml(h.report.link.url)}" target="_blank" style="color:${MUTED};font-weight:700;text-decoration:underline;white-space:nowrap">${escapeHtml(h.report.link.label)}</a></p>`
+    : "";
+  return `<p dir="${dirOf(lang)}" lang="${lang}" style="margin:0 0 10px;font-family:${DISPLAY};font-size:14px;line-height:1.7;color:${INK};text-align:${startOf(lang)}"><b style="font-weight:700">${escapeHtml(h.title)}</b><br><span style="font-family:${FONT};color:${MUTED}">${escapeHtml(h.text)}</span>${link}</p>${report}`;
+}
+
+/** The email's HTML (see the top of this file). A two-language email shows each language in its own block. */
+export function htmlOf(e: Omit<Email, "to">): string {
+  const parts = e.parts?.length ? e.parts : null;
+  const langs: EmailLang[] = parts ? parts.map((x) => x.lang) : [e.lang];
+  const first = langs[0];
+  const dir = dirOf(first);
+  const rule = `<div style="height:1px;line-height:1px;font-size:1px;background:${LINE};margin:26px 0">&nbsp;</div>`;
+  /* the first heading sits in the card's top row, beside the upper corner piece; the rest flows under it */
+  const topHeading = parts ? parts[0].heading : e.heading;
+  const body = parts
+    ? parts.map((x, n) => (n ? rule : "") + blockOf(x.lang, n ? x.heading : undefined, x.text, x.button, n === 0 ? e.code : undefined, x.details, x.receipt)).join("")
+    : blockOf(e.lang, undefined, e.text, e.button, e.code, e.details, e.receipt);
+
+  const top = `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td class="${sideClass(first, "start")}" valign="top" dir="${dir}" style="${padOf(first, 34, 32, 18, 12)};vertical-align:top;text-align:${startOf(first)}">${eyebrow}${topHeading ? headingOf(first, topHeading, 26) : ""}</td>
+<td class="dk-ornc" width="${CORNER}" valign="top" align="${endOf(first)}" style="width:${CORNER}px;padding:0;vertical-align:top;font-size:0;line-height:0">${cornerImg("top", first)}</td>
+</tr></table>`;
+  const middle = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="dk-l dk-r" style="padding:0 32px 10px">${body}</td></tr></table>`;
+  const help = `<table role="presentation" dir="${dir}" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td class="dk-l dk-r" colspan="2" style="padding:0 32px"><div style="height:1px;line-height:1px;font-size:1px;background:${LINE}">&nbsp;</div></td></tr><tr>
+<td class="dk-ornc" width="${CORNER}" valign="bottom" style="width:${CORNER}px;padding:0;vertical-align:bottom;font-size:0;line-height:0">${cornerImg("bottom", first)}</td>
+<td class="${sideClass(first, "end")}" valign="middle" style="${padOf(first, 22, 8, 16, 32)};vertical-align:middle">${langs.map((l) => helpBlock(l, e)).join("")}</td>
+</tr></table>`;
+
+  const footP = (l: EmailLang, inner: string) =>
+    `<p dir="${dirOf(l)}" style="margin:0 0 8px;font-family:${FONT};font-size:12px;line-height:1.7;color:${MUTED};text-align:${startOf(l)}">${inner}</p>`;
+  const own = e.foot;
+  const ownUrl = own?.link ? safeUrl(own.link.url) : null;
+  const foot = own
+    ? footP(own.lang, escapeHtml(own.text)) +
+      (own.link && ownUrl ? footP(own.lang, `<a href="${escapeHtml(ownUrl)}" target="_blank" style="color:${MUTED};text-decoration:underline">${escapeHtml(own.link.label)}</a>`) : "")
+    : langs.map((l) => footP(l, escapeHtml(footLine(l, e.help)))).join("");
+  const site = `<p dir="ltr" style="margin:6px 0 0;font-family:${FONT};font-size:12px;line-height:1.6;color:${MUTED};text-align:${startOf(first)}"><a href="https://${escapeHtml(SITE_HOST)}" target="_blank" style="color:${MUTED};text-decoration:none">${escapeHtml(SITE_HOST)}</a></p>`;
+  /* «D» + "Powered by Dukkan", centred under everything; the logo is 120×138, drawn 12×14 */
+  const powered = `<p dir="${dir}" style="margin:0;font-family:${FONT};font-size:12px;line-height:14px;color:${MUTED};text-align:center"><a href="${escapeHtml(poweredUrl(langs))}" target="_blank" style="color:${MUTED};text-decoration:none"><img src="${escapeHtml(EMAIL_LOGO_URL)}" width="12" height="14" alt="" style="display:inline-block;width:12px;height:14px;border:0;vertical-align:middle;margin:0 0 2px">&nbsp;&nbsp;<span style="vertical-align:middle;color:${MUTED}">${escapeHtml(poweredWords(langs))}</span></a></p>`;
+
+  /* the line mail apps show next to the subject in the inbox: the text's first paragraph */
+  const preview = (parts ? parts[0].text : e.text).split("\n").find((l) => l.trim()) ?? "";
+  const pixelUrl = e.pixel ? safeUrl(e.pixel) : null;
+  const pixel = pixelUrl ? `<img src="${escapeHtml(pixelUrl)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;margin:0;padding:0">` : "";
+
+  /* on a phone: narrower sides, and the corner pieces shrink so the heading and the help line keep their room */
+  return `<!doctype html>
+<html lang="${first}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(e.subject)}</title>
+<link href="${DISPLAY_LINK}" rel="stylesheet">
+<style>@media (max-width:620px){.dk-l{padding-left:20px!important}.dk-r{padding-right:20px!important}.dk-wrap{padding:20px 10px!important}.dk-ornc{width:76px!important}.dk-orn{width:76px!important;height:76px!important}.dk-slip{padding:8px 16px 18px!important}}</style></head>
+<body style="margin:0;padding:0;background:${PAGE};-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preview)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${PAGE}" style="background:${PAGE}"><tr><td class="dk-wrap" align="center" style="padding:32px 16px">
+<table role="presentation" dir="${dir}" align="center" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:0 auto">
+<tr>${headerOf(first, e.sender, !!parts && langs.length > 1)}</tr>
+<tr><td bgcolor="${CARD}" style="background:${CARD};border:1px solid ${LINE};border-radius:16px;overflow:hidden">
+${top}${middle}${help}
+</td></tr>
+<tr><td style="padding:20px 6px 0">${foot}${site}</td></tr>
+<tr><td align="center" style="padding:22px 6px 0;text-align:center">${powered}</td></tr>
+</table></td></tr></table>${pixel}</body></html>`;
+}
+
+/** The plain-text copy: per language its heading, the code, its text, its details and its button's address; then the
+    help line and the footer */
+export function textOf(e: Omit<Email, "to">): string {
+  const parts: EmailPart[] = e.parts?.length ? e.parts : [{ lang: e.lang, heading: e.heading ?? "", text: e.text, button: e.button, details: e.details, receipt: e.receipt }];
+  const blocks = parts.map((x, n) =>
+    [
+      x.heading,
+      n === 0 ? e.code : null,
+      x.text,
+      x.details?.length ? x.details.map((d) => `${d.label}: ${d.value}`).join("\n") : null,
+      x.receipt ? receiptText(x.receipt) : null,
+      x.button && safeUrl(x.button.url) ? `${x.button.label}: ${safeUrl(x.button.url)}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+  );
+  const help = parts
+    .map((x) => {
+      const h = helpOf(x.lang, e);
+      return [`${h.title} ${h.text}`, h.link ? `${h.link.label}: ${h.link.url}` : null, h.report ? `${h.report.text} ${h.report.link.label}: ${h.report.link.url}` : null].filter(Boolean).join("\n");
+    })
+    .join("\n\n");
+  const own = e.foot;
+  const ownUrl = own?.link ? safeUrl(own.link.url) : null;
+  const foot = own ? [own.text, own.link && ownUrl ? `${own.link.label}: ${ownUrl}` : null].filter(Boolean).join("\n") : parts.map((x) => footLine(x.lang, e.help)).join("\n");
+  const langs = parts.map((x) => x.lang);
+  return [...blocks, help, foot, `${SITE_HOST}\n${poweredWords(langs)}: ${poweredUrl(langs)}`].join("\n\n—\n\n");
+}

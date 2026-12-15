@@ -1,0 +1,452 @@
+/* The checkout rules of the «الخصومات» / Discounts page (13 Dec 2026): which of a store's discounts a cart gets, and how
+   much each takes off. The cart (components/storefront/Cart.tsx) and the server (server/storeOrders.ts placeStoreOrder)
+   both run this, so the total the customer sees is the one the server charges; the server's answer always wins (it alone
+   knows the customer's earlier orders and every discount's uses).
+
+   A discount is a coupon record (records.ts Coupon) with the Discounts fields. A coupon saved before them reads as a code
+   for an amount off the whole order (or free delivery), for every customer, combined with nothing: what it always did.
+   The free delivery offer saved by the old Free delivery page ("seen-freedelivery" { on, min }) still counts: it is read
+   as one automatic free delivery discount (legacyFreeDelivery) until the merchant edits it on the Discounts page.
+
+   How a cart's discounts are chosen (priceDiscounts):
+   - each discount must be on, inside its dates and hours (Jordan time), not used up, allowed by Dukkan (the Diwan
+     switches, discountAllowed), for this customer (new or returning, once per customer) and met by the cart (its
+     minimum, its products);
+   - the code the customer typed is always taken when it can be; then the automatic ones, the one saving the most first,
+     each only when it combines with every one already taken: two discounts go together only when each one's
+     "combinations" tick the other's kind (products, the order, delivery); a free delivery whose minimum the cart doesn't
+     reach takes nothing off and keeps no other discount out;
+   - one product discount per product (the one taking the most off it), any number of order discounts (on what the
+     products come to after the product discounts), one free delivery.
+
+   No React and no browser APIs here. */
+
+import { DISCOUNT_FEATURES, type DiscountFeatures } from "./diwan/platformSettings";
+import { percentOf, roundFils } from "./moneyText";
+import { COUPON_CODE, couponDates, count, discountType, nextOrderEnded, storeTime, storeToday, type Coupon, type CouponRefusal, type DiscountType } from "./records";
+import { KNOWN_CITIES } from "./safeOrder";
+import { latin } from "./digits";
+
+/** The three kinds a discount combines with (amount off products and buy X get Y are both product discounts) */
+export type DiscountClass = "prod" | "order" | "ship";
+export const classOf = (t: DiscountType): DiscountClass => (t === "bxgy" ? "prod" : t);
+
+/** What a discount combines with. Saved before the Discounts page (no `dtype`), a coupon went with the old free delivery
+    offer (the cart took both), so an old order coupon still combines with free delivery, and the old offer with
+    product and order discounts; one saved from the page has its own choice. */
+export function combOf(c: Coupon): NonNullable<Coupon["comb"]> {
+  if (c.comb) return c.comb;
+  if (c.id === LEGACY_FD_ID) return { prod: true, order: true };
+  return !c.dtype && classOf(discountType(c)) === "order" ? { ship: true } : {};
+}
+
+/** Every Diwan switch on: what a store gets while the setting was never saved */
+export const ALL_FEATURES: DiscountFeatures = Object.fromEntries(DISCOUNT_FEATURES.map((k) => [k, true])) as DiscountFeatures;
+
+/** Whether Dukkan's switches (Diwan > Platform settings > Discounts) allow this discount: its kind and every option it
+    uses must be on. Combining is not checked here: with it off, discounts just never combine. */
+export function discountAllowed(c: Coupon, f: DiscountFeatures): boolean {
+  const t = discountType(c);
+  /* (a switch missing from a copy saved before it existed counts as on) */
+  if (f[t] === false) return false;
+  if (c.method === "auto" && f.auto === false) return false;
+  if (c.who && f.who === false) return false;
+  if (c.oneEach && f.oneEach === false) return false;
+  if (c.cities?.length && f.cities === false) return false;
+  if (c.cap && f.cap === false) return false;
+  if (c.minQty && f.minQty === false) return false;
+  return true;
+}
+
+/** The free delivery offer the old Free delivery page saved ("seen-freedelivery"), as the automatic discount it is now.
+    null when it is off, was never saved, or was moved into the discounts list (`moved`, see DiscountsPage.tsx). */
+export const LEGACY_FD_ID = "free-delivery";
+export function legacyFreeDelivery(raw: unknown): Coupon | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const v = raw as Record<string, unknown>;
+  if (v.on !== true || v.moved === true) return null;
+  const min = typeof v.min === "number" && Number.isFinite(v.min) && v.min > 0 ? roundFils(v.min) : 25;
+  return legacyCoupon(min, true);
+}
+/** The old offer as a discount row (`on`: its switch), for the Discounts list too */
+export function legacyCoupon(min: number, on: boolean): Coupon {
+  return { id: LEGACY_FD_ID, type: 1, name: "", code: "", kind: "shipping", value: 0, minOrder: min, start: "", end: "", limit: 0, validDays: 0, used: 0, active: on, dtype: "ship", method: "auto" };
+}
+
+/** A discount as a customer's cart may know it: what it takes off and when, without its uses, its note or when it was
+    made (the server sends these with the store and with a code that was accepted) */
+export function discountTerms(c: Coupon): Coupon {
+  const { used: _u, usedOnline: _o, description: _d, created: _c, limit: _l, ...rest } = c;
+  return { ...rest, used: 0, limit: 0 };
+}
+
+/** One line of the cart as the discounts read it: its product, how many, the price of one, and its categories */
+export type DiscountLine = { id: number; qty: number; price: number; cats?: string[] };
+
+/** The customer, known by the mobile or email at checkout: how many orders he placed at the store before (not counting
+    cancelled or refunded ones), and the discounts those orders used (ids). null: not known yet (the cart before he
+    types them): a discount for new customers or once per customer is then shown, and the server decides. */
+export type DiscountCustomer = { orders: number; used: string[] } | null;
+
+export type DiscountInput = {
+  /* the store's discounts (code and automatic) and the old free delivery offer if it is on */
+  list: Coupon[];
+  /* the code the customer typed, if any */
+  code?: string;
+  lines: DiscountLine[];
+  /* something in the cart is delivered, and he chose home delivery (not pickup); the city he chose (either language) */
+  delivery: boolean;
+  city?: string;
+  /* the delivery fee before any discount; null: the store confirms it (his own courier with no fee set) */
+  fee: number | null;
+  customer: DiscountCustomer;
+  features?: DiscountFeatures;
+  /* discounts the server said this customer can't have (the cart leaves them out after its answer) */
+  skip?: string[];
+  /* the order is being placed (server/storeOrders.ts): a code still waiting for the cart is left out, so an order it
+     took nothing off neither records it nor uses one of its uses */
+  placing?: boolean;
+  today?: string;
+  now?: string;
+};
+
+/** One discount the cart got and what it took off (free delivery: the fee, 0 when the store confirms it) */
+export type AppliedDiscount = { id: string; code: string; name: string; dtype: DiscountType; amount: number };
+
+export type DiscountResult = {
+  /* every discount taken, the code first */
+  applied: AppliedDiscount[];
+  /* the typed code when it was taken, or why it was not */
+  coupon: Coupon | null;
+  refusal: CouponRefusal | null;
+  /* off the products, and off the order */
+  productOff: number;
+  orderOff: number;
+  /* the two together (the order's `discount`): never more than the products come to */
+  discount: number;
+  freeDelivery: boolean;
+  /* discounts left out only because of who the customer is (new / returning / used it before): the server sends them
+     back so the cart can leave them out too */
+  notFor: string[];
+};
+
+const fils = roundFils;
+const isPick = (ids: number[] | undefined, id: number) => !!ids?.includes(id);
+
+/* the lines a product discount is for: its products, or the products in its categories */
+function forProducts(c: Coupon, lines: DiscountLine[]): DiscountLine[] {
+  if (c.applies === "cats") return lines.filter((l) => (l.cats ?? []).some((x) => c.cats?.includes(x)));
+  return lines.filter((l) => isPick(c.picks, l.id));
+}
+
+/* the customer's city as the English name of KNOWN_CITIES (the cities a discount keeps), or "" */
+function cityKey(city: string | undefined): string {
+  if (!city) return "";
+  const i = KNOWN_CITIES.en.includes(city) ? KNOWN_CITIES.en.indexOf(city) : KNOWN_CITIES.ar.indexOf(city);
+  return i < 0 ? "" : KNOWN_CITIES.en[i];
+}
+
+/* Is the discount running now: switched on, inside its dates and hours (a next-order code: inside its days too), not
+   used up, allowed by Dukkan */
+function running(c: Coupon, f: DiscountFeatures, today: string, now: string): CouponRefusal | null {
+  if (!c.active) return "off";
+  const when = couponDates(c, today, now);
+  if (when !== "now") return when;
+  if (nextOrderEnded(c, today)) return "ended";
+  if (c.limit > 0 && c.used >= c.limit) return "usedUp";
+  if (!discountAllowed(c, f)) return "unknown";
+  return null;
+}
+
+/* Is it for this customer (unknown: yes, the server decides) */
+function forCustomer(c: Coupon, who: DiscountCustomer): boolean {
+  if (!who) return true;
+  if (c.who === "new" && who.orders > 0) return false;
+  if (c.who === "back" && who.orders === 0) return false;
+  if (c.oneEach && who.used.includes(c.id)) return false;
+  return true;
+}
+
+/* What a product discount (amount off products, buy X get Y) takes off each line, by line index; null when the cart
+   doesn't meet it (`why`: its minimum, or none of its products) */
+function productSavings(c: Coupon, lines: DiscountLine[]): { off: number[] } | { why: "min" | "items" } {
+  const off = lines.map(() => 0);
+  const t = discountType(c);
+  if (t === "prod") {
+    const mine = forProducts(c, lines);
+    if (!mine.length) return { why: "items" };
+    /* the minimum counts the chosen products only */
+    const amount = fils(mine.reduce((n, l) => n + l.qty * l.price, 0));
+    const pieces = mine.reduce((n, l) => n + l.qty, 0);
+    if ((c.minOrder > 0 && amount < c.minOrder) || ((c.minQty ?? 0) > 0 && pieces < (c.minQty ?? 0))) return { why: "min" };
+    lines.forEach((l, i) => {
+      if (!mine.includes(l)) return;
+      const total = fils(l.qty * l.price);
+      /* a percent of the line, or a fixed amount off each piece, never more than the line */
+      off[i] = Math.min(total, c.kind === "percent" ? percentOf(total, c.value) : fils(l.qty * Math.min(l.price, c.value)));
+    });
+    return { off };
+  }
+  /* buy X get Y: pieces of the "buy" products earn the "get" products. A piece counts once: a product in both lists
+     is either bought or got. */
+  const buyIds = c.buyPicks ?? [];
+  const getIds = c.getPicks ?? [];
+  const bq = Math.max(1, c.buyQty ?? 1);
+  const gq = Math.max(1, c.getQty ?? 1);
+  let onlyBuy = 0;
+  let onlyGet = 0;
+  let both = 0;
+  let buyAmount = 0;
+  for (const l of lines) {
+    const b = buyIds.includes(l.id);
+    const g = getIds.includes(l.id);
+    if (b) buyAmount += l.qty * l.price;
+    if (b && g) both += l.qty;
+    else if (b) onlyBuy += l.qty;
+    else if (g) onlyGet += l.qty;
+  }
+  if (!onlyGet && !both) return { why: "items" };
+  /* The pieces that are got k times over (`gotFor(k)`: how many of each line, null when the cart can't earn it k times):
+     the cheapest first (the merchant's side, as stores usually do; at the same price one only in the "get" list first).
+     A piece in both lists that is got is no longer bought, so it is got only while what is left still earns the k times
+     (k x bq pieces, or k x the amount spent): `room` is what the bought pieces have to spare, in pieces or in money.
+     When a cheap piece in both lists would leave too little bought, a dearer one only in the "get" list is got instead
+     (buy 2 get 1, with 2 X and 1 Z: Z is free). */
+  const byAmount = c.buyBy === "amt";
+  const need = c.buyAmt ?? 0;
+  const getOrder = lines
+    .map((l, i) => ({ l, i }))
+    .filter(({ l }) => getIds.includes(l.id))
+    .sort((a, b) => a.l.price - b.l.price || Number(buyIds.includes(a.l.id)) - Number(buyIds.includes(b.l.id)));
+  const gotFor = (k: number): number[] | null => {
+    let room = byAmount ? fils(buyAmount - k * need) : onlyBuy + both - k * bq;
+    if (room < 0) return null;
+    const got = lines.map(() => 0);
+    let left = k * gq;
+    for (const { l, i } of getOrder) {
+      if (left <= 0) break;
+      let n = Math.min(left, l.qty);
+      if (buyIds.includes(l.id)) {
+        const cost = byAmount ? l.price : 1;
+        if (cost > 0) n = Math.min(n, Math.floor(room / cost + 1e-9));
+        room = fils(room - n * cost);
+      }
+      got[i] = n;
+      left -= n;
+    }
+    return left > 0 ? null : got;
+  };
+  /* the most times k the cart earns: k x the amount spent on the "buy" products, or k x bq pieces bought, with k x gq
+     pieces got, never the same piece twice */
+  let times = 0;
+  const most = byAmount
+    ? need > 0 ? Math.min(Math.floor(fils(buyAmount) / need + 1e-9), Math.floor((onlyGet + both) / gq)) : 0
+    : Math.floor((onlyBuy + onlyGet + both) / (bq + gq));
+  for (let k = most; k >= 1; k--) {
+    if (gotFor(k)) {
+      times = k;
+      break;
+    }
+  }
+  if (c.perOrder) times = Math.min(times, c.perOrder);
+  if (times < 1) return { why: (onlyBuy + both) > 0 ? "min" : "items" };
+  /* the pieces got (gotFor above; fewer times always fit too) are the ones discounted */
+  (gotFor(times) ?? []).forEach((n, i) => {
+    if (!n) return;
+    const l = lines[i];
+    const each = c.getKind === "pct" ? percentOf(l.price, c.getVal ?? 0) : c.getKind === "each" ? Math.min(l.price, c.getVal ?? 0) : l.price;
+    off[i] = fils(Math.min(l.qty * l.price, n * each));
+  });
+  return { off };
+}
+
+/* The minimum of an order or delivery discount: an amount (on `amount`) or a number of pieces */
+const meetsMin = (c: Coupon, amount: number, pieces: number) => !(c.minOrder > 0 && amount < c.minOrder) && !((c.minQty ?? 0) > 0 && pieces < (c.minQty ?? 0));
+
+/* Do two discounts go together: each one ticks the other's kind */
+const combine = (a: Coupon, b: Coupon, on: boolean) => on && !!combOf(a)[classOf(discountType(b))] && !!combOf(b)[classOf(discountType(a))];
+
+/** The discounts a cart gets (see the top of this file) */
+export function priceDiscounts(input: DiscountInput): DiscountResult {
+  const f = input.features ?? ALL_FEATURES;
+  const today = input.today ?? storeToday();
+  const now = input.now ?? storeTime();
+  const lines = input.lines.filter((l) => l.qty > 0);
+  const subtotal = fils(lines.reduce((n, l) => n + l.qty * l.price, 0));
+  const pieces = lines.reduce((n, l) => n + l.qty, 0);
+  const skip = new Set(input.skip ?? []);
+  const notFor: string[] = [];
+  const empty: DiscountResult = { applied: [], coupon: null, refusal: null, productOff: 0, orderOff: 0, discount: 0, freeDelivery: false, notFor };
+
+  /* free delivery: delivered to an address, the city among its cities, and the fee within its limit */
+  const shipFits = (c: Coupon): boolean => {
+    if (!input.delivery) return false;
+    if (c.cities?.length && !c.cities.includes(cityKey(input.city))) return false;
+    if (c.cap && (input.fee === null || input.fee > c.cap)) return false;
+    return true;
+  };
+  /* what one discount alone takes off, to rank the automatic ones (null: the cart doesn't meet it) */
+  const alone = (c: Coupon): { value: number } | { why: CouponRefusal } => {
+    const t = discountType(c);
+    if (t === "prod" || t === "bxgy") {
+      const s = productSavings(c, lines);
+      return "why" in s ? s : { value: s.off.reduce((a, b) => a + b, 0) };
+    }
+    if (t === "order") {
+      if (!meetsMin(c, subtotal, pieces)) return { why: "min" };
+      return { value: Math.min(subtotal, c.kind === "percent" ? percentOf(subtotal, c.value) : c.value) };
+    }
+    if (!shipFits(c)) return { why: "items" };
+    /* (its minimum is on what is paid after the discounts it goes with, never more than the cart: a cart below it can't
+       reach it, so it is not ranked above the ones it would keep out) */
+    if (!meetsMin(c, subtotal, pieces)) return { why: "min" };
+    return { value: input.fee ?? 0 };
+  };
+
+  /* the typed code */
+  let coupon: Coupon | null = null;
+  let refusal: CouponRefusal | null = null;
+  const typed = input.code ? latin(input.code).replace(/\s+/g, "").toUpperCase() : "";
+  if (typed) {
+    const c = COUPON_CODE.test(typed) ? input.list.find((x) => x.method !== "auto" && x.code.toUpperCase() === typed) : undefined;
+    const why = !c ? "unknown" : running(c, f, today, now);
+    if (!c || why) refusal = why ?? "unknown";
+    else if (skip.has(c.id) || !forCustomer(c, input.customer)) refusal = "customer";
+    else {
+      const a = alone(c);
+      /* free delivery the cart can't use now (pickup, or another city) is still taken: it counts once it can */
+      if ("why" in a && discountType(c) !== "ship") refusal = a.why;
+      else coupon = c;
+    }
+  }
+
+  /* the automatic ones that run for this cart, the one saving the most first */
+  const autos = input.list
+    .filter((c) => c.method === "auto" && !running(c, f, today, now))
+    .filter((c) => {
+      if (skip.has(c.id)) return false;
+      if (!forCustomer(c, input.customer)) {
+        notFor.push(c.id);
+        return false;
+      }
+      return true;
+    })
+    .map((c) => ({ c, a: alone(c) }))
+    .filter((x): x is { c: Coupon; a: { value: number } } => "value" in x.a)
+    .sort((x, y) => y.a.value - x.a.value)
+    .map((x) => x.c);
+
+  /* the code, then each automatic one that combines with every one already taken (`out`: left out, see below) */
+  const pick = (out: Set<string>): Coupon[] => {
+    const chosen: Coupon[] = coupon ? [coupon] : [];
+    for (const c of autos) {
+      if (out.has(c.id)) continue;
+      if (classOf(discountType(c)) === "ship" && chosen.some((x) => discountType(x) === "ship")) continue;
+      if (chosen.every((x) => combine(x, c, f.combine !== false))) chosen.push(c);
+    }
+    return chosen;
+  };
+
+  /* what the chosen discounts take off, each by its id */
+  const settle = (chosen: Coupon[]) => {
+    /* products: one discount per line, the best one */
+    const lineBest = lines.map(() => ({ off: 0, id: "" }));
+    for (const c of chosen) {
+      const t = discountType(c);
+      if (t !== "prod" && t !== "bxgy") continue;
+      const s = productSavings(c, lines);
+      if ("why" in s) continue;
+      s.off.forEach((v, i) => {
+        if (v > lineBest[i].off) lineBest[i] = { off: v, id: c.id };
+      });
+    }
+    const amountOf = new Map<string, number>();
+    for (const b of lineBest) if (b.id) amountOf.set(b.id, fils((amountOf.get(b.id) ?? 0) + b.off));
+    const productOff = fils(Math.min(subtotal, lineBest.reduce((n, b) => n + b.off, 0)));
+
+    /* the order: each on what the products come to after their discounts; its minimum on the cart before any */
+    const base = fils(subtotal - productOff);
+    let orderOff = 0;
+    for (const c of chosen) {
+      if (discountType(c) !== "order" || !meetsMin(c, subtotal, pieces)) continue;
+      const v = fils(Math.min(base - orderOff, c.kind === "percent" ? percentOf(base, c.value) : c.value));
+      if (v > 0) {
+        orderOff = fils(orderOff + v);
+        amountOf.set(c.id, v);
+      }
+    }
+
+    /* delivery: its minimum on what is paid for the products after the discounts (as the old free delivery offer did) */
+    const paid = fils(subtotal - productOff - orderOff);
+    let freeDelivery = false;
+    for (const c of chosen) {
+      if (discountType(c) !== "ship" || !shipFits(c) || !meetsMin(c, paid, pieces)) continue;
+      freeDelivery = true;
+      amountOf.set(c.id, input.fee ?? 0);
+    }
+    return { amountOf, productOff, orderOff, freeDelivery };
+  };
+
+  /* A free delivery the cart is delivered to but doesn't reach (its minimum is on what is paid after the discounts it
+     goes with) takes nothing off, yet it kept out the discounts that don't combine with it: the discounts are chosen
+     again without it, until every free delivery taken applies. A code for free delivery is then refused for its
+     minimum, as any coupon. */
+  const out = new Set<string>();
+  let chosen = pick(out);
+  let got = settle(chosen);
+  for (;;) {
+    const missed = chosen.filter((c) => discountType(c) === "ship" && !got.amountOf.has(c.id) && input.delivery && shipFits(c));
+    if (!missed.length) break;
+    for (const c of missed) {
+      if (c === coupon) {
+        coupon = null;
+        refusal = "min";
+      } else out.add(c.id);
+    }
+    chosen = pick(out);
+    got = settle(chosen);
+  }
+  if (!chosen.length) return { ...empty, refusal };
+  const { amountOf, productOff, orderOff, freeDelivery } = got;
+
+  /* the ones that took something off (free delivery: that it applied, whatever the fee) */
+  const applied: AppliedDiscount[] = chosen
+    .filter((c) => amountOf.has(c.id))
+    .map((c) => ({ id: c.id, code: c.method === "auto" ? "" : c.code, name: c.name, dtype: discountType(c), amount: amountOf.get(c.id) ?? 0 }));
+  /* the code stays taken while it waits for the cart (free delivery chosen before the city): shown, nothing off yet;
+     left out of an order being placed */
+  if (coupon && !applied.some((a) => a.id === coupon!.id) && input.placing) coupon = null;
+  if (coupon && !applied.some((a) => a.id === coupon!.id)) applied.unshift({ id: coupon.id, code: coupon.code, name: coupon.name, dtype: discountType(coupon), amount: 0 });
+  return { applied, coupon, refusal, productOff, orderOff, discount: fils(Math.min(subtotal, productOff + orderOff)), freeDelivery, notFor };
+}
+
+/** The saved discounts after an order used them: each counts one more use, by its id (`by: -1`: the order was
+    cancelled or refunded, the use is given back). The same as records.ts countCouponUse, which counts a code. */
+export function countDiscountUses(list: unknown[], ids: string[], o: { online?: boolean; by?: 1 | -1 } = {}): unknown[] {
+  const by = o.by ?? 1;
+  const set = new Set(ids);
+  return list.map((c) => {
+    if (!c || typeof c !== "object" || Array.isArray(c)) return c;
+    const x = c as Record<string, unknown>;
+    if (typeof x.id !== "string" || !set.has(x.id)) return x;
+    const used = Math.max(0, (typeof x.used === "number" && x.used >= 0 ? x.used : 0) + by);
+    if (!o.online) return { ...x, used };
+    const online = Math.max(0, count(x.usedOnline) + by);
+    const { usedOnline: _was, ...rest } = x;
+    return online > 0 ? { ...rest, used, usedOnline: online } : { ...rest, used };
+  });
+}
+
+/** The "free delivery above N" line of the store's bar and cart: the old offer, or the lowest amount of an automatic
+    free delivery for everyone (every city, every customer, no fee limit, a minimum amount) running now. Off when there
+    is none. */
+export function freeDeliveryShown(list: Coupon[], f: DiscountFeatures = ALL_FEATURES, today = storeToday(), now = storeTime()): { on: boolean; min: number } {
+  const mins = list
+    .filter((c) => c.method === "auto" && discountType(c) === "ship" && !running(c, f, today, now))
+    .filter((c) => !c.who && !c.oneEach && !c.cities?.length && !c.cap && !c.minQty && c.minOrder > 0)
+    .map((c) => c.minOrder);
+  return mins.length ? { on: true, min: Math.min(...mins) } : { on: false, min: 25 };
+}
+
+/** A discount's words for the order: its code, or the name customers saw */
+export const appliedLabel = (a: Pick<AppliedDiscount, "code" | "name">) => a.code || a.name;

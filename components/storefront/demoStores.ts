@@ -73,8 +73,25 @@ export function demoConfig(d: DemoStore, lang: "en" | "ar"): StorefrontConfig {
   c.footer.about = d.about;
   /* A made-up registration number, only for the tour */
   c.footer.certificate = { ...c.footer.certificate, kind: "commercial", number: "1058742" };
-  c.sections = c.sections.map((x) => (x.type === "reviews" ? { ...x, settings: { ...x.settings, items: demoReviews(d, lang) } } : x));
+  c.sections = c.sections.map((x) =>
+    x.type === "reviews"
+      ? { ...x, settings: { ...x.settings, items: demoReviews(d, lang) } }
+      : /* the picture tiles and the footer's "Collections" are the tour store's own categories (demoData.ts), each opening
+           its products as a real store's do (sections.tsx linkCategory), not Misk's sample words */
+        x.type === "tiles"
+        ? { ...x, settings: { ...x.settings, items: demoCategories.map((k, i) => ({ image: k.image, label: k.name, link: "products", chip: i === 1 ? ("dark" as const) : ("light" as const) })) } }
+        : x,
+  );
+  c.footer.columns = c.footer.columns?.map((col) => (col.id === "shop" ? { ...col, links: demoCategories.map((k) => ({ id: `shop-${k.name.en.toLowerCase().replace(/\W+/g, "-")}`, label: k.name, link: "products", visible: true })) } : col));
   return c;
 }
+
+/* The tour store's categories, as its products have them (demoData.ts), each with one of its products' photos */
+const demoCategories: { name: Bi; image: string }[] = [
+  { name: bi("Perfumes", "عطور"), image: "/demo/perfume/p3.jpg" },
+  { name: bi("Oils", "دهون"), image: "/demo/perfume/p8.jpg" },
+  { name: bi("Body mists", "معطّرات جسم"), image: "/demo/perfume/p10.jpg" },
+  { name: bi("Gifts", "هدايا"), image: "/demo/perfume/p11.jpg" },
+];
 
 export const demoReviews = (d: DemoStore, lang: "en" | "ar"): Review[] => d.reviews.map((r) => ({ name: r.name[lang], text: r.text[lang], stars: r.stars }));

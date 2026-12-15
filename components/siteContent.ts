@@ -11,7 +11,7 @@
 
 export type Bi = { en: string; ar: string };
 /** A link: its words in both languages and where it goes. An empty `href` hides the link instead of a dead "#".
-    `soon`: a part that does not exist yet (pricing): the English page marks it "Later". */
+    `soon`: a part that does not exist yet (pricing): it gets a «قريبًا» / "Coming soon" badge (home.css a[data-pricing]). */
 export type SiteLink = { label: Bi; href: string; soon?: boolean };
 /** A heading with one word in the orange calligraphic hand: before, the word, after (partGap puts the spaces) */
 export type Headline = { before: Bi; highlight: Bi; after: Bi };
@@ -77,8 +77,6 @@ export type SiteContent = {
     /** the language link: the other language's name, and what it does */
     otherLang: Bi;
     otherLangLabel: Bi;
-    darkMode: Bi;
-    lightMode: Bi;
     login: SiteLink;
     start: SiteLink;
     /** what "Start free" says, and where it goes, for a merchant who is signed in */
@@ -167,6 +165,8 @@ const LOGIN = link("Log in", "تسجيل الدخول", "/signup?tab=login");
 const CREATE = link("Create your store for free", "أنشئ متجرك مجانًا", "/signup");
 const DEMO = link("Try the demo", "تجربة المنصة", "/demo");
 const THEMES = link("Themes", "الثيمات", "/solutions/themes");
+/* no pricing page yet: the tab leads to the FAQ on the landing page and wears the "Coming soon" badge */
+const PRICING: SiteLink = { ...link("Pricing", "الأسعار", "#faq"), soon: true };
 
 /** Today's landing page, word for word. Links that pointed nowhere ("#") have an empty address, so they stay hidden until
     an address is added here. */
@@ -177,7 +177,7 @@ export const SITE_DEFAULTS: SiteContent = {
     skip: bi("Skip to content", "تخطَّ إلى المحتوى"),
     solutions: bi("Solutions", "الحلول"),
     solutionLinks: SOLUTIONS,
-    links: [link("Industries", "القطاعات", "/industries"), THEMES],
+    links: [link("Industries", "القطاعات", "/industries"), THEMES, PRICING],
     resources: bi("Resources", "الموارد"),
     resourceLinks: RESOURCES,
     more: bi("More", "المزيد"),
@@ -185,8 +185,6 @@ export const SITE_DEFAULTS: SiteContent = {
     close: bi("Close menu", "إغلاق القائمة"),
     otherLang: bi("العربية", "English"),
     otherLangLabel: bi("التبديل إلى العربية", "Switch to English"),
-    darkMode: bi("Dark mode", "الوضع الداكن"),
-    lightMode: bi("Light mode", "الوضع الفاتح"),
     login: LOGIN,
     start: START,
     dashboard: bi("Dashboard", "لوحة التحكم"),

@@ -2,10 +2,14 @@ import type { NextRequest } from "next/server";
 import { cleanLine, visibleLength } from "@/components/safe";
 import { seal } from "./crypto";
 import { db } from "./db";
+import { orderNoticeSoon } from "./orderNotices";
+import { invoiceEmailSoon } from "./invoiceEmails";
 import { emailNotice, emailStockNotices, notify } from "./notify";
 import { audit, type Staff } from "./staff";
 import { holdsStockAfter } from "@/components/safeOrder";
-import { holdsStockNow, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
+import { cliqOpenFor } from "./commission";
+import { archiveSet, deliveredSet, holdsStockNow, keepCliqAfterUndelivered, levelOf, moveOrderStock, paidSet, shopLock, type ShipState } from "./storeOrders";
+import { SHIP_LEVELS, type ShipLevel } from "@/components/diwan/platformSettings";
 import type { StockAlert } from "./stockAlerts";
 
 /* Diwan > Dukkan Ship > Orders: the store orders Dukkan Ship takes to the customer (store_orders.ship_by = 'dukkan',
@@ -32,6 +36,14 @@ const TAB_SQL: Record<ShipTab, string> = {
 
 const PAGE = 50;
 
+/* The speed filter (one speed, or every one) and the order the list comes in: newest first, or fastest first (same day,
+   then express, then standard, each newest first) so the couriers see what must go out today on top. An order from
+   before speeds (ship_level NULL) is standard. */
+export type ShipSpeedFilter = ShipLevel | "all";
+export const isSpeedFilter = (v: unknown): v is ShipSpeedFilter => v === "all" || SHIP_LEVELS.includes(v as ShipLevel);
+const LEVEL_SQL = `COALESCE(o.ship_level, 'standard')`;
+const RANK_SQL = `(CASE ${LEVEL_SQL} WHEN 'sameDay' THEN 0 WHEN 'express' THEN 1 ELSE 2 END)`;
+
 export type ShipOrder = {
   id: string;
   number: number;
@@ -45,6 +57,8 @@ export type ShipOrder = {
   delivery: number;
   pay: "cliq" | "cash" | "card";
   payment: "test" | "unpaid" | "paid";
+  /* the speed it is delivered at */
+  level: ShipLevel;
 };
 
 /* the search: a store's name or link, or an order number */
@@ -61,24 +75,28 @@ function searchSql(q: string, params: unknown[]): string {
   return ` AND (${parts.join(" OR ")})`;
 }
 
-/** One batch of the orders in a tab, newest first; `before`: the `next` of the batch before. With every tab's count
-    (for the same search). The private details come opened (db() opens them). */
-export async function listShipOrders(tab: ShipTab, q: string, before: string | null) {
+/** One batch of the orders in a tab, newest first (or fastest first: `fastest`); `before`: the `next` of the batch
+    before. `speed`: only orders at that speed. With every tab's count (for the same search and speed). The private
+    details come opened (db() opens them). */
+export async function listShipOrders(tab: ShipTab, q: string, before: string | null, speed: ShipSpeedFilter = "all", fastest = false) {
   const pool = await db();
   const params: unknown[] = [];
   const search = searchSql(q, params);
+  if (speed !== "all") params.push(speed);
   const from = `FROM store_orders o JOIN shops s ON s.account_id = o.account_id`;
-  const where = `WHERE o.ship_by = 'dukkan'${search}`;
-  const older = before && /^\d{1,18}$/.test(before) ? before : null;
-  const listParams = [...params, ...(older ? [older] : [])];
+  const where = `WHERE o.ship_by = 'dukkan'${search}${speed !== "all" ? ` AND ${LEVEL_SQL} = $${params.length}` : ""}`;
+  /* the batch after: older than the last order (newest first), or, fastest first, after its speed and order ("rank.id") */
+  const cursor = before && (fastest ? /^[0-2]\.\d{1,18}$/ : /^\d{1,18}$/).test(before) ? before : null;
+  const listParams = [...params, ...(cursor ? (fastest ? cursor.split(".").map(Number) : [cursor]) : [])];
+  const after = !cursor ? "" : fastest ? ` AND (${RANK_SQL} > $${listParams.length - 1} OR (${RANK_SQL} = $${listParams.length - 1} AND o.id < $${listParams.length}))` : ` AND o.id < $${listParams.length}`;
   const [rows, counts] = await Promise.all([
     pool.query(
       `SELECT o.id, o.number, o.created_at, o.status, o.items, o.delivery_fee, o.total, o.payment_method, o.payment_status,
               o.customer_name, o.customer_phone, o.customer_email, o.city, o.address, o.notes,
-              o.ship_state, o.ship_note, o.ship_at, st.name AS ship_by_name,
+              o.ship_state, o.ship_note, o.ship_at, o.ship_level, ${RANK_SQL} AS rank, st.name AS ship_by_name,
               s.account_id AS shop_id, s.name AS shop_name, s.slug, s.phone AS shop_phone, s.pickup_city, s.pickup_address
-         ${from} LEFT JOIN staff st ON st.id = o.ship_staff ${where} AND ${TAB_SQL[tab]}${older ? ` AND o.id < $${listParams.length}` : ""}
-        ORDER BY o.id DESC LIMIT ${PAGE + 1}`,
+         ${from} LEFT JOIN staff st ON st.id = o.ship_staff ${where} AND ${TAB_SQL[tab]}${after}
+        ORDER BY ${fastest ? `${RANK_SQL}, ` : ""}o.id DESC LIMIT ${PAGE + 1}`,
       listParams,
     ),
     pool.query(
@@ -91,7 +109,7 @@ export async function listShipOrders(tab: ShipTab, q: string, before: string | n
   const c = counts.rows[0] as Record<ShipTab, number>;
   return {
     rows: page.map(shipRow),
-    next: more ? String(page[page.length - 1].id) : null,
+    next: more ? (fastest ? `${page[page.length - 1].rank}.${page[page.length - 1].id}` : String(page[page.length - 1].id)) : null,
     total: c[tab],
     counts: c,
   };
@@ -130,6 +148,7 @@ function shipRow(r: Record<string, any>): ShipOrder {
     delivery: Number(r.delivery_fee),
     pay: r.payment_method,
     payment: r.payment_status === "paid" ? "paid" : r.payment_status === "unpaid" ? "unpaid" : "test",
+    level: levelOf(r.ship_level),
   };
 }
 
@@ -189,15 +208,24 @@ export async function markShipOrder(req: NextRequest, me: Staff, id: string, bod
         alerts = m.alerts;
       }
     }
+    /* an undone delivery: whether CliQ was open to the store before it (keepCliqAfterUndelivered below) */
+    const undelivered = o.status === "delivered" && status !== "delivered";
+    const cliqWasOpen = undelivered && (await cliqOpenFor(o.account_id, c));
     await c.query(
-      `UPDATE store_orders SET ship_state = $2, ship_note = $3, ship_at = $4, ship_staff = $5, status = $6, ${paidSet("$6")}, stock_taken = $7${items !== null ? ", items = $8" : ""}, updated_at = now() WHERE id = $1`,
+      `UPDATE store_orders SET ship_state = $2, ship_note = $3, ship_at = $4, ship_staff = $5, status = $6, ${paidSet("$6")}, ${deliveredSet("$6")}, ${archiveSet("$6")}, stock_taken = $7${items !== null ? ", items = $8" : ""}, updated_at = now() WHERE id = $1`,
       [id, state, state === "failed" ? seal(note) : null, state === "waiting" ? null : new Date(), state === "waiting" ? null : me.id, status, holds, ...(items !== null ? [items] : [])],
     );
+    /* an undone delivery may take the store below Silver: CliQ stays when it was open and is its only way to pay */
+    if (undelivered) await keepCliqAfterUndelivered(c, o.account_id, cliqWasOpen);
     if (state === "delivered" && o.ship_state !== "delivered") await notify(o.account_id, "shipDelivered", { number: o.number }, c);
     if (state === "failed") await notify(o.account_id, "shipFailed", { number: o.number, note }, c);
     await c.query("COMMIT");
     if (state === "failed") emailNotice(o.account_id, "shipFailed", { number: o.number, note });
     emailStockNotices(o.account_id, alerts);
+    /* Dukkan delivered it: the customer's "delivered" email (server/orderNotices.ts), as when the merchant marks it */
+    if (status === "delivered" && o.status !== "delivered") orderNoticeSoon(o.account_id, id, status);
+    /* and his invoice, when the store sends it at delivery or an earlier stage this jump passed (server/invoiceEmails.ts) */
+    if (status === "delivered" && o.status !== "delivered") invoiceEmailSoon(o.account_id, id, status);
     done = { account: o.account_id, number: Number(o.number), from: o.ship_state };
   } catch (e) {
     await c.query("ROLLBACK").catch(() => {});

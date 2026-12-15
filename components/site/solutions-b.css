@@ -1,5 +1,5 @@
 /* The store design, marketing and themes pages (components/site/storeDesign.tsx, marketing.tsx, themes.tsx): only what
-   components/home.css lacks. Colours from its palette variables, so dark mode follows. */
+   components/home.css lacks. Colours from its palette variables. */
 
 /* a row's picture with a phone laid over its corner */
 .lp .sb-media{position:relative}

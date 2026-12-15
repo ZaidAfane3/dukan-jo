@@ -14,6 +14,8 @@ import { blind, plainText, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
 import { campaignFoot, campaignTestSubject } from "./emailWords";
+import { resendTurn } from "./resendPace";
+import { readSetting } from "./settings";
 
 /* Marketing campaigns (Marketing > Campaigns; tables store_campaigns, store_campaign_recipients, store_unsubscribes in
    server/schema.ts; the rules of the texts and the audience in components/campaignRules.ts).
@@ -27,7 +29,8 @@ import { campaignFoot, campaignTestSubject } from "./emailWords";
    Starting one ("Send now", startCampaign) fixes its recipients in one transaction: the campaign must still be a draft
    (so a double click or a second tab starts it once), the store not suspended, email set up, and the store under its 3
    campaigns a day (one that failed with none sent doesn't count). Then a worker in this server (kickCampaigns) sends it
-   in batches of BATCH through Resend's batch sending, one request every PACE_MS for all stores together (Resend allows a
+   in batches of BATCH through Resend's batch sending, each request on its turn of the one clock all bulk email shares
+   (server/resendPace.ts: one request every PACE_MS for all stores' campaigns and «ذكّر الكل» together; Resend allows a
    few requests a second for the whole of Dukkan, and sign-in codes must still get through). Every batch carries its own
    key (Resend's Idempotency-Key):
    - a batch whose answer never came (a restart, a timeout) is sent again with the same key, which Resend answers without
@@ -43,15 +46,23 @@ import { campaignFoot, campaignTestSubject } from "./emailWords";
    store's emails for PAUSE_DAYS or unsubscribes from them, with an optional reason kept only as a count), plus a
    List-Unsubscribe header naming that same page, so mail apps offer their own "Unsubscribe" too. There is no one-click
    unsubscribe (no List-Unsubscribe-Post): the owner wants every unsubscribe confirmed by the address typed on the page.
-   Dukkan's staff can stop a campaign that is sending (Diwan > Campaigns, stopCampaign): the rest is not sent and the merchant is told. Staff see counts, never the recipients. */
+   Dukkan's staff can stop a campaign that is sending (Diwan > Campaigns, stopCampaign): the rest is not sent and the merchant is told. Staff see counts, never the recipients.
+
+   Opened and clicked (the mock-up's numbers on each campaign): while Diwan's campaign_tracking is on, a campaign started
+   then is `tracked`, and each of its emails carries a tiny picture (/api/public/campaigns/open) and sends its button
+   through /api/public/campaigns/click, which goes on to the merchant's own link. Both name the campaign and the reader's
+   fingerprint with a signature (trackToken), so nobody can count for another reader or campaign. Each reader counts once
+   for opened and once for clicked (a click counts as opened too: some mail apps never load pictures), on their row, and
+   the campaign keeps the totals. Counts only: the merchant never learns who. With the setting off, the merchant sees no
+   such numbers and the two links record nothing (they still show the picture and go on to the link). */
 
 /* the most drafts one store keeps */
 const DRAFTS_MAX = 100;
 /* one page of the merchant's list */
 const LIST_PAGE = 30;
-/* emails per request to Resend (it takes up to 100), and the wait between two requests, for all stores together */
+/* emails per request to Resend (it takes up to 100); the wait between two requests is server/resendPace.ts's, shared
+   with «ذكّر الكل» */
 const BATCH = 50;
-const PACE_MS = 1_200;
 /* a batch handed to Resend with no outcome noted for this long belongs to a process that is gone: it is sent again */
 const STALE_MINUTES = 3;
 /* Resend keeps a key 24 hours: a batch still unanswered after this many hours is counted failed, never sent again */
@@ -84,6 +95,54 @@ export function readUnsubToken(t: unknown): { accountId: string; hash: string } 
   const want = Buffer.from(unsubSig(m[1], m[2]));
   const got = Buffer.from(m[3]);
   return want.length === got.length && timingSafeEqual(want, got) ? { accountId: m[1], hash: m[2] } : null;
+}
+
+/* ---------------- opened and clicked ---------------- */
+
+/* the signature of a counting link: a keyed fingerprint of the campaign and the reader's fingerprint */
+const trackSig = (campaignId: string, hash: string) => blind(`campaign-track:${campaignId}:${hash}`).slice(0, 32);
+const TRACK = /^(\d{1,18})-([0-9a-f]{64})-([0-9a-f]{32})$/;
+const trackToken = (campaignId: string, hash: string) => `${campaignId}-${hash}-${trackSig(campaignId, hash)}`;
+/** The counting picture's and the counting button's addresses (app/api/public/campaigns/open and /click) */
+const openUrl = (token: string) => `https://${SITE_HOST}/api/public/campaigns/open?t=${token}`;
+const clickUrl = (token: string) => `https://${SITE_HOST}/api/public/campaigns/click?t=${token}`;
+
+function readTrackToken(t: unknown): { campaignId: string; hash: string } | null {
+  const m = typeof t === "string" ? TRACK.exec(t) : null;
+  if (!m) return null;
+  const want = Buffer.from(trackSig(m[1], m[2]));
+  const got = Buffer.from(m[3]);
+  return want.length === got.length && timingSafeEqual(want, got) ? { campaignId: m[1], hash: m[2] } : null;
+}
+
+/** Counts one reader of a tracked campaign as having opened it (`click` false) or pressed its button (`click` true: opened
+    too), each once; nothing while Diwan's campaign_tracking is off. Gives the campaign's button link for a click (where the
+    reader goes on to), or null (a link that isn't real: the caller sends them to the store's site). */
+export async function noteCampaignView(t: unknown, click: boolean): Promise<{ url: string | null }> {
+  const k = readTrackToken(t);
+  if (!k) return { url: null };
+  const pool = await db();
+  const { rows } = await pool.query(`SELECT button_url, tracked FROM store_campaigns WHERE id = $1`, [k.campaignId]);
+  if (!rows[0]) return { url: null };
+  const url = text(rows[0].button_url) || null;
+  if (rows[0].tracked !== true || !(await readSetting("campaign_tracking")).on) return { url };
+  /* one statement: the reader's row (locked, so two loads at once count once) marks the first open and the first click,
+     and the campaign's totals grow by exactly what was marked. A reader whose email is still being handed over counts too. */
+  await pool.query(
+    `WITH old AS (
+       SELECT opened_at, clicked_at FROM store_campaign_recipients
+        WHERE campaign_id = $1 AND contact_hash = $2 AND status IN ('sending', 'sent') FOR UPDATE),
+     r AS (
+       UPDATE store_campaign_recipients x SET opened_at = COALESCE(x.opened_at, now()),
+              clicked_at = CASE WHEN $3::boolean THEN COALESCE(x.clicked_at, now()) ELSE x.clicked_at END
+         FROM old WHERE x.campaign_id = $1 AND x.contact_hash = $2 AND (old.opened_at IS NULL OR ($3::boolean AND old.clicked_at IS NULL))
+       RETURNING old.opened_at IS NULL AS first_open, ($3::boolean AND old.clicked_at IS NULL) AS first_click)
+     UPDATE store_campaigns c SET opened = c.opened + (SELECT count(*) FROM r WHERE first_open)::int,
+                                  clicked = c.clicked + (SELECT count(*) FROM r WHERE first_click)::int
+      WHERE c.id = $1 AND EXISTS (SELECT 1 FROM r)`,
+    [k.campaignId, k.hash, click],
+  );
+  return { url };
 }
 
 /* the rows of store_unsubscribes that still keep someone out: an unsubscribe for good (no paused_until), or a pause
@@ -208,7 +267,7 @@ const parse = (v: unknown): unknown => {
   }
 };
 /* the store's link name, the name its customers know it by (as a cart reminder names it), its status and its logo */
-async function shopOf(q: Q, accountId: string): Promise<Shop | null> {
+export async function shopOf(q: Q, accountId: string): Promise<Shop | null> {
   const { rows } = await q.query(
     `SELECT s.slug, s.name, s.status, d.value AS setup FROM shops s LEFT JOIN store_data d ON d.account_id = s.account_id AND d.key = 'seen-setup' WHERE s.account_id = $1`,
     [accountId],
@@ -293,6 +352,9 @@ export type CampaignRow = {
   sent: number;
   failed: number;
   skipped: number;
+  /* readers who opened it and who pressed its button, each once (null: it carries no counting) */
+  opened: number | null;
+  clicked: number | null;
   /* why it failed or stopped: "no-sender" (email not set up), "dukkan" (stopped by Dukkan), "suspended", "mobile-soon" */
   note: string | null;
   createdAt: string;
@@ -322,6 +384,8 @@ function rowOf(r: Record<string, unknown>): Campaign {
     sent: Number(r.sent) || 0,
     failed: Number(r.failed) || 0,
     skipped: Number(r.skipped) || 0,
+    opened: r.tracked === true ? Number(r.opened) || 0 : null,
+    clicked: r.tracked === true ? Number(r.clicked) || 0 : null,
     note: r.note ? String(r.note) : null,
     createdAt: iso(r.created_at) as string,
     updatedAt: iso(r.updated_at) as string,
@@ -330,7 +394,7 @@ function rowOf(r: Record<string, unknown>): Campaign {
   };
 }
 const COLUMNS = `id, channel, status, subject, heading, body, button_label, button_url, audience, recipients, sent, failed, skipped, note,
-                 created_at, updated_at, started_at, finished_at`;
+                 created_at, updated_at, started_at, finished_at, tracked, opened, clicked`;
 /* the list carries no full texts (they can be long): one campaign's come with campaignOf */
 const listed = (c: Campaign): CampaignRow => {
   const { heading: _h, body: _b, buttonLabel: _l, buttonUrl: _u, ...row } = c;
@@ -378,6 +442,8 @@ export async function listCampaigns(accountId: string, before: string | null) {
     today: { used: Number(s?.today) || 0, max: CAMPAIGNS_PER_DAY },
     emailOn: emailOn(),
     mobileOn: MOBILE_SENDING,
+    /* Diwan's campaign_tracking: off, the page shows no Opened / Clicked */
+    tracking: (await readSetting("campaign_tracking")).on,
     slug: shop?.slug ?? "",
     unsubPage: await unsubMessageOf(accountId),
   };
@@ -489,9 +555,9 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
       );
     }
     const up = await c.query(
-      `UPDATE store_campaigns SET status = 'sending', recipients = $3, sender = $4, started_at = now(), updated_at = now(), note = NULL
+      `UPDATE store_campaigns SET status = 'sending', recipients = $3, sender = $4, started_at = now(), updated_at = now(), note = NULL, tracked = $5
         WHERE id = $1 AND account_id = $2 RETURNING ${COLUMNS}`,
-      [id, accountId, people.length, plainText(shop.store)],
+      [id, accountId, people.length, plainText(shop.store), cur.channel === "email" && (await readSetting("campaign_tracking")).on],
     );
     await c.query("COMMIT");
     started = listed(rowOf(up.rows[0]));
@@ -507,11 +573,11 @@ export async function startCampaign(accountId: string, id: string): Promise<Star
 
 /* ---------------- the email ---------------- */
 
-type Sending = { id: string; accountId: string; status: string; channel: CampaignChannel; shopStatus: string; content: CampaignContent; sender: string };
+type Sending = { id: string; accountId: string; status: string; channel: CampaignChannel; shopStatus: string; content: CampaignContent; sender: string; tracked: boolean };
 
 async function sendingOf(q: Q, id: string): Promise<Sending | null> {
   const { rows } = await q.query(
-    `SELECT c.id, c.account_id, c.status, c.channel, c.subject, c.heading, c.body, c.button_label, c.button_url, c.sender, s.status AS shop_status
+    `SELECT c.id, c.account_id, c.status, c.channel, c.subject, c.heading, c.body, c.button_label, c.button_url, c.sender, c.tracked, s.status AS shop_status
        FROM store_campaigns c LEFT JOIN shops s ON s.account_id = c.account_id WHERE c.id = $1`,
     [id],
   );
@@ -526,14 +592,18 @@ async function sendingOf(q: Q, id: string): Promise<Sending | null> {
     shopStatus: String(r.shop_status ?? ""),
     content: { channel, subject: text(r.subject), heading: text(r.heading), body: text(r.body), buttonLabel: text(r.button_label), buttonUrl: text(r.button_url) },
     sender: text(r.sender),
+    tracked: r.tracked === true,
   };
 }
 
 /** One reader's email of a campaign. The same campaign and reader always give the very same email (so a batch sent again
     under its key is the same request). All of it is in ONE language, the campaign's (owner rule: an email is never in
-    two languages): the line under it and the unsubscribe page it opens too, whatever language the reader signed up in. */
-function emailOf(accountId: string, sender: string, c: CampaignContent, to: string, hash: string, subject = c.subject): Email {
+    two languages): the line under it and the unsubscribe page it opens too, whatever language the reader signed up in.
+    `track`: the campaign's id when it is tracked (the top of this file): its counting picture, and its button through
+    the counting link. */
+function emailOf(accountId: string, sender: string, c: CampaignContent, to: string, hash: string, subject = c.subject, track: string | null = null): Email {
   const token = unsubToken(accountId, hash);
+  const counted = track ? trackToken(track, hash) : null;
   const lang = campaignLang(c);
   const foot = campaignFoot(lang, sender);
   return {
@@ -543,7 +613,8 @@ function emailOf(accountId: string, sender: string, c: CampaignContent, to: stri
     sender,
     ...(c.heading ? { heading: c.heading } : {}),
     text: c.body,
-    ...(c.buttonLabel && c.buttonUrl ? { button: { label: c.buttonLabel, url: c.buttonUrl } } : {}),
+    ...(c.buttonLabel && c.buttonUrl ? { button: { label: c.buttonLabel, url: counted ? clickUrl(counted) : c.buttonUrl } } : {}),
+    ...(counted ? { pixel: openUrl(counted) } : {}),
     foot: { lang, text: foot.text, link: { label: foot.unsubscribe, url: unsubPage(token, lang) } },
     /* the mail app's own "Unsubscribe" opens the same page (no one-click POST: see the top of this file) */
     headers: { "List-Unsubscribe": `<${unsubPage(token, lang)}>` },
@@ -630,8 +701,8 @@ async function work(): Promise<void> {
     for (const r of rows) {
       const out = await sendBatch(pool, String(r.id));
       if (out === "sent") sentAny = true;
+      /* each request waits for its own turn (resendTurn, in sendUnderKey) */
       if (out === "busy") wait = Math.max(wait, 15_000);
-      if (out !== "idle") await sleep(PACE_MS);
     }
     if (wait) await sleep(wait);
     /* nothing to do but batches another process is still sending: look again in a while */
@@ -776,12 +847,15 @@ async function sendBatch(pool: Pool, id: string): Promise<Outcome> {
 const unclear = (status: number) => status === 0 || status >= 500;
 
 /** Sends one request under its key, and again under the same key (which Resend answers without sending twice) while the
-    answer is unclear, a few times. `maybe`: whether any try under this key, this time or before, may have gone out. */
+    answer is unclear, a few times; every try on its turn of the shared clock (resendTurn). `maybe`: whether any try under
+    this key, this time or before, may have gone out. */
 async function sendUnderKey(emails: Email[], key: string, maybe: boolean): Promise<{ status: number; maybe: boolean }> {
+  await resendTurn();
   let status = await sendEmailBatch(emails, key);
   maybe ||= unclear(status);
   for (let i = 0; i < 2 && unclear(status); i++) {
     await sleep(5_000 * (i + 1));
+    await resendTurn();
     status = await sendEmailBatch(emails, key);
   }
   return { status, maybe };
@@ -818,7 +892,7 @@ async function deliver(pool: Pool, s: Sending, key: string, rows: { contact_hash
   /* always in the same order: a batch sent again must be the very same request, or Resend refuses its key (409) */
   rows = [...rows].sort((a, b) => (a.contact_hash < b.contact_hash ? -1 : a.contact_hash > b.contact_hash ? 1 : 0));
   const hashes = rows.map((r) => r.contact_hash);
-  const emails = rows.map((r) => emailOf(s.accountId, s.sender, s.content, String(r.contact), r.contact_hash));
+  const emails = rows.map((r) => emailOf(s.accountId, s.sender, s.content, String(r.contact), r.contact_hash, s.content.subject, s.tracked ? s.id : null));
   const { status, maybe } = await sendUnderKey(emails, key, again);
   const verdict = verdictOf(status, maybe);
   if (verdict === "sent") return (await settle(pool, s.id, hashes, "sent"), "sent");
@@ -870,7 +944,6 @@ async function deliver(pool: Pool, s: Sending, key: string, rows: { contact_hash
     else if (v === "back") later.push(hashes[i]);
     else if (v === "failed" || v === "refused") failed += await settle(pool, s.id, [hashes[i]], "failed");
     /* "keep": left under its own key for resumeStale */
-    await sleep(PACE_MS);
   }
   await giveBack(pool, s.id, later);
   console.error(`[campaigns] campaign ${s.id}: a batch was refused (${status}); sent one by one: ${sent} sent, ${failed} failed, ${later.length} for later`);
@@ -910,7 +983,6 @@ async function resumeStale(pool: Pool): Promise<void> {
       continue;
     }
     await deliver(pool, s, String(b.batch), mine.rows, true);
-    await sleep(PACE_MS);
   }
 }
 

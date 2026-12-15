@@ -526,7 +526,7 @@ function Claim({ lang, t }: { lang: Lang; t: Words }) {
             />
           </div>
           {(spelled || dropped) && (
-            <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{spelled ? t.spelled : slugDroppedText[lang]}</p>
+            <p className="mt-2 text-xs text-amber-700">{spelled ? t.spelled : slugDroppedText[lang]}</p>
           )}
           <div id="claim-status" aria-live="polite" className="min-h-[1.5rem]">
             {result && <Answer result={result} slug={slug} t={t} others={others} onPick={choose} onAgain={() => setAgain((n) => n + 1)} />}
@@ -544,7 +544,7 @@ function Answer({ result, slug, t, others, onPick, onAgain }: { result: Result; 
   );
   const cross = "M6 6l12 12M18 6 6 18";
   if (result === "short") return <p className={`${line} font-normal text-muted`}>{t.short}</p>;
-  if (result === "invalid") return <p className={`${line} text-rose-600 dark:text-rose-400`}>{icon(cross, "")}{t.invalid}</p>;
+  if (result === "invalid") return <p className={`${line} text-rose-600`}>{icon(cross, "")}{t.invalid}</p>;
   if (result === "checking")
     return (
       <p className={`${line} text-muted`}>
@@ -555,16 +555,16 @@ function Answer({ result, slug, t, others, onPick, onAgain }: { result: Result; 
   if (result === "available")
     return (
       <div className="mt-5 rounded-2xl bg-emerald-500/10 p-4 sm:p-5">
-        <p className="flex items-start gap-2 font-bold text-emerald-700 dark:text-emerald-300">{icon("m5 12 5 5 9-10", "")}{t.available}</p>
+        <p className="flex items-start gap-2 font-bold text-emerald-700">{icon("m5 12 5 5 9-10", "")}{t.available}</p>
         <p dir="ltr" className="mt-2 text-start text-base font-bold [overflow-wrap:anywhere] sm:text-lg">{STORE_PREFIX}<wbr />{slug}</p>
         <p className="mt-2 text-sm text-muted">{t.availableSub}</p>
         <a href="/signup" className={`${cta} mt-4 inline-block`}>{t.useIt}</a>
       </div>
     );
-  if (result === "slow-down") return <p className={`${line} text-amber-700 dark:text-amber-300`}>{t.slow}</p>;
+  if (result === "slow-down") return <p className={`${line} text-amber-700`}>{t.slow}</p>;
   if (result === "error")
     return (
-      <p className={`${line} flex-wrap text-rose-600 dark:text-rose-400`}>
+      <p className={`${line} flex-wrap text-rose-600`}>
         {t.error}
         <button type="button" onClick={onAgain} className="text-primary underline underline-offset-2">{t.retry}</button>
       </p>
@@ -572,7 +572,7 @@ function Answer({ result, slug, t, others, onPick, onAgain }: { result: Result; 
   const [head, sub] = result === "ours" ? [t.ours, t.oursSub] : [result === "taken" ? t.taken : t.reserved, ""];
   return (
     <div className="mt-4">
-      <p className="flex items-start gap-2 text-sm font-semibold text-rose-600 dark:text-rose-400">{icon(cross, "")}{head}</p>
+      <p className="flex items-start gap-2 text-sm font-semibold text-rose-600">{icon(cross, "")}{head}</p>
       {sub && <p className="mt-1 text-sm text-muted">{sub}</p>}
       {others.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">

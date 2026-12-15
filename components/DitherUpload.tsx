@@ -638,7 +638,7 @@ export function DitherUpload({
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const s = st.current;
-      /* Dukkan's own colours (and the dark theme's), read again now and then so a theme switch lands */
+      /* Dukkan's own colours, read again now and then so a change of colours lands */
       if (now - colorsAt > 1000) {
         colorsAt = now;
         const cs = getComputedStyle(zone);

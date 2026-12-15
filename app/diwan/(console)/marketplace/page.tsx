@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { askText } from "@/components/diwan/dialogs";
-import { Badge, Btn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, PageHead, send, td, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { useSaveState } from "@/components/StatefulButton";
 import { MarketplaceSkeleton } from "@/components/diwan/skeletons";
 
 /* The theme and app marketplace: outside developers, what they sent in and where each item is on its way to the store
@@ -22,15 +23,16 @@ type Data = { developers: Dev[]; items: Item[] };
 const NEXT: Record<ItemStatus, ItemStatus[]> = {
   sent: ["checking", "rejected"], checking: ["approved", "rejected"], approved: ["live", "rejected"], rejected: ["checking"], live: ["removed"], removed: ["live"],
 };
-const itemTone: Record<ItemStatus, Tone> = { sent: "blue", checking: "amber", approved: "primary", rejected: "red", live: "green", removed: "grey" };
+/* the mock-up's pills (html:1336): pale yellow while it waits for review, pale green once live */
+const itemTone: Record<ItemStatus, Tone> = { sent: "amber", checking: "amber", approved: "primary", rejected: "red", live: "green", removed: "grey" };
 const devTone: Record<DevStatus, Tone> = { waiting: "amber", approved: "green", blocked: "red" };
 
 function useWords() {
   const t = useT();
   return {
-    item: (s: ItemStatus) => ({ sent: t("Sent", "مُرسل"), checking: t("Checking", "قيد الفحص"), approved: t("Approved", "مقبول"), rejected: t("Rejected", "مرفوض"), live: t("Live", "منشور"), removed: t("Removed", "مُزال") })[s],
+    item: (s: ItemStatus) => ({ sent: t("To review", "للمراجعة"), checking: t("Checking", "قيد الفحص"), approved: t("Approved", "مقبول"), rejected: t("Rejected", "مرفوض"), live: t("Live", "منشور"), removed: t("Removed", "مُزال") })[s],
     move: (s: ItemStatus) => ({ sent: "", checking: t("Start checking", "بدء الفحص"), approved: t("Approve", "قبول"), rejected: t("Reject", "رفض"), live: t("Put live", "نشر"), removed: t("Take down", "إزالة") })[s],
-    dev: (s: DevStatus) => ({ waiting: t("Waiting", "بانتظار الموافقة"), approved: t("Approved", "مقبول"), blocked: t("Blocked", "محظور") })[s],
+    dev: (s: DevStatus) => ({ waiting: t("To review", "للمراجعة"), approved: t("Approved", "مقبول"), blocked: t("Blocked", "محظور") })[s],
   };
 }
 
@@ -39,8 +41,17 @@ export default function MarketplacePage() {
   const s = useApi<Data>("/api/diwan/marketplace");
   return (
     <div>
-      <PageHead title={t("Developers", "المطورون")} sub={t("Themes and apps made by outside developers. Dukkan's own theme store is on the Themes page.", "ثيمات وتطبيقات من مطورين خارجيين. متجر ثيمات دكان في صفحة الثيمات.")} />
-      <p className="mb-6 rounded-xl bg-amber-500/15 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+      {/* the mock-up's heading (html:1336): «أعمال المطورين», no line under it */}
+      <PageHead
+        title={t("Developers", "المطورون")}
+        headline={
+          <>
+            {t("Work from ", "أعمال ")}
+            <Accent>{t("developers", "المطورين")}</Accent>
+          </>
+        }
+      />
+      <p className="mb-6 rounded-xl bg-dk-warn-tint px-3 py-2 text-sm text-dk-warn">
         {t("There is no developer portal yet: developers send their work to Dukkan directly, and staff enter it here.", "لا توجد بوابة للمطورين بعد: يرسل المطورون أعمالهم إلى دكان مباشرة، ويدخلها الفريق هنا.")}
       </p>
       <Loaded s={s} skeleton={<MarketplaceSkeleton />}>
@@ -94,29 +105,31 @@ function Items({ data, reload }: { data: Data; reload: () => void }) {
       {form !== null && <ItemForm item={form === "new" ? null : form} devs={data.developers} onDone={() => { setForm(null); reload(); }} />}
       {err && <p role="alert" className="mb-3 text-sm text-red-600">{err}</p>}
       <DataTable
-        head={[t("Item", "العنصر"), t("Developer", "المطور"), t("Price", "السعر"), t("Step", "المرحلة"), t("Reviewer note", "ملاحظة المراجع"), ""]}
+        /* the mock-up's three columns first, «المطور / العمل / الحالة» (html:1336); price, the reviewer's note and the
+           steps after them */
+        head={[t("Developer", "المطور"), t("Work", "العمل"), t("Status", "الحالة"), t("Price", "السعر"), t("Reviewer note", "ملاحظة المراجع"), ""]}
         empty={data.items.length ? false : t("No items sent in yet.", "لم يُرسل أي عنصر بعد.")}
       >
         {data.items.map((it) => (
           <tr key={it.id}>
+            <td className={`${td} font-semibold`}>{it.developerName ?? t("Dukkan", "دكان")}</td>
             <td className={td}>
-              <p className="font-semibold">{it.name} <span className="text-xs font-normal text-muted">v{it.version}</span></p>
-              <p className="text-xs text-muted">{it.kind === "theme" ? t("Theme", "ثيم") : t("App", "تطبيق")} · <code dir="ltr">{it.key}</code></p>
+              <p className="font-semibold">{it.kind === "theme" ? t(`“${it.name}” theme`, `ثيم «${it.name}»`) : t(`“${it.name}” app`, `تطبيق «${it.name}»`)} <span className="text-xs font-normal text-muted">v{it.version}</span></p>
+              <p className="text-xs text-muted"><code dir="ltr">{it.key}</code></p>
               {it.description && <p className="mt-1 max-w-sm text-xs text-muted">{it.description}</p>}
             </td>
-            <td className={td}>{it.developerName ?? t("Dukkan", "دكان")}</td>
-            <td className={`${td} whitespace-nowrap`}>{it.price > 0 ? f.jod(it.price) : t("Free", "مجاني")}</td>
             <td className={td}>
               <Badge tone={itemTone[it.status]}>{w.item(it.status)}</Badge>
               <p className="mt-1 text-xs text-muted">{f.date(it.updatedAt)}{it.reviewedBy ? ` · ${it.reviewedBy}` : ""}</p>
             </td>
+            <td className={`${td} whitespace-nowrap`}>{it.price > 0 ? f.jod(it.price) : t("Free", "مجاني")}</td>
             <td className={`${td} max-w-xs break-words text-sm`}>{it.note || "—"}</td>
             <td className={`${td} text-end`}>
               <div className="flex flex-wrap justify-end gap-2">
                 {NEXT[it.status].map((to) => (
-                  <Btn key={to} kind={to === "rejected" || to === "removed" ? "ghost" : "primary"} className="h-8 px-3 text-xs" disabled={busy === it.id} onClick={() => move(it, to)}>{w.move(to)}</Btn>
+                  <Btn key={to} kind={to === "rejected" || to === "removed" ? "ghost" : "primary"} className="dk-btn--sm" disabled={busy === it.id} onClick={() => move(it, to)}>{w.move(to)}</Btn>
                 ))}
-                <Btn kind="ghost" className="h-8 px-3 text-xs" onClick={() => setForm(it)}>{t("Edit", "تعديل")}</Btn>
+                <Btn kind="ghost" className="dk-btn--sm" onClick={() => setForm(it)}>{t("Edit", "تعديل")}</Btn>
               </div>
             </td>
           </tr>
@@ -134,14 +147,19 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  /* Save shows the save reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
+  const saving = useSaveState();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.state === "success") return;
     setBusy(true);
+    saving.start();
     setErr("");
     const body = { ...v, price: Number(v.price), developerId: v.developerId || null };
     const r = item ? await send(`/api/diwan/marketplace/items/${item.id}`, "PATCH", body) : await send("/api/diwan/marketplace/items", "POST", body);
     setBusy(false);
-    if (r.ok) onDone();
+    saving.finish(r.ok);
+    if (r.ok) saving.afterSaved(onDone);
     else setErr(r.data?.result === "taken" ? t("An item with this key already exists.", "يوجد عنصر بهذا المفتاح.") : t("Check the key (small English letters, numbers and -), the name, the price and the version.", "تحقق من المفتاح (حروف إنجليزية صغيرة وأرقام و -) والاسم والسعر والإصدار."));
   };
   const label = "mb-1.5 block text-sm font-medium";
@@ -183,7 +201,7 @@ function ItemForm({ item, devs, onDone }: { item: Item | null; devs: Dev[]; onDo
       </div>
       {err && <p role="alert" className="text-sm text-red-600 sm:col-span-2 lg:col-span-3">{err}</p>}
       <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
-        <Btn type="submit" disabled={busy}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save", "حفظ")}</Btn>
+        <SaveBtn type="submit" state={saving.state}>{t("Save", "حفظ")}</SaveBtn>
         <Btn type="button" kind="ghost" onClick={onDone}>{t("Cancel", "إلغاء")}</Btn>
       </div>
     </form>
@@ -218,7 +236,7 @@ function Developers({ devs, reload }: { devs: Dev[]; reload: () => void }) {
             <td className={td}>{f.num(d.sharePct)}%</td>
             <td className={td}>{f.num(d.items)}</td>
             <td className={td}>{f.date(d.createdAt)}</td>
-            <td className={`${td} text-end`}><Btn kind="ghost" className="h-8 px-3 text-xs" onClick={() => setForm(d)}>{t("Edit", "تعديل")}</Btn></td>
+            <td className={`${td} text-end`}><Btn kind="ghost" className="dk-btn--sm" onClick={() => setForm(d)}>{t("Edit", "تعديل")}</Btn></td>
           </tr>
         ))}
       </DataTable>
@@ -232,14 +250,19 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
   const [v, setV] = useState({ name: dev?.name ?? "", email: dev?.email ?? "", company: dev?.company ?? "", status: dev?.status ?? "waiting", sharePct: String(dev?.sharePct ?? 70) });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  /* Save shows the save reaching the server (StatefulButton.tsx); the form closes once it says "Saved" */
+  const saving = useSaveState();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving.state === "success") return;
     setBusy(true);
+    saving.start();
     setErr("");
     const body = { ...v, sharePct: Number(v.sharePct) };
     const r = dev ? await send(`/api/diwan/marketplace/developers/${dev.id}`, "PATCH", body) : await send("/api/diwan/marketplace/developers", "POST", body);
     setBusy(false);
-    if (r.ok) onDone();
+    saving.finish(r.ok);
+    if (r.ok) saving.afterSaved(onDone);
     else setErr(r.data?.result === "taken" ? t("A developer with this email already exists.", "يوجد مطور بهذا البريد.") : t("Check the name, the email and the share (0 to 100).", "تحقق من الاسم والبريد والحصة (من 0 إلى 100)."));
   };
   const label = "mb-1.5 block text-sm font-medium";
@@ -269,7 +292,7 @@ function DevForm({ dev, onDone }: { dev: Dev | null; onDone: () => void }) {
       </div>
       {err && <p role="alert" className="text-sm text-red-600 sm:col-span-2 lg:col-span-5">{err}</p>}
       <div className="flex gap-2 sm:col-span-2 lg:col-span-5">
-        <Btn type="submit" disabled={busy}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save", "حفظ")}</Btn>
+        <SaveBtn type="submit" state={saving.state}>{t("Save", "حفظ")}</SaveBtn>
         <Btn type="button" kind="ghost" onClick={onDone}>{t("Cancel", "إلغاء")}</Btn>
       </div>
     </form>

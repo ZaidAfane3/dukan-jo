@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { usePrefs } from "@/components/Prefs";
 import { MerchantLineText, merchantActionWords, type MerchantLine } from "@/components/diwan/merchantLogWords";
 import { ShopLink, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
-import { Btn, DataTable, field, Loaded, LoadMore, PageHead, td, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { Accent, Btn, field, Loaded, LoadMore, PageHead, Timeline, useMore, useT } from "@/components/diwan/ui";
 import { ActivitySkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 import { oneOf, shaped, useListScroll, useListState } from "@/components/diwan/useListState";
@@ -21,7 +21,6 @@ const LIST = { kind: oneOf(["", "account", "store"]), action: shaped(/^[\w.:-]{1
 
 export default function MerchantLogPage() {
   const t = useT();
-  const f = useFmt();
   const { lang } = usePrefs();
   const [filters, setFilters] = useListState(LIST);
   const [draft, setDraft] = useState<Filters>(filters);
@@ -48,12 +47,15 @@ export default function MerchantLogPage() {
 
   return (
     <div>
+      {/* the mock-up's heading (html:1339): «ماذا حدث», no line under it */}
       <PageHead
         title={t("Merchant log", "سجل التجار")}
-        sub={t(
-          "What merchants did with their accounts and stores: signing in, password and email changes, setup steps, going live and more. Never their products, orders or customers.",
-          "ما فعله التجار في حساباتهم ومتاجرهم: تسجيل الدخول، وتغيير كلمة المرور والبريد، وخطوات الإعداد، والنشر وغيرها. دون منتجاتهم أو طلباتهم أو عملائهم.",
-        )}
+        headline={
+          <>
+            {t("What ", "ماذا ")}
+            <Accent>{t("happened", "حدث")}</Accent>
+          </>
+        }
       />
 
       <ShopOnly id={shop} name={s.data?.shopName} onClear={() => setShop("")} />
@@ -62,6 +64,7 @@ export default function MerchantLogPage() {
         <form onSubmit={apply} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label htmlFor="ml-action" className={label}>{t("What", "ماذا")}</label>
+            {/* PARITY: use <Gooey> for the list and <DatePicker> for the dates */}
             <select
               id="ml-action"
               className={field}
@@ -99,20 +102,16 @@ export default function MerchantLogPage() {
       <Loaded s={s} skeleton={<ActivitySkeleton />}>
         {(d) => (
           <>
-            <DataTable
-              head={[t("When", "الوقت"), t("Store", "المتجر"), t("What happened", "ماذا حدث")]}
-              empty={d.rows.length ? false : t("Nothing in the log matches yet.", "لا يوجد في السجل ما يطابق بعد.")}
-            >
-              {d.rows.map((r) => (
-                <tr key={r.id}>
-                  <td className={`${td} whitespace-nowrap`}>{f.dateTime(r.at)}</td>
-                  <td className={td}>{r.shop ? <ShopLink id={r.shop.id}><bdi>{r.shop.name || t("Unnamed store", "متجر بلا اسم")}</bdi></ShopLink> : "—"}</td>
-                  <td className={`${td} max-w-xl font-medium`}>
-                    <MerchantLineText row={r} t={t} lang={lang} />
-                  </td>
-                </tr>
-              ))}
-            </DataTable>
+            {/* the mock-up's timeline (html:1339): time · diamond · «<store> · <what>» */}
+            <Timeline
+              empty={t("Nothing in the log matches yet.", "لا يوجد في السجل ما يطابق بعد.")}
+              rows={d.rows.map((r) => ({
+                id: r.id,
+                at: r.at,
+                who: r.shop ? <ShopLink id={r.shop.id}><bdi>{r.shop.name || t("Unnamed store", "متجر بلا اسم")}</bdi></ShopLink> : undefined,
+                what: <MerchantLineText row={r} t={t} lang={lang} />,
+              }))}
+            />
             <LoadMore s={s} />
           </>
         )}

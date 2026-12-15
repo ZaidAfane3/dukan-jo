@@ -1,11 +1,12 @@
-import { TicketsSkeleton, SkelPage } from "@/components/diwan/skeletons";
+import { SkelPage } from "@/components/diwan/skeletons";
+import { DeskSkeleton } from "@/components/diwan/TicketDesk";
 
-/* Shown while this route loads: the page in its own shape (components/diwan/skeletons.tsx), the same skeleton its list
-   shows while the data loads, so nothing jumps when it arrives. */
+/* Shown while this route loads: the Tickets page's split box in grey (components/diwan/TicketDesk.tsx), the same rows
+   its list shows while the data loads, so nothing jumps when it arrives. */
 export default function Loading() {
   return (
     <SkelPage tabs filters>
-      <TicketsSkeleton />
+      <DeskSkeleton />
     </SkelPage>
   );
 }

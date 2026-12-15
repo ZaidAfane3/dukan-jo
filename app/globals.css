@@ -4,8 +4,8 @@
 
 /* Colors are stored as RGB channels so Tailwind opacity modifiers work.
    Dukkan's colours (rebrand 2026-11-16): orange on off-white. Off-white is most of the screen (60), orange carries the
-   buttons, the logo and the open part of the sidebar (30), the text is near-black. The dark mode is "Espresso": a deep
-   brown instead of plain black, warm cream text, and a lighter orange with dark text on it. */
+   buttons, the logo and the open part of the sidebar (30), the text is near-black. There is no dark mode: every page is
+   light (owner, 13 Dec 2026). */
 :root {
   --fg: 20 20 20; /* near-black #141414 */
   /* Buttons, small orange text and the open sidebar section use a deeper orange than the logo (#b85c17, 4.6:1 with
@@ -20,7 +20,7 @@
   --page: 248 245 239; /* off-white #f8f5ef */
   --bar: 184 92 23; /* the open section of the dashboard sidebar */
   --on-ink: 255 255 255; /* text on top of --ink surfaces */
-  /* The brand's fixed shades for drawings, mock-ups, the logo and the favicon (the same in light and dark mode). A rebrand
+  /* The brand's fixed shades for drawings, mock-ups, the logo and the favicon. A rebrand
      changes these and the tokens above, nothing else. */
   --brand: 230 119 38; /* rgb(var(--brand)) */
   --brand-2: 242 163 58; /* #f2a33a, the second warm hue for glows */
@@ -29,76 +29,74 @@
   --brand-pale: 255 227 196; /* #ffe3c4 */
   --brand-mist: 255 241 228; /* #fff1e4 */
   --brand-ink: 20 20 20; /* #141414 */
-  --brand-dark: 10 10 10; /* #0a0a0a */
+  --brand-dark: 27 18 12; /* espresso #1b120c (was neutral #0a0a0a; owner, 14 Dec: the dark strips are espresso, never neutral black) */
+
+  /* The merchant dashboard's espresso set (the redesign mock-up, 13 Dec 2026: work-in-progress-dashboard-diwan.html
+     :root). Their own names (dk-*), so the older tokens above keep meaning what every other page expects: `ink` here is
+     still the orange of the website's buttons, while the mock-up's "ink" is espresso. Tailwind: bg-dk-ink, text-dk-muted,
+     border-dk-line, bg-dk-tint… */
+  --dk-ink: 27 18 12; /* espresso #1b120c: text, the main pill button */
+  --dk-ink-2: 52 37 26; /* #34251a: menu rows, softer text */
+  /* The main dark buttons («التالي», «حفظ», «ادفع», «إنشاء…») in the dashboard and Diwan: espresso, a bit lighter than the
+     text (owner, 14 Dec 2026), going to the full espresso on hover. One place for every dark button: .dk-btn--ink, the
+     Tailwind bg-btn-ink / hover:bg-btn-ink-hover, and each page's own dark pill (orders, products, reports, carts, home,
+     wallet .css) read these two. */
+  --dk-btn-ink: 74 54 39; /* #4a3627: the main buttons (owner picked it, 14 Dec 2026) */
+  --dk-btn-ink-hover: 52 37 26; /* #34251a: a step darker under the mouse */
+  --dk-muted: 110 95 82; /* #6e5f52: quiet text */
+  --dk-line: 235 228 218; /* #ebe4da: card and box lines */
+  --dk-soft: 246 242 236; /* #f6f2ec: hovers, soft panels */
+  --dk-hover: 232 217 200; /* #e8d9c8: light espresso brown under the mouse or the arrow keys in every dropdown (owner, 15 Dec) */
+  --dk-cream: 248 245 239; /* #f8f5ef: the light espresso pop-ups at the bottom (undo, notes: .dk-snack; owner, 15 Dec) */
+  --dk-tint: 253 235 220; /* #fdebdc: the brand's pale tint (eyebrow pill, chosen menu row) */
+  --dk-brand-ink: 143 69 18; /* #8f4512: words on the pale tint */
+  --dk-good: 31 122 77; /* #1f7a4d */
+  --dk-good-tint: 227 242 234; /* #e3f2ea */
+  --dk-bad: 192 54 44; /* #c0362c */
+  --dk-bad-tint: 251 230 228; /* #fbe6e4 */
+  --dk-warn: 138 97 0; /* #8a6100 */
+  --dk-warn-tint: 255 244 214; /* #fff4d6 */
+  /* two-tone icons: an espresso outline over one pale-orange shape (owner's icon rule, 9 Dec) */
+  --icon-line: #1b120c;
+  --icon-tint: #fbd9bf;
+  --dk-shadow: 0 1px 2px rgba(27, 18, 12, .06), 0 12px 40px -12px rgba(27, 18, 12, .18);
+  --dk-shadow-lg: 0 2px 4px rgba(27, 18, 12, .06), 0 40px 80px -24px rgba(27, 18, 12, .28);
+  --dk-ease: cubic-bezier(.22, 1, .36, 1);
+  --dk-spring: cubic-bezier(.34, 1.56, .64, 1);
 }
 
-[data-theme="dark"] {
-  --fg: 247 237 227; /* warm cream #f7ede3 */
-  --ink: 240 150 79; /* buttons turn a lighter orange, with dark text (--on-ink) */
-  --on-ink: 19 13 8;
-  --muted: 192 172 153;
-  --primary: 240 150 79; /* lighter orange #f0964f */
-  --deep: 245 182 132;
-  --soft: 52 37 26; /* #34251a */
-  --card: 39 27 19; /* #271b13 */
-  --page: 27 18 12; /* espresso #1b120c */
-  color-scheme: dark;
-}
-
-/* Dashboard pages in dark mode use a neutral dark gray with light orange accents
-   (colors sampled from the reference dashboard). */
-/* Light dashboard: panels, headers and active rows are neutral gray, not the
-   peach tint used on the marketing site. Dark mode sets its own grays below. */
+/* Dashboard: panels, headers and active rows are neutral gray, not the
+   peach tint used on the marketing site. */
 /* .dash-mock: Diwan's small copy of the merchant dashboard (components/diwan/MerchantPreview.tsx) takes the same colors,
    without making the Diwan page around it denser (html:has(.dash) below) */
+/* The redesign (mock-up 13 Dec 2026, html:11-18) turns the dashboard warm: espresso text, warm muted words, a warm soft
+   grey for hovers and panels, and a white page under white cards with thin warm lines. The brand orange stays for links
+   and chosen items. */
 .dash, .dash-mock {
-  --soft: 244 244 245;
-  /* text inside the dashboard is near-black, so the brand orange stays for buttons, links and active items */
-  --fg: 24 24 27; /* #18181b */
+  --soft: 246 242 236; /* #f6f2ec */
+  --fg: 27 18 12; /* espresso #1b120c */
+  --muted: 110 95 82; /* #6e5f52 */
+  --page: 255 255 255;
   color: rgb(var(--fg));
+  /* body text in IBM Plex Sans Arabic, titles and buttons in Readex Pro (mock-up html:17-19) */
+  font-family: var(--font-plex), var(--font-sans), system-ui, sans-serif;
 }
-
-[data-theme="dark"] .dash, [data-theme="dark"] .dash-mock {
-  --page: 27 18 12; /* espresso #1b120c, the same as the site */
-  --card: 39 27 19; /* #271b13 */
-  --soft: 52 37 26; /* #34251a */
-  --bar: 23 15 10; /* #170f0a */
-  --fg: 247 237 227;
-  --muted: 192 172 153;
-  --primary: 240 150 79; /* #f0964f */
-  --deep: 245 182 132; /* #f5b684 */
-  --ink: 240 150 79; /* buttons turn a lighter orange in dark mode */
-  --on-ink: 19 13 8;
-}
-
-/* A store preview shows the merchant's own light storefront, so it keeps
-   light colors even when the dashboard around it is dark. */
-[data-theme="dark"] .store-preview {
-  --card: 255 255 255;
-  --fg: 20 20 20;
-  --muted: 102 102 102;
-  --soft: 253 241 232;
-  --primary: 230 119 38;
-  --deep: 0 0 0;
-  --ink: 20 20 20;
-  --on-ink: 255 255 255;
-}
-
-/* Dark mode: the accent is a light orange, so text on top of it must be dark. */
-[data-theme="dark"] .bg-primary.text-white {
-  color: #1b120c;
+/* buttons keep the body face, as in the mock-up (its .btn pills set Readex themselves: .dk-btn) */
+.dash :is(h1, h2, h3, .font-display):not(.store-preview *), .dash-mock :is(h1, h2, h3, .font-display) {
+  font-family: var(--font-sans), var(--font-plex), system-ui, sans-serif;
 }
 
 /* Dashboard pages: slightly denser, with lighter weights (a heavy bold
    everywhere makes data screens look big and clumsy). */
 /* Width of the dashboard sidebar (the page makes room for it on large screens). */
-html { --side-w: 17rem; }
-html[data-side="collapsed"] { --side-w: 4.75rem; }
+/* 268px open, a 76px rail folded (mock-up html:43, sidebar-fold.js) */
+html { --side-w: 268px; }
+html[data-side="collapsed"] { --side-w: 76px; }
 @media (min-width: 1024px) {
   /* Only the page itself makes room for the sidebar, not popups that reuse the .dash colors. */
   .dash.min-h-screen {
     padding-inline-start: var(--side-w);
-    transition: padding-inline-start 0.3s ease;
+    transition: padding-inline-start .35s cubic-bezier(.22, 1, .36, 1);
   }
 }
 
@@ -110,8 +108,13 @@ html:has(.dash) {
 .dash .font-bold:not(.store-preview *), .dash-mock .font-bold { font-weight: 550; }
 .dash .font-semibold:not(.store-preview *), .dash-mock .font-semibold { font-weight: 500; }
 .dash .font-medium:not(.store-preview *), .dash-mock .font-medium { font-weight: 450; }
-/* The big numbers read best light */
+/* Other big bold text reads best light (the headline numbers are .dk-kpi below) */
 .dash .font-bold:is(.text-3xl, .text-4xl, .text-5xl, .text-6xl):not(.store-preview *) { font-weight: 450; }
+/* Headline numbers (the few big figures a merchant reads at a glance: visitors, sales, orders, carts, the reports' totals)
+   are Readex Pro at its real weight, as in the mock-up (html .display: 600, the largest 700). They don't take the
+   thinning above: that is for words and table data, which stay IBM Plex (owner, 14 Dec 2026: each font for its own job) */
+.dash .dk-kpi:not(.store-preview *), .dash-mock .dk-kpi { font-family: var(--font-sans), var(--font-plex), system-ui, sans-serif; font-weight: 600; }
+.dash .dk-kpi.dk-kpi-lg:not(.store-preview *), .dash-mock .dk-kpi.dk-kpi-lg { font-weight: 700; }
 
 html {
   scroll-behavior: smooth;
@@ -250,7 +253,7 @@ html[lang="ar"] textarea::placeholder {
 html[data-demo-strip] .demo-pill { display: none; }
 
 /* The tour's forms: shown, but locked, with a note on top */
-form[data-demo-lock]::before {
+form[data-demo-lock][data-demo-note]::before {
   content: attr(data-demo-note);
   display: block;
   margin-bottom: 1rem;
@@ -261,7 +264,6 @@ form[data-demo-lock]::before {
   font-size: 0.8125rem;
   font-weight: 600;
 }
-:root[data-theme="dark"] form[data-demo-lock]::before { color: #fcd34d; }
 form[data-demo-lock] :disabled { cursor: not-allowed; opacity: 0.6; }
 
 /* The reliability section: a floating emblem, a moving glowing border, a light that sweeps over the pills */
@@ -408,9 +410,6 @@ form[data-demo-lock] :disabled { cursor: not-allowed; opacity: 0.6; }
   color: transparent;
   animation: dk-pop 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) both, dk-text-flow 7s linear 0.9s infinite;
 }
-:root[data-theme="dark"] .dk-text-brand {
-  background-image: linear-gradient(90deg, #ffffff, rgb(var(--brand-light)), rgb(var(--brand-pale)), rgb(var(--brand-light)), #ffffff);
-}
 @media (prefers-reduced-motion: reduce) {
   .dk-pop, .dk-text-brand { animation: none; }
 }
@@ -434,7 +433,6 @@ label[data-demo-off]::after {
   white-space: nowrap;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
 }
-:root[data-theme="dark"] label[data-demo-off]::after { background: #4a3410; color: #fcd34d; }
 
 /* A theme's picture in the theme store scrolls down its whole page once, at a gentle steady speed
    (--dur is worked out from the page's length: about 28 px a second), and stays at the end. */
@@ -485,6 +483,31 @@ label:has(> .sr-only) { position: relative; }
   [style*="linear-gradient(-45deg"] { animation: none; }
 }
 
+/* The usual cover with no color and no picture (storefront/sections.tsx): its gradient drifts slowly from the store
+   color through light orange to the pale orange tint and back, and its two soft circles float gently. Still for a
+   visitor who asked for less motion. */
+.sf-hero-drift {
+  background-size: 220% 220% !important;
+  animation: sf-hero-drift 22s ease-in-out infinite;
+}
+@keyframes sf-hero-drift {
+  0%, 100% { background-position: 0% 30%; }
+  50% { background-position: 100% 70%; }
+}
+.sf-orb-a { animation: sf-orb-a 17s ease-in-out infinite; }
+.sf-orb-b { animation: sf-orb-b 21s ease-in-out infinite; }
+@keyframes sf-orb-a {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-36px, 24px) scale(1.08); }
+}
+@keyframes sf-orb-b {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(40px, -18px) scale(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-hero-drift, .sf-orb-a, .sf-orb-b { animation: none; }
+}
+
 /* The designer: words and pictures that can be slid sideways (Movers in storefront/sections.tsx). A text shows its box
    under the mouse, unless the box that is clicked to edit it already draws one */
 .sf-movers :is(h1, h2, h3, h4, p, img, [data-move]) { cursor: grab; user-select: none; }
@@ -516,28 +539,76 @@ label:has(> .sr-only) { position: relative; }
 .diwan-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
 .diwan-scroll:hover::-webkit-scrollbar-thumb, .diwan-scroll:focus-within::-webkit-scrollbar-thumb { background: rgb(var(--fg) / 0.18); }
 
-/* ---- Light and dark switch (toggleTheme in components/Prefs.tsx) ---- */
-/* While the theme switches, nothing animates its colours by itself: every part of the page takes its new colours at the
-   same moment, so the page is never half light and half dark */
-html[data-theme-switching] *,
-html[data-theme-switching] *::before,
-html[data-theme-switching] *::after {
-  transition: none !important;
+/* ---------------- Diwan's look (redesign mock-up, 13 Dec 2026: work-in-progress-dashboard-diwan.html) ----------------
+   The staff console (components/diwan/Shell.tsx .diwan-frame) takes the mock-up's words and fonts: espresso text, warm
+   muted words, the warm soft grey, body text in IBM Plex Sans Arabic and titles and buttons in Readex Pro (html:11-19). */
+.diwan-frame {
+  --fg: 27 18 12; /* espresso #1b120c */
+  --muted: 110 95 82; /* #6e5f52 */
+  --soft: 246 242 236; /* #f6f2ec */
+  --page: 255 255 255;
+  font-family: var(--font-plex), var(--font-sans), system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
 }
-/* The browser fades a picture of the page in the old colours into the page in the new ones */
-html[data-theme-switching]::view-transition-old(root),
-html[data-theme-switching]::view-transition-new(root) {
-  animation-duration: 300ms;
-  animation-timing-function: ease;
+.diwan-frame :is(h1, h2, h3, button, .font-display) { font-family: var(--font-sans), var(--font-plex), system-ui, sans-serif; }
+/* every block of a page rises in when the page opens (html:194-197 .reveal), one after another, .05s apart; cards in a
+   grid marked .diwan-stagger come in one after another too */
+.diwan-page > *, .diwan-stagger > * { animation: dk-rise .7s var(--dk-ease) both; }
+.diwan-page > :nth-child(2), .diwan-stagger > :nth-child(2) { animation-delay: .05s; }
+.diwan-page > :nth-child(3), .diwan-stagger > :nth-child(3) { animation-delay: .1s; }
+.diwan-page > :nth-child(4), .diwan-stagger > :nth-child(4) { animation-delay: .15s; }
+.diwan-page > :nth-child(5), .diwan-stagger > :nth-child(5) { animation-delay: .2s; }
+.diwan-page > :nth-child(n+6), .diwan-stagger > :nth-child(n+6) { animation-delay: .25s; }
+/* the bell rings when the pointer comes over it (html:84-90) */
+#diwan-bell:hover .diwan-bell-ic { animation: diwan-bell-ring .95s cubic-bezier(.37, 0, .63, 1) both; transform-origin: 50% 10%; }
+@keyframes diwan-bell-ring { 0% { transform: rotate(0); } 12% { transform: rotate(16deg); } 26% { transform: rotate(-13deg); } 40% { transform: rotate(9deg); } 54% { transform: rotate(-6deg); } 68% { transform: rotate(3.5deg); } 82% { transform: rotate(-1.5deg); } 100% { transform: rotate(0); } }
+/* the onboarding funnel's bars fill in one after another (html:408-411) */
+@keyframes diwan-fill { from { width: 0; } }
+.diwan-fill { animation: diwan-fill 1s var(--dk-ease) both; }
+/* the sales card's bars grow up from the bottom (html:154-160) */
+@keyframes diwan-grow { from { transform: scaleY(0); } }
+.diwan-grow { transform-origin: bottom; animation: diwan-grow .8s var(--dk-ease) both; }
+/* the dark card's pattern (html:131 .pattern): the eight-point star of lines, faint, behind the words */
+.diwan-pattern { position: relative; isolation: isolate; overflow: hidden; }
+.diwan-pattern::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .09; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72' fill='none' stroke='%23fff' stroke-width='1'%3E%3Cg transform='translate(36 36)'%3E%3Crect x='-14' y='-14' width='28' height='28'/%3E%3Crect x='-14' y='-14' width='28' height='28' transform='rotate(45)'/%3E%3Ccircle r='5'/%3E%3C/g%3E%3Cpath d='M0 36h16M56 36h16M36 0v16M36 56v16M0 0l8 8M72 0l-8 8M0 72l8-8M72 72l-8-8'/%3E%3C/svg%3E") center/72px repeat; -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); }
+/* Diwan's internal note (html:336 .note): pale yellow paper, dark yellow words, a soft shadow, tilted a little; no tape
+   and no folded corner (those are the old .sticky-note's) */
+.diwan-note { background: #fff6c9; color: #5c4a00; border-radius: 4px 14px 14px 14px; padding: 12px 14px; font-size: 13px; box-shadow: 0 8px 20px -12px rgba(0, 0, 0, .3); transform: rotate(-.6deg); }
+/* a soft card's message bubbles pop in (html:330) */
+.diwan-pop { animation: dk-pop .45s var(--dk-spring) both; }
+@media (prefers-reduced-motion: reduce) {
+  .diwan-page > *, .diwan-stagger > *, .diwan-fill, .diwan-grow, .diwan-pop, #diwan-bell:hover .diwan-bell-ic { animation: none; }
+  .diwan-note { transform: none; }
 }
-/* ...or, from the sign-up page's switch, the new colours spread as a circle from the button (toggleTheme's circleFrom):
-   no fade, the old picture stays put while the new one is uncovered over it */
-html[data-theme-switching][data-theme-circle]::view-transition-old(root),
-html[data-theme-switching][data-theme-circle]::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
+
+/* ---------------- The merchant dashboard's scrollbars (components/DashScrollbars.tsx) ---------------- */
+/* Owner, 12 Dec: the page and every box that scrolls up and down lose their native bar and get one thin 4px bar whose
+   colour runs from espresso at the top of its travel to #B08462 at the bottom; the thumb shows the slice of the gradient
+   it sits on, so it gets lighter further down. Only while a dashboard page is open (html.dsb-on); boxes that scroll
+   sideways keep their native bar. */
+:root { --scroll-thumb-start: #1B120C; --scroll-thumb-end: #B08462; }
+html.dsb-on { scrollbar-width: none; }
+html.dsb-on::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.dsb-box { scrollbar-width: none !important; }
+.dsb-box::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+/* the bars live in one layer over the page, placed from each box's place on screen */
+.dsb-layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
+.dsb { position: absolute; left: 0; top: 0; width: 12px; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dsb[hidden] { display: none; }
+.dsb > i {
+  position: absolute; top: 0; bottom: 0; left: 4px; width: 4px; border-radius: 2px;
+  background-image: linear-gradient(to bottom, var(--scroll-thumb-start), var(--scroll-thumb-end));
+  background-repeat: no-repeat; background-size: 100% var(--dsb-travel, 100%); background-position: 0 var(--dsb-off, 0px);
+  transition: width 0.15s, left 0.15s, border-radius 0.15s;
 }
-/* ---- end of the light and dark switch ---- */
+.dsb:hover > i, .dsb.drag > i { width: 6px; left: 3px; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { .dsb > i { transition: none; } }
+/* boxes that scroll sideways keep their native bar, see-through until the pointer comes near it or the box scrolls
+   (data-dsr, set by DashScrollbars.tsx useNearBars; mock-up scroll-reveal.js). The storefront preview and Diwan's copy of
+   the dashboard keep their own bars. */
+html.dsb-on body :not(.store-preview, .store-preview *, .dash-mock, .dash-mock *) { scrollbar-color: transparent transparent; }
+html.dsb-on body [data-dsr]:not(.store-preview *, .dash-mock *) { scrollbar-color: #cdbfb2 transparent; }
 
 /* ---- Dukkan's note under a wrong field (components/FieldCheck.tsx), in place of the browser's grey bubble ---- */
 .dk-field-check {
@@ -619,13 +690,6 @@ input[type="radio"]:not(.sr-only):disabled { opacity: 0.5; cursor: not-allowed; 
   border-radius: 3px 3px 3px 3px;
   box-shadow: 0 1px 1px rgb(0 0 0 / 0.05), 0 10px 20px -10px rgb(120 90 0 / 0.45);
 }
-[data-theme="dark"] .sticky-note {
-  --note-paper: 74 61 20;
-  --note-ink: 253 243 196;
-  --note-line: 255 226 130;
-  --note-fold: 104 88 32;
-  --note-shade: 52 42 12;
-}
 /* the strip of tape that holds it */
 .sticky-note::before {
   content: "";
@@ -640,7 +704,6 @@ input[type="radio"]:not(.sr-only):disabled { opacity: 0.5; cursor: not-allowed; 
   border-radius: 2px;
   pointer-events: none;
 }
-[data-theme="dark"] .sticky-note::before { background: rgb(255 255 255 / 0.18); }
 /* the folded corner (a dog-ear drawn on the paper, so it looks right on any background), at the end of the last line */
 .sticky-note::after {
   content: "";
@@ -713,14 +776,12 @@ input[type="radio"]:not(.sr-only):disabled { opacity: 0.5; cursor: not-allowed; 
 /* ---- the sign-up page's dark panel (components/signup/SignupPanel.tsx): only what Tailwind can't say, the moving
    parts, their states and keyframes. Every rule is inside .sp. ---- */
 .sp { --sp-ease: cubic-bezier(.22, 1, .36, 1); --sp-spring: cubic-bezier(.34, 1.56, .64, 1); --sp-good: #1f7a4d;
-  /* The panel is "Espresso", the site's dark mode, in both modes (owner, 7 Dec 2026): the dark-mode tokens are set
+  /* The panel is "Espresso" (owner, 7 Dec 2026), a dark design of its own, not a dark mode: its tokens are set
      here, as .dash does, so bg-page, text-fg, text-muted and text-primary inside it read espresso, cream and orange. */
   --page: 27 18 12; --card: 39 27 19; --soft: 52 37 26; --fg: 247 237 227; --muted: 192 172 153; --primary: 240 150 79;
   /* the cards inside stay light: the light page's off-white for their fills, warm greys for lines and small text
      (#76695e is 5.3:1 on white) */
   --sp-paper: #f8f5ef; --sp-line: #e6dccf; --sp-sub: #76695e; }
-/* in dark mode the page around is espresso too, so the panel keeps a thin edge of the dark soft fill */
-[data-theme="dark"] .sp { box-shadow: inset 0 0 0 1px rgb(var(--soft)); }
 .sp::after { content: ""; position: absolute; z-index: -1; left: 50%; bottom: -260px; width: 720px; height: 420px; margin-left: -360px; border-radius: 50%; background: radial-gradient(closest-side, rgb(var(--brand) / .55), rgb(var(--brand) / 0)); pointer-events: none; }
 .sp-pat { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .1; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72' fill='none' stroke='%23f0964f' stroke-width='1'><g transform='translate(36 36)'><rect x='-14' y='-14' width='28' height='28'/><rect x='-14' y='-14' width='28' height='28' transform='rotate(45)'/><circle r='5'/></g><path d='M0 36h16M56 36h16M36 0v16M36 56v16M0 0l8 8M72 0l-8 8M0 72l8-8M72 72l-8-8'/></svg>") 0 0 / 72px 72px; -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 20%, transparent 78%); mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 20%, transparent 78%); }
 .sp-h2 { font-size: clamp(26px, 2.3vw, 34px); line-height: 1.18; }
@@ -838,3 +899,367 @@ html[lang=en] .sp-calli { font-family: var(--font-elegant-ar), Georgia, serif; f
   .sp-sl .sp-in, .sp-sl .sp-card, .sp-sl .sp-rise, .sp-nt { opacity: 1; transform: none; }
 }
 /* ---- end of the sign-up panel ---- */
+
+/* ================= The merchant dashboard's shared look (redesign mock-up, 13 Dec 2026) =================
+   One set for every merchant page, drawn by the shared pieces in components/dash/ (Button, PageHead, Drawer, toasts…).
+   Each rule names the mock-up line it follows (work-in-progress-dashboard-diwan.html). Light only. */
+
+/* buttons (html:91-98): a round pill in Readex Pro that lifts on hover and shrinks a little while pressed. The main one
+   is espresso (the lighter --dk-btn-ink, darker on hover); ghost is white with a line; good is green; bad is the soft red; sm is the small size */
+.dk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font: 600 13px/1.55 var(--font-sans), system-ui, sans-serif; white-space: nowrap; transition: transform .2s var(--dk-ease), background-color .25s, color .25s, box-shadow .25s, border-color .25s; cursor: pointer; border: 1px solid transparent; }
+.dk-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.dk-btn:active:not(:disabled) { transform: scale(.97); }
+.dk-btn:disabled { opacity: .5; cursor: not-allowed; }
+.dk-btn:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.dk-btn svg { flex: none; }
+.dk-btn--ink { background: rgb(var(--dk-btn-ink)); color: #fff; }
+.dk-btn--ink:hover:not(:disabled) { background: rgb(var(--dk-btn-ink-hover)); }
+.dk-btn--ghost { border-color: rgb(var(--dk-line)); background: #fff; color: rgb(var(--dk-ink)); }
+.dk-btn--good { background: rgb(var(--dk-good)); color: #fff; }
+.dk-btn--bad { background: rgb(var(--dk-bad-tint)); color: rgb(var(--dk-bad)); }
+/* the orange-outline pill of a row's second action («إغلاق التذكرة», «إعادة فتح»: mps.js:447-449) */
+.dk-btn--line { border-color: rgb(var(--brand)); background: #fff; color: rgb(var(--brand-deep)); }
+.dk-btn--line:hover:not(:disabled) { background: rgb(var(--dk-tint)); }
+.dk-btn--sm { padding: 6px 12px; font-size: 12px; }
+/* the row size (34px, mps.js:447) */
+.dk-btn--row { height: 34px; padding: 0 14px; font-size: 12.5px; }
+
+/* a text link (html:99-105): brand-deep words, an underline that grows on hover, an arrow that slides */
+.dk-link { color: rgb(var(--brand-deep)); font: 600 13px/1.55 var(--font-sans), system-ui, sans-serif; display: inline-flex; gap: 6px; align-items: center; position: relative; cursor: pointer; }
+.dk-link::after { content: ""; position: absolute; inset-inline: 0; bottom: -3px; height: 2px; background: rgb(var(--brand)); transform: scaleX(0); transform-origin: left; transition: transform .45s var(--dk-ease); }
+[dir=rtl] .dk-link::after { transform-origin: right; }
+.dk-link:hover::after { transform: scaleX(1); }
+.dk-link .dk-ar { display: inline-block; transition: transform .3s var(--dk-ease); }
+.dk-link:hover .dk-ar { transform: translateX(4px); }
+[dir=rtl] .dk-link .dk-ar { transform: scaleX(-1); }
+[dir=rtl] .dk-link:hover .dk-ar { transform: scaleX(-1) translateX(4px); }
+
+/* a card (html:118): white, a thin warm line, 18px corners (28px large) and the soft espresso shadow when it lifts */
+.dk-card { background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; padding: 20px; transition: box-shadow .35s var(--dk-ease), transform .35s var(--dk-ease); }
+.dk-card--lg { border-radius: 28px; }
+.dk-card--hov:hover { box-shadow: var(--dk-shadow); transform: translateY(-3px); }
+
+/* the accent word of a title (html:27-29): Aref Ruqaa in Arabic, Amiri italic in English, in brand orange */
+.dk-accent { font-family: var(--font-ruqaa), var(--font-elegant-ar), serif; font-weight: 700; color: rgb(var(--brand)); font-size: 1.12em; font-style: normal; }
+[lang=en] .dk-accent { font-family: var(--font-lp-calli), var(--font-elegant-ar), Georgia, serif; font-style: italic; font-size: 1em; }
+
+/* the page header (html:108-114): the pale-orange eyebrow pill with the page's icon, then the 32px title and its line */
+.dk-eyebrow { display: inline-flex; align-items: center; gap: 8px; background: rgb(var(--dk-tint)); color: rgb(var(--dk-brand-ink)); border-radius: 999px; padding: 7px 14px; font: 600 12.5px/1 var(--font-sans), system-ui, sans-serif; }
+.dk-eyebrow svg { width: 15px; height: 15px; flex: none; }
+.dk-phead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 10px 0 22px; flex-wrap: wrap; }
+.dk-phead h1 { font-size: 32px; font-weight: 700 !important; line-height: 1.2; margin: 0; letter-spacing: -.01em; color: rgb(var(--dk-ink)); }
+[dir=rtl] .dk-phead h1 { line-height: 1.35; letter-spacing: 0; }
+.dk-phead p { margin: 6px 0 0; color: rgb(var(--dk-muted)); max-width: 620px; font-size: 14px; line-height: 1.55; }
+
+/* two-tone icons (html:665-666): the outline in espresso, the one tinted shape in pale orange */
+.dk-i2 { stroke: var(--icon-line); flex: none; }
+.dk-i2 .dk-tn { fill: var(--icon-tint); }
+.dk-i2 [fill="currentColor"] { fill: var(--icon-line); }
+
+/* a page's entrance (html:194-195, :1344-1346): the header, cards and sections rise 14px and fade in, a little apart */
+@keyframes dk-rise { from { opacity: 0; transform: translateY(14px); } }
+.dk-reveal { animation: dk-rise .7s var(--dk-ease) both; }
+/* a changed row flashes pale orange and fades over 2.4s (mps.js:464) */
+@keyframes dk-flash { 0%, 30% { background-color: rgb(var(--dk-tint)); } 100% { background-color: transparent; } }
+.dk-flash { animation: dk-flash 2.4s var(--dk-ease) both; }
+
+/* the solid status tags (mps.js:462-463, html «st-d»): 7px corners, no dot, 12px */
+.dk-tag { display: inline-block; padding: 2px 9px; border-radius: 7px; font: 600 12px/18px var(--font-sans), system-ui, sans-serif; white-space: nowrap; }
+
+/* the side drawer and the blurred page behind it (html:220-228) */
+.dk-scrim { position: fixed; inset: 0; background: #1b120c66; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity .35s var(--dk-ease); z-index: 70; }
+.dk-scrim.on { opacity: 1; pointer-events: auto; }
+.dk-drawer { position: fixed; top: 0; bottom: 0; inset-inline-end: 0; width: min(520px, 94vw); background: #fff; z-index: 71; box-shadow: var(--dk-shadow-lg); transform: translateX(105%); transition: transform .5s var(--dk-ease); display: flex; flex-direction: column; color: rgb(var(--dk-ink)); }
+[dir=rtl] .dk-drawer { transform: translateX(-105%); }
+.dk-drawer.on, [dir=rtl] .dk-drawer.on { transform: none; }
+.dk-drawer > header { display: flex; align-items: center; gap: 10px; padding: 18px 22px; border-bottom: 1px solid rgb(var(--dk-line)); }
+.dk-drawer > .dk-drawer-body { padding: 20px 22px; overflow: auto; flex: 1; }
+.dk-drawer > footer { padding: 14px 22px; border-top: 1px solid rgb(var(--dk-line)); display: flex; gap: 8px; justify-content: flex-end; }
+
+/* the bottom-corner toasts (html:225-237): a white card with a rounded icon square that pops in on a spring */
+@keyframes dk-pop { from { opacity: 0; transform: translateY(16px) scale(.96); } }
+.dk-toasts { position: fixed; bottom: 22px; inset-inline-end: 22px; display: flex; flex-direction: column; gap: 10px; z-index: 80; }
+/* while a side drawer is open the toasts move to the other side, so they never cover its buttons (owner, 9 Dec) */
+body:has(.dk-drawer.on) .dk-toasts { inset-inline-end: auto; inset-inline-start: 22px; }
+.dk-toast { background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; box-shadow: var(--dk-shadow-lg); padding: 12px 16px; display: flex; gap: 12px; align-items: center; animation: dk-pop .6s var(--dk-spring) both; min-width: 260px; color: rgb(var(--dk-ink)); transition: opacity .4s, transform .4s; }
+.dk-toast.out { opacity: 0; transform: translateY(10px); }
+.dk-toast .dk-toast-ic { width: 36px; height: 36px; border-radius: 10px; background: rgb(var(--dk-good-tint)); color: rgb(var(--dk-good)); display: grid; place-items: center; font-weight: 700; flex: none; }
+.dk-toast b { font: 600 14px/1.4 var(--font-sans), system-ui, sans-serif; }
+.dk-toast .dk-toast-sub { color: rgb(var(--dk-muted)); font-size: 12px; }
+/* the notes that pop up at the bottom with an action («أُزيل الشعار · تراجع», «تغييرات غير محفوظة · حفظ», a session note):
+   light espresso, never black (owner, 15 Dec 2026): cream, espresso words, a thin warm line and a soft shadow. The action
+   in them is the deeper button orange #b85c17 (text-primary, readable on cream; owner, 15 Dec). Used by components/UndoToast.tsx, Invoices.tsx and diwan/signInAgain.tsx. */
+.dk-snack { background: rgb(var(--dk-cream)); color: rgb(var(--dk-ink)); border: 1px solid rgb(var(--dk-line)); box-shadow: var(--dk-shadow-lg); }
+/* the new-order pop-up (html:199-210): slides in from the screen edge, the «D» bounces and rings twice, a thin orange bar
+   runs down its 5 seconds (held while the mouse is on it), × closes it, then it fades and sinks a little */
+.dk-toast--order { position: relative; overflow: hidden; --tx: 120%; animation: dk-toast-in .75s var(--dk-spring) both; }
+[dir=rtl] .dk-toast--order { --tx: -120%; }
+@keyframes dk-toast-in { from { opacity: 0; transform: translateX(var(--tx)) scale(.92); } 60% { opacity: 1; } }
+.dk-toast--order .dk-toast-ic { position: relative; background: rgb(var(--brand) / .14); color: rgb(var(--brand)); animation: dk-bounce .9s .55s var(--dk-spring) both; }
+.dk-toast--order .dk-toast-ic::after { content: ""; position: absolute; inset: -4px; border-radius: inherit; border: 2px solid rgb(var(--brand)); opacity: 0; animation: dk-ring2 1.3s .7s ease-out 2; }
+@keyframes dk-bounce { 0%, 100% { transform: none; } 30% { transform: scale(1.18) rotate(-8deg); } 55% { transform: scale(.95) rotate(4deg); } 75% { transform: scale(1.04); } }
+@keyframes dk-ring2 { 0% { opacity: .7; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.55); } }
+.dk-toast-bar { position: absolute; inset-inline: 0; bottom: 0; height: 3px; background: rgb(var(--brand)); transform-origin: left; animation: dk-toast-bar var(--ms, 5000ms) linear both; }
+[dir=rtl] .dk-toast-bar { transform-origin: right; }
+@keyframes dk-toast-bar { to { transform: scaleX(0); } }
+.dk-toast--order:hover .dk-toast-bar { animation-play-state: paused; }
+.dk-toast-x { flex: none; align-self: flex-start; margin-inline-start: auto; width: 24px; height: 24px; margin-top: -4px; margin-inline-end: -8px; border-radius: 8px; color: rgb(var(--dk-muted)); display: grid; place-items: center; transition: background .15s, color .15s; }
+.dk-toast-x:hover { background: rgb(var(--dk-ink) / .08); color: rgb(var(--dk-ink)); }
+.dk-toast--order.leaving { animation: dk-toast-out .26s cubic-bezier(.4, 0, .2, 1) both; pointer-events: none; }
+.dk-toast--order.leaving .dk-toast-ic, .dk-toast--order.leaving .dk-toast-ic::after { animation: none; }
+.dk-toast--order.leaving .dk-toast-bar { animation-play-state: paused; }
+@keyframes dk-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(.97); } }
+
+/* an empty list (mps.js:452-454): a two-tone 48px icon, a 16px bold title, a muted hint and the main pill button */
+.dk-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 40px 20px; }
+.dk-empty > svg { width: 48px; height: 48px; margin-bottom: 4px; }
+.dk-empty h3 { font: 700 16px/1.4 var(--font-sans), system-ui, sans-serif; margin: 0; color: rgb(var(--dk-ink)); }
+.dk-empty p { margin: 0 0 8px; max-width: 380px; color: rgb(var(--dk-muted)); font-size: 13.5px; line-height: 1.6; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-btn, .dk-link::after, .dk-reveal, .dk-flash, .dk-toast, .dk-toast--order, .dk-toast--order .dk-toast-ic, .dk-toast--order .dk-toast-ic::after, .dk-drawer, .dk-scrim { animation: none !important; transition: none !important; }
+}
+/* ---- the sidebar (mock-up renderSide html:1180-1188, html:43-69, sidebar-fold.js) ---- */
+.dk-side { background: #fff; border-inline-end: 1px solid rgb(var(--dk-line)); padding: 18px 14px; gap: 3px; overflow-x: hidden; transition: width .35s var(--dk-ease), padding .35s var(--dk-ease), transform .3s ease; }
+.dk-logo { display: flex; align-items: center; gap: 10px; padding: 8px 8px 18px; font: 700 19px/1 var(--font-sans), system-ui, sans-serif; position: relative; }
+.dk-logo-mark { width: 26px; height: 30px; display: block; overflow: visible; flex: none; }
+.dk-logo-cut { fill: #e67726; transform-box: fill-box; transform-origin: center; animation: dk-cut .7s var(--dk-spring) .25s both; transition: transform .35s var(--dk-spring); }
+.dk-logo:hover .dk-logo-cut { transform: translate(-2.5px, 2.5px) rotate(-8deg); }
+.dk-logo-body { transition: transform .35s var(--dk-spring); transform-box: fill-box; transform-origin: center; }
+.dk-logo:hover .dk-logo-body { transform: scale(1.04); }
+@keyframes dk-cut { from { transform: translate(-7px, 7px) rotate(-25deg); opacity: 0; } to { transform: none; opacity: 1; } }
+/* the name: a warm espresso gradient that slides out from the mark after the corner settles; an orange sheen crosses it on hover */
+.dk-logo-name { white-space: nowrap; overflow: hidden; max-width: 180px; padding: 2px 0; background: linear-gradient(100deg, #1b120c 0 38%, #e67726 50%, #5c3f2c 62% 100%); background-size: 260% 100%; background-position: 100% 0; -webkit-background-clip: text; background-clip: text; color: transparent; animation: dk-name .6s var(--dk-ease) .45s both; transition: background-position .9s var(--dk-ease), max-width .35s var(--dk-ease); }
+.dk-logo:hover .dk-logo-name { background-position: 0 0; }
+@keyframes dk-name { from { opacity: 0; transform: translateX(8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+[dir=ltr] .dk-logo-name { animation-name: dk-name-l; }
+@keyframes dk-name-l { from { opacity: 0; transform: translateX(-8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+/* the logo animates once per visit: moving between dashboard pages shows it in place (html:49) */
+html.dk-logo-done :is(.dk-logo-cut, .dk-logo-body, .dk-logo-name) { animation-duration: 1ms !important; animation-delay: 0s !important; }
+
+.dk-nav { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; color: rgb(var(--dk-ink-2)); position: relative; width: 100%; text-align: start; font-size: 14px; line-height: 1.55; transition: background-color .25s var(--dk-ease), color .25s, padding .35s var(--dk-ease); }
+.dk-nav:hover { background: rgb(var(--dk-soft)); }
+.dk-nav.on { background: rgb(var(--dk-tint)); color: rgb(var(--dk-brand-ink)); font-weight: 600; }
+/* the 3px orange bar on the sidebar's outer edge */
+.dk-nav.on::before { content: ""; position: absolute; inset-inline-start: -14px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: rgb(var(--brand)); }
+.dk-nav-label, .dk-nav .dk-chev { white-space: nowrap; transition: opacity .22s ease .14s; }
+.dk-nav .dk-chev { margin-inline-start: auto; width: 14px; height: 14px; flex: none; transition: transform .3s var(--dk-ease), opacity .22s ease .14s; }
+.dk-nav .dk-nav-badge + .dk-chev { margin-inline-start: 6px; }
+.dk-nav.open .dk-chev { transform: rotate(180deg); }
+/* sub-pages slide open and shut (html:61-65) */
+.dk-subs { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s var(--dk-ease); }
+.dk-subs.open { grid-template-rows: 1fr; }
+.dk-subs > ul { overflow: hidden; min-height: 0; }
+.dk-subs a, .dk-subs li > span { display: flex; align-items: center; gap: 6px; width: 100%; text-align: start; padding: 6px 10px; padding-inline-start: 38px; color: rgb(var(--dk-muted)); border-radius: 8px; font-size: 13px; line-height: 1.55; position: relative; transition: color .2s, background-color .2s; }
+.dk-subs a:hover { color: rgb(var(--dk-ink)); background: rgb(var(--dk-soft)); }
+/* the chosen sub-page: no fill, brand-ink words and a small orange diamond before the name (html:66-69) */
+.dk-subs a.on { color: rgb(var(--dk-brand-ink)); font-weight: 600; }
+.dk-subs a.on::before { content: ""; position: absolute; inset-inline-start: 22px; top: 50%; width: 6px; height: 6px; margin-top: -3px; background: rgb(var(--brand)); transform: rotate(45deg); }
+/* the bottom: Help above Settings, a line, the fold button on the far side of its own row */
+.dk-side-foot { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; gap: 3px; }
+.dk-sf-row { border-top: 1px solid rgb(var(--dk-line)); margin-top: 8px; padding-top: 10px; display: flex; justify-content: flex-end; gap: 6px; }
+.dk-sf-btn { margin-inline-end: 6px; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: rgb(var(--dk-muted)); border: 1px solid transparent; transition: background-color .2s, color .2s; flex: none; }
+.dk-sf-btn:hover { background: rgb(var(--dk-soft)); color: rgb(var(--dk-ink)); }
+.dk-sf-btn:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+/* the panel-left icon faces the sidebar's side, and turns when folded */
+.dk-sf-btn svg { transition: transform .35s var(--dk-spring); }
+[dir=ltr] .dk-sf-btn svg { transform: scaleX(-1); }
+html[data-side=collapsed] .dk-sf-btn svg { transform: scaleX(-1); }
+html[data-side=collapsed][dir=ltr] .dk-sf-btn svg { transform: none; }
+/* folded (large screens): the names fade out first, then the bar narrows around the icons; counts become a 9px red dot */
+@media (min-width: 1024px) {
+  html[data-side=collapsed] .dk-side .dk-nav { padding-inline: 14px; }
+  html[data-side=collapsed] .dk-side :is(.dk-nav-label, .dk-chev) { opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+  html[data-side=collapsed] .dk-logo-name { max-width: 0; }
+  html[data-side=collapsed] .dk-logo { gap: 0; padding-inline: 11px; }
+  html[data-side=collapsed] .dk-subs { grid-template-rows: 0fr !important; }
+  html[data-side=collapsed] .dk-sf-row { justify-content: center; }
+  html[data-side=collapsed] .dk-sf-btn { margin: 0; }
+  html[data-side=collapsed] .dk-nav .dk-nav-badge { position: absolute; top: 5px; inset-inline-end: 12px; min-width: 9px; width: 9px; height: 9px; padding: 0; font-size: 0; border: 2px solid #fff; box-sizing: content-box; }
+}
+
+/* ---- the top bar (mock-up renderTop, html:75-90) ---- */
+.dk-top { border-bottom: 1px solid rgb(var(--dk-line)); background: color-mix(in srgb, #fff 86%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.dk-crumbs { font-size: 13px; color: rgb(var(--dk-muted)); display: flex; gap: 6px; align-items: center; white-space: nowrap; min-width: 0; }
+.dk-crumbs b { color: rgb(var(--dk-ink)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+/* the round buttons: a 38px white circle with a line that lifts 1px on hover */
+.dk-ibtn { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgb(var(--dk-line)); background: #fff; position: relative; transition: transform .2s var(--dk-ease), border-color .2s; flex: none; color: rgb(var(--dk-ink)); }
+.dk-ibtn:hover { transform: translateY(-1px); }
+.dk-ibtn[aria-expanded=true] { border-color: rgb(var(--brand)); }
+/* the bell rings when the cursor comes over it and its badge pops; pressing adds nothing (html:85-90) */
+.dk-bell svg { display: block; transform-origin: 50% 10%; will-change: transform; backface-visibility: hidden; }
+.dk-bell:hover svg { animation: dk-bell-ring .95s cubic-bezier(.37, 0, .63, 1) both; }
+.dk-bell:hover .dk-bell-badge { animation: dk-bell-dot .5s var(--dk-spring) both; }
+.dk-bell-badge { animation: dk-bell-in .5s var(--dk-spring); }
+@keyframes dk-bell-ring { 0% { transform: rotate(0); } 12% { transform: rotate(16deg); } 26% { transform: rotate(-13deg); } 40% { transform: rotate(9deg); } 54% { transform: rotate(-6deg); } 68% { transform: rotate(3.5deg); } 82% { transform: rotate(-1.5deg); } 100% { transform: rotate(0); } }
+@keyframes dk-bell-dot { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes dk-bell-in { from { transform: scale(.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .dk-side, .dk-nav, .dk-subs, .dk-logo-cut, .dk-logo-body, .dk-logo-name, .dk-nav-label, .dk-bell svg, .dk-bell-badge, .dk-ibtn { animation: none !important; transition: none !important; }
+}
+/* ---- the top bar's search pill (mock-up html:1646-1673, easyui IOSSearchBar, MIT, Suraj Maurya: licenses/easyui-LICENSE.txt) ---- */
+.dk-isb-pill { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-radius: 999px; background: #fff; border: 1px solid rgb(var(--dk-line)); transition: border-color .2s, box-shadow .2s; cursor: text; }
+.dk-isb-pill:hover { border-color: #d9cdbd; }
+.dk-isb.on .dk-isb-pill { border-color: rgb(var(--brand)); box-shadow: 0 0 0 3px rgba(230, 119, 38, .18), var(--dk-shadow); }
+.dk-isb-ic { flex: none; display: grid; place-items: center; color: rgb(var(--dk-muted)); }
+.dk-isb-pill input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none; font: inherit; font-size: 14px; line-height: normal !important; color: rgb(var(--dk-ink)); padding: 0; }
+.dk-isb-pill input::placeholder { color: rgb(var(--dk-muted)); opacity: 1; }
+.dk-isb-pill input::-webkit-search-cancel-button, .dk-isb-pill input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.dk-isb-x { flex: none; width: 22px; height: 22px; margin-inline-start: -4px; border-radius: 50%; background: rgb(var(--dk-soft)); color: rgb(var(--dk-muted)); display: grid; place-items: center; opacity: 0; transform: scale(.8); pointer-events: none; transition: opacity .15s, transform .15s, color .15s, background-color .15s; }
+.dk-isb-x svg { width: 12px; height: 12px; }
+.dk-isb-x:hover { color: rgb(var(--dk-ink)); background: rgb(var(--dk-line)); }
+.dk-isb.has .dk-isb-x { opacity: 1; transform: none; pointer-events: auto; }
+.dk-isb-k { flex: none; font: 500 11px/1 var(--font-plex), system-ui, sans-serif; border: 1px solid rgb(var(--dk-line)); border-radius: 6px; padding: 4px 6px; color: rgb(var(--dk-muted)); white-space: nowrap; }
+.dk-isb.on .dk-isb-k, .dk-isb.has .dk-isb-k { display: none; }
+.dk-isb-res { position: absolute; top: calc(100% + 8px); inset-inline: 0; z-index: 60; background: #fff; border: 1px solid rgb(var(--dk-line)); border-radius: 18px; box-shadow: var(--dk-shadow-lg); padding: 6px; max-height: min(380px, 60vh); overflow: auto; opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: 50% 0; pointer-events: none; transition: opacity .18s, transform .25s var(--dk-ease); }
+.dk-isb.on .dk-isb-res { opacity: 1; transform: none; pointer-events: auto; }
+@media (max-width: 760px) { .dk-isb-k { display: none; } }
+@media (prefers-reduced-motion: reduce) { .dk-isb-res, .dk-isb-x { transition: none; } }
+/* ---- the bell's panel (mock-up hpr.js section 1): it drops in 8px and grows from .98; its tabs on a 16px track ---- */
+@keyframes dk-pop-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+.dk-bellpop { box-shadow: var(--dk-shadow-lg); animation: dk-pop-in .35s var(--dk-ease) both; }
+.dk-bell-tabs.dk-pill--tabs { display: flex; border-radius: 16px; padding: 4px; gap: 3px; }
+.dk-bell-tabs.dk-pill--tabs .dk-pill-it { padding: 7px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1; }
+.dk-bell-tabs .dk-pill-ind { border-radius: 12px; box-shadow: 0 1px 3px rgba(27, 18, 12, .12); }
+.dk-bell-tabs .dk-pill-it.is-on { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .dk-bellpop { animation: none; } }
+/* ---- the account chip and its menu (mock-up hpr.js section 3, gooey.js:58-66): the chip is a beige pill (the gooey
+   colour) with the store's first letter on espresso; the menu is drawn on the liquid panel (components/dash/Select.tsx
+   GooeyMenu), its first and last parts with the panel's 22px corners ---- */
+.dk-acct { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 3px; padding-inline-end: 10px; border-radius: 999px; border: 1px solid transparent; background: var(--gx-bg, #f1ebe3); color: var(--gx-fg, #1b120c); font: 600 13px/1 var(--font-sans), system-ui, sans-serif; flex: none; transition: border-color .25s, transform .2s var(--dk-ease); }
+.dk-acct:hover { transform: translateY(-1px); }
+.dk-acct:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.dk-acct.is-face { width: 100%; height: 100%; pointer-events: none; transform: none; box-sizing: border-box; }
+.dk-an { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-ach { display: grid; color: inherit; }
+.dk-ach svg { width: 14px; height: 14px; stroke: currentColor; transition: transform .3s var(--dk-ease); }
+.dk-acct[aria-expanded=true] .dk-ach svg { transform: rotate(180deg); }
+.dk-av { width: 30px; height: 30px; border-radius: 50%; background: rgb(var(--dk-ink)); color: #f8f5ef; display: grid; place-items: center; font: 700 13px/1 var(--font-sans), system-ui, sans-serif; flex: none; }
+.dk-av.big { width: 52px; height: 52px; font-size: 20px; border-radius: 16px; }
+@media (max-width: 1100px) { .dk-an { display: none; } }
+@media (max-width: 640px) { .dk-acct { padding-inline-end: 3px; } .dk-ach { display: none; } }
+.dk-acm { font-family: var(--font-plex), var(--font-sans), system-ui, sans-serif; color: rgb(var(--dk-ink)); --soft: 246 242 236; --fg: 27 18 12; --muted: 110 95 82; }
+.dk-acm > :first-child { border-radius: 22px 22px 0 0; }
+.dk-acm > :last-child { border-radius: 0 0 22px 22px; }
+.dk-ah { display: flex; gap: 14px; align-items: center; padding: 18px 20px; }
+.dk-ahm { min-width: 0; display: grid; gap: 3px; }
+.dk-ahm b { font: 700 16px/1.2 var(--font-sans), system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.dk-url { all: unset; font-size: 12px; color: rgb(var(--dk-muted)); text-align: start; cursor: pointer; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color .2s, text-decoration-color .2s; }
+.dk-url:hover:not(:disabled) { color: rgb(var(--dk-ink)); text-decoration-color: currentColor; }
+.dk-url:disabled { cursor: default; }
+.dk-url:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; border-radius: 4px; }
+.dk-ahl { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.dk-ahl button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 0; color: rgb(var(--dk-brand-ink)); font: 600 12px/1.4 var(--font-sans), system-ui, sans-serif; }
+.dk-ahl button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.dk-ahl button:disabled { opacity: .55; cursor: not-allowed; }
+.dk-acm-sec { border-top: 1px solid rgb(var(--dk-line)); }
+.dk-rows { border-top: 1px solid rgb(var(--dk-line)); }
+.dk-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 20px; border: 0; background: none; color: rgb(var(--dk-ink)); font: 500 14px/1.3 var(--font-plex), var(--font-sans), system-ui, sans-serif; text-align: start; transition: background-color .2s; cursor: pointer; }
+.dk-row + .dk-row { border-top: 1px solid rgb(var(--dk-line)); }
+.dk-row:hover { background: rgb(var(--dk-hover)); }
+.dk-row.is-off { opacity: .4; cursor: not-allowed; }
+.dk-row.is-off:hover { background: none; }
+.dk-lang { justify-content: space-between; }
+.dk-lang > span { display: flex; align-items: center; gap: 12px; }
+.dk-lang em { font-style: normal; font: 600 12px/1 var(--font-sans), system-ui, sans-serif; border: 1px solid rgb(var(--dk-line)); border-radius: 999px; padding: 5px 10px; }
+.dk-abot { display: flex; align-items: center; gap: 10px; padding-block: 10px; padding-inline: 20px 14px; border-top: 1px solid rgb(var(--dk-line)); background: rgb(var(--dk-soft)); }
+.dk-out { flex: 1; display: flex; align-items: center; justify-content: flex-start; gap: 10px; padding: 9px 10px; margin-inline-start: -10px; border: 0; border-radius: 12px; background: none; color: rgb(var(--dk-bad)); font: 600 13.5px/1 var(--font-sans), system-ui, sans-serif; transition: background-color .2s; }
+.dk-out:hover { background: rgb(var(--dk-bad-tint)); }
+/* ---- end of the merchant dashboard's shared look ---- */
+
+/* ---- the Store link page's QR code card: the download pill (mock-up html:1681-1731), drawn by components/StoreQrCard.tsx.
+   While the file is made the stripes drift and the arrow drops into the tray; then the tick pops in and draws itself. */
+@keyframes dlp-drift { to { transform: translateX(-16px); } }
+@keyframes dlp-drop { 0% { transform: translateY(-12px); opacity: 0; } 60% { transform: none; opacity: 1; } 100% { transform: translateY(3px); opacity: 0; } }
+@keyframes dlp-pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dlp-draw { to { stroke-dashoffset: 0; } }
+.dlp-on .dlp-stripes { animation: dlp-drift .7s linear infinite; }
+.dlp-on .dlp-drop { animation: dlp-drop .9s cubic-bezier(.55, 0, 1, .45) infinite; }
+.dlp-chk { animation: dlp-pop .5s cubic-bezier(.34, 1.56, .64, 1) .18s both; }
+.dlp-chk path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: dlp-draw .32s cubic-bezier(.22, 1, .36, 1) .22s forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .dlp-on .dlp-stripes, .dlp-on .dlp-drop, .dlp-chk { animation: none; }
+  .dlp-chk path { animation: none; stroke-dashoffset: 0; }
+}
+/* ---- the Store design page (components/StoreDesign.tsx): the dark card's faint pattern of squares and rings, fading
+   out towards its edges, and the orange cursor moving over the drawn designer ---- */
+.dark-pattern { isolation: isolate; }
+.dark-pattern::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .09;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72' fill='none' stroke='%23fff' stroke-width='1'%3E%3Cg transform='translate(36 36)'%3E%3Crect x='-14' y='-14' width='28' height='28'/%3E%3Crect x='-14' y='-14' width='28' height='28' transform='rotate(45)'/%3E%3Ccircle r='5'/%3E%3C/g%3E%3Cpath d='M0 36h16M56 36h16M36 0v16M36 56v16M0 0l8 8M72 0l-8 8M0 72l8-8M72 72l-8-8'/%3E%3C/svg%3E") center / 72px repeat;
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 20%, transparent 80%); }
+@keyframes sd-cursor { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-40px, -60px); } }
+.sd-cursor { animation: sd-cursor 3.2s cubic-bezier(.22, 1, .36, 1) infinite; }
+@media (prefers-reduced-motion: reduce) { .sd-cursor { animation: none; } }
+/* ---- Dukkan Ship's delivery speeds (components/ShipSpeed.tsx): the two-tone pictures and their motion ----
+   A truck for standard and express (it faces the way the page reads, so it is turned round in Arabic) and a clock for
+   same day. They move while their card is hovered, holds the focus, or was just picked (.spd-go on the card, or .on on a
+   checkout choice): the wheels turn, the road runs, express leans with speed lines, the clock's hands go round. Still
+   with reduced motion. */
+.spd-svg { stroke: #1b120c; overflow: visible; }
+.spd-svg .spd-tn { fill: #fbd9bf; stroke: none; }
+/* in a store's checkout: the store's text colour and a tint of its own colour */
+.spd-svg.spd-cur { stroke: currentColor; }
+.spd-svg.spd-cur .spd-tn { fill: color-mix(in srgb, var(--sf-primary) 30%, transparent); }
+[dir=rtl] .spd-truck { transform: scaleX(-1); }
+.spd-road { stroke-dasharray: 5 6; opacity: .45; }
+.spd-ln { stroke-dasharray: 7 16; stroke-dashoffset: 7; opacity: 0; }
+.spd-wh { transform-box: fill-box; transform-origin: center; }
+.spd-hh, .spd-mh { transform-box: view-box; transform-origin: 32px 23px; }
+.spd-ray { opacity: 0; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on):not(.spd-off) .spd-wh { animation: spd-spin .9s linear infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .spd-road { animation: spd-road .9s linear infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .spd-body { animation: spd-bob .45s ease-in-out infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on):not(.spd-off) .fast .spd-wh { animation-duration: .4s; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .fast .spd-road { animation-duration: .35s; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .fast .spd-body { animation: spd-lean .6s cubic-bezier(.2, .8, .2, 1) infinite alternate; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on):not(.spd-off) .spd-ln { animation: spd-line .6s linear infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on) .spd-ln.l2 { animation-delay: .15s; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on) .spd-ln.l3 { animation-delay: .3s; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go, .spd-opt.on):not(.spd-off) .spd-mh { animation: spd-spin 1.2s linear infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .spd-hh { animation: spd-spin 14.4s linear infinite; }
+:is(.spd-card:hover, .spd-card:focus-within, .spd-card.spd-go):not(.spd-off) .spd-ray { animation: spd-ray 1.2s ease-in-out infinite; }
+/* a price and time just picked come in from a blur */
+.spd-morph { animation: spd-morph .55s cubic-bezier(.2, .8, .2, 1) both; }
+/* the checkout's highlight slides to the speed picked (--k: its place in the list) */
+.spd-hl { transform: translateY(calc(var(--k, 0) * (3.5rem + .5rem))); transition: transform .5s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes spd-spin { to { transform: rotate(360deg); } }
+@keyframes spd-road { to { stroke-dashoffset: -11; } }
+@keyframes spd-bob { 50% { transform: translateY(-1px); } }
+@keyframes spd-lean { from { transform: translateX(0); } to { transform: translateX(2.5px); } }
+@keyframes spd-line { 0% { stroke-dashoffset: 7; opacity: 0; } 30% { opacity: 1; } 100% { stroke-dashoffset: -16; opacity: 0; } }
+@keyframes spd-ray { 0%, 100% { opacity: 0; } 50% { opacity: .9; } }
+@keyframes spd-morph { 0% { opacity: .15; filter: blur(4px); transform: translateY(7px) scale(.94); } 100% { opacity: 1; filter: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .spd-svg *, .spd-morph, .spd-hl { animation: none !important; transition: none !important; }
+}
+/* ---- end of the delivery speeds ---- */
+
+/* ---- printing an order's A4 invoice (components/InvoiceSheet.tsx OrderInvoice): while html has .invoice-printing, only
+   the invoice goes to paper, one A4 sheet edge to edge, without the window around it ---- */
+@page invoice { size: A4; margin: 0; }
+@media print {
+  html.invoice-printing body > *:not(.invoice-print) { display: none !important; }
+  html.invoice-printing .invoice-print { position: static; display: block; padding: 0; background: none; backdrop-filter: none; animation: none; }
+  html.invoice-printing .invoice-print-box { display: block; width: auto; max-height: none; overflow: visible; border-radius: 0; box-shadow: none; background: none; }
+  html.invoice-printing .invoice-print-chrome { display: none; }
+  html.invoice-printing .invoice-print-paper { padding: 0; overflow: visible; background: none; }
+  html.invoice-printing .a4-sheet { page: invoice; width: 210mm; max-width: none; min-height: 297mm; aspect-ratio: auto; border-radius: 0; box-shadow: none; padding: 14mm 15mm; font-size: 12px; }
+}
+/* ---- the invoice page a store's customer opens from his invoice email (app/invoice, components/InvoiceLink.tsx): only
+   the sheet goes to paper, one A4 sheet edge to edge ---- */
+@media print {
+  .invoice-page { min-height: 0; padding: 0; background: none; }
+  .invoice-page-chrome { display: none; }
+  .invoice-page .a4-sheet { page: invoice; width: 210mm; max-width: none; min-height: 297mm; aspect-ratio: auto; border-radius: 0; box-shadow: none; padding: 14mm 15mm; font-size: 12px; }
+}
+
+/* A save that failed ("Try again" / "Check connection", components/StatefulButton.tsx): the button turns the dashboard's
+   red with white words and icon, on every page and whatever the button's own colour (owner, 14 Dec 2026: red, not black).
+   !important because each page gives its save button its own background and text classes. */
+button[data-save-state="error"],
+button[data-save-state="offline"] {
+  background-color: rgb(var(--dk-bad)) !important;
+  border-color: rgb(var(--dk-bad)) !important;
+  color: #fff !important;
+  transition: background-color .25s, border-color .25s, color .25s;
+}

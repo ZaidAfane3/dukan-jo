@@ -4,7 +4,8 @@ import { answer, checkPassword, guarded, hashPassword, knownSigninPlace, noteLog
 import { emailKey, phoneKey } from "@/server/crypto";
 import { db } from "@/server/db";
 import { dataKeyWorks } from "@/server/dataKey";
-import { maskEmail, sendCodeEmail, verifyLang } from "@/server/emailVerify";
+import { verifyLang } from "@/server/emailVerify";
+import { sendTwoStepCode, twoStepDest } from "@/server/twoStep";
 import { touchShop } from "@/server/shops";
 import { logMerchant } from "@/server/merchantLog";
 
@@ -16,8 +17,9 @@ export const dynamic = "force-dynamic";
    address: wait 15 minutes; or 50 wrong ones on the account from everywhere together in 15 minutes: no password is
    checked for 5 minutes, except from an address the account signed in from before, so nobody can keep the owner out
    where he usually signs in: server/auth.ts signInTries. Before that they only make each try wait longer); "suspended" (Dukkan suspended the store: no sign-in until it is back; with the reason staff wrote and since
-   when, told only after the right password); "code" (the account has 2-step sign-in on: a code went to its email, and the
-   session waits for it, given to /api/auth/totp within 15 minutes). */
+   when, told only after the right password); "code" (the account has 2-step sign-in on: a code went to its email, or by
+   WhatsApp to the phone it chose (server/twoStep.ts; its email when WhatsApp fails), and the session waits for it, given to /api/auth/totp within
+   15 minutes). */
 
 /* an unknown email or mobile is checked against this, so it takes as long as a wrong password */
 let dummy: Promise<string> | null = null;
@@ -66,17 +68,20 @@ export const POST = guarded(async (req: NextRequest) => {
   /* told only to someone who knows the password, and the reason only then */
   if (a.suspended) return answer(suspendedReply(a.suspend_reason, a.suspended_at), 403);
 
-  /* 2-step on: the session waits for the code, sent by email now (server/emailVerify.ts), and given to /api/auth/totp.
-     `to`: the address it went to, partly hidden (the sign-in may have used the mobile). `sent`: false when it could not
-     be sent this time, with `why`: "slow-down" (too many codes lately) or "failed" (the email failed): the code page can
-     ask for a new one; "locked": 10 wrong codes in the last hour on this account from this visitor, over its earlier
-     sign-ins too, so signing in again doesn't start fresh (server/emailVerify.ts). */
+  /* 2-step on: the session waits for the code, sent now by email or by WhatsApp to the account's 2-step phone
+     (server/twoStep.ts, server/emailVerify.ts), and given to /api/auth/totp. `method`: "email" or "phone"; `to`: the
+     address or mobile it went to, partly hidden (the sign-in may have used the mobile). `instead`: true when the WhatsApp
+     message failed and the code went to the account's email (`method` "email" then: server/twoStep.ts). `sent`: false
+     when it could not be sent this time, with `why`: "slow-down" (too many codes lately) or "failed" (the email or WhatsApp
+     message failed): the code page can ask for a new one; "locked": 10 wrong codes in the last hour on this account from this
+     visitor, over its earlier sign-ins too, so signing in again doesn't start fresh (server/emailVerify.ts). */
   if (a.totp_on) {
-    const res = answer({ result: "code", method: "email", to: maskEmail(a.email), sent: true });
+    const dest = await twoStepDest(a.id, a.email);
+    const res = answer({ result: "code", method: dest.by, to: dest.shown, sent: true });
     const ref = await startSession(res, req, String(a.id), { minutes: 15, pendingTotp: true });
-    const sent = await sendCodeEmail(req, "login", ref, a.email, verifyLang(req, body?.lang));
-    if (sent === "sent") return res;
-    const late = answer({ result: "code", method: "email", to: maskEmail(a.email), sent: false, why: sent });
+    const { sent, dest: went, instead } = await sendTwoStepCode(req, "login", ref, dest, verifyLang(req, body?.lang));
+    if (sent === "sent" && !instead) return res;
+    const late = sent === "sent" ? answer({ result: "code", method: went.by, to: went.shown, sent: true, instead }) : answer({ result: "code", method: went.by, to: went.shown, sent: false, why: sent });
     res.cookies.getAll().forEach((c) => late.cookies.set(c));
     return late;
   }

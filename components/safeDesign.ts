@@ -10,6 +10,8 @@
 
 import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartStyles, defaultConfig, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
+import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "./storefront/lightPage";
+import { okRichLink, RICH_BLOCKS_MAX, RICH_ITEMS_MAX, RICH_MAX, RICH_RUNS_MAX, type Align, type Line, type RichBi, type RichDoc, type Run } from "./richDoc";
 
 type Spec = (v: unknown, i: number) => unknown;
 type Obj = Record<string, unknown>;
@@ -81,6 +83,10 @@ export function safeDesignColor(v: unknown): string | undefined {
   return t === "" || GRADIENT.test(t) ? t : undefined;
 }
 const color: Spec = safeDesignColor;
+/* Stores are always light (storefront/lightPage.ts): a dark page background or light page text is dropped, and the starter
+   design's light page and dark text take its place (storage.ts merge) */
+const pageBg: Spec = (v) => { const c = safeDesignColor(v); return c !== undefined && isLightPageBg(c) ? c : undefined; };
+const pageText: Spec = (v) => { const c = safeDesignColor(v); return c !== undefined && isDarkPageText(c) ? c : undefined; };
 
 const DATA_PIC = /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=\s]+$/i;
 const OWN_FILE = /^\/(?!\/)[^\s"'`\\<>()]*$/;
@@ -325,7 +331,7 @@ type Top = { [K in keyof Required<StorefrontConfig>]: Spec };
 const top: Top = {
   drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200) }), 8), custom: list(tab, 30) }),
   theme: obj({
-    primary: color, background: color, text: color, titleColor: color, radius: oneOf("none", "md", "xl"), font: oneOf(...themeFonts), headingFont: heroFont,
+    primary: color, background: pageBg, text: pageText, titleColor: color, radius: oneOf("none", "md", "xl"), font: oneOf(...themeFonts), headingFont: heroFont,
     accent: color, titleStyle: oneOf("bold", "light", "pop", "ornament"), hairlines: bool, prices: oneOf("auto", "ar", "en"), sectionTitleSize: size,
     titleAlign: oneOf("start", "center"), spacing: oneOf("normal", "airy"), saleColor: color,
   }),
@@ -341,7 +347,7 @@ const top: Top = {
     favicon: pic, showName: bool, nameFont: heroFont, nameColor: color, nameSize: num(12, 72, true), tagline: bi(160), taglineFont: heroFont, taglineColor: color,
   }),
   sections: sanitizeSections,
-  pageBackground: obj({ kind: oneOf("none", "image", "video"), media: (v) => (typeof v === "string" && (/^[\w:.-]{0,120}$/.test(v) || isMediaUrl(v)) ? v : undefined), name: text(160), size: num(0, 1e10, true), veil: num(0, 90), pos }),
+  pageBackground: obj({ kind: oneOf("none", "image", "video"), media: (v) => (typeof v === "string" && (/^[\w:.-]{0,120}$/.test(v) || isMediaUrl(v)) ? v : undefined), name: text(160), size: num(0, 1e10, true), /* never under PAGE_VEIL_MIN, so a dark picture can't make the page dark */ veil: num(PAGE_VEIL_MIN, 90), pos }),
   announcement: obj({
     show: bool, motion: oneOf("fade", "ticker"), seconds, speed: oneOf("slow", "normal", "fast"),
     messages: list(obj({ text: messageText, link, color, textColor: color }, () => ({ text: E(), link: "", color: "#e67726", textColor: "" })), ANNOUNCE_MESSAGES_MAX),
@@ -382,7 +388,12 @@ export function sanitizeDesign(v: unknown): Partial<StorefrontConfig> {
 
 /* ------------------------------ pages ------------------------------ */
 
-/** The store's own pages (InfoPages): each with a number id, its words and its sections checked. Entries that are not pages go. */
+/** The store's own pages (InfoPages): each with a number id, its words and its sections checked. Entries that are not pages go.
+    The full-page editor (since 13 Dec 2026) adds, all optional, so a page saved before reads as it did:
+    - rich: the formatted text per language (cleanRich below); `content` keeps the same text without formatting
+    - legal: which of Dukkan's policies it is (returns, terms, privacy), for one made from an empty policy row
+    - auto: «استخدم السياسة التلقائية»: the policy's text follows Diwan's template (platformSettings.ts pagesForShow)
+    - pol: a policy of his own (listed under «السياسات», not «الصفحات») */
 export function sanitizePages(v: unknown): unknown[] | undefined {
   if (!Array.isArray(v)) return undefined;
   return v.slice(0, 200).flatMap((p) => {
@@ -390,6 +401,8 @@ export function sanitizePages(v: unknown): unknown[] | undefined {
     const pid = num(-1e12, 1e12, true)(p.id, 0);
     if (pid === undefined) return [];
     const sections = sanitizeSections(p.sections);
+    const rich = cleanRichBi(p.rich);
+    const legal = oneOf("returns", "terms", "privacy")(p.legal, 0);
     return [{
       id: pid,
       type: oneOf(0, 1, 2)(p.type, 0) ?? 0,
@@ -399,6 +412,67 @@ export function sanitizePages(v: unknown): unknown[] | undefined {
       content: bi(20000)(p.content ?? "", 0),
       created: num(0, 1e14, true)(p.created, 0) ?? 0,
       ...(sections ? { sections } : {}),
+      ...(rich ? { rich } : {}),
+      ...(legal ? { legal } : {}),
+      ...(p.auto === true ? { auto: true } : {}),
+      ...(p.pol === true ? { pol: true } : {}),
     }];
   });
+}
+
+/* ------------------------------ formatted text ------------------------------ */
+
+const ALIGN = oneOf("left", "center", "right");
+
+/* A run of words with its marks: the words cleaned like every other word of the store (no control characters, nothing
+   shaped like an HTML tag), a link only to a web address, an email or a phone number (richDoc.ts RICH_LINK) */
+function cleanRun(v: unknown, room: { left: number }): Run | null {
+  if (!isObj(v) || room.left <= 0) return null;
+  const t = cleanWords(v.t, Math.min(room.left, RICH_MAX + 2000));
+  if (!t) return null;
+  room.left -= t.length;
+  const out: Run = { t };
+  if (v.b === true) out.b = true;
+  if (v.i === true) out.i = true;
+  if (v.u === true) out.u = true;
+  if (okRichLink(v.href)) out.href = v.href.trim();
+  return out;
+}
+
+function cleanLineOf(v: unknown, room: { left: number }): Line | null {
+  if (!isObj(v) || !Array.isArray(v.r)) return null;
+  const r = v.r.slice(0, RICH_RUNS_MAX).map((x) => cleanRun(x, room)).filter((x): x is Run => !!x);
+  const a = ALIGN(v.a, 0) as Align | undefined;
+  return { ...(a ? { a } : {}), r };
+}
+
+/** A page's formatted text with only what the editor can make: paragraphs, two heading sizes and lists, holding runs of
+    words that are bold, italic, underlined or a safe link, with an alignment. Anything else (an unknown block, a field
+    of the wrong type, a script-like link) is dropped, and the words are cut at a little over RICH_MAX letters in all.
+    Undefined when it is not a document at all. Never throws. */
+export function cleanRich(v: unknown): RichDoc | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const room = { left: RICH_MAX + 2000 };
+  const out: RichDoc = [];
+  for (const b of v.slice(0, RICH_BLOCKS_MAX)) {
+    if (!isObj(b)) continue;
+    if (b.k === "ul" || b.k === "ol") {
+      if (!Array.isArray(b.li)) continue;
+      const li = b.li.slice(0, RICH_ITEMS_MAX).map((x) => cleanLineOf(x, room)).filter((x): x is Line => !!x);
+      if (li.length) out.push({ k: b.k, li });
+    } else if (b.k === "p" || b.k === "h2" || b.k === "h3") {
+      const line = cleanLineOf(b, room);
+      if (line) out.push({ k: b.k, ...(line.a ? { a: line.a } : {}), r: line.r });
+    }
+  }
+  return out;
+}
+
+/** The formatted text in both languages (a language with none is left out), or undefined when there is none */
+export function cleanRichBi(v: unknown): RichBi | undefined {
+  if (!isObj(v)) return undefined;
+  const en = cleanRich(v.en);
+  const ar = cleanRich(v.ar);
+  if (!en && !ar) return undefined;
+  return { ...(en ? { en } : {}), ...(ar ? { ar } : {}) };
 }

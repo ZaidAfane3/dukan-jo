@@ -165,9 +165,9 @@ export function DraftsBack({ page }: { page: string }) {
   }, [shown]);
   if (!shown) return null;
   return (
-    <div role="status" className="fixed inset-x-4 bottom-4 z-50 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-xl bg-fg px-4 py-2.5 text-sm text-page shadow-lg">
+    <div role="status" className="fixed inset-x-4 bottom-4 z-50 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-xl px-4 py-2.5 text-sm dk-snack">
       {lang === "ar" ? "انتهت جلستك فسجّلت الدخول مجددًا؛ أعدنا النص الذي كتبته ولم يُرسل بعد." : "Your session had ended, so you signed in again; the text you typed and had not sent yet is back."}
-      <button type="button" onClick={() => setShown(false)} className="ms-3 font-semibold underline underline-offset-2">
+      <button type="button" onClick={() => setShown(false)} className="ms-3 font-semibold text-primary underline underline-offset-2">
         {lang === "ar" ? "حسنًا" : "OK"}
       </button>
     </div>

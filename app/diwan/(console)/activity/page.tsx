@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ActivityText, type ActivityRow } from "@/components/diwan/ActivityLine";
 import { actionWords } from "@/components/diwan/activityWords";
 import { ShopLink, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
-import { Btn, DataTable, field, Loaded, LoadMore, PageHead, td, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { Accent, Btn, field, Loaded, LoadMore, PageHead, Timeline, useMore, useT } from "@/components/diwan/ui";
 import { ActivitySkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
 import { oneOf, shaped, useListScroll, useListState } from "@/components/diwan/useListState";
@@ -22,7 +22,6 @@ const LIST = { staff: shaped(/^[0-9]{1,12}$/), kind: oneOf(["", "signin"]), acti
 
 export default function ActivityPage() {
   const t = useT();
-  const f = useFmt();
   const [filters, setFilters] = useListState(LIST);
   const [draft, setDraft] = useState<Filters>(filters);
   /* one store's lines only, from its page's "See all" (?shop=) */
@@ -51,9 +50,15 @@ export default function ActivityPage() {
 
   return (
     <div>
+      {/* the mock-up's heading (html:1339): «ماذا حدث», no line under it */}
       <PageHead
         title={t("Staff log", "سجل الفريق")}
-        sub={t("When Diwan's team signed in and what they changed. Nothing here can be edited or deleted.", "متى سجّل فريق الديوان دخوله وما الذي غيّره. لا يمكن تعديل أي شيء هنا أو حذفه.")}
+        headline={
+          <>
+            {t("What ", "ماذا ")}
+            <Accent>{t("happened", "حدث")}</Accent>
+          </>
+        }
       />
 
       <ShopOnly id={shop} name={s.data?.shopName} onClear={() => setShop("")} />
@@ -62,6 +67,7 @@ export default function ActivityPage() {
         <form onSubmit={apply} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label htmlFor="ac-staff" className={label}>{t("Team member", "العضو")}</label>
+            {/* PARITY: use <Gooey> for both lists and <DatePicker> for the dates */}
             <select id="ac-staff" className={field} value={draft.staff} onChange={(e) => setDraft({ ...draft, staff: e.target.value })}>
               <option value="">{t("Everyone", "الجميع")}</option>
               {choices?.staff.map((p) => <option key={p.id} value={p.id}>{p.name}{p.active ? "" : ` (${t("no access", "بلا دخول")})`}</option>)}
@@ -98,23 +104,26 @@ export default function ActivityPage() {
       <Loaded s={s} skeleton={<ActivitySkeleton />}>
         {(d) => (
           <>
-            <DataTable
-              head={[t("When", "الوقت"), t("Who", "من"), t("What happened", "ماذا حدث"), t("Store", "المتجر"), t("Reason", "السبب")]}
-              empty={d.rows.length ? false : t("Nothing in the log matches yet.", "لا يوجد في السجل ما يطابق بعد.")}
-            >
-              {d.rows.map((r) => (
-                <tr key={r.id}>
-                  <td className={`${td} whitespace-nowrap`}>{f.dateTime(r.at)}</td>
-                  <td className={`${td} whitespace-nowrap`}>{r.staffName ? <bdi>{r.staffName}</bdi> : <span className="text-muted">{t("Not signed in", "غير مسجّل")}</span>}</td>
-                  <td className={`${td} max-w-md font-medium`}>
-                    <ActivityText row={r} />
-                  </td>
-                  {/* the store the line is about (the store itself, or its ticket, report, document or payment) */}
-                  <td className={td}>{r.shop ? <ShopLink id={r.shop.id}>{r.shop.name}</ShopLink> : "—"}</td>
-                  <td className={`${td} max-w-xs break-words`}>{r.reason ?? "—"}</td>
-                </tr>
-              ))}
-            </DataTable>
+            {/* the mock-up's timeline (html:1339): time · diamond · «<who> · <what>»; the store and the reason, kept from
+                the old table, on a small line under it. Nothing here can be edited or deleted. */}
+            <Timeline
+              empty={t("Nothing in the log matches yet.", "لا يوجد في السجل ما يطابق بعد.")}
+              rows={d.rows.map((r) => ({
+                id: r.id,
+                at: r.at,
+                who: r.staffName ? <bdi>{r.staffName}</bdi> : <span className="font-normal text-muted">{t("Not signed in", "غير مسجّل")}</span>,
+                what: <ActivityText row={r} />,
+                more:
+                  r.shop || r.reason ? (
+                    <>
+                      {/* the store the line is about (the store itself, or its ticket, report, document or payment) */}
+                      {r.shop && <ShopLink id={r.shop.id}>{r.shop.name}</ShopLink>}
+                      {r.shop && r.reason && " · "}
+                      {r.reason && <span>{t("Reason: ", "السبب: ")}{r.reason}</span>}
+                    </>
+                  ) : undefined,
+              }))}
+            />
             <LoadMore s={s} />
           </>
         )}

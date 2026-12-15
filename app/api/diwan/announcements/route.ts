@@ -41,24 +41,26 @@ export const GET = staffRoute("announce", async (req) => {
   });
 });
 
-/** Makes an announcement (and its one bell row, which every shop it is for reads from) */
+/** Makes an announcement (and its one bell row, which every shop it is for reads from). { draft: true } saves it as a
+    draft («حفظ كمسودة»): kept in Diwan's list, never shown to a merchant until it is published. */
 export const POST = staffRoute("announce", async (req, staff) => {
   const body = await readJson(req, 50_000);
   if (!body) return answer({ result: "bad" }, 400);
-  const a = await cleanAnnouncement(body);
+  const draft = body.draft === true;
+  const a = await cleanAnnouncement(body, draft);
   if ("bad" in a) return answer({ result: "bad", field: a.bad }, 400);
   /* sent twice (a double click, a retry) with the same key: made once (server/onceKey.ts) */
   return onceByKey(`announcement:${staff.id}`, body.requestKey, async () => {
     const id = await inTransaction(async (c) => {
       const { rows } = await c.query(
-        `INSERT INTO announcements (title_en, title_ar, body_en, body_ar, audience, banner, starts_at, ends_at, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-        plainParams([a.titleEn, a.titleAr, a.bodyEn, a.bodyAr, JSON.stringify(a.audience), a.banner, a.startsAt, a.endsAt, staff.id]),
+        `INSERT INTO announcements (title_en, title_ar, body_en, body_ar, audience, banner, starts_at, ends_at, created_by, draft)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+        plainParams([a.titleEn, a.titleAr, a.bodyEn, a.bodyAr, JSON.stringify(a.audience), a.banner, a.startsAt, a.endsAt, staff.id, draft]),
       );
       await c.query(`INSERT INTO notifications (account_id, announcement_id, kind) VALUES (NULL, $1, 'announcement')`, [rows[0].id]);
       return String(rows[0].id);
     });
-    await audit(req, staff.id, "announcement.create", { type: "announcement", id }, null, { title: a.titleEn, audience: a.audience, banner: a.banner });
+    await audit(req, staff.id, "announcement.create", { type: "announcement", id }, null, { title: a.titleEn || a.titleAr, audience: a.audience, banner: a.banner, ...(draft ? { draft: true } : {}) });
     /* the new row as the list shows it, so Diwan can put it in the list at once */
     return answer({ result: "ok", id, row: await oneAnnouncement(id) });
   });

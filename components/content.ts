@@ -108,10 +108,10 @@ export type Content = {
     nav: string[];
     summary: string;
     title: string;
-    tasks: { title: string; action: string }[];
-    edit: string;
-    back: string;
-    comingSoon: string;
+    tasks: { title: string }[];
+    /* a task row's check, said to screen readers and on hover */
+    taskDone: string;
+    taskNotDone: string;
     step: string;
     previewHint: string;
     defaultName: string;
@@ -179,7 +179,8 @@ export type Content = {
       kinds: string[];
       nameLabels: string[];
       namePhs: string[];
-      phoneLabel: string;
+      /* the number field's label for each kind (a delivery company, a person) */
+      phoneLabels: string[];
       phoneHint: string;
       phoneInvalid: string;
       proofLabel: string;
@@ -198,7 +199,6 @@ export type Content = {
       proofTooBig: string;
       proofType: string;
       proofMax: string;
-      localNote: string;
       serverNote: string;
       proofSending: string;
       proofFailed: string;
@@ -224,7 +224,6 @@ export type Content = {
       /* Dukkan Ship's price, its line under the price, pickup cities and points are platform settings (Diwan, dukkan_ship):
          components/platformPublic.ts shipWords gives them in the page's language */
       perOrder: string;
-      change: string;
       cityLabel: string;
       cityPh: string;
       /* every governorate a city may have been saved as before */
@@ -280,36 +279,52 @@ export type Content = {
     welcome: string;
     welcomeNoName: string;
     welcomeSub: string;
+    /** the setup card: its pill, its title ({name}: the store's name, drawn in the script font) and «{done}/{total}» */
+    setupEyebrow: string;
     setupTitle: string;
     setupProgress: string;
     setupCta: string;
     summaryTitle: string;
+    /** beside the summary's title */
+    monthNote: string;
     daily: string;
     monthly: string;
     visits: string;
     netSales: string;
     orders: string;
     totalOrders: string;
+    avgOrder: string;
     chartLabel: string;
     viewReports: string;
+    /** a figure's change badge, read aloud: "Up 12%" / "Down 4%" */
+    up: string;
+    down: string;
+    /** the refresh button's tooltip after a refresh: "Updated at 14:05" */
+    updatedAt: string;
     goalTitle: string;
     goalHint: string;
     goalBtn: string;
     goalLabel: string;
     goalSave: string;
     goalChange: string;
+    goalColor: string;
+    goalColorHint: string;
+    goalColorBad: string;
     lastHourTitle: string;
     empty: string;
     emptyVisits: string;
     latestTitle: string;
+    allOrders: string;
+    /** the latest orders' table: #, customer, payment, status, total */
+    cols: [string, string, string, string, string];
     emptyOrders: string;
-    latestSample: { name: string; total: string; status: string }[];
+    /** the tour's sample orders (no store of his own to read): the mock-up's five */
+    latestSample: { n: number; name: string; city: string; pay: "cliq" | "cash" | "card"; status: "pending" | "review" | "processing" | "shipping" | "delivered"; total: string }[];
     cartsTitle: string;
-    cartsCount: string;
-    /** a signed-in store's figure: only the carts no order has ended yet (Marketing and Reports count them all) */
-    cartsStillOpen: string;
-    cartsLost: string;
-    cartsLink: string;
+    /** the carts no order has ended yet, which he can still remind (Marketing and Reports count every abandoned cart) */
+    cartsToday: string;
+    cartsWaiting: string;
+    cartsRemind: string;
   };
   marketing: {
     menu: string[];
@@ -335,79 +350,6 @@ export type Content = {
     noMatch: string;
     names: string[];
   };
-  coupons: {
-    tabs: string[];
-    newCoupon: string;
-    types: { title: string; desc: string }[];
-    title: string;
-    search: string;
-    export: string;
-    statuses: string[];
-    cols: string[];
-    noEnd: string;
-    startsNow: string;
-    freeShipping: string;
-    used: string;
-    copy: string;
-    copied: string;
-    edit: string;
-    del: string;
-    confirmDel: string;
-    empty: string;
-    emptyHint: string;
-    loadSample: string;
-    noMatch: string;
-    sampleNames: string[];
-    form: {
-      createTitle: string;
-      editTitle: string;
-      name: string;
-      namePh: string;
-      code: string;
-      prefix: string;
-      generate: string;
-      kind: string;
-      percent: string;
-      fixed: string;
-      value: string;
-      min: string;
-      minHint: string;
-      start: string;
-      end: string;
-      limit: string;
-      limitHint: string;
-      validDays: string;
-      nextNote: string;
-      shipNote: string;
-      save: string;
-      cancel: string;
-      saved: string;
-      nameHint: string;
-      description: string;
-      descriptionPh: string;
-      descriptionHint: string;
-      errCode: string;
-      errValue: string;
-      errPercent: string;
-      errDates: string;
-      errDays: string;
-      errDup: string;
-      errPast: string;
-      errOverMin: string;
-      example: string;
-    };
-    turnOn: string;
-    turnOff: string;
-    expiredOff: string;
-    /* under "Scheduled": the day it starts working at checkout ({date}) */
-    startsOn: string;
-    /* the undo note at the bottom (UndoToast.tsx); {name} is the coupon's name or code */
-    undoAdded: string;
-    undoEdited: string;
-    undoDeleted: string;
-    undoOn: string;
-    undoOff: string;
-  };
   sidebar: {
     collapse: string;
     expand: string;
@@ -423,6 +365,9 @@ export type Content = {
     empty: string;
     viewAll: string;
     templates: Record<"taskDone" | "couponCreated" | "reminderSent" | "ticketCreated" | "orderCreated", string>;
+    /* «ذكّر الكل» / "Remind all" sent a reminder to {n} carts (components/AbandonedCarts.tsx): the counted form the
+       number takes, 1, 2, 3 to 10, 11 and up (components/notifications.ts remindAllText) */
+    remindAllSent: { one: string; two: string; few: string; many: string };
     /* what Dukkan's side sends to the bell (server/notify.ts); {name} parts come from the notification, {note} and
        {reason} already start with `sep` when there is one */
     server: {
@@ -451,8 +396,19 @@ export type Content = {
       campaignStopped: string;
       /* his store took {max} orders in an hour (server/storeBusy.ts), so new customers are asked to try again shortly */
       storeBusy: string;
+      /* his Wallet's commission payment: confirmed ({amount}) or not ({reason}: why, with its separator) */
+      commissionConfirmed: string;
+      commissionRejected: string;
+      /* Dukkan answered his objection to the commission (#{case}): every order accepted, some, or none */
+      objectionAccepted: string;
+      objectionPartly: string;
+      objectionRejected: string;
       /* he turned it off himself in Settings */
       twoStepOffSelf: string;
+      /* 2-step sign-in was turned on in Settings: its codes go to his email, or by WhatsApp to {to} (the number
+         partly hidden) */
+      twoStepOnEmail: string;
+      twoStepOnPhone: string;
       statusWords: Record<string, string>;
       sep: string;
       announcement: string;
@@ -461,6 +417,11 @@ export type Content = {
   };
   support: {
     title: string;
+    /* the page header (mock-up mps.js:1424): the eyebrow's group name and the title, its last word the accent word */
+    eyebrow: string;
+    h1: [string, string];
+    /* a date of today in the list and the conversation: «اليوم · 5:53 م» (owner, 10 Dec) */
+    today: string;
     newTicket: string;
     cols: string[];
     categories: string[];
@@ -665,16 +626,15 @@ export const content: Record<Lang, Content> = {
       summary: "Store summary",
       title: "Continue your first steps to launch your store",
       tasks: [
-        { title: "Store identity", action: "Add" },
-        { title: "Customer service number", action: "Add" },
-        { title: "Store link", action: "Customize" },
-        { title: "Add your first product", action: "Add" },
-        { title: "Shipping method", action: "Set" },
-        { title: "Store design", action: "Design" },
+        { title: "Store identity" },
+        { title: "Customer service number" },
+        { title: "Store link" },
+        { title: "Add your first product" },
+        { title: "Shipping method" },
+        { title: "Store design" },
       ],
-      edit: "Edit",
-      back: "Back to tasks",
-      comingSoon: "This step is coming soon in this prototype.",
+      taskDone: "Done",
+      taskNotDone: "Not done yet",
       step: "Store identity",
       previewHint: "Your store identity appears in the header and footer of your store",
       defaultName: "Your store",
@@ -739,25 +699,24 @@ export const content: Record<Lang, Content> = {
         label: "Shipping method",
         hint: "Tell us how your orders reach customers, and who you work with.",
         whoLabel: "Who delivers your orders?",
-        kinds: ["Shipping company", "An individual"],
-        nameLabels: ["Shipping company name", "Name of the person you work with"],
+        kinds: ["Delivery company", "An individual"],
+        nameLabels: ["Delivery company name", "Name of the person you work with"],
         namePhs: ["Enter the company name", "Enter the person's name"],
-        phoneLabel: "Their phone number",
+        phoneLabels: ["Delivery company contact number", "Their phone number"],
         phoneHint: "The number we can reach them on.",
         phoneInvalid: "Enter a valid mobile number, e.g. 0791234567",
         proofLabel: "Proof for this partner",
         proofHint: "Add any documents that show who they are, such as a commercial registration, ID, a contract or delivery receipts.",
-        proofExample: "For example: a photo of your contract or an invoice from the shipping company, or the driver's ID and driving licence.",
+        proofExample: "For example: a photo of your contract or an invoice from the delivery company, or the driver's ID and driving licence.",
         errProof: "Add at least one proof for this partner to finish this step.",
         errProofWait: "Wait until your files have finished uploading, then save.",
         proofMissing: "Send a proof for your delivery partner to finish this step.",
-        deliveryWaits: "Customers can't choose delivery with your own shipping until the Dukkan team approves a proof for this partner. Until then your checkout offers pickup only, if you turn it on above.",
+        deliveryWaits: "Customers can't choose delivery with your own shipping until the Dukkan team approves a proof for this partner. Until then your checkout offers pickup only, if you turn it on in Delivery options.",
         proofAdd: "Upload your documents",
         proofLimit: "Up to 5 files, 5 MB each. PNG, JPG, WebP or PDF. Files that were not accepted don't count, so you can send new ones any time.",
         proofTooBig: "That file is larger than 5 MB.",
         proofType: "Only PNG, JPG, WebP or PDF files are allowed (not HEIC or GIF). Take a screenshot of it, or save it as JPG.",
         proofMax: "You can have up to 5 files waiting or approved. Remove one to add another (files that were not accepted don't count).",
-        localNote: "In this prototype your files stay on your device and are not uploaded.",
         serverNote: "Your files are sent to the Dukkan team to check. Only the team can see them.",
         proofSending: "Uploading…",
         proofFailed: "That file could not be uploaded. Check your connection and try again.",
@@ -769,7 +728,7 @@ export const content: Record<Lang, Content> = {
         proofApprovedOther: "Approved for another partner. Send a new proof for this one.",
         proofRejected: "Not accepted",
         remove: "Remove",
-        previewHint: "This is how your shipping partner will look in your account",
+        previewHint: "This is how your delivery partner will look in your account",
         previewName: "Partner name",
         proofAttached: "Proof attached",
         noProof: "No proof yet",
@@ -777,14 +736,13 @@ export const content: Record<Lang, Content> = {
         pickupLabel: "Let customers pick up their order from my store",
         pickupHint: "Customers who choose pickup pay no shipping fee. You can turn this off at any time.",
         modes: [
-          { title: "I have my own shipping", desc: "A courier or shipping company I already work with." },
+          { title: "I have my own delivery", desc: "A courier or delivery company I already work with." },
           { title: "Use Dukkan Ship", desc: "Our own delivery service. One flat price for every order." },
         ],
         seenName: "Dukkan Ship",
         /* Dukkan Ship's price, the line under it, its pickup cities and its points are platform settings Dukkan's staff
            change in Diwan (dukkan_ship): components/platformPublic.ts shipWords */
         perOrder: "per order",
-        change: "Change delivery option",
         cityLabel: "Pickup city",
         cityPh: "Choose a city",
         allCities: ["Amman", "Irbid", "Zarqa", "Balqa", "Madaba", "Karak", "Tafilah", "Ma'an", "Aqaba", "Jerash", "Ajloun", "Mafraq", "Salt"],
@@ -824,7 +782,7 @@ export const content: Record<Lang, Content> = {
         hint: "This is the link your customers use to visit your store.",
         prefix: STORE_PREFIX,
         ph: "your-store",
-        examples: `Examples: ${STORE_PREFIX}brandname or ${STORE_PREFIX}brand-name`,
+        examples: `Examples: ${STORE_PREFIX}oud-house or ${STORE_PREFIX}amman-perfumes`,
         invalid: "Use 3 to 30 letters (a to z), numbers or hyphens. It can't start or end with a hyphen.",
         errEmpty: "Choose your store link.",
         previewHint: "Your store link appears in the browser tab and when your store is shared",
@@ -915,47 +873,59 @@ export const content: Record<Lang, Content> = {
       },
     },
     home: {
-      pageTitle: "Store summary",
+      pageTitle: "Home",
       summaryTab: "Store summary",
       welcome: "Welcome back, {name}",
       welcomeNoName: "Welcome back",
       welcomeSub: "Here is how your store is doing today.",
-      setupTitle: "Finish setting up your store",
-      setupProgress: "{done} of {total} tasks done",
-      setupCta: "Continue setup",
+      setupEyebrow: "Store setup",
+      setupTitle: "Launching {name}",
+      setupProgress: "{done}/{total}",
+      setupCta: "Start",
       summaryTitle: "{month} summary",
+      monthNote: "This month",
       daily: "Daily",
       monthly: "Monthly",
       visits: "Visits",
       netSales: "Net sales",
       orders: "Orders",
       totalOrders: "Total orders",
+      avgOrder: "Average order",
       chartLabel: "Sales chart",
-      viewReports: "View all reports",
+      viewReports: "See all reports",
+      up: "Up ",
+      down: "Down ",
+      updatedAt: "Updated at",
       goalTitle: "Add a goal that motivates you",
       goalHint: "Clear goals help you focus and follow your store's growth more easily.",
       goalBtn: "Add monthly goal",
       goalLabel: "Monthly sales goal",
       goalSave: "Save goal",
       goalChange: "Change goal",
-      lastHourTitle: "Visits in the last hour",
+      goalColor: "Bar colour",
+      goalColorHint: "Type a hex colour code. Leave it empty for espresso brown.",
+      goalColorBad: "Not a valid code: 3 or 6 characters, like E67726.",
+      lastHourTitle: "Visitors in the last hour",
       empty: "No data yet",
       emptyVisits: "You'll see more data here as your store grows.",
       latestTitle: "Latest orders",
+      allOrders: "All orders",
+      cols: ["#", "Customer", "Payment", "Status", "Total"],
       emptyOrders: "Data will appear here once it's available.",
       latestSample: [
-        { name: "Layla A.", total: "128", status: "Paid" },
-        { name: "Omar K.", total: "245", status: "Pending" },
-        { name: "Noor S.", total: "96", status: "Shipped" },
+        { n: 1049, name: "Mariam Haddad", city: "Amman · Jubeiha", pay: "cliq", status: "pending", total: "64" },
+        { n: 1048, name: "Ahmad Zoubi", city: "Irbid", pay: "cash", status: "pending", total: "23.5" },
+        { n: 1047, name: "Heba Qasem", city: "Amman · Shmeisani", pay: "cliq", status: "processing", total: "41" },
+        { n: 1046, name: "Lina Abdullah", city: "Amman · Abdoun", pay: "cliq", status: "pending", total: "50" },
+        { n: 1045, name: "Hamza Khalil", city: "Irbid", pay: "cash", status: "pending", total: "30.5" },
       ],
       cartsTitle: "Abandoned carts",
-      cartsCount: "Abandoned carts",
-      cartsStillOpen: "Still open",
-      cartsLost: "Potential lost revenue",
-      cartsLink: "View the full report",
+      cartsToday: "carts you can remind today",
+      cartsWaiting: "Sales waiting in carts",
+      cartsRemind: "Send a reminder",
     },
     marketing: {
-      menu: ["Abandoned carts", "Coupons", "Campaigns", "Repurchase reminders", "Free delivery", "Customer emails"],
+      menu: ["Abandoned carts", "Discounts", "Campaigns", "Repurchase reminders", "Customer notifications"],
       tabs: ["Abandoned carts", "Automatic reminders"],
       title: "Abandoned carts at a glance",
       sub: "Follow the key abandoned-cart numbers and how many you win back over the selected period.",
@@ -978,82 +948,6 @@ export const content: Record<Lang, Content> = {
       noMatch: "No carts match your search.",
       names: ["Layla A.", "Omar K.", "Noor S.", "Hala M.", "Sami R.", "Rania T.", "Yazan B.", "Dina K."],
     },
-    coupons: {
-      tabs: ["Coupons"],
-      newCoupon: "New coupon",
-      types: [
-        { title: "Discount coupon", desc: "A code customers enter at checkout to get a discount." },
-        { title: "Free shipping coupon", desc: "A code that removes the shipping fee at checkout." },
-        { title: "Custom coupon", desc: "Design your own coupon to match your store's goals." },
-        { title: "Next-order coupon", desc: "Encourage customers to buy again with a discount on their next order." },
-      ],
-      title: "Discount coupons",
-      search: "Search by coupon name or code",
-      export: "Export coupons",
-      statuses: ["All", "Active", "Disabled", "Expired", "Used up", "Scheduled"],
-      cols: ["Coupon", "Discount", "Start date", "End date", "Status", "Actions"],
-      noEnd: "No end date",
-      startsNow: "Starts immediately",
-      freeShipping: "Free shipping",
-      used: "{n} used",
-      copy: "Copy code",
-      copied: "Code copied",
-      edit: "Edit",
-      del: "Delete",
-      confirmDel: "Confirm delete",
-      empty: "No coupons yet",
-      emptyHint: "Create a coupon to encourage customers to complete their purchase.",
-      loadSample: "Load sample coupons",
-      noMatch: "No coupons match your search.",
-      sampleNames: ["Welcome offer", "Free delivery weekend", "Summer sale", "Come back for more"],
-      form: {
-        createTitle: "Create: {type}",
-        editTitle: "Edit coupon",
-        name: "Coupon name",
-        namePh: "For example: Summer sale",
-        code: "Coupon code",
-        prefix: "Code prefix",
-        generate: "Generate",
-        kind: "Discount type",
-        percent: "Percentage",
-        fixed: "Fixed amount",
-        value: "Discount value",
-        min: "Minimum order amount",
-        minHint: "Optional. The coupon only works when the cart is at least this much.",
-        start: "Start date",
-        end: "End date",
-        limit: "Usage limit",
-        limitHint: "Optional. Leave empty for unlimited use.",
-        validDays: "Valid for (days after the order)",
-        nextNote: "After each order, a unique code for the customer's next order is created from this prefix.",
-        shipNote: "This coupon removes the shipping fee. No discount value is needed.",
-        save: "Save coupon",
-        cancel: "Cancel",
-        saved: "Coupon saved",
-        nameHint: "Optional. Leave empty to use the code.",
-        description: "Description",
-        descriptionPh: "For example: 10% off everything for our summer customers",
-        descriptionHint: "Optional. A note about the coupon, up to 300 characters.",
-        errCode: "Use 3 to 16 letters or numbers for the code.",
-        errValue: "Enter a valid discount value.",
-        errPercent: "A percentage must be between 1 and 100.",
-        errDates: "The end date must be after the start date.",
-        errDays: "Enter a number of days between 1 and 365.",
-        errDup: "You already have a coupon with this code.",
-        errPast: "The end date has already passed. Pick today or a later date.",
-        errOverMin: "The discount can't be more than the minimum order amount.",
-        example: "e.g.",
-      },
-      turnOn: "Turn on coupon {code}",
-      turnOff: "Turn off coupon {code}",
-      expiredOff: "This coupon has expired. Change its end date to turn it on again.",
-      startsOn: "Starts {date}",
-      undoAdded: "Coupon “{name}” added",
-      undoEdited: "Changes to coupon “{name}” saved",
-      undoDeleted: "Coupon “{name}” deleted",
-      undoOn: "Coupon “{name}” turned on",
-      undoOff: "Coupon “{name}” turned off",
-    },
     sidebar: {
       collapse: "Collapse menu",
       expand: "Expand menu",
@@ -1074,6 +968,12 @@ export const content: Record<Lang, Content> = {
         orderCreated: "New order #{id} from {name}: {total}",
         reminderSent: "A reminder was sent to {name}",
         ticketCreated: "Support ticket {id} was created",
+      },
+      remindAllSent: {
+        one: "A reminder was sent to 1 cart",
+        two: "A reminder was sent to 2 carts",
+        few: "A reminder was sent to {n} carts",
+        many: "A reminder was sent to {n} carts",
       },
       server: {
         ticketReplied: "Dukkan replied to your ticket #{number}: {subject}",
@@ -1098,7 +998,14 @@ export const content: Record<Lang, Content> = {
         outOfStock: "“{name}” has run out. Customers can't order it until you add more.",
         campaignStopped: "Dukkan stopped your campaign “{subject}” while it was sending. Customers it hadn't reached yet won't get it. Contact support to know why.",
         storeBusy: "Your store reached {max} orders in an hour, so new customers are being asked to try again shortly.",
+        commissionConfirmed: "Dukkan confirmed your commission payment of {amount} JOD",
+        commissionRejected: "Dukkan couldn't confirm your commission payment{reason}",
+        objectionAccepted: "Dukkan accepted your objection #{case} to the commission",
+        objectionPartly: "Dukkan partly accepted your objection #{case} to the commission",
+        objectionRejected: "Dukkan turned down your objection #{case} to the commission",
         twoStepOffSelf: "2-step sign-in was turned off on your account in Settings. You can turn it on again there. If this wasn't you, change your password now.",
+        twoStepOnEmail: "2-step sign-in was turned on for your account in Settings: sign-in codes now go to your email. If this wasn't you, change your password now and contact Dukkan support.",
+        twoStepOnPhone: "2-step sign-in was turned on for your account in Settings: sign-in codes now go on WhatsApp to {to}. If this wasn't you, change your password now and contact Dukkan support.",
         statusWords: { approved: "approved", rejected: "not accepted", waiting: "waiting" },
         sep: ": ",
         announcement: "From Dukkan",
@@ -1107,6 +1014,9 @@ export const content: Record<Lang, Content> = {
     },
     support: {
       title: "Support tickets",
+      eyebrow: "Support",
+      h1: ["Support ", "tickets"],
+      today: "Today",
       newTicket: "New ticket",
       cols: ["Ticket", "Category", "Status", "Created", "Actions"],
       categories: ["Orders", "Payments", "Technical issue", "Store design", "Suggestions", "Other"],
@@ -1167,11 +1077,11 @@ export const content: Record<Lang, Content> = {
     },
     settings: {
       tab: "Account settings",
-      group: "General",
+      group: "Settings",
       entries: ["Account settings", "Customize notifications"],
       back: "Back to home",
       save: "Save",
-      saved: "Settings saved on this device. Prototype: nothing was sent.",
+      saved: "Settings saved.",
       account: {
         title: "Account details",
         name: "Name",
@@ -1192,7 +1102,7 @@ export const content: Record<Lang, Content> = {
         next: "Enter your new password",
         confirm: "Confirm your new password",
         ph: "Enter your password",
-        note: "Prototype: passwords are only checked here and are never stored.",
+        note: "Changing your password signs you out on your other devices.",
       },
       errors: {
         name: "Enter your name.",
@@ -1306,16 +1216,15 @@ export const content: Record<Lang, Content> = {
       summary: "ملخص المتجر",
       title: "أكمل خطواتك الأولى لإطلاق متجرك",
       tasks: [
-        { title: "هوية المتجر", action: "إضافة" },
-        { title: "رقم خدمة العملاء", action: "إضافة" },
-        { title: "رابط المتجر", action: "تخصيص" },
-        { title: "إضافة أول منتج", action: "إضافة" },
-        { title: "طريقة الشحن", action: "تحديد" },
-        { title: "تصميم المتجر", action: "تصميم" },
+        { title: "هوية المتجر" },
+        { title: "رقم خدمة العملاء" },
+        { title: "رابط المتجر" },
+        { title: "إضافة أول منتج" },
+        { title: "طريقة الشحن" },
+        { title: "تصميم المتجر" },
       ],
-      edit: "تعديل",
-      back: "العودة إلى المهام",
-      comingSoon: "هذه الخطوة قادمة قريبًا في هذا النموذج الأولي.",
+      taskDone: "مكتملة",
+      taskNotDone: "لم تكتمل بعد",
       step: "هوية المتجر",
       previewHint: "ستظهر هوية متجرك في رأس المتجر وتذييله",
       defaultName: "متجرك",
@@ -1380,25 +1289,24 @@ export const content: Record<Lang, Content> = {
         label: "طريقة الشحن",
         hint: "عرّفنا كيف تصل طلباتك إلى عملائك، ومع من تتعامل.",
         whoLabel: "من يوصّل طلباتك؟",
-        kinds: ["شركة شحن", "شخص"],
-        nameLabels: ["اسم شركة الشحن", "اسم الشخص الذي تتعامل معه"],
+        kinds: ["شركة توصيل", "شخص"],
+        nameLabels: ["اسم شركة التوصيل", "اسم الشخص الذي تتعامل معه"],
         namePhs: ["أدخل اسم الشركة", "أدخل اسم الشخص"],
-        phoneLabel: "رقم هاتفه",
+        phoneLabels: ["رقم تواصل شركة التوصيل", "رقم هاتفه"],
         phoneHint: "الرقم الذي يمكننا التواصل معه عليه.",
         phoneInvalid: "أدخل رقم جوال صحيح، مثل 0791234567",
         proofLabel: "إثباتات هذه الجهة",
         proofHint: "أضف أي مستندات تثبت هويتهم، مثل السجل التجاري أو الهوية أو عقد التعاون أو إيصالات التسليم.",
-        proofExample: "مثال: صورة عقدك أو فاتورة من شركة الشحن، أو هوية السائق ورخصة القيادة.",
+        proofExample: "مثال: صورة عقدك أو فاتورة من شركة التوصيل، أو هوية السائق ورخصة القيادة.",
         errProof: "أضف إثباتًا واحدًا على الأقل لهذه الجهة لإكمال هذه الخطوة.",
         errProofWait: "انتظر حتى ينتهي رفع ملفاتك، ثم احفظ.",
         proofMissing: "أرسل إثباتًا لجهة التوصيل لإكمال هذه الخطوة.",
-        deliveryWaits: "لا يستطيع العملاء اختيار التوصيل بطريقة شحنك الخاصة حتى يوافق فريق دكان على إثبات لهذه الجهة. حتى ذلك الحين يعرض متجرك عند الطلب الاستلام من المتجر فقط، إن فعّلته في الأعلى.",
+        deliveryWaits: "لا يستطيع العملاء اختيار التوصيل بطريقة شحنك الخاصة حتى يوافق فريق دكان على إثبات لهذه الجهة. حتى ذلك الحين يعرض متجرك عند الطلب الاستلام من المتجر فقط، إن فعّلته في خيارات التوصيل.",
         proofAdd: "ارفع مستنداتك",
         proofLimit: "حتى 5 ملفات، 5 ميغابايت لكل ملف، بصيغة PNG أو JPG أو WebP أو PDF. الملفات غير المقبولة لا تُحسب، فيمكنك إرسال ملفات جديدة في أي وقت.",
         proofTooBig: "حجم الملف أكبر من 5 ميغابايت.",
         proofType: "يُسمح بملفات PNG وJPG وWebP وPDF فقط (لا HEIC ولا GIF). التقط صورة شاشة له أو احفظه بصيغة JPG.",
         proofMax: "يمكن أن يكون لديك 5 ملفات كحد أقصى بانتظار المراجعة أو مقبولة. احذف ملفًا لتضيف غيره (الملفات غير المقبولة لا تُحسب).",
-        localNote: "في هذا النموذج الأولي تبقى ملفاتك على جهازك ولا تُرفع.",
         serverNote: "تُرسَل ملفاتك إلى فريق دكان لمراجعتها، ولا يراها أحد غيرهم.",
         proofSending: "جارٍ الرفع…",
         proofFailed: "تعذّر رفع الملف. تأكد من اتصالك بالإنترنت وحاول مرة أخرى.",
@@ -1410,7 +1318,7 @@ export const content: Record<Lang, Content> = {
         proofApprovedOther: "مقبول لجهة توصيل أخرى. أرسل إثباتًا جديدًا لهذه الجهة.",
         proofRejected: "غير مقبول",
         remove: "إزالة",
-        previewHint: "هكذا سيظهر شريك الشحن في حسابك",
+        previewHint: "هكذا سيظهر شريك التوصيل في حسابك",
         previewName: "اسم الشريك",
         proofAttached: "تم إرفاق إثباتات",
         noProof: "لا توجد إثباتات بعد",
@@ -1418,12 +1326,11 @@ export const content: Record<Lang, Content> = {
         pickupLabel: "السماح للعملاء باستلام الطلب بأنفسهم من متجري",
         pickupHint: "العميل الذي يختار الاستلام من المتجر لا يدفع رسوم شحن. يمكنك إيقاف هذا الخيار في أي وقت.",
         modes: [
-          { title: "لدي طريقة شحن خاصة", desc: "شركة توصيل أو شخص أتعامل معه بالفعل." },
+          { title: "لدي طريقة توصيل خاصة", desc: "شركة توصيل أو شخص أتعامل معه بالفعل." },
           { title: "استخدم شحن دكان", desc: "خدمة التوصيل الخاصة بنا، بسعر ثابت لكل طلب." },
         ],
         seenName: "شحن دكان",
         perOrder: "لكل طلب",
-        change: "تغيير خيار التوصيل",
         cityLabel: "مدينة الاستلام",
         cityPh: "اختر المدينة",
         allCities: ["عمّان", "إربد", "الزرقاء", "البلقاء", "مأدبا", "الكرك", "الطفيلة", "معان", "العقبة", "جرش", "عجلون", "المفرق", "السلط"],
@@ -1463,7 +1370,7 @@ export const content: Record<Lang, Content> = {
         hint: "هذا هو الرابط الذي يستخدمه العملاء لزيارة متجرك.",
         prefix: STORE_PREFIX,
         ph: "your-store",
-        examples: `أمثلة: ${STORE_PREFIX}brandname أو ${STORE_PREFIX}brand-name`,
+        examples: `أمثلة: ${STORE_PREFIX}oud-house أو ${STORE_PREFIX}amman-perfumes`,
         invalid: "استخدم من 3 إلى 30 حرفًا لاتينيًا (a-z) أو أرقامًا أو شرطات، ولا يبدأ أو ينتهي بشرطة.",
         errEmpty: "اختر رابط متجرك.",
         previewHint: "يظهر رابط متجرك في تبويب المتصفح وعند مشاركة المتجر",
@@ -1540,7 +1447,7 @@ export const content: Record<Lang, Content> = {
         totalCosts: { title: "إجمالي التكاليف", desc: "كل ما تكلّفه هذه المبيعات: تكلفة المنتجات (حسب التكلفة المسجّلة في بيانات كل منتج)، والشحن، والضرائب، ورسوم الدفع الإلكتروني، وأي رسوم إضافية مثل رسوم الدفع عند الاستلام." },
         discounts: { title: "الخصومات", desc: "قيمة الكوبونات والعروض المطبّقة على الطلبات." },
         cogs: { title: "تكلفة المنتجات المباعة", desc: "ما كلّفتك المنتجات التي بعتها." },
-        shipping: { title: "تكاليف الشحن", desc: "ما دفعته لشركات الشحن لتوصيل الطلبات." },
+        shipping: { title: "تكاليف الشحن", desc: "ما دفعته لشركات التوصيل لتوصيل الطلبات." },
         taxes: { title: "الضرائب", desc: "الضرائب المحصّلة أو المستحقة على هذه المبيعات." },
         fees: { title: "رسوم الدفع الإلكتروني", desc: "الرسوم التي تفرضها جهات الدفع على كل طلب." },
         abandoned: { title: "عدد السلات المتروكة", desc: "السلات التي أضاف فيها العميل منتجات ثم غادر دون إتمام الطلب، خلال الفترة المحددة." },
@@ -1554,47 +1461,59 @@ export const content: Record<Lang, Content> = {
       },
     },
     home: {
-      pageTitle: "ملخص المتجر",
+      pageTitle: "الرئيسية",
       summaryTab: "ملخص المتجر",
       welcome: "حيّاك الله، {name}",
       welcomeNoName: "حيّاك الله",
       welcomeSub: "هذا ملخص أداء متجرك اليوم.",
-      setupTitle: "أكمل إعداد متجرك",
-      setupProgress: "{done} من {total} مهام مكتملة",
-      setupCta: "متابعة الإعداد",
+      setupEyebrow: "تجهيز المتجر",
+      setupTitle: "رحلة إطلاق {name}",
+      setupProgress: "{done}/{total}",
+      setupCta: "ابدأ",
       summaryTitle: "ملخص {month}",
+      monthNote: "هذا الشهر",
       daily: "يومي",
       monthly: "شهري",
       visits: "الزيارات",
       netSales: "صافي المبيعات",
       orders: "الطلبات",
       totalOrders: "إجمالي الطلبات",
+      avgOrder: "متوسط الطلب",
       chartLabel: "مخطط المبيعات",
       viewReports: "استعرض كل التقارير",
+      up: "ارتفاع ",
+      down: "انخفاض ",
+      updatedAt: "آخر تحديث",
       goalTitle: "أضف هدفًا يحفّزك",
       goalHint: "الأهداف الواضحة تساعدك على التركيز وتتبّع نمو متجرك بسهولة.",
       goalBtn: "أضف هدف الشهر",
       goalLabel: "هدف المبيعات الشهري",
       goalSave: "حفظ الهدف",
       goalChange: "تغيير الهدف",
-      lastHourTitle: "الزيارات في آخر ساعة",
+      goalColor: "لون الشريط",
+      goalColorHint: "اكتب رمز اللون (Hex). اتركه فارغًا للون الإسبريسو.",
+      goalColorBad: "رمز غير صحيح: 3 أو 6 خانات مثل E67726.",
+      lastHourTitle: "الزوار في آخر ساعة",
       empty: "لا توجد بيانات بعد",
       emptyVisits: "سترى مزيدًا من البيانات هنا مع نمو متجرك.",
       latestTitle: "أحدث الطلبات",
+      allOrders: "كل الطلبات",
+      cols: ["#", "العميل", "الدفع", "الحالة", "المجموع"],
       emptyOrders: "ستظهر البيانات هنا عند توفّرها.",
       latestSample: [
-        { name: "ليلى أ.", total: "128", status: "مدفوع" },
-        { name: "عمر ك.", total: "245", status: "قيد الانتظار" },
-        { name: "نور س.", total: "96", status: "تم الشحن" },
+        { n: 1049, name: "مريم حداد", city: "عمّان · الجبيهة", pay: "cliq", status: "pending", total: "64" },
+        { n: 1048, name: "أحمد الزعبي", city: "إربد", pay: "cash", status: "pending", total: "23.5" },
+        { n: 1047, name: "هبة قاسم", city: "عمّان · الشميساني", pay: "cliq", status: "processing", total: "41" },
+        { n: 1046, name: "لينا عبدالله", city: "عمّان · عبدون", pay: "cliq", status: "pending", total: "50" },
+        { n: 1045, name: "حمزة خليل", city: "إربد", pay: "cash", status: "pending", total: "30.5" },
       ],
       cartsTitle: "السلات المتروكة",
-      cartsCount: "عدد السلات المتروكة",
-      cartsStillOpen: "ما زالت مفتوحة",
-      cartsLost: "الدخل المحتمل فقدانه",
-      cartsLink: "عرض التقرير الكامل",
+      cartsToday: "سلة يمكنك تذكير أصحابها اليوم",
+      cartsWaiting: "مبيعات تنتظر في السلات",
+      cartsRemind: "أرسل تذكيراً",
     },
     marketing: {
-      menu: ["السلات المتروكة", "الكوبونات", "حملات تسويقية", "تذكيرات إعادة الشراء", "التوصيل المجاني", "إيميلات العملاء"],
+      menu: ["السلات المتروكة", "الخصومات", "حملات تسويقية", "تذكيرات إعادة الشراء", "إشعارات العملاء"],
       tabs: ["السلات المتروكة", "التذكيرات التلقائية"],
       title: "نظرة سريعة على أداء السلات المتروكة",
       sub: "تتبّع أهم مؤشرات السلات المتروكة ومعدل استعادتها خلال الفترة المحددة.",
@@ -1617,82 +1536,6 @@ export const content: Record<Lang, Content> = {
       noMatch: "لا توجد سلات مطابقة لبحثك.",
       names: ["ليلى أ.", "عمر ك.", "نور س.", "هالة م.", "سامي ر.", "رانيا ط.", "يزن ب.", "دينا ك."],
     },
-    coupons: {
-      tabs: ["الكوبونات"],
-      newCoupon: "كوبون جديد",
-      types: [
-        { title: "كوبون خصم", desc: "رمز يُدخله العميل عند الدفع للحصول على خصم." },
-        { title: "كوبون شحن مجاني", desc: "رمز يُلغي رسوم الشحن عند الدفع." },
-        { title: "كوبون مخصص", desc: "صمّم كوبونك وخصّصه وفقًا لأهداف متجرك." },
-        { title: "كوبون الطلب القادم", desc: "حفّز العميل على تكرار الشراء بخصم على طلبه التالي." },
-      ],
-      title: "كوبونات الخصم",
-      search: "ابحث باسم أو رمز الكوبون",
-      export: "تصدير الكوبونات",
-      statuses: ["الكل", "مفعّل", "معطّل", "منتهي الصلاحية", "مكتمل الاستخدام", "مجدول"],
-      cols: ["الكوبون", "الخصم", "تاريخ البداية", "تاريخ الانتهاء", "حالة الكوبون", "إجراءات"],
-      noEnd: "بدون تاريخ انتهاء",
-      startsNow: "يبدأ فورًا",
-      freeShipping: "شحن مجاني",
-      used: "استُخدم {n} مرة",
-      copy: "نسخ الرمز",
-      copied: "تم نسخ الرمز",
-      edit: "تعديل",
-      del: "حذف",
-      confirmDel: "تأكيد الحذف",
-      empty: "لا توجد كوبونات بعد",
-      emptyHint: "أنشئ كوبونًا لتشجيع العملاء على إتمام عملية الشراء.",
-      loadSample: "تحميل كوبونات تجريبية",
-      noMatch: "لا توجد كوبونات مطابقة لبحثك.",
-      sampleNames: ["عرض الترحيب", "عطلة التوصيل المجاني", "تخفيضات الصيف", "عُد لتحصل على المزيد"],
-      form: {
-        createTitle: "إنشاء: {type}",
-        editTitle: "تعديل الكوبون",
-        name: "اسم الكوبون",
-        namePh: "مثال: تخفيضات الصيف",
-        code: "رمز الكوبون",
-        prefix: "بادئة الرمز",
-        generate: "توليد",
-        kind: "نوع الخصم",
-        percent: "نسبة مئوية",
-        fixed: "مبلغ ثابت",
-        value: "قيمة الخصم",
-        min: "الحد الأدنى للطلب",
-        minHint: "اختياري. لا يعمل الكوبون إلا إذا بلغت السلة هذا المبلغ على الأقل.",
-        start: "تاريخ البداية",
-        end: "تاريخ الانتهاء",
-        limit: "حد الاستخدام",
-        limitHint: "اختياري. اتركه فارغًا للاستخدام غير المحدود.",
-        validDays: "صالح لمدة (أيام بعد الطلب)",
-        nextNote: "بعد كل طلب، يُنشأ رمز فريد للعميل لطلبه القادم انطلاقًا من هذه البادئة.",
-        shipNote: "هذا الكوبون يلغي رسوم الشحن، ولا يحتاج إلى قيمة خصم.",
-        save: "حفظ الكوبون",
-        cancel: "إلغاء",
-        saved: "تم حفظ الكوبون",
-        nameHint: "اختياري. اتركه فارغًا لاستخدام الرمز.",
-        description: "الوصف",
-        descriptionPh: "مثال: خصم 10% على كل المنتجات لعملائنا في الصيف",
-        descriptionHint: "اختياري. ملاحظة عن الكوبون، حتى 300 حرف.",
-        errCode: "استخدم من 3 إلى 16 حرفًا أو رقمًا للرمز.",
-        errValue: "أدخل قيمة خصم صحيحة.",
-        errPercent: "يجب أن تكون النسبة بين 1 و100.",
-        errDates: "يجب أن يكون تاريخ الانتهاء بعد تاريخ البداية.",
-        errDays: "أدخل عدد أيام بين 1 و365.",
-        errDup: "لديك كوبون آخر بنفس الرمز.",
-        errPast: "تاريخ الانتهاء مضى. اختر اليوم أو تاريخًا لاحقًا.",
-        errOverMin: "لا يمكن أن يكون الخصم أكبر من الحد الأدنى للطلب.",
-        example: "مثال:",
-      },
-      turnOn: "تفعيل الكوبون {code}",
-      turnOff: "إيقاف الكوبون {code}",
-      expiredOff: "انتهت صلاحية هذا الكوبون. غيّر تاريخ الانتهاء لتفعيله من جديد.",
-      startsOn: "يبدأ {date}",
-      undoAdded: "أُضيف الكوبون «{name}»",
-      undoEdited: "حُفظت تعديلات الكوبون «{name}»",
-      undoDeleted: "حُذف الكوبون «{name}»",
-      undoOn: "فُعّل الكوبون «{name}»",
-      undoOff: "أُوقف الكوبون «{name}»",
-    },
     sidebar: {
       collapse: "طي القائمة",
       expand: "توسيع القائمة",
@@ -1713,6 +1556,12 @@ export const content: Record<Lang, Content> = {
         orderCreated: "طلب جديد رقم {id} من {name}: {total}",
         reminderSent: "أُرسل تذكير إلى {name}",
         ticketCreated: "تم إنشاء تذكرة الدعم {id}",
+      },
+      remindAllSent: {
+        one: "أُرسل تذكير إلى سلة واحدة",
+        two: "أُرسل تذكير إلى سلتين",
+        few: "أُرسل تذكير إلى {n} سلات",
+        many: "أُرسل تذكير إلى {n} سلة",
       },
       server: {
         ticketReplied: "ردّ دكان على تذكرتك رقم {number}: {subject}",
@@ -1737,7 +1586,14 @@ export const content: Record<Lang, Content> = {
         outOfStock: "نفدت كمية «{name}». لن يستطيع العملاء طلبه حتى تضيف كمية جديدة.",
         campaignStopped: "أوقف دكان حملتك «{subject}» أثناء إرسالها. لن تصل إلى العملاء الذين لم تصلهم بعد. تواصل مع الدعم لمعرفة السبب.",
         storeBusy: "وصل متجرك إلى {max} طلب خلال ساعة، لذلك يُطلب من العملاء الجدد المحاولة مرة أخرى بعد قليل.",
+        commissionConfirmed: "أكّد دكان دفعة العمولة بقيمة {amount} د.أ",
+        commissionRejected: "لم يتمكّن دكان من تأكيد دفعة العمولة{reason}",
+        objectionAccepted: "قبل دكان اعتراضك #{case} على العمولة",
+        objectionPartly: "قبل دكان اعتراضك #{case} على العمولة جزئيًا",
+        objectionRejected: "لم يقبل دكان اعتراضك #{case} على العمولة",
         twoStepOffSelf: "أُوقف التحقق بخطوتين في حسابك من الإعدادات. يمكنك تشغيله من جديد من هناك. إذا لم تكن أنت، فغيّر كلمة المرور الآن.",
+        twoStepOnEmail: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن إلى بريدك. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.",
+        twoStepOnPhone: "شُغّل التحقق بخطوتين في حسابك من الإعدادات: تصل رموز الدخول الآن عبر واتساب إلى {to}. إذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.",
         statusWords: { approved: "مقبول", rejected: "غير مقبول", waiting: "بالانتظار" },
         sep: ": ",
         announcement: "من دكان",
@@ -1746,6 +1602,9 @@ export const content: Record<Lang, Content> = {
     },
     support: {
       title: "تذاكر الدعم",
+      eyebrow: "الدعم",
+      h1: ["تذاكر ", "الدعم"],
+      today: "اليوم",
       newTicket: "تذكرة جديدة",
       cols: ["التذكرة", "التصنيف", "الحالة", "تاريخ الإنشاء", "إجراءات"],
       categories: ["الطلبات", "المدفوعات", "مشكلة تقنية", "تصميم المتجر", "اقتراحات", "أخرى"],
@@ -1806,11 +1665,11 @@ export const content: Record<Lang, Content> = {
     },
     settings: {
       tab: "إعدادات الحساب",
-      group: "عام",
+      group: "الإعدادات",
       entries: ["إعدادات الحساب", "تخصيص الإشعارات"],
       back: "العودة إلى الرئيسية",
       save: "حفظ",
-      saved: "تم حفظ الإعدادات على هذا الجهاز. هذا نموذج أولي، ولم يُرسل شيء.",
+      saved: "تم حفظ الإعدادات.",
       account: {
         title: "بيانات الحساب",
         name: "الاسم",
@@ -1831,7 +1690,7 @@ export const content: Record<Lang, Content> = {
         next: "أدخل كلمة المرور الجديدة",
         confirm: "تأكيد كلمة المرور الجديدة",
         ph: "أدخل كلمة مرورك",
-        note: "هذا نموذج أولي: تُفحص كلمات المرور هنا فقط ولا تُخزَّن أبدًا.",
+        note: "تغيير كلمة المرور يسجّل خروجك من أجهزتك الأخرى.",
       },
       errors: {
         name: "أدخل اسمك.",

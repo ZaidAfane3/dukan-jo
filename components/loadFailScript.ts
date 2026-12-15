@@ -26,25 +26,23 @@ const words = {
   ar: { title: "تعذّر تحميل هذه الصفحة", body: "حدث خطأ أثناء فتحها. أعد التحميل للمحاولة مرة أخرى، أو ارجع.", reload: "إعادة التحميل", back: "رجوع", brand: "دكان" },
 };
 
-/* the page's colours (app/globals.css), written out: the site's styles may be the file that failed */
-const looks = {
-  light: { page: "#f8f5ef", fg: "#141414", muted: "#606064", primary: "#b85c17", onPrimary: "#fff", line: "rgba(20,20,20,.15)" },
-  dark: { page: "#1b120c", fg: "#f7ede3", muted: "#c0ac99", primary: "#f0964f", onPrimary: "#1b120c", line: "rgba(247,237,227,.15)" },
-};
+/* the page's colours (app/globals.css), written out: the site's styles may be the file that failed. Always light: Dukkan
+   has no dark mode */
+const look = { page: "#f8f5ef", fg: "#141414", muted: "#606064", primary: "#b85c17", onPrimary: "#fff", line: "rgba(20,20,20,.15)" };
 
 export const loadFailScript = `(function(){
-var W=${JSON.stringify(words)},L=${JSON.stringify(looks)},KEY=${JSON.stringify(RELOADED)},AGAIN=${AGAIN_AFTER},UP=${JSON.stringify(UP)};
+var W=${JSON.stringify(words)},L=${JSON.stringify(look)},KEY=${JSON.stringify(RELOADED)},AGAIN=${AGAIN_AFTER},UP=${JSON.stringify(UP)};
 var BAD=/ChunkLoadError|Loading (CSS )?chunk|Failed to load chunk|Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/i;
 var done=false,waiting=false;
 function up(){return !!window[UP]}
 function mine(u){try{return new URL(u,location.href).origin===location.origin&&/\\/_next\\/static\\//.test(new URL(u,location.href).pathname)}catch(e){return false}}
-function prefs(){var l="ar",d=false;try{var s=localStorage.getItem("seen-lang");var c=document.cookie.match(/(?:^|; )seen-lang=(en|ar)/);l=s==="en"||s==="ar"?s:c?c[1]:document.documentElement.lang==="en"?"en":"ar";d=localStorage.getItem("seen-theme")==="dark"}catch(e){}return{lang:l,dark:d}}
+function prefs(){var l="ar";try{var s=localStorage.getItem("seen-lang");var c=document.cookie.match(/(?:^|; )seen-lang=(en|ar)/);l=s==="en"||s==="ar"?s:c?c[1]:document.documentElement.lang==="en"?"en":"ar"}catch(e){}return{lang:l}}
 function reloadOnce(){try{var here=location.pathname+location.search,last=JSON.parse(sessionStorage.getItem(KEY)||"null");if(last&&last.url===here&&Date.now()-(last.at||0)<AGAIN)return false;sessionStorage.setItem(KEY,JSON.stringify({url:here,at:Date.now()}))}catch(e){return false}location.reload();return true}
 function el(t,css,txt){var e=document.createElement(t);e.setAttribute("style",css);if(txt)e.textContent=txt;return e}
 function errorPage(){
 if(!document.body){document.addEventListener("DOMContentLoaded",errorPage);return}
-var p=prefs(),w=W[p.lang],c=p.dark?L.dark:L.light,h=document.documentElement;
-h.lang=p.lang;h.dir=p.lang==="ar"?"rtl":"ltr";h.setAttribute("data-theme",p.dark?"dark":"light");delete h.dataset.boot;
+var p=prefs(),w=W[p.lang],c=L,h=document.documentElement;
+h.lang=p.lang;h.dir=p.lang==="ar"?"rtl":"ltr";delete h.dataset.boot;
 document.title=w.title+" · "+w.brand;
 var font="system-ui,-apple-system,'Segoe UI',Tahoma,Arial,sans-serif";
 var st=document.createElement("style");

@@ -1,3 +1,4 @@
+import { PACE_MS as RESEND_PACE_MS, resendTurn } from "./resendPace";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -10,6 +11,8 @@ import { reserveTry, tooManyFor } from "./auth";
 import { blind, emailKey, plainParams } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
+import { dukkanCampaignFoot } from "./emailWords";
+import { readSetting } from "./settings";
 import { STORE_ORDERS_SQL } from "./shops";
 
 /* Dukkan's own campaigns to merchants (Diwan > Marketing > Campaigns to merchants; tables merchant_campaigns,
@@ -188,6 +191,34 @@ export async function marketingUnsubscribe(t: unknown, typed: unknown, action: U
   return "ok";
 }
 
+/* ---------------- opens (Diwan's «فتح» column) ----------------
+   A campaign started while the platform setting merchant_campaign_opens is on (opens_counted) puts a 1×1 picture at the
+   end of each email. Its address carries the campaign, the account and a keyed fingerprint of both, so an open can't be
+   made up for another merchant or campaign. Loading it marks that merchant's row opened (a yes/no: no time, no count),
+   once. Diwan only ever reads how many rows of a campaign are opened, never which. With the setting off, hits change
+   nothing. Mail apps that load every picture by themselves (Apple Mail's privacy protection) make it a rough figure. */
+const openSig = (campaignId: string, accountId: string) => blind(`dukkan-campaign-open:${campaignId}:${accountId}`).slice(0, 32);
+const OPEN_TOKEN = /^(\d{1,18})-(\d{1,18})-([0-9a-f]{32})$/;
+const openPixel = (campaignId: string, accountId: string) =>
+  `https://${SITE_HOST}/api/public/dukkan-open?t=${campaignId}-${accountId}-${openSig(campaignId, accountId)}`;
+
+/** Counts one open of a campaign email from its picture's token (app/api/public/dukkan-open). Nothing happens when the
+    token is not a real one, the setting is off, the campaign does not count opens, or it was counted already. */
+export async function recordMerchantOpen(t: unknown): Promise<void> {
+  const m = typeof t === "string" ? OPEN_TOKEN.exec(t) : null;
+  if (!m) return;
+  const want = Buffer.from(openSig(m[1], m[2]));
+  const got = Buffer.from(m[3]);
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return;
+  if (!(await readSetting("merchant_campaign_opens")).on) return;
+  await (await db()).query(
+    `UPDATE merchant_campaign_recipients r SET opened = true
+       FROM merchant_campaigns c
+      WHERE r.campaign_id = $1 AND r.account_id = $2 AND c.id = r.campaign_id AND c.opens_counted AND r.status = 'sent' AND NOT r.opened`,
+    [m[1], m[2]],
+  );
+}
+
 /* ---------------- who gets it ---------------- */
 
 /* The merchants an audience reaches, as SQL from accounts `a` (with their shop `s`): never those who stopped or paused
@@ -196,8 +227,10 @@ export async function marketingUnsubscribe(t: unknown, typed: unknown, action: U
 function audienceFrom(a: MerchantAudience): string {
   const w = [`a.marketing_off_at IS NULL`, `NOT COALESCE(a.marketing_paused_until > now(), false)`, `COALESCE(s.status, 'active') <> 'suspended'`];
   if (a.stores === "live") w.push(`COALESCE(s.published, false) AND NOT COALESCE(s.paused, false)`);
-  else if (a.stores === "notLive") w.push(`NOT COALESCE(s.published, false)`);
-  else if (a.stores === "paused") w.push(`COALESCE(s.published, false) AND COALESCE(s.paused, false)`);
+  /* not live yet: never open to customers (shops.opened_at, server/shops.ts). A store that finished its setup is saved
+     published and paused but never opened, so it is here, not under "paused"; paused: opened once, closed now. */
+  else if (a.stores === "notLive") w.push(`s.opened_at IS NULL`);
+  else if (a.stores === "paused") w.push(`COALESCE(s.published, false) AND COALESCE(s.paused, false) AND s.opened_at IS NOT NULL`);
   if (a.joined) w.push(`a.created_at >= now() - make_interval(days => ${Number(a.joined)})`);
   /* orders: the merchant's own (the shops row) and his store page's, as his Home and Diwan count them (server/shops.ts) */
   const orders = a.orders !== "any";
@@ -232,6 +265,9 @@ export type MerchantCampaign = MerchantCampaignContent & {
   sent: number;
   failed: number;
   skipped: number;
+  /* opensCounted: its emails carry the open picture; opened: how many merchants opened it (a count only) */
+  opensCounted: boolean;
+  opened: number;
   /* why it failed or stopped: "no-sender" (email not set up), "failed" (no email went out), "dukkan" (stopped by staff) */
   note: string | null;
   createdBy: string | null;
@@ -249,7 +285,9 @@ const STATUSES: MerchantCampaignStatus[] = ["draft", "sending", "sent", "failed"
 
 const COLUMNS = `c.id, c.status, c.subject_en, c.subject_ar, c.heading_en, c.heading_ar, c.body_en, c.body_ar, c.button_label_en,
                  c.button_label_ar, c.button_url, c.audience, c.recipients, c.sent, c.failed, c.skipped, c.note, c.created_at,
-                 c.updated_at, c.started_at, c.finished_at, cb.name AS created_by_name, sb.name AS started_by_name, xb.name AS stopped_by_name`;
+                 c.updated_at, c.started_at, c.finished_at, c.opens_counted,
+                 (SELECT count(*) FROM merchant_campaign_recipients o WHERE o.campaign_id = c.id AND o.opened)::int AS opened,
+                 cb.name AS created_by_name, sb.name AS started_by_name, xb.name AS stopped_by_name`;
 const FROM = `FROM merchant_campaigns c LEFT JOIN staff cb ON cb.id = c.created_by LEFT JOIN staff sb ON sb.id = c.started_by LEFT JOIN staff xb ON xb.id = c.stopped_by`;
 
 function rowOf(r: Record<string, unknown>): MerchantCampaign {
@@ -270,6 +308,8 @@ function rowOf(r: Record<string, unknown>): MerchantCampaign {
     sent: Number(r.sent) || 0,
     failed: Number(r.failed) || 0,
     skipped: Number(r.skipped) || 0,
+    opensCounted: r.opens_counted === true,
+    opened: Number(r.opened) || 0,
     note: r.note ? String(r.note) : null,
     createdBy: r.created_by_name ? String(r.created_by_name) : null,
     startedBy: r.started_by_name ? String(r.started_by_name) : null,
@@ -404,8 +444,10 @@ export async function startMerchantCampaign(id: string, staffId: string): Promis
     const n = ins.rowCount ?? 0;
     if (!n) return await done({ status: 409 as const, body: { result: "no-recipients" as const } });
     await c.query(
-      `UPDATE merchant_campaigns SET status = 'sending', recipients = $2, started_by = $3, started_at = now(), updated_at = now(), note = NULL WHERE id = $1`,
-      [id, n, staffId],
+      `UPDATE merchant_campaigns SET status = 'sending', recipients = $2, started_by = $3, started_at = now(), updated_at = now(), note = NULL,
+              opens_counted = $4 WHERE id = $1`,
+      /* whether its emails count opens is fixed now, so every batch (and one sent again) is the very same email */
+      [id, n, staffId, (await readSetting("merchant_campaign_opens")).on],
     );
     await c.query("COMMIT");
     started = true;
@@ -429,19 +471,17 @@ export async function stopMerchantCampaign(id: string, staffId: string): Promise
 
 /* ---------------- the email ---------------- */
 
-const FOOT = {
-  ar: { text: "وصلتك هذه الرسالة لأن لديك متجرًا على دكان. لا يُستقبل الرد عليها.", link: "إيقاف رسائل دكان التسويقية" },
-  en: { text: "You got this email because you have a store on Dukkan. Replies to it aren't read.", link: "Stop Dukkan's marketing emails" },
-};
 const TEST = { ar: "[تجربة]", en: "[Test]" };
 
 /** One merchant's email of a campaign, in his one language. The same campaign and merchant always give the very same
     email (so a batch sent again under its key is the same request). `accountId` null: a staff member's test (its link
-    opens the page, which says it is not a real link). */
-function emailOf(c: MerchantCampaignContent, to: string, accountId: string | null, lang: Lang, test = false): Email {
+    opens the page, which says it is not a real link). `opens`: the campaign counts opens, so the email ends with its
+    open picture (never a test's). */
+function emailOf(c: MerchantCampaignContent & { id?: string }, to: string, accountId: string | null, lang: Lang, test = false, opens = false): Email {
   const token = tokenOf(accountId ?? "0", lang);
   const url = dukkanLink(c.buttonUrl);
   const heading = lang === "ar" ? c.headingAr : c.headingEn;
+  const foot = dukkanCampaignFoot(lang);
   /* the page only (a link a mail app may offer): no List-Unsubscribe-Post, so nothing is turned off in one click */
   const headers = accountId ? { "List-Unsubscribe": `<${unsubPage(token)}>` } : undefined;
   return {
@@ -451,8 +491,11 @@ function emailOf(c: MerchantCampaignContent, to: string, accountId: string | nul
     ...(heading ? { heading } : {}),
     text: lang === "ar" ? c.bodyAr : c.bodyEn,
     ...(url ? { button: { label: lang === "ar" ? c.buttonLabelAr : c.buttonLabelEn, url } } : {}),
-    foot: { lang, text: FOOT[lang].text, link: { label: FOOT[lang].link, url: unsubPage(token) } },
+    foot: { lang, text: foot.text, link: { label: foot.link, url: unsubPage(token) } },
+    /* the help line points merchants to Support, as their notices do */
+    help: "dashboard",
     ...(headers ? { headers } : {}),
+    ...(opens && accountId && c.id ? { pixel: openPixel(c.id, accountId) } : {}),
   };
 }
 
@@ -497,6 +540,12 @@ export async function sendMerchantTest(me: { id: string; email: string }, body: 
 /* ---------------- the worker ---------------- */
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/* the wait before the next request to Resend: at least PACE_MS after this one, then a turn on the clock shared with the
+   stores' campaigns and «ذكّر الكل» (server/resendPace.ts), so the three together stay under Resend's limit */
+async function paceNext(): Promise<void> {
+  await sleep(PACE_MS - RESEND_PACE_MS);
+  await resendTurn();
+}
 /* one worker per server process, kept across Next's reloads of this file in development */
 const g = globalThis as typeof globalThis & { dukkanMerchantCampaigns?: { running: boolean; again: boolean; retry: ReturnType<typeof setTimeout> | null } };
 const run = (g.dukkanMerchantCampaigns ??= { running: false, again: false, retry: null });
@@ -534,7 +583,7 @@ async function work(): Promise<void> {
       const out = await sendBatch(pool, String(r.id));
       if (out === "sent") sentAny = true;
       if (out === "busy") wait = Math.max(wait, 15_000);
-      if (out !== "idle") await sleep(PACE_MS);
+      if (out !== "idle") await paceNext();
     }
     if (wait) await sleep(wait);
     /* nothing to do but batches another process is still sending: look again in a while */
@@ -717,7 +766,7 @@ async function deliver(pool: Pool, s: MerchantCampaign, key: string, rows: Taken
   /* always in the same order: a batch sent again must be the very same request, or Resend refuses its key (409) */
   rows = [...rows].sort((a, b) => Number(a.account_id) - Number(b.account_id));
   const ids = rows.map((r) => r.account_id);
-  const emails = rows.map((r) => emailOf(s, String(r.email), r.account_id, r.lang === "en" ? "en" : "ar"));
+  const emails = rows.map((r) => emailOf(s, String(r.email), r.account_id, r.lang === "en" ? "en" : "ar", false, s.opensCounted));
   const { status, maybe } = await sendUnderKey(emails, key, again);
   const verdict = verdictOf(status, maybe);
   if (verdict === "sent") return (await settle(pool, s.id, ids, "sent"), "sent");
@@ -770,7 +819,7 @@ async function deliver(pool: Pool, s: MerchantCampaign, key: string, rows: Taken
     else if (v === "back") later.push(ids[i]);
     else if (v === "failed" || v === "refused") failed += await settle(pool, s.id, [ids[i]], "failed");
     /* "keep": left under its own key for resumeStale */
-    await sleep(PACE_MS);
+    await paceNext();
   }
   await giveBack(pool, s.id, later);
   console.error(`[merchant campaigns] campaign ${s.id}: a batch was refused (${status}); sent one by one: ${sent} sent, ${failed} failed, ${later.length} for later`);
@@ -813,6 +862,6 @@ async function resumeStale(pool: Pool): Promise<void> {
     /* the very same batch as the first time (the same addresses, even one who turned the emails off since), so its key
        is answered without sending twice */
     await deliver(pool, s, String(b.batch), mine.rows.map((r) => ({ account_id: String(r.account_id), email: r.email == null ? null : String(r.email), lang: String(r.lang) })), true);
-    await sleep(PACE_MS);
+    await paceNext();
   }
 }

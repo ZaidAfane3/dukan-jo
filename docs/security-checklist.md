@@ -9,7 +9,7 @@ sign-up and log-in, and the sign-up rules checked again on the server. Uploaded 
 
 These help, but they all run in the browser and can be skipped, so the server must check everything again.
 
-- React shows all text as plain text. The only raw HTML is a fixed script in `app/layout.tsx` (light/dark mode) with no user input.
+- React shows all text as plain text. The only raw HTML is a fixed script in `app/layout.tsx` (the saved language) with no user input.
 - Store links (buttons, menu, social) are forced to start with `https://`, so `javascript:` links can't run.
 - Pictures: only PNG, JPG and WebP (and SVG for logos), with size limits. Photos are redrawn and shrunk before saving (`components/designer/image.ts`). SVG logos are only ever shown inside `<img>`.
 - Forms check required fields, prices and lengths before saving.

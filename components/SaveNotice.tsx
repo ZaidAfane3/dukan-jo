@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { usePrefs } from "./Prefs";
 import { SIGNED_OUT_ELSEWHERE, SIGNED_OUT_NOTE } from "./accounts";
-import { lastNotReady, SAVE_REFUSED, THEME_NOT_BOUGHT } from "./serverSync";
+import { lastNotReady, SAVE_REFUSED, SAVE_WAITING, THEME_NOT_BOUGHT } from "./serverSync";
 import { notSavedText } from "./ReadyToSell";
 
 /* Says so when the server refused to keep a change for good (serverSync.ts SAVE_REFUSED): the page already shows the
    change, so without this the merchant would think it was saved. A suspended store is sent to its own page, so only
    these are said here. Shown on every merchant page, the store designer too (mounted by DemoBoot). It also says, once,
-   that a tab was sent to sign in because its session ended (accounts.ts SIGNED_OUT_NOTE). */
+   that a tab was sent to sign in because its session ended (accounts.ts SIGNED_OUT_NOTE), and, until they have gone,
+   that changes could not reach the server yet and wait in this browser (serverSync.ts SAVE_WAITING). */
 
 const words = {
   en: {
@@ -24,6 +25,7 @@ const words = {
     "design-stale": "Your design change was not saved: the store design was changed in another window or device after this page opened. The newest design is shown now, and your change is kept as a draft: open the store designer to see it.",
     "theme-not-bought": "This theme isn't bought yet. Buy it from the Theme store to use it.",
     "not-ready": "Not saved: your store isn't ready to go live yet. Finish what's still missing (the setup steps, a way to pay, or delivery: with your own courier, Dukkan approves its proof first, or turn on pickup), then save again.",
+    waiting: "Your latest changes are not saved yet: no connection. They are kept on this device and will be saved by themselves once you are back online.",
     close: "Close",
   },
   ar: {
@@ -38,14 +40,15 @@ const words = {
     "design-stale": "لم يُحفظ تعديلك على التصميم: تغيّر تصميم المتجر من نافذة أو جهاز آخر بعد فتح هذه الصفحة. يظهر الآن أحدث تصميم، وتعديلك محفوظ كمسودة: افتح تصميم المتجر لتراه.",
     "theme-not-bought": "لم تشترِ هذا الثيم بعد. اشترِه من متجر الثيمات لتستخدمه.",
     "not-ready": "لم يُحفظ: متجرك غير جاهز للنشر بعد. أكمل ما ينقصه (خطوات الإعداد، أو طريقة دفع، أو التوصيل: مع مندوبك الخاص يوافق دكان على إثباته أولًا، أو فعّل الاستلام من المتجر)، ثم احفظ مرة أخرى.",
+    waiting: "لم تُحفظ آخر تعديلاتك بعد: لا يوجد اتصال. هي محفوظة على هذا الجهاز وستُحفظ تلقائيًا عند عودة الاتصال.",
     close: "إغلاق",
   },
 };
 /* the button to the theme store, on the theme he has not bought (ThemeStore.tsx ?theme=) */
 const buyWords = { en: "Buy it", ar: "اشترِه" };
 
-type Why = Exclude<keyof (typeof words)["en"], "close">;
-const said = (v: unknown): v is Why => typeof v === "string" && v !== "close" && v in words.en;
+type Why = Exclude<keyof (typeof words)["en"], "close" | "waiting">;
+const said = (v: unknown): v is Why => typeof v === "string" && v !== "close" && v !== "waiting" && v in words.en;
 
 export function SaveNotice() {
   const { lang } = usePrefs();
@@ -54,6 +57,8 @@ export function SaveNotice() {
   const [theme, setTheme] = useState("");
   /* for "not-ready": what the server said this store is missing (serverSync.ts lastNotReady), so the note names it */
   const [reason, setReason] = useState<{ missing: unknown; why: unknown } | null>(null);
+  /* changes that could not reach the server yet: said until they have gone (serverSync.ts SAVE_WAITING) */
+  const [waiting, setWaiting] = useState(false);
 
   useEffect(() => {
     /* this tab was sent to sign in because its session ended (accounts.ts): said once, here */
@@ -80,16 +85,33 @@ export function SaveNotice() {
       setWhy("theme-not-bought");
       setTheme(typeof d === "string" && /^[a-z][a-z0-9-]{1,30}$/.test(d) ? d : "");
     };
+    const wait = (e: Event) => setWaiting((e as CustomEvent<unknown>).detail === true);
     window.addEventListener(SAVE_REFUSED, on);
     window.addEventListener(THEME_NOT_BOUGHT, onTheme);
+    window.addEventListener(SAVE_WAITING, wait);
     return () => {
       window.removeEventListener(SAVE_REFUSED, on);
       window.removeEventListener(THEME_NOT_BOUGHT, onTheme);
+      window.removeEventListener(SAVE_WAITING, wait);
     };
   }, []);
 
-  if (!why) return null;
   const w = words[lang];
+  if (!why && waiting)
+    return (
+      <div role="status" data-undo-avoid className="fixed inset-x-4 bottom-4 z-[80] mx-auto flex max-w-xl items-start gap-3 rounded-2xl bg-amber-500 px-4 py-3 text-sm font-semibold text-black shadow-2xl ring-1 ring-black/10">
+        <svg viewBox="0 0 24 24" className="mt-0.5 h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5v.01M3 3l18 18" />
+        </svg>
+        <p className="min-w-0 flex-1 leading-relaxed">{w.waiting}</p>
+        <button type="button" onClick={() => setWaiting(false)} aria-label={w.close} title={w.close} className="grid h-7 w-7 shrink-0 place-items-center rounded-lg transition hover:bg-black/10">
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+    );
+  if (!why) return null;
   const buy = why === "theme-not-bought" ? `/themes${theme ? `?theme=${theme}` : ""}` : null;
   return (
     <div role="alert" data-undo-avoid className="fixed inset-x-4 bottom-4 z-[80] mx-auto flex max-w-xl items-start gap-3 rounded-2xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white shadow-2xl ring-1 ring-white/15">

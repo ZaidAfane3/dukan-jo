@@ -6,8 +6,9 @@
    it saves an order. No React and no browser APIs in this file, so the server can import it as it is. */
 
 import { isJordanMobile, jordanMobile } from "./phone";
-import { cleanParagraph, cleanText, visibleLength } from "./safe";
+import { cleanLine, cleanMoney, cleanParagraph, cleanText, visibleLength } from "./safe";
 import { roundFils } from "./moneyText";
+import { FAST_LEVELS, LEVEL_NAMES, type Bi, type DeliveryRules, type DukkanShip, type FastLevel, type ShipLevel } from "./diwan/platformSettings";
 
 export const ORDER_LIMITS = {
   name: 80,
@@ -90,6 +91,129 @@ export function storeDelivery(
     cities,
     fee: mode === "own" ? (typeof own.fee === "number" && Number.isFinite(own.fee) ? toFils(own.fee) : null) : toFils(ship.price),
   };
+}
+
+/** The faster Dukkan Ship speeds a merchant chose to offer, as saved in his setup (shipping.speeds): known ones only, each
+    once, in order. Nothing saved (every store before speeds existed): none, so his customers get standard only. */
+export const savedSpeeds = (v: unknown): FastLevel[] => (Array.isArray(v) ? FAST_LEVELS.filter((k) => v.includes(k)) : []);
+
+/** The faster speeds a merchant chose for his free delivery to cover besides standard, as saved (shipping.free): with
+    Dukkan Ship known speeds only, each once. Not saved (undefined): he has not chosen, Diwan's default holds (freeKeys).
+    An empty list is a choice: standard only. */
+export const savedFree = (v: unknown): FastLevel[] | undefined => (Array.isArray(v) ? FAST_LEVELS.filter((k) => v.includes(k)) : undefined);
+
+/** With his own courier: his own options his free delivery covers, as saved (shipping.free): ids of his options only,
+    each once. Not saved: Diwan's default (freeKeys). */
+export const savedFreeOwn = (v: unknown, options: readonly OwnSpeed[]): string[] | undefined => (Array.isArray(v) ? options.map((o) => o.id).filter((id) => v.includes(id)) : undefined);
+
+/** The speeds a store's free delivery covers besides standard (standard always is), the same on the page (Cart.tsx, the
+    Delivery page) and on the server (server/storeOrders.ts): the merchant's own choice (savedFree, savedFreeOwn) while
+    Diwan lets merchants choose (rules.freeChoice), else Diwan's default (rules.freeDefault: Dukkan Ship's faster speeds,
+    and `own` for every option of his own courier). Keys as speedKey gives them. */
+export function freeKeys(mode: "own" | "seen" | null | undefined, shipping: { free?: unknown; options?: unknown } | null | undefined, rules: DeliveryRules): string[] {
+  if (mode === "own") {
+    const options = savedOwnSpeeds(shipping?.options);
+    const chosen = rules.freeChoice ? savedFreeOwn(shipping?.free, options) : undefined;
+    return chosen ?? (rules.freeDefault.own ? options.map((o) => o.id) : []);
+  }
+  if (mode !== "seen") return [];
+  const chosen = rules.freeChoice ? savedFree(shipping?.free) : undefined;
+  return chosen ?? FAST_LEVELS.filter((k) => rules.freeDefault[k]);
+}
+
+/** Whether free delivery (a free delivery discount the cart reaches) covers this speed: standard always, another one
+    when it is among `keys` (freeKeys). No speed (pickup, nothing to choose): yes, as before speeds. */
+export const freeCovers = (keys: readonly string[], speed: SpeedOffer | null | undefined): boolean => !speed || speedKey(speed) === "standard" || keys.includes(speedKey(speed));
+
+/* ---------- a merchant's own courier's delivery options (owner, 14 Dec 2026) ----------
+   "Optional, they have one and they fill it as they want": with his own courier a merchant may add his own options
+   beside his standard fee, each with a name and a time he writes (both languages), a price, and on or off. Diwan
+   switches the whole feature (dukkan_ship.rules.ownSpeeds) and caps how many a checkout offers (rules.ownMax). */
+export type OwnSpeed = { id: string; name: Bi; price: number; time: Bi; on: boolean };
+/** The longest name and time, the highest price (JOD, his own fee's cap), and the most options kept in a setup */
+export const OWN_SPEED_LIMITS = { name: 40, time: 60, price: 100, most: 8 };
+/** An option's id: "o" and a few letters or digits, never one of Dukkan Ship's speed names */
+export const OWN_SPEED_ID = /^o[0-9a-z]{1,12}$/;
+
+/** His own options as saved (shipping.options): each with a good id (once), a name in both languages, a price from 0 to
+    the cap with at most 3 decimals, a time in both languages or in neither, and on or off. Anything else is left out,
+    never guessed; at most OWN_SPEED_LIMITS.most. */
+export function savedOwnSpeeds(v: unknown): OwnSpeed[] {
+  if (!Array.isArray(v)) return [];
+  const out: OwnSpeed[] = [];
+  for (const x of v) {
+    if (out.length >= OWN_SPEED_LIMITS.most) break;
+    if (!x || typeof x !== "object" || Array.isArray(x)) continue;
+    const o = x as Record<string, unknown>;
+    if (typeof o.id !== "string" || !OWN_SPEED_ID.test(o.id) || out.some((y) => y.id === o.id)) continue;
+    const n = o.name && typeof o.name === "object" ? (o.name as Record<string, unknown>) : {};
+    const t = o.time && typeof o.time === "object" ? (o.time as Record<string, unknown>) : {};
+    const name = { en: cleanLine(n.en, OWN_SPEED_LIMITS.name), ar: cleanLine(n.ar, OWN_SPEED_LIMITS.name) };
+    const time = { en: cleanLine(t.en, OWN_SPEED_LIMITS.time), ar: cleanLine(t.ar, OWN_SPEED_LIMITS.time) };
+    const price = cleanMoney(typeof o.price === "number" ? String(o.price) : o.price, OWN_SPEED_LIMITS.price);
+    if (!visibleLength(name.en) || !visibleLength(name.ar) || price === "" || !visibleLength(time.en) !== !visibleLength(time.ar)) continue;
+    out.push({ id: o.id, name, price: Number(price), time, on: o.on !== false });
+  }
+  return out;
+}
+
+/** A speed's key, the one the checkout sends and the server checks: Dukkan Ship's level, or the id of his own option */
+export const speedKey = (o: SpeedOffer): string => o.key ?? o.level;
+/** A speed's name for the customer and the merchant: his own option's, else Dukkan's name of the level */
+export const speedName = (o: SpeedOffer, lang: "en" | "ar"): string => (o.name ? o.name[lang] : LEVEL_NAMES[o.level][lang]);
+
+/** The options a customer of a store delivering with its own courier can pick, standard first: standard always (his
+    fee, `fee`; null: none set, the store confirms it: `open`), then his own options that are on, while Diwan has the
+    feature on, at most Diwan's cap (rules.ownMax), in his order. The checkout shows these and the server accepts only
+    these, each priced from his saved setup, never from the browser. */
+export function ownSpeeds(shipping: { options?: unknown } | null | undefined, fee: number | null, rules: DeliveryRules): SpeedOffer[] {
+  const out: SpeedOffer[] = [{ level: "standard", fee: fee === null ? 0 : toFils(fee), time: { en: "", ar: "" }, ...(fee === null ? { open: true } : {}) }];
+  if (!rules.ownSpeeds) return out;
+  for (const o of savedOwnSpeeds(shipping?.options).filter((x) => x.on).slice(0, rules.ownMax)) {
+    /* drawn with the faster truck: they are his extra options, whatever he calls them */
+    out.push({ level: "express", key: o.id, name: o.name, fee: toFils(o.price), time: o.time });
+  }
+  return out;
+}
+
+/** The hour it is now in Jordan (Asia/Amman, 0-23): same day delivery stops at its cut-off hour there, wherever the
+    server or the customer's phone is */
+export function jordanHour(now: number = Date.now()): number {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Amman", hour: "2-digit", hourCycle: "h23" }).format(new Date(now)));
+  return Number.isFinite(h) ? h % 24 : new Date(now).getUTCHours();
+}
+
+/** One delivery speed a customer can pick: which, its fee and the time it takes, as Diwan wrote it. A merchant's own
+    courier option (ownSpeeds) also has its `key` (its id), its `name` as he wrote it, and its picture `level`; `open`:
+    his standard fee was never set, the store confirms it (never "Free"). */
+export type SpeedOffer = { level: ShipLevel; fee: number; time: Bi; key?: string; name?: Bi; open?: boolean };
+
+/** The Dukkan Ship speeds a customer of this store can pick for this city now, standard first: standard always (the
+    city is one Dukkan Ship serves: storeDelivery checks that), express and same day when Dukkan's team has them on, the
+    merchant offers them (`offered`, savedSpeeds), the speed choice is on in Diwan (levels.on) and they run in the city; same day only before its cut-off hour, Jordan
+    time. The checkout (storefront/Cart.tsx) shows these and the server (server/storeOrders.ts) accepts only these, each
+    priced from Diwan's settings, never from the browser. No city yet: every speed that runs in at least one city. */
+/* (`anyHour`: leave the cut-off out, to tell whether only the hour keeps same day away) */
+export function shipSpeeds(ship: Pick<DukkanShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now(), anyHour = false): SpeedOffer[] {
+  const served = city ? ship.cities.find((c) => c.en === city || c.ar === city) : undefined;
+  const out: SpeedOffer[] = [{ level: "standard", fee: toFils(ship.price), time: ship.levels.standard.time }];
+  /* Diwan switched the speed choice off as a whole: standard only, whatever the merchant chose */
+  if (!ship.levels.on) return out;
+  for (const k of savedSpeeds(offered)) {
+    const l = ship.levels[k];
+    if (!l.on) continue;
+    const runs = l.cities === null ? ship.cities.length > 0 : city ? !!served && l.cities.includes(served.en) : l.cities.length > 0;
+    if (!runs) continue;
+    if (k === "sameDay" && !anyHour && jordanHour(now) >= ship.levels.sameDay.cutoff) continue;
+    out.push({ level: k, fee: toFils(l.price), time: l.time });
+  }
+  return out;
+}
+
+/** Same day would be offered for this city now but for its cut-off: the checkout says it is back tomorrow */
+export function sameDayPast(ship: Pick<DukkanShip, "price" | "cities" | "levels">, offered: readonly string[] | undefined, city: string, now: number = Date.now()): boolean {
+  if (!city || jordanHour(now) < ship.levels.sameDay.cutoff) return false;
+  return shipSpeeds(ship, offered, city, now, true).some((x) => x.level === "sameDay");
 }
 
 /** The delivery way a store's checkout goes by: the merchant's own choice. A store with no choice saved is one from before
@@ -224,6 +348,12 @@ export function isUnlimited(p: { unlimited?: unknown; quantity?: unknown }): boo
   if (typeof p.unlimited === "boolean") return p.unlimited;
   return p.unlimited === undefined && Number(p.quantity) === 9999;
 }
+
+/** The most pieces a product can be given as a set number (owner, 14 Dec 2026). A merchant who types more than this is
+    selling something he doesn't run out of, so the product becomes unlimited: the stock box does it as he types
+    (StockChoice.tsx) and the server does it again when it keeps a save (server/storeOrders.ts bigStockUnlimited).
+    Products saved with more before this rule keep their number. */
+export const LIMITED_STOCK_MAX = 999;
 
 /** What kind of product it is. It decides what the product form asks: clothing and shoes have sizes (with a stock for
     each size), digital codes / gift cards and services are not shipped. Old products have none: "standard". */
@@ -397,25 +527,34 @@ const visible = (s: string) => s.replace(INVISIBLE, "").length;
 
 export type CheckoutField = "name" | "phone" | "email" | "city" | "address" | "note" | "pay" | "fulfil";
 
-/* the customer gives both (the owner's rule, for delivery and pickup and any way to pay): `phone` a Jordan mobile
-   (+962…) and `email`. Older orders kept only one of them (the other is "") and still show. */
+/* how the customer can be reached (owner, 15 Dec 2026): a Jordan mobile (`phone`, +962…) or an email (`email`), one of
+   them at least; a delivered order always has the mobile (the courier calls him), its email optional. "" for the one he
+   did not give. */
 export type CheckoutValue = { customer: string; phone: string; email: string; fulfil: Fulfil; city: string; address: string; note: string; pay: Payment };
 
-/** Checks the checkout form. Returns the cleaned order details, or the fields that are wrong. Every order needs a Jordan
-    mobile (`phone`) and an email (`email`). The city and the address are asked only for delivery; "pickup" counts only
+/** Checks the checkout form. Returns the cleaned order details, or the fields that are wrong. A delivered order needs a
+    Jordan mobile (`phone`), its email (`email`) optional. An order nobody delivers (pickup, or `ships: false`) needs one
+    of the two when `emailOnly` (Diwan's email_checkout switch), else the mobile too. Whatever is given must be right: a
+    wrong email is refused, never dropped. `contact` ("phone" / "email") is the one the customer chose to give, so a form
+    with neither names that field. The city and the address are asked only for delivery; "pickup" counts only
     when the store allows it (`pickup`); `delivery: false` (no delivery choice yet, see storeDelivery) refuses a
     delivered order ("fulfil"). `pays`: the ways to pay this store takes now (orderPays: Dukkan's and his own choice); one
     that is off is refused like one that does not exist. `ships: false`: nothing in the cart is delivered to an address
     (productShips), so no city, no address and no delivery choice are asked. */
-export function checkCheckout(f: Record<string, unknown>, opts: { pickup?: boolean; delivery?: boolean; pays?: readonly Payment[]; cities?: { en: readonly string[]; ar: readonly string[] }; ships?: boolean } = {}): { ok: true; value: CheckoutValue } | { ok: false; errors: CheckoutField[] } {
+export function checkCheckout(f: Record<string, unknown>, opts: { pickup?: boolean; delivery?: boolean; pays?: readonly Payment[]; cities?: { en: readonly string[]; ar: readonly string[] }; ships?: boolean; emailOnly?: boolean } = {}): { ok: true; value: CheckoutValue } | { ok: false; errors: CheckoutField[] } {
   const errors: CheckoutField[] = [];
   const name = cleanText(f.name, ORDER_LIMITS.name).replace(/\s+/g, " ").trim();
   if (visible(name) < 2) errors.push("name");
-  const mobile = jordanMobile(typeof f.phone === "string" ? f.phone.trim() : "");
-  if (!mobile) errors.push("phone");
-  const email = visitorEmail(f.email);
-  if (!email) errors.push("email");
+  const phoneIn = typeof f.phone === "string" ? f.phone.trim() : "";
+  const emailIn = typeof f.email === "string" ? f.email.trim() : "";
+  const mobile = phoneIn ? jordanMobile(phoneIn) : "";
+  const email = emailIn ? visitorEmail(emailIn) : "";
   const fulfil: Fulfil = opts.pickup && f.fulfil === "pickup" ? "pickup" : "delivery";
+  /* the mobile is a must for anything delivered (and for every order while Diwan has email-only checkout off) */
+  const needsPhone = (fulfil === "delivery" && opts.ships !== false) || !opts.emailOnly;
+  if ((phoneIn && !mobile) || (needsPhone && !phoneIn)) errors.push("phone");
+  if (emailIn && !email) errors.push("email");
+  if (!needsPhone && !phoneIn && !emailIn) errors.push(f.contact === "email" ? "email" : "phone");
   /* pickup asked for at a store that no longer offers it (he turned it off while the page was open): refused ("fulfil",
      the delivery options changed), never quietly turned into a delivery the customer did not choose */
   const pickupGone = f.fulfil === "pickup" && !opts.pickup;
@@ -432,7 +571,7 @@ export function checkCheckout(f: Record<string, unknown>, opts: { pickup?: boole
   const pay = (opts.pays ?? PAYMENTS).find((p) => p === f.pay);
   if (!pay) errors.push("pay");
   if (errors.length || !pay) return { ok: false, errors };
-  return { ok: true, value: { customer: name, phone: `+962${mobile}`, email, fulfil, city, address, note, pay } };
+  return { ok: true, value: { customer: name, phone: mobile ? `+962${mobile}` : "", email, fulfil, city, address, note, pay } };
 }
 
 /* ============================== newsletter ============================== */
@@ -444,6 +583,24 @@ export function visitorEmail(s: unknown): string {
   const t = s.trim();
   if (!t || t.length > ORDER_LIMITS.email) return "";
   return /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(t) && !/\.\.|^\.|\.@|@-|-\./.test(t) ? t.toLowerCase() : "";
+}
+
+/** The inbox an email lands in, for counting what is sent to one person (never shown or saved): lower case, the
+    "+tag" dropped (name+1@x and name+2@x reach name@x), and for Gmail the dots too (n.ame@gmail.com is name@gmail.com;
+    googlemail.com is gmail.com). So one address written many ways counts as one. */
+export function inboxKey(s: unknown): string {
+  if (typeof s !== "string") return "";
+  const t = s.trim().toLowerCase();
+  const at = t.lastIndexOf("@");
+  if (at < 1) return t;
+  let local = t.slice(0, at);
+  let domain = t.slice(at + 1);
+  local = local.split("+")[0] || local;
+  if (domain === "gmail.com" || domain === "googlemail.com") {
+    domain = "gmail.com";
+    local = local.replace(/\./g, "");
+  }
+  return `${local}@${domain}`;
 }
 
 /* ============================== stock taken by an order ============================== */

@@ -6,16 +6,18 @@ import { useCallback } from "react";
 import { can } from "./perms";
 import { Badge, type Tone, useStaff, useT } from "./ui";
 import { storeAddress, storeUrl } from "../siteAddress";
+import { THEME_CATALOG } from "./themeCatalog";
 
 /* Small pieces the shop pages share (Overview, Shops, a shop, Payments). */
 
-/* server/shops.ts STATUS_SQL: Dukkan has no plans and no free trial, so a store is open, paused by its merchant, or
-   suspended by Dukkan */
-export type ShopStatus = "open" | "paused" | "suspended";
+/* server/shops.ts STATUS_SQL: Dukkan has no plans and no free trial, so a store is open, ready (its setup left it
+   closed and its merchant has not opened it yet, owner 15 Dec 2026), paused by its merchant, or suspended by Dukkan */
+export type ShopStatus = "open" | "ready" | "paused" | "suspended";
 
 /* short: the word a narrow list column shows (the full one stays in its tooltip) */
 const STATUS: Record<ShopStatus, { en: string; ar: string; short: { en: string; ar: string }; tone: Tone }> = {
   open: { en: "Open", ar: "مفتوح", short: { en: "Open", ar: "مفتوح" }, tone: "green" },
+  ready: { en: "Ready, not opened yet", ar: "جاهز، لم يُفتح بعد", short: { en: "Ready", ar: "جاهز" }, tone: "blue" },
   paused: { en: "Under maintenance", ar: "تحت الصيانة", short: { en: "Maintenance", ar: "صيانة" }, tone: "amber" },
   suspended: { en: "Suspended", ar: "موقوف", short: { en: "Suspended", ar: "موقوف" }, tone: "red" },
 };
@@ -24,18 +26,23 @@ const STATUS: Record<ShopStatus, { en: string; ar: string; short: { en: string; 
    wrench for a store its merchant paused for maintenance, a lock for a store Dukkan suspended */
 export const STATUS_LOOK: Record<ShopStatus, { pill: string; band: string; icon: string }> = {
   open: {
-    pill: "bg-emerald-500/10 text-emerald-800 ring-emerald-500/25 dark:text-emerald-300",
-    band: "bg-emerald-500/[0.08] ring-emerald-500/25 text-emerald-900 dark:text-emerald-100",
+    pill: "bg-emerald-500/10 text-emerald-800 ring-emerald-500/25",
+    band: "bg-emerald-500/[0.08] ring-emerald-500/25 text-emerald-900",
     icon: "bg-emerald-500 text-white",
   },
+  ready: {
+    pill: "bg-sky-500/10 text-sky-800 ring-sky-500/25",
+    band: "bg-sky-500/[0.08] ring-sky-500/25 text-sky-950",
+    icon: "bg-sky-600 text-white",
+  },
   paused: {
-    pill: "bg-amber-500/10 text-amber-800 ring-amber-500/30 dark:text-amber-300",
-    band: "bg-amber-500/[0.09] ring-amber-500/30 text-amber-950 dark:text-amber-100",
+    pill: "bg-amber-500/10 text-amber-800 ring-amber-500/30",
+    band: "bg-amber-500/[0.09] ring-amber-500/30 text-amber-950",
     icon: "bg-amber-500 text-amber-950",
   },
   suspended: {
-    pill: "bg-red-500/10 text-red-700 ring-red-500/25 dark:text-red-300",
-    band: "bg-red-500/[0.08] ring-red-500/25 text-red-900 dark:text-red-100",
+    pill: "bg-red-500/10 text-red-700 ring-red-500/25",
+    band: "bg-red-500/[0.08] ring-red-500/25 text-red-900",
     icon: "bg-red-600 text-white",
   },
 };
@@ -48,6 +55,15 @@ export function StatusIcon({ status, className = "h-3.5 w-3.5" }: { status: stri
       <svg {...p}>
         <rect x="5" y="11" width="14" height="10" rx="2" />
         <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </svg>
+    );
+  /* ready: the shop with its door shut, waiting for its merchant to open it */
+  if (status === "ready")
+    return (
+      <svg {...p}>
+        <path d="M4 9h16l-1.5-4h-13z" />
+        <path d="M5 9v10h14V9" />
+        <path d="M10 19v-5h4v5" />
       </svg>
     );
   if (status === "paused")
@@ -111,16 +127,16 @@ const PAY_LOGO: Record<string, { src: string; h: string } | "cash" | "bank"> = {
 export function PayLogo({ method, className = "h-7 w-11", dim = false }: { method: string | null; className?: string; dim?: boolean }) {
   const l = method ? PAY_LOGO[method] : undefined;
   return (
-    <span aria-hidden className={`grid shrink-0 place-items-center overflow-hidden rounded-md bg-white ring-1 ring-black/[0.07] dark:bg-white/[0.07] dark:ring-white/10 ${dim ? "opacity-50 grayscale" : ""} ${className}`}>
+    <span aria-hidden className={`grid shrink-0 place-items-center overflow-hidden rounded-md bg-white ring-1 ring-black/[0.07] ${dim ? "opacity-50 grayscale" : ""} ${className}`}>
       {typeof l === "object" ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={l.src} alt="" className={`${l.h} w-auto max-w-[80%] object-contain dark:brightness-0 dark:invert`} />
+        <img src={l.src} alt="" className={`${l.h} w-auto max-w-[80%] object-contain`} />
       ) : l === "cash" ? (
-        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-emerald-700 dark:text-emerald-400" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-emerald-700" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v5M18 9.5v5" />
         </svg>
       ) : l === "bank" ? (
-        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-sky-800 dark:text-sky-300" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-sky-800" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 9.5 12 4l9 5.5M5 10v7M9.5 10v7M14.5 10v7M19 10v7M3 20h18" />
         </svg>
       ) : (
@@ -191,6 +207,19 @@ export function ShopLink({ id, children, className = "font-semibold text-primary
   );
 }
 
+/** The store number (server/storeNumber.ts, owner 14 Dec 2026): the store's own 5 digits, on the merchant's Dukkan Card
+    and in his bank or CliQ transfer note, so staff match a payment to its store by it (and can search for it). Labelled,
+    left to right; nothing for a store that has none. It is not the store's id (its page's address). */
+export function StoreNo({ n, className = "text-xs text-muted" }: { n: number | string | null | undefined; className?: string }) {
+  const t = useT();
+  if (n == null || n === "") return null;
+  return (
+    <span className={className}>
+      {t("Store no.", "رقم المتجر")} <bdi dir="ltr" className="tabular-nums">{n}</bdi>
+    </span>
+  );
+}
+
 /** One value of the page's address (?tab=, ?shop=...), and a way to change it that keeps the others and the scroll
     position, so a filtered list can be linked and sent to a colleague */
 export function useUrlParam(key: string): [string, (v: string) => void] {
@@ -212,13 +241,15 @@ export function useUrlParam(key: string): [string, (v: string) => void] {
 }
 
 /** The note above a list narrowed to one store (from a store page's "See all"), with the way back to every store */
-export function ShopOnly({ id, name, onClear }: { id: string; name?: string | null; onClear: () => void }) {
+export function ShopOnly({ id, name, number, onClear }: { id: string; name?: string | null; number?: number | string | null; onClear: () => void }) {
   const t = useT();
   if (!id) return null;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-primary/[0.07] px-4 py-2.5 text-sm ring-1 ring-primary/20">
       <span className="text-muted">{t("Only this store:", "هذا المتجر فقط:")}</span>
-      <ShopLink id={id}>{name || t(`Store #${id}`, `متجر #${id}`)}</ShopLink>
+      {/* a store with no name yet is named by its store number (StoreNo), never its id */}
+      <ShopLink id={id}>{name || (number ? t(`Store ${number}`, `المتجر ${number}`) : t("(no store name yet)", "(لا اسم للمتجر بعد)"))}</ShopLink>
+      {name && <StoreNo n={number} />}
       <button type="button" onClick={onClear} className="ms-auto rounded-lg px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10">
         {t("Show every store", "عرض كل المتاجر")}
       </button>
@@ -231,8 +262,9 @@ export function ShopOnly({ id, name, onClear }: { id: string; name?: string | nu
     something more than the store's name.
     truncate (for a narrow spot such as a card's footer): each line stays on one line and a long name ends with "…", with
     the whole name on hover. Each name is its own isolated box (dir="auto"), so an English name in the Arabic console is
-    cut at its own end, next to the label ("المالك  Qa Tickets Ow…"; the label has no colon in Arabic: beside an English name it showed on the wrong side), never at its start. */
-export function ShopAndOwner({ id, shop, owner, className = "", truncate = false }: { id: string | number | null | undefined; shop: string | null | undefined; owner?: string | null; className?: string; truncate?: boolean }) {
+    cut at its own end, next to the label ("المالك  Qa Tickets Ow…"; the label has no colon in Arabic: beside an English name it showed on the wrong side), never at its start.
+    number: the store number (StoreNo), shown under the name where staff match payments to stores. */
+export function ShopAndOwner({ id, shop, owner, number, className = "", truncate = false }: { id: string | number | null | undefined; shop: string | null | undefined; owner?: string | null; number?: number | string | null; className?: string; truncate?: boolean }) {
   const t = useT();
   const name = (shop ?? "").trim();
   const who = (owner ?? "").trim();
@@ -251,6 +283,7 @@ export function ShopAndOwner({ id, shop, owner, className = "", truncate = false
             )}
           </bdi>
         </span>
+        <StoreNo n={number} className="block text-xs text-muted" />
         {showOwner && (
           <span className="flex min-w-0 gap-1 text-xs text-muted">
             <span className="shrink-0">{t("Owner:", "المالك")}</span>
@@ -262,7 +295,8 @@ export function ShopAndOwner({ id, shop, owner, className = "", truncate = false
       </span>
     );
   return (
-    <span className={`block ${className}`}>
+    /* a very long store or owner name wraps inside its card instead of running out of it */
+    <span className={`block break-words ${className}`}>
       {name ? (
         <ShopLink id={id}>{name}</ShopLink>
       ) : (
@@ -270,6 +304,7 @@ export function ShopAndOwner({ id, shop, owner, className = "", truncate = false
           {t("(no store name yet)", "(لا اسم للمتجر بعد)")}
         </ShopLink>
       )}
+      <StoreNo n={number} className="block text-xs text-muted" />
       {showOwner && (
         <span className="flex gap-1 text-xs text-muted">
           <span className="shrink-0">{t("Owner:", "المالك")}</span>
@@ -278,4 +313,14 @@ export function ShopAndOwner({ id, shop, owner, className = "", truncate = false
       )}
     </span>
   );
+}
+
+/** A theme's name in the page's language (the Stores list's «الثيم» column, the mock-up html:1312): Dukkan's built-in
+    themes by their own names, a theme made in Diwan by its theme-store name, else its code name */
+export function themeNameOf(t: (en: string, ar: string) => string, id: string | null | undefined, catalogName?: { en?: string; ar?: string } | null): string {
+  if (!id) return "—";
+  const built = THEME_CATALOG.find((x) => x.id === id);
+  if (built) return t(built.name.en, built.name.ar);
+  if (catalogName && (catalogName.en || catalogName.ar)) return t(catalogName.en || catalogName.ar || id, catalogName.ar || catalogName.en || id);
+  return id;
 }

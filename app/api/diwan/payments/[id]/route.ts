@@ -12,22 +12,25 @@ export const dynamic = "force-dynamic";
    recorded wrong (testing D-5). A theme bought in the theme store is not one of these and can't be changed here.
    - GET: the payment as it is now (with its version) and its history: when it was recorded and each correction, by whom,
      why, and the values before and after (from the activity log).
-   - PATCH { version, amount, method, paidOn, reference?, note?, reason, myPassword }: saves the new values, only from the
+   - PATCH { version, amount, method, paidOn, reference?, note?, purpose?, reason, myPassword }: saves the new values, only from the
      version the form showed (two staff correcting it at once: the second is told it changed meanwhile, "changed" with
      the payment as it is now, and saves nothing). Needs the staff member's own password with it (server/staffConfirm.ts
      passwordAgain) and a reason (5 characters or more). The values before are kept in the activity-log line
      ("shop.payment_edit"), written in the same step as the change. The store's totals are counted from the payments
      themselves, so they follow at once. The merchant is not told (a correction of Dukkan's own record).
+     purpose: "commission" when it pays Dukkan's commission (only those lower what the store owes on its Wallet,
+     server/commission.ts), "" for anything else, so a payment marked with the box left unticked can be put right here.
    Answers: "ok" { payment }, "invalid", "reason-needed", "same" (nothing changed), "changed" (409), "not-found",
    "password" (403), "slow-down" (429). */
 
 const METHODS = ["bank", "cliq", "cash", "card"];
 const idOf = (v: string | undefined) => (/^\d{1,18}$/.test(v ?? "") ? v! : null);
 
-type Row = { id: string; account_id: string; amount: string; method: string; reference: string; paid_on: string; note: string; version: number };
-const SELECT = `SELECT id, account_id, amount::text AS amount, method, reference, paid_on::text AS paid_on, note, version FROM payments WHERE id = $1`;
+type Row = { id: string; account_id: string; amount: string; method: string; reference: string; paid_on: string; note: string; purpose: string | null; version: number };
+const COLUMNS = `id, account_id, amount::text AS amount, method, reference, paid_on::text AS paid_on, note, purpose, version`;
+const SELECT = `SELECT ${COLUMNS} FROM payments WHERE id = $1`;
 /* what is shown and kept of a payment (its amount always with 3 decimals, as the database gives it back) */
-const shown = (r: Row) => ({ id: String(r.id), amount: Number(r.amount).toFixed(3), method: r.method, reference: r.reference ?? "", paidOn: r.paid_on, note: r.note ?? "", version: r.version });
+const shown = (r: Row) => ({ id: String(r.id), amount: Number(r.amount).toFixed(3), method: r.method, reference: r.reference ?? "", paidOn: r.paid_on, note: r.note ?? "", purpose: r.purpose ?? "", version: r.version });
 
 export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
   const id = idOf(ctx.params.id);
@@ -50,7 +53,7 @@ export const GET = staffRoute("billing", async (_req, _staff, ctx) => {
       kind: l.action === "shop.payment" ? "recorded" : "edited",
       reason: l.action === "shop.payment_edit" ? (l.reason ?? "") : "",
       before: l.action === "shop.payment_edit" ? l.meta?.before ?? null : null,
-      after: l.action === "shop.payment_edit" ? l.meta?.after ?? null : { amount: l.meta?.amount ?? null, method: l.meta?.method ?? null },
+      after: l.action === "shop.payment_edit" ? l.meta?.after ?? null : { amount: l.meta?.amount ?? null, method: l.meta?.method ?? null, purpose: l.meta?.purpose ?? "" },
     }));
   return answer({ result: "ok", payment: shown(p), history });
 });
@@ -64,10 +67,12 @@ export const PATCH = staffRoute("billing", async (req: NextRequest, staff, ctx) 
   const amount = jodOf(typeof b?.amount === "string" ? b.amount.replace(",", ".") : b?.amount);
   const method = typeof b?.method === "string" && METHODS.includes(b.method) ? b.method : null;
   const paidOn = dayOf(b?.paidOn);
-  /* a payment of 0 isn't a payment (QA 31), as when it is recorded */
-  if (!version || !amount || !(Number(amount) > 0) || !method || !paidOn) return answer({ result: "invalid" }, 400);
+  /* a payment of 0 isn't a payment (QA 31), and it can't be paid on a day still to come (Jordan's day), as when it is recorded */
+  const todayJo = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Amman" }).format(new Date());
+  if (!version || !amount || !(Number(amount) > 0) || !method || !paidOn || paidOn > todayJo) return answer({ result: "invalid" }, 400);
   const reference = textOf(b?.reference, 100);
   const note = textOf(b?.note, 300);
+  const purpose = b?.purpose === "commission" ? "commission" : "";
   const reason = reasonOf(b?.reason);
   if (!reason) return answer({ result: "reason-needed" }, 400);
   const refused = await passwordAgain(req, staff, b?.myPassword, "shop.payment_edit");
@@ -88,16 +93,16 @@ export const PATCH = staffRoute("billing", async (req: NextRequest, staff, ctx) 
       await c.query("ROLLBACK");
       return answer({ result: "changed", payment: before }, 409);
     }
-    const after = { amount: Number(amount).toFixed(3), method, reference, paidOn, note };
+    const after = { amount: Number(amount).toFixed(3), method, reference, paidOn, note, purpose };
     const same = (Object.keys(after) as (keyof typeof after)[]).every((k) => after[k] === before[k]);
     if (same) {
       await c.query("ROLLBACK");
       return answer({ result: "same" }, 400);
     }
     const { rows: now } = await c.query(
-      `UPDATE payments SET amount = $2, method = $3, reference = $4, paid_on = $5, note = $6, version = version + 1, edited_at = now(), edited_by = $7
-        WHERE id = $1 RETURNING id, account_id, amount::text AS amount, method, reference, paid_on::text AS paid_on, note, version`,
-      [id, amount, method, plainText(reference), paidOn, seal(note), staff.id],
+      `UPDATE payments SET amount = $2, method = $3, reference = $4, paid_on = $5, note = $6, purpose = $8, version = version + 1, edited_at = now(), edited_by = $7
+        WHERE id = $1 RETURNING ${COLUMNS}`,
+      [id, amount, method, plainText(reference), paidOn, seal(note), staff.id, purpose || null],
     );
     const { version: _v, id: _id, ...old } = before;
     /* the payment is named by its number (kept as a number, so it stays readable for its history); the old and new values

@@ -9,10 +9,12 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
+import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { productCount, searchCopy } from "./search";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
 import { onShowSlide } from "./slideSignal";
+import { PhotoViewer, viewerWords, zoomMark } from "./PhotoViewer";
 import { useSpots } from "./spotSignal";
 import { initialOf, isBlank } from "../safe";
 import { cardSizes, pictureProps, PIC_SIZES } from "../picture";
@@ -213,6 +215,11 @@ const buyablePick = (list: StoreProduct[], max: number, enough: number): StorePr
 };
 /* The space above and below a section follows the store's spacing choice (--sf-sy above, --sf-sb below) */
 const section = (compact: boolean) => (compact ? "px-4 pt-[var(--sf-syc,1.75rem)] pb-[var(--sf-sbc,1.75rem)]" : "px-8 pt-[var(--sf-sy,2.5rem)] pb-[var(--sf-sb,2.5rem)]");
+/* A band that reaches the browser's edges on a wide screen (owner, 15 Dec): the store's content keeps its column
+   (StorefrontTheme STORE_COLUMN, --sf-gut is the room on each side of it) and the band's colour or picture spreads into
+   that room. `pad`: the band's own side padding, which then grows by the same room so its words stay in the column.
+   Nothing changes where there is no room (a phone, the designer, a window narrower than the column). */
+const bleed = (pad?: string): React.CSSProperties => ({ marginInline: "calc(-1 * var(--sf-gut, 0px))", ...(pad ? { paddingInline: `calc(${pad} + var(--sf-gut, 0px))` } : {}) });
 
 /* Whether a part shows nothing at all: no words (spaces do not count) and no picture or icon. A component counts by the children it is given. */
 const media = new Set(["img", "svg", "video", "picture", "canvas", "iframe", "input", "textarea", "select"]);
@@ -277,7 +284,7 @@ export function Pick({ ctx, id, field, children, block = false }: { ctx: Ctx; id
           d.select(id, field);
         }
       }}
-      className={`cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#14b8a6] focus-visible:outline-dashed focus-visible:outline-[#14b8a6] ${block ? "block" : "inline-block"}`}
+      className={`cursor-pointer rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-[#e67726] focus-visible:outline-dashed focus-visible:outline-[#e67726] ${block ? "block" : "inline-block"}`}
     >
       {children}
     </span>
@@ -483,10 +490,11 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
         {href ? (
           /* the same address as the name's link, once for the screen reader (the name), so it is skipped here */
           <a href={href} tabIndex={k.showName ? -1 : undefined} aria-hidden={k.showName ? true : undefined} aria-label={k.showName ? undefined : p.name} className="block">
-            <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} sizes={cardSizes(cols)} />
+            {/* the picture never grows under the mouse (owner, 15 Dec): the card only lifts a little */}
+            <ProductImage p={p} flat={pop} className={`${ratio} w-full`} sizes={cardSizes(cols)} />
           </a>
         ) : (
-          <ProductImage p={p} flat={pop} className={`${ratio} w-full transition duration-500 group-hover:scale-[1.04]`} sizes={cardSizes(cols)} />
+          <ProductImage p={p} flat={pop} className={`${ratio} w-full`} sizes={cardSizes(cols)} />
         )}
         {k.showBadge &&
           (p.badge ? (
@@ -557,8 +565,10 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
               onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, 1)}
               aria-label={out ? c.soldOut : `${c.add}: ${p.name}`}
               className="absolute bottom-2 end-1.5 grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--sf-text)] text-xl font-extrabold leading-none text-[var(--sf-text)] transition hover:scale-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-              /* a dark button color gets a white + so it stays visible (mid tones keep the dark +, which reads better on them) */
-              style={{ background: k.addColor || "#b9f3d0", ...(k.addColor && luminance(k.addColor) < 0.18 ? { color: "#ffffff" } : {}) }}
+              /* a dark button color gets a white + so it stays visible (mid tones keep the dark +, which reads better on them).
+                 With no color chosen it is Dukkan's espresso (so with a white +): the old mint default made every design look
+                 like Lamma, and Lamma keeps its mint because its theme sets addColor itself. */
+              style={{ background: k.addColor || "#1b120c", ...(luminance(k.addColor || "#1b120c") < 0.18 ? { color: "#ffffff" } : {}) }}
             >
               +
             </button>
@@ -748,14 +758,19 @@ function notesList(notes?: string): string[] | null {
 /* An arrow that points the same way in both languages (the gallery's arrows sit at the left and the right whatever the language) */
 const chevron = (d: string) => <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
 
-/* The pictures of a product: the big one, arrows and small pictures to switch when there are several, and a closer look under the mouse */
+/* The pictures of a product: the big one, arrows and small pictures to switch when there are several. The picture stays
+   still under the mouse (owner, 15 Dec); a click on it opens the pictures full screen to look closer (PhotoViewer). */
 function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPageStyle }) {
   const s = pageSkins[look];
   const w = pageWords[ctx.lang];
   const pics = p.images ?? (p.image ? [p.image] : []);
   const [at, setAt] = useState(0);
-  const [origin, setOrigin] = useState<string | null>(null);
-  useEffect(() => setAt(0), [p.id]);
+  /* the full-screen pictures, open on this picture (not in the designer, where a click picks what to edit) */
+  const [viewer, setViewer] = useState<number | null>(null);
+  useEffect(() => {
+    setAt(0);
+    setViewer(null);
+  }, [p.id]);
   const i = Math.min(at, Math.max(0, pics.length - 1));
   /* the point the merchant chose to keep visible belongs to the main picture only */
   const pic = (n: number): StoreProduct => (pics.length ? { ...p, image: pics[n], focus: pics[n] === p.image ? p.focus : undefined } : p);
@@ -775,21 +790,16 @@ function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPag
   );
   const main = (
     <div className={`relative ${s.frame}`}>
-      <div
-        className="group/zoom relative overflow-hidden"
-        onMouseMove={(e) => {
-          if (!pics.length || ctx.compact) return;
-          const r = e.currentTarget.getBoundingClientRect();
-          setOrigin(`${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`);
-        }}
-        onMouseLeave={() => setOrigin(null)}
-      >
-        <div className={`transition-transform duration-300 motion-reduce:!transform-none ${origin ? "scale-[1.6]" : ""}`} style={origin ? { transformOrigin: origin } : undefined}>
-          {/* the picture the page is about: fetched at once, ahead of the small ones (ProductPhoto priority); its box keeps
-              the look's aspect ratio, so nothing moves when it arrives */}
+      {/* the picture the page is about: fetched at once, ahead of the small ones (ProductPhoto priority); its box keeps
+          the look's aspect ratio, so nothing moves when it arrives. With a real photo it is a button that opens it full screen. */}
+      {pics.length && !ctx.design ? (
+        <button type="button" onClick={() => setViewer(i)} aria-label={`${viewerWords[ctx.lang].open}: ${w.picture(i + 1, pics.length)}`} aria-haspopup="dialog" className="group/open relative block w-full cursor-zoom-in overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[var(--sf-text)]">
           <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} priority sizes={PIC_SIZES.zoom} />
-        </div>
-      </div>
+          <span aria-hidden className="absolute end-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-[var(--sf-bg)] text-[var(--sf-text)] opacity-90 shadow-md transition-opacity group-hover/open:opacity-100">{zoomMark}</span>
+        </button>
+      ) : (
+        <ProductImage p={pic(i)} flat={look === "pop"} className={`${s.ratio} w-full`} priority sizes={PIC_SIZES.zoom} />
+      )}
       {many && (
         <>
           <button type="button" onClick={() => go(ctx.lang === "ar" ? 1 : -1)} aria-label={ctx.lang === "ar" ? w.next : w.prev} className={`${arrow} left-3`}>{chevron("M15 6l-6 6 6 6")}</button>
@@ -799,12 +809,14 @@ function Gallery({ p, ctx, look }: { p: StoreProduct; ctx: Ctx; look: ProductPag
       )}
     </div>
   );
-  return side ? <div className="flex items-start gap-3">{thumbs}<div className="min-w-0 flex-1">{main}</div></div> : <div>{main}{thumbs}</div>;
+  /* closed, the page shows the picture he was looking at last */
+  const full = viewer !== null && <PhotoViewer pics={pics} start={viewer} name={p.name} lang={ctx.lang} onClose={(n) => { setAt(n); setViewer(null); }} />;
+  return side ? <div className="flex items-start gap-3">{thumbs}<div className="min-w-0 flex-1">{main}</div>{full}</div> : <div>{main}{thumbs}{full}</div>;
 }
 
 /* ---------------- "Remind me when it's back": a sold-out product, or a sold-out size of it ----------------
    On the public store the email goes to Dukkan's server for the merchant (POST /api/public/store/<link>/back-in-stock,
-   server/storeSignups.ts), counted for the merchant in Marketing > Customer emails (he never sees the address). Once it is
+   server/storeSignups.ts), counted for the merchant in Marketing > Customer notifications (he never sees the address). Once it is
    back he presses "Tell them it's back" there and Dukkan emails the visitor once. Nothing is
    kept in his browser. In the merchant's preview, the designer and the tour it answers as on the store and keeps
    nothing. */
@@ -821,7 +833,7 @@ const backWords = {
     slow: "Too many tries. Wait a few minutes and try again.",
     closed: "This store isn't taking requests right now.",
     back: "Good news: it's available again. Reload the page to order it.",
-    preview: "This is a preview, so the email was not saved. Emails left on your live store are counted in Marketing > Customer emails.",
+    preview: "This is a preview, so the email was not saved. Emails left on your live store are counted in Marketing > Customer notifications.",
   },
   ar: {
     button: "ذكّرني عند توفّره",
@@ -834,7 +846,7 @@ const backWords = {
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
     closed: "هذا المتجر لا يستقبل الطلبات حاليًا.",
     back: "خبر جيد: المنتج متوفّر من جديد. حدّث الصفحة لتطلبه.",
-    preview: "هذه معاينة، لذلك لم يُحفظ البريد. الإيميلات التي يتركها الزوّار في متجرك المنشور تُحسب في التسويق > إيميلات العملاء.",
+    preview: "هذه معاينة، لذلك لم يُحفظ البريد. الإيميلات التي يتركها الزوّار في متجرك المنشور تُحسب في التسويق > إشعارات العملاء.",
   },
 };
 
@@ -1515,7 +1527,7 @@ function HeroArrow({ dir, ctx, go }: { dir: 1 | -1; ctx: Ctx; go: (dir: 1 | -1) 
         go(dir);
       }}
       aria-label={dir === -1 ? (ctx.lang === "ar" ? "السابق" : "Previous") : ctx.lang === "ar" ? "التالي" : "Next"}
-      className="grid h-9 w-9 place-items-center rounded-full bg-white/85 text-[#12262b] shadow-md backdrop-blur transition hover:scale-105 hover:bg-white"
+      className="grid h-9 w-9 place-items-center rounded-full bg-white/85 text-[#1b120c] shadow-md backdrop-blur transition hover:scale-105 hover:bg-white"
     >
       <span className={dir === -1 ? "rotate-180" : ""}>{icons.arrow}</span>
     </button>
@@ -1600,8 +1612,8 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   /* one big picture needs one buyable product; a fan or a row needs two to look like a stack */
   const enough = (s.cardLook?.arrange ?? "fan") === "single" ? 1 : 2;
   const real = chosen ? picked.slice(0, 3) : buyablePick(ctx.data.products, 3, enough);
-  /* With no products yet, neutral cards keep the banner from looking bare */
-  const tiles: StoreProduct[] = real.length || chosen ? real : [0, 1, 2].map((i) => ({ id: -i - 1, name: "", category: "", price: null, sale: null, featured: false, quantity: 0, hue: 175 + i * 25 }));
+  /* With no products yet, warm empty cards (orange, peach, cream: NoPhoto.tsx) keep the banner from looking bare */
+  const tiles: StoreProduct[] = real.length || chosen ? real : ([WARM_HUE.orange, WARM_HUE.peach, WARM_HUE.cream] as number[]).map((hue, i) => ({ id: -i - 1, name: "", category: "", price: null, sale: null, featured: false, quantity: 0, hue }));
   const primary = ctx.config.theme.primary || ctx.data.color;
   const bgs = s.backgrounds?.length ? s.backgrounds : [{ kind: "color" as const, color: "", image: "" }];
   const [shown, setShown] = useState(0);
@@ -1830,14 +1842,15 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const eyebrow = pick(s.eyebrow);
     const size = pick(s.size);
     const head = { fontFamily: "var(--sf-heading)" };
-    const solid = light ? "bg-[var(--sf-primary)] text-[var(--sf-on)]" : "bg-white text-[#12262b]";
+    /* the white button's words are a lighter espresso (the designer shows the same color as "Automatic", panels.tsx autoColor) */
+    const solid = light ? "bg-[var(--sf-primary)] text-[var(--sf-on)]" : "bg-white text-[#34251a]";
     return (
       <section className={full ? "" : ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>
         <div
           className={`grid overflow-hidden ${full ? "" : "rounded-[var(--sf-r)]"} ${ctx.compact ? "" : photoFirst ? "md:grid-cols-[1.15fr_1fr]" : "md:grid-cols-[1fr_1.15fr]"}`}
           /* the words take the page's colors where they read on the panel, else the page text's rule picks them (a light
              panel on a dark page gets dark words) */
-          style={{ background: panel, color: light ? "var(--sf-text)" : "#ffffff", ...surfaceInk(ctx, panel) }}
+          style={{ background: panel, color: light ? "var(--sf-text)" : "#ffffff", ...surfaceInk(ctx, panel), ...(full && !ctx.compact ? bleed() : {}) }}
         >
           <div className={`relative overflow-hidden ${ctx.compact ? "aspect-[4/3]" : full ? "min-h-[720px]" : "min-h-[26rem]"} ${photoFirst ? "" : "md:order-2"}`}>
             {s.photo ? (
@@ -1849,7 +1862,8 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
               </span>
             )}
           </div>
-          <div className={`flex flex-col justify-center ${ctx.compact ? "items-center gap-4 px-6 py-10 text-center" : full ? "gap-7 px-16 py-20" : "gap-5 px-12 py-12"}`}>
+          {/* reaching the page edges, the words still end at the content's column (the photo goes to the edge) */}
+          <div className={`flex flex-col justify-center ${ctx.compact ? "items-center gap-4 px-6 py-10 text-center" : full ? "gap-7 px-16 py-20" : "gap-5 px-12 py-12"}`} style={full && !ctx.compact ? { [photoFirst ? "paddingInlineEnd" : "paddingInlineStart"]: "calc(4rem + var(--sf-gut, 0px))" } : undefined}>
             {eyebrow && (
               <Pick ctx={ctx} id={id} field="eyebrow" block>
                 <p className="font-bold leading-[1.2]" style={{ ...head, fontSize: sz("eyebrow", 34), color: colorOn("eyebrow", panel) || (light ? "var(--sf-accenttext, var(--sf-accent))" : "currentColor") , ...tx(s.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>
@@ -1917,7 +1931,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     <section className={full ? "" : ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>
       <div
         className={`relative isolate flex flex-col overflow-hidden transition-colors duration-700 ${full ? "" : "rounded-[var(--sf-r)]"} ${low ? "justify-end" : "justify-center"} ${tall ? (ctx.compact ? "min-h-[520px]" : "min-h-[720px]") : low && !boxH ? (ctx.compact ? "min-h-[420px]" : "min-h-[580px]") : ""} ${ctx.compact ? "px-6 py-9" : tall || full ? "px-14 py-14" : "px-10 py-11"} ${bgs.length > 1 ? "pb-16" : ""}`}
-        style={{ color: heroOn, ...(boxW ? { maxWidth: boxW, marginInline: "auto" } : {}), ...(boxH ? { minHeight: boxH } : {}) }}
+        style={{ color: heroOn, ...(boxW ? { maxWidth: boxW, marginInline: "auto" } : {}), ...(boxH ? { minHeight: boxH } : {}), ...(full && !ctx.compact ? bleed("3.5rem") : {}) }}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
@@ -1927,10 +1941,12 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           <span
             key={i}
             aria-hidden
-            className="absolute inset-0 -z-20 overflow-hidden transition-opacity duration-700"
+            className={`absolute inset-0 -z-20 overflow-hidden transition-opacity duration-700 ${(b.kind === "image" && b.image) || b.color ? "" : "sf-hero-drift"}`}
             style={{
               opacity: i === idx ? 1 : 0,
-              background: b.kind === "image" && b.image ? undefined : b.color ? b.color : `linear-gradient(120deg, ${slideColor(b.color)}, color-mix(in srgb, ${slideColor(b.color)} 62%, #6fe3cf))`,
+              /* no color and no picture: the store color drifting slowly into light orange and the pale orange tint and
+                 back (globals.css sf-hero-drift; still for a visitor who asked for less motion) */
+              background: b.kind === "image" && b.image ? undefined : b.color ? b.color : `linear-gradient(120deg, ${slideColor(b.color)}, color-mix(in srgb, ${slideColor(b.color)} 72%, #f0964f) 35%, color-mix(in srgb, ${slideColor(b.color)} 62%, #fbd9bf) 65%, ${slideColor(b.color)})`,
             }}
           >
             {b.kind === "image" && b.image && (
@@ -1946,8 +1962,8 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
         {/* the two soft circles belong to the usual cover; a tall, edge-to-edge or bottom-text cover stays clean */}
         {!tall && !full && !low && (
           <>
-            <span aria-hidden className="absolute -end-16 -top-20 -z-10 h-72 w-72 rounded-full bg-white/10" />
-            <span aria-hidden className="absolute -bottom-24 start-1/3 -z-10 h-64 w-64 rounded-full bg-white/10" />
+            <span aria-hidden className="sf-orb-a absolute -end-16 -top-20 -z-10 h-72 w-72 rounded-full bg-white/10" />
+            <span aria-hidden className="sf-orb-b absolute -bottom-24 start-1/3 -z-10 h-64 w-64 rounded-full bg-white/10" />
           </>
         )}
 
@@ -1958,7 +1974,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             <Pick ctx={ctx} id={id} field="title" block><FitTitle size={sz("title", tall ? 56 : 36)} lines={titleLines} className="whitespace-pre-line font-extrabold leading-[1.1] tracking-tight" style={{ fontFamily: s.titleFont ? heroTitleFamily(s.titleFont) : "var(--sf-heading)", color: colorOn("title", slideBg) , ...tx(s.styles?.title) }}><Say>{words.title}</Say></FitTitle></Pick>
             <Pick ctx={ctx} id={id} field="subtitle" block><p data-sub className="mt-4 whitespace-pre-line leading-relaxed opacity-85" style={{ fontSize: sz("subtitle", tall ? 17 : 15), color: colorOn("subtitle", slideBg) , ...tx(s.styles?.subtitle) }}><Say>{words.subtitle}</Say></p></Pick>
             <div className={`mt-7 flex flex-wrap items-center gap-3 ${ctx.compact || mid ? "justify-center" : ""}`}>
-              <Pick ctx={ctx} id={id} field="button">{words.button && <HeroBtn ctx={ctx} link={words.link} style={{ fontSize: sz("button", 14), color: colorOn("button", "#ffffff"), borderRadius: "var(--sf-pill)" }} className="inline-flex items-center gap-2 bg-white px-6 py-3 font-extrabold text-[#12262b] shadow-lg transition hover:-translate-y-0.5">
+              <Pick ctx={ctx} id={id} field="button">{words.button && <HeroBtn ctx={ctx} link={words.link} style={{ fontSize: sz("button", 14), color: colorOn("button", "#ffffff"), borderRadius: "var(--sf-pill)" }} className="inline-flex items-center gap-2 bg-white px-6 py-3 font-extrabold text-[#34251a] shadow-lg transition hover:-translate-y-0.5">
                 <Say>{words.button}</Say>
                 {icons.arrow}
               </HeroBtn>}</Pick>
@@ -2003,7 +2019,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             const one = (p: StoreProduct, withName = named, pill = false) => (
               <>
                 <ProductImage p={p} className={pic} />
-                {withName && (p.name ? <p dir="auto" className={`mt-2 line-clamp-1 px-1 text-[11px] font-bold ${bare ? "text-center" : "text-[#12262b] ltr:text-left rtl:text-right"}`}>{pill ? <span className="rounded-full bg-black/55 px-2 py-0.5 text-white"><Say>{p.name}</Say></span> : <Say>{p.name}</Say>}</p> : <span className={`mt-2 block h-2 w-16 rounded-full ${bare ? "mx-auto bg-white/30" : "bg-black/10"}`} />)}
+                {withName && (p.name ? <p dir="auto" className={`mt-2 line-clamp-1 px-1 text-[11px] font-bold ${bare ? "text-center" : "text-[#1b120c] ltr:text-left rtl:text-right"}`}>{pill ? <span className="rounded-full bg-black/55 px-2 py-0.5 text-white"><Say>{p.name}</Say></span> : <Say>{p.name}</Say>}</p> : <span className={`mt-2 block h-2 w-16 rounded-full ${bare ? "mx-auto bg-white/30" : "bg-black/10"}`} />)}
               </>
             );
             const frame = bare ? "" : "rounded-2xl bg-white p-2 shadow-2xl";
@@ -2178,7 +2194,7 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
     /* his words color where it reads on the band, else the page text's rule picks one */
     const ink = legibleOn(s.color || onColor(s.background), s.background, onColor(s.background));
     return (
-      <section className={ctx.compact ? "my-10 px-4 py-12" : "my-16 px-8 py-24"} style={{ background: s.background, color: ink, ["--sf-text" as string]: ink, ["--sf-title" as string]: ink, ["--sf-primary" as string]: ink, ["--sf-on" as string]: s.background }}>
+      <section className={ctx.compact ? "my-10 px-4 py-12" : "my-16 px-8 py-24"} style={{ ...(ctx.compact ? {} : bleed("2rem")), background: s.background, color: ink, ["--sf-text" as string]: ink, ["--sf-title" as string]: ink, ["--sf-primary" as string]: ink, ["--sf-on" as string]: s.background }}>
         {inner}
       </section>
     );
@@ -2223,7 +2239,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
               <div className={`group flex flex-col items-center ${dense ? "px-1" : "px-3"}`}>
                 <div className="aspect-square w-full overflow-hidden rounded-full" style={{ outline: `1px solid ${ringColor}`, outlineOffset: dense ? 4 : 8 }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" style={picFill(x.pos)} />
+                  <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
                 </div>
                 {label && <span className={`${dense ? "mt-3" : "mt-5"} text-center`} style={{ fontFamily: "var(--sf-heading)", fontSize: dense ? (ctx.compact ? 13 : 16) : ctx.compact ? 18 : 22 }}><Say>{label}</Say></span>}
               </div>
@@ -2244,7 +2260,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
           const body = (
             <div className={`group relative overflow-hidden bg-black/5 ${editorial ? `rounded-[4px] ${ctx.compact ? "h-[200px]" : "h-[260px]"}` : "aspect-[4/5] rounded-[var(--sf-r)]"}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" style={picFill(x.pos)} />
+              <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
               {label &&
                 (editorial ? (
                   <span
@@ -2320,7 +2336,8 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
           const shell = `relative isolate overflow-hidden rounded-[var(--sf-r)] ${sizeClass}`;
           /* no picture (or he removed his): the default Dukkan look, in the store's own color, whatever theme is on */
           const plain = ctx.data.color || "#e67726";
-          const bg = { background: b.image ? "#000" : `linear-gradient(135deg, ${plain}, color-mix(in srgb, ${plain} 60%, #6fe3cf))` };
+          /* it fades into the pale orange tint #fbd9bf (it was mint); bannerSurface in footerColors.ts mirrors this */
+          const bg = { background: b.image ? "#000" : `linear-gradient(135deg, ${plain}, color-mix(in srgb, ${plain} 60%, #fbd9bf))` };
           /* his own colors for the words, where they read on what the words sit on; one that vanishes there gives way to the usual color */
           const surface = bannerSurface(b, primary, ctx.data.color);
           /* the banner's own words color (the panel's, or white), where it reads there; else the page text's rule picks one */
@@ -2461,7 +2478,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
              the button in the banner's own color (white when none is set); its corners follow the store's corner setting */
           const middle = b.position === "center";
           const own = middle && !!b.accent;
-          const plainBtn = `mt-4 inline-flex w-fit items-center gap-2 px-5 py-2.5 text-sm font-extrabold shadow-lg ${middle ? "" : "rounded-full"} ${own && b.buttonStyle === "outline" ? "border-2" : own ? "" : "bg-white text-[#12262b]"}`;
+          const plainBtn = `mt-4 inline-flex w-fit items-center gap-2 px-5 py-2.5 text-sm font-extrabold shadow-lg ${middle ? "" : "rounded-full"} ${own && b.buttonStyle === "outline" ? "border-2" : own ? "" : "bg-white text-[#34251a]"}`;
           const plainBtnStyle: React.CSSProperties | undefined = !middle ? undefined : !own ? { borderRadius: "var(--sf-pill)" } : b.buttonStyle === "outline" ? (ownC(b.accent) ? { borderRadius: "var(--sf-pill)", borderColor: b.accent, color: b.accent } : { borderRadius: "var(--sf-pill)", borderColor: "currentColor" }) : { borderRadius: "var(--sf-pill)", background: b.accent, color: onColor(b.accent!) };
           return (
             <div key={n} className={shell} style={bg}>
@@ -2522,7 +2539,7 @@ function Slides({ s, ctx }: { s: Extract<SectionConfig, { type: "slides" }>["set
   }
 
   const ratio = ctx.compact ? "aspect-[16/9]" : s.ratio === "standard" ? "aspect-[2/1]" : "aspect-[3/1]";
-  const arrow = "absolute top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-[#12262b] shadow-md backdrop-blur transition hover:scale-105 hover:bg-white";
+  const arrow = "absolute top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-[#1b120c] shadow-md backdrop-blur transition hover:scale-105 hover:bg-white";
   return (
     <section className={section(ctx.compact)}>
       <div className={`relative isolate overflow-hidden rounded-[var(--sf-r)] bg-black/5 ${ratio}`} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
@@ -2615,7 +2632,7 @@ function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["s
     el.scrollBy({ left: dir * (ctx.lang === "ar" ? -1 : 1) * el.clientWidth * 0.8, behavior: "smooth" });
   };
   /* a white button: its arrow is dark, whatever the page's text color */
-  const arrow = "grid h-10 w-10 place-items-center rounded-full bg-white text-[#12262b] shadow-md ring-1 ring-black/[0.06] transition hover:scale-105";
+  const arrow = "grid h-10 w-10 place-items-center rounded-full bg-white text-[#1b120c] shadow-md ring-1 ring-black/[0.06] transition hover:scale-105";
   return (
     <section className={section(ctx.compact)}>
       <Heading
@@ -2948,7 +2965,7 @@ function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["set
   }
   return (
     /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
-    <section style={{ background: s.background, color: legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background)) }}>
+    <section style={{ ...bleed(), background: s.background, color: legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background)) }}>
       <div className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 tracking-[0.06em] ${ctx.compact ? "px-4 py-3 text-[15px]" : "px-8 py-5 text-[18px]"}`} style={{ fontFamily: "var(--sf-heading)" }}>
         {words.map((w, i) => (
           <Fragment key={i}>
@@ -3089,7 +3106,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
 
 /* ---------------- Newsletter: a dark block with an email field ----------------
    On the public store the email goes to Dukkan's server for the merchant (POST /api/public/store/<link>/newsletter,
-   server/storeSignups.ts), counted for the merchant in Marketing > Customer emails (never the address). Nothing is ever kept in the visitor's
+   server/storeSignups.ts), counted for the merchant in Marketing > Customer notifications (never the address). Nothing is ever kept in the visitor's
    own browser. In the merchant's preview and the tour the block answers as it would, and keeps nothing. */
 
 /* how long a sign-up may take before the visitor is told it did not go through */
@@ -3102,7 +3119,7 @@ const signupWords = {
     slow: "Too many tries. Wait a few minutes and try again.",
     closed: "This store isn't taking sign-ups right now.",
     already: "You're already signed up.",
-    preview: "This is a preview, so the email was not saved. Emails left on your live store are counted in Marketing > Customer emails.",
+    preview: "This is a preview, so the email was not saved. Emails left on your live store are counted in Marketing > Customer notifications.",
   },
   ar: {
     sending: "جارٍ الإرسال…",
@@ -3110,7 +3127,7 @@ const signupWords = {
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
     closed: "هذا المتجر لا يستقبل اشتراكات حاليًا.",
     already: "أنت مشترك بالفعل.",
-    preview: "هذه معاينة، لذلك لم يُحفظ البريد. الإيميلات التي يتركها الزوّار في متجرك المنشور تُحسب في التسويق > إيميلات العملاء.",
+    preview: "هذه معاينة، لذلك لم يُحفظ البريد. الإيميلات التي يتركها الزوّار في متجرك المنشور تُحسب في التسويق > إشعارات العملاء.",
   },
 };
 
@@ -3336,8 +3353,10 @@ function SelFrame({ on, onSelect, name, children }: { on: boolean; onSelect: () 
   return (
     <div ref={wrap} className="group/sel relative cursor-pointer" onClick={onSelect}>
       {children}
-      <span aria-hidden style={ringAt} className={`pointer-events-none absolute z-10 ${box ? "" : "inset-1"} rounded-[var(--sf-r)] ring-2 ring-[#14b8a6] transition ${on ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />
-      <span aria-hidden style={tagAt} className={`pointer-events-none absolute ${box ? "" : "start-3 top-0"} z-20 -translate-y-1/2 rounded-md bg-[#14b8a6] px-2.5 py-1 text-[11px] font-bold text-white shadow transition ${on ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`}>{name}</span>
+      {/* the "you are editing this" frame and name tag are Dukkan orange #e67726 (they were teal); only the owner sees them, in the
+          designer, and the header, footer, picked words and move/resize handles use the same orange */}
+      <span aria-hidden style={ringAt} className={`pointer-events-none absolute z-10 ${box ? "" : "inset-1"} rounded-[var(--sf-r)] ring-2 ring-[#e67726] transition ${on ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`} />
+      <span aria-hidden style={tagAt} className={`pointer-events-none absolute ${box ? "" : "start-3 top-0"} z-20 -translate-y-1/2 rounded-md bg-[#e67726] px-2.5 py-1 text-[11px] font-bold text-white shadow transition ${on ? "opacity-100" : "opacity-0 group-hover/sel:opacity-100"}`}>{name}</span>
     </div>
   );
 }
@@ -3666,10 +3685,10 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
       let dy = flat ? 0 : keepIn(ev.clientY - y0, minDy, maxDy);
       if (!moved) {
         ghost = document.createElement("div");
-        Object.assign(ghost.style, { position: "fixed", left: `${was.left}px`, top: `${was.top}px`, width: `${was.width}px`, height: `${was.height}px`, border: "1px dashed rgba(20, 184, 166, 0.8)", borderRadius: getComputedStyle(t).borderRadius || "6px", pointerEvents: "none", zIndex: "60" });
+        Object.assign(ghost.style, { position: "fixed", left: `${was.left}px`, top: `${was.top}px`, width: `${was.width}px`, height: `${was.height}px`, border: "1px dashed rgba(230, 119, 38, 0.8)", borderRadius: getComputedStyle(t).borderRadius || "6px", pointerEvents: "none", zIndex: "60" });
         document.body.appendChild(ghost);
-        for (const l of lines) { Object.assign(l.style, { position: "fixed", background: "#14b8a6", pointerEvents: "none", zIndex: "61", display: "none" }); document.body.appendChild(l); }
-        Object.assign(tag.style, { position: "fixed", padding: "2px 6px", borderRadius: "4px", background: "#14b8a6", color: "#fff", font: "600 11px/16px ui-sans-serif, system-ui, sans-serif", whiteSpace: "nowrap", direction: "ltr", pointerEvents: "none", zIndex: "62" });
+        for (const l of lines) { Object.assign(l.style, { position: "fixed", background: "#e67726", pointerEvents: "none", zIndex: "61", display: "none" }); document.body.appendChild(l); }
+        Object.assign(tag.style, { position: "fixed", padding: "2px 6px", borderRadius: "4px", background: "#e67726", color: "#fff", font: "600 11px/16px ui-sans-serif, system-ui, sans-serif", whiteSpace: "nowrap", direction: "ltr", pointerEvents: "none", zIndex: "62" });
         tag.dataset.moveTag = "";
         document.body.appendChild(tag);
       }
@@ -3686,7 +3705,7 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
       at = { x: Math.round((start.x + ((dx / scale) / w) * 100) * 10) / 10, y: Math.round(start.y + dy / scale) };
       const px = Math.round((at.x / 100) * w);
       t.style.translate = `${(at.x / 100) * w}px ${at.y}px`;
-      t.style.outline = "2px dashed #14b8a6";
+      t.style.outline = "2px dashed #e67726";
       t.style.outlineOffset = "4px";
       /* how far it is from where it belongs, in the section's own pixels */
       tag.textContent = flat ? `x ${String(px).replace("-", "−")} px` : `x ${String(px).replace("-", "−")} · y ${String(at.y).replace("-", "−")} px`;
@@ -3833,29 +3852,29 @@ function PicEditor({ img, lang, value, onSave, onClose }: { img: HTMLElement; la
     <span
       key={`${ax}${ay}`}
       onPointerDown={(e) => drag(e, { ax, ay })}
-      className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border border-[#14b8a6] bg-white"
+      className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border border-[#e67726] bg-white"
       style={{ left: `${50 + ax * 50}%`, top: `${50 + ay * 50}%`, cursor: ax && ay ? (ax === ay ? "nwse-resize" : "nesw-resize") : ax ? "ew-resize" : "ns-resize" }}
     />
   );
   return (
     <div className="fixed inset-0 z-[70]" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       {/* the frame stays where it is */}
-      <div className="pointer-events-none fixed border border-dashed border-[#14b8a6]/70" style={{ left: frame.left, top: frame.top, width: frame.width, height: frame.height }} />
+      <div className="pointer-events-none fixed border border-dashed border-[#e67726]/70" style={{ left: frame.left, top: frame.top, width: frame.width, height: frame.height }} />
       {/* the picture: its box moves, stretches and turns with it */}
       <div
         onPointerDown={(e) => drag(e, "move")}
-        className="fixed cursor-move border border-[#14b8a6] shadow-[0_0_0_1px_rgba(255,255,255,0.6)]"
+        className="fixed cursor-move border border-[#e67726] shadow-[0_0_0_1px_rgba(255,255,255,0.6)]"
         style={{ left: box.left, top: box.top, width: box.width, height: box.height, translate: `${v.x}% ${v.y}%`, rotate: `${v.r}deg`, scale: `${v.sx} ${v.sy}`, transformOrigin: "50% 50%" }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={(img as HTMLImageElement).currentSrc || (img as HTMLImageElement).src} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full select-none opacity-35" style={{ objectFit: (getComputedStyle(img).objectFit as React.CSSProperties["objectFit"]) || "cover" }} />
         {handle(-1, -1)}{handle(0, -1)}{handle(1, -1)}{handle(-1, 0)}{handle(1, 0)}{handle(-1, 1)}{handle(0, 1)}{handle(1, 1)}
         {/* the turning handle, above the top side */}
-        <span className="absolute left-1/2 top-0 h-5 w-px -translate-y-full bg-[#14b8a6]" />
-        <span onPointerDown={(e) => drag(e, "rotate")} title={c.hint} className="absolute left-1/2 top-0 h-3.5 w-3.5 -translate-x-1/2 -translate-y-[calc(100%+1.25rem)] cursor-grab rounded-full border border-[#14b8a6] bg-white" />
+        <span className="absolute left-1/2 top-0 h-5 w-px -translate-y-full bg-[#e67726]" />
+        <span onPointerDown={(e) => drag(e, "rotate")} title={c.hint} className="absolute left-1/2 top-0 h-3.5 w-3.5 -translate-x-1/2 -translate-y-[calc(100%+1.25rem)] cursor-grab rounded-full border border-[#e67726] bg-white" />
       </div>
       {/* its size, under the picture */}
-      <span className="pointer-events-none fixed rounded bg-[#14b8a6] px-1.5 py-0.5 text-[10px] font-semibold text-white" style={{ left: box.left + box.width / 2, top: box.bottom + 8, translate: "-50% 0" }} dir="ltr">
+      <span className="pointer-events-none fixed rounded bg-[#e67726] px-1.5 py-0.5 text-[10px] font-semibold text-white" style={{ left: box.left + box.width / 2, top: box.bottom + 8, translate: "-50% 0" }} dir="ltr">
         {Math.round((box.width / k) * v.sx)} × {Math.round((box.height / k) * v.sy)}{v.r ? ` · ${v.r}°` : ""}
       </span>
       {/* the small bar at the top right of the frame */}
@@ -3880,7 +3899,7 @@ function PicEditor({ img, lang, value, onSave, onClose }: { img: HTMLElement; la
           <span className="text-xs text-white/70">°</span>
         </span>
         <button type="button" onClick={() => { const n = { x: 0, y: 0, sx: 1, sy: 1, r: 0 }; show(n); setDeg("0"); onSave(null); }} className="h-8 rounded-lg px-2.5 text-xs font-semibold hover:bg-white/15">{c.reset}</button>
-        <button type="button" onClick={onClose} className="h-8 rounded-lg bg-[#14b8a6] px-3 text-xs font-bold hover:bg-[#0f9e8e]">{c.done}</button>
+        <button type="button" onClick={onClose} className="h-8 rounded-lg bg-[#e67726] px-3 text-xs font-bold hover:bg-[#c4621c]">{c.done}</button>
       </div>
     </div>
   );

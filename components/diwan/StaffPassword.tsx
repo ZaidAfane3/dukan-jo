@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { CopyButton } from "../CopyButton";
 import { Dialog } from "./dialogs";
 import { passwordWords, STAFF_PASSWORD_MAX, staffPasswordProblem } from "./staffRules";
 import { Btn, field, useT } from "./ui";
@@ -33,31 +34,6 @@ export function strongPassword() {
     [chars[i], chars[j]] = [chars[j], chars[i]];
   }
   return chars.join("");
-}
-
-/** Copies text; when the browser refuses the clipboard (an http address, an old browser) it tries the older way.
-    Resolves to whether it worked, so the page never claims a copy that didn't happen. */
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    /* try the older way below */
-  }
-  try {
-    const box = document.createElement("textarea");
-    box.value = text;
-    box.setAttribute("readonly", "");
-    box.style.position = "fixed";
-    box.style.opacity = "0";
-    document.body.appendChild(box);
-    box.select();
-    const ok = document.execCommand("copy");
-    box.remove();
-    return ok;
-  } catch {
-    return false;
-  }
 }
 
 /** The rule a password breaks, in words, or null when it is fine */
@@ -133,16 +109,8 @@ export function PasswordField({
 export function ShowPasswordOnce({ name, password, onClose }: { name: string; password: string; onClose: () => void }) {
   const t = useT();
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
-  const copyId = useId();
   const box = useRef<HTMLInputElement>(null);
   const boxId = useId();
-  const copy = async () => {
-    const ok = await copyText(password);
-    setCopied(ok ? "yes" : "no");
-    /* the older copy moves focus to a hidden box; bring it back into the dialog */
-    if (ok) document.getElementById(copyId)?.focus();
-    else box.current?.select();
-  };
   return (
     <Dialog
       title={t(`The temporary password for ${name}`, `كلمة مرور ${name} المؤقتة`)}
@@ -166,9 +134,22 @@ export function ShowPasswordOnce({ name, password, onClose }: { name: string; pa
           onFocus={(e) => e.target.select()}
           className={`${field} min-w-0 flex-1 bg-fg/[0.03] font-mono tracking-wide`}
         />
-        <Btn id={copyId} type="button" onClick={copy} data-autofocus>
-          {copied === "yes" ? t("Copied", "تم النسخ") : t("Copy", "نسخ")}
-        </Btn>
+        {/* the big copy button (components/CopyButton.tsx) in Diwan's outline. When the browser refuses even the older
+            way, the password is selected so it can be copied by hand. The line under it says the result, so the
+            button doesn't say it again */}
+        <CopyButton
+          value={password}
+          label={t("Copy", "نسخ")}
+          copiedLabel={t("Copied", "تم النسخ")}
+          announce={false}
+          onCopied={() => setCopied("yes")}
+          onFailed={() => {
+            setCopied("no");
+            box.current?.select();
+          }}
+          frame="h-10 rounded-lg bg-card px-4 text-sm font-semibold ring-1 ring-fg/15 hover:bg-fg/[0.04]"
+          data-autofocus
+        />
       </div>
       <p role="status" className={`mt-1 min-h-[1rem] text-xs ${copied === "no" ? "text-red-600" : "text-muted"}`}>
         {copied === "yes" && t("Copied. Paste it only where they alone can read it.", "تم النسخ. الصقها حيث يقرؤها هو وحده.")}

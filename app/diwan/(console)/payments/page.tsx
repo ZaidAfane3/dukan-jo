@@ -8,6 +8,7 @@ import { tell } from "@/components/diwan/dialogs";
 import { askOwnPassword, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { PaymentsSkeleton } from "@/components/diwan/skeletons";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
+import { OpenCommissionObjections, WaitingCommissionNotices } from "@/components/diwan/ShopCommission";
 import { FilterBar } from "@/components/diwan/Filters";
 import type { Bi } from "@/components/storefront/config";
 import { findTheme } from "@/components/themes";
@@ -19,6 +20,8 @@ type Pay = {
   id: string;
   shop_id: string;
   shop: string | null;
+  /* the store number (server/storeNumber.ts): what the merchant writes in his transfer note */
+  store_number: number | null;
   owner: string;
   /* only in the export's rows (behind the password), never in the list's (security F08) */
   email?: string;
@@ -32,6 +35,9 @@ type Pay = {
   theme_id: string | null;
   /* the theme store's name for it (catalog_themes); empty for a code theme whose name Diwan never changed */
   theme_name: Bi | null;
+  /* a marked payment's: "commission" when it pays Dukkan's commission (only those lower what the store owes on its
+     Wallet), else empty */
+  purpose: string | null;
 };
 /* a card with a little less room inside (a second padding class would lose to the card's own p-5) */
 const tile = card.replace("p-5", "p-4");
@@ -47,6 +53,7 @@ type Data = {
   kinds: { payment: number; theme: number };
   /* the store's name when the list is narrowed to one store */
   shopName: string | null;
+  shopNumber: number | null;
 };
 
 /* The page's tabs, kept in the address (?tab=) so a tab can be linked: everything, the payments staff marked as received
@@ -93,7 +100,12 @@ export default function PaymentsPage() {
   const s = useMore<Data>(`/api/diwan/payments?${params}`, (d, n) => (n < d.pages ? `page=${n + 1}` : null));
   useListScroll(s);
   const pickMethod = (m: string) => setMethod(m);
-  const whatFor = (r: Pay) => (r.kind === "theme" ? t(`Theme: ${themeLabel(t, r)}`, `ثيم: ${themeLabel(t, r)}`) : t("Payment", "دفعة"));
+  const whatFor = (r: Pay) =>
+    r.kind === "theme"
+      ? t(`Theme: ${themeLabel(t, r)}`, `ثيم: ${themeLabel(t, r)}`)
+      : r.purpose === "commission"
+        ? t("Payment: Dukkan's commission", "دفعة: عمولة دكان")
+        : t("Payment: not the commission", "دفعة: ليست للعمولة");
   /* a theme bought while its checkout takes no money: its listed price, and that nothing was charged */
   const notCharged = (r: Pay) => r.kind === "theme" && !THEME_CHECKOUT_CHARGES;
 
@@ -150,11 +162,12 @@ export default function PaymentsPage() {
   };
   const saveCsv = (rows: Pay[]) =>
     downloadCsv(`dukkan-payments-${todayJo()}.csv`, [
-      ["kind", "id", "store id", "store", "owner", "email", "paid on", "amount JOD", "listed price JOD (not charged)", "method", "what for", "theme", "reference", "marked by", "note"],
+      ["kind", "id", "store id", "store number", "store", "owner", "email", "paid on", "amount JOD", "listed price JOD (not charged)", "method", "what for", "theme", "reference", "marked by", "note"],
       ...rows.map((r) => [
         r.kind !== "theme" ? "marked payment" : notCharged(r) ? "theme chosen (not charged)" : "theme purchase",
         r.id,
         r.shop_id,
+        r.store_number ?? "",
         r.shop ?? "",
         r.owner,
         r.email,
@@ -210,7 +223,7 @@ export default function PaymentsPage() {
             maxLength={100}
             value={q}
             onChange={(e) => (setQ(e.target.value))}
-            placeholder={t("Store, reference, or the full email or mobile", "المتجر أو المرجع، أو البريد أو الهاتف كاملًا")}
+            placeholder={t("Store or its number, reference, or the full email or mobile", "المتجر أو رقمه، المرجع، أو البريد أو الهاتف كاملًا")}
             aria-label={t("Search payments", "البحث في المدفوعات")}
             className={field}
           />
@@ -238,7 +251,10 @@ export default function PaymentsPage() {
         </div>
       </FilterBar>
 
-      <ShopOnly id={shop} name={s.data?.shopName} onClear={() => setShop("")} />
+      <WaitingCommissionNotices />
+      <OpenCommissionObjections />
+
+      <ShopOnly id={shop} name={s.data?.shopName} number={s.data?.shopNumber} onClear={() => setShop("")} />
 
       <Loaded s={s} skeleton={<PaymentsSkeleton />}>
         {(d) => (
@@ -324,7 +340,7 @@ export default function PaymentsPage() {
                       <td className={`${td} whitespace-nowrap`}>{f.date(r.paid_on)}</td>
                       {/* the store gets the room it needs: a long name or owner ends in "…" (full on hover) instead of wrapping */}
                       <td className={`${td} min-w-[12rem] max-w-[18rem]`}>
-                        <ShopAndOwner id={r.shop_id} shop={r.shop} owner={r.owner} truncate />
+                        <ShopAndOwner id={r.shop_id} shop={r.shop} owner={r.owner} number={r.store_number} truncate />
                       </td>
                       <td className={`${td} min-w-[10rem] font-medium`}>{themeLabel(t, r)}</td>
                       <td className={`${td} whitespace-nowrap tabular-nums`}>{f.jod(r.amount)}</td>
@@ -344,7 +360,7 @@ export default function PaymentsPage() {
                   head={[
                     t("Paid on", "تاريخ الدفع"),
                     t("Store", "المتجر"),
-                    ...(tab === "" ? [t("What for", "البيان")] : []),
+                    t("What for", "البيان"),
                     t("Amount", "المبلغ"),
                     t("Method", "الطريقة"),
                     t("Reference", "المرجع"),
@@ -359,9 +375,9 @@ export default function PaymentsPage() {
                       <td className={`${td} whitespace-nowrap`}>{f.date(r.paid_on)}</td>
                       {/* the store gets the room it needs: a long name or owner ends in "…" (full on hover) instead of wrapping */}
                       <td className={`${td} min-w-[12rem] max-w-[18rem]`}>
-                        <ShopAndOwner id={r.shop_id} shop={r.shop} owner={r.owner} truncate />
+                        <ShopAndOwner id={r.shop_id} shop={r.shop} owner={r.owner} number={r.store_number} truncate />
                       </td>
-                      {tab === "" && <td className={td}>{whatFor(r)}</td>}
+                      <td className={td}>{whatFor(r)}</td>
                       <td className={`${td} whitespace-nowrap tabular-nums`}>
                         {notCharged(r) ? (
                           <span className="text-muted" title={t("The theme's listed price. The checkout takes no money yet.", "السعر المعروض للثيم. لا يأخذ الدفع أي مبلغ بعد.")}>

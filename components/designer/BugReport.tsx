@@ -327,7 +327,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
         <div className={`fixed inset-0 z-[70] flex justify-end ${hidden ? "invisible" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
           <aside role="dialog" aria-modal="true" aria-label={w.title} className="dash flex h-full w-full max-w-[24rem] animate-[fadeIn_0.2s_ease] flex-col border-s border-fg/10 bg-card text-fg shadow-2xl">
             <div className="flex items-center gap-3 border-b border-fg/10 px-5 py-4">
-              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${kind === "bug" ? "bg-rose-500/10 text-rose-600" : "bg-amber-500/15 text-amber-700 dark:text-amber-400"}`}>{kind === "bug" ? bugIcon : ideaIcon}</span>
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${kind === "bug" ? "bg-rose-500/10 text-rose-600" : "bg-amber-500/15 text-amber-700"}`}>{kind === "bug" ? bugIcon : ideaIcon}</span>
               <h2 className="flex-1 text-base font-extrabold">{w.title}</h2>
               <button type="button" onClick={() => setOpen(false)} aria-label={w.close} title={w.close} className="grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-soft hover:text-fg">
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
@@ -360,7 +360,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                             onClick={() => { setKind(k); setError(false); textRef.current?.focus(); }}
                             className={`flex items-start gap-2.5 rounded-xl border p-3 text-start transition ${on ? "border-primary bg-primary/10 ring-1 ring-primary" : "border-fg/15 hover:bg-soft"}`}
                           >
-                            <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${k === "bug" ? "bg-rose-500/10 text-rose-600" : "bg-amber-500/15 text-amber-700 dark:text-amber-400"}`}>{k === "bug" ? bugIcon : ideaIcon}</span>
+                            <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${k === "bug" ? "bg-rose-500/10 text-rose-600" : "bg-amber-500/15 text-amber-700"}`}>{k === "bug" ? bugIcon : ideaIcon}</span>
                             <span className="min-w-0">
                               <span className="block text-sm font-bold">{w.kinds[k]}</span>
                               <span className="block text-[11px] leading-snug text-muted">{w.kindHints[k]}</span>
@@ -394,7 +394,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                       </button>
                     </div>
                     <input ref={fileRef} type="file" accept={serverMode() ? "image/png,image/jpeg,image/webp" : "image/png,image/jpeg,image/webp,image/gif"} multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
-                    {note && <p role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-400">{note}</p>}
+                    {note && <p role="status" className="mt-2 text-xs text-amber-700">{note}</p>}
                     {!!pics.length && (
                       <div className="mt-3 grid grid-cols-3 gap-2">
                         {pics.map((p, i) => (
@@ -410,7 +410,7 @@ export function BugReport({ lang, where, lift }: { lang: Lang; where: string; li
                     )}
                   </div>
                 </div>
-                {sendError && <p role="alert" className="mx-5 mb-0 mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">{sendError}</p>}
+                {sendError && <p role="alert" className="mx-5 mb-0 mt-3 rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-700">{sendError}</p>}
                 <div className="flex gap-3 border-t border-fg/10 px-5 py-4">
                   <button type="button" onClick={send} disabled={busy || held.holding} className="h-11 flex-1 rounded-xl bg-ink text-sm font-semibold text-onink transition hover:bg-deep disabled:opacity-60">{busy ? w.sending : w.send[kind]}</button>
                   <button type="button" onClick={() => setOpen(false)} className="h-11 rounded-xl border border-fg/20 px-5 text-sm font-semibold transition hover:bg-soft">{w.cancel}</button>

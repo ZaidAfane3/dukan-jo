@@ -1,4 +1,4 @@
-import { starterLegalPages } from "@/components/diwan/platformSettings";
+import { EMPTY_POLICIES_SINCE, starterLegalPages } from "@/components/diwan/platformSettings";
 import { seal } from "./crypto";
 import { readSetting } from "./settings";
 
@@ -16,7 +16,12 @@ type Query = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[]
 export async function keepLegalPages(q: Query, accountId: string | number): Promise<string | null> {
   const has = await q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-pages'`, [accountId]);
   if (has.rows.length) return has.rows[0].value as string;
-  const value = JSON.stringify(starterLegalPages(await readSetting("store_legal_templates")));
+  /* Since EMPTY_POLICIES_SINCE a new store's policies start empty (he fills them with «استخدم السياسة التلقائية» or
+     writes them: components/InfoPages.tsx): a store that went live after it keeps an empty list, so its policies are not
+     filled in behind his back. One live from before keeps the filled copy, as its customers already saw it. */
+  const shop = await q.query(`SELECT COALESCE(published_at, created_at) AS since FROM shops WHERE account_id = $1`, [accountId]);
+  const since = shop.rows[0]?.since ? new Date(shop.rows[0].since as string).getTime() : Date.now();
+  const value = since >= EMPTY_POLICIES_SINCE ? "[]" : JSON.stringify(starterLegalPages(await readSetting("store_legal_templates")));
   const ins = await q.query(
     `INSERT INTO store_data (account_id, key, value, plain_len) VALUES ($1, 'seen-pages', $2, $3) ON CONFLICT (account_id, key) DO NOTHING`,
     [accountId, seal(value), value.length],

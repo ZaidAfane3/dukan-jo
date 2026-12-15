@@ -27,12 +27,13 @@ export const GET = merchantRoute(async (_req, me, ctx) => {
       [t.id],
     ),
   ]);
-  /* Dukkan's replies to this ticket are now seen. `seen` tells the page when this marked one: the bell may have asked
-     for its list a moment before (the same change wakes both), and asks again (components/notifications.ts) */
+  /* Dukkan's replies to this ticket, and its "solved" or "closed" notices, are now seen. `seen` tells the page when this
+     marked one: the bell may have asked for its list a moment before (the same change wakes both), and asks again
+     (components/notifications.ts) */
   const read = await pool.query(
     `INSERT INTO notification_reads (notification_id, account_id)
      SELECT n.id, $1 FROM notifications n
-      WHERE n.account_id = $1 AND n.kind = 'ticketReplied' AND n.params->>'number' = $2
+      WHERE n.account_id = $1 AND n.kind IN ('ticketReplied', 'ticketStatus') AND n.params->>'number' = $2
      ON CONFLICT DO NOTHING`,
     [me.id, String(number)],
   );

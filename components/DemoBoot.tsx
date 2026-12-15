@@ -5,7 +5,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { syncOnOpen } from "./accounts";
 import { isStaffPage } from "./diwan/nav";
 import { isStoreAddress } from "./safe";
-import { demoActive, endDemo, installAccounts, installDemoIfActive, reseedDemo } from "./demoSandbox";
+import { carryTour, demoActive, dropCarryFromAddress, endDemo, installAccounts, installDemoIfActive, reseedDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { OtherTabScreen } from "./OtherTabScreen";
 import { SaveNotice } from "./SaveNotice";
@@ -39,7 +39,8 @@ function useFormLock(on: boolean, lang: "en" | "ar") {
       if (window.location.pathname.startsWith("/signup")) return;
       document.querySelectorAll<HTMLFormElement>("form").forEach((form) => {
         form.dataset.demoLock = "1";
-        form.setAttribute("data-demo-note", note);
+        /* a form marked data-demo-quiet says it itself (a one-row form the note would squeeze into: StoreLink.tsx) */
+        if (!form.hasAttribute("data-demo-quiet")) form.setAttribute("data-demo-note", note);
         form.querySelectorAll<HTMLElement>("input, textarea, select, button[type=submit]").forEach(lockField);
       });
       /* The settings page keeps its fields outside of form tags */
@@ -66,6 +67,37 @@ function useFormLock(on: boolean, lang: "en" | "ar") {
   }, [on, lang]);
 }
 
+/* A link of the tour that opens in a new tab (target="_blank", a middle or Ctrl/Cmd/Shift click, "Open in new tab" from
+   its menu) and a page's window.open carry the tour there (demoSandbox.ts carryTour): the new tab shows the tour's store,
+   its website in the Misk theme, not this browser's own saved store. It works on the page itself, so it covers every
+   such link without changing each page. A tab that came in this way drops the code from its address. */
+function useCarryTour(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    dropCarryFromAddress();
+    const mark = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a) return;
+      const newTab = a.target === "_blank" || e.type === "contextmenu" || e.button === 1 || e.ctrlKey || e.metaKey || e.shiftKey;
+      const href = a.getAttribute("href");
+      if (!newTab || !href) return;
+      const to = carryTour(href);
+      if (to !== href) a.setAttribute("href", to);
+    };
+    const events = ["mousedown", "auxclick", "click", "contextmenu"] as const;
+    events.forEach((n) => document.addEventListener(n, mark, true));
+    const open = window.open;
+    window.open = function (url?: string | URL, ...rest: [string?, string?]) {
+      const to = typeof url === "string" ? carryTour(url) : url instanceof URL ? carryTour(url.href) : url;
+      return open.call(window, to, ...rest);
+    };
+    return () => {
+      events.forEach((n) => document.removeEventListener(n, mark, true));
+      window.open = open;
+    };
+  }, [on]);
+}
+
 function useTour() {
   const { lang } = usePrefs();
   const [on, setOn] = useState(false);
@@ -73,8 +105,8 @@ function useTour() {
   return { on, lang, w: words[lang] };
 }
 
-/* The bar is near-black in both themes. It carries the .dash class (for the dashboard's font weights), and .dash sets the
-   text to the page's own colour, which is near-black in light mode and wins over the bar's text-white. So the label and the
+/* The bar is near-black. It carries the .dash class (for the dashboard's font weights), and .dash sets the
+   text to the page's own colour, which is near-black and wins over the bar's text-white. So the label and the
    end button say white themselves. */
 const label = "text-xs font-semibold text-white sm:text-sm";
 const create = "rounded-lg bg-brand-light px-3.5 py-1.5 text-xs font-bold text-brand-dark transition hover:bg-brand-pale";
@@ -97,6 +129,7 @@ export function DemoBoot() {
   }
   const { on, lang, w } = useTour();
   useFormLock(on && !staff, lang);
+  useCarryTour(on && !staff);
   /* a signed-in account: check its session and bring in its store from the server (accounts.ts) */
   useEffect(() => void (notMerchantPage() || syncOnOpen()), []);
   /* In the store designer the bar sits higher, so it does not cover the zoom controls at the bottom of the canvas */

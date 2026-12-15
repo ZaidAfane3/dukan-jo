@@ -3,6 +3,8 @@
    visitor's browser shows them (components/storefront/visitorStore.ts) and never reads or writes the visitor's own
    storage for them. Plain types only, so the server and the browser share them. */
 
+import type { OwnSpeed } from "./safeOrder";
+
 /** The parts of the store's setup a visitor sees: its name, words, colour, logo, contact numbers it shows, and how it
     delivers. Never the courier's phone, the pickup address, the setup steps or anything about the account. */
 export type PublicSetup = {
@@ -16,8 +18,10 @@ export type PublicSetup = {
   slug: string;
   logo: string;
   pickup: boolean;
-  /* only how the store delivers and, with its own courier, its fee per order and the cities it delivers to (left out: all) */
-  shipping: { mode: "own" | "seen"; fee?: number; cities?: string[] } | null;
+  /* only how the store delivers and, with its own courier, its fee per order and the cities it delivers to (left out: all);
+     with Dukkan Ship, the faster speeds it offers (left out: standard only) and the ones its free delivery covers (left
+     out: Diwan's default, safeOrder freeKeys); with its own courier, its own delivery options (safeOrder ownSpeeds) */
+  shipping: { mode: "own" | "seen"; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[]; free?: string[]; options?: OwnSpeed[] } | null;
   /* the ways to pay the merchant chose (left out: an older store, every way Dukkan has on) */
   pays?: ("cliq" | "cash" | "card")[];
 };
@@ -35,6 +39,8 @@ export type PublicStoreOpen = {
   /* the store's published pages, checked; null when it never saved its pages (then it has the starting ones) */
   pages: unknown[] | null;
   freeDelivery: { on: boolean; min: number };
+  /* the store's automatic discounts running now (the Discounts page), as the cart applies them; codes are never sent */
+  discounts?: unknown[];
 };
 
 /** What a store's address shows: the store, its "back soon" page, a store that is not open yet, or one Dukkan suspended */

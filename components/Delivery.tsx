@@ -6,7 +6,10 @@ import { DashboardBar } from "./DashboardBar";
 import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
 import { cleanLine, isPickupAddress, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
-import { inLang, KNOWN_CITIES, orderPays, ownCities, PAYMENTS, savedCities, type Payment } from "./safeOrder";
+import { PaymentMethodIcon } from "./PaymentMethodIcon";
+import { inLang, KNOWN_CITIES, orderPays, ownCities, PAYMENTS, freeKeys, OWN_SPEED_LIMITS, sameDayPast, savedCities, savedFree, savedFreeOwn, savedOwnSpeeds, savedSpeeds, shipSpeeds, speedKey, type OwnSpeed, type Payment } from "./safeOrder";
+import { FAST_LEVELS, LEVEL_NAMES, SHIP_LEVELS, type Bi, type DeliveryRules, type FastLevel, type PublicSettings } from "./diwan/platformSettings";
+import { ClockMark, CountUp, hourWords, LockMark, SpeedArt, SpeedChoice } from "./ShipSpeed";
 import { usePrefs } from "./Prefs";
 import { shipCityShown, shipServes, shipWords, STORE_PAYS, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 import { loadSetup, saveSetup, type SavedSetup } from "./setup";
@@ -18,6 +21,9 @@ import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { sellCheck, sellWords, shipsByDefault, storeLiveNow } from "./ReadyToSell";
+import { useWalletCard } from "./walletCard";
+import { sendNow } from "./serverSync";
+import { StatefulButton, useSaveState } from "./StatefulButton";
 
 /* The delivery options a merchant chose in setup. Until now there was no place to change them. With his own delivery
    partner he can also add or remove the partner's proof here, the same files as in the setup's shipping step: they go
@@ -39,7 +45,7 @@ type Mode = "own" | "seen";
 type Saved = Pick<SavedSetup, "pickup" | "shipping">;
 
 /* the undo note at the bottom (UndoToast.tsx): the one thing a save changed, or "saved" when it changed several */
-const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pickupOn: string; pickupOff: string; fee: (n: number) => string; city: (c: string) => string; partner: (n: string) => string; cities: string }> = {
+const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pickupOn: string; pickupOff: string; fee: (n: number) => string; city: (c: string) => string; partner: (n: string) => string; cities: string; speeds: string; free: string }> = {
   en: {
     saved: "Delivery options saved",
     mode: (m) => `Delivery changed to: ${m}`,
@@ -49,6 +55,8 @@ const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pick
     city: (c) => `Pickup city changed: ${c}`,
     partner: (n) => `Delivery partner changed: ${n}`,
     cities: "Delivery cities changed",
+    speeds: "Delivery speeds changed",
+    free: "Free delivery speeds changed",
   },
   ar: {
     saved: "حُفظت خيارات التوصيل",
@@ -59,6 +67,8 @@ const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pick
     city: (c) => `تغيّرت مدينة الاستلام: ${c}`,
     partner: (n) => `تغيّر شريك التوصيل: ${n}`,
     cities: "تغيّرت مدن التوصيل",
+    speeds: "تغيّرت سرعات التوصيل",
+    free: "تغيّرت السرعات التي يشملها التوصيل المجاني",
   },
 };
 const allCities = { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities };
@@ -74,6 +84,9 @@ function savedLabel(a: Saved, b: Saved): (l: Lang) => string {
     if (x.name !== y.name || x.phone !== y.phone || x.kind !== y.kind) changes.push((l) => undoWords[l].partner(y.name));
     if ((x.fee ?? 0) !== (y.fee ?? 0)) changes.push((l) => undoWords[l].fee(y.fee ?? 0));
     if (ownCities(x.cities).en.join() !== ownCities(y.cities).en.join()) changes.push((l) => undoWords[l].cities);
+    if (savedSpeeds(x.speeds).join() !== savedSpeeds(y.speeds).join()) changes.push((l) => undoWords[l].speeds);
+    if (JSON.stringify(savedOwnSpeeds(x.options)) !== JSON.stringify(savedOwnSpeeds(y.options))) changes.push((l) => undoWords[l].speeds);
+    if (JSON.stringify(x.free) !== JSON.stringify(y.free)) changes.push((l) => undoWords[l].free);
   }
   return changes.length === 1 ? changes[0] : (l) => undoWords[l].saved;
 }
@@ -104,9 +117,19 @@ export function Delivery() {
   const [fee, setFee] = useState("");
   /* the cities his own courier delivers to (English names); every city until he chooses */
   const [cities, setCities] = useState<string[]>(KNOWN_CITIES.en);
+  /* with Dukkan Ship: the faster speeds he offers (standard always). A speed Dukkan's team switched off is kept as he
+     chose it (not shown), so it comes back offered when they switch it on again */
+  const [speeds, setSpeeds] = useState<FastLevel[]>([]);
+  /* with Dukkan Ship: the faster speeds his free delivery covers; undefined until he chooses (Diwan's default holds) */
+  const [free, setFree] = useState<FastLevel[] | undefined>(undefined);
+  /* with his own courier: his own delivery options as he edits them (prices as typed), and the ones his free delivery
+     covers (undefined until he chooses: Diwan's default) */
+  const [opts, setOpts] = useState<OptDraft[]>([]);
+  const [ownFree, setOwnFree] = useState<string[] | undefined>(undefined);
   /* Each mistake shows under its own field */
-  const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; proof?: string }>({});
-  const [flash, setFlash] = useState(false);
+  const [errors, setErrors] = useState<{ city?: string; address?: string; name?: string; phone?: string; fee?: string; cities?: string; options?: string; proof?: string }>({});
+  /* the Save button shows the save reaching the server (StatefulButton.tsx) */
+  const saving = useSaveState();
   /* the save was stopped: it would leave his live store without a way for customers to get their orders */
   const [liveBlock, setLiveBlock] = useState(false);
   const proof = usePartnerProofs([], s, lang);
@@ -127,12 +150,18 @@ export function Delivery() {
       setMode(v.shipping.mode);
       setCity(inLang(v.shipping.city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang));
       setAddress(v.shipping.address);
+      setSpeeds(savedSpeeds(v.shipping.speeds));
+      /* (his own courier's free list holds his options' ids, not Dukkan Ship's speeds) */
+      setFree(v.shipping.mode === "seen" ? savedFree(v.shipping.free) : undefined);
       if (v.shipping.mode === "own") {
         setKind(v.shipping.kind);
         setName(v.shipping.name);
         setPhone(v.shipping.phone);
         setFee(v.shipping.fee !== undefined ? String(v.shipping.fee) : "");
         setCities(ownCities(v.shipping.cities).en);
+        const saved = savedOwnSpeeds(v.shipping.options);
+        setOpts(saved.map((o) => ({ ...o, price: String(o.price) })));
+        setOwnFree(savedFreeOwn(v.shipping.free, saved));
       }
     } else setMode(null);
   };
@@ -162,7 +191,8 @@ export function Delivery() {
       /* a city Dukkan Ship no longer serves is never saved again: he chooses one it serves */
       if (!city || !shipServes(platform, city)) next.city = s.errCity;
       if (!isPickupAddress(address)) next.address = s.errAddress;
-      shipping = { mode: "seen", kind: 0, name: s.seenName, phone: "", city, address: cleanLine(address, 120) };
+      /* a city Diwan renamed since he chose it is saved under its name now (what the picker shows) */
+      shipping = { mode: "seen", kind: 0, name: s.seenName, phone: "", city: shipCityShown(platform, city, lang) || city, address: cleanLine(address, 120), ...(speeds.length ? { speeds } : {}), ...(free ? { free } : {}) };
     } else if (mode === "own") {
       if (visibleLength(name) < 2) next.name = s.errName;
       if (!isJordanMobile(phone)) next.phone = s.phoneInvalid;
@@ -171,6 +201,9 @@ export function Delivery() {
       if (fee.trim() === "") next.fee = w.feeEmpty;
       else if (amount === "") next.fee = w.feeBad.replace("{max}", String(ACCOUNT_LIMITS.shipFee));
       if (!savedCities(cities).length) next.cities = cityWords[lang].none;
+      /* each option of his own: a name in both languages, a price, and its time in both languages or in neither (the
+         same rule the server reads them with: safeOrder savedOwnSpeeds) */
+      if (opts.some((o) => !okOpt(o))) next.options = optWords[lang].bad.replace("{max}", String(OWN_SPEED_LIMITS.price));
       /* his own courier needs at least one proof sent for it (owner decision 2026-12-04), as in the setup's shipping step;
          a file still on its way, or the server's list not read yet, is waited for. Signed in only: in the tour the files
          stay in the browser and this page starts without the ones picked in setup */
@@ -181,10 +214,10 @@ export function Delivery() {
       /* the Dukkan Ship pickup city and address saved before stay with it (only used while Dukkan Ship is chosen), so
          switching back to Dukkan Ship finds them filled */
       const was = (loadSetup() ?? setup)?.shipping;
-      shipping = { mode: "own", kind, name: cleanLine(name, 60), phone: savedMobile(phone), city: was?.city ?? "", address: was?.address ?? "", fee: Number(amount) || 0, cities: savedCities(cities) };
+      shipping = { mode: "own", kind, name: cleanLine(name, 60), phone: savedMobile(phone), city: was?.city ?? "", address: was?.address ?? "", fee: Number(amount) || 0, cities: savedCities(cities), ...(opts.length ? { options: opts.map(optSaved) } : {}), ...(ownFree ? { free: ownFree.filter((id) => opts.some((o) => o.id === id)) } : {}) };
     }
     setErrors(next);
-    const first = (["city", "address", "name", "phone", "fee", "cities", "proof"] as const).find((k) => next[k]);
+    const first = (["city", "address", "name", "phone", "fee", "cities", "options", "proof"] as const).find((k) => next[k]);
     if (first) {
       /* the first field with a mistake comes into view (centred, clear of the bar on top) with the cursor in it; a list
          of cities has no box of its own to type in, so its first input or button takes the cursor */
@@ -223,8 +256,7 @@ export function Delivery() {
       },
     });
     if (undo) offerUndo({ scope: "delivery", label: savedLabel(before, after), undo });
-    setFlash(true);
-    setTimeout(() => setFlash(false), 2000);
+    void saving.run(async () => (await sendNow()) === "ok");
   };
 
   const radio = (on: boolean) => `flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition ${on ? "border-primary bg-primary/5" : "border-fg/15 hover:border-primary/60"}`;
@@ -233,12 +265,14 @@ export function Delivery() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="store" subtabs={[w.title]} activeSub={0} />
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
+        {/* beside the form, with Dukkan Ship chosen: how his customers pick a delivery speed at checkout */}
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,42rem)_minmax(0,26rem)]">
         <form onSubmit={save} noValidate className={`${card} max-w-2xl space-y-6 p-5 sm:p-7`}>
           <div>
             <h1 className="text-lg font-extrabold">{w.title}</h1>
             <p className="mt-1 text-sm text-muted">{w.sub}</p>
             {/* no choice saved: a live store delivers with Dukkan Ship by default until he chooses (ReadyToSell shipsByDefault) */}
-            {ready && !setup?.shipping && <p className="mt-3 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">{storeLiveNow() && checked && shipsByDefault(platform, setup) ? sellWords[lang].shipDefault : w.notSet}</p>}
+            {ready && !setup?.shipping && <p className="mt-3 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{storeLiveNow() && checked && shipsByDefault(platform, setup) ? sellWords[lang].shipDefault : w.notSet}</p>}
             {mode && hasErrors(errors) && <div className="mt-3"><RequiredNote text={requiredNote[lang]} show /></div>}
           </div>
 
@@ -297,6 +331,8 @@ export function Delivery() {
                 <input id="d-address" aria-required aria-invalid={!!errors.address} value={address} onChange={(e) => { setAddress(e.target.value); setErrors((x) => ({ ...x, address: undefined })); }} placeholder={s.addressPh} maxLength={120} className={`${field} h-11 ${errors.address ? bad : ""}`} />
                 {errors.address && <p className="mt-1.5 text-xs text-rose-600">{errors.address}</p>}
               </div>
+              <SpeedPicker lang={lang} platform={platform} value={speeds} onChange={setSpeeds} />
+              <FreeSpeeds lang={lang} platform={platform} offered={speeds} value={free} onChange={setFree} />
             </div>
           )}
 
@@ -305,7 +341,7 @@ export function Delivery() {
               {/* his own shipping is offered to customers only once Dukkan's team approved a proof for it (server/courierProof.ts):
                   for this courier, by its phone as typed here (an approval for an earlier courier doesn't count) */}
               {proof.sends && proof.ready && !proof.proofs.some((f) => approvedForPhone(f, phone)) && (
-                <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">{w.waiting}</p>
+                <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{w.waiting}</p>
               )}
               <div>
                 <p className="mb-2 text-sm font-semibold">{s.whoLabel}</p>
@@ -323,7 +359,7 @@ export function Delivery() {
                 {errors.name && <p className="mt-1.5 text-xs text-rose-600">{errors.name}</p>}
               </div>
               <div>
-                <label htmlFor="d-phone" className="mb-2 block text-sm font-semibold">{s.phoneLabel}<RequiredMark /></label>
+                <label htmlFor="d-phone" className="mb-2 block text-sm font-semibold">{s.phoneLabels[kind]}<RequiredMark /></label>
                 <input id="d-phone" dir="ltr" inputMode="tel" aria-required aria-invalid={!!errors.phone} value={phone} onChange={(e) => { setPhone(typedAnyPhone(e.target.value)); setErrors((x) => ({ ...x, phone: undefined })); }} maxLength={20} placeholder="7X XXX XXXX" className={`${field} h-11 text-start ${errors.phone ? bad : ""}`} />
                 {errors.phone ? <p className="mt-1.5 text-xs text-rose-600">{errors.phone}</p> : <p className="mt-1.5 text-xs text-muted">{s.phoneHint}</p>}
               </div>
@@ -333,6 +369,7 @@ export function Delivery() {
                 <p id="d-fee-note" className={`mt-1.5 text-xs ${errors.fee ? "text-rose-600" : "text-muted"}`}>{errors.fee ?? w.feeHint}</p>
               </div>
               <OwnCities lang={lang} id="d-cities" value={cities} onChange={(v) => { setCities(v); setErrors((x) => ({ ...x, cities: undefined })); }} error={errors.cities} />
+              <OwnOptions lang={lang} rules={platform.dukkan_ship.rules} value={opts} onChange={(v) => { setOpts(v); setErrors((x) => ({ ...x, options: undefined })); }} free={ownFree} onFree={setOwnFree} error={errors.options} />
               <div id="courier-proof" className="scroll-mt-24">
                 <p className="mb-1 text-sm font-semibold">{s.proofLabel}{proof.sends && <RequiredMark />}</p>
                 <p className="mb-1 text-xs text-muted">{s.proofHint}</p>
@@ -360,7 +397,7 @@ export function Delivery() {
                 <p className="mt-2 text-xs text-muted">{s.proofLimit}</p>
                 {proof.error && <p role="alert" className="mt-1 text-xs text-rose-600">{proof.error}</p>}
                 <ProofRows proofs={proof.proofs} s={s} phone={phone} onRemove={(f) => void proof.remove(f)} />
-                <p className="mt-3 text-xs text-muted">{proof.sends ? s.serverNote : s.localNote}</p>
+                {proof.sends && <p className="mt-3 text-xs text-muted">{s.serverNote}</p>}
               </div>
             </div>
           )}
@@ -373,12 +410,13 @@ export function Delivery() {
             </span>
           </label>
 
-          {liveBlock && <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-400">{sellWords[lang].liveDelivery}</p>}
+          {liveBlock && <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700">{sellWords[lang].liveDelivery}</p>}
           <div className="flex items-center gap-3">
-            <button type="submit" className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{w.save}</button>
-            <span aria-live="polite" className="text-sm font-semibold text-primary">{flash ? w.saved : ""}</span>
+            <StatefulButton type="submit" state={saving.state} successText={w.saved} className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{w.save}</StatefulButton>
           </div>
         </form>
+        {mode === "seen" && <div className="xl:sticky xl:top-24"><CheckoutPreview lang={lang} platform={platform} value={speeds} /></div>}
+        </div>
         {ready && <PaysCard />}
       </main>
     </div>
@@ -392,6 +430,7 @@ export const payWords = {
     sub: "Choose how customers can pay you at checkout.",
     names: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" } as Record<Payment, string>,
     unavailable: "Not available on Dukkan right now",
+    cliqLocked: "Opens with the Silver card",
     none: "Customers can't place orders until you turn on at least one way to pay.",
     save: "Save",
     saved: "Saved",
@@ -400,8 +439,11 @@ export const payWords = {
   ar: {
     title: "طرق الدفع",
     sub: "اختر كيف يدفع لك العملاء عند إتمام الطلب.",
-    names: { cliq: "كليك CliQ", cash: "الدفع عند الاستلام", card: "بطاقة" } as Record<Payment, string>,
+    /* the name once, in the page's language, beside its mark (owner, 15 Dec: never «كليك CliQ» next to the CliQ logo) */
+    names: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" } as Record<Payment, string>,
     unavailable: "غير متاح على دكان حاليًا",
+    /* CliQ before the Silver Dukkan Card (components/Wallet.tsx) */
+    cliqLocked: "تُفتح مع البطاقة الفضية",
     none: "لا يستطيع العملاء إتمام الطلب حتى تفعّل طريقة دفع واحدة على الأقل.",
     save: "حفظ",
     saved: "تم الحفظ",
@@ -414,7 +456,11 @@ export const payWords = {
     same switches. `id` goes on the first switch, where a mistake brings the cursor. */
 export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; id: string; value: Payment[]; onChange: (v: Payment[]) => void; error?: string }) {
   const t = payWords[lang];
-  const on = storePays(usePublicSettings());
+  /* CliQ opens with the Silver Dukkan Card (or stays on for a store that had it before the cards): until then it is
+     greyed here, as the checkout and the server refuse it (server/commission.ts) */
+  const card = useWalletCard();
+  const on = storePays(usePublicSettings()).filter((p) => p !== "cliq" || card.open !== false);
+  const lockedCliq = card.open === false;
   return (
     <fieldset aria-describedby={`${id}-note`}>
       <legend className="mb-1 text-sm font-semibold">{t.title}<RequiredMark /></legend>
@@ -425,9 +471,23 @@ export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; i
           const checked = avail && value.includes(p);
           return (
             <label key={p} className={`flex items-center justify-between gap-4 px-4 py-3 ${avail ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}>
-              <span>
-                <span className="block text-sm font-semibold">{t.names[p]}</span>
-                {!avail && <span className="mt-0.5 block text-xs text-muted">{t.unavailable}</span>}
+              <span className="flex min-w-0 items-center gap-3">
+                <PaymentMethodIcon method={p} />
+                <span className="min-w-0">
+                  {/* the CliQ logo already says "CliQ": in English the word is left to screen readers, not written twice */}
+                  <span className={p === "cliq" && lang === "en" ? "sr-only" : "block text-sm font-semibold"}>{t.names[p]}</span>
+                  {!avail && (
+                    <span className="mt-0.5 block text-xs text-muted">
+                      {p === "cliq" && lockedCliq ? (
+                        <a href="/wallet" className="underline underline-offset-2 hover:text-fg">
+                          {t.cliqLocked}
+                        </a>
+                      ) : (
+                        t.unavailable
+                      )}
+                    </span>
+                  )}
+                </span>
               </span>
               <input id={i === 0 ? id : undefined} type="checkbox" role="switch" checked={checked} disabled={!avail} onChange={(e) => onChange(PAYMENTS.filter((x) => (x === p ? e.target.checked : value.includes(x))))} className="peer sr-only" />
               <span aria-hidden dir="ltr" className="relative h-6 w-11 shrink-0 rounded-full bg-fg/20 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-checked:[&>span]:left-[22px]">
@@ -449,7 +509,7 @@ function PaysCard() {
   const platform = usePublicSettings();
   const savedPays = () => loadSetup()?.pays;
   const [pays, setPays] = useState<Payment[]>(() => savedPays() ?? storePays(platform));
-  const [flash, setFlash] = useState(false);
+  const saving = useSaveState();
   /* the save was stopped: it would leave his live store without a way to pay */
   const [liveBlock, setLiveBlock] = useState(false);
   const live = orderPays(storePays(platform), pays);
@@ -480,20 +540,331 @@ function PaysCard() {
       },
     });
     if (undo) offerUndo({ scope: "delivery", label: (l) => payWords[l].undo, undo });
-    setFlash(true);
-    setTimeout(() => setFlash(false), 2000);
+    void saving.run(async () => (await sendNow()) === "ok");
   };
   return (
     <form id="ways-to-pay" onSubmit={save} noValidate className={`${card} max-w-2xl scroll-mt-24 space-y-4 p-5 sm:p-7`}>
       <PaysPicker lang={lang} id="d-pays" value={pays} onChange={(v) => { setPays(v); setLiveBlock(false); }} />
       {liveBlock ? (
-        <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700 dark:text-rose-400">{sellWords[lang].livePay}</p>
-      ) : live.length === 0 && <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">{t.none}</p>}
+        <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700">{sellWords[lang].livePay}</p>
+      ) : live.length === 0 && <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{t.none}</p>}
       <div className="flex items-center gap-3">
-        <button type="submit" className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{t.save}</button>
-        <span aria-live="polite" className="text-sm font-semibold text-primary">{flash ? t.saved : ""}</span>
+        <StatefulButton type="submit" state={saving.state} successText={t.saved} className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{t.save}</StatefulButton>
       </div>
     </form>
+  );
+}
+
+const speedWords = {
+  en: {
+    title: "Delivery speeds",
+    hint: "Pick the speeds your customers can choose. Dukkan's team sets each speed's price, time and cities.",
+    always: "Always on",
+    off: "Not offered by Dukkan right now",
+    co: "How your customer picks at checkout",
+    coCity: "Customer's city",
+    coAria: "Delivery speed",
+    fee: "Delivery fee",
+    sameLate: "«Same day» shows for orders before {hour} Jordan time, and is back tomorrow.",
+  },
+  ar: {
+    title: "سرعات التوصيل",
+    hint: "اختر السرعات التي تعرضها على عملائك. يحدّد فريق دكان سعر كل سرعة ومدتها ومدنها.",
+    always: "مفعّل دائمًا",
+    off: "غير متاحة الآن من دكان",
+    co: "هكذا يختار عميلك عند الدفع",
+    coCity: "مدينة العميل",
+    coAria: "سرعة التوصيل",
+    fee: "رسوم التوصيل",
+    sameLate: "«في نفس اليوم» يظهر للطلبات قبل {hour} بتوقيت الأردن، ويعود غدًا.",
+  },
+};
+/* a speed's price as the merchant pages write it: three decimals ("4.000"), the currency apart */
+const fils = (n: number) => n.toFixed(3);
+const priceLine = (n: number, lang: Lang) => (lang === "ar" ? `${fils(n)} د.أ` : `JOD ${fils(n)}`);
+
+/** With Dukkan Ship: «سرعات التوصيل», one card per speed with its picture, time, cities and price. Standard is always on
+    and locked; he ticks the faster ones he offers his customers (saved in his setup's shipping.speeds; the checkout and
+    the server offer only these: safeOrder shipSpeeds). A speed Dukkan's team has off is shown dimmed and can't be ticked.
+    Nothing at all while Diwan has the speed choice off: Dukkan Ship is then its one price, as before. A speed just ticked
+    counts its price up and its picture moves. */
+export function SpeedPicker({ lang, platform, value, onChange }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship">; value: FastLevel[]; onChange: (v: FastLevel[]) => void }) {
+  const t = speedWords[lang];
+  const ship = platform.dukkan_ship;
+  /* the card just ticked: its picture moves and its price counts up for a moment */
+  const [just, setJust] = useState<{ k: FastLevel; n: number } | null>(null);
+  useEffect(() => {
+    if (!just) return;
+    const id = window.setTimeout(() => setJust(null), 1600);
+    return () => window.clearTimeout(id);
+  }, [just]);
+  if (!ship.levels.on) return null;
+  return (
+    <div className="grid gap-3">
+      <div>
+        <p className="mb-0.5 text-sm font-semibold">{t.title}</p>
+        <p className="text-xs text-muted">{t.hint}</p>
+      </div>
+      {/* PARITY: use the shared entrance animation (the mock-up brings the cards in one after another) */}
+      <div role="group" aria-label={t.title} className="grid gap-2.5">
+        {SHIP_LEVELS.map((k) => {
+          const fast = k === "standard" ? null : (k as FastLevel);
+          const lv = fast ? ship.levels[fast] : null;
+          const avail = !lv || lv.on;
+          const on = avail && (!fast || value.includes(fast));
+          const price = lv ? lv.price : ship.price;
+          const time = (lv ? lv.time : ship.levels.standard.time)[lang];
+          const cityNames = (!lv || lv.cities === null ? ship.cities : ship.cities.filter((c) => lv.cities!.includes(c.en))).map((c) => c[lang]);
+          const go = !!fast && just?.k === fast;
+          return (
+            <label
+              key={k}
+              className={`spd-card relative grid grid-cols-[auto_48px_minmax(0,1fr)] items-center gap-3.5 rounded-[18px] border px-4 py-3.5 transition duration-300 motion-reduce:transition-none sm:grid-cols-[auto_64px_minmax(0,1fr)_auto] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand ${
+                !avail ? "spd-off cursor-not-allowed border-dashed bg-soft" : on ? "border-brand bg-[color-mix(in_srgb,#FBD9BF_45%,#fff)] shadow-[0_0_0_3px_rgb(var(--brand)/0.14)]" : "cursor-pointer border-fg/10 bg-white hover:-translate-y-px hover:border-brand/55 motion-reduce:hover:translate-y-0"
+              } ${!fast ? "cursor-default" : ""} ${go ? "spd-go" : ""}`}
+            >
+              <span className="grid place-items-center">
+                <input
+                  type="checkbox"
+                  className="peer absolute opacity-0"
+                  checked={on}
+                  disabled={!fast || !avail}
+                  aria-describedby={`d-speed-${k}`}
+                  onChange={(e) => {
+                    if (!fast) return;
+                    onChange(FAST_LEVELS.filter((x) => (x === fast ? e.target.checked : value.includes(x))));
+                    if (e.target.checked) setJust({ k: fast, n: Date.now() });
+                  }}
+                />
+                {/* the box: orange with its tick while offered. PARITY: use GlassCheck (the mock-up's Liquid Glass checkbox) */}
+                <span aria-hidden className={`grid h-[22px] w-[22px] place-items-center rounded-[7px] border-[1.6px] transition-colors duration-200 ${on ? "border-brand bg-brand text-white" : "border-fg/30 text-transparent"}`}>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                </span>
+              </span>
+              <span className={`grid h-12 place-items-center ${avail ? "" : "opacity-55"}`}><SpeedArt level={k} /></span>
+              <span id={`d-speed-${k}`} className={`grid min-w-0 gap-1.5 ${avail ? "" : "opacity-55"}`}>
+                <b className="flex flex-wrap items-center gap-2 text-[15px] font-bold leading-tight">
+                  {LEVEL_NAMES[k][lang]}
+                  {!fast && <span className="inline-flex items-center gap-1 rounded-full border border-fg/10 bg-soft px-2 py-0.5 text-[11px] font-semibold text-muted"><LockMark />{t.always}</span>}
+                </b>
+                <span key={go ? just!.n : "t"} className={`flex items-center gap-1.5 text-[12.5px] text-fg/75 ${go ? "spd-morph" : ""}`}><ClockMark />{time}</span>
+                {avail ? (
+                  <span className="flex flex-wrap gap-1.5">
+                    {cityNames.map((c) => <span key={c} className={`rounded-full px-2 text-[11px] font-semibold leading-[18px] text-muted transition-colors ${on ? "bg-white" : "bg-soft"}`}>{c}</span>)}
+                  </span>
+                ) : (
+                  <span className="text-[11.5px] font-semibold text-muted">{t.off}</span>
+                )}
+              </span>
+              <span key={go ? `p${just!.n}` : "p"} className={`col-span-2 col-start-2 grid justify-items-start text-[21px] font-bold leading-none tabular-nums transition-colors duration-300 sm:col-span-1 sm:col-start-auto sm:justify-items-end ${on ? "text-brand-deep" : "text-muted"} ${avail ? "" : "opacity-55"} ${go ? "spd-morph" : ""}`}>
+                <bdi><CountUp value={price} format={fils} from={0} replay={go ? just!.n : 0} /></bdi>
+                <small className="mt-1 text-[11px] font-semibold text-muted">{lang === "ar" ? "د.أ" : "JOD"}</small>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** «هكذا يختار عميلك عند الدفع»: the merchant sees his checkout's speed choice as his customers will, city by city (the
+    same rule as the checkout and the server: safeOrder shipSpeeds, with the speeds he ticked even before he saves). */
+export function CheckoutPreview({ lang, platform, value }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship">; value: FastLevel[] }) {
+  const t = speedWords[lang];
+  const ship = platform.dukkan_ship;
+  const [city, setCity] = useState(() => ship.cities.find((c) => c.en === "Amman")?.en ?? ship.cities[0]?.en ?? "");
+  const [picked, setPicked] = useState<string>("standard");
+  if (!ship.levels.on || !ship.cities.length) return null;
+  const list = shipSpeeds(ship, value, city);
+  const speed = list.find((x) => speedKey(x) === picked) ?? list[0];
+  const late = sameDayPast(ship, value, city);
+  return (
+    <aside aria-live="polite" className={`${card} self-start p-5`}>
+      <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-fg/10 px-3 py-1 text-xs font-bold"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brand" />{t.co}</p>
+      <div role="group" aria-label={t.coCity} className="mb-3 flex flex-wrap gap-1.5">
+        {ship.cities.map((c) => (
+          <button key={c.en} type="button" aria-pressed={city === c.en} onClick={() => setCity(c.en)} className={`h-[30px] rounded-full border px-3 text-xs font-semibold transition-colors duration-300 ${city === c.en ? "border-[#1B120C] bg-[#1B120C] text-white" : "border-fg/10 text-muted hover:bg-soft"}`}>
+            {c[lang]}
+          </button>
+        ))}
+      </div>
+      <SpeedChoice options={list} value={speedKey(speed)} onChange={setPicked} lang={lang} price={(o) => priceLine(o.fee, lang)} label={t.coAria} />
+      <p className="mt-3.5 flex items-baseline justify-between border-t border-dashed border-fg/10 pt-3 text-[12.5px] text-muted">
+        <span>{t.fee}</span>
+        <b className="text-base font-bold tabular-nums text-fg"><bdi><CountUp value={speed.fee} format={(n) => priceLine(n, lang)} /></bdi></b>
+      </p>
+      {late && <p className="mt-2.5 text-[11.5px] leading-normal text-muted">{t.sameLate.replace("{hour}", hourWords(ship.levels.sameDay.cutoff, lang))}</p>}
+    </aside>
+  );
+}
+
+const freeWords = {
+  en: {
+    title: "Free delivery covers",
+    hint: "When an order gets your free delivery, these speeds become free. Any other speed is charged its price.",
+    always: "Always",
+    fixed: "Set by Dukkan for every store right now.",
+  },
+  ar: {
+    title: "التوصيل المجاني يشمل",
+    hint: "عندما يحصل الطلب على التوصيل المجاني تصبح هذه السرعات مجانية، وتُحتسب أي سرعة أخرى بسعرها.",
+    always: "دائمًا",
+    fixed: "يحدّده فريق دكان لكل المتاجر حاليًا.",
+  },
+};
+
+/** With Dukkan Ship: «التوصيل المجاني يشمل», which speeds a free delivery discount makes free (owner, 14 Dec 2026: "all
+    those details should be changeable"). Standard always, ticked and locked; the faster speeds he offers that Dukkan has
+    on, each ticked when he chose it (saved as shipping.free; until he chooses, Diwan's default is shown ticked). While
+    Diwan doesn't let merchants choose (rules.freeChoice off) the boxes show Diwan's choice and can't be changed. The
+    checkout and the server take the same list (safeOrder freeKeys). Nothing while no faster speed is offered. */
+export function FreeSpeeds({ lang, platform, offered, value, onChange }: { lang: Lang; platform: Pick<PublicSettings, "dukkan_ship">; offered: FastLevel[]; value: FastLevel[] | undefined; onChange: (v: FastLevel[]) => void }) {
+  const t = freeWords[lang];
+  const ship = platform.dukkan_ship;
+  const fast = FAST_LEVELS.filter((k) => offered.includes(k) && ship.levels[k].on);
+  if (!ship.levels.on || !fast.length) return null;
+  const can = ship.rules.freeChoice;
+  const on = freeKeys("seen", { free: value }, ship.rules);
+  const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";
+  return (
+    <fieldset aria-describedby="d-free-note">
+      <legend className="mb-1 text-sm font-semibold">{t.title}</legend>
+      <p id="d-free-note" className="mb-3 text-xs text-muted">{t.hint}{!can && ` ${t.fixed}`}</p>
+      <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-fg/15 p-3">
+        <label className="flex cursor-not-allowed items-center gap-2.5 text-sm">
+          <input type="checkbox" checked disabled className={box} />
+          {LEVEL_NAMES.standard[lang]}
+          <span className="inline-flex items-center gap-1 rounded-full border border-fg/10 bg-soft px-2 py-0.5 text-[11px] font-semibold text-muted"><LockMark />{t.always}</span>
+        </label>
+        {fast.map((k) => (
+          <label key={k} className={`flex items-center gap-2.5 text-sm ${can ? "cursor-pointer" : "cursor-not-allowed opacity-70"}`}>
+            <input type="checkbox" checked={on.includes(k)} disabled={!can} onChange={(e) => onChange(FAST_LEVELS.filter((x) => (x === k ? e.target.checked : on.includes(x))))} className={box} />
+            {LEVEL_NAMES[k][lang]}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/* ---------------- his own courier's options ---------------- */
+
+/** One of his own options as the page edits it: the price as typed */
+type OptDraft = Omit<OwnSpeed, "price"> & { price: string };
+const optLine = (v: string) => v.replace(/\s+/g, " ").trim();
+const okOpt = (o: OptDraft) => {
+  const n = (v: string) => visibleLength(optLine(v)) > 0 && optLine(v).length <= OWN_SPEED_LIMITS.name;
+  const t = (v: string) => optLine(v).length <= OWN_SPEED_LIMITS.time;
+  return n(o.name.ar) && n(o.name.en) && cleanMoney(o.price, OWN_SPEED_LIMITS.price) !== "" && t(o.time.ar) && t(o.time.en) && !visibleLength(optLine(o.time.ar)) === !visibleLength(optLine(o.time.en));
+};
+const optSaved = (o: OptDraft): OwnSpeed => ({ id: o.id, name: { en: cleanLine(o.name.en, OWN_SPEED_LIMITS.name), ar: cleanLine(o.name.ar, OWN_SPEED_LIMITS.name) }, price: Number(cleanMoney(o.price, OWN_SPEED_LIMITS.price)) || 0, time: { en: cleanLine(o.time.en, OWN_SPEED_LIMITS.time), ar: cleanLine(o.time.ar, OWN_SPEED_LIMITS.time) }, on: o.on });
+/* a new option's id: "o" and a few letters and digits (safeOrder OWN_SPEED_ID) */
+const newOptId = () => `o${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 5)}`;
+
+const optWords = {
+  en: {
+    title: "More delivery options (optional)",
+    hint: "Add options your courier offers, like a faster one. You write each one's name, price and time. Your fee above is always the standard option.",
+    nameAr: "Name (Arabic)",
+    nameEn: "Name (English)",
+    price: "Price (JOD)",
+    timeAr: "Delivery time (Arabic)",
+    timeEn: "Delivery time (English)",
+    timePh: "e.g. next day",
+    on: "Offered",
+    freeIt: "Free delivery covers it",
+    remove: "Remove",
+    add: "+ Add an option",
+    most: "Up to {n} options.",
+    off: "Dukkan has more delivery options turned off right now: your checkout offers your fee only. Your options stay saved.",
+    bad: "Fill in each option's name in Arabic and English, a price from 0 to {max} JOD, and its time in both languages or in neither.",
+    option: "Option {n}",
+  },
+  ar: {
+    title: "خيارات توصيل إضافية (اختياري)",
+    hint: "أضف خيارات تقدّمها جهة التوصيل لديك، مثل خيار أسرع. تكتب لكل خيار اسمه وسعره ومدته. رسومك أعلاه هي الخيار العادي دائمًا.",
+    nameAr: "الاسم (عربي)",
+    nameEn: "الاسم (إنجليزي)",
+    price: "السعر (د.أ)",
+    timeAr: "مدة التوصيل (عربي)",
+    timeEn: "مدة التوصيل (إنجليزي)",
+    timePh: "مثلًا: في اليوم التالي",
+    on: "معروض",
+    freeIt: "يشمله التوصيل المجاني",
+    remove: "حذف",
+    add: "+ إضافة خيار",
+    most: "حتى {n} خيارات.",
+    off: "أوقف فريق دكان الخيارات الإضافية حاليًا: يعرض متجرك عند الطلب رسومك فقط. تبقى خياراتك محفوظة.",
+    bad: "اكتب لكل خيار اسمه بالعربية والإنجليزية، وسعرًا من 0 إلى {max} د.أ، ومدته باللغتين أو اتركها فارغة في الاثنتين.",
+    option: "الخيار {n}",
+  },
+};
+
+/** With his own courier: «خيارات توصيل إضافية», his own options beside his fee (owner, 14 Dec 2026: "optional, they
+    have one and they fill it as they want"). Each has a name and a time he writes in both languages, a price, an
+    "offered" box, and (while Diwan lets merchants choose) whether his free delivery covers it. At most Diwan's cap
+    (rules.ownMax). Saved in his setup's shipping.options (and shipping.free); the checkout and the server offer only
+    the ones that are on (safeOrder ownSpeeds). While Diwan has the feature off only a note shows (nothing is lost). */
+export function OwnOptions({ lang, rules, value, onChange, free, onFree, error }: { lang: Lang; rules: DeliveryRules; value: OptDraft[]; onChange: (v: OptDraft[]) => void; free: string[] | undefined; onFree: (v: string[]) => void; error?: string }) {
+  const t = optWords[lang];
+  if (!rules.ownSpeeds) return value.length ? <p role="status" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{t.off}</p> : null;
+  /* the ones his free delivery covers now: his own choice, or Diwan's default until he chooses */
+  const freeOn = freeKeys("own", { free, options: value.map((o) => ({ ...o, price: 0 })) }, rules);
+  const set = (id: string, part: Partial<OptDraft>) => onChange(value.map((o) => (o.id === id ? { ...o, ...part } : o)));
+  const full = value.length >= rules.ownMax;
+  const box = "h-4 w-4 shrink-0 accent-[rgb(var(--primary))]";
+  const small = `${field} h-10`;
+  return (
+    <fieldset id="d-options" aria-describedby="d-options-note">
+      <legend className="mb-1 text-sm font-semibold">{t.title}</legend>
+      <p id="d-options-note" className={`mb-3 text-xs ${error ? "text-rose-600" : "text-muted"}`}>{error ?? t.hint}</p>
+      <div className="grid gap-3">
+        {value.map((o, i) => {
+          const wrong = !!error && !okOpt(o);
+          return (
+            <div key={o.id} role="group" aria-label={t.option.replace("{n}", String(i + 1))} className={`grid gap-2.5 rounded-2xl border p-3.5 sm:grid-cols-2 ${wrong ? "border-rose-500" : "border-fg/15"} ${o.on ? "" : "bg-soft"}`}>
+              <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                  <input type="checkbox" checked={o.on} onChange={(e) => set(o.id, { on: e.target.checked })} className={box} />
+                  {t.on}
+                </label>
+                <button type="button" onClick={() => { onChange(value.filter((x) => x.id !== o.id)); if (free) onFree(free.filter((x) => x !== o.id)); }} className="text-xs font-semibold text-rose-600 underline-offset-2 hover:underline">{t.remove}</button>
+              </div>
+              {(["ar", "en"] as const).map((l) => (
+                <label key={`n${l}`} className="grid gap-1 text-xs font-semibold text-muted">
+                  {l === "ar" ? t.nameAr : t.nameEn}
+                  <input dir={l === "ar" ? "rtl" : "ltr"} maxLength={OWN_SPEED_LIMITS.name} value={o.name[l]} aria-invalid={wrong && !visibleLength(optLine(o.name[l]))} onChange={(e) => set(o.id, { name: { ...o.name, [l]: e.target.value } as Bi })} className={`${small} text-fg ${wrong && !visibleLength(optLine(o.name[l])) ? bad : ""}`} />
+                </label>
+              ))}
+              <label className="grid gap-1 text-xs font-semibold text-muted">
+                {t.price}
+                <input dir="ltr" inputMode="decimal" value={o.price} placeholder="0" aria-invalid={wrong && cleanMoney(o.price, OWN_SPEED_LIMITS.price) === ""} onChange={(e) => set(o.id, { price: typedMoney(e.target.value, 3) })} className={`${small} max-w-[12rem] text-start text-fg ${wrong && cleanMoney(o.price, OWN_SPEED_LIMITS.price) === "" ? bad : ""}`} />
+              </label>
+              <span className="hidden sm:block" />
+              {(["ar", "en"] as const).map((l) => (
+                <label key={`t${l}`} className="grid gap-1 text-xs font-semibold text-muted">
+                  {l === "ar" ? t.timeAr : t.timeEn}
+                  <input dir={l === "ar" ? "rtl" : "ltr"} maxLength={OWN_SPEED_LIMITS.time} value={o.time[l]} placeholder={l === lang ? t.timePh : undefined} onChange={(e) => set(o.id, { time: { ...o.time, [l]: e.target.value } as Bi })} className={`${small} text-fg`} />
+                </label>
+              ))}
+              {rules.freeChoice && (
+                <label className="flex cursor-pointer items-center gap-2 text-sm sm:col-span-2">
+                  <input type="checkbox" checked={freeOn.includes(o.id)} onChange={(e) => onFree(value.map((x) => x.id).filter((id) => (id === o.id ? e.target.checked : freeOn.includes(id))))} className={box} />
+                  {t.freeIt}
+                </label>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="button" disabled={full} onClick={() => onChange([...value, { id: newOptId(), name: { en: "", ar: "" }, price: "", time: { en: "", ar: "" }, on: true }])} className="h-10 rounded-xl border border-dashed border-primary/50 px-4 text-sm font-semibold text-primary transition hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50">
+          {t.add}
+        </button>
+        <span className="text-xs text-muted">{t.most.replace("{n}", String(rules.ownMax))}</span>
+      </div>
+    </fieldset>
   );
 }
 
@@ -533,7 +904,7 @@ export function OwnCities({ lang, id, value, onChange, error }: { lang: Lang; id
 export function CityGone({ text, city, id = "d-city-gone" }: { text: string; city: string; id?: string }) {
   const [before, after = ""] = text.split("{city}");
   return (
-    <p id={id} role="alert" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200">
+    <p id={id} role="alert" className="rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">
       {before}
       <bdi>{city}</bdi>
       {after}

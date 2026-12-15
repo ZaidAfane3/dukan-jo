@@ -15,6 +15,7 @@ import type { StoreProduct } from "@/components/storefront/useStoreData";
 import { loadMaintenance } from "@/components/maintenance";
 import { MaintenancePage } from "@/components/MaintenancePage";
 import { OpenStoreButton } from "@/components/StoreStatus";
+import { StoreOpenedGreeting } from "@/components/StoreOpenedPopup";
 import { demoActive } from "@/components/demoSandbox";
 
 const banner = {
@@ -42,6 +43,8 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
   const [ready, setReady] = useState(false);
   /* the store paused for maintenance (dashboard): visitors get the "back soon" page, with his message */
   const [paused, setPaused] = useState<string | null>(null);
+  /* he opened his store here («افتح متجرك الآن»): the congratulations, if it is the first time (StoreOpenedPopup.tsx) */
+  const [opened, setOpened] = useState(false);
   /* the starter template came from the server and differs from this browser's copy: a store without a design of its
      own (and the template preview) is drawn again with it (storage.ts TEMPLATE_EVENT) */
   const [templateRev, setTemplateRev] = useState(0);
@@ -121,11 +124,12 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
   if (paused !== null) {
     /* the visitors' page as they see it (no logo: Dukkan's maintenance mark), with his bar on top and "Open your store
        now", which makes it live by the profile menu switch's rules and then shows his store here */
-    return <MaintenancePage lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} message={paused} owner ownerAction={<OpenStoreButton lang={lang} onOpened={() => setPaused(null)} />} />;
+    return <MaintenancePage lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} message={paused} owner ownerAction={<OpenStoreButton lang={lang} onOpened={() => { setPaused(null); setOpened(true); }} />} />;
   }
 
   return (
-    <div className="min-h-screen bg-[#eef0f0]">
+    <div className="min-h-screen bg-white">
+      {opened && <StoreOpenedGreeting />}
       {preview && (
         <div role="status" className="relative isolate overflow-hidden bg-brand-dark text-white">
           <span aria-hidden className="absolute -end-10 -top-16 -z-10 h-52 w-52 rounded-full bg-white/[0.06]" />
@@ -150,8 +154,9 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
           </div>
         </div>
       )}
-      {/* Like a real website, the store keeps a comfortable width on a big screen */}
-      <div className="mx-auto max-w-[1180px] bg-white shadow-sm">
+      {/* Like a real website, the store fills the browser; its content keeps a comfortable width in the middle
+          (StorefrontTheme STORE_COLUMN) */}
+      <div className="bg-white">
         {showcase ? (
           <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
         ) : (

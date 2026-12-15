@@ -6,7 +6,7 @@ import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } f
 import { brandName } from "../content";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
-import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
+import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
 import { NewPageDialog, OpenPage, useStorePages } from "./PageLink";
 import { load as loadPages, savePages } from "../InfoPages";
 import { LangSwitch, usePrefs } from "../Prefs";
@@ -23,9 +23,13 @@ import { dc } from "./copy";
 const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor), { ssr: false });
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
 import { legibleOn } from "../storefront/footerColors";
+import { lightPage } from "../storefront/lightPage";
 import { OptionsPanel, PageLookNow, PreviewProducts, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, type Draft, type Focus, type OptionsScreen } from "./panels";
 import { hasStoreContact, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
+import { usePublicSettings } from "../platformPublic";
+import { loadMaintenance, MAINTENANCE_KEY, saveMaintenance } from "../maintenance";
+import { STORE_STATUS_EVENT } from "../StoreStatus";
 import type { Design } from "../storefront/sections";
 
 /* What can stop a save. The last four live in the footer's contact form. */
@@ -40,7 +44,8 @@ import { keepPicture } from "../media";
 import { picturesIn, swapKnown } from "../mediaRules";
 import { onServer } from "../merchantApi";
 import { onHandOver } from "../oneTab";
-import { DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, THEME_NOT_BOUGHT } from "../serverSync";
+import { DESIGN_CHANGED_ELSEWHERE, pictureSavesHeld, SAVE_REFUSED, sendNow, THEME_NOT_BOUGHT } from "../serverSync";
+import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "../StatefulButton";
 import { usePageTitle } from "../pageTitle";
 
 /* The design as text for "is anything changed?": keys in one order, and what draws the same as nothing (a value taken away, an
@@ -319,9 +324,35 @@ export function Designer() {
   const [showErrors, setShowErrors] = useState(false);
   const [attn, setAttn] = useState<{ id: Problem; tab: Tab; n: number } | null>(null);
   const [flash, setFlash] = useState<"saved" | "savedExcept" | "errors" | "full" | "demo" | "theme" | "themeFail" | "empty" | null>(null);
+  /* the top bar's Save shows the design reaching the server (StatefulButton.tsx) */
+  const saving = useSaveState();
+  /* the More menu's "Save as a theme" box: its Save shows the theme reaching the server, and the box closes once it says
+     "Saved"; `themeKept`: the theme already kept from this box (its id and the name it was kept with), so Save again
+     (after "Try again") only sends it again, renaming it first when he changed the name since (as My themes' namingKept) */
+  const themeSave = useSaveState();
+  const themeKept = useRef<{ id: string; title: string } | null>(null);
   /* whether customers can see the store yet (it opens with its first save) */
   const [isOpen, setIsOpen] = useState(false);
   useEffect(() => setIsOpen(storeIsLive()), []);
+  /* saved but closed: the bar says so, not "Published". "ready": the setup's end left it closed and it was never opened
+     (he opens it on his home page); "paused": he took it offline himself (the account menu's switch makes it live again) */
+  const [closed, setClosed] = useState<"ready" | "paused" | null>(null);
+  useEffect(() => {
+    const read = () => {
+      const m = loadMaintenance();
+      setClosed(!m.on ? null : m.ready ? "ready" : "paused");
+    };
+    read();
+    const onStorage = (e: StorageEvent) => (e.key === null || e.key.endsWith(MAINTENANCE_KEY)) && read();
+    window.addEventListener(STORE_STATUS_EVENT, read);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(STORE_STATUS_EVENT, read);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+  /* Diwan's switch: whether the first save opens the store by itself (off: it stays closed until he opens it) */
+  const autoOpen = usePublicSettings().setup_auto_open.on;
   /* The server did not keep the save that opened the store (it can't sell yet, app/api/store PUT "not-ready"): this
      browser no longer has the design (serverSync.ts takes the server's copy back, and keeps the design as the draft), so
      the store is not live here either, the bar says what is missing, and once it can sell, Save opens it with this design */
@@ -456,7 +487,7 @@ export function Designer() {
       /* the unfinished work he left last time comes back, still unsaved (the store keeps what was saved before) */
       const left = !ro && !tryTheme ? loadDraft() : null;
       if (left) {
-        setDraft({ ...left, identity: left.identity ?? d.identity, config: withoutUnboughtLooks(left.config) });
+        setDraft({ ...left, identity: left.identity ?? d.identity, config: lightPage(withoutUnboughtLooks(left.config)) });
         setSaved(JSON.stringify(d));
         return;
       }
@@ -890,7 +921,7 @@ export function Designer() {
 
   /* asked before a page with no blocks is saved */
   const emptyAsk = (
-    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800 dark:text-amber-300">
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800">
       {lang === "ar" ? "الصفحة بلا عناصر: لن يرى العملاء إلا رأس الصفحة وتذييلها." : "This page has no blocks: customers will see only the header and footer."}
       <button type="button" onClick={() => { emptyOk.current = true; setFlash(null); save(); }} className="font-bold underline">{lang === "ar" ? "احفظ على أي حال" : "Save anyway"}</button>
       <button type="button" onClick={() => setFlash(null)} className="font-bold underline">{lang === "ar" ? "إلغاء" : "Cancel"}</button>
@@ -930,6 +961,8 @@ export function Designer() {
     }
     /* A look of a theme he has not bought can be tried in the preview, but the store keeps only what he owns */
     const kept = templateMode ? draft : { ...draft, config: withoutUnboughtLooks(draft.config) };
+    /* the first save of his store: it finishes the setup, and the store stays closed until he opens it (owner, 15 Dec 2026) */
+    const firstSave = !templateMode && !storeIsLive();
     /* the starter template's own copy is on the server (sent below); this browser's copy is only a cache, so a full storage doesn't stop it */
     if (!(templateMode ? catalogTheme || saveTemplate(draft.config) || true : saveConfig(kept.config))) {
       setFlash("full");
@@ -943,7 +976,9 @@ export function Designer() {
         const before = saved;
         setTemplateErr(false);
         /* not kept by the server (signed out, or no right to): the changes show as unsaved again */
+        saving.start();
         void (catalogTheme ? sendThemeDesign(catalogTheme.id, draft.config) : sendTemplate(draft.config)).then((ok) => {
+          saving.finish(ok);
           if (ok) return;
           setSaved(before);
           setFlash(null);
@@ -973,6 +1008,16 @@ export function Designer() {
       ...(prev?.pays ? { pays: prev.pays } : {}),
     };
     saveSetup(next);
+    /* the setup's end leaves the store closed, "ready", until he opens it himself on his home page (unless Diwan's
+       setup_auto_open is on): sent with the design and the setup, and the server keeps it closed whatever it gets, or,
+       with the switch on, saves it open even when this page's copy of the switch was behind and sent it closed
+       (app/api/store PUT). A copy behind the other way (on here, off in Diwan) sends none: the server closes it anyway
+       and this browser takes the closed value from its answer (serverSync.ts outcome), so the bar says so below. */
+    if (firstSave && !autoOpen) {
+      saveMaintenance({ on: true, ready: true, message: { en: "", ar: "" } });
+      setClosed("ready");
+      window.dispatchEvent(new Event(STORE_STATUS_EVENT));
+    }
     /* the theme in use, when it is one of his own (a copy or a design he saved), keeps what he just saved; a theme being tried
        (?theme=) is not the one in use, so nothing of his is changed by it. Saved, the theme being tried is the store's
        theme now: it becomes the one in use (as "Use this theme" makes it), so My themes, Diwan and the server's check of a
@@ -989,6 +1034,13 @@ export function Designer() {
     /* Looks of themes he has not bought were left out: say so, so he does not think they were kept */
     const what = JSON.stringify(kept) !== JSON.stringify(draft) ? "savedExcept" : "saved";
     setFlash(what);
+    void saving.run(async () => {
+      const ok = (await sendNow()) === "ok";
+      /* the first save's open or closed store is what the server kept (it may have changed it, see above): the bar and
+         the other pages here read it again */
+      if (firstSave) window.dispatchEvent(new Event(STORE_STATUS_EVENT));
+      return ok;
+    });
     setTimeout(() => setFlash((f) => (f === what ? null : f)), what === "savedExcept" ? 6000 : 3000);
     return true;
   };
@@ -1013,23 +1065,12 @@ export function Designer() {
   /* leaving with the name or a contact number missing: the work is kept as a draft, and the store does not go live with it */
   const asDraft = (notReadyToOpen && !trying) || (!!problemNow && !templateMode && !trying && (problemNow.id === "name" || problemNow.id === "whatsapp" || problemNow.id === "phone" || problemNow.id === "contact" || problemNow.id === "email"));
   const attnNow = attn && problemNow?.id === attn.id ? attn : null;
-  /* The save button turns green and says "Saved" for a moment after a save */
-  const justSaved = !dirty && (flash === "saved" || flash === "savedExcept");
+  /* The save button turns green and says "Saved" for a moment once the server has the save */
+  const justSaved = !dirty && saving.state === "success";
   /* A save here goes straight to the store customers visit (not the starter template, a private template or the fake demo), so the bar says so */
   const live = !templateMode && !readOnly;
   /* a store that was never saved can be saved as it is: that first save opens it to customers */
   const canSave = (dirty || (live && !isOpen)) && !notReadyToOpen;
-  const saveLabel = justSaved ? (
-    <span className="inline-flex items-center justify-center gap-1.5">
-      {railIcons.check}
-      {t.saving}
-    </span>
-  ) : (
-    <span className="inline-flex items-center justify-center gap-1.5">
-      {railIcons.save}
-      {t.save}
-    </span>
-  );
 
   const colorOk = HEX.test(draft.identity.color) ? draft.identity.color : undefined;
   const railBtn = (key: Tab, label: string, ic: React.ReactNode) => (
@@ -1070,24 +1111,28 @@ export function Designer() {
         <div className="order-last mt-1.5 flex w-full min-w-0 items-center gap-2 border-t border-fg/10 pt-1.5 lg:contents">
         <span className="min-w-0 max-w-[12rem] truncate text-sm font-extrabold">{activeTheme || t.themeName}</span>
         {templateMode ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800">
             {catalogTheme ? `${t.catalogBadge}: ${catalogTheme.name}` : t.templateBadge}
           </span>
         ) : readOnly ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800">
             {t.demoView}
           </span>
         ) : trying ? (
-          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-800">
             <span className="truncate">{t.trying}: {trying.name[lang]}</span>
           </span>
+        ) : isOpen && closed ? (
+        <span title={closed === "ready" ? t.closedHint : t.pausedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-800">
+          {closed === "ready" ? t.closed : t.paused}
+        </span>
         ) : isOpen ? (
-        <span title={t.publishedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+        <span title={t.publishedHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700">
           {t.published}
         </span>
         ) : (
         /* never saved yet: customers cannot see the store until the first save */
-        <span title={t.notLiveHint} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-fg/10 px-3 py-1 text-xs font-bold text-muted">
+        <span title={autoOpen ? t.notLiveHint : t.notLiveHintClosed} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-fg/10 px-3 py-1 text-xs font-bold text-muted">
           {t.notLive}
         </span>
         )}
@@ -1130,7 +1175,7 @@ export function Designer() {
                 <li key={p.id}>
                   {delAsk === p.id ? (
                     <div className="flex items-center gap-2 rounded-xl bg-rose-500/10 px-3 py-2">
-                      <span className="flex-1 text-xs text-rose-700 dark:text-rose-400">{lang === "ar" ? "حذف هذه الصفحة؟" : "Delete this page?"}</span>
+                      <span className="flex-1 text-xs text-rose-700">{lang === "ar" ? "حذف هذه الصفحة؟" : "Delete this page?"}</span>
                       <button type="button" disabled={readOnly} onClick={() => { savePages(loadPages().filter((x) => x.id !== p.id)); window.dispatchEvent(new Event("storage")); setPagesVersion((v) => v + 1); if (openedPage === p.id) setOpenedPage(null); setDelAsk(null); }} className="rounded-md bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40">{lang === "ar" ? "نعم" : "Yes"}</button>
                       <button type="button" onClick={() => setDelAsk(null)} className="rounded-md border border-fg/20 px-2.5 py-1 text-xs font-semibold">{lang === "ar" ? "لا" : "No"}</button>
                     </div>
@@ -1167,13 +1212,13 @@ export function Designer() {
         {(flash === "errors" || flash === "full" || flash === "demo" || flash === "themeFail") && (
           <div role="status" className="absolute inset-x-2 top-full z-40 mt-2 flex items-center gap-2 rounded-xl bg-card px-3 py-2 text-xs font-semibold shadow-lg ring-1 ring-fg/10 md:hidden">
             {flash === "errors" && attnNow ? (
-              <button type="button" onClick={() => showProblem(attnNow)} className="flex min-w-0 flex-1 items-center gap-2 text-start text-rose-700 dark:text-rose-400">
+              <button type="button" onClick={() => showProblem(attnNow)} className="flex min-w-0 flex-1 items-center gap-2 text-start text-rose-700">
                 <span aria-hidden className="h-2 w-2 shrink-0 animate-ping rounded-full bg-rose-500" />
                 <span className="min-w-0 flex-1">{t.problems[attnNow.id]}</span>
                 <span className="shrink-0 font-bold underline">{t.problemGo}</span>
               </button>
             ) : (
-              <span className={`flex-1 ${flash === "demo" ? "text-amber-700 dark:text-amber-300" : "text-rose-600"}`}>
+              <span className={`flex-1 ${flash === "demo" ? "text-amber-700" : "text-rose-600"}`}>
                 {flash === "errors" ? t.errorsSave : flash === "full" ? t.errorsStorage : flash === "demo" ? t.demoBlocked : t.themeFail}
               </span>
             )}
@@ -1185,7 +1230,7 @@ export function Designer() {
 
         {/* his save was not kept: the design was changed in another window or device (see `elsewhere`) */}
         {elsewhere && (
-          <div role="alert" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 shadow-lg ring-1 ring-amber-500/40 dark:bg-amber-950 dark:text-amber-200">
+          <div role="alert" className="absolute inset-x-2 top-full z-40 mx-auto mt-2 flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 shadow-lg ring-1 ring-amber-500/40">
             <span className="min-w-0 flex-1 basis-60">{tb.elsewhere}</span>
             <button
               type="button"
@@ -1231,25 +1276,20 @@ export function Designer() {
         )}
 
         <span aria-live="polite" className="hidden min-w-0 shrink text-xs font-semibold leading-tight md:block">
-          {flash === "empty" ? emptyAsk : flash === "theme" ? <span className="text-primary">{t.themeSaved}</span> : flash === "themeFail" ? <span className="text-rose-600">{t.themeFail}</span> : flash === "demo" ? <span className="text-amber-700 dark:text-amber-300">{t.demoBlocked}</span> : flash === "saved" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-3 py-1.5 text-emerald-700 dark:text-emerald-400">
-              {railIcons.check}
-              {live ? <><span className="xl:hidden">{t.saving}</span><span className="hidden xl:inline">{t.savedLive}</span></> : t.saving}
-            </span>
-          ) : flash === "savedExcept" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800 dark:text-amber-300">
+          {flash === "empty" ? emptyAsk : flash === "theme" ? <span className="text-primary">{t.themeSaved}</span> : flash === "themeFail" ? <span className="text-rose-600">{t.themeFail}</span> : flash === "demo" ? <span className="text-amber-700">{t.demoBlocked}</span> : flash === "saved" ? null : flash === "savedExcept" ? (
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800">
               {railIcons.check}
               {tb.savedExcept}
             </span>
           ) : flash === "errors" && attnNow ? (
-            <button type="button" onClick={() => showProblem(attnNow)} className="inline-flex items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-rose-700 transition hover:bg-rose-500/20 dark:text-rose-400">
+            <button type="button" onClick={() => showProblem(attnNow)} className="inline-flex items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-rose-700 transition hover:bg-rose-500/20">
               <span className="h-2 w-2 animate-ping rounded-full bg-rose-500" />
               {t.problems[attnNow.id]}
               <span className="font-bold underline">{t.problemGo}</span>
             </button>
           ) : flash === "errors" && problemNow ? <span className="text-rose-600">{t.errorsSave}</span> : flash === "full" ? <span className="text-rose-600">{t.errorsStorage}</span> : problemNow && (problemNow.id === "contact" || problemNow.id === "phone" || problemNow.id === "whatsapp") ? (
             /* a store nobody can reach (no number, or a wrong one) is pointed out all the time, not only after a save */
-            <button type="button" onClick={() => showProblem(problemNow)} className="inline-flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800 transition hover:bg-amber-500/25 dark:text-amber-300">
+            <button type="button" onClick={() => showProblem(problemNow)} className="inline-flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-1.5 text-amber-800 transition hover:bg-amber-500/25">
               {t.problems[problemNow.id]}
               <span className="font-bold underline">{t.problemGo}</span>
             </button>
@@ -1273,7 +1313,7 @@ export function Designer() {
                 },
               })
             }
-            className="h-9 rounded-xl border border-amber-500/50 px-4 text-sm font-semibold text-amber-800 transition hover:bg-amber-500/15 dark:text-amber-300"
+            className="h-9 rounded-xl border border-amber-500/50 px-4 text-sm font-semibold text-amber-800 transition hover:bg-amber-500/15"
           >
             {t.restoreMain}
           </button>
@@ -1291,11 +1331,22 @@ export function Designer() {
             <span className="rtl:-scale-x-100">{railIcons.redo}</span>
           </button>
         </div>
-        <button type="button" onClick={save} disabled={!canSave} className={`h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition disabled:cursor-not-allowed sm:px-5 ${justSaved ? "bg-emerald-600 text-white" : "bg-ink text-onink hover:bg-deep disabled:opacity-40"}`} aria-label={justSaved ? t.saving : t.save}>
+        {/* it keeps its colour while the save goes (not faded as "nothing to save"); "Try again" can be pressed again */}
+        <StatefulButton
+          type="button"
+          onClick={() => save()}
+          state={saving.state}
+          successText={t.saving}
+          disabled={!canSave && saving.state !== "error" && saving.state !== "offline"}
+          className={`h-9 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition disabled:cursor-not-allowed sm:px-5 ${justSaved ? "bg-emerald-600 text-white" : saving.state === "idle" ? "bg-ink text-onink hover:bg-deep disabled:opacity-40" : "bg-ink text-onink"}`}
+        >
           {/* the only save button, so even on a phone it says what it does (a short word) */}
-          <span className="inline-flex items-center gap-1.5 sm:hidden">{justSaved ? railIcons.check : railIcons.save}{justSaved ? t.saving : t.saveShort}</span>
-          <span className="hidden sm:inline">{saveLabel}</span>
-        </button>
+          <span className="inline-flex items-center justify-center gap-1.5">
+            {railIcons.save}
+            <span className="sm:hidden">{t.saveShort}</span>
+            <span className="hidden sm:inline">{t.save}</span>
+          </span>
+        </StatefulButton>
 
         <div className="relative">
           <button type="button" onClick={() => { setMoreMenu((o) => !o); setPagesMenu(false); setThemeName(null); }} aria-label={t.more} aria-expanded={moreMenu} className="grid h-9 w-9 place-items-center rounded-lg border border-fg/15 transition hover:bg-soft">
@@ -1345,12 +1396,12 @@ export function Designer() {
                 <a href="/store?starter=1" target="_blank" rel="noreferrer" className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.templatePreview}</a>
               )}
               {themeName === null ? (
-                <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => setThemeName(t.themeDefaultName)} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{railIcons.bookmark}{t.saveAsTheme}</button>
+                <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => { themeKept.current = null; themeSave.reset(); setThemeName(t.themeDefaultName); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{railIcons.bookmark}{t.saveAsTheme}</button>
               ) : (
                 <div className="rounded-xl bg-soft p-3">
                   <input autoFocus value={themeName} onChange={(e) => setThemeName(e.target.value)} placeholder={t.themeNamePh} aria-label={t.themeNamePh} maxLength={40} className={`${input} h-10`} />
                   <div className="mt-2 flex gap-2">
-                    <button
+                    <StatefulButton
                       type="button"
                       onClick={() => {
                         /* a paid theme he has not bought can be tried, not kept as a design of his own (that would be using it) */
@@ -1361,16 +1412,33 @@ export function Designer() {
                           tellNotBought(held);
                           return;
                         }
-                        const r = saveDesignAsTheme(themeName.trim() || t.themeDefaultName, draft.config);
-                        setThemeName(null);
-                        setMoreMenu(false);
-                        setFlash(r === "ok" ? "theme" : "themeFail");
-                        setTimeout(() => setFlash(null), 3500);
+                        if (themeSave.state === "success") return;
+                        const said = (what: "theme" | "themeFail") => {
+                          setThemeName(null);
+                          setMoreMenu(false);
+                          setFlash(what);
+                          setTimeout(() => setFlash(null), 3500);
+                        };
+                        const title = themeName.trim() || t.themeDefaultName;
+                        const kept = themeKept.current;
+                        if (kept) {
+                          /* a name changed after a failed send: the kept theme takes the new name before it is sent again */
+                          if (kept.id && title !== kept.title) {
+                            renameTheme(kept.id, title);
+                            themeKept.current = { ...kept, title };
+                          }
+                        } else {
+                          const had = new Set(loadThemeState().custom.map((c) => c.id));
+                          if (saveDesignAsTheme(title, draft.config) !== "ok") return said("themeFail");
+                          themeKept.current = { id: loadThemeState().custom.find((c) => !had.has(c.id))?.id ?? "", title };
+                        }
+                        void themeSave.run(async () => (await sendNow()) === "ok").then((ok) => ok && setTimeout(() => said("theme"), SAVED_CLOSE_MS));
                       }}
+                      state={themeSave.state}
                       className="rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-onink"
                     >
                       {t.save}
-                    </button>
+                    </StatefulButton>
                     <button type="button" onClick={() => setThemeName(null)} className="rounded-md border border-fg/20 px-3 py-1.5 text-xs font-semibold">{t.cancel}</button>
                   </div>
                 </div>
@@ -1476,7 +1544,7 @@ export function Designer() {
             <div className="shrink-0 border-t border-fg/10 p-3 max-lg:pe-14">
               {(changedIn.en > ignored.en || changedIn.ar > ignored.ar) && (
                 /* texts changed in one language only: the other one is still to be written */
-                <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800">
                   {changedIn[lang === "ar" ? "en" : "ar"] > 0 && <p>{TRANSLATE_WORDS[lang].there(changedIn[lang === "ar" ? "en" : "ar"])}</p>}
                   {changedIn[lang] > 0 && (
                     <p>
@@ -1484,7 +1552,7 @@ export function Designer() {
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {changedIn[lang] > 0 && <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white dark:bg-amber-300 dark:text-amber-950">{TRANSLATE_WORDS[lang].go}</button>}
+                    {changedIn[lang] > 0 && <button type="button" onClick={() => setLang(lang === "ar" ? "en" : "ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS[lang].go}</button>}
                     <button type="button" onClick={() => setIgnored(changedIn)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS[lang].ignore}</button>
                   </div>
                 </div>

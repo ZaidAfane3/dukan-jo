@@ -5,11 +5,13 @@ import { useRef, useState, use } from "react";
 import { ActivityText, type ActivityRow } from "@/components/diwan/ActivityLine";
 import { MerchantLineText, type MerchantLine } from "@/components/diwan/merchantLogWords";
 import { usePrefs } from "@/components/Prefs";
-import { askShopContacts, ContactDialog, type ContactInfo } from "@/components/diwan/Contact";
+import { askShopContacts, ContactCell, ContactDialog, type ContactInfo } from "@/components/diwan/Contact";
+import { ShopNotes } from "@/components/diwan/ShopNotes";
+import { DkIcon } from "@/components/dash/Icon";
 import { ticketHref } from "@/components/diwan/TicketChat";
-import { MARK_METHODS, MethodBadge, methodText, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, todayJo, type ShopStatus } from "@/components/diwan/shopBits";
+import { MARK_METHODS, MethodBadge, methodText, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, StoreNo, todayJo, type ShopStatus } from "@/components/diwan/shopBits";
 import { PRIORITY, STATUS as TICKET_STATUS, KIND, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
-import { area, Badge, Btn, card, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, card, field, Loaded, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { ShopSkeleton } from "@/components/diwan/skeletons";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
@@ -18,11 +20,15 @@ import { REASON_WORDS, type ReportReason } from "@/components/storeReports";
 import type { Bi } from "@/components/storefront/config";
 import { findTheme } from "@/components/themes";
 import { latin } from "@/components/digits";
+import { dateLocale } from "@/components/content";
+import { ShopCommission } from "@/components/diwan/ShopCommission";
 
 type Shop = {
   id: string;
   name: string;
   slug: string | null;
+  /* the store number (server/storeNumber.ts): on the merchant's Dukkan Card and in his transfer note; not its id */
+  store_number: number | null;
   color: string;
   store_phone: string;
   setup_done: number;
@@ -65,12 +71,21 @@ type Shop = {
   last_login_at: string | null;
   login_count: number;
   totp_on: boolean;
+  /* how its 2-step codes come while on: by email, or by WhatsApp to a phone the merchant verified */
+  two_step_method: "email" | "phone" | null;
   signed_up: string;
+  /* «كيف سمعت عن دكان؟» (components/HeardAbout.tsx): a choice's id, "other", "skip", or null (not answered yet, or never
+     asked when heard_about_at is set: an account made before the question); heard_label: the choice's words */
+  heard_about: string | null;
+  heard_about_note: string | null;
+  heard_about_at: string | null;
+  heard_label: Bi | null;
   status: string;
 };
 /* a part of the store's history: its newest rows and how many there are; null when this role can't see that part */
 type Part<R> = { rows: R[]; count: number } | null;
-type PayRow = { id: string; amount: string; method: string; reference: string; paid_on: string; note: string; marked_by: string | null };
+/* purpose: "commission" when it pays Dukkan's commission (only those lower what the store owes on its Wallet) */
+type PayRow = { id: string; amount: string; method: string; reference: string; paid_on: string; note: string; purpose: string | null; marked_by: string | null };
 type ThemeRow = { id: string; theme_id: string; theme_name: Bi | null; price: string; method: string | null; paid_at: string };
 type TicketRow = { number: number; subject: string; kind: TKind; status: TStatus; priority: TPriority; created_at: string; updated_at: string };
 type DocRow = {
@@ -142,24 +157,74 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
         const reportStatus = (x: ReportRow["status"]) => ({ new: t("New", "جديد"), checking: t("Checking", "قيد التحقق"), closed: t("Closed", "مغلق") })[x];
         return (
           <>
-            <Link href="/diwan/shops" className="mb-3 inline-block text-sm font-semibold text-primary hover:underline">
-              ← {t("Stores", "المتاجر")}
+            {/* the page's pill (every Diwan page has one) is the way back to the list it belongs to */}
+            <Link href="/diwan/shops" className="dk-eyebrow transition-[filter] hover:brightness-95">
+              <DkIcon name="store" size={15} />
+              <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t("Stores", "المتاجر")}
             </Link>
-            {/* no "Stores" line above the title: the link back just above already says where this page belongs */}
-            <PageHead
-              eyebrow=""
-              title={sh.name || t("(no store name yet)", "(لا اسم للمتجر بعد)")}
-              sub={sh.slug ? storeLink(sh.slug) : t("No store link chosen yet", "لم يُختر رابط المتجر بعد")}
-            />
+            {/* the head of the mock-up's store panel (html:1422): the store's initial on a dark tile, its name, its address
+                and its state on the far side. The app keeps a whole page for a store (its history, payments, documents
+                and actions don't fit a side panel), so the head opens the page. */}
+            <header className="mb-[18px] mt-2.5 flex items-center gap-3 border-b border-dk-line pb-4">
+              <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-dk-ink font-display text-[18px] font-bold text-white">
+                {(sh.name || "?").trim().charAt(0).toUpperCase()}
+              </span>
+              <div className="min-w-0 flex-1">
+                <h1 dir="auto" className="truncate font-display text-[24px] font-bold leading-tight">
+                  {sh.name || t("(no store name yet)", "(لا اسم للمتجر بعد)")}
+                </h1>
+                <div dir="ltr" className="truncate text-[12px] text-dk-muted rtl:text-end">
+                  {sh.slug ? storeLink(sh.slug) : t("No store link chosen yet", "لم يُختر رابط المتجر بعد")}
+                </div>
+                <StoreNo n={sh.store_number} className="block text-[12px] text-dk-muted" />
+              </div>
+              <StatusBadge status={sh.status} />
+            </header>
+
+            {/* three soft tiles (html:1422): orders (through the store page, the figure Dukkan counts itself), products and
+                setup steps */}
+            <div className="mb-5 grid grid-cols-3 gap-2.5">
+              {[
+                { label: t("Orders", "طلبات"), value: f.num(sh.store_orders ?? 0) },
+                { label: t("Products", "منتجات"), value: f.num(sh.product_count) },
+                { label: t("Steps", "الخطوات"), value: <span dir="ltr">{sh.setup_done}/6</span> },
+              ].map((x) => (
+                <div key={x.label} className="rounded-[18px] bg-dk-soft p-3.5">
+                  <div className="text-[12px] text-dk-muted">{x.label}</div>
+                  <b className="font-display text-[22px] tabular-nums">{x.value}</b>
+                </div>
+              ))}
+            </div>
+
+            {/* the contact (html:1423): the mobile hidden, a click shows and copies it after the staff member's own
+                password (security F08 stays: the owner decides about the mock-up's open number) */}
+            <section aria-labelledby="shop-contact" className="mb-5">
+              <h3 id="shop-contact" className="mb-2 text-[14px] font-semibold">
+                {t("Contact", "التواصل")}
+              </h3>
+              <div className="flex flex-wrap items-center gap-x-1.5 text-[13px]">
+                <ContactCell shopId={id} owner={sh.owner} />
+                <span className="text-dk-muted">· {t("Full number after your password", "يظهر الرقم كاملاً بعد كلمة المرور")}</span>
+              </div>
+            </section>
+
+            {/* the team's internal notes about the store: yellow sticky notes (html:1423) */}
+            <ShopNotes shopId={id} />
+
+            {/* «السجل» (html:1423): one short timeline of what happened, the merchant's own steps and the team's, newest
+                first. The full logs stay further down. */}
+            <History merchant={d.merchantLog?.rows ?? []} staff={d.activity?.rows ?? []} />
 
             {/* where the store stands, said in one line with its mark: open since when, under maintenance, or suspended
                 and why (the merchant reads that reason word for word) */}
             {(() => {
-              const key = (["open", "paused", "suspended"].includes(sh.status) ? sh.status : "open") as ShopStatus;
+              const key = (["open", "ready", "paused", "suspended"].includes(sh.status) ? sh.status : "open") as ShopStatus;
               const look = STATUS_LOOK[key];
               const line =
                 key === "suspended"
                   ? t(`Suspended by Dukkan on ${f.date(sh.suspended_at)}`, `أوقفته دكان في ${f.date(sh.suspended_at)}`)
+                  : key === "ready"
+                    ? t(`Ready, not opened yet: set up on ${f.date(sh.published_at)}, waiting for its merchant to open it`, `جاهز، لم يُفتح بعد: أنهى التاجر إعداده في ${f.date(sh.published_at)} ولم يفتحه بعد`)
                   : key === "paused"
                     ? t("Under maintenance: its merchant paused the store", "تحت الصيانة: أوقف التاجر متجره مؤقتًا")
                     : sh.published
@@ -192,7 +257,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
             })()}
 
             {/* what staff can do for this store: roomy cards, each saying what it does */}
-            <section aria-label={t("Actions", "الإجراءات")} className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
+            <section aria-label={t("Actions", "الإجراءات")} className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-3">
               <ActionCard
                 icon="mail"
                 title={t("Contact the merchant", "التواصل مع التاجر")}
@@ -252,14 +317,19 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               />
             )}
 
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               <Info title={t("Owner", "المالك")}>
                 <Line k={t("Name", "الاسم")} v={sh.owner} />
                 <Line k={t("Signed up", "التسجيل")} v={f.dateTime(sh.signed_up)} />
                 <Line k={t("Last sign-in", "آخر تسجيل دخول")} v={f.dateTime(sh.last_login_at)} />
                 <Line k={t("Sign-ins", "مرات الدخول")} v={f.num(sh.login_count)} />
-                <Line k={t("Last seen", "آخر ظهور")} v={f.ago(sh.last_seen_at)} />
-                <Line k={t("2-step code", "رمز التحقق بخطوتين")} v={sh.totp_on ? t("On", "مفعّل") : t("Off", "غير مفعّل")} />
+                {/* "seen" is noted at most every 5 minutes (touchShop), so a sign-in can be newer: never older than it */}
+                <Line k={t("Last seen", "آخر ظهور")} v={f.ago(sh.last_login_at && (!sh.last_seen_at || sh.last_login_at > sh.last_seen_at) ? sh.last_login_at : sh.last_seen_at)} />
+                <Line
+                  k={t("2-step code", "رمز التحقق بخطوتين")}
+                  v={!sh.totp_on ? t("Off", "غير مفعّل") : sh.two_step_method === "phone" ? t("On, by WhatsApp to the phone", "مفعّل، عبر واتساب إلى الجوال") : t("On, by email", "مفعّل، عبر البريد الإلكتروني")}
+                />
+                <Line k={t("Heard about Dukkan", "سمع عن دكان")} v={heardText(t, sh)} />
                 <p className="pt-2 text-xs text-muted">{t("Email and mobile: Contact the merchant, above.", "البريد والجوال: «التواصل مع التاجر» في الأعلى.")}</p>
               </Info>
               <Info title={t("Store", "المتجر")}>
@@ -359,9 +429,13 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
               </Info>
             </div>
 
+            {/* Dukkan's commission and the Dukkan Card for this store: its card, what it owes, its own values and the
+                payment notices its merchant sent from his Wallet (components/diwan/ShopCommission.tsx) */}
+            {d.can.billing && <ShopCommission id={id} onChange={s.reload} />}
+
             {/* the store's history with Dukkan, newest first in each part */}
             <h2 className="mb-4 mt-10 text-xl font-extrabold tracking-tight">{t("History with Dukkan", "السجل مع دكان")}</h2>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {d.payments && (
                 <Part
                   title={t("Payments", "المدفوعات")}
@@ -371,7 +445,19 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                   empty={t("No payments marked yet.", "لم تُسجَّل أي دفعة بعد.")}
                 >
                   {d.payments.rows.map((r) => (
-                    <Item key={r.id} lead={<b className="tabular-nums">{f.jod(r.amount)}</b>} sub={[f.date(r.paid_on), r.marked_by ? t(`marked by ${r.marked_by}`, `سجّلها ${r.marked_by}`) : "", r.reference].filter(Boolean).join(" · ")}>
+                    <Item key={r.id} lead={<b className="tabular-nums">{f.jod(r.amount)}</b>} sub={
+                      <>
+                        {[
+                          f.date(r.paid_on),
+                          r.purpose === "commission" ? t("Dukkan's commission", "عمولة دكان") : t("not the commission", "ليست للعمولة"),
+                          r.marked_by ? t(`marked by ${r.marked_by}`, `سجّلها ${r.marked_by}`) : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        {/* the reference (DK-2026-0001) kept whole and in its own direction, also in Arabic */}
+                        {r.reference && <> · <bdi dir="ltr" className="whitespace-nowrap">{r.reference}</bdi></>}
+                      </>
+                    }>
                       <span className="flex items-center gap-2">
                         <MethodBadge method={r.method} />
                         <Btn kind="ghost" className="h-7 px-2 text-xs" onClick={() => setEditing(String(r.id))}>
@@ -537,6 +623,58 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
   );
 }
 
+/** The store's short history (the mock-up's «السجل», html:1423, and its .logline, html:412-413): a line each, its time,
+    a small orange diamond, then what happened. What the merchant did and what the team did are put together, newest
+    first, the team's lines starting with who did it. The time is the hour today, «أمس» yesterday, else the date. */
+function History({ merchant, staff }: { merchant: MerchantLine[]; staff: ActivityRow[] }) {
+  const t = useT();
+  const f = useFmt();
+  const { lang } = usePrefs();
+  const lines = [
+    ...merchant.map((r) => ({ key: `m${r.id}`, at: r.at, what: <MerchantLineText row={r} t={t} lang={lang} /> })),
+    ...staff.map((r) => ({
+      key: `s${r.id}`,
+      at: r.at,
+      what: (
+        <>
+          {r.staffName && <b>{r.staffName} · </b>}
+          <ActivityText row={r} />
+        </>
+      ),
+    })),
+  ]
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+    .slice(0, 8);
+  const when = (v: string) => {
+    const d = new Date(v);
+    const day = (x: Date) => x.toDateString();
+    const now = new Date();
+    if (day(d) === day(now)) return d.toLocaleTimeString(dateLocale(lang), { hour: "2-digit", minute: "2-digit", hour12: false });
+    if (day(d) === day(new Date(now.getTime() - 86_400_000))) return t("Yesterday", "أمس");
+    return f.date(v);
+  };
+  return (
+    <section aria-labelledby="shop-history" className="mb-6">
+      <h3 id="shop-history" className="mb-2 text-[14px] font-semibold">
+        {t("History", "السجل")}
+      </h3>
+      {lines.length ? (
+        <div className={`${card} max-w-[820px] py-1`}>
+          {lines.map((l) => (
+            <div key={l.key} className="grid grid-cols-[70px_18px_1fr] gap-2.5 border-b border-dk-line py-2.5 text-[13px] last:border-0">
+              <span className="whitespace-nowrap text-dk-muted">{when(l.at)}</span>
+              <i aria-hidden className="mt-[5px] h-2.5 w-2.5 rotate-45 bg-brand" />
+              <div className="min-w-0">{l.what}</div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-[13px] text-dk-muted">{t("Nothing logged yet.", "لا يوجد شيء مسجّل بعد.")}</p>
+      )}
+    </section>
+  );
+}
+
 const actionIcons: Record<string, React.ReactNode> = {
   mail: (
     <>
@@ -576,18 +714,20 @@ function ActionCard({ icon, title, line, onClick, danger = false }: { icon: stri
     <button
       type="button"
       onClick={onClick}
-      className={`group flex min-h-[5.5rem] items-start gap-3.5 rounded-xl bg-card p-4 text-start ring-1 transition hover:-translate-y-px hover:shadow-md focus-visible:outline-none focus-visible:ring-2 motion-reduce:hover:translate-y-0 ${
-        danger ? "ring-red-500/25 hover:ring-red-500/50 focus-visible:ring-red-500" : "ring-fg/[0.08] hover:ring-primary/40 focus-visible:ring-primary"
+      /* the mock-up's card (html:118-119): white, a thin warm line, 18px corners, lifting 3px under the pointer; the
+         suspend card in the soft red of the mock-up's «إيقاف المتجر» button (.btn--bad) */
+      className={`group flex min-h-[5.5rem] items-start gap-3.5 rounded-[18px] border bg-white p-4 text-start transition-[transform,box-shadow,border-color] duration-[350ms] [transition-timing-function:var(--dk-ease)] hover:-translate-y-[3px] hover:shadow-[var(--dk-shadow)] focus-visible:outline-none focus-visible:ring-2 motion-reduce:hover:translate-y-0 ${
+        danger ? "border-dk-bad/30 hover:border-dk-bad/60 focus-visible:ring-dk-bad" : "border-dk-line hover:border-brand/50 focus-visible:ring-primary"
       }`}
     >
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${danger ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-primary/10 text-primary"}`}>
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-[12px] ${danger ? "bg-dk-bad-tint text-dk-bad" : "bg-dk-tint text-dk-brand-ink"}`}>
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           {actionIcons[icon]}
         </svg>
       </span>
       <span className="min-w-0">
-        <span className={`block text-[15px] font-bold ${danger ? "text-red-700 dark:text-red-300" : ""}`}>{title}</span>
-        <span className="mt-0.5 block text-sm leading-snug text-muted">{line}</span>
+        <span className={`block text-[15px] font-bold ${danger ? "text-dk-bad" : ""}`}>{title}</span>
+        <span className="mt-0.5 block text-sm leading-snug text-dk-muted">{line}</span>
       </span>
     </button>
   );
@@ -634,6 +774,15 @@ function ThemeLine({ theme: th, link }: { theme: ThemeInUse; link: boolean }) {
   );
 }
 
+/* how the merchant heard about Dukkan, in words (his own words with «أخرى» in quotes) */
+function heardText(t: (en: string, ar: string) => string, sh: Shop): string {
+  const a = sh.heard_about;
+  if (!a) return sh.heard_about_at ? t("Not asked (older account)", "لم يُسأل (حساب أقدم)") : t("Not answered yet", "لم يجب بعد");
+  if (a === "skip") return t("Skipped the question", "تخطّى السؤال");
+  if (a === "other") return sh.heard_about_note ? t(`Other: “${sh.heard_about_note}”`, `أخرى: «${sh.heard_about_note}»`) : t("Other", "أخرى");
+  return sh.heard_label ? t(sh.heard_label.en, sh.heard_label.ar) : t(`${a} (a choice since removed)`, `${a} (خيار محذوف)`);
+}
+
 function Line({ k, v, ltr }: { k: string; v: React.ReactNode; ltr?: boolean }) {
   return (
     <div className="flex items-start justify-between gap-4">
@@ -671,7 +820,7 @@ function Part({ title, count, note, all, empty, wide, children }: { title: strin
   );
 }
 
-function Item({ lead, sub, children }: { lead: React.ReactNode; sub?: string; children?: React.ReactNode }) {
+function Item({ lead, sub, children }: { lead: React.ReactNode; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <li className="flex items-start gap-3 px-5 py-3 text-sm">
       <div className="min-w-0 flex-1">
@@ -692,6 +841,10 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [pay, setPay] = useState({ amount: "", method: "cliq", reference: "", paidOn: todayJo() });
+  /* the payment is toward Dukkan's commission: it lowers what the store owes on its Wallet (server/commission.ts).
+     Ticked at first: Dukkan has no plans, so what a store pays it is its commission unless staff untick it (a payment
+     marked wrong is put right with "Correct"). */
+  const [forCommission, setForCommission] = useState(true);
   const [busy, setBusy] = useState(false);
   /* every action here needs the staff member's own password with it (server/staffConfirm.ts passwordAgain) */
   const [myPassword, setMyPassword] = useState("");
@@ -757,7 +910,7 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
           )}
         </p>
         {/* the merchant reads it word for word on the suspended-store page (components/SuspendedNotice.tsx) */}
-        <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+        <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800">
           {t(
             "The merchant sees this reason exactly as you write it: when they try to sign in, in any tab they had open, and in their notifications. Write it for them, calmly and clearly, and say what they can do.",
             "يرى التاجر هذا السبب كما تكتبه تمامًا: عند محاولة الدخول، وفي أي صفحة كانت مفتوحة لديه، وفي إشعاراته. اكتبه موجّهًا إليه بهدوء ووضوح، واذكر ما يمكنه فعله.",
@@ -790,10 +943,19 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
     submit = () => go(`${base}/totp`, { reason });
   } else if (panel === "paid") {
     title = t("Mark a payment as received", "تسجيل دفعة مستلمة");
-    ok = /^\d{1,7}(\.\d{1,3})?$/.test(pay.amount) && Number(pay.amount) > 0 && !!pay.paidOn;
+    ok = /^\d{1,7}(\.\d{1,3})?$/.test(pay.amount) && Number(pay.amount) > 0 && !!pay.paidOn && pay.paidOn <= todayJo();
     const P = (k: keyof typeof pay) => (v: string) => setPay((x) => ({ ...x, [k]: v }));
     body = (
       <>
+        {/* the number the merchant writes in his transfer note, to check the money is from this store */}
+        {sh.store_number != null && (
+          <p className="text-sm text-muted">
+            {t("This store's number, to match the transfer note:", "رقم هذا المتجر، لمطابقته مع ملاحظة التحويل:")}{" "}
+            <bdi dir="ltr" className="font-semibold tabular-nums text-fg">
+              {sh.store_number}
+            </bdi>
+          </p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="block text-sm">
             <span className="mb-1 block font-medium">{t("Amount (JOD) *", "المبلغ (د.أ) *")}</span>
@@ -813,10 +975,14 @@ function ActionPanel({ panel, d, close, done }: { panel: Exclude<Panel, null>; d
           </label>
         </div>
         <input maxLength={300} dir="auto" placeholder={t("Note (optional)", "ملاحظة (اختياري)")} value={note} onChange={(e) => setNote(e.target.value)} className={field} />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={forCommission} onChange={(e) => setForCommission(e.target.checked)} className="size-4 accent-primary" />
+          {t("This pays Dukkan's commission (it lowers what the store owes on its Wallet)", "هذه دفعة لعمولة دكان (تُنقص ما على المتجر في محفظته)")}
+        </label>
       </>
     );
     /* a payment on its own: Dukkan has no plans or free trial, so nothing is extended with it */
-    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey });
+    submit = () => go(`${base}/payments`, { ...pay, note, key: payKey, ...(forCommission ? { purpose: "commission" } : {}) });
   }
 
   return (

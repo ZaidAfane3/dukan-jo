@@ -65,11 +65,10 @@ function OpenStore({ store, view, phone, lang }: { store: PublicStoreOpen; view?
   return (
     <VisitorStoreContext.Provider value={live}>
       <VisitorRefreshContext.Provider value={refresh}>
-        <div className="min-h-screen bg-[#eef0f0]">
-          {/* Like a real website, the store keeps a comfortable width on a big screen */}
-          <div className="mx-auto max-w-[1180px] bg-white shadow-sm">
-            <StorefrontTheme config={config} firstView={view} firstWidth={phone ? 390 : undefined} firstLang={lang} />
-          </div>
+        {/* Like a real website, the store fills the browser; its content keeps a comfortable width in the middle
+            (StorefrontTheme STORE_COLUMN) */}
+        <div className="min-h-screen bg-white">
+          <StorefrontTheme config={config} firstView={view} firstWidth={phone ? 390 : undefined} firstLang={lang} />
         </div>
       </VisitorRefreshContext.Provider>
     </VisitorStoreContext.Provider>

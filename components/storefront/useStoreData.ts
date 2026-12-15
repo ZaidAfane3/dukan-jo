@@ -4,15 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
-import { usePublicSettings } from "../platformPublic";
-import { starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
+import { publicSettings, usePublicSettings } from "../platformPublic";
+import { pagesForShow, starterLegalPages, type PublicSettings } from "../diwan/platformSettings";
+import type { RichBi, RichDoc } from "../richDoc";
 import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import type { SectionConfig } from "./config";
-import { checkoutShipMode, isUnlimited, money, productId, productShips, productSizes, salePrice, sellableStock, type Payment, type SizeStock } from "../safeOrder";
+import { checkoutShipMode, isUnlimited, money, productId, productShips, productSizes, salePrice, sellableStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
 import { storeIsLive } from "./storage";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
-import { noPhotoHue } from "./NoPhoto";
+import { noPhotoHue, WARM_HUE } from "./NoPhoto";
 import { PRODUCT_MAX, productCategories } from "../records";
 import { shownMobile } from "../phone";
 import { storeCategories, withOtherCategory } from "./categories";
@@ -71,7 +72,8 @@ export type StoreData = {
   categories: string[];
   links: { id: number; title: string }[];
   /* Every published page of the store, with its text: buttons can lead to any of them, and the footer shows the ones that asked to be there */
-  pages: { id: number; title: string; content: string; sections: SectionConfig[] }[];
+  /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
+  pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[] }[];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
   pickup: boolean;
   /* With his own courier: his delivery fee per order (0 is free, his choice), or "ask" when he never set one (the
@@ -83,31 +85,39 @@ export type StoreData = {
   /* How he delivers: his own courier, Dukkan Ship, or null when he has not chosen yet (then home delivery is not
      offered at checkout: safeOrder storeDelivery) */
   shipMode: "own" | "seen" | null;
+  /* With Dukkan Ship: the faster speeds he offers (safeOrder savedSpeeds/shipSpeeds; none: standard only) */
+  shipSpeeds?: string[];
+  /* The speeds his free delivery covers as saved (left out: Diwan's default; safeOrder freeKeys) */
+  freeSpeeds?: string[];
+  /* With his own courier: his own delivery options as saved (safeOrder ownSpeeds; none: his one fee) */
+  ownOptions?: OwnSpeed[];
   /* The ways to pay he chose (safeOrder orderPays); left out: an older store, every way Dukkan has on */
   pays?: Payment[];
   isDemo: boolean;
 };
 
 type Bi = { en: string; ar: string };
+/* a page as the store reads it (InfoPages.tsx InfoPage, or what the server sent a visitor) */
+type ShowPage = { id: number; type: number; created: number; published: boolean; footer: boolean; title: Bi; content: Bi; rich?: RichBi; legal?: unknown; auto?: unknown; sections?: SectionConfig[] };
 
 const demo: { name: Bi; category: Bi; price: number; sale: number | null; featured: boolean; hue: number; qty?: number }[] = [
-  { name: { en: "Everyday backpack", ar: "حقيبة ظهر يومية" }, category: { en: "Bags", ar: "حقائب" }, price: 34, sale: null, featured: true, hue: 190 },
-  { name: { en: "Steel water bottle", ar: "قارورة ماء معدنية" }, category: { en: "Home", ar: "المنزل" }, price: 11, sale: 8.5, featured: false, hue: 150 },
-  { name: { en: "Utility jacket", ar: "جاكيت عملي" }, category: { en: "Clothing", ar: "ملابس" }, price: 62, sale: null, featured: true, hue: 28 },
-  { name: { en: "Canvas cap", ar: "كاب قماشي" }, category: { en: "Clothing", ar: "ملابس" }, price: 14, sale: 10, featured: false, hue: 48 },
-  { name: { en: "Ceramic mug set", ar: "طقم أكواب خزفية" }, category: { en: "Home", ar: "المنزل" }, price: 27, sale: null, featured: true, hue: 12 },
-  { name: { en: "Leather wallet", ar: "محفظة جلدية" }, category: { en: "Bags", ar: "حقائب" }, price: 39, sale: 31, featured: false, hue: 330 },
-  { name: { en: "Wireless earbuds", ar: "سماعات لاسلكية" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 58, sale: null, featured: true, hue: 262 },
-  { name: { en: "Scented candle", ar: "شمعة عطرية" }, category: { en: "Home", ar: "المنزل" }, price: 16, sale: 12, featured: false, hue: 95, qty: 0 },
+  { name: { en: "Everyday backpack", ar: "حقيبة ظهر يومية" }, category: { en: "Bags", ar: "حقائب" }, price: 34, sale: null, featured: true, hue: WARM_HUE.orange },
+  { name: { en: "Steel water bottle", ar: "قارورة ماء معدنية" }, category: { en: "Home", ar: "المنزل" }, price: 11, sale: 8.5, featured: false, hue: WARM_HUE.espresso },
+  { name: { en: "Utility jacket", ar: "جاكيت عملي" }, category: { en: "Clothing", ar: "ملابس" }, price: 62, sale: null, featured: true, hue: WARM_HUE.peach },
+  { name: { en: "Canvas cap", ar: "كاب قماشي" }, category: { en: "Clothing", ar: "ملابس" }, price: 14, sale: 10, featured: false, hue: WARM_HUE.cream },
+  { name: { en: "Ceramic mug set", ar: "طقم أكواب خزفية" }, category: { en: "Home", ar: "المنزل" }, price: 27, sale: null, featured: true, hue: WARM_HUE.terracotta },
+  { name: { en: "Leather wallet", ar: "محفظة جلدية" }, category: { en: "Bags", ar: "حقائب" }, price: 39, sale: 31, featured: false, hue: WARM_HUE.caramel },
+  { name: { en: "Wireless earbuds", ar: "سماعات لاسلكية" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 58, sale: null, featured: true, hue: WARM_HUE.orange },
+  { name: { en: "Scented candle", ar: "شمعة عطرية" }, category: { en: "Home", ar: "المنزل" }, price: 16, sale: 12, featured: false, hue: WARM_HUE.cream, qty: 0 },
   /* more, so every products block can be seen at the most it can hold (12 in the grid, 8 featured, 8 on sale) */
-  { name: { en: "Cotton tote bag", ar: "حقيبة قماش قطنية" }, category: { en: "Bags", ar: "حقائب" }, price: 12, sale: 9, featured: true, hue: 40 },
-  { name: { en: "Desk lamp", ar: "مصباح مكتب" }, category: { en: "Home", ar: "المنزل" }, price: 29, sale: 24, featured: true, hue: 205 },
-  { name: { en: "Wool scarf", ar: "وشاح صوف" }, category: { en: "Clothing", ar: "ملابس" }, price: 21, sale: 17, featured: true, hue: 350 },
-  { name: { en: "Phone stand", ar: "حامل هاتف" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 9, sale: null, featured: true, hue: 230 },
-  { name: { en: "Notebook set", ar: "طقم دفاتر" }, category: { en: "Stationery", ar: "قرطاسية" }, price: 8, sale: 6, featured: false, hue: 75 },
-  { name: { en: "Glass vase", ar: "مزهرية زجاجية" }, category: { en: "Home", ar: "المنزل" }, price: 19, sale: null, featured: false, hue: 170 },
-  { name: { en: "Running socks", ar: "جوارب رياضية" }, category: { en: "Clothing", ar: "ملابس" }, price: 6, sale: 4.5, featured: false, hue: 300 },
-  { name: { en: "Portable charger", ar: "شاحن متنقل" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 25, sale: 20, featured: false, hue: 250 },
+  { name: { en: "Cotton tote bag", ar: "حقيبة قماش قطنية" }, category: { en: "Bags", ar: "حقائب" }, price: 12, sale: 9, featured: true, hue: WARM_HUE.peach },
+  { name: { en: "Desk lamp", ar: "مصباح مكتب" }, category: { en: "Home", ar: "المنزل" }, price: 29, sale: 24, featured: true, hue: WARM_HUE.espresso },
+  { name: { en: "Wool scarf", ar: "وشاح صوف" }, category: { en: "Clothing", ar: "ملابس" }, price: 21, sale: 17, featured: true, hue: WARM_HUE.terracotta },
+  { name: { en: "Phone stand", ar: "حامل هاتف" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 9, sale: null, featured: true, hue: WARM_HUE.caramel },
+  { name: { en: "Notebook set", ar: "طقم دفاتر" }, category: { en: "Stationery", ar: "قرطاسية" }, price: 8, sale: 6, featured: false, hue: WARM_HUE.orange },
+  { name: { en: "Glass vase", ar: "مزهرية زجاجية" }, category: { en: "Home", ar: "المنزل" }, price: 19, sale: null, featured: false, hue: WARM_HUE.peach },
+  { name: { en: "Running socks", ar: "جوارب رياضية" }, category: { en: "Clothing", ar: "ملابس" }, price: 6, sale: 4.5, featured: false, hue: WARM_HUE.cream },
+  { name: { en: "Portable charger", ar: "شاحن متنقل" }, category: { en: "Electronics", ar: "إلكترونيات" }, price: 25, sale: 20, featured: false, hue: WARM_HUE.espresso },
 ];
 
 /** The sample products the designer can show (a preview only: never saved, never in the store) */
@@ -190,9 +200,19 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
 
   const other = lang === "ar" ? "en" : "ar";
   /* the same list the Info pages dashboard and the designer's page menu show: a store that never saved its pages has the starting ones */
-  const allPages = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : loadPages()) as { id: number; published: boolean; footer: boolean; title: Bi; content?: Bi; sections?: SectionConfig[] }[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
+  /* his own preview shows the pages as the store will (the server does the same for visitors): an automated policy with
+     Diwan's template, plain text where Diwan switched the formatting off (platformSettings.ts pagesForShow) */
+  const own = (): ShowPage[] => {
+    const ps = publicSettings();
+    return pagesForShow(loadPages() as ShowPage[], ps.store_legal_templates, ps.info_pages);
+  };
+  const allPages = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
   const pages = allPages.filter((p) => p.footer).map((p) => ({ id: p.id, title: p.title[lang] || p.title[other] }));
-  const pageList = allPages.map((p) => ({ id: p.id, title: p.title[lang] || p.title[other], content: p.content?.[lang] || p.content?.[other] || "", sections: Array.isArray(p.sections) ? p.sections : [] }));
+  const pageList = allPages.map((p) => {
+    /* the formatted text of the language shown, else of the other language when this one has no text at all */
+    const rich = p.content?.[lang] ? p.rich?.[lang] : p.rich?.[lang] ?? p.rich?.[other];
+    return { id: p.id, title: p.title[lang] || p.title[other], content: p.content?.[lang] || p.content?.[other] || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [] };
+  });
 
   return {
     name: setup?.name?.trim() || defaultStoreName(lang),
@@ -218,6 +238,9 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
       return ship?.mode === "own" ? ship.fee ?? "ask" : null;
     })(),
     ownCities: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.cities,
+    shipSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.speeds,
+    freeSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.free,
+    ownOptions: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.options,
     /* his own preview of a live store goes by the same rule as its checkout: no choice saved, Dukkan Ship (checkoutShipMode) */
     shipMode: visitor ? visitor.setup.shipping?.mode ?? null : loadSetup()?.shipping?.mode ?? (storeIsLive() ? checkoutShipMode(loadSetup()) : null),
     ...(() => {

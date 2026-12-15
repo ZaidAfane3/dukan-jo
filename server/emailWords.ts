@@ -1,12 +1,18 @@
 import { SITE_HOST } from "@/components/siteAddress";
-import { moneyText } from "@/components/moneyText";
+import { moneyText, roundFils } from "@/components/moneyText";
+import { KNOWN_CITIES } from "@/components/safeOrder";
+import type { EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
 
 /* Every email Dukkan sends, in one place so the words can be read and changed together. Each function gives one
-   email's { subject, heading, text, button? } in one language. `text` is a paragraph per line. `button` is where the
-   email asks the reader to go: server/email.ts shows it as one orange button (only an https address on SITE_HOST).
+   email's { subject, heading, text, details?, button? } in one language. `text` is a paragraph per line. `details` are
+   facts read at a glance (an order's number and total), shown in a small box under the text. `button` is where the
+   email asks the reader to go: server/emailLayout.ts shows it as one orange button (only an https address on SITE_HOST).
+   The owner's preview of every email (scripts/email-samples.mjs) is drawn from these same functions.
 
    Who reads them:
    - resetCodeEmail        server/sendCode.ts (a forgotten password's code; the code itself is shown large by email.ts)
+   - codeEmail             server/emailVerify.ts, a merchant's other codes (sign-up, sign-in, 2-step, a new email)
+   - emailChangedEmail     app/api/account/emailSteps.ts, to a merchant's old address once his email changed
    - the merchant notices  server/notify.ts, next to the bell's message of the same kind (the bell's own words are in
                            components/content.ts, notifications.server); stockAlertEmail groups the stock notices
                            of one change (notify.ts emailStockNotices)
@@ -15,15 +21,30 @@ import { moneyText } from "@/components/moneyText";
    - cartReminderEmail     server/storeCarts.ts, to a store's customer: the cart he left, when the merchant reminds him
    - backInStockEmail      server/storeSignups.ts, to a store's customer: the product he asked about is back, when the merchant says so
    - campaignFoot          server/campaigns.ts, the line under a store's campaign email (the rest is the merchant's words)
+   - dukkanCampaignFoot    server/merchantCampaigns.ts, the line under Dukkan's own campaign to merchants
+   - orderNoticeFrame      server/orderNotices.ts, the parts of a store's order-step email the merchant doesn't write
+   - invoiceEmail          server/invoiceEmails.ts, a store's invoice to its customer (a button to the invoice's page)
+   - objectionAnsweredEmail, announcementEmail   NOT SENT YET: sample only, for the owner's preview (the bell has them)
 
    Notices go out in the language the reader uses Dukkan in (accounts.lang / staff.lang, server/lang.ts): wordsIn. Someone
    whose language isn't saved yet gets the site's default, Arabic: an email is never in both languages (owner decision
-   2026-11-24). Order notices carry only the order's number and total, never the
-   customer's name, phone or address. Nothing here holds a password or a secret. */
+   2026-11-24). An order's emails (the store's to its customer, Dukkan's "new order" to the merchant) carry the order
+   as a paper receipt (orderReceipt: its number, date, products with their pictures, totals and how it is paid) and at most the customer's
+   first name and city, never his phone number or street address: the merchant opens the order in the dashboard for
+   those. Nothing here holds a password or a secret. */
 
 export type EmailLang = "ar" | "en";
 type Button = { label: string; url: string };
-export type EmailWords = { subject: string; heading: string; text: string; button?: Button; parts?: { lang: EmailLang; heading: string; text: string; button?: Button }[] };
+export type EmailWords = {
+  subject: string;
+  heading: string;
+  text: string;
+  details?: EmailDetail[];
+  /* an order written out like a receipt (orderReceipt) */
+  receipt?: EmailReceipt;
+  button?: Button;
+  parts?: { lang: EmailLang; heading: string; text: string; details?: EmailDetail[]; button?: Button }[];
+};
 
 const link = (path: string) => `https://${SITE_HOST}${path}`;
 /* "3 طلبات جديدة", "11 طلبًا جديدًا" (Arabic counts take another form from 11 on) */
@@ -37,6 +58,12 @@ const arOrders = (n: number) => {
 };
 /* written as everywhere else (components/moneyText.ts): "22", "18.50", "14.475" */
 const jod = (total: string | number, lang: EmailLang) => `${moneyText(Number(total))} ${lang === "ar" ? "د.أ" : "JOD"}`;
+/* an amount taken off ("-3.75 د.أ"): the minus and the number kept together left to right (Unicode isolate marks), so an
+   Arabic line can't move the minus to the number's other end */
+const jodOff = (n: string | number, lang: EmailLang) => `\u2066-${moneyText(Number(n))}\u2069 ${lang === "ar" ? "د.أ" : "JOD"}`;
+/** An order's number as the emails write it, "#1042", kept left to right (Unicode isolate marks): in an Arabic line the
+    "#" would otherwise land after the digits ("1042#"). Used in the merchant's notice texts too (server/orderNotices.ts). */
+export const orderNo = (n: number | string) => `\u2066#${n}\u2069`;
 /* free text from elsewhere (a reason, a note, a ticket's subject) on one short line */
 const line = (s: unknown, max = 200) => {
   const t = String(s ?? "").replace(/\s+/g, " ").trim();
@@ -45,6 +72,10 @@ const line = (s: unknown, max = 200) => {
      way round, keeps its own order and its brackets */
   return cut ? `⁨${cut}⁩` : cut;
 };
+
+/* "متجر عطور" and not "متجر متجر عطور": an Arabic sentence names a store as «متجر X», unless its name already starts with
+   «متجر» (the name as `line` gave it, inside its isolate marks) */
+const arStore = (name: string) => (/^\u2068?\s*متجر(\s|\u2069|$)/.test(name) ? name : `متجر ${name}`);
 
 /** One email in both languages: the Arabic first, the English under it */
 export function bothLangs(words: (lang: EmailLang) => EmailWords): EmailWords {
@@ -57,8 +88,8 @@ export function bothLangs(words: (lang: EmailLang) => EmailWords): EmailWords {
     ...(ar.button && en.button ? { button: { label: `${ar.button.label} · ${en.button.label}`, url: en.button.url } } : {}),
     /* the email itself shows each language in its own block, right to left then left to right (email.ts) */
     parts: [
-      { lang: "ar", heading: ar.heading, text: ar.text, ...(ar.button ? { button: ar.button } : {}) },
-      { lang: "en", heading: en.heading, text: en.text, ...(en.button ? { button: en.button } : {}) },
+      { lang: "ar", heading: ar.heading, text: ar.text, ...(ar.details ? { details: ar.details } : {}), ...(ar.button ? { button: ar.button } : {}) },
+      { lang: "en", heading: en.heading, text: en.text, ...(en.details ? { details: en.details } : {}), ...(en.button ? { button: en.button } : {}) },
     ],
   };
 }
@@ -102,11 +133,17 @@ const orderHow = (lang: EmailLang, pay: string | undefined, fulfil: string | und
 };
 
 /** New orders on the store. `count` > 1: several came in within a few minutes, grouped into one email; `number`,
-    `total`, `pay` and `fulfil` are then the newest one's. */
-export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; total: string | number; count: number; pay?: string; fulfil?: string }): EmailWords {
+    `total`, `pay` and `fulfil` are then the newest one's. One order with the order itself at hand (`order`, read by
+    server/notify.ts): "New order from Sara" with the whole order as a receipt (orderReceipt), so the merchant sees what
+    to get ready without opening the dashboard; his customer's phone number and address stay in the dashboard. Without
+    it (the order could not be read), its number, total and payment only. */
+export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; total: string | number; count: number; pay?: string; fulfil?: string; order?: ReceiptOrder }): EmailWords {
   const many = p.count > 1;
   const how = orderHow(lang, p.pay, p.fulfil);
   const button = { label: lang === "ar" ? "افتح الطلب" : "Open the order", url: link(`/orders?open=${p.number}`) };
+  const o = !many ? p.order : undefined;
+  /* the customer's first name only: the heading is a greeting, not his details */
+  const first = o ? line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40) : "";
   if (lang === "ar")
     return many
       ? {
@@ -115,12 +152,25 @@ export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; 
           text: `وصل إلى متجرك ${arOrders(p.count)} في الدقائق الأخيرة.\nأحدثها الطلب رقم ${p.number} بمبلغ ${jod(p.total, lang)}${how ? `، ${how}` : ""}.`,
           button: { label: "افتح الطلبات", url: link("/orders") },
         }
-      : {
-          subject: `طلب جديد رقم ${p.number}`,
-          heading: "طلب جديد",
-          text: `وصل طلب جديد رقم ${p.number} على متجرك بمبلغ ${jod(p.total, lang)}.${how ? `\n${how}.` : ""}`,
-          button,
-        };
+      : o
+        ? {
+            subject: `طلب جديد رقم ${p.number}${first ? ` من ${first}` : ""}`,
+            heading: first ? `طلب جديد من ${first}` : "طلب جديد",
+            text: "وصل طلب جديد على متجرك، وهذه تفاصيله لتبدأ تجهيزه.\nعنوان العميل ورقم هاتفه في الطلب على لوحة التحكم.",
+            receipt: orderReceipt(lang, o, "merchant"),
+            button,
+          }
+        : {
+            subject: `طلب جديد رقم ${p.number}`,
+            heading: "طلب جديد",
+            text: "وصل طلب جديد على متجرك. افتحه لترى ما طُلب وتجهّزه.",
+            details: [
+              { label: "رقم الطلب", value: orderNo(p.number) },
+              { label: "المبلغ", value: jod(p.total, lang) },
+              ...(how ? [{ label: "الدفع", value: how }] : []),
+            ],
+            button,
+          };
   return many
     ? {
         subject: `${p.count} new orders on your store`,
@@ -128,13 +178,148 @@ export function orderPlacedEmail(lang: EmailLang, p: { number: number | string; 
         text: `${p.count} new orders came in on your store in the last few minutes.\nThe newest is order #${p.number}, ${jod(p.total, lang)}${how ? `, ${how}` : ""}.`,
         button: { label: "Open your orders", url: link("/orders") },
       }
-    : {
-        subject: `New order #${p.number}`,
-        heading: "New order",
-        text: `A new order #${p.number} came in on your store: ${jod(p.total, lang)}.${how ? `\n${how[0].toUpperCase()}${how.slice(1)}.` : ""}`,
-        button,
-      };
+    : o
+      ? {
+          subject: `New order #${p.number}${first ? ` from ${first}` : ""}`,
+          heading: first ? `New order from ${first}` : "New order",
+          text: "A new order came in on your store. Here is what was ordered, so you can start getting it ready.\nThe customer's address and phone number are in the order on your dashboard.",
+          receipt: orderReceipt(lang, o, "merchant"),
+          button,
+        }
+      : {
+          subject: `New order #${p.number}`,
+          heading: "New order",
+          text: "A new order came in on your store. Open it to see what was ordered and get it ready.",
+          details: [
+            { label: "Order", value: orderNo(p.number) },
+            { label: "Amount", value: jod(p.total, lang) },
+            ...(how ? [{ label: "Payment", value: `${how[0].toUpperCase()}${how.slice(1)}` }] : []),
+          ],
+          button,
+        };
 }
+
+/* ---------------- an order written out like a receipt (orderPlacedEmail above, orderNoticeFrame below) ---------------- */
+
+/** What an order's emails show of it, as store_orders holds it (server/orderEmailData.ts reads it). `name`: the
+    customer's name as he typed it; `items[].image`: the product's picture as the order saved it (an address on the
+    site, "/media/…"); `city`: the city it goes to, as saved (either language); `shipBy`: who delivers it ("none":
+    nothing to deliver); `feeOpen`: his own courier's fee not set, so the store confirms it. Never his phone or street
+    address. */
+export type ReceiptOrder = {
+  number: number | string;
+  store: string;
+  name?: string;
+  at: Date | string;
+  items: { name: string; qty: number; price: number | string; size?: string; image?: string }[];
+  subtotal: number | string;
+  discount: number | string;
+  delivery: number | string;
+  total: number | string;
+  coupon?: string | null;
+  pay: string;
+  fulfil: string;
+  shipBy?: string | null;
+  feeOpen?: boolean | null;
+  city?: string | null;
+};
+
+/* the most products a receipt names one by one; the rest are one line ("3 more products") */
+const RECEIPT_ITEMS = { full: 12, short: 5 };
+
+/* a city as saved on an order (either language), in the reader's language */
+const cityIn = (city: string | null | undefined, lang: EmailLang) => {
+  const c = String(city ?? "").trim();
+  const i = Math.max(KNOWN_CITIES.ar.indexOf(c), KNOWN_CITIES.en.indexOf(c));
+  return i >= 0 ? KNOWN_CITIES[lang][i] : line(c, 40);
+};
+
+/* a product's picture as a full address on Dukkan's own site (mail apps load nothing else): the order keeps a path
+   ("/media/…", which anyone can open: app/media/[id]/route.ts); anything else gets the letter tile instead. The file
+   itself is sent, not a smaller copy: those are WebP, which Outlook on Windows doesn't show. */
+const imageOf = (src: string | undefined) => (typeof src === "string" && /^\/(?!\/)[\w\-./%]*$/.test(src) && !src.includes("..") ? link(src) : undefined);
+/* the letter a product's tile shows without a picture: its name's first letter */
+const initialOf = (name: string) => (Array.from(name.replace(/[⁦-⁩]/g, "").trim())[0] ?? "•").toUpperCase();
+
+/** An order as a paper receipt, in the reader's language (the owner's example, 2026-12-14: a food-delivery app's order
+    email, for its content; the look is Dukkan's own, server/emailLayout.ts receiptBox). `who`:
+    - "customer": the store's "order confirmed" email to its customer (server/orderNotices.ts): the order's number,
+      date and where it goes; each product with its picture, size, quantity and line price; the sums, the total, and
+      how it is paid on the stamp;
+    - "merchant": Dukkan's "new order" email to the merchant, the same, with the payment as his Orders page says it
+      ("cash on delivery", "awaiting payment by CliQ");
+    - "short": the store's other order emails (on its way, delivered, refunded): the number, the products (picture,
+      name, quantity) and the total. */
+export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" | "merchant" | "short"): EmailReceipt {
+  const ar = lang === "ar";
+  const short = who === "short";
+  const ships = o.shipBy !== "none";
+  const pickup = o.fulfil === "pickup" || o.shipBy === "pickup";
+  const city = cityIn(o.city, lang);
+  const at = new Date(o.at);
+  /* the store's name is the receipt's letterhead, so it isn't repeated among the facts */
+  const facts: EmailDetail[] = [
+    { label: ar ? "رقم الطلب" : "Order number", value: orderNo(o.number) },
+    ...(short
+      ? []
+      : [
+          ...(Number.isNaN(at.getTime()) ? [] : [{ label: ar ? "تاريخ الطلب" : "Order date", value: ammanTime(at, lang) }]),
+          ...(!ships ? [] : pickup ? [{ label: ar ? "الاستلام" : "Delivery", value: ar ? "من المتجر" : "Pickup from the store" }] : city ? [{ label: ar ? "التوصيل" : "Delivery", value: ar ? `إلى ${city}` : `To ${city}` }] : []),
+        ]),
+  ];
+
+  const list = o.items.filter((it) => it && Number(it.qty) > 0);
+  const shown = list.slice(0, short ? RECEIPT_ITEMS.short : RECEIPT_ITEMS.full);
+  const rest = list.slice(shown.length);
+  const lineTotal = (it: { qty: number; price: number | string }) => roundFils(Number(it.qty) * Number(it.price));
+  const items: ReceiptItem[] = shown.map((it) => {
+    const name = line(it.name, 80);
+    const image = imageOf(it.image);
+    return {
+      name,
+      ...(it.size ? { note: ar ? `المقاس: ${line(it.size, 30)}` : `Size: ${line(it.size, 30)}` } : {}),
+      qty: Number(it.qty),
+      ...(short ? {} : { price: jod(lineTotal(it), lang) }),
+      ...(image ? { image } : {}),
+      initial: initialOf(it.name),
+    };
+  });
+  const more: ReceiptRow | undefined = rest.length
+    ? {
+        label: ar ? `منتجات أخرى (${rest.length})` : `${rest.length} more ${rest.length === 1 ? "product" : "products"}`,
+        value: short ? `×${rest.reduce((k, it) => k + Number(it.qty), 0)}` : jod(rest.reduce((k, it) => k + lineTotal(it), 0), lang),
+      }
+    : undefined;
+  const head = { store: line(o.store, 60), title: ar ? "إيصال الطلب" : "Order receipt" };
+  const total: ReceiptRow = { label: ar ? "المجموع" : "Total", value: jod(o.total, lang) };
+  if (short) return { ...head, facts, items, ...(more ? { more } : {}), sums: [], total };
+
+  /* delivery: its fee; free (a free delivery offer, or no fee); "the store confirms it" when his own courier has no fee
+     set; no row for a pickup or an order with nothing to deliver */
+  const fee = Number(o.delivery);
+  const deliveryRow: ReceiptRow[] = !ships || pickup
+    ? []
+    : [{ label: ar ? "رسوم التوصيل" : "Delivery fee", value: fee > 0 ? jod(fee, lang) : o.feeOpen ? (ar ? "يؤكّده المتجر" : "Confirmed by the store") : ar ? "مجاني" : "Free" }];
+  const off = Number(o.discount);
+  const code = o.coupon ? line(o.coupon, 30) : "";
+  const sums: ReceiptRow[] = [
+    { label: ar ? "المجموع الفرعي" : "Subtotal", value: jod(o.subtotal, lang) },
+    ...deliveryRow,
+    ...(off > 0 ? [{ label: ar ? "الخصم" : "Discount", ...(code ? { note: ar ? `الكود: ${code}` : `Code: ${code}` } : {}), value: jodOff(off, lang) }] : []),
+  ];
+  const how = who === "merchant" ? orderHow(lang, o.pay, o.fulfil) : payName(lang, o.pay, pickup);
+  const stamp = how ? { label: ar ? "طريقة الدفع" : "Payment", value: ar ? how : `${how[0].toUpperCase()}${how.slice(1)}` } : undefined;
+  return { ...head, facts, items, ...(more ? { more } : {}), sums, total, ...(stamp ? { stamp } : {}) };
+}
+
+/* how the customer pays, as the store's checkout and his invoice name it (components/ordersContent.ts payNames) */
+const payName = (lang: EmailLang, pay: string, pickup: boolean) => {
+  const ar = lang === "ar";
+  if (pay === "cash") return pickup ? (ar ? "الدفع نقدًا عند الاستلام من المتجر" : "cash on pickup") : ar ? "الدفع عند الاستلام" : "cash on delivery";
+  if (pay === "cliq") return ar ? "كليك" : "CliQ";
+  if (pay === "card") return ar ? "بطاقة" : "card";
+  return "";
+};
 
 /** Dukkan support replied to one of the merchant's tickets */
 export const ticketRepliedEmail = (lang: EmailLang, p: { number: number | string; subject?: string }): EmailWords => {
@@ -269,6 +454,68 @@ export const twoStepOffEmail = (lang: EmailLang, self = false): EmailWords => {
       };
 };
 
+/** 2-step sign-in was turned on in the merchant's Settings: its codes go to his email, or by WhatsApp to `phone`
+    (partly hidden: never the whole number). A safety notice, so an owner who never asked for it (someone with his
+    password set it to their own phone) knows at once. The same meaning as the bell's line (components/content.ts
+    twoStepOnEmail / twoStepOnPhone). */
+export const twoStepOnEmail = (lang: EmailLang, phone = ""): EmailWords => {
+  const button = { label: lang === "ar" ? "افتح الإعدادات" : "Open Settings", url: link("/settings#two-step") };
+  return lang === "ar"
+    ? {
+        subject: "شُغّل التحقق بخطوتين في حسابك على دكان",
+        heading: "شُغّل التحقق بخطوتين",
+        text: `شُغّل التحقق بخطوتين في حسابك من الإعدادات، بكلمة المرور. ${phone ? `تصل رموز الدخول الآن عبر واتساب إلى \u2066${phone}\u2069.` : "تصل رموز الدخول الآن إلى بريدك."}\nإذا لم تكن أنت، فغيّر كلمة المرور الآن وتواصل مع دعم دكان.`,
+        button,
+      }
+    : {
+        subject: "2-step sign-in was turned on for your Dukkan account",
+        heading: "2-step sign-in is on",
+        text: `2-step sign-in was turned on for your account in Settings, with your password. ${phone ? `Sign-in codes now go on WhatsApp to ${phone}.` : "Sign-in codes now go to your email."}\nIf this wasn't you, change your password now and contact Dukkan support.`,
+        button,
+      };
+};
+
+/** Dukkan's staff confirmed the commission payment the merchant sent from his Wallet (`amount`: what Dukkan marked as
+    received). The same meaning as the bell's line (components/content.ts commissionConfirmed). */
+export const commissionConfirmedEmail = (lang: EmailLang, p: { amount: string | number }): EmailWords => {
+  const button = { label: lang === "ar" ? "افتح المحفظة" : "Open your Wallet", url: link("/wallet") };
+  return lang === "ar"
+    ? {
+        subject: "أكّد دكان دفعة العمولة",
+        heading: "تم تأكيد دفعة العمولة",
+        text: "أكّد دكان دفعة العمولة التي أرسلتها، شكرًا لك.\nيمكنك رؤيتها في المحفظة.",
+        details: [{ label: "المبلغ المستلم", value: jod(p.amount, lang) }],
+        button,
+      }
+    : {
+        subject: "Dukkan confirmed your commission payment",
+        heading: "Commission payment confirmed",
+        text: "Dukkan confirmed the commission payment you sent. Thank you.\nYou can see it in your Wallet.",
+        details: [{ label: "Amount received", value: jod(p.amount, lang) }],
+        button,
+      };
+};
+
+/** Dukkan's staff could not confirm the commission payment the merchant sent from his Wallet (`reason`: what they
+    wrote, when they did). The same meaning as the bell's line (components/content.ts commissionRejected). */
+export const commissionRejectedEmail = (lang: EmailLang, p: { reason?: string }): EmailWords => {
+  const reason = line(p.reason);
+  const button = { label: lang === "ar" ? "افتح المحفظة" : "Open your Wallet", url: link("/wallet") };
+  return lang === "ar"
+    ? {
+        subject: "لم يتمكّن دكان من تأكيد دفعة العمولة",
+        heading: "لم تُؤكَّد دفعة العمولة",
+        text: `لم يتمكّن دكان من تأكيد دفعة العمولة.${reason ? `\nالسبب: ${reason}` : ""}\nافتح المحفظة لمعرفة التفاصيل.`,
+        button,
+      }
+    : {
+        subject: "Dukkan couldn't confirm your commission payment",
+        heading: "Commission payment not confirmed",
+        text: `Dukkan couldn't confirm your commission payment.${reason ? `\nReason: ${reason}` : ""}\nOpen your Wallet to see the details.`,
+        button,
+      };
+};
+
 /* ---------------- Diwan: a change to the staff, to the other owners ---------------- */
 
 export type StaffChange = "added" | "deactivated" | "reactivated" | "passwordReset" | "twoStepReset" | "emailFixed";
@@ -298,7 +545,11 @@ export function staffChangeEmail(lang: EmailLang, p: { change: StaffChange; targ
     return {
       subject,
       heading: "تغيير في فريق ديوان",
-      text: `${change}\nبواسطة: ${by}\nالوقت: ${when} (بتوقيت عمّان)\nإذا لم يكن هذا متوقعًا، افتح صفحة النشاط في ديوان الآن.`,
+      text: `${change}\nإذا لم يكن هذا متوقعًا، افتح صفحة النشاط في ديوان الآن.`,
+      details: [
+        { label: "بواسطة", value: by },
+        { label: "الوقت", value: `${when} (بتوقيت عمّان)` },
+      ],
       button,
     };
   }
@@ -314,7 +565,11 @@ export function staffChangeEmail(lang: EmailLang, p: { change: StaffChange; targ
   return {
     subject,
     heading: "Diwan staff change",
-    text: `${change}\nBy: ${by}\nWhen: ${when} (Amman time)\nIf this wasn't expected, check Diwan's Activity page now.`,
+    text: `${change}\nIf this wasn't expected, check Diwan's Activity page now.`,
+    details: [
+      { label: "By", value: by },
+      { label: "When", value: `${when} (Amman time)` },
+    ],
     button,
   };
 }
@@ -418,21 +673,24 @@ export function stockAlertEmail(lang: EmailLang, p: { out: readonly { id: number
           text: `Only ${p.low[0].left} of “${name(one.name)}” left in your store.\nAdd more before it runs out.`,
           button,
         };
-  const lines = [
-    ...p.out.map((x) => (ar ? `«${name(x.name)}»: نفدت الكمية` : `“${name(x.name)}”: out of stock`)),
-    ...p.low.map((x) => (ar ? `«${name(x.name)}»: بقي ${x.left} فقط` : `“${name(x.name)}”: only ${x.left} left`)),
+  /* a row each in the details box: the product, then what is left of it */
+  const details = [
+    ...p.out.map((x) => ({ label: name(x.name), value: ar ? "نفدت الكمية" : "Out of stock" })),
+    ...p.low.map((x) => ({ label: name(x.name), value: ar ? `بقي ${x.left} فقط` : `Only ${x.left} left` })),
   ];
   return ar
     ? {
         subject: "منتجات في متجرك تحتاج إلى كمية جديدة",
         heading: "تنبيه الكميات",
-        text: `بعد تأكيد طلب، صارت كمية هذه المنتجات في متجرك كما يلي:\n${lines.join("\n")}\nأضف كمية جديدة من صفحة المنتجات.`,
+        text: "بعد تأكيد طلب، قلّت كمية هذه المنتجات في متجرك أو نفدت.\nأضف كمية جديدة من صفحة المنتجات.",
+        details,
         button,
       }
     : {
         subject: "Products in your store need more stock",
         heading: "Stock alert",
-        text: `An order was confirmed, and these products in your store are now low or out:\n${lines.join("\n")}\nAdd more stock on your Products page.`,
+        text: "An order was confirmed, and these products in your store are now low or out.\nAdd more stock on your Products page.",
+        details,
         button,
       };
 }
@@ -452,8 +710,9 @@ const arPieces = (n: number) => {
 /** A reminder of the cart a customer left on a store, sent when the store's merchant asks (Marketing > Abandoned
     carts), in the language the customer shopped in. `count`: pieces in the cart; `products`: their names (the first
     three are named); `url`: the store's address that fills his basket again. The store's name and its products'
-    names are the merchant's words, each kept apart on one short line (line). Nothing about the customer is in it. */
-export function cartReminderEmail(lang: EmailLang, p: { store: string; count: number; products: string[]; url: string }): EmailWords {
+    names are the merchant's words, each kept apart on one short line (line). Nothing about the customer is in it.
+    `foot`: the line under the email (why it came, and that the reminders stop by themselves). */
+export function cartReminderEmail(lang: EmailLang, p: { store: string; count: number; products: string[]; url: string }): EmailWords & { foot: string } {
   const store = line(p.store, 80);
   const shown = p.products.slice(0, 3).map((x) => line(x, 60)).filter(Boolean);
   const more = p.products.length > shown.length;
@@ -464,10 +723,10 @@ export function cartReminderEmail(lang: EmailLang, p: { store: string; count: nu
       subject: `سلتك في ${store} بانتظارك`,
       heading: "سلتك بانتظارك",
       text:
-        `ما زال في سلتك في متجر ${store} ${arPieces(p.count)}${names}.\n` +
-        "اضغط الزر لتعود إلى سلتك وتكمل طلبك. قد تتغير الأسعار أو الكميات المتوفرة قبل أن تطلب.\n" +
-        "وصلتك هذه الرسالة لأنك كتبت بريدك الإلكتروني عند الطلب في هذا المتجر ولم تكمله. لن تصلك أكثر من 3 رسائل عن هذه السلة، وتتوقف إذا أكملت طلبك أو أفرغت سلتك.",
+        `ما زال في سلتك في ${arStore(store)} ${arPieces(p.count)}${names}.\n` +
+        "اضغط الزر لتعود إلى سلتك وتكمل طلبك. قد تتغير الأسعار أو الكميات المتوفرة قبل أن تطلب.",
       button,
+      foot: "وصلتك هذه الرسالة لأنك كتبت بريدك الإلكتروني عند الطلب في هذا المتجر ولم تكمله. لن تصلك أكثر من 3 رسائل عن هذه السلة، وتتوقف إذا أكملت طلبك أو أفرغت سلتك. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.",
     };
   }
   const names = shown.length ? `: ${shown.join(", ")}${more ? "…" : ""}` : "";
@@ -476,14 +735,14 @@ export function cartReminderEmail(lang: EmailLang, p: { store: string; count: nu
     heading: "Your cart is waiting",
     text:
       `You still have ${p.count === 1 ? "1 item" : `${p.count} items`} in your cart at ${store}${names}.\n` +
-      "Press the button to go back to your cart and finish your order. Prices and stock may change before you order.\n" +
-      "You got this email because you typed it at checkout on this store and didn't finish your order. You'll get at most 3 emails about this cart, and they stop once you order or empty your cart.",
+      "Press the button to go back to your cart and finish your order. Prices and stock may change before you order.",
     button,
+    foot: "You got this email because you typed it at checkout on this store and didn't finish your order. You'll get at most 3 emails about this cart, and they stop once you order or empty your cart. Sent through Dukkan; replies aren't read.",
   };
 }
 
 /** "It's back": to a store's customer who pressed "Remind me when it's back" on a sold-out product (or a size of it),
-    sent when the store's merchant says it is back (Marketing > Customer emails, server/storeSignups.ts
+    sent when the store's merchant says it is back (Marketing > Customer notifications, server/storeSignups.ts
     notifyBackInStock), in the language the customer asked in. `url`: the product's page on the store. The store's and
     the product's names are the merchant's words, each kept apart on one short line (line). `foot`: the line under the
     email (why it came: it is the one reminder they asked for, nothing more follows). */
@@ -497,10 +756,10 @@ export function backInStockEmail(lang: EmailLang, p: { store: string; product: s
       subject: `عاد ${product} إلى ${store}`,
       heading: "المنتج الذي طلبته متوفّر من جديد",
       text:
-        `${product}${size ? ` (المقاس ${size})` : ""} متوفّر الآن في متجر ${store}.\n` +
+        `${product}${size ? ` (المقاس ${size})` : ""} متوفّر الآن في ${arStore(store)}.\n` +
         "اضغط الزر لتفتح صفحته وتطلبه. الكمية محدودة وقد تنفد مرة أخرى.",
       button,
-      foot: `وصلتك هذه الرسالة من متجر ${store} لأنك طلبت أن نخبرك عند توفّر هذا المنتج. هي رسالة واحدة ولن تصلك غيرها عنه. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.`,
+      foot: `وصلتك هذه الرسالة من ${arStore(store)} لأنك طلبت أن نخبرك عند توفّر هذا المنتج. هي رسالة واحدة ولن تصلك غيرها عنه. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.`,
     };
   }
   return {
@@ -520,7 +779,7 @@ export function campaignFoot(lang: EmailLang, store: string): { text: string; un
   const s = line(store, 80);
   return lang === "ar"
     ? {
-        text: `وصلتك هذه الرسالة من متجر ${s} لأنك طلبت منه أو اشتركت في نشرته البريدية. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.`,
+        text: `وصلتك هذه الرسالة من ${arStore(s)} لأنك طلبت منه أو اشتركت في نشرته البريدية. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.`,
         unsubscribe: "إلغاء الاشتراك في رسائل هذا المتجر",
       }
     : {
@@ -531,3 +790,171 @@ export function campaignFoot(lang: EmailLang, store: string): { text: string; un
 
 /** A campaign's subject on the test the merchant sends himself */
 export const campaignTestSubject = (lang: EmailLang, subject: string) => (lang === "ar" ? `[تجربة] ${subject}` : `[Test] ${subject}`);
+
+/** The parts around a store's order email (server/orderNotices.ts) that the merchant doesn't write, in the customer's
+    language: the order under his message (orderReceipt: the whole receipt on the "confirmed" email, the number, the
+    products and the total on the others), the button to the store, and the line under the email (why it came). The
+    "confirmed" email, the first the customer gets about his order, has a heading of its own too: "Thank you Sara for
+    ordering from Perfume store" (the owner's example, 2026-12-14); the others keep the merchant's subject as their
+    heading. His own subject and message are components/orderNoticeRules.ts. */
+export function orderNoticeFrame(lang: EmailLang, step: string, o: ReceiptOrder): { heading?: string; receipt: EmailReceipt; button: string; foot: string } {
+  const s = line(o.store, 80);
+  /* his first name only, as the subject's {name} (server/orderNotices.ts): the whole name is typed by anyone at checkout,
+     and a heading in Dukkan's email must not carry a sentence of a stranger's under the store's name */
+  const name = line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40);
+  const thanks =
+    step !== "confirmed" && step !== "received" ? undefined : lang === "ar" ? `شكرًا ${name ? `${name} ` : ""}لطلبك من ${arStore(s)}` : `Thank you${name ? ` ${name}` : ""} for ordering from ${s}`;
+  const receipt = orderReceipt(lang, o, step === "confirmed" || step === "received" ? "customer" : "short");
+  return lang === "ar"
+    ? {
+        ...(thanks ? { heading: thanks } : {}),
+        receipt,
+        button: "زيارة المتجر",
+        foot: `وصلتك هذه الرسالة من ${arStore(s)} لأنك طلبت منه. أُرسلت عبر دكان، ولا يُستقبل الرد عليها.`,
+      }
+    : {
+        ...(thanks ? { heading: thanks } : {}),
+        receipt,
+        button: "Visit the store",
+        foot: `You got this email from ${s} because you ordered from it. Sent with Dukkan; replies to it aren't read.`,
+      };
+}
+
+/** A store's invoice email to its customer (server/invoiceEmails.ts): his order in short (orderReceipt "short") and a
+    button to his invoice's page, where he views it, prints it or saves it as a PDF. Sent from the store, with the same
+    line under it as the store's order emails. */
+export function invoiceEmail(lang: EmailLang, o: ReceiptOrder): { subject: string; heading: string; text: string; receipt: EmailReceipt; button: string; foot: string } {
+  const s = line(o.store, 80);
+  const first = line(String(o.name ?? "").trim().split(/\s+/)[0] ?? "", 40);
+  const no = orderNo(o.number);
+  const receipt = orderReceipt(lang, o, "short");
+  const foot = orderNoticeFrame(lang, "shipping", o).foot;
+  return lang === "ar"
+    ? {
+        subject: `فاتورة طلبك ${no} من ${arStore(s)}`,
+        heading: `فاتورتك من ${arStore(s)}`,
+        text: `مرحبًا ${first || "عميلنا"}،\nفاتورة طلبك ${no} جاهزة. افتحها من الزر أدناه لتعرضها أو تطبعها أو تحفظها بصيغة PDF.\nالرابط خاص بطلبك، فلا تشاركه إلا مع من تريد.`,
+        receipt,
+        button: "عرض الفاتورة",
+        foot,
+      }
+    : {
+        subject: `Your invoice for order ${no} from ${s}`,
+        heading: `Your invoice from ${s}`,
+        text: `Hi ${first || "there"},\nThe invoice for your order ${no} is ready. Open it with the button below to view it, print it or save it as a PDF.\nThe link is private to your order, so share it only with people you choose.`,
+        receipt,
+        button: "View invoice",
+        foot,
+      };
+}
+
+/* ---------------- a merchant's codes (server/emailVerify.ts) ---------------- */
+
+export type CodeEmailPurpose = "signup" | "login" | "twostep" | "change-old" | "change" | "close";
+
+/** The email that carries a merchant's 6-digit code (the code is shown large on its own by emailLayout.ts, never in the
+    text): creating an account, signing in with 2-step on, changing 2-step in Settings, approving a new email from the
+    current one, and confirming the new one. `minutes`: how long it works; `to`: for an approval, the new address it
+    approves, already partly hidden, so the owner sees at once a change to an address that isn't his. */
+export function codeEmail(purpose: CodeEmailPurpose, lang: EmailLang, minutes: number, to = ""): EmailWords {
+  const m = minutes;
+  if (lang === "ar") {
+    const w = {
+      signup: ["رمز إنشاء حسابك في دكان", "أكّد بريدك الإلكتروني", `أهلًا بك في دكان! هذا رمز إنشاء حسابك.\nاكتبه في صفحة التسجيل، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
+      login: ["رمز تسجيل الدخول إلى دكان", "رمز تسجيل الدخول", `هذا رمز تسجيل دخولك إلى دكان.\nاكتبه في صفحة تسجيل الدخول، وينتهي خلال ${m} دقائق.\nإذا لم تحاول تسجيل الدخول فغيّر كلمة المرور الآن.`],
+      twostep: ["رمز التحقق بخطوتين في دكان", "رمز التحقق بخطوتين", `هذا رمزك لتغيير إعداد التحقق بخطوتين في دكان.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فغيّر كلمة المرور الآن.`],
+      "change-old": ["رمز الموافقة على تغيير بريدك في دكان", "الموافقة على تغيير البريد", `طُلب تغيير بريد حسابك في دكان${to ? ` إلى ⁨${to}⁩` : ""}. هذا رمز الموافقة على التغيير، وهو لهذا البريد وحده.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
+      change: ["أكّد بريدك الجديد في دكان", "تأكيد البريد الإلكتروني الجديد", `هذا رمز تأكيد بريدك الإلكتروني الجديد في دكان.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
+      close: ["رمز طلب إغلاق حسابك في دكان", "طلب إغلاق الحساب", `هذا رمز تأكيد طلب إغلاق حسابك في دكان.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
+    }[purpose];
+    return { subject: w[0], heading: w[1], text: w[2] };
+  }
+  const w = {
+    signup: ["Your Dukkan sign-up code", "Confirm your email", `Welcome to Dukkan! Here is the code to create your account.\nType it on the sign-up page. It expires in ${m} minutes.\nIf you didn't ask for it, you can ignore this email.`],
+    login: ["Your Dukkan sign-in code", "Sign-in code", `Here is your code to sign in to Dukkan.\nType it on the sign-in page. It expires in ${m} minutes.\nIf you didn't try to sign in, change your password now.`],
+    twostep: ["Your Dukkan 2-step code", "2-step sign-in code", `Here is your code to change 2-step sign-in on Dukkan.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, change your password now.`],
+    "change-old": ["Approve the change of your Dukkan email", "Approve the email change", `Someone asked to change the email of your Dukkan account${to ? ` to ${to}` : ""}. Here is the code to approve it, for that address only.\nType it in Settings. It expires in ${m} minutes.\nIf it wasn't you, don't share this code, and change your password now.`],
+    change: ["Confirm your new Dukkan email", "Confirm your new email", `Here is the code to confirm your new Dukkan email address.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, you can ignore this email.`],
+    close: ["Your code to close your Dukkan account", "Close account request", `Here is the code to confirm your request to close your Dukkan account.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, don't share this code, and change your password now.`],
+  }[purpose];
+  return { subject: w[0], heading: w[1], text: w[2] };
+}
+
+/** After a merchant's email changed: to the OLD address (app/api/account/emailSteps.ts noticeOldEmail), so the owner
+    hears of a change he did not make. `to`: the new address, already partly hidden. */
+export const emailChangedEmail = (lang: EmailLang, to: string): EmailWords =>
+  lang === "ar"
+    ? {
+        subject: "تغيّر البريد الإلكتروني لحسابك في دكان",
+        heading: "تغيّر بريد حسابك",
+        text: `تغيّر البريد الإلكتروني لحسابك في دكان إلى ⁨${to}⁩.
+من الآن تصل رسائل دكان ورموز تسجيل الدخول إلى البريد الجديد، لا إلى هذا البريد.
+إذا لم تكن أنت من غيّره، فغيّر كلمة المرور فورًا وتواصل مع دعم دكان.`,
+      }
+    : {
+        subject: "Your Dukkan email was changed",
+        heading: "Your account's email was changed",
+        text: `The email of your Dukkan account was changed to ${to}.
+From now on, Dukkan's emails and sign-in codes go to the new address, not to this one.
+If it wasn't you, change your password right away and contact Dukkan support.`,
+      };
+
+/* ---------------- Dukkan's own campaigns to merchants (server/merchantCampaigns.ts) ---------------- */
+
+/** The line under Dukkan's campaign email to a merchant, with the words of its link that stops Dukkan's marketing
+    emails. The rest of the email is what Dukkan's team wrote in Diwan. */
+export const dukkanCampaignFoot = (lang: EmailLang): { text: string; link: string } =>
+  lang === "ar"
+    ? { text: "وصلتك هذه الرسالة لأن لديك متجرًا على دكان. لا يُستقبل الرد عليها.", link: "إيقاف رسائل دكان التسويقية" }
+    : { text: "You got this email because you have a store on Dukkan. Replies to it aren't read.", link: "Stop Dukkan's marketing emails" };
+
+/* ---------------- not sent yet: sample only (scripts/email-samples.mjs) ----------------
+   The owner asked for a sample of every email (2026-12-14). These two reach the merchant's bell today but not his
+   mailbox; their words wait here so the day they are emailed (server/notify.ts EMAILED) they read as the samples did. */
+
+export type ObjectionResult = "accepted" | "partly" | "rejected";
+
+/** NOT SENT YET. Dukkan answered the merchant's objection to the commission (#`case`): every disputed order accepted,
+    some, or none. `back`: what comes off what he owes, when anything does. The same meaning as the bell's line
+    (components/content.ts objectionAccepted / objectionPartly / objectionRejected). */
+export function objectionAnsweredEmail(lang: EmailLang, p: { case: number | string; result: ObjectionResult; orders: number; back?: string | number }): EmailWords {
+  const ar = lang === "ar";
+  const button = { label: ar ? "اعرض الرد" : "See the answer", url: link("/wallet") };
+  const result = {
+    accepted: ar ? "مقبول" : "Accepted",
+    partly: ar ? "مقبول جزئيًا" : "Partly accepted",
+    rejected: ar ? "غير مقبول" : "Not accepted",
+  }[p.result];
+  const details: EmailDetail[] = [
+    { label: ar ? "رقم الاعتراض" : "Objection", value: `#${p.case}` },
+    { label: ar ? "الطلبات المعترض عليها" : "Orders disputed", value: String(p.orders) },
+    { label: ar ? "النتيجة" : "Result", value: result },
+    ...(p.back !== undefined && Number(p.back) > 0 ? [{ label: ar ? "يُخصم من المستحق" : "Taken off what you owe", value: jod(p.back, lang) }] : []),
+  ];
+  if (ar) {
+    const said = {
+      accepted: ["قبل دكان اعتراضك على العمولة", "قُبل اعتراضك", "راجع فريق دكان اعتراضك وقبله، وعُدّلت العمولة على الطلبات التي اعترضت عليها."],
+      partly: ["قبل دكان اعتراضك على العمولة جزئيًا", "قُبل جزء من اعتراضك", "راجع فريق دكان اعتراضك وقبل جزءًا منه. ترى في المحفظة الرد على كل طلب وسببه."],
+      rejected: ["لم يقبل دكان اعتراضك على العمولة", "لم يُقبل اعتراضك", "راجع فريق دكان اعتراضك ولم يجد ما يغيّر العمولة. ترى في المحفظة سبب الرد على كل طلب."],
+    }[p.result];
+    return { subject: `${said[0]} #${p.case}`, heading: said[1], text: said[2], details, button };
+  }
+  const said = {
+    accepted: ["Dukkan accepted your objection to the commission", "Your objection was accepted", "Dukkan's team looked at your objection and accepted it. The commission on the orders you disputed was corrected."],
+    partly: ["Dukkan partly accepted your objection to the commission", "Part of your objection was accepted", "Dukkan's team looked at your objection and accepted part of it. Your Wallet shows the answer for each order and why."],
+    rejected: ["Dukkan turned down your objection to the commission", "Your objection was not accepted", "Dukkan's team looked at your objection and found nothing that changes the commission. Your Wallet shows why, for each order."],
+  }[p.result];
+  return { subject: `${said[0]} #${p.case}`, heading: said[1], text: said[2], details, button };
+}
+
+/** NOT SENT YET. An announcement from Dukkan's team (Diwan > Announcements), which today shows only in the merchant's
+    bell: its title and text are what the team wrote, in his language. */
+export function announcementEmail(lang: EmailLang, p: { title: string; body: string }): EmailWords {
+  const ar = lang === "ar";
+  return {
+    subject: ar ? `إعلان من دكان: ${line(p.title, 100)}` : `From Dukkan: ${line(p.title, 100)}`,
+    heading: line(p.title, 120),
+    text: p.body,
+    button: { label: ar ? "افتح دكان" : "Open Dukkan", url: link("/dashboard") },
+  };
+}

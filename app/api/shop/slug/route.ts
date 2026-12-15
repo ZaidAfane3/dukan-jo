@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { reservedForNew, SLUG_RULE } from "@/components/safe";
+import { hasDoubleDash, reservedForNew, SLUG_RULE } from "@/components/safe";
 import { answer, currentAccount, guarded, tooMany } from "@/server/auth";
 import { slugTaken } from "@/server/shops";
 import { slugHeld } from "@/server/slugHolds";
@@ -18,7 +18,8 @@ export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (a ? tooMany(req, "slug-check", 120, 10) : tooMany(req, "slug-check-visitor", 60, 10)) return answer({ result: "slow-down" }, 429);
   const slug = (req.nextUrl.searchParams.get("slug") ?? "").slice(0, 40);
-  if (!SLUG_RULE.test(slug)) return answer({ result: "invalid" });
+  /* two dashes in a row can't be newly chosen (components/safe.ts hasDoubleDash) */
+  if (!SLUG_RULE.test(slug) || hasDoubleDash(slug)) return answer({ result: "invalid" });
   if (reservedForNew(slug)) return answer({ result: "reserved" });
   const id = a?.id ?? null;
   /* another store's old link, still held for it (server/slugHolds.ts) */

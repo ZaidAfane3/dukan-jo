@@ -211,7 +211,7 @@ export function Unsubscribe({ token, store, logo, message, state: first, until: 
           </>
         ) : (
           <>
-            <p role="status" className="mt-3 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-semibold leading-relaxed text-emerald-700 dark:text-emerald-300">
+            <p role="status" className="mt-3 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-semibold leading-relaxed text-emerald-700">
               {state === "unsubscribed" ? w.done(store) : state === "paused" ? w.paused(store, untilText) : w.back(store)}
             </p>
             {state !== "back" && (

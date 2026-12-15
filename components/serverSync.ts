@@ -19,6 +19,7 @@ import { accountFrozen, accountValue, replaceAccountValue, restoreAccountValue, 
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "./orderNumbers";
 import { LIST_KEYS, listMarks, marksOf, mergeList, VERSION_KEYS, withItemsOf, type ListMarks } from "./listMerge";
 import { bounceIfSuspended } from "./suspended";
+import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
 
 /* ---------------- store orders and the saved stock ----------------
@@ -330,6 +331,8 @@ function listen() {
     e.preventDefault();
     e.returnValue = "";
   });
+  /* the connection is back: what waits goes now, not after the longer wait between tries */
+  window.addEventListener("online", () => pending.size && schedule(300));
 }
 
 /** A change to the signed-in account's data (the key without its acct: prefix) */
@@ -348,6 +351,8 @@ export function queueSave(key: string, value: string | null) {
   relayOtherTabs();
   listen();
   schedule(800);
+  /* no connection: said now (a save already on its way when the connection dropped can take long to fail) */
+  if (typeof navigator !== "undefined" && navigator.onLine === false) waiting(true);
 }
 
 /** Puts back to wait the changes of this account that a page left in the outbox when it closed or reloaded before the
@@ -397,6 +402,16 @@ export const pictureSavesHeld = () => holds > 0;
     "invalid", or "media-full" when the store's space for pictures is full) */
 export const SAVE_REFUSED = "dukkan-save-refused";
 const refused = (why: string) => window.dispatchEvent(new CustomEvent(SAVE_REFUSED, { detail: why }));
+
+/** Fired on window when changes could not reach the server and wait to be sent again (detail true: no connection, or
+    the server is busy), and when they have gone since (detail false). SaveNotice.tsx says so. */
+export const SAVE_WAITING = "dukkan-save-waiting";
+let waitingNow = false;
+const waiting = (on: boolean) => {
+  if (on === waitingNow || typeof window === "undefined") return;
+  waitingNow = on;
+  window.dispatchEvent(new CustomEvent(SAVE_WAITING, { detail: on }));
+};
 
 /** What the server said was missing the last time it refused a save as "not-ready" (app/api/store PUT: `missing`, and
     `why`: components/sellWhy.ts), read by SaveNotice.tsx when SAVE_REFUSED says "not-ready", to name exactly what this
@@ -467,6 +482,24 @@ export function flushSaves(o: { quick?: boolean } = {}): Promise<void> {
     if (running === mine) running = null;
   });
   return mine;
+}
+
+/** Sends the changes waiting to go now, and says how it went, for a Save button that shows it (StatefulButton.tsx):
+    "ok" when the server has them (or nobody is signed in here: only this browser keeps them), "refused" when the server
+    refused one for good (SaveNotice.tsx says why), "waiting" when they could not reach it and wait to be sent again on
+    their own (no connection, the server busy, the session gone: SaveNotice.tsx says so too). */
+export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
+  if (typeof window === "undefined") return "ok";
+  let no = false;
+  const hear = () => (no = true);
+  window.addEventListener(SAVE_REFUSED, hear);
+  try {
+    await flushSaves();
+  } finally {
+    window.removeEventListener(SAVE_REFUSED, hear);
+  }
+  if (no) return "refused";
+  return waitingNow || halted ? "waiting" : "ok";
 }
 
 /* A batch body above this goes key by key (the server reads at most 8 MB, and one key's problem must not stop the rest) */
@@ -764,7 +797,8 @@ async function request(set: Record<string, string>, remove: string[], owner: str
     const j = ((await r.json().catch(() => null)) ?? {}) as { result?: string; rewritten?: unknown; versions?: unknown; stale?: unknown; refused?: unknown; missing?: unknown; why?: unknown };
     return { status: r.status, result: j.result ?? (r.ok ? "ok" : "refused"), rewritten: asObject(j.rewritten), versions: asObject(j.versions), stale: asObject(j.stale), refused: asObject(j.refused), missing: j.missing, why: j.why };
   } catch {
-    /* offline or the server is restarting */
+    /* offline or the server is restarting (a Save button then says "Check connection": connection.ts) */
+    noteNoConnection();
     return null;
   } finally {
     if (keepalive) keptAlive -= bytes;
@@ -910,6 +944,17 @@ function outcome(r: Reply, sent: Record<string, string>, owner: string | null = 
         showAgain(k);
         window.dispatchEvent(new Event(SETUP));
       }
+    }
+    /* the store's open or closed state the server added to the save although this browser did not send it: the design's
+       first save closes the store, "ready", while Diwan's setup_auto_open is off, also when this page's copy of the
+       switch said on and sent none (app/api/store PUT). This browser takes it, with its version, so the pages show the
+       store closed as customers see it, unless the page changed it here since (waiting to go, or on its way on its own:
+       saveNow); that change is the one that counts. */
+    const added = "seen-maintenance";
+    const shut = r.rewritten?.[added];
+    if (typeof shut === "string" && !Object.hasOwn(sent, added) && !removed.includes(added) && me && signedInAs() === me && !pending.has(added) && !marks.has(added) && restoreAccountValue(added, shut, accountValue(added))) {
+      const ver = r.versions?.[added];
+      if (typeof ver === "string") writeBases(me, { [added]: baseOf(added, ver, shut) });
     }
     for (const k of Object.keys(sent)) withPictureData.delete(k);
     /* a paid theme he has not bought was put on the store: those keys were not kept. This browser takes the server's copy
@@ -1063,10 +1108,12 @@ async function sendBatch(batch: Map<string, string | null>, n: number, owner: st
   if (!again.size) {
     /* a key waiting for its pictures keeps the growing wait between tries */
     if (!wait) failures = 0;
+    if (!quick) waiting(false);
     return;
   }
   /* put them back (anything changed since is newer and wins) and try again a little later */
   again.forEach((k) => !newer(k) && putBack(owner, k, batch.get(k) ?? null));
+  waiting(true);
   failures++;
   schedule(Math.min(60_000, 2_000 * 2 ** failures));
 }

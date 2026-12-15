@@ -1,5 +1,7 @@
 The receipt printer on the home page (components/LiveCards.tsx, ReceiptPrinter) is adapted from EasyUI's
 PaymentReceiptPrinter (https://easyui.site), used under the MIT License below.
+The Reports page's activity card (components/ReportsActivity.tsx) is adapted from EasyUI's ActivityHeatmap
+(src/components/ui/ActivityHeatmap.tsx + src/lib/chart-primitives.tsx), under the same licence.
 
 MIT License
 

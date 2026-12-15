@@ -10,8 +10,9 @@ import { restore, storedKeys, storedValue, unstore } from "./demoSandbox";
    - the "dukkan-<name>:<email>" keys kept beside it: the changes not sent yet (serverSync.ts outbox), the versions the
      next save names (bases) and the store orders the copy goes on from (revs), the support ticket drafts
      (ticketDrafts.ts), the "Use here" message between tabs (oneTab.ts), when this browser first saw the account
-     (TwoStepPrompt.tsx);
-   - in this tab (sessionStorage): the sends held for "Undo" ("<key>:<email>", heldSend.tsx), and the tab's own notes
+     (TwoStepPrompt.tsx), that "How did you hear about Dukkan?" is settled for it (HeardAbout.tsx);
+   - in this tab (sessionStorage): the sends held for "Undo" ("<key>:<email>", heldSend.tsx), that this tab asks no more
+     how it heard about Dukkan ("dukkan-heard-checked:<email>", HeardAbout.tsx), and the tab's own notes
      of the account below (its profile, the store being synced, the 2-step ask, the bell and ticket lists of this tab).
    The language, the theme and the other device preferences are nobody's, and stay. So do Dukkan's own copies (the
    theme catalog, the platform settings, the starter design) and the tab lease's id (the lease cookies themselves go
@@ -25,6 +26,7 @@ const TAB_NOTES = [
   "dukkan-synced",
   "dukkan-2fa-ask",
   "dukkan-2fa-new",
+  "dukkan-2fa-back",
   "dukkan-theme-back",
   "seen-notifications",
   "seen-tickets",
@@ -40,7 +42,9 @@ const BASES = "dukkan-base:";
 const DRAFTS = "dukkan-ticket-drafts:";
 
 /* the "dukkan-<name>:<email>" keys (see the list at the top) */
-const NAMED = [OUTBOX, BASES, DRAFTS, "dukkan-revs:", "dukkan-tab-message:", "dukkan-2fa-first-seen:"];
+const NAMED = [OUTBOX, BASES, DRAFTS, "dukkan-revs:", "dukkan-tab-message:", "dukkan-2fa-first-seen:", "dukkan-heard-done:"];
+/* the same in this tab (sessionStorage) */
+const TAB_NAMED = ["dukkan-heard-checked:"];
 /* the sends held for Undo (heldSend.tsx keepDraft): a new ticket, a bug report or idea, a reply on a ticket */
 const HELD = [/^seen-ticket-draft:/, /^seen-bug-draft:/, /^seen-reply-draft-\d+:/];
 
@@ -84,7 +88,7 @@ export function forgetAccount(email: string, o: { keepUnsent: boolean }) {
   }
   storedKeys("local").forEach((k) => ownKey(k, email) && !keep.has(k) && unstore("local", k));
   storedKeys("session").forEach((k) => {
-    if (TAB_NOTES.includes(k) || (!o.keepUnsent && heldDraft(k, email))) unstore("session", k);
+    if (TAB_NOTES.includes(k) || TAB_NAMED.some((p) => k === p + email) || (!o.keepUnsent && heldDraft(k, email))) unstore("session", k);
   });
 }
 
@@ -115,9 +119,12 @@ export function forgetOtherAccounts(email: string, before: string | null = null)
     const other = k.startsWith("acct:") ? !k.startsWith(`acct:${email}:`) : !!named && k !== named + email;
     if (other) unstore("local", k);
   });
-  /* this tab's sends held for Undo by another account ("" is the signed-out tab's own) */
+  /* this tab's sends held for Undo by another account ("" is the signed-out tab's own), and its notes named by another
+     account */
   storedKeys("session").forEach((k) => {
     const held = HELD.find((p) => p.test(k));
     if (held && !k.endsWith(`:${email}`) && !k.endsWith(":")) unstore("session", k);
+    const named = TAB_NAMED.find((p) => k.startsWith(p));
+    if (named && k !== named + email) unstore("session", k);
   });
 }

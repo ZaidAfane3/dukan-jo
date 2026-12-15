@@ -32,6 +32,9 @@ export function merchantActionWords(t: T, action: string): string {
     "twostep.recovery-used": ["Used a recovery code", "استخدم رمز استرداد"],
     "store.setup-step": ["Finished a setup step", "أنهى خطوة إعداد"],
     "store.setup-done": ["Finished setting up the store", "أنهى إعداد المتجر"],
+    /* the setup's first save: published and paused at once, never open to customers yet */
+    "store.ready": ["Store ready, not open to customers yet", "جهّز المتجر ولم يفتحه للعملاء بعد"],
+    "store.opened": ["Opened the store for the first time", "فتح المتجر للعملاء لأول مرة"],
     "store.live": ["Published the store", "نشر المتجر"],
     "store.offline": ["Took the store offline", "أوقف نشر المتجر"],
     "store.paused": ["Paused the store", "أوقف المتجر مؤقتًا"],

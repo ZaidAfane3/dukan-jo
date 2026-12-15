@@ -27,6 +27,10 @@ const nextConfig = {
       { source: "/domain", destination: "/store-link", permanent: false },
       { source: "/diwan/domains", destination: "/diwan/shops", permanent: false },
       { source: "/diwan/plans", destination: "/diwan/payments", permanent: false },
+      /* Coupons and Free delivery became one page, Discounts (13 Dec 2026): their old addresses open it (a coupon the
+         dashboard search links to keeps its ?open=, Next passes the query on) */
+      { source: "/marketing/coupons", destination: "/marketing/discounts", permanent: false },
+      { source: "/marketing/free-delivery", destination: "/marketing/discounts", permanent: false },
       /* Addresses people and old tools guess. Permanent (301): there is no /login page, sign-in is a tab of /signup, and
          /index.html is the home page. */
       { source: "/login", destination: "/signup?tab=login", statusCode: 301 },
@@ -69,7 +73,7 @@ const nextConfig = {
          Pages only, never files (a last part with an extension): the theme screenshots in /themes and the demo stores'
          photos in /demo are pictures of the public landing page, not private screens. */
       ...["diwan", "dashboard", "onboarding", "orders", "products", "reports", "settings", "design", "themes", "pages", "marketing",
-        "delivery", "store-link", "support", "preview", "store", "demo", "from-dukkan", "suspended", "unsubscribe"].flatMap((p) =>
+        "delivery", "store-link", "support", "preview", "store", "demo", "from-dukkan", "suspended", "unsubscribe", "invoice"].flatMap((p) =>
         [`/${p}`, `/${p}/:path((?!.*\\.\\w+$).*)`].map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] })),
       ),
       /* Pages (and their in-app answers, ?_rsc=) are never kept by a cache in between. Next sends the pages it draws

@@ -2,10 +2,12 @@ import { randomInt, timingSafeEqual } from "node:crypto";
 import { headers } from "next/headers";
 import type { NextRequest } from "next/server";
 import { countTry, limitReached, tooMany, visitorIp } from "./auth";
-import { blind, emailKey, seal } from "./crypto";
+import { blind, emailKey, phoneKey, seal } from "./crypto";
 import { db } from "./db";
 import { codeMailLimited, type EmailPart, emailOn, freshCodeMail, noteCodeMail, sendEmail } from "./email";
+import { codeEmail } from "./emailWords";
 import { cookieLang } from "./lang";
+import { sendWhatsAppCode, whatsappOn } from "./whatsapp";
 
 /* 6-digit codes sent by email, for three things (while Dukkan can send email, server/email.ts emailOn):
    - "signup": creating an account. Nothing is made until the code is typed (app/api/auth/signup/*): an address nobody
@@ -13,6 +15,7 @@ import { cookieLang } from "./lang";
    - "login":  the second step of signing in, for accounts with 2-step sign-in on (app/api/auth/login sends it, the
      session waits for it, app/api/auth/totp checks it).
    - "twostep": turning 2-step sign-in on or off in Settings (app/api/auth/totp/setup and disable).
+   - "close": asking Dukkan to close the account (app/api/account/close: the request goes only with the code).
    - "change": a new email in Settings. The account keeps its old email until the new one's code is typed
      (app/api/account/email), so a mistyped address never becomes the account's.
 
@@ -32,13 +35,19 @@ import { cookieLang } from "./lang";
    - per address and visitor (the address the code went to, the visitor's connection), across every ref of one kind of
      code, kept in memory: so starting again (a new sign-in, "Change my details" and a new sign-up) doesn't give new
      tries, while a stranger's wrong guesses never lock the owner out from his own connection. Across visitors the
-     guesses are held back by the caps on codes sent to one address (each code takes CODE_TRIES at most).
+     guesses are held back by the caps on codes sent to one address (each code takes CODE_TRIES at most). A merchant's
+     2-step codes count per account and visitor instead, wherever they went (phone or email: lockPerAccount).
 
    Sending: at most SEND_PER_REF codes per ref in 15 minutes and SEND_PER_IP per connection in an hour, and the caps per
    address of server/email.ts (CODE_LIMITS: each kind of code its own, per visitor and per address). Only codes really
    sent count toward them, so being refused never uses them up. Sends run one at a time per ref, per address and per
    connection, so requests arriving together can't all pass the caps before the first is counted. The email is waited
-   for, so the page can say when it could not be sent. */
+   for, so the page can say when it could not be sent.
+
+   By WhatsApp (added 15 Dec 2026): the 2-step sign-in codes ("login", "twostep") of a merchant who chose his phone
+   for them go to that mobile instead (sendCodeWhatsApp, through server/whatsapp.ts), with every rule above: the same table,
+   lifetime, tries, locks and caps. The row's email_hash then holds the mobile's fingerprint (crypto.ts phoneKey), so a
+   code works only for the number it went to, and the caps count per mobile as they count per address. */
 
 export const CODE_MINUTES = 10;
 export const CODE_TRIES = 5;
@@ -49,7 +58,8 @@ export const SEND_PER_IP = { max: 20, minutes: 60 };
 /* "change-old": with 2-step sign-in on, a new email is first approved from the current one (app/api/account/email).
    "staff-login" / "staff-change": Diwan staff's sign-in code and a new email in Diwan (server/staffSignin.ts); their
    words come with them (CodeEmailWords), in the member's saved language or both. */
-export type MerchantCodePurpose = "signup" | "login" | "change" | "twostep" | "change-old";
+/* "close": asking Dukkan to close the account (app/api/account/close), so a session someone else got hold of can't. */
+export type MerchantCodePurpose = "signup" | "login" | "change" | "twostep" | "change-old" | "close";
 export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old";
 /** The approvals from the current email (merchants' and staff's): each code row names the new address it approves */
 const isApproval = (purpose: string) => purpose === "change-old" || purpose === "staff-change-old";
@@ -67,37 +77,10 @@ export function verifyLang(req: NextRequest, asked?: unknown): CodeLang {
   return first === "en" ? "en" : "ar";
 }
 
-/** The words of each email */
+/** The words of each email (server/emailWords.ts codeEmail, with every other email's words) */
 export function codeWords(purpose: MerchantCodePurpose, lang: CodeLang, approves = "") {
-  const m = CODE_MINUTES;
   /* an approval names the address it approves (partly hidden), so the owner sees at once a change to an address not his */
-  const to = approves ? maskEmail(approves) : "";
-  if (lang === "ar") {
-    const w = {
-      signup: ["رمز إنشاء حسابك في دكان", "أكّد بريدك الإلكتروني", `أهلًا بك في دكان! هذا رمز إنشاء حسابك.\nاكتبه في صفحة التسجيل، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
-      login: ["رمز تسجيل الدخول إلى دكان", "رمز تسجيل الدخول", `هذا رمز تسجيل دخولك إلى دكان.\nاكتبه في صفحة تسجيل الدخول، وينتهي خلال ${m} دقائق.\nإذا لم تحاول تسجيل الدخول فغيّر كلمة المرور الآن.`],
-      twostep: ["رمز التحقق بخطوتين في دكان", "رمز التحقق بخطوتين", `هذا رمزك لتغيير إعداد التحقق بخطوتين في دكان.
-اكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.
-إذا لم تطلبه فغيّر كلمة المرور الآن.`],
-      "change-old": ["رمز الموافقة على تغيير بريدك في دكان", "الموافقة على تغيير البريد", `طُلب تغيير بريد حسابك في دكان${to ? ` إلى ⁨${to}⁩` : ""}. هذا رمز الموافقة على التغيير، وهو لهذا البريد وحده.
-اكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.
-إذا لم تطلبه فلا تكتبه لأحد، وغيّر كلمة المرور الآن.`],
-      change: ["أكّد بريدك الجديد في دكان", "تأكيد البريد الإلكتروني الجديد", `هذا رمز تأكيد بريدك الإلكتروني الجديد في دكان.\nاكتبه في صفحة الإعدادات، وينتهي خلال ${m} دقائق.\nإذا لم تطلبه فتجاهل هذه الرسالة.`],
-    }[purpose];
-    return { subject: w[0], heading: w[1], text: w[2] };
-  }
-  const w = {
-    signup: ["Your Dukkan sign-up code", "Confirm your email", `Welcome to Dukkan! Here is the code to create your account.\nType it on the sign-up page. It expires in ${m} minutes.\nIf you didn't ask for it, you can ignore this email.`],
-    login: ["Your Dukkan sign-in code", "Sign-in code", `Here is your code to sign in to Dukkan.\nType it on the sign-in page. It expires in ${m} minutes.\nIf you didn't try to sign in, change your password now.`],
-    twostep: ["Your Dukkan 2-step code", "2-step sign-in code", `Here is your code to change 2-step sign-in on Dukkan.
-Type it in Settings. It expires in ${m} minutes.
-If you didn't ask for it, change your password now.`],
-    "change-old": ["Approve the change of your Dukkan email", "Approve the email change", `Someone asked to change the email of your Dukkan account${to ? ` to ${to}` : ""}. Here is the code to approve it, for that address only.
-Type it in Settings. It expires in ${m} minutes.
-If it wasn't you, don't share this code, and change your password now.`],
-    change: ["Confirm your new Dukkan email", "Confirm your new email", `Here is the code to confirm your new Dukkan email address.\nType it in Settings. It expires in ${m} minutes.\nIf you didn't ask for it, you can ignore this email.`],
-  }[purpose];
-  return { subject: w[0], heading: w[1], text: w[2] };
+  return codeEmail(purpose, lang, CODE_MINUTES, approves ? maskEmail(approves) : "");
 }
 
 /* a "change-old" code also covers the new address it approves (`approves`: its emailKey), so it approves that one only */
@@ -125,6 +108,25 @@ export async function refLocked(ref: string): Promise<boolean> {
 const wrongTries = ((globalThis as { __dukkanCodeWrong?: Map<string, { n: number; until: number }> }).__dukkanCodeWrong ??= new Map());
 const WRONG_MINUTES = 60;
 const wrongKey = (purpose: string, emailHash: string, visitor: string) => `${purpose}:${emailHash}|${visitor}`;
+
+/* A merchant's 2-step codes ("login", "twostep") go to his phone or his email, as he asks (server/twoStep.ts), so a
+   lock on one place alone would let "Email me the code" give a visitor locked on the phone new tries on the email. Their
+   refs are counted under the account instead (its email's fingerprint, so an account whose codes go by email counts as
+   before): server/twoStep.ts names the account of each ref before its codes are sent (lockPerAccount). In memory, like
+   the wrong tries, for as long as they last. */
+const refAccounts = ((globalThis as { __dukkanCodeRefAccount?: Map<string, { key: string; until: number }> }).__dukkanCodeRefAccount ??= new Map());
+/** The wrong tries of `ref`'s codes count for the account whose email is `email`, wherever its codes go */
+export function lockPerAccount(ref: string, email: string): void {
+  const now = Date.now();
+  if (refAccounts.size > 10_000) refAccounts.forEach((v, k) => v.until < now && refAccounts.delete(k));
+  if (refAccounts.size > 50_000) Array.from(refAccounts.keys()).slice(0, 5_000).forEach((k) => refAccounts.delete(k));
+  refAccounts.set(ref, { key: emailKey(email), until: now + WRONG_MINUTES * 60_000 });
+}
+/* what the wrong tries of a code of `ref` that went to `destHash` count under: its account, else its address */
+const lockId = (ref: string, destHash: string) => {
+  const a = refAccounts.get(ref);
+  return a && a.until > Date.now() ? a.key : destHash;
+};
 function wrongLocked(key: string): boolean {
   const w = wrongTries.get(key);
   return !!w && w.until > Date.now() && w.n >= REF_TRIES;
@@ -155,12 +157,23 @@ async function visitorNow(): Promise<string> {
   }
 }
 
-/** After a new password (in Settings or by a reset): the account's email gets its full allowance of sign-in codes
-    again, so codes asked for with the old password (by someone who had it) no longer hold the owner back */
+/** After a new password (in Settings or by a reset): the account's email (and its 2-step mobile) gets its full
+    allowance of sign-in codes again, so codes asked for with the old password (by someone who had it) no longer hold
+    the owner back */
 export async function freshSignInCodes(accountId: string | number): Promise<void> {
-  const { rows } = await (await db()).query(`SELECT email FROM accounts WHERE id = $1`, [accountId]);
+  const { rows } = await (await db()).query(`SELECT email, two_step_phone FROM accounts WHERE id = $1`, [accountId]);
   if (rows[0]?.email) freshCodeMail(String(rows[0].email), "login");
+  if (rows[0]?.two_step_phone) freshCodeMail(capsId({ by: "phone", to: String(rows[0].two_step_phone) }), "login");
 }
+
+/** Where a code goes: an email address, or a mobile in its saved form (+9627XXXXXXXX) */
+export type CodeDest = { by: "email" | "phone"; to: string };
+/* the fingerprint written on the code's row (email_hash) and used for the one-at-a-time line and the wrong-try locks */
+const destKey = (d: CodeDest) => (d.by === "phone" ? (phoneKey(d.to) ?? "") : emailKey(d.to));
+/* what the caps of server/email.ts count a mobile under (they fingerprint what they are given): never an address */
+const capsId = (d: CodeDest) => (d.by === "phone" ? `phone:${d.to}` : d.to);
+/* nothing can send on this channel right now (the dev server writes codes to its console instead) */
+const channelOn = (d: CodeDest) => (d.by === "phone" ? whatsappOn() : emailOn());
 
 export type SendResult = "sent" | "failed" | "slow-down" | "locked" | "off";
 
@@ -169,11 +182,24 @@ export type SendResult = "sent" | "failed" | "slow-down" | "locked" | "off";
     made, never changed after, and is part of the code's hash: one approval code approves that one address only.
     `words`: the email's own words (staff codes). */
 export async function sendCodeEmail(req: NextRequest, purpose: CodePurpose, ref: string, email: string, lang: CodeLang, approves = "", words?: CodeEmailWords): Promise<SendResult> {
+  return sendCodeTo(req, purpose, ref, { by: "email", to: email }, lang, approves, words);
+}
+
+/** The same for a 2-step code by WhatsApp to `phone` (+9627XXXXXXXX): signing in ("login"), and turning 2-step on
+    with the phone or off ("twostep"). Same rules as the emailed codes; the message is Meta's approved authentication
+    template (server/whatsapp.ts). */
+export async function sendCodeWhatsApp(req: NextRequest, purpose: "login" | "twostep", ref: string, phone: string, lang: CodeLang): Promise<SendResult> {
+  return sendCodeTo(req, purpose, ref, { by: "phone", to: phone }, lang);
+}
+
+/** Either way, by where the code goes */
+export async function sendCodeTo(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest, lang: CodeLang, approves = "", words?: CodeEmailWords): Promise<SendResult> {
+  const email = dest.to;
   /* one at a time for each ref, each address and each connection: many clicks at the same moment (or many sign-ups with
      one address) wait for each other instead of all passing the caps before the first send is counted. Always taken in
      this order (ref, address, connection), so two sends can never each wait for the other. */
   const inTurn = <T>(fn: () => Promise<T>) =>
-    oneAtATime(`ref:${ref}`, () => oneAtATime(`to:${emailKey(email)}`, () => oneAtATime(`ip:${visitorIp(req)}`, fn)));
+    oneAtATime(`ref:${ref}`, () => oneAtATime(`to:${destKey(dest)}`, () => oneAtATime(`ip:${visitorIp(req)}`, fn)));
   return inTurn(async () => {
     /* a code sent to this address for this ref less than a minute ago, still good: no new email (it costs, and the
        person already has a code that works). Clicking again and again sends one email. */
@@ -181,7 +207,7 @@ export async function sendCodeEmail(req: NextRequest, purpose: CodePurpose, ref:
     const { rows } = await pool.query(
       `SELECT purpose, new_email FROM email_codes WHERE ref = $1 AND email_hash = $2 AND used_at IS NULL AND expires_at > now()
           AND created_at > now() - make_interval(secs => $3) ORDER BY id DESC LIMIT 1`,
-      [ref, emailKey(email), RESEND_SECONDS],
+      [ref, destKey(dest), RESEND_SECONDS],
     );
     const want = isApproval(purpose) ? emailKey(approves) : "";
     /* an approval is reused only for the same new address */
@@ -193,7 +219,7 @@ export async function sendCodeEmail(req: NextRequest, purpose: CodePurpose, ref:
       const { rows: live } = await pool.query(`SELECT purpose, new_email FROM email_codes WHERE ${LIVE}`, [ref]);
       endOthers = live.some((x) => approvesOf(String(x.purpose), x.new_email) !== want);
     }
-    return sendNewCode(req, purpose, ref, email, lang, approves, endOthers, words);
+    return sendNewCode(req, purpose, ref, dest, lang, approves, endOthers, words);
   });
 }
 
@@ -218,19 +244,24 @@ async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
     be sent: the checks sendCodeEmail makes before sending, without counting anything. For a route that spends
     something first (a recovery code), so a send that will be refused is answered before it is spent. */
 export async function sendRefused(req: NextRequest, purpose: CodePurpose, ref: string, email: string): Promise<Exclude<SendResult, "sent" | "failed"> | null> {
-  if (!emailOn() && process.env.NODE_ENV !== "development") return "off";
+  return refusedFor(req, purpose, ref, { by: "email", to: email });
+}
+async function refusedFor(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest): Promise<Exclude<SendResult, "sent" | "failed"> | null> {
+  if (!channelOn(dest) && process.env.NODE_ENV !== "development") return "off";
   /* locked for this ref, or for this address from this visitor (wrong codes on an earlier sign-in or sign-up) */
-  if ((await refLocked(ref)) || wrongLocked(wrongKey(purpose, emailKey(email), visitorIp(req)))) return "locked";
-  if (codeMailLimited(email, purpose, visitorIp(req)) || limitReached(`code-send:${ref}`, SEND_PER_REF.max, SEND_PER_REF.minutes) || tooManyIpSends(req)) return "slow-down";
+  if ((await refLocked(ref)) || wrongLocked(wrongKey(purpose, lockId(ref, destKey(dest)), visitorIp(req)))) return "locked";
+  if (codeMailLimited(capsId(dest), purpose, visitorIp(req)) || limitReached(`code-send:${ref}`, SEND_PER_REF.max, SEND_PER_REF.minutes) || tooManyIpSends(req)) return "slow-down";
   return null;
 }
 
-async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, email: string, lang: CodeLang, approves: string, endOthers: boolean, words?: CodeEmailWords): Promise<SendResult> {
-  /* without an email provider nothing can be confirmed, except on the dev server, where the code is shown in its console */
-  const devConsole = !emailOn() && process.env.NODE_ENV === "development";
-  const refused = await sendRefused(req, purpose, ref, email);
+async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, dest: CodeDest, lang: CodeLang, approves: string, endOthers: boolean, words?: CodeEmailWords): Promise<SendResult> {
+  /* without a provider for this channel nothing can be confirmed, except on the dev server, where the code is shown in
+     its console */
+  const devConsole = !channelOn(dest) && process.env.NODE_ENV === "development";
+  const refused = await refusedFor(req, purpose, ref, dest);
   if (refused) return refused;
-  const key = emailKey(email);
+  const email = dest.to;
+  const key = destKey(dest);
   const refKey = `code-send:${ref}`;
   const pool = await db();
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -255,14 +286,21 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
   /* the staff codes always bring their words (server/staffSignin.ts) */
   const w = words ?? codeWords(purpose as MerchantCodePurpose, lang, purpose === "change-old" ? approves : "");
   try {
-    if (devConsole) console.info(`[email] (dev, no email provider) the ${purpose} code for ${email}: ${code}`);
-    else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code, parts: words?.parts });
+    if (devConsole && dest.by === "phone") console.info(`[whatsapp] (dev, WhatsApp not set up) the ${purpose} code for ${email}: ${code}`);
+    else if (devConsole) console.info(`[email] (dev, no email provider) the ${purpose} code for ${email}: ${code}`);
+    else if (dest.by === "phone") await sendWhatsAppCode(email, code, lang);
+    /* a staff member's code points to the owners on the team for help, a merchant's to Dukkan's contact page */
+    else await sendEmail({ to: email, subject: w.subject, heading: w.heading, text: w.text, lang, code, parts: words?.parts, ...(purpose.startsWith("staff-") ? { help: "staff" as const } : {}) });
   } catch (e) {
     /* logged without the code. Nobody got this code, so it stays ended. The ones before it stay good when they went to
        this same address (the person still has that email); one sent to another address ends, since the person moved on
-       from it (a new email asked for in Settings). */
-    console.error(`[email] the ${purpose} code could not be sent:`, (e as Error)?.message ?? e);
-    await pool.query(`UPDATE email_codes SET used_at = now() WHERE ref = $1 AND used_at IS NULL AND email_hash <> $2`, [ref, key]).catch(() => {});
+       from it (a new email asked for in Settings). Not for a 2-step code ("login", "twostep"): its ref's codes go to the
+       phone by WhatsApp or, when that fails or he asks for it, to the account's email (server/twoStep.ts), both still his,
+       so a failed send to one never ends a code he already got on the other (the emailed code of the last fallback, or
+       the last WhatsApp message). Turning
+       it on with a phone checks the code went to the number typed (app/api/auth/totp/setup). */
+    console.error(`[${dest.by === "phone" ? "whatsapp" : "email"}] the ${purpose} code could not be sent:`, (e as Error)?.message ?? e);
+    if (purpose !== "login" && purpose !== "twostep") await pool.query(`UPDATE email_codes SET used_at = now() WHERE ref = $1 AND used_at IS NULL AND email_hash <> $2`, [ref, key]).catch(() => {});
     return "failed";
   }
   /* sent: this code is the good one from now on (its 10 minutes start now), and the ones before it end, in one step.
@@ -274,7 +312,7 @@ async function sendNewCode(req: NextRequest, purpose: CodePurpose, ref: string, 
       WHERE ref = $1 AND (id = $2 OR used_at IS NULL)`,
     [ref, id, CODE_MINUTES],
   );
-  noteCodeMail(email, purpose, visitorIp(req));
+  noteCodeMail(capsId(dest), purpose, visitorIp(req));
   countTry(refKey, SEND_PER_REF.minutes);
   countIpSend(req);
   return "sent";
@@ -306,7 +344,7 @@ export async function checkCodeFor(ref: string, code: string): Promise<CheckResu
   const visitor = await visitorNow();
   /* the good code's kind and address, for the lock per address and visitor (see the top of this file) */
   const { rows: good } = await pool.query(`SELECT purpose, email_hash FROM email_codes WHERE ${LIVE} ORDER BY id DESC LIMIT 1`, [ref]);
-  const wk = good[0] ? wrongKey(String(good[0].purpose), String(good[0].email_hash), visitor) : null;
+  const wk = good[0] ? wrongKey(String(good[0].purpose), lockId(ref, String(good[0].email_hash)), visitor) : null;
   if (wk && wrongLocked(wk)) return { result: "locked" };
   /* one try more, counted before the code is compared, so tries sent at the same moment can't go past the limit (in
      memory right after the look above, with nothing waited for in between); given back below when it wasn't wrong */

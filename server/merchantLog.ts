@@ -24,6 +24,8 @@ export type MerchantAction =
   /* his store (server/shops.ts syncShop, after his own saves) */
   | "store.setup-step"
   | "store.setup-done"
+  | "store.ready"
+  | "store.opened"
   | "store.live"
   | "store.offline"
   | "store.paused"
@@ -44,7 +46,7 @@ export type MerchantAction =
 export const MERCHANT_ACTIONS: readonly MerchantAction[] = [
   "signup", "signin", "signout", "password.change", "password.reset", "email.change-asked", "email.change", "phone.change", "profile.change",
   "twostep.on", "twostep.off", "twostep.recovery-used",
-  "store.setup-step", "store.setup-done", "store.live", "store.offline", "store.paused", "store.resumed", "store.name", "store.link",
+  "store.setup-step", "store.setup-done", "store.ready", "store.opened", "store.live", "store.offline", "store.paused", "store.resumed", "store.name", "store.link",
   "store.theme", "store.delivery", "store.first-product", "store.first-order",
   "theme.bought", "ticket.opened", "document.sent", "campaign.sent",
 ];

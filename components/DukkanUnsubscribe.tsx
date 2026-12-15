@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { brandName } from "./content";
 import { MARKETING_PAUSE_DAYS, UNSUB_REASONS, UNSUB_REASON_WORDS, type UnsubReason, type UnsubText } from "./merchantCampaignRules";
-import { LangSwitch, ThemeToggle, usePrefs } from "./Prefs";
+import { LangSwitch, usePrefs } from "./Prefs";
 
 /* The page "Stop Dukkan's marketing emails" in a campaign from Dukkan's team leads to (app/unsubscribe/dukkan,
    server/merchantCampaigns.ts). Owner decisions 2026-11-24:
@@ -133,7 +133,6 @@ export function DukkanUnsubscribe(props: { token: string; state: State; until: s
           <p className="text-lg font-extrabold text-primary">{brandName(lang)}</p>
           <div className="flex items-center gap-2">
             <LangSwitch />
-            <ThemeToggle />
           </div>
         </header>
         <h1 className="mt-5 text-xl font-bold">{w.title}</h1>
@@ -143,7 +142,7 @@ export function DukkanUnsubscribe(props: { token: string; state: State; until: s
           <form onSubmit={(e) => (e.preventDefault(), void send(state === "on" ? "pause" : "on"))}>
             <p className="mt-3 whitespace-pre-line text-sm leading-relaxed">{text[lang]}</p>
             {status ? (
-              <p role="status" className="mt-4 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-semibold leading-relaxed text-emerald-700 dark:text-emerald-300" suppressHydrationWarning>
+              <p role="status" className="mt-4 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm font-semibold leading-relaxed text-emerald-700" suppressHydrationWarning>
                 {status}
               </p>
             ) : (

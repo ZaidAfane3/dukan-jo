@@ -7,6 +7,7 @@ import { ORDERS_SQL, prepareShops, SALES_SQL, SHOP_KEYS, STATUS_SQL, STORE_ORDER
 import { SHOWN_SQL } from "@/components/diwan/activityWords";
 import { can, staffRoute } from "@/server/staff";
 import { shopVisitors30 } from "@/server/storeVisits";
+import { giveStoreNumber } from "@/server/storeNumber";
 import { FREE_THEME_IDS } from "@/components/platformDefaults";
 import { CODE_THEME_IDS, type Bi } from "@/components/themeListing";
 import { themePrice } from "@/components/themePrices";
@@ -16,6 +17,7 @@ import { proofSent } from "@/components/sellWhy";
 import { sellPlatform } from "@/server/storeOrders";
 import { cleanSetup } from "@/components/safeAccount";
 import { readyToSell, type SellNeed } from "@/components/safeOrder";
+import { readSetting } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +67,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     const { rows } = await pool.query(`SELECT id, created_at FROM accounts WHERE id = $1`, [ctx.params.id]);
     if (rows[0]) {
       await pool.query(`INSERT INTO shops (account_id, created_at) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [rows[0].id, rows[0].created_at]);
+      await giveStoreNumber(pool, rows[0].id);
       await syncShop(rows[0].id, pool);
       id = String(rows[0].id);
     }
@@ -81,7 +84,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   };
   const billing = can(staff, "billing");
   const [shop, payments, themes, tickets, documents, reports, deletions, activityRaw] = await Promise.all([
-    q(`SELECT s.account_id AS id, s.name, s.slug, s.color, s.phone AS store_phone, s.setup_done, s.published, s.paused, s.ship_mode, s.ship_name, s.pickup, s.store_pays,
+    q(`SELECT s.account_id AS id, s.name, s.slug, s.store_number, s.color, s.phone AS store_phone, s.setup_done, s.published, s.paused, s.ship_mode, s.ship_name, s.pickup, s.store_pays,
               s.pickup_city, s.pickup_address, s.status AS shop_status, s.suspend_reason, s.suspended_at, s.product_count,
               /* its orders and sales as the merchant's Home shows them: its own and its store page's, without the card
                  and CliQ test orders (server/shops.ts STORE_ORDERS_SQL), and the two apart (STORE_PAGE_SQL) */
@@ -91,6 +94,10 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
               /* never the owner's email or mobile (security F08): "Contact the merchant" asks for them with the password
                  (app/api/diwan/shops/[id]/contacts) */
               a.name AS owner, a.last_login_at, a.login_count, a.totp_on, a.created_at AS signed_up,
+              /* how he heard about Dukkan (components/HeardAbout.tsx): his answer, his own words with "other", and when */
+              a.heard_about, a.heard_about_note, a.heard_about_at,
+              /* how its 2-step codes come ('email' or 'phone'): the way only, never the number */
+              CASE WHEN a.totp_on THEN COALESCE(a.two_step_method, 'email') END AS two_step_method,
               /* how many orders customers placed on its public page (in order_count too), and the card/CliQ test orders
                  left out of both: counts only, never the orders (they are the shop's) */
               so.n AS storefront_orders, so.test AS storefront_test,
@@ -110,7 +117,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
         WHERE s.account_id = $1`),
     part(
       billing,
-      `SELECT pay.id, pay.amount, pay.method, pay.reference, pay.paid_on::text AS paid_on, pay.note, st.name AS marked_by, pay.created_at
+      `SELECT pay.id, pay.amount, pay.method, pay.reference, pay.paid_on::text AS paid_on, pay.note, pay.purpose, st.name AS marked_by, pay.created_at
          FROM payments pay LEFT JOIN staff st ON st.id = pay.marked_by WHERE pay.account_id = $1 ORDER BY pay.paid_on DESC, pay.id DESC`,
       `SELECT count(*)::int AS n, COALESCE(sum(amount), 0)::numeric(14, 3) AS total FROM payments WHERE account_id = $1`,
     ),
@@ -171,7 +178,7 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
     /* visitors of its store at its link over the last 30 days: a count only (server/storeVisits.ts) */
     shop[0] ? shopVisitors30(pool, id) : 0,
     shop[0] ? q(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`) : [],
-    shop[0] ? Promise.all([sellPlatform(), courierApprovals(pool, id), proofChecks(pool, id)]).then(([p, approvals, proofs]) => ({ ...p, approvals, proofs })) : null,
+    shop[0] ? Promise.all([sellPlatform(id), courierApprovals(pool, id), proofChecks(pool, id)]).then(([p, approvals, proofs]) => ({ ...p, approvals, proofs })) : null,
     /* what the merchant did with the account and the store (server/merchantLog.ts): the newest lines and how many */
     Promise.all([
       q(`${MERCHANT_LOG_SELECT} WHERE l.account_id = $1 ORDER BY l.id DESC LIMIT ${FEW}`),
@@ -206,9 +213,12 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   /* a paid theme with no purchase is not shown to its customers: the store shows the free theme (server/themeOwnership.ts,
      the same rule as the public store) */
   const theme = inUse && { ...inUse, shownFree: inUse.how === "not_bought" && (await enforcedPaidThemes(pool)).has(inUse.id) };
+  /* the words of his answer, from Diwan's list of choices (null: "other", "skip", none, or a choice since removed) */
+  const heardChoice = shopRow.heard_about ? (await readSetting("heard_about")).choices.find((c) => c.id === shopRow.heard_about) : undefined;
+  const heardLabel = heardChoice ? { en: heardChoice.en, ar: heardChoice.ar } : null;
   return answer({
     result: "ok",
-    shop: shop[0] && { ...shopRow, visitors_30: visitors30, not_ready: notReady },
+    shop: shop[0] && { ...shopRow, visitors_30: visitors30, not_ready: notReady, heard_label: heardLabel },
     theme,
     payments: payments && { ...payments, total: payments.total ?? "0" },
     themes,

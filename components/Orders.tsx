@@ -4,18 +4,17 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { brandName, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
-import { STATUS_DOT, STATUS_KEYS, ordersCopy, type StatusKey } from "./ordersContent";
+import { BOARD_STAGES, STATUS_KEYS, boardCopy, ordersCopy, type Stage, type StatusKey } from "./ordersContent";
 import { usePrefs } from "./Prefs";
 import { latin } from "./digits";
-import { isJordanMobile, jordanMobile, jordanNumber, phoneError, savedMobile, typedAnyPhone } from "./phone";
-import { ORDER_MAX, cleanOrder, countCouponUse, money, orderMatches, parseList, typedMoney, type Order, type OrderItem } from "./records";
+import { cleanOrder, cleanProduct, countCouponUse, orderMatches, parseList, type Order, type OrderItem } from "./records";
+import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
 import { cleanLine, visibleLength } from "./safe";
-import { CONFIRMED_STATUSES, KNOWN_CITIES, ORDER_LIMITS, deliveryCities, freeDeliveryFor, holdsStockAfter, inLang, isCity, stockNotBack, stockTaken, takeStock, type Fulfil } from "./safeOrder";
+import { CONFIRMED_STATUSES, holdsStockAfter, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
 import { nextOrderNumber } from "./orderNumbers";
 import { shipCityLists, usePublicSettings } from "./platformPublic";
 import { loadSetup } from "./setup";
-import { loadFreeDelivery } from "./freeDeliveryStore";
-import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
+import { RequiredMark } from "./Required";
 import { DELETE_REASON, cleanDeleteReason, deleteReasonOk, logDeletion, unlogDeletion } from "./orderDeletions";
 import { serverMode } from "./notifications";
 import { onlineRev, pullOnlineKeys } from "./serverSync";
@@ -24,17 +23,19 @@ import { serverRows, type StoreOrderRow } from "./useStoreOrders";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
-import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
+import { SpeedBadge } from "./ShipSpeed";
+import { LEVEL_NAMES } from "./diwan/platformSettings";
+import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
+import { archivedAtOnce, inArchive, type ArchiveSetting } from "./orderArchive";
+import { ConfirmMove, EMAIL_LINK, IC, ManualOrderPanel, OrderCard, OrderPanel, PayLogo, StagePill, Toasts, TwoTone, canMarkPaid, canMove, dialOf, keyOf, nextStage, piecesOf, placeOf, useToasts, type ConfirmAsk, type ManualOrder } from "./OrderBoard";
+import "./orders.css";
 
 
 /* Kept in this browser so orders are still there when he comes back. */
 const KEY = "seen-orders";
-const card = "rounded-2xl bg-card shadow-sm ring-1 ring-fg/10";
 const field =
   "w-full rounded-xl border border-fg/15 bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
-/* a field with a mistake in it */
-const bad = "!border-rose-500 focus:!ring-rose-500/25";
 /* the undo note at the bottom (UndoToast.tsx); {status} is the status's name as the page shows it */
 const undoWords: Record<Lang, { added: (n: number) => string; deleted: (n: number) => string; status: (n: number, st: string) => string }> = {
   en: {
@@ -48,71 +49,35 @@ const undoWords: Record<Lang, { added: (n: number) => string; deleted: (n: numbe
     status: (n, st) => `صارت حالة الطلب #${n}: «${st}»`,
   },
 };
-/* Changing to these statuses is asked first */
-const ASK_FIRST: StatusKey[] = ["cancelled", "refunded"];
-
 /* An order on the list: one kept in this browser (added by hand, or from his own store preview), or one a customer
    placed on his public store, kept on the server (serverId: its id there; payment "test": no payment is taken yet).
-   Both look the same; a store order says how it is paid (payLine below) and the server's status changes go there.
-   The server's answer is checked like the orders read from storage (serverRows, shared with the home page and Reports). */
+   Both look the same; a store order says how it is paid (OrderBoard.tsx payLine) and the server's status changes go
+   there. The server's answer is checked like the orders read from storage (serverRows, shared with the home page and
+   Reports). */
 type Row = StoreOrderRow;
-const keyOf = (x: Row) => (x.serverId ? `s:${x.serverId}` : `l:${x.id}`);
-
-type Copy = (typeof ordersCopy)[Lang];
-/* a store order (from his public store or his own preview of it) is paid the way the customer chose at checkout */
-const fromStore = (x: Row) => !!x.pay && (x.channel === 1 || x.payment === "test");
-
-/** How a store order is paid, worked out from its way to pay and its status (nothing is kept for it in the browser):
-    cash is "Cash on delivery" (or on pickup) until it is delivered, then "Paid (cash)", the same rule the home page and
-    Reports count a sale by (storeNumbers.ts saleState); card and CliQ take no money online, so they say nothing was
-    charged until he marks the payment received ("Payment received": `payment` "paid"), then "Paid (card)" / "Paid (CliQ)".
-    Null for an order he added himself. */
-function payLine(x: Row, o: Copy): { text: string; hint?: string; tone: "paid" | "due" | "test" | "off" } | null {
-  if (!fromStore(x)) return null;
-  if ((x.pay === "card" || x.pay === "cliq") && x.payment === "paid") {
-    if (x.status === "cancelled") return { text: o.cancelledPaid, tone: "off" };
-    if (x.status === "refunded") return { text: o.refundedPay, tone: "off" };
-    return { text: x.pay === "card" ? o.paidCard : o.paidCliq, tone: "paid" };
-  }
-  /* a store order on the server can be marked paid (canMarkPaid); one from his own preview stays a test */
-  if (x.pay === "card" || x.pay === "cliq") return { text: x.pay === "card" ? o.testCard : o.testCliq, hint: canMarkPaid(x) ? o.payDueHint : o.testOrderHint, tone: "test" };
-  if (x.status === "delivered") return { text: o.paidCash, tone: "paid" };
-  if (x.status === "cancelled") return { text: o.cancelledPay, tone: "off" };
-  if (x.status === "refunded") return { text: o.refundedPay, tone: "off" };
-  const pickup = x.fulfil === "pickup";
-  return { text: pickup ? o.cashPickup : o.payNames.cash, hint: pickup ? o.cashPickupHint : o.cashHint, tone: "due" };
-}
-
-/** A card or CliQ order from his public store whose payment he can mark received: not paid yet, not cancelled or refunded */
-function canMarkPaid(x: Row) {
-  return !!x.serverId && (x.pay === "card" || x.pay === "cliq") && x.payment !== "paid" && x.status !== "cancelled" && x.status !== "refunded";
-}
-
-/** A status as the page names it for this order: a new cash order says how it is paid ("Cash on delivery"), not just "New" */
-const statusName = (x: Pick<Row, "status" | "pay" | "channel" | "payment" | "fulfil">, k: StatusKey, o: Copy) =>
-  k === "pending" && x.pay === "cash" && (x.channel === 1 || x.payment === "test") ? (x.fulfil === "pickup" ? o.cashPickup : o.payNames.cash) : o.statuses[k];
-
-/* the customer's phone as links: a call (any Jordan number, or an international one) and WhatsApp (a mobile, as
-   international digits: 9627XXXXXXXX). Null when it is not a number that can be dialled. */
-function dialOf(phone: string): { tel: string; wa: string } | null {
-  const mobile = jordanMobile(phone);
-  if (mobile) return { tel: `+962${mobile}`, wa: `962${mobile}` };
-  const jo = jordanNumber(phone);
-  if (jo) return { tel: `+962${jo}`, wa: "" };
-  const d = latin(phone).replace(/[^\d+]/g, "");
-  const intl = d.startsWith("+") ? d.slice(1) : d.startsWith("00") ? d.slice(2) : "";
-  if (/^[1-9]\d{7,14}$/.test(intl)) return { tel: `+${intl}`, wa: intl };
-  return /^\d{6,15}$/.test(d) ? { tel: d, wa: "" } : null;
-}
-const EMAIL_LINK = /^[^\s@?&#<>"]+@[^\s@?&#<>"]+\.[^\s@?&#<>"]+$/;
 const contactBtn =
   "inline-flex items-center rounded-lg border border-fg/20 px-3 py-1 text-xs font-semibold text-fg transition hover:bg-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+/* the filter pop-up's choices (the mock-up's «تصفية»): within a group any choice matches, across groups all must */
+type OrderFilter = { city: Set<string>; prod: Set<string>; pay: Set<string>; pcs: Set<string> };
+const noFilter = (): OrderFilter => ({ city: new Set(), prod: new Set(), pay: new Set(), pcs: new Set() });
 
-/* The server's rows added to those already loaded: a row loaded again replaces its older copy, and none is ever dropped
-   (the newest page moves on as new orders come in, and the older pages loaded stay) */
+/* The server's rows added to those already loaded: a row loaded again replaces its older copy, and none is dropped here
+   (the newest page moves on as new orders come in, and the older pages loaded stay). The board's check takes out the
+   ones that left the board since (`gone`, below). */
 const upsert = (list: Row[], rows: Row[]): Row[] => {
   const fresh = new Map(rows.map((r) => [r.serverId, r]));
   return [...list.map((x) => fresh.get(x.serverId) ?? x), ...rows.filter((r) => !list.some((x) => x.serverId === r.serverId))];
+};
+
+/* The board's check read every board order from the newest down to its last page (`more`: older pages are still there):
+   a store order loaded before, in that stretch, still on the board here and missing from the answer has left the board
+   (archived when his time passed, or from another tab or device), so it goes, and its card with it. Orders older than
+   the stretch, and ones already in the archive here (a cancelled one the status picked shows), are kept. */
+const gone = (list: Row[], fetched: Row[], more: boolean): Row[] => {
+  const seen = new Set(fetched.flatMap((x) => (x.serverId ? [x.serverId] : [])));
+  const floor = more && seen.size ? [...seen].map((id) => BigInt(id)).reduce((a, b) => (b < a ? b : a)) : null;
+  const kept = list.filter((x) => !x.serverId || !!x.archived || seen.has(x.serverId) || (floor !== null && BigInt(x.serverId) < floor));
+  return kept.length === list.length ? list : kept;
 };
 
 /* What is saved is checked again when it is read: storage can hold old, broken or hand-changed orders */
@@ -183,8 +148,10 @@ function moveLocalStock(order: Order, take: boolean, dry = false): { ok: true; i
     that back (`by` -1), bringing it back counts it again (1) */
 function moveLocalCoupon(order: Order, by: 1 | -1) {
   try {
-    const coupons = order.coupon ? savedList("seen-coupons") : null;
-    if (order.coupon && coupons) localStorage.setItem("seen-coupons", JSON.stringify(countCouponUse(coupons, order.coupon.code, { by })));
+    /* an order kept with its discounts (the Discounts page): each one's use, by its id; an older one: its coupon code */
+    const ids = order.discounts?.filter((x) => x !== LEGACY_FD_ID);
+    const coupons = (ids ? ids.length : order.coupon) ? savedList("seen-coupons") : null;
+    if (coupons) localStorage.setItem("seen-coupons", JSON.stringify(ids ? countDiscountUses(coupons, ids, { by }) : countCouponUse(coupons, order.coupon?.code ?? "", { by })));
   } catch {
     /* storage full or blocked: the status still changes */
   }
@@ -216,13 +183,49 @@ function OpenFromAddress({ onOpen }: { onOpen: (id: number) => void }) {
 export function Orders() {
   const { lang } = usePrefs();
   const o = ordersCopy[lang];
+  const b = boardCopy[lang];
   const locale = dateLocale(lang);
+  const router = useRouter();
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [ready, setReady] = useState(false);
-  const [filter, setFilter] = useState<StatusKey | "all">("all");
-  const [query, setQuery] = useState("");
+  /* the board (five stages) or the table; the table's chip: every order, one status, or the archived ones */
+  const [layout, setLayout] = useState<"board" | "table">("board");
+  const [chip, setChip] = useState<StatusKey | "all" | "arch">("all");
+  /* the status the server is asked for (the table's chip; the board shows every stage) */
+  const filter: StatusKey | "all" = layout === "table" && chip !== "arch" ? chip : "all";
+  /* the board has no search box (the mock-up's); the server's search stays for ?open= and the status chips */
+  const query = "";
+  /* the order whose panel is open (its keyOf), null: none */
   const [selected, setSelected] = useState<string | null>(null);
+  /* selection mode: «تحديد», or Ctrl/⌘+click on an order; the orders picked (their keyOf) */
+  const [selMode, setSelMode] = useState(false);
+  const [sel, setSel] = useState<Set<string>>(() => new Set());
+  /* the filter pop-up and its choices */
+  const [of, setOf] = useState<OrderFilter>(noFilter);
+  const [ofAt, setOfAt] = useState<{ x: number; y: number; h: number } | null>(null);
+  const ofBtn = useRef<HTMLButtonElement>(null);
+  const ofPop = useRef<HTMLDivElement>(null);
+  /* the confirm box every move asks first */
+  const [ask, setAsk] = useState<ConfirmAsk | null>(null);
+  /* the card being dragged, and the column (or "arch": the archive box) it is over */
+  const [drag, setDrag] = useState<Row | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  /* a column (or the archive box) that refused a drop shakes once; the archive box "gulps" an order it takes */
+  const [shake, setShake] = useState<{ at: string; n: number } | null>(null);
+  const [gulp, setGulp] = useState(0);
+  const [toasts, toast] = useToasts();
+  /* the store's archive (GET /api/orders: Diwan's switch and the time he chose); before it came, Diwan's own */
+  const [archive, setArchive] = useState<ArchiveSetting | null>(null);
+  /* the table's «المؤرشفة» and its Cancelled / Refunded chips: his archived store orders (GET /api/orders?view=archive,
+     with &status= for a closed chip), fetched when one is picked, a page at a time: which list they are (`key`), the rows
+     loaded and where the next older page starts (null: none); and its "Load more" request (one at a time) */
+  const [arch, setArch] = useState<{ key: string; rows: Row[]; next: string | null } | null>(null);
+  const [archMore, setArchMore] = useState<"idle" | "busy" | "failed">("idle");
+  /* «طباعة الفواتير»: the selected orders' invoices, opened one after another */
+  const [printQueue, setPrintQueue] = useState<Row[]>([]);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   /* the orders customers placed on his public store (never in the tour), and whether a status change of one failed */
   const [serverOrders, setServerOrders] = useState<Row[]>([]);
   /* the first list from the server: on its way, in (even an empty one), or it did not come (shown with "Try again").
@@ -257,29 +260,18 @@ export function Orders() {
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   /* one deletion per dialog, even on a double click */
   const deleting = useRef(false);
-  const [askStatus, setAskStatus] = useState<StatusKey | null>(null);
   /* "Payment received" is asked first (it takes the stock); `paying`: the order (its server id) on its way */
   const [askPaid, setAskPaid] = useState(false);
   const [paying, setPaying] = useState<string | null>(null);
+  /* the order's A4 invoice open in front of the page (components/InvoiceSheet.tsx OrderInvoice) */
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
 
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [total, setTotal] = useState("");
-  const [status, setStatus] = useState<StatusKey>("pending");
-  const [source, setSource] = useState(0);
-  const [fulfil, setFulfil] = useState<Fulfil>("delivery");
-  const [city, setCity] = useState("");
-  /* the cities this store delivers to, the same list its checkout and the server take (safeOrder deliveryCities):
-     Dukkan Ship's from Diwan, or the ones he chose for his own courier. No delivery choice yet: every city (he types
-     his own order, so nothing stops him). Read when the form opens */
   const platform = usePublicSettings();
-  const cityList = useMemo(() => {
-    const ship = creating ? loadSetup()?.shipping : null;
-    return ship ? deliveryCities(ship.mode, shipCityLists(platform), ship.cities) : KNOWN_CITIES;
-  }, [creating, platform]);
-  const [address, setAddress] = useState("");
-  const [errors, setErrors] = useState<{ name?: string; phone?: string; city?: string; address?: string; total?: string }>({});
-  const nameRef = useRef<HTMLInputElement>(null);
+  /* the archive's rule: Diwan's switch and the store's time (the server's answer; in the tour, Diwan's default) */
+  const setting: ArchiveSetting = archive ?? platform.order_archive;
+  /* an order is on the board until it is in the archive: a store order's place the server worked out, one kept in this
+     browser by the same rule (components/orderArchive.ts) */
+  const onBoard = (x: Row) => (x.serverId ? !(setting.on && x.archived) : !inArchive(x, setting));
 
   usePageTitle(`${brandName(lang)} | ${o.title}`);
 
@@ -299,10 +291,13 @@ export function Orders() {
       exactly the orders it changed, unless one of them changed again since */
   /* `afterUndo`: runs after an undo was tried, whether or not it put the orders back (a deletion takes its record back) */
   /* `guard`: checked before the undo puts anything back (false: it can't, nothing changes) */
-  const change = (next: Order[], label: (l: Lang) => string, afterUndo?: (undone: boolean) => void, guard?: () => boolean) => {
+  /* `noUndo`: saved with no Undo (a move the confirm box asked about first, a manual order the mock-up confirms with its
+     own toast) */
+  const change = (next: Order[], label: (l: Lang) => string, afterUndo?: (undone: boolean) => void, guard?: () => boolean, noUndo = false) => {
     const before = ordersNow.current;
     ordersNow.current = next;
     setOrders(next);
+    if (noUndo) return;
     const back = listUndo({
       before,
       after: next,
@@ -366,8 +361,9 @@ export function Orders() {
       const current = () => !stop && live === req;
       let ok = false;
       try {
-        let url = "/api/orders";
-        let j: { orders?: unknown; rev?: unknown; next?: unknown; total?: unknown; counts?: unknown } = {};
+        /* only the orders on the board (the archive has its own page): GET /api/orders?view=board */
+        let url = "/api/orders?view=board";
+        let j: { orders?: unknown; rev?: unknown; next?: unknown; total?: unknown; counts?: unknown; archive?: unknown } = {};
         /* the newest page, then older pages until they reach the orders already here, so no order between them is
            missed even when more than a page arrived while the tab was hidden. After 20 pages (2,000 new orders) the
            list starts again from what was just read, and "Load more" goes on from there, so it never has a hole */
@@ -379,6 +375,9 @@ export function Orders() {
           if (!current()) return;
           if (page === 0) {
             j = got;
+            /* the store's archive as the server has it (Diwan's switch, the time he chose) */
+            const a = got.archive as { on?: unknown; hours?: unknown } | undefined;
+            if (a && typeof a.on === "boolean" && typeof a.hours === "number") setArchive({ on: a.on, hours: a.hours });
             if (got.counts && typeof got.counts === "object") setServerCounts(Object.fromEntries(STATUS_KEYS.map((k) => [k, Number((got.counts as Record<string, unknown>)[k]) || 0])) as Record<StatusKey, number>);
           }
           const rows = serverRows(got.orders);
@@ -401,8 +400,11 @@ export function Orders() {
           /* where the older pages start: taken from the first answer only (the pages loaded after go on from their own) */
           if (first) setCursor((c) => (c === undefined ? (typeof got.next === "string" ? got.next : null) : c));
           loaded = true;
-          if (first || meets || typeof got.next !== "string") break;
-          url = `/api/orders?before=${encodeURIComponent(got.next)}`;
+          if (first || meets || typeof got.next !== "string") {
+            setServerOrders((list) => gone(list, fetched, typeof got.next === "string"));
+            break;
+          }
+          url = `/api/orders?view=board&before=${encodeURIComponent(got.next)}`;
         }
         ok = true;
         if (typeof j.total === "number") setServerTotal(j.total);
@@ -481,17 +483,9 @@ export function Orders() {
   }, [orders, ready]);
 
   useEffect(() => {
-    if (!creating) return;
-    nameRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setCreating(false);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [creating]);
-
-  useEffect(() => {
     setConfirmDelete(false);
-    setAskStatus(null);
     setAskPaid(false);
+    setInvoiceOpen(false);
   }, [selected]);
 
   useEffect(() => {
@@ -508,15 +502,12 @@ export function Orders() {
      (not only the pages loaded) */
   const counts = useMemo(() => {
     const c = Object.fromEntries(STATUS_KEYS.map((k) => [k, 0])) as Record<StatusKey, number>;
-    (serverCounts ? orders : all).forEach((x) => (c[x.status] += 1));
+    /* only the orders on the board: the server counts its own that way (GET /api/orders?view=board) */
+    (serverCounts ? orders : all).filter(onBoard).forEach((x) => (c[x.status] += 1));
     if (serverCounts) STATUS_KEYS.forEach((k) => (c[k] += serverCounts[k]));
     return c;
-  }, [all, orders, serverCounts]);
-
-  const shown = useMemo(
-    () => all.filter((x) => (filter === "all" ? true : x.status === filter)).filter((x) => orderMatches(x, query)).sort((a, b) => b.created - a.created),
-    [all, filter, query],
-  );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, orders, serverCounts, setting.on, setting.hours]);
 
   /* a search or a status picked while not every store order is loaded: the server finds them among all of them, and
      they join the list (a moment after the last key press) */
@@ -524,7 +515,9 @@ export function Orders() {
   /* the status and search picked now, as the server is asked for them (none: every order) */
   const viewQuery = (): URLSearchParams | null => {
     const q = query.trim().slice(0, 60);
-    return q || filter !== "all" ? new URLSearchParams({ ...(q ? { q } : {}), ...(filter !== "all" ? { status: filter } : {}) }) : null;
+    /* cancelled and refunded orders are in the archive (components/orderArchive.ts): their chip asks for all of them */
+    const closed = filter !== "all" && archivedAtOnce(filter);
+    return q || filter !== "all" ? new URLSearchParams({ ...(q ? { q } : {}), ...(filter !== "all" ? { status: filter } : {}), view: closed ? "all" : "board" }) : null;
   };
   const viewKey = viewQuery()?.toString() ?? "";
   /* the server's pages for the status and search picked now, once they came (see `found`) */
@@ -558,8 +551,6 @@ export function Orders() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, filter, serverState, allLoaded]);
 
-  const current = all.find((x) => keyOf(x) === selected) ?? null;
-
   /* "Load more": the next older page of his store orders, added below. With a status or a search picked (and their
      pages from the server in: `view`), the next older page of those orders only, so each click adds orders the list
      shows (before, it went on with every order, and a click could add none of them: testing PERF-013) */
@@ -573,7 +564,7 @@ export function Orders() {
     const current = () => moreReq.current === req;
     setMoreLoading(true);
     setMoreFailed(false);
-    const sp = new URLSearchParams(key);
+    const sp = new URLSearchParams(key || "view=board");
     sp.set("before", from);
     fetch(`/api/orders?${sp}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
       .then(async (r) => {
@@ -603,7 +594,8 @@ export function Orders() {
         /* a status alone: the count of its tab (serverCounts, which every list check brings again), so an order moved
            by Dukkan Ship, another tab or another device leaves it right too; with a search, the server's count of it.
            An order he just moved into this status counts too, so the total is never below what is shown */
-        const counted = !query.trim() && filter !== "all" && serverCounts ? serverCounts[filter] : view.total;
+        /* (the tab counts are the board's: cancelled and refunded, in the archive, take the server's count of them) */
+        const counted = !query.trim() && filter !== "all" && !archivedAtOnce(filter) && serverCounts ? serverCounts[filter] : view.total;
         return { n, total: Math.max(counted, n), more: view.next, words };
       })()
     : { n: serverOrders.length, total: serverTotal, more: cursor, words: o.storeShown };
@@ -615,39 +607,14 @@ export function Orders() {
     return `${day} ${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(new Date(t))}`;
   };
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const next: typeof errors = {};
-    const amount = money(total) ?? NaN;
-    if (visibleLength(cleanLine(name, ORDER_MAX.customer)) < 2) next.name = o.errName;
-    /* In Jordan the mobile is how an order is confirmed, delivered and paid in cash, so it is required */
-    if (!isJordanMobile(phone)) next.phone = phoneError[lang];
-    /* where to deliver, unless the customer collects it */
-    if (fulfil === "delivery" && !isCity(city, cityList)) next.city = o.errCity;
-    if (fulfil === "delivery" && visibleLength(address) < 3) next.address = o.errAddress;
-    if (!(amount > 0)) next.total = o.errTotal;
-    setErrors(next);
-    /* the cursor goes to the first field with a mistake */
-    const first = (["name", "phone", "city", "address", "total"] as const).find((k) => next[k]);
-    if (first) {
-      document.getElementById(`n-${first}`)?.focus();
-      return;
-    }
-
-    /* after every number in use (his store's orders too) and every number given before (orderNumbers.ts) */
+  /* «إنشاء الطلب» in the manual order panel: a new order kept like the others he adds himself, numbered after every
+     number in use (his store's orders too) and every number given before (orderNumbers.ts). It starts as «جديد». */
+  const createManual = (m: ManualOrder) => {
     if (serverState !== "ready") return;
     const id = nextOrderNumber(all);
-    change([{ id, customer: cleanLine(name, ORDER_MAX.customer), phone: savedMobile(phone), total: amount, status, channel: 0, source, fulfil, ...(fulfil === "delivery" ? { city, address: cleanLine(address, ORDER_LIMITS.address) } : {}), created: Date.now() }, ...ordersNow.current], (l) => undoWords[l].added(id));
-    setSelected(`l:${id}`);
-    setName("");
-    setPhone("");
-    setTotal("");
-    setFulfil("delivery");
-    setCity("");
-    setAddress("");
-    setStatus("pending");
-    setSource(0);
+    change([{ id, ...m, status: "pending", channel: 0, created: Date.now() }, ...ordersNow.current], (l) => undoWords[l].added(id), undefined, undefined, true);
     setCreating(false);
+    toast(`${b.created} #${id}`, `${m.customer} · ${merchantMoney(m.total)} ${lang === "ar" ? "د.أ" : "JOD"}`);
   };
 
   const statusLabel = (n: number, st: StatusKey) => (l: Lang) => undoWords[l].status(n, ordersCopy[l].statuses[st]);
@@ -673,7 +640,9 @@ export function Orders() {
       if (m && !m.ok) return setNotice({ key, text: o.noStock.replace("{items}", itemsText(m.short)) });
       setNotice(m?.notBack.length ? { key, text: o.notBack.replace("{items}", itemsText(m.notBack)), warn: true } : null);
       if (couponGo) moveLocalCoupon(row, off(s) ? -1 : 1);
-      const after: Order = { ...row, status: s, ...(local ? { held: holdsNext } : {}), ...(m?.items ? { items: m.items } : {}) };
+      /* the archive's marks go with any status change; delivered, it keeps when (the archive's time counts from it) */
+      const { archived: _a, boardAt: _b, doneAt: _d, ...rest } = row;
+      const after: Order = { ...rest, status: s, ...(s === "delivered" ? { doneAt: Date.now() } : {}), ...(local ? { held: holdsNext } : {}), ...(m?.items ? { items: m.items } : {}) };
       return change(
         ordersNow.current.map((x) => (x.id === row.id ? after : x)),
         statusLabel(row.id, s),
@@ -691,16 +660,25 @@ export function Orders() {
         },
         /* an undo that would take the stock again only while there is enough */
         () => !stockGo || moveLocalStock(after, heldNow, true).ok,
+        /* asked first in the confirm box (or moved on from the panel or the selection bar): no Undo */
+        true,
       );
     }
     /* an order from his public store: shown at once, saved on the server, and put back if the server did not take it */
     const put = (st: StatusKey) => {
       const was = serverNow.current.find((x) => x.serverId === serverId);
       const from = was?.status;
-      serverNow.current = serverNow.current.map((x) => (x.serverId === serverId ? { ...x, status: st } : x));
-      setServerOrders((list) => list.map((x) => (x.serverId === serverId ? { ...x, status: st } : x)));
+      /* a status change takes it off the archive (the server clears the marks too: storeOrders.ts archiveSet); cancelled
+         or refunded, it goes into the archive at once (components/orderArchive.ts), as the server's next list says too */
+      const closes = setting.on && archivedAtOnce(st);
+      const moved = (x: Row): Row => (x.serverId === serverId ? { ...x, status: st, ...(x.status !== st ? { archived: closes ? Date.now() : undefined, boardAt: undefined } : {}) } : x);
+      serverNow.current = serverNow.current.map(moved);
+      setServerOrders((list) => list.map(moved));
+      /* one opened from the table's archive lists (not in the board's pages) shows its new status there too */
+      setArch((a) => a && { ...a, rows: a.rows.map(moved) });
       /* the counts follow at once (the next list brings the server's own) */
-      if (from && from !== st) setServerCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - 1), [st]: c[st] + 1 } : c));
+      /* (the counts are the board's: one that went into the archive is not counted in its new status) */
+      if (from && from !== st) setServerCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - 1), [st]: c[st] + (closes ? 0 : 1) } : c));
       /* and so does the count of the status picked (the server's, fetched once): an order moved out of it no longer
          counts, one moved into it does, so "Showing 147 of 150" can't promise orders "Load more" will never bring */
       if (was && from && from !== st)
@@ -753,6 +731,8 @@ export function Orders() {
         /* a newer change of this order is on its way: it decides what shows */
         if (!latest()) return;
         setNotice({ key, text: refusal(r) });
+        /* said in the corner too: the move may have been made on the board, with no panel open */
+        toast(refusal(r), "", true);
         /* refused: the order as the server has it; not reached: the status it had */
         if (r.why === "offline") put(was);
         else void reload();
@@ -760,35 +740,8 @@ export function Orders() {
       }
       if (r.moved) void pullOnlineKeys();
       if (r.notBack.length) setNotice({ key, text: o.notBack.replace("{items}", itemsText(r.notBack)), warn: true });
-      /* a status change sends the customer nothing, so it can be undone: the old status goes back the same way */
-      offerUndo({
-        scope: "orders",
-        label: statusLabel(row.id, s),
-        undo: async () => {
-          if (serverNow.current.find((x) => x.serverId === serverId)?.status !== s) return false;
-          const n = (changeSeq.current.get(serverId) ?? 0) + 1;
-          changeSeq.current.set(serverId, n);
-          const back = await send(was, s);
-          if (back.ok) {
-            put(was);
-            if (back.moved) void pullOnlineKeys();
-            return true;
-          }
-          if (back.why === "offline") return "offline";
-          setNotice({ key, text: refusal(back) });
-          void reload();
-          return false;
-        },
-      });
+      /* asked first in the confirm box (the customer may be told by email of the new step), so not undone */
     });
-  };
-  /* Cancelling or refunding is asked first, other statuses change right away */
-  const pickStatus = (row: Row, s: StatusKey) => {
-    if (ASK_FIRST.includes(s)) setAskStatus(s);
-    else {
-      setAskStatus(null);
-      setOrderStatus(row, s);
-    }
   };
   /* "Payment received" on a card or CliQ order from his public store (canMarkPaid): the server marks it paid and takes
      its stock then (POST /api/orders/<id>/paid), or refuses when a product no longer has enough (nothing changes). Paid,
@@ -813,6 +766,7 @@ export function Orders() {
       const paid = (x: Row): Row => (x.serverId === serverId ? { ...x, payment: "paid" } : x);
       serverNow.current = serverNow.current.map(paid);
       setServerOrders((list) => list.map(paid));
+      setArch((a) => a && { ...a, rows: a.rows.map(paid) });
       if (j?.moved === true) void pullOnlineKeys();
       return;
     }
@@ -825,8 +779,10 @@ export function Orders() {
         .then((g: { orders?: unknown } | null) => {
           const got = serverRows(g?.orders).find((x) => x.serverId === serverId);
           if (!got) return;
-          serverNow.current = serverNow.current.map((x) => (x.serverId === serverId ? got : x));
-          setServerOrders((list) => list.map((x) => (x.serverId === serverId ? got : x)));
+          const take = (x: Row): Row => (x.serverId === serverId ? got : x);
+          serverNow.current = serverNow.current.map(take);
+          setServerOrders((list) => list.map(take));
+          setArch((a) => a && { ...a, rows: a.rows.map(take) });
         })
         .catch(() => {
           /* offline: the next list brings it */
@@ -874,361 +830,667 @@ export function Orders() {
   };
   const reasonOk = deleteReasonOk(reason);
 
-  const statusList: { key: StatusKey | "all"; label: string; count: number; dot?: string }[] = [
-    { key: "all", label: o.all, count: serverCounts ? orders.length + STATUS_KEYS.reduce((n, k) => n + serverCounts[k], 0) : all.length },
-    ...STATUS_KEYS.map((k) => ({ key: k, label: o.statuses[k], count: counts[k], dot: STATUS_DOT[k] })),
-  ];
+  /* ---------------- the board (the owner's mock-up of 13 Dec 2026, V.orders) ---------------- */
+
+  /* the filter pop-up's choices, worked out from the orders on the board */
+  const ofN = of.city.size + of.prod.size + of.pay.size + of.pcs.size;
+  const pcsKey = (x: Row) => (piecesOf(x) >= 3 ? "3" : String(piecesOf(x)));
+  const ofMatch = (x: Row) =>
+    (!of.city.size || of.city.has(placeOf(x, lang))) &&
+    (!of.pay.size || (!!x.pay && of.pay.has(x.pay))) &&
+    (!of.pcs.size || of.pcs.has(pcsKey(x))) &&
+    (!of.prod.size || (x.items ?? []).some((it) => of.prod.has(it.name)));
+  const live = all.filter((x) => onBoard(x) && (BOARD_STAGES as readonly StatusKey[]).includes(x.status));
+  const byNew = (a: Row, z: Row) => z.created - a.created;
+  const columns = BOARD_STAGES.map((k) => ({ k, list: live.filter((x) => x.status === k && ofMatch(x)).sort(byNew) }));
+  const ofCities = [...new Set(live.map((x) => placeOf(x, lang)).filter(Boolean))].sort((a, z) => a.localeCompare(z, lang));
+  const ofProducts = [...new Set(live.flatMap((x) => (x.items ?? []).map((it) => it.name)))].sort((a, z) => a.localeCompare(z, lang));
+  const toggleOf = (g: keyof OrderFilter, v: string) =>
+    setOf((f) => {
+      const next = new Set(f[g]);
+      if (next.has(v)) next.delete(v);
+      else next.add(v);
+      return { ...f, [g]: next };
+    });
+  /* the pop-up sits under its button, inside the window; Esc or a click outside closes it */
+  const placeOf_ = () => {
+    const r = ofBtn.current?.getBoundingClientRect();
+    if (!r) return null;
+    const w = Math.min(380, window.innerWidth - 16);
+    const rtl = document.documentElement.dir === "rtl";
+    const x = Math.max(8, Math.min(rtl ? r.left : r.right - w, window.innerWidth - w - 8));
+    return { x, y: r.bottom + 8, h: window.innerHeight - r.bottom - 20 };
+  };
+  useEffect(() => {
+    if (!ofAt) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!ofPop.current?.contains(t) && !ofBtn.current?.contains(t)) setOfAt(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOfAt(null);
+      ofBtn.current?.focus();
+    };
+    const onResize = () => setOfAt(placeOf_());
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [ofAt]);
+
+  /* the table: every order on the board, one status, or the archived ones. Cancelled and refunded orders are in the
+     archive (components/orderArchive.ts), so their chips show them from there (that status's own archive pages), with
+     any he put back on the board. With Diwan's archive off there is no archive: they are board orders like the others,
+     with the board's own "Load more" (the archive's pages would be empty) */
+  const closedChip = setting.on && chip !== "all" && chip !== "arch" && archivedAtOnce(chip);
+  const archKey = layout === "table" && (chip === "arch" || closedChip) ? (chip === "arch" ? "view=archive" : `view=archive&status=${chip}`) : "";
+  const archRows = arch && arch.key === archKey ? arch.rows : null;
+  /* every order the page holds: the board's pages and the archive list open in the table (an archived order is only in
+     the latter), so clicking one opens it, the selection bar prints it and a status change shows on it */
+  const pageRows = archRows ? [...all, ...archRows.filter((x) => !all.some((y) => keyOf(y) === keyOf(x)))] : all;
+  const current = pageRows.find((x) => keyOf(x) === selected) ?? null;
+  /* (one moved off the archive from here is on the board again: it leaves «المؤرشفة») */
+  const archivedList = useMemo(
+    () => [...orders.filter((x) => !onBoard(x)), ...(archRows ?? []).filter((x) => !!x.archived)].sort(byNew),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orders, archRows, setting.on, setting.hours],
+  );
+  const tableRows = (
+    chip === "arch"
+      ? archivedList
+      : closedChip
+        ? [...all.filter((x) => x.status === chip), ...(archRows ?? []).filter((x) => x.status === chip && !all.some((y) => keyOf(y) === keyOf(x)))].sort(byNew)
+        : all.filter((x) => onBoard(x) && (chip === "all" || x.status === chip)).sort(byNew)
+  ).filter(ofMatch);
+  useEffect(() => {
+    setArchMore("idle");
+    if (!archKey || !serverMode()) return;
+    const req = new AbortController();
+    fetch(`/api/orders?${archKey}`, { credentials: "same-origin", cache: "no-store", signal: req.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { orders?: unknown; next?: unknown } | null) => j && setArch({ key: archKey, rows: serverRows(j.orders), next: typeof j.next === "string" ? j.next : null }))
+      .catch(() => {
+        /* offline: the ones kept in this browser */
+      });
+    return () => req.abort();
+  }, [archKey]);
+  /* "Load more" under the archive's chips: the next older page of that list, added below */
+  const loadArchMore = () => {
+    if (!arch || arch.key !== archKey || !arch.next || archMore === "busy") return;
+    const { key, next } = arch;
+    setArchMore("busy");
+    fetch(`/api/orders?${key}&before=${encodeURIComponent(next)}`, { credentials: "same-origin", cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { orders?: unknown; next?: unknown } | null) => {
+        if (!j || !Array.isArray(j.orders)) return setArchMore("failed");
+        const more = serverRows(j.orders);
+        const after = typeof j.next === "string" ? j.next : null;
+        /* another chip picked meanwhile: its own list is left as it is */
+        setArch((a) => (a && a.key === key ? { key, rows: upsert(a.rows, more), next: after } : a));
+        setArchMore("idle");
+      })
+      .catch(() => setArchMore("failed"));
+  };
+
+  /* the board fits the window with no page scroll (wip/fit-board.js): the columns take the height left under the title,
+     the archive box and the line under it; a stage with many orders scrolls inside its own column */
+  useEffect(() => {
+    if (layout !== "board") return;
+    const fit = () => {
+      const bd = boardRef.current;
+      const col = bd?.querySelector<HTMLElement>(".ob-col");
+      const wrap = wrapRef.current;
+      if (!bd || !col || !wrap) return;
+      const pad = parseFloat(getComputedStyle(wrap.closest("main") ?? wrap).paddingBottom) || 0;
+      for (let i = 0; i < 2; i++) {
+        const bottom = wrap.getBoundingClientRect().bottom + window.scrollY + pad;
+        const h = Math.min(640, Math.max(240, Math.floor(col.offsetHeight + (window.innerHeight - bottom))));
+        if (Math.abs(h - col.offsetHeight) < 1) break;
+        bd.style.setProperty("--board-h", `${h}px`);
+      }
+    };
+    fit();
+    let t = 0;
+    const onResize = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(fit, 60);
+    };
+    window.addEventListener("resize", onResize);
+    void document.fonts?.ready.then(fit);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.clearTimeout(t);
+    };
+  }, [layout, serverState]);
+
+  /* a move asks first (the confirm box); the customer is told by email when his store order has one */
+  const askMove = (row: Row, to: StatusKey) =>
+    setAsk({
+      title: b.changeTitle,
+      number: row.id,
+      customer: row.customer,
+      from: { status: row.status, label: o.statuses[row.status] },
+      to: { status: to, label: o.statuses[to] },
+      /* PARITY: the order-step emails (build-notify) send it; the line shows for store orders with an email */
+      mail: !!row.serverId && !!row.email,
+      yes: b.proceed,
+      onYes: () => {
+        setOrderStatus(row, to);
+        toast(b.updated.replace("{n}", String(row.id)), o.statuses[to]);
+      },
+    });
+  const shakeAt = (at: string) => setShake((x) => ({ at, n: (x?.n ?? 0) + 1 }));
+  const skipText = (row: Row) => {
+    const nx = nextStage(row.status);
+    return `${b.noSkip}${nx ? `\n${b.noSkipMove.replace("{status}", o.statuses[nx])}` : ""}`;
+  };
+
+  /* Archiving: only delivered orders, and only while Diwan has the archive on. A store order goes through the server
+     (POST /api/orders/archive); one kept in this browser keeps its mark there. It stays a delivered order everywhere
+     else (home page, Reports, Dukkan's commission). */
+  const archiveRows = async (rows: Row[]): Promise<boolean> => {
+    if (!setting.on || !rows.length || rows.some((x) => x.status !== "delivered")) return false;
+    const now = Date.now();
+    const locals = rows.filter((x) => !x.serverId).map((x) => x.id);
+    if (locals.length) change(ordersNow.current.map((x) => (locals.includes(x.id) ? { ...x, archived: now, boardAt: undefined } : x)), (l) => undoWords[l].added(0), undefined, undefined, true);
+    const ids = rows.flatMap((x) => (x.serverId ? [x.serverId] : []));
+    if (!ids.length) return true;
+    const mark = (on: boolean) => {
+      const put = (x: Row): Row => (x.serverId && ids.includes(x.serverId) ? { ...x, archived: on ? now : undefined } : x);
+      serverNow.current = serverNow.current.map(put);
+      setServerOrders((list) => list.map(put));
+      setArch((a) => a && { ...a, rows: a.rows.map(put) });
+      setServerCounts((c) => (c ? { ...c, delivered: Math.max(0, c.delivered + (on ? -ids.length : ids.length)) } : c));
+    };
+    mark(true);
+    try {
+      const r = await fetch("/api/orders/archive", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, archived: true }) });
+      if (r.ok) return true;
+    } catch {
+      /* offline: put back below */
+    }
+    mark(false);
+    toast(o.statusFailed, "", true);
+    return false;
+  };
+  /* the delivered card flies into the archive box's icon, the box gulps it (wip mock-up archBind) */
+  const flyToArchive = (row: Row, done: () => void) => {
+    const card = document.querySelector<HTMLElement>(`[data-order-key="${keyOf(row)}"]`);
+    const icon = document.querySelector<HTMLElement>(".ob-strip .as-ic");
+    if (!card || !icon || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+    const c = card.getBoundingClientRect();
+    const d = icon.getBoundingClientRect();
+    const g = card.cloneNode(true) as HTMLElement;
+    g.classList.remove("drag");
+    g.style.cssText = `position:fixed;margin:0;z-index:200;pointer-events:none;left:${c.left}px;top:${c.top}px;width:${c.width}px;transform-origin:center`;
+    (card.closest(".ob") ?? document.body).appendChild(g);
+    card.style.visibility = "hidden";
+    const dx = d.left + d.width / 2 - (c.left + c.width / 2);
+    const dy = d.top + d.height / 2 - (c.top + c.height / 2);
+    g.animate(
+      [
+        { transform: "translate(0,0) scale(1) rotate(0)", opacity: 1 },
+        { transform: `translate(${dx * 0.55}px,${dy * 0.55 - 60}px) scale(.55) rotate(-8deg)`, opacity: 1, offset: 0.55 },
+        { transform: `translate(${dx}px,${dy}px) scale(.06) rotate(-18deg)`, opacity: 0.2 },
+      ],
+      { duration: 620, easing: "cubic-bezier(.5,0,.75,0)", fill: "forwards" },
+    );
+    window.setTimeout(() => {
+      g.remove();
+      card.style.visibility = "";
+      done();
+    }, 640);
+  };
+  const dropOnArchive = (row: Row) => {
+    if (row.status !== "delivered") {
+      shakeAt("arch");
+      return toast(b.archiveNope, b.archiveFirst, true);
+    }
+    flyToArchive(row, () => {
+      void archiveRows([row]).then((ok) => {
+        if (!ok) return;
+        setGulp((n) => n + 1);
+        toast(b.archivedOne.replace("{n}", String(row.id)), b.archivedOneHint);
+      });
+    });
+  };
+
+  /* clicking an order: Ctrl/⌘+click starts the selection with it (like files in Windows); while selecting, a click picks
+     or unpicks it; otherwise it opens its panel */
+  const pick = (row: Row) => (e: React.MouseEvent | React.KeyboardEvent) => {
+    const k = keyOf(row);
+    const toggle = () =>
+      setSel((s0) => {
+        const s1 = new Set(s0);
+        if (s1.has(k)) s1.delete(k);
+        else s1.add(k);
+        return s1;
+      });
+    if (!selMode && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      setSelMode(true);
+      return toggle();
+    }
+    if (selMode) return toggle();
+    setSelected(k);
+  };
+  const selectAll = (rows: Row[]) => {
+    const keys = rows.map(keyOf);
+    setSel((s0) => {
+      const every = keys.every((k) => s0.has(k));
+      const s1 = new Set(s0);
+      keys.forEach((k) => (every ? s1.delete(k) : s1.add(k)));
+      return s1;
+    });
+  };
+  const allPicked = (rows: Row[]) => rows.length > 0 && rows.every((x) => sel.has(keyOf(x)));
+  const picked = pageRows.filter((x) => sel.has(keyOf(x)));
+  const anyNext = picked.some((x) => nextStage(x.status));
+  const allDone = picked.length > 0 && picked.every((x) => x.status === "delivered") && setting.on;
+  const endSelection = () => {
+    setSelMode(false);
+    setSel(new Set());
+  };
+  const bulkNext = () => {
+    let moved = 0;
+    picked.forEach((x) => {
+      const nx = nextStage(x.status);
+      if (!nx) return;
+      setOrderStatus(x, nx);
+      moved += 1;
+    });
+    toast(b.movedNext.replace("{x}", String(moved)), moved < picked.length ? b.movedNextKept : b.movedNextEach);
+    setSel(new Set());
+  };
+  const bulkArchive = () => {
+    const rows = picked;
+    void archiveRows(rows).then((ok) => ok && toast(rows.length === 1 ? b.archivedOne.replace("{n}", String(rows[0].id)) : b.archivedMany.replace("{x}", String(rows.length)), rows.length === 1 ? b.archivedOneHint : b.archivedManyHint));
+    endSelection();
+  };
+
+  /* the archive's rule, as the board's «?» and the table's «المؤرشفة» say it */
+  const whenWords = (h: number) => (lang === "en" ? b.archiveWhen(h).replace(/^After/, "after") : b.archiveWhen(h));
+  const rule = !setting.on ? "" : setting.hours > 0 ? b.ruleAuto(whenWords(setting.hours)) : b.ruleManual;
+
+  /* the manual order panel's lists, read when it opens: his products, each way's cities and fees */
+  const manual = useMemo(() => {
+    if (!creating) return null;
+    const ship = loadSetup()?.shipping;
+    let products: ReturnType<typeof parseList<NonNullable<ReturnType<typeof cleanProduct>>>> = [];
+    try {
+      products = parseList(localStorage.getItem("seen-products"), cleanProduct);
+    } catch {
+      /* storage blocked: no products to pick */
+    }
+    return {
+      products,
+      cities: { dukkan: shipCityLists(platform), own: ownCities(ship?.cities) },
+      fees: { dukkan: platform.dukkan_ship.price, own: typeof ship?.fee === "number" ? ship.fee : null },
+      way: ship?.mode === "own" ? ("own" as const) : ("dukkan" as const),
+    };
+  }, [creating, platform]);
+
+  const loading = serverState === "loading";
+  /* under the archive's chips: their own "Load more" (the board's pages are not theirs) */
+  const archLine = archRows && (!!arch?.next || archMore === "failed") && (
+    <div className="mt-3 flex flex-col items-center gap-2 text-sm">
+      {arch?.next && (
+        <button type="button" onClick={loadArchMore} disabled={archMore === "busy"} className="ob-btn ob-btn--ghost ob-btn--sm">
+          {archMore === "busy" ? o.loadingMore : o.loadMore}
+        </button>
+      )}
+      {archMore === "failed" && <p role="alert" className="text-xs text-rose-600">{o.moreFailed}</p>}
+    </div>
+  );
+  const moreLine = pager && pager.total > 0 && (pager.n < pager.total || !!pager.more) && (
+    <div className="mt-3 flex flex-col items-center gap-2 text-sm">
+      <p className="text-xs text-muted">{pager.words.replace("{n}", String(pager.n)).replace("{total}", String(pager.total))}</p>
+      {pager.more && (
+        <button type="button" onClick={loadMore} disabled={moreLoading} className="ob-btn ob-btn--ghost ob-btn--sm">
+          {moreLoading ? o.loadingMore : o.loadMore}
+        </button>
+      )}
+      {moreFailed && <p role="alert" className="text-xs text-rose-600">{o.moreFailed}</p>}
+    </div>
+  );
 
   return (
     <div className="dash min-h-screen bg-page">
       <Suspense fallback={null}>
         <OpenFromAddress onOpen={setWantOpen} />
       </Suspense>
-      <DashboardBar
-        active="orders"
-        subtabs={o.tabs}
-        subHrefs={["/orders", "/orders/invoices"]}
-        activeSub={0}
-      />
+      <DashboardBar active="orders" subtabs={o.tabs} subHrefs={["/orders", "/orders/invoices"]} activeSub={0} />
 
-      <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
-        <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-0 flex-1">
-          <svg viewBox="0 0 24 24" className="pointer-events-none absolute start-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={o.searchPh} aria-label={o.searchPh} className={`${field} h-12 ps-12`} />
-        </div>
-          {/* a new order's number follows his store's orders: it waits until they are in */}
-          <button type="button" onClick={() => setCreating(true)} disabled={serverState !== "ready"} title={serverState !== "ready" ? o.newOrderWait : undefined} className="h-12 shrink-0 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep disabled:cursor-not-allowed disabled:opacity-50"> + {o.newOrder} </button>
+      <main data-lang-fade className="ob mx-auto max-w-[1720px] px-5 py-8 md:px-10">
+        {/* PARITY: use <PageHead> (eyebrow pill + icon, title with the accent word, the line under it) */}
+        <span className="ob-eyebrow ob-reveal">
+          <TwoTone {...IC.orders} size={15} />
+          {b.eyebrow}
+        </span>
+        <div className="ob-head ob-reveal">
+          <div>
+            <h1>
+              {b.titleA}
+              <span className="ob-accent">{b.titleAccent}</span>
+              <span className="ob-help">
+                <button type="button" aria-label={b.helpTitle} aria-describedby="ob-help-tip">
+                  <TwoTone {...IC.help} size={22} />
+                </button>
+                <span id="ob-help-tip" className="ob-tip" role="tooltip">
+                  <b>{b.helpTitle}</b>
+                  <span>{b.helpText}{rule}</span>
+                </span>
+              </span>
+            </h1>
+            <p>{b.sub}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              ref={ofBtn}
+              type="button"
+              className={`ob-btn ob-btn--ghost${ofN ? " ob-btn--onf" : ""}`}
+              aria-haspopup="dialog"
+              aria-expanded={!!ofAt}
+              onClick={() => setOfAt((x) => (x ? null : placeOf_()))}
+            >
+              <TwoTone {...IC.filter} size={18} />
+              <span>{b.filter}</span>
+              {ofN > 0 && <span className="ob-count">{ofN}</span>}
+            </button>
+            <button type="button" className={`ob-btn ob-btn--ghost${selMode ? " ob-btn--on" : ""}`} aria-pressed={selMode} onClick={() => (selMode ? endSelection() : setSelMode(true))}>
+              {selMode ? b.doneSelecting : b.select}
+            </button>
+            {/* PARITY: use <GlidingPill> (the shared gliding pill) */}
+            <div className="ob-tabs" role="group">
+              <button type="button" aria-pressed={layout === "board"} onClick={() => setLayout("board")}>{b.board}</button>
+              <button type="button" aria-pressed={layout === "table"} onClick={() => setLayout("table")}>{b.table}</button>
+            </div>
+            {/* a new order's number follows his store's orders: it waits until they are in */}
+            <button type="button" className="ob-btn ob-btn--ink" onClick={() => setCreating(true)} disabled={serverState !== "ready"} title={serverState !== "ready" ? o.newOrderWait : undefined}>
+              + {o.newOrder}
+            </button>
+          </div>
         </div>
 
-        <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,22rem)_minmax(0,1fr)]">
-          {/* Statuses */}
-          <section className={`${card} overflow-hidden`}>
-            <ul className="max-lg:flex max-lg:overflow-x-auto">
-              {statusList.map((s) => (
-                <li key={s.key} className="max-lg:shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setFilter(s.key)}
-                    aria-pressed={filter === s.key}
-                    className={`flex w-full items-center gap-3 px-4 py-3.5 text-sm transition-colors max-lg:whitespace-nowrap ${filter === s.key ? "bg-black/[0.07] font-bold dark:bg-white/[0.1]" : "text-muted hover:bg-fg/[0.05] hover:text-fg"}`}
+        {/* the first list of his store orders did not come: said, with "Try again" */}
+        {serverState === "failed" && (
+          <p role="alert" className="mb-3 text-sm text-rose-600">
+            {o.loadFailed}{" "}
+            <button type="button" onClick={() => retryServer.current()} className="font-semibold underline">{o.retry}</button>
+          </p>
+        )}
+
+        {layout === "board" ? (
+          <div ref={wrapRef}>
+            <div ref={boardRef} className={`ob-board ob-reveal${selMode ? " ob-sel" : ""}`}>
+              {columns.map(({ k, list }) => {
+                const state = !drag ? "" : drag.status === k ? "home" : canMove(drag.status, k) ? "can" : "cant";
+                const isOver = over === k;
+                return (
+                  <section
+                    key={`${k}-${shake?.at === k ? shake.n : 0}`}
+                    data-dsb-gap
+                    aria-label={o.statuses[k]}
+                    className={`ob-col ${state}${isOver ? (state === "cant" ? " over-no" : state === "can" ? " over" : "") : ""}${shake?.at === k ? " shake" : ""}`}
+                    data-no={state === "cant" && drag ? skipText(drag) : undefined}
+                    onDragOver={(e) => {
+                      if (!drag) return;
+                      e.preventDefault();
+                      if (over !== k) setOver(k);
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((x) => (x === k ? null : x));
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const row = drag;
+                      setDrag(null);
+                      setOver(null);
+                      if (!row || row.status === k) return;
+                      if (!canMove(row.status, k)) {
+                        shakeAt(k);
+                        const nx = nextStage(row.status);
+                        return toast(b.noSkip, nx ? b.noSkipMove.replace("{status}", o.statuses[nx]) : "", true);
+                      }
+                      askMove(row, k);
+                    }}
                   >
-                    {s.dot ? <span className={`h-2 w-2 shrink-0 rounded-full ${s.dot}`} /> : <span className="h-2 w-2 shrink-0" />}
-                    <span className="flex-1 text-start">{s.label}</span>
-                    {/* the counts wait for the store's orders: never a count of the hand-added ones alone */}
-                    {serverState === "loading" ? <Skeleton className="h-3 w-5 !rounded" /> : <span dir="ltr" className="text-xs">{s.count}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          {/* Orders */}
-          <section className={`${card} overflow-hidden`}>
-            {/* the first list of his store orders did not come: said, with "Try again" (above the orders kept in this
-                browser when there are some, in place of "No orders yet" when there are none) */}
-            {serverState === "failed" && (
-              <p role="alert" className={`px-5 text-center text-sm text-rose-600 ${all.length === 0 ? "py-14" : "border-b border-fg/10 py-4"}`}>
-                {o.loadFailed}{" "}
-                <button type="button" onClick={() => retryServer.current()} className="font-semibold underline">{o.retry}</button>
-              </p>
-            )}
-            {all.length === 0 && serverState === "failed" ? null : serverState === "loading" ? (
-              /* the store's orders are still on their way: the loading look, never "No orders yet" nor only the orders
-                 kept in this browser before the server answered */
-              <div role="status" aria-label={o.loadingMore} className="divide-y divide-fg/10">
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <div key={i} className="flex items-center gap-3 px-5 py-4">
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <Skeleton className="h-4 w-2/3" />
-                      <Skeleton className="h-3 w-1/3" />
-                    </div>
-                    <Skeleton className="h-6 w-16" />
-                  </div>
-                ))}
-              </div>
-            ) : shown.length === 0 ? (
-              <div className="px-5 py-14 text-center">
-                <p className="font-bold">{all.length === 0 ? o.listEmpty : o.noMatch}</p>
-                {all.length === 0 && <p className="mx-auto mt-1 max-w-xs text-sm text-muted">{o.listEmptyHint}</p>}
-                {all.length === 0 && (
-                  <button type="button" onClick={() => setCreating(true)} className="mt-5 rounded-xl border border-primary/60 px-5 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-white">
-                    {o.newOrder}
-                  </button>
-                )}
-              </div>
-            ) : (
-              <ul className="divide-y divide-fg/10">
-                {shown.map((x) => (
-                  <li key={keyOf(x)}>
-                    <button
-                      type="button"
-                      onClick={() => setSelected(keyOf(x))}
-                      aria-current={selected === keyOf(x)}
-                      className={`w-full px-5 py-4 text-start transition-colors ${selected === keyOf(x) ? "bg-black/[0.07] dark:bg-white/[0.1]" : "hover:bg-fg/[0.05]"}`}
-                    >
-                      <span className="flex items-center justify-between gap-3">
-                        <span dir="auto" className="truncate font-semibold ltr:text-left rtl:text-right">{x.customer}</span>
-                        <span dir="ltr" className="shrink-0 text-xs text-muted">#{x.id}</span>
-                      </span>
-                      <span className="mt-1.5 flex items-center justify-between gap-3 text-xs text-muted">
-                        <span className="inline-flex items-center gap-2">
-                          <span className={`h-2 w-2 rounded-full ${STATUS_DOT[x.status]}`} />
-                          {statusName(x, x.status, o)}
-                        </span>
-                        <span>{dateOf(x.created)}</span>
-                      </span>
-                      <span className="mt-1 flex items-center justify-between gap-3">
-                        <span dir="ltr" className="text-sm font-bold">
-                          {fmt(x.total)} <small className="font-semibold opacity-70">{o.currency}</small>
-                        </span>
-                        {/* how a store order is paid; a new cash order already says it in its status, a cancelled one needs none */}
-                        {(() => {
-                          const p = payLine(x, o);
-                          if (!p) return x.payment === "test" ? <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">{o.testOrder}</span> : null;
-                          if (p.tone === "off" || (p.tone === "due" && x.status === "pending")) return null;
-                          const tone = p.tone === "paid" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : p.tone === "test" ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-fg/10 text-fg";
-                          return <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${tone}`}>{p.text}</span>;
-                        })()}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {/* the orders from his store page come a page at a time: how many are loaded, and the older ones on request */}
-            {/* with a status or a search picked, it counts those orders only (`view`); nothing until their count came, and
-                nothing once every order is loaded (the list then shows them all) */}
-            {pager && pager.total > 0 && (pager.n < pager.total || !!pager.more) && (
-              <div className="flex flex-col items-center gap-2 border-t border-fg/10 px-5 py-4 text-sm">
-                <p className="text-xs text-muted">{pager.words.replace("{n}", String(pager.n)).replace("{total}", String(pager.total))}</p>
-                {pager.more && (
-                  <button type="button" onClick={loadMore} disabled={moreLoading} className="rounded-xl border border-fg/20 px-5 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">
-                    {moreLoading ? o.loadingMore : o.loadMore}
-                  </button>
-                )}
-                {moreFailed && <p role="alert" className="text-xs text-rose-600">{o.moreFailed}</p>}
-              </div>
-            )}
-          </section>
-
-          {/* Details */}
-          <section className={`${card} min-h-[20rem] p-5 sm:p-7`}>
-            {!current ? (
-              <p className="grid min-h-[16rem] place-items-center text-center text-sm text-muted">{o.pickOne}</p>
-            ) : (
-              <div>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-extrabold">{o.details}</h2>
-                    <p className="mt-1 text-2xl font-extrabold">{current.customer}</p>
-                    {/* reaching the customer: a call or WhatsApp (with a first message about this order), or an email */}
-                    {current.phone && (() => {
-                      const dial = dialOf(current.phone);
-                      const store = loadSetup()?.name?.trim() ?? "";
-                      const text = (store ? o.waText.replace("{store}", store) : o.waTextNoStore).replace("{n}", String(current.id));
-                      return (
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-                          <bdi dir="ltr">{current.phone}</bdi>
-                          {dial && <a href={`tel:${dial.tel}`} className={contactBtn}>{o.call}</a>}
-                          {dial?.wa && <a href={`https://wa.me/${dial.wa}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer" className={contactBtn}>{o.whatsapp}</a>}
-                        </div>
-                      );
-                    })()}
-                    {current.email && (
-                      <p className="mt-1 text-start text-sm text-muted">
-                        {EMAIL_LINK.test(current.email) ? (
-                          <a href={`mailto:${current.email}`} className="rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"><bdi dir="ltr">{current.email}</bdi></a>
-                        ) : (
-                          <bdi dir="ltr">{current.email}</bdi>
-                        )}
-                      </p>
-                    )}
-                    {current.fulfil === "pickup" ? <p className="mt-1 text-sm text-muted">{o.pickedUp}</p> : (current.city || current.address) && <p dir="auto" className="mt-1 text-sm text-muted">{[current.city && inLang(current.city, KNOWN_CITIES, lang), current.address].filter(Boolean).join(" · ")}</p>}
-                  </div>
-                  <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold ${current.status === "pending" ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-fg/10 text-fg"}`}>
-                    <span className={`h-2 w-2 rounded-full ${STATUS_DOT[current.status]}`} />
-                    {statusName(current, current.status, o)}
-                  </span>
-                </div>
-
-                <dl className="mt-6 grid gap-5 border-t border-fg/10 pt-6 sm:grid-cols-3">
-                  {[
-                    [o.orderNo, <span key="n" dir="ltr">#{current.id}</span>],
-                    [o.date, dateOf(current.created, true)],
-                    [o.channel, current.source !== undefined && current.channel === 0 ? `${o.channels[0]} · ${o.sources[current.source]}` : o.channels[current.channel]],
-                  ].map(([k, v], idx) => (
-                    <div key={idx}>
-                      <dt className="text-xs text-muted">{k}</dt>
-                      <dd className="mt-1 text-sm font-semibold">{v}</dd>
-                    </div>
-                  ))}
-                </dl>
-
-                {/* an order Dukkan Ship delivers: where its delivery is */}
-                {current.ship && (
-                  <div className={`mt-6 rounded-xl px-4 py-3 ${current.ship.state === "delivered" ? "bg-emerald-500/10" : current.ship.state === "failed" ? "bg-rose-500/10" : "bg-soft/70"}`}>
-                    <p className="text-xs text-muted">{o.shipTitle}</p>
-                    <p className={`mt-1 text-sm font-semibold ${current.ship.state === "delivered" ? "text-emerald-700 dark:text-emerald-300" : current.ship.state === "failed" ? "text-rose-700 dark:text-rose-300" : ""}`}>
-                      {o.shipStates[current.ship.state]}
-                      {current.ship.at ? <span className="ms-2 text-xs font-normal text-muted">{dateOf(current.ship.at, true)}</span> : null}
-                    </p>
-                    {current.ship.note && <p dir="auto" className="mt-1 text-sm">{o.shipWhy}: {current.ship.note}</p>}
-                  </div>
-                )}
-
-                {/* what the customer wrote for the store at checkout */}
-                {current.note && (
-                  <div className="mt-6 rounded-xl bg-soft/70 px-4 py-3">
-                    <p className="text-xs text-muted">{o.note}</p>
-                    <p dir="auto" className="mt-1 whitespace-pre-line text-sm">{current.note}</p>
-                  </div>
-                )}
-
-                {current.items && current.items.length > 0 && (
-                  <div className="mt-6">
-                    <h3 className="text-sm font-bold">{o.items}</h3>
-                    <ul className="mt-3 divide-y divide-fg/10 rounded-xl ring-1 ring-fg/10">
-                      {current.items.map((it, n) => (
-                        <li key={n} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-                          <span className="flex min-w-0 items-center gap-3 font-semibold">
-                            {/* the store's own placeholder when the product has no photo */}
-                            <ProductPhoto src={it.image} hue={noPhotoHue(it.id)} className="h-12 w-12 shrink-0 rounded-lg ring-1 ring-black/10" />
-                            <span className="min-w-0">
-                              {it.name} <span dir="ltr" className="whitespace-nowrap font-bold text-muted">×{it.qty}</span>
-                              {/* the size the customer chose (clothing and shoes) */}
-                              {it.size && <span className="mt-0.5 block text-xs font-semibold text-muted">{o.size}: <bdi>{it.size}</bdi></span>}
-                            </span>
-                          </span>
-                          <span dir="ltr" className="shrink-0 font-bold">
-                            {fmt(it.price * it.qty)} <small className="text-xs opacity-70">{o.currency}</small>
-                          </span>
-                        </li>
-                      ))}
-                      {/* the subtotal before the coupon and the delivery, as on the customer's receipt, so the lines add up
-                          to the total */}
-                      {(current.coupon || (current.delivery !== undefined && current.fulfil !== "pickup")) && (
-                        <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold">
-                          <span>{lang === "ar" ? "المجموع" : "Subtotal"}</span>
-                          <span dir="ltr" className="shrink-0 font-bold">{fmt(current.items.reduce((n, it) => n + it.qty * it.price, 0))} <small className="text-xs opacity-70">{o.currency}</small></span>
-                        </li>
-                      )}
-                      {/* the coupon the customer used at checkout (the total is already after it) */}
-                      {current.coupon && (
-                        <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-                          <span>{lang === "ar" ? "كود الخصم" : "Coupon"} <span dir="ltr" className="font-bold">{current.coupon.code}</span></span>
-                          <span dir="ltr" className="shrink-0 font-bold">−{fmt(current.coupon.discount)} <small className="text-xs opacity-70">{o.currency}</small></span>
-                        </li>
-                      )}
-                      {/* an order from his store: the delivery it was charged (in the total), so the lines add up to it.
-                          Nothing charged: "Free", or, delivered by his own courier with no fee set (not free by his offer
-                          or a free delivery coupon), the store confirms the fee, as the customer was told */}
-                      {current.delivery !== undefined && current.fulfil !== "pickup" && (() => {
-                        /* what the order was told when it was placed (kept with it since); an older order: worked out from the settings now */
-                        const ship = current.delivery === 0 && current.feeOpen === undefined ? loadSetup()?.shipping : null;
-                        const fd = ship ? loadFreeDelivery() : null;
-                        const sub = (current.items ?? []).reduce((n, it) => n + it.qty * it.price, 0);
-                        const open = current.delivery === 0 && current.feeOpen !== undefined ? current.feeOpen : !!ship && ship.mode === "own" && ship.fee === undefined && !(current.coupon && current.coupon.discount === 0) && !(fd && freeDeliveryFor(fd, sub, current.coupon?.discount ?? 0));
-                        return (
-                          <li className="flex items-center justify-between gap-4 px-4 py-3 text-sm font-semibold">
-                            <span>{lang === "ar" ? "التوصيل" : "Delivery"}</span>
-                            <span dir={current.delivery > 0 ? "ltr" : "auto"} className="shrink-0 font-bold">
-                              {current.delivery > 0 ? <>{fmt(current.delivery)} <small className="text-xs opacity-70">{o.currency}</small></> : open ? (lang === "ar" ? "يؤكدها المتجر" : "Confirmed by the store") : lang === "ar" ? "مجاني" : "Free"}
-                            </span>
-                          </li>
-                        );
-                      })()}
-                    </ul>
-                  </div>
-                )}
-
-                <div className="mt-6 flex items-center justify-between gap-4 rounded-xl bg-soft/70 px-4 py-4">
-                  <div>
-                    {/* A cancelled order was never paid, a refunded one was paid back */}
-                    {/* an order from his store: how the customer pays (payLine): cash on delivery or pickup, "Paid (cash)" once
-                        delivered; card and CliQ take nothing yet */}
-                    {(() => {
-                      const p = payLine(current, o);
-                      if (p) return (
-                        <>
-                          <p className={`text-sm font-bold ${p.tone === "paid" ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{p.text}</p>
-                          {p.hint && <p className="mt-0.5 text-xs text-muted">{p.hint}</p>}
-                        </>
-                      );
-                      return (
-                        <>
-                          <p className="text-sm font-bold">{current.payment === "test" ? o.testOrder : current.status === "pending" ? o.unpaid : current.status === "cancelled" ? o.cancelledPay : current.status === "refunded" ? o.refundedPay : o.paid}</p>
-                          {current.payment === "test" ? <p className="mt-0.5 text-xs text-muted">{o.testOrderHint}</p> : current.status === "pending" && <p className="mt-0.5 text-xs text-muted">{o.paymentHint}</p>}
-                        </>
-                      );
-                    })()}
-                  </div>
-                  <p dir="ltr" className="text-xl font-extrabold">
-                    {fmt(current.total)} <small className="text-xs font-bold opacity-70">{o.currency}</small>
-                  </p>
-                </div>
-
-                {/* a card or CliQ order from his store: he marks it paid once the customer paid him (it takes the stock then) */}
-                {canMarkPaid(current) && (
-                  <div className="mt-4">
-                    {!askPaid ? (
-                      <button type="button" onClick={() => setAskPaid(true)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700">{o.payReceived}</button>
-                    ) : (
-                      <div role="alert" className="flex flex-wrap items-center gap-3">
-                        <p className="text-sm font-semibold">{o.payReceivedAsk}</p>
-                        <button type="button" disabled={!!paying} onClick={() => void markPaid(current)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60">
-                          {paying === current.serverId ? o.paySaving : o.payReceivedYes}
+                    <h3>
+                      <StagePill status={k} label={o.statuses[k]} />
+                      {selMode && list.length > 0 && (
+                        <button type="button" className={`ob-selcol${allPicked(list) ? " on" : ""}`} title={b.selectStage} aria-label={b.selectAll} aria-pressed={allPicked(list)} onClick={() => selectAll(list)}>
+                          <span className="ob-ck" />
                         </button>
-                        <button type="button" disabled={!!paying} onClick={() => setAskPaid(false)} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">{o.payReceivedNo}</button>
-                      </div>
+                      )}
+                      <span className="n">{loading ? "" : ofN ? list.length : Math.max(list.length, counts[k as Stage])}</span>
+                    </h3>
+                    {loading ? (
+                      [0, 1].map((i) => <Skeleton key={i} className="mb-2 h-[86px] w-full !rounded-[14px]" />)
+                    ) : list.length ? (
+                      list.map((x, i) => (
+                        <OrderCard
+                          key={keyOf(x)}
+                          row={x}
+                          lang={lang}
+                          index={i}
+                          selecting={selMode}
+                          on={sel.has(keyOf(x))}
+                          dragging={!!drag && keyOf(drag) === keyOf(x)}
+                          draggable={!selMode}
+                          onOpen={pick(x)}
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData("text/plain", String(x.id));
+                            e.dataTransfer.effectAllowed = "move";
+                            setDrag(x);
+                          }}
+                          onDragEnd={() => {
+                            setDrag(null);
+                            setOver(null);
+                          }}
+                        />
+                      ))
+                    ) : (
+                      <div className="ob-empty-col">{b.dropHere}</div>
                     )}
-                  </div>
-                )}
-
-                <div className="mt-6 max-w-xs">
-                  <label htmlFor="o-status" className="mb-2 block text-sm font-semibold">{o.changeStatus}</label>
-                  <select id="o-status" value={askStatus ?? current.status} onChange={(e) => pickStatus(current, e.target.value as StatusKey)} className={`${field} h-11`}>
-                    {STATUS_KEYS.map((k) => <option key={k} value={k}>{statusName(current, k, o)}</option>)}
-                  </select>
-                </div>
-                {/* moved on before its payment was marked received: it takes no stock until then */}
-                {canMarkPaid(current) && CONFIRMED_STATUSES.includes(current.status) && current.ship?.state !== "delivered" && <p role="status" className="mt-3 text-sm font-semibold text-amber-700 dark:text-amber-400">{o.payNotYet}</p>}
-                {askStatus && (
-                  <div role="alert" className="mt-3 flex flex-wrap items-center gap-3">
-                    <p className="text-sm text-rose-600">{o.statusAsk.replace("{status}", o.statuses[askStatus])}</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOrderStatus(current, askStatus);
-                        setAskStatus(null);
-                      }}
-                      className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700"
-                    >
-                      {o.statusYes}
-                    </button>
-                    <button type="button" onClick={() => setAskStatus(null)} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft">{o.statusNo}</button>
-                  </div>
-                )}
-
-                {notice?.key === keyOf(current) && <p role={notice.warn ? "status" : "alert"} className={`mt-3 text-sm ${notice.warn ? "text-amber-700 dark:text-amber-400" : "text-rose-600"}`}>{notice.text}</p>}
-
-                {/* an order from his public store stays on the server: it is cancelled, not deleted */}
-                {!current.serverId && (
-                  <div className="mt-8 border-t border-fg/10 pt-5">
-                    <button type="button" onClick={() => setConfirmDelete(true)} className="rounded-lg border border-rose-500/50 px-4 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{o.delete}</button>
-                  </div>
-                )}
-              </div>
+                  </section>
+                );
+              })}
+            </div>
+            {/* the archive box under the board: drop a delivered order on it, or click it to open the Archive page.
+                Gone while Diwan has the archive switched off (platform setting order_archive). */}
+            {setting.on && (
+              <button
+                key={`arch-${shake?.at === "arch" ? shake.n : 0}-${gulp}`}
+                type="button"
+                className={`ob-strip${drag ? (drag.status === "delivered" ? " ready" : " nope") : ""}${over === "arch" && drag?.status === "delivered" ? " over" : ""}${gulp ? " gulp" : ""}${shake?.at === "arch" ? " shake" : ""}`}
+                onClick={() => router.push("/orders/archive")}
+                onDragOver={(e) => {
+                  if (!drag) return;
+                  e.preventDefault();
+                  if (over !== "arch") setOver("arch");
+                }}
+                onDragLeave={() => setOver((x) => (x === "arch" ? null : x))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const row = drag;
+                  setDrag(null);
+                  setOver(null);
+                  if (row) dropOnArchive(row);
+                }}
+              >
+                <span className="as-ic"><TwoTone {...IC.archive} size={30} /></span>
+                <span className="as-t">
+                  <b>{b.archive}</b>
+                  <small>{!drag ? b.archiveIdle : drag.status === "delivered" ? b.archiveDrop : b.archiveNope}</small>
+                </span>
+                <span className="as-go">
+                  {b.archiveOpen} <span aria-hidden>{lang === "ar" ? "←" : "→"}</span>
+                </span>
+              </button>
             )}
-          </section>
-        </div>
+            {moreLine}
+          </div>
+        ) : (
+          <div className="ob-cardbox ob-reveal">
+            {/* PARITY: use <GlidingPill> for the chips */}
+            <div className="ob-chips mb-3" role="group">
+              {([["all", b.all], ...BOARD_STAGES.map((k) => [k, o.statuses[k]]), ...(setting.on ? [["arch", b.archived]] : []), ["cancelled", o.statuses.cancelled], ["refunded", o.statuses.refunded]] as [StatusKey | "all" | "arch", string][]).map(([k, l]) => (
+                <button key={k} type="button" className="ob-chip" aria-pressed={chip === k} onClick={() => setChip(k)}>{l}</button>
+              ))}
+            </div>
+            {chip === "arch" && <p className="ob-note">{rule}</p>}
+            <table className="ob-table">
+              <thead>
+                <tr>
+                  {selMode && (
+                    <th className="ck">
+                      <button type="button" className={`ob-selcol${allPicked(tableRows) ? " on" : ""}`} aria-label={b.selectAll} aria-pressed={allPicked(tableRows)} onClick={() => selectAll(tableRows)}>
+                        <span className="ob-ck" />
+                      </button>
+                    </th>
+                  )}
+                  <th>#</th>
+                  <th>{b.colCustomer}</th>
+                  <th>{b.colPayment}</th>
+                  <th>{b.colStatus}</th>
+                  <th style={{ textAlign: "end" }}>{b.colTotal}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading
+                  ? [0, 1, 2].map((i) => (
+                      <tr key={i}>
+                        <td colSpan={selMode ? 6 : 5}><Skeleton className="h-5 w-full" /></td>
+                      </tr>
+                    ))
+                  : tableRows.map((x) => (
+                      <tr
+                        key={keyOf(x)}
+                        data-order-key={keyOf(x)}
+                        tabIndex={0}
+                        className={sel.has(keyOf(x)) ? "on" : ""}
+                        onClick={pick(x)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            pick(x)(e);
+                          }
+                        }}
+                      >
+                        {selMode && (
+                          <td className={`ck${sel.has(keyOf(x)) ? " on" : ""}`}>
+                            <span className="ob-ck" />
+                          </td>
+                        )}
+                        <td className="text-[var(--o-muted)]"><bdi dir="ltr">#{x.id}</bdi></td>
+                        <td>
+                          <span dir="auto">{x.customer}</span>
+                          <div className="text-[11.5px] text-[var(--o-muted)]">{placeOf(x, lang)}</div>
+                        </td>
+                        <td><PayLogo pay={x.pay} lang={lang} /></td>
+                        <td><StagePill status={x.status} label={o.statuses[x.status]} /></td>
+                        <td style={{ textAlign: "end" }}>
+                          <span dir="ltr" className="font-semibold">{merchantMoney(x.total)} {lang === "ar" ? "د.أ" : "JOD"}</span>
+                        </td>
+                      </tr>
+                    ))}
+              </tbody>
+            </table>
+            {!loading && !tableRows.length && <p className="py-8 text-center text-sm text-muted">{all.length === 0 ? o.listEmpty : o.noMatch}</p>}
+            {archKey ? archLine : moreLine}
+          </div>
+        )}
       </main>
 
+      {/* the dark selection bar that springs up from the bottom */}
+      <div className={`ob ob-selbar${selMode && picked.length ? " on" : ""}`} role="region" aria-label={b.selectedRegion}>
+        {picked.length > 0 && (
+          <>
+            <b>{picked.length === 1 ? b.selectedOne : b.selectedMany.replace("{x}", String(picked.length))}</b>
+            <span className="sep" />
+            {anyNext && <button type="button" className="next" onClick={bulkNext}>{b.nextStage}</button>}
+            {allDone && <button type="button" onClick={bulkArchive}>{b.toArchive}</button>}
+            {platform.invoice_printing.on && <button type="button" onClick={() => setPrintQueue(picked)}>{b.printAll}</button>}
+            <button type="button" className="x" aria-label={b.clearSelection} onClick={() => setSel(new Set())}>✕</button>
+          </>
+        )}
+      </div>
+
+      {/* the filter pop-up */}
+      {ofAt && (
+        <div ref={ofPop} className="ob ob-filter" role="dialog" aria-label={b.filterTitle} style={{ left: ofAt.x, top: ofAt.y, maxHeight: ofAt.h }}>
+          <div className="hd">
+            <b>{b.filterTitle}</b>
+            {ofN > 0 && <button type="button" className="clear" onClick={() => setOf(noFilter())}>{b.clearAll}</button>}
+          </div>
+          {([
+            ["city", b.city, ofCities.map((c) => [c, c])],
+            ["prod", b.product, ofProducts.map((p) => [p, p])],
+            ["pay", b.payment, (["cliq", "cash", "card"] as const).map((k) => [k, o.payNames[k]])],
+            ["pcs", b.pieces, b.pieceChoices.map((l, i) => [String(i + 1), l])],
+          ] as [keyof OrderFilter, string, string[][]][]).map(([g, h, list]) => (
+            <section key={g}>
+              <h4>{h}</h4>
+              <div className="chips">
+                {list.map(([v, l]) => (
+                  <button key={v} type="button" className="chip" aria-pressed={of[g].has(v)} onClick={() => toggleOf(g, v)}>
+                    <span dir="auto">{l}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+          <div className="ft">
+            <span>{ofN ? b.showing.replace("{x}", String(live.filter(ofMatch).length)).replace("{y}", String(live.length)) : b.allShown}</span>
+            <button type="button" className="ob-btn ob-btn--ink ob-btn--sm" onClick={() => setOfAt(null)}>{b.done}</button>
+          </div>
+        </div>
+      )}
+
+      {current && (
+        <OrderPanel
+          row={current}
+          lang={lang}
+          onClose={() => setSelected(null)}
+          /* «نقل إلى: X» moves it on one stage at once (the mock-up's panel asks nothing), with the toast */
+          onMove={(to) => {
+            setOrderStatus(current, to);
+            toast(b.updatedPanel, o.statuses[to]);
+          }}
+          invoice={
+            /* «الفاتورة»: the order's A4 invoice, to print (owner's mock-up, 13 Dec 2026). Diwan can switch invoice
+               printing off for every store (platform setting invoice_printing): then there is no button. */
+            platform.invoice_printing.on && (
+              <button type="button" onClick={() => setInvoiceOpen(true)} aria-haspopup="dialog" className="inline-flex items-center gap-2 rounded-full border border-fg/10 bg-card px-4 py-[9px] text-[13px] font-semibold transition hover:bg-soft">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M7 3.5h7l4.5 4.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" fill="#FBD9BF" stroke="none" />
+                  <g stroke="#1B120C">
+                    <path d="M7 3.5h7l4.5 4.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" />
+                    <path d="M14 3.5V8h4.5M9 12.5h6M9 16h4" />
+                  </g>
+                </svg>
+                {o.invoiceBtn}
+              </button>
+            )
+          }
+          payAction={payAction(current)}
+          extras={panelExtras(current)}
+        />
+      )}
+
+      {ask && <ConfirmMove ask={ask} lang={lang} onClose={() => setAsk(null)} />}
+
+      {invoiceOpen && current && <OrderInvoice order={current} lang={lang} onClose={() => setInvoiceOpen(false)} />}
+      {/* «طباعة الفواتير»: each selected order's invoice in turn (closing one opens the next) */}
+      {printQueue.length > 0 && <OrderInvoice key={keyOf(printQueue[0])} order={printQueue[0]} lang={lang} onClose={() => setPrintQueue((q) => q.slice(1))} />}
+
       {confirmDelete && current && (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setConfirmDelete(false)}>
+        <div className="fixed inset-0 z-[96] grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setConfirmDelete(false)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1269,76 +1531,89 @@ export function Orders() {
         </div>
       )}
 
-      {creating && (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && setCreating(false)}>
-          <form onSubmit={submit} noValidate role="dialog" aria-modal="true" aria-label={o.formTitle} className="dash my-8 w-full max-w-lg rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10">
-            <h2 className="text-lg font-bold">{o.formTitle}</h2>
-            {hasErrors(errors) && <div className="mt-2"><RequiredNote text={requiredNote[lang]} show /></div>}
-            <div className="mt-5 space-y-5">
-              <div>
-                <label htmlFor="n-name" className="mb-2 block text-sm font-semibold">{o.customer}<RequiredMark /></label>
-                <input id="n-name" ref={nameRef} aria-required aria-invalid={!!errors.name} value={name} onChange={(e) => setName(e.target.value)} placeholder={o.namePh} maxLength={60} className={`${field} h-11 ${errors.name ? bad : ""}`} />
-                {errors.name && <p className="mt-1.5 text-xs text-rose-600">{errors.name}</p>}
-              </div>
-              <div>
-                <label htmlFor="n-phone" className="mb-2 block text-sm font-semibold">{o.phone}<RequiredMark /></label>
-                <input id="n-phone" dir="ltr" inputMode="tel" aria-required aria-invalid={!!errors.phone} value={phone} onChange={(e) => setPhone(typedAnyPhone(e.target.value))} placeholder="07X XXX XXXX" maxLength={20} className={`${field} h-11 text-start ${errors.phone ? bad : ""}`} />
-                {errors.phone && <p className="mt-1.5 text-xs text-rose-600">{errors.phone}</p>}
-              </div>
-              <div role="radiogroup" aria-label={o.fulfil}>
-                <p className="mb-2 text-sm font-semibold">{o.fulfil}</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {(["delivery", "pickup"] as const).map((k) => (
-                    <button key={k} type="button" role="radio" aria-checked={fulfil === k} onClick={() => { setFulfil(k); setErrors((x) => ({ ...x, city: undefined, address: undefined })); }} className={`min-h-11 rounded-xl border px-3 text-sm font-semibold transition ${fulfil === k ? "border-primary bg-primary/10 text-primary" : "border-fg/15 hover:bg-soft"}`}>
-                      {k === "delivery" ? o.fulfilDelivery : o.fulfilPickup}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {fulfil === "delivery" && (
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="n-city" className="mb-2 block text-sm font-semibold">{o.city}<RequiredMark /></label>
-                    <select id="n-city" aria-required aria-invalid={!!errors.city} value={city} onChange={(e) => { setCity(e.target.value); setErrors((x) => ({ ...x, city: undefined })); }} className={`${field} h-11 ${errors.city ? bad : ""}`}>
-                      <option value="">{o.cityPh}</option>
-                      {cityList[lang].map((c) => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                    {errors.city && <p className="mt-1.5 text-xs text-rose-600">{errors.city}</p>}
-                  </div>
-                  <div>
-                    <label htmlFor="n-address" className="mb-2 block text-sm font-semibold">{o.address}<RequiredMark /></label>
-                    <input id="n-address" aria-required aria-invalid={!!errors.address} value={address} onChange={(e) => { setAddress(e.target.value); setErrors((x) => ({ ...x, address: undefined })); }} placeholder={o.addressPh} maxLength={ORDER_LIMITS.address} className={`${field} h-11 ${errors.address ? bad : ""}`} />
-                    {errors.address && <p className="mt-1.5 text-xs text-rose-600">{errors.address}</p>}
-                  </div>
-                </div>
-              )}
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="n-total" className="mb-2 block text-sm font-semibold">{o.total} ({o.currency})<RequiredMark /></label>
-                  <input id="n-total" dir="ltr" inputMode="decimal" aria-required aria-invalid={!!errors.total} value={total} onChange={(e) => setTotal(typedMoney(e.target.value, 3))} placeholder="0.00" maxLength={10} className={`${field} h-11 text-start ${errors.total ? bad : ""}`} />
-                  {errors.total && <p className="mt-1.5 text-xs text-rose-600">{errors.total}</p>}
-                </div>
-                <div>
-                  <label htmlFor="n-status" className="mb-2 block text-sm font-semibold">{o.status}</label>
-                  <select id="n-status" value={status} onChange={(e) => setStatus(e.target.value as StatusKey)} className={`${field} h-11`}>
-                    {STATUS_KEYS.map((k) => <option key={k} value={k}>{o.statuses[k]}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label htmlFor="n-source" className="mb-2 block text-sm font-semibold">{o.sourceLabel}</label>
-                <select id="n-source" value={source} onChange={(e) => setSource(Number(e.target.value))} className={`${field} h-11`}>
-                  {o.sources.map((s, i) => <option key={s} value={i}>{s}</option>)}
-                </select>
-              </div>
-            </div>
-            <div className="mt-6 flex gap-3">
-              <button type="submit" className="h-12 flex-1 rounded-xl bg-ink text-sm font-semibold text-onink transition hover:-translate-y-0.5 hover:bg-deep">{o.create}</button>
-              <button type="button" onClick={() => setCreating(false)} className="h-12 rounded-xl border border-fg/20 px-6 text-sm font-semibold transition hover:bg-soft">{o.cancel}</button>
-            </div>
-          </form>
-        </div>
-      )}
+      {creating && manual && <ManualOrderPanel lang={lang} products={manual.products} cities={manual.cities} fees={manual.fees} way={manual.way} onClose={() => setCreating(false)} onCreate={createManual} />}
+
+      <Toasts list={toasts} />
     </div>
   );
+
+  /* «تم استلام الدفع» in the order summary, under the payment's status (OrderBoard.tsx OrderPanel): card and CliQ take
+     nothing yet, so he marks the payment received once the customer paid him (it takes the stock then); moved on before
+     that, the order says it takes no stock yet */
+  function payAction(row: Row) {
+    if (!canMarkPaid(row)) return null;
+    return (
+      <div className="mt-1 grid gap-2">
+        {!askPaid ? (
+          <div>
+            <button type="button" onClick={() => setAskPaid(true)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700">{o.payReceived}</button>
+          </div>
+        ) : (
+          <div role="alert" className="flex flex-wrap items-center gap-3">
+            <p className="text-sm font-semibold">{o.payReceivedAsk}</p>
+            <button type="button" disabled={!!paying} onClick={() => void markPaid(row)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60">
+              {paying === row.serverId ? o.paySaving : o.payReceivedYes}
+            </button>
+            <button type="button" disabled={!!paying} onClick={() => setAskPaid(false)} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">{o.payReceivedNo}</button>
+          </div>
+        )}
+        {CONFIRMED_STATUSES.includes(row.status) && row.ship?.state !== "delivered" && <p role="status" className="text-sm font-semibold text-amber-700">{o.payNotYet}</p>}
+      </div>
+    );
+  }
+
+  /* What the order panel keeps that the mock-up has no place for (owner, 13 Dec 2026: they stay): reaching the customer,
+     the Dukkan Ship state, the customer's note, where a manual order came from, cancelling or refunding (and bringing one
+     back), and deleting an order he added himself. How it is paid sits in the panel's order summary. */
+  function panelExtras(row: Row) {
+    const dial = row.phone ? dialOf(row.phone) : null;
+    const store = loadSetup()?.name?.trim() ?? "";
+    const waText = (store ? o.waText.replace("{store}", store) : o.waTextNoStore).replace("{n}", String(row.id));
+    const offNow = off(row.status);
+    /* cancelling and refunding stay statuses of their own, off the board; a cancelled or refunded order can go back */
+    const choices = STATUS_KEYS.filter((k) => k === row.status || k === "cancelled" || k === "refunded" || offNow);
+    return (
+      <div className="mt-5 grid gap-3">
+        {(dial || (row.email && EMAIL_LINK.test(row.email))) && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {dial && <a href={`tel:${dial.tel}`} className={contactBtn}>{o.call}</a>}
+            {dial?.wa && <a href={`https://wa.me/${dial.wa}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer" className={contactBtn}>{o.whatsapp}</a>}
+            {row.email && EMAIL_LINK.test(row.email) && <a href={`mailto:${row.email}`} className={contactBtn}><bdi dir="ltr">{row.email}</bdi></a>}
+          </div>
+        )}
+        {row.channel === 0 && row.source !== undefined && (
+          <p className="text-xs text-[var(--o-muted)]">{o.channel}: {o.channels[0]} · {o.sources[row.source]}</p>
+        )}
+        {row.ship && (
+          <div className={`rounded-xl px-4 py-3 ${row.ship.state === "delivered" ? "bg-emerald-500/10" : row.ship.state === "failed" ? "bg-rose-500/10" : "ob-soft"}`}>
+            <p className="flex flex-wrap items-center gap-2 text-xs text-muted">{o.shipTitle}<SpeedBadge level={row.ship.level} lang={lang} /></p>
+            <p className={`mt-1 text-sm font-semibold ${row.ship.state === "delivered" ? "text-emerald-700" : row.ship.state === "failed" ? "text-rose-700" : ""}`}>
+              {o.shipStates[row.ship.state]}
+              {row.ship.at ? <span className="ms-2 text-xs font-normal text-muted">{dateOf(row.ship.at, true)}</span> : null}
+            </p>
+            {row.ship.note && <p dir="auto" className="mt-1 text-sm">{o.shipWhy}: {row.ship.note}</p>}
+          </div>
+        )}
+        {row.note && (
+          <div className="ob-soft px-4 py-3">
+            <p className="text-xs text-muted">{o.note}</p>
+            <p dir="auto" className="mt-1 whitespace-pre-line text-sm">{row.note}</p>
+          </div>
+        )}
+        <div className="max-w-xs">
+          <label htmlFor="o-status" className="mb-1.5 block text-xs font-semibold text-[var(--o-muted)]">{o.changeStatus}</label>
+          <select id="o-status" value={row.status} onChange={(e) => askMove(row, e.target.value as StatusKey)} className="ob-field">
+            {choices.map((k) => <option key={k} value={k}>{o.statuses[k]}</option>)}
+          </select>
+        </div>
+        {notice?.key === keyOf(row) && <p role={notice.warn ? "status" : "alert"} className={`text-sm ${notice.warn ? "text-amber-700" : "text-rose-600"}`}>{notice.text}</p>}
+        {/* an order from his public store stays on the server: it is cancelled, not deleted */}
+        {!row.serverId && (
+          <div>
+            <button type="button" onClick={() => setConfirmDelete(true)} className="rounded-lg border border-rose-500/50 px-4 py-2 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">{o.delete}</button>
+          </div>
+        )}
+      </div>
+    );
+  }
 }

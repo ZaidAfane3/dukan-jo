@@ -9,7 +9,7 @@ import { emailKey, open, phoneKey, PRIVATE_PARAMS, seal, sealDeep } from "./cryp
 
 /* table -> its key columns and the private columns to seal */
 const SEALED: { table: string; key: string[]; cols: string[] }[] = [
-  { table: "accounts", key: ["id"], cols: ["email", "name", "phone", "totp_secret", "city", "dob", "gender"] },
+  { table: "accounts", key: ["id"], cols: ["email", "name", "phone", "totp_secret", "city", "dob", "gender", "two_step_phone"] },
   { table: "staff", key: ["id"], cols: ["email", "totp_secret"] },
   { table: "store_data", key: ["account_id", "key"], cols: ["value"] },
   { table: "shops", key: ["account_id"], cols: ["phone", "pickup_address", "suspend_reason"] },
@@ -20,6 +20,8 @@ const SEALED: { table: string; key: string[]; cols: string[] }[] = [
   { table: "order_deletions", key: ["id"], cols: ["reason", "deleted_by"] },
   { table: "payments", key: ["id"], cols: ["note"] }, // the bank reference stays plain: Dukkan's own code, searched by staff
   { table: "documents", key: ["id"], cols: ["name", "note", "partner"] },
+  /* a merchant's Instagram access token (server/instagram.ts): sealed when written; listed here so one ever stored plain is sealed too */
+  { table: "instagram_links", key: ["account_id"], cols: ["token"] },
 ];
 
 /** What this file seals, as text: db() runs the start-up setup again whenever it changes (server/db.ts SETUP_KEY) */

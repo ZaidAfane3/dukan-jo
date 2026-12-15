@@ -2,53 +2,66 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { animate, useMotionValue, motion, useReducedMotion } from "framer-motion";
+import { DkIcon, type DkIconName } from "./dash/Icon";
 import { content } from "./content";
-import { useDemo } from "./demoSandbox";
 import { latin } from "./digits";
+import { discountWords } from "./discountsContent";
 import { usePrefs } from "./Prefs";
-import { cleanOrder, cleanProduct, couponName, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
+import { cleanOrder, cleanProduct, discountType, parseList, phoneDigits, productCategories, type Coupon, type Order } from "./records";
 import { findStoreOrder, loadStoreOrders, readCoupons, readInfoPages, SEARCH_OPEN, useStoreOrders, type SearchPage } from "./searchSources";
 
-/* The groups, in the order they are shown: products, orders, coupons, his own info pages, the dashboard's pages */
+/* The groups, in the order they are shown: products, orders, discounts, his own info pages, the dashboard's pages */
 const GROUPS = [0, 1, 2, 3, 4] as const;
 type Group = (typeof GROUPS)[number];
 const ORDERS: Group = 1;
 const PER_GROUP: Record<Group, number> = { 0: 5, 1: 5, 2: 4, 3: 4, 4: 6 };
 
-type Result = { id: string; group: Group; label: string; sub?: string; href: string };
+type Result = { id: string; group: Group; label: string; sub?: string; href: string; icon?: DkIconName };
 
-/* Pages of the dashboard. Keywords let "pay", "invoice" or "shipping" find the right place. */
-const pages = [
-  { href: "/dashboard", en: "Home", ar: "الرئيسية", kw: "dashboard summary overview ملخص لوحة التحكم" },
-  { href: "/orders", en: "Orders", ar: "الطلبات", kw: "order sales customers manage إدارة الطلبات مبيعات عملاء" },
-  { href: "/orders/invoices", en: "Invoice customization", ar: "تخصيص الفواتير", kw: "invoice receipt bill pdf فاتورة فواتير" },
-  { href: "/products", en: "Products", ar: "المنتجات", kw: "product items inventory stock price quantity مخزون سعر كمية أصناف" },
-  { href: "/marketing/abandoned-carts", en: "Abandoned carts", ar: "السلات المتروكة", kw: "cart marketing recover سلة تسويق" },
-  { href: "/marketing/reminders", en: "Automatic reminders", ar: "التذكيرات التلقائية", kw: "reminder cart email sms تذكير" },
-  { href: "/marketing/coupons", en: "Coupons", ar: "الكوبونات", kw: "coupon discount code free shipping marketing خصم كود تسويق" },
-  { href: "/marketing/campaigns", en: "Campaigns", ar: "حملات تسويقية", kw: "campaign email newsletter send customers sms whatsapp marketing حملة حملات بريد رسائل إرسال عملاء واتساب تسويق" },
-  { href: "/marketing/repurchase",en: "Repurchase reminders", ar: "تذكيرات إعادة الشراء", kw: "repurchase buy again reminder marketing تسويق" },
-  { href: "/marketing/emails", en: "Customer emails", ar: "إيميلات العملاء", kw: "newsletter subscribers email back in stock remind sold out marketing نشرة بريدية مشتركين إيميل تذكير توفر نفدت تسويق" },
-  { href: "/reports", en: "Store performance", ar: "أداء المتجر", kw: "reports analytics visits payments sales customers تقارير مدفوعات زيارات" },
-  { href: "/store-link", en: "Store link", ar: "رابط المتجر", kw: "link address url domain رابط عنوان المتجر" },
-  { href: "/themes", en: "Theme store", ar: "متجر الثيمات", kw: "themes templates buy store design ثيمات قوالب شراء تصميم" },
-  { href: "/themes/mine", en: "My themes", ar: "ثيماتي", kw: "my themes bought owned ثيماتي ثيمات مشتريات" },
-  { href: "/design", en: "Store design", ar: "تصميم المتجر", kw: "design theme storefront colors header footer sections editor تصميم ثيم ألوان واجهة المتجر" },
-  { href: "/pages", en: "Info pages", ar: "الصفحات التعريفية", kw: "pages policy privacy terms return about صفحات سياسة الخصوصية الأحكام والشروط الاسترجاع من نحن" },
-  { href: "/from-dukkan", en: "From Dukkan", ar: "من دكان", kw: "dukkan news guides rules help updates أخبار أدلة قواعد مساعدة تحديثات دكان" },
-  { href: "/support", en: "Support tickets", ar: "تذاكر الدعم", kw: "support help ticket contact دعم مساعدة تذكرة" },
-  { href: "/settings", en: "Account settings", ar: "إعدادات الحساب", kw: "settings profile password phone email name إعدادات الملف الشخصي كلمة المرور" },
-  { href: "/settings/notifications", en: "Notifications settings", ar: "إعدادات الإشعارات", kw: "notification email alerts إشعارات تنبيهات بريد" },
-  { href: "/onboarding", en: "Complete store setup", ar: "إكمال إعداد المتجر", kw: "setup onboarding store link shipping identity إعداد هوية المتجر الشحن الرابط" },
+/* Pages of the dashboard, in the side menu's order (mock-up palItems, html:1458): these are listed as soon as the search is
+   focused. The ones after `menu: false` are the app's own extra pages (not in the menu), found only by typing.
+   Keywords let "pay", "invoice" or "shipping" find the right place. `icon`: the page's own two-tone icon (mock-up RI). */
+const pages: { href: string; en: string; ar: string; kw: string; icon: DkIconName; menu?: false }[] = [
+  { href: "/dashboard", en: "Home", ar: "الرئيسية", kw: "dashboard summary overview ملخص لوحة التحكم", icon: "home" },
+  { href: "/orders", en: "Manage orders", ar: "إدارة الطلبات", kw: "order orders sales customers manage الطلبات مبيعات عملاء", icon: "orders" },
+  { href: "/orders/invoices", en: "Invoice customization", ar: "تخصيص الفواتير", kw: "invoice receipt bill pdf فاتورة فواتير", icon: "invoices" },
+  { href: "/products", en: "Products", ar: "المنتجات", kw: "product items inventory stock price quantity مخزون سعر كمية أصناف", icon: "products" },
+  { href: "/wallet", en: "Wallet", ar: "المحفظة", kw: "wallet money commission card payments balance محفظة عمولة بطاقة مدفوعات رصيد", icon: "card" },
+  { href: "/marketing/abandoned-carts", en: "Abandoned carts", ar: "السلات المتروكة", kw: "cart marketing recover سلة تسويق", icon: "carts" },
+  { href: "/marketing/discounts", en: "Discounts", ar: "الخصومات", kw: "discounts coupon discount code automatic buy get free delivery shipping marketing خصومات خصم كوبون كود تلقائي اشتر توصيل مجاني تسويق", icon: "discounts" },
+  { href: "/marketing/campaigns", en: "Campaigns", ar: "حملات تسويقية", kw: "campaign email newsletter send customers sms whatsapp marketing حملة حملات بريد رسائل إرسال عملاء واتساب تسويق", icon: "campaigns" },
+  { href: "/marketing/repurchase", en: "Repurchase reminders", ar: "تذكيرات إعادة الشراء", kw: "repurchase buy again reminder marketing تسويق", icon: "repurchase" },
+  { href: "/marketing/emails", en: "Customer notifications", ar: "إشعارات العملاء", kw: "notifications order emails confirmed delivery delivered refund newsletter subscribers email back in stock remind sold out marketing إشعارات تأكيد الطلب توصيل استرجاع إيميلات العملاء نشرة بريدية مشتركين إيميل تذكير توفر نفدت تسويق", icon: "emails" },
+  { href: "/store-design", en: "Store design", ar: "تصميم المتجر", kw: "design theme storefront colors header footer sections editor تصميم ثيم ألوان واجهة المتجر", icon: "design" },
+  { href: "/store-link", en: "Store link", ar: "رابط المتجر", kw: "link address url domain رابط عنوان المتجر", icon: "storeLink" },
+  { href: "/themes/mine", en: "My themes", ar: "ثيماتي", kw: "my themes bought owned ثيماتي ثيمات مشتريات", icon: "mythemes" },
+  { href: "/themes", en: "Theme store", ar: "متجر الثيمات", kw: "themes templates buy store design ثيمات قوالب شراء تصميم", icon: "themestore" },
+  { href: "/delivery", en: "Delivery options", ar: "خيارات التوصيل", kw: "delivery shipping courier cities pickup توصيل شحن مندوب مدن استلام", icon: "delivery" },
+  { href: "/pages", en: "Policies", ar: "السياسات", kw: "info pages policy privacy terms return الصفحات التعريفية سياسة الخصوصية الشروط والأحكام الاسترجاع", icon: "policies" },
+  { href: "/pages/mine", en: "Pages", ar: "الصفحات", kw: "info pages about contact صفحات الصفحات التعريفية من نحن", icon: "mypages" },
+  { href: "/reports", en: "Reports", ar: "التقارير", kw: "reports analytics visits payments sales customers store performance best sellers activity csv pdf تقارير مدفوعات زيارات أداء المتجر الأكثر مبيعا نشاط", icon: "reports" },
+  { href: "/marketing/reminders", en: "Automatic reminders", ar: "التذكيرات التلقائية", kw: "reminder cart email sms تذكير", icon: "repurchase", menu: false },
+  { href: "/from-dukkan", en: "From Dukkan", ar: "من دكان", kw: "dukkan news guides rules help updates أخبار أدلة قواعد مساعدة تحديثات دكان", icon: "mega", menu: false },
+  { href: "/support", en: "Support tickets", ar: "تذاكر الدعم", kw: "support help ticket contact دعم مساعدة تذكرة", icon: "support", menu: false },
+  { href: "/settings", en: "Account settings", ar: "إعدادات الحساب", kw: "settings profile password phone email name إعدادات الملف الشخصي كلمة المرور", icon: "account", menu: false },
+  { href: "/settings/notifications", en: "Notifications settings", ar: "إعدادات الإشعارات", kw: "notification email alerts إشعارات تنبيهات بريد", icon: "notifprefs", menu: false },
+  { href: "/onboarding", en: "Complete store setup", ar: "إكمال إعداد المتجر", kw: "setup onboarding store link shipping identity إعداد هوية المتجر الشحن الرابط", icon: "prefs", menu: false },
 ];
+
+/* the icon each kind of record shows */
+const GROUP_ICON: Record<Group, DkIconName> = { 0: "products", 1: "orders", 2: "discounts", 3: "policies", 4: "link" };
 
 const copy = {
   en: {
-    ph: "Search orders, products, coupons, pages…",
-    groups: ["Products", "Orders", "Coupons", "Your pages", "Dashboard pages"],
+    ph: "Search or jump to…",
+    go: "Go",
+    clear: "Clear search",
+    noResults: "No results",
+    groups: ["Products", "Orders", "Discounts", "Your pages", "Dashboard pages"],
     none: "Nothing found for",
     noneElse: "Nothing else found for",
-    hint: "Try an order number, a customer, a product, a coupon code or a page name.",
+    hint: "Try an order number, a customer, a product, a discount code or a page name.",
     label: "Search the dashboard",
     searching: "Searching…",
     ordersFailed: "Orders couldn't be searched right now.",
@@ -57,11 +70,14 @@ const copy = {
     untitled: "Untitled page",
   },
   ar: {
-    ph: "ابحث في الطلبات والمنتجات والكوبونات والصفحات…",
-    groups: ["المنتجات", "الطلبات", "الكوبونات", "صفحاتك", "صفحات لوحة التحكم"],
+    ph: "ابحث أو اقفز إلى صفحة…",
+    go: "اذهب",
+    clear: "مسح البحث",
+    noResults: "لا نتائج",
+    groups: ["المنتجات", "الطلبات", "الخصومات", "صفحاتك", "صفحات لوحة التحكم"],
     none: "لا توجد نتائج لـ",
     noneElse: "لا توجد نتائج أخرى لـ",
-    hint: "جرّب رقم طلب أو اسم عميل أو منتج أو كود كوبون أو اسم صفحة.",
+    hint: "جرّب رقم طلب أو اسم عميل أو منتج أو كود خصم أو اسم صفحة.",
     label: "ابحث في لوحة التحكم",
     searching: "جارٍ البحث…",
     ordersFailed: "تعذّر البحث في الطلبات الآن.",
@@ -104,9 +120,8 @@ function Spinner() {
 
 export function GlobalSearch() {
   const { lang } = usePrefs();
-  const tour = useDemo();
   const c = copy[lang];
-  const couponTypes = content[lang].coupons.types;
+  const dw = discountWords[lang];
   const router = useRouter();
 
   const [q, setQ] = useState("");
@@ -172,7 +187,8 @@ export function GlobalSearch() {
   }, [number, store.status, store.orders]);
 
   const results = useMemo<Result[]>(() => {
-    if (!t) return [];
+    /* focused, before typing: every page of the menu (mock-up html:1821-1824) */
+    if (!t) return pages.filter((p) => p.menu !== false).map((p) => ({ id: p.href, group: 4 as Group, label: lang === "ar" ? p.ar : p.en, href: p.href, icon: p.icon }));
     const out: Result[] = [];
     const sym = t.startsWith("#") ? t.slice(1) : t;
     const digits = phoneDigits(t);
@@ -190,8 +206,9 @@ export function GlobalSearch() {
 
     index.coupons.forEach(({ x, hay }) => {
       if (!hay.includes(t)) return;
-      const name = couponName(x);
-      out.push({ id: `c${x.id}`, group: 2, label: name, sub: name === x.code ? couponTypes[x.type]?.title : x.code, href: `/marketing/coupons?open=${encodeURIComponent(x.id)}` });
+      /* its code (or an automatic discount's name), with its kind under it (the Discounts page's words) */
+      const name = x.method === "auto" ? x.name : x.code;
+      out.push({ id: `c${x.id}`, group: 2, label: name, sub: dw.types[discountType(x)].t, href: `/marketing/discounts?open=${encodeURIComponent(x.id)}` });
     });
 
     /* his pages whose title matches come before those where only the text does */
@@ -203,14 +220,14 @@ export function GlobalSearch() {
     });
 
     pages.forEach((p) => {
-      if (tour && p.href === "/settings/notifications") return;
+      /* Customize notifications opens in the tour too: it keeps its own copy of the switches (NotificationPrefs.tsx) */
       const label = lang === "ar" ? p.ar : p.en;
-      if (norm(p.en).includes(t) || norm(p.ar).includes(t) || norm(p.kw).includes(t)) out.push({ id: p.href, group: 4, label, href: p.href });
+      if (norm(p.en).includes(t) || norm(p.ar).includes(t) || norm(p.kw).includes(t)) out.push({ id: p.href, group: 4, label, href: p.href, icon: p.icon });
     });
 
     const seen: Record<Group, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
     return out.filter((r) => ++seen[r.group] <= PER_GROUP[r.group]);
-  }, [t, index, lang, tour, c, couponTypes]);
+  }, [t, index, lang, c, dw]);
 
   /* The highlighted result is kept by what it is, so results arriving later (store orders) don't move it */
   const activeAt = Math.max(0, results.findIndex((r) => r.id === activeId));
@@ -220,9 +237,12 @@ export function GlobalSearch() {
   useEffect(() => {
     const onDown = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      /* Ctrl/⌘ K anywhere, and «/» when not typing somewhere else (mock-up html:1460), focus the search */
+      const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
+      if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)) {
         e.preventDefault();
         input.current?.focus();
+        input.current?.select();
       }
     };
     document.addEventListener("mousedown", onDown);
@@ -264,11 +284,13 @@ export function GlobalSearch() {
     }
   };
 
-  const showPanel = open && q.trim().length > 0;
+  /* the list shows as soon as the field is focused: the menu's pages before typing, the results after */
+  const showPanel = open;
+  const typed = q.trim().length > 0;
   const shown = `“${q.trim()}”`;
   /* what a screen reader hears while the results change: only the waiting, a failure and an empty answer (the rows
      showing them in the list are hidden from it, so nothing is read twice) */
-  const live = !showPanel
+  const live = !showPanel || !typed
     ? ""
     : ordersPending
       ? c.searching
@@ -278,7 +300,32 @@ export function GlobalSearch() {
           : ""
         : ordersFailed
           ? `${c.ordersFailed} ${c.noneElse} ${shown}`
-          : `${c.none} ${shown}`;
+          : c.noResults;
+
+  /* The pill: 260px at rest; focused, it springs open up to 420px (what the bar has room for), and back when it is left
+     empty (mock-up html:1806-1830, easyui IOSSearchBar's spring: stiffness 200, damping 28, mass 0.85) */
+  const reduce = useReducedMotion();
+  const width = useMotionValue(260);
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(max-width: 760px)");
+    const f = () => setPhone(m.matches);
+    f();
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, []);
+  const wide = open || typed;
+  useEffect(() => {
+    if (phone) return;
+    const room = box.current?.parentElement?.clientWidth ?? 1200;
+    const to = wide ? Math.max(260, Math.min(420, room - 420)) : 260;
+    if (reduce) {
+      width.set(to);
+      return;
+    }
+    const a = animate(width, to, { type: "spring", stiffness: 200, damping: 28, mass: 0.85 });
+    return () => a.stop();
+  }, [wide, phone, reduce, width]);
 
   const statusRow = (pending: boolean) => (
     <div aria-hidden className="flex items-center gap-2 px-3 py-2.5 text-xs text-muted">
@@ -287,15 +334,46 @@ export function GlobalSearch() {
     </div>
   );
 
+  const row = (r: Result) => {
+    const on = r === active;
+    const isPage = r.group === 4;
+    return (
+      <button
+        key={r.id}
+        id={`gs-${r.id}`}
+        type="button"
+        role="option"
+        tabIndex={-1}
+        aria-selected={on}
+        onMouseEnter={() => setActiveId(r.id)}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => go(r)}
+        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-[9px] text-start text-sm text-dk-ink transition-colors duration-200 ${on ? "bg-dk-hover" : "hover:bg-dk-hover"}`}
+      >
+        <DkIcon name={r.icon ?? GROUP_ICON[r.group]} size={20} />
+        <span dir="auto" className="min-w-0 truncate">{r.label}</span>
+        {!isPage && r.sub && (
+          <span dir="auto" className="ms-auto shrink-0 text-xs text-dk-muted">{r.sub}</span>
+        )}
+        {isPage && <small className="ms-auto shrink-0 text-xs text-dk-muted">{c.go} ↵</small>}
+      </button>
+    );
+  };
+
   return (
-    <div ref={box} className="relative order-last basis-full pb-3 md:order-none md:flex-1 md:basis-auto md:pb-0 md:max-w-3xl">
-      <div data-nav-item className="relative">
-        <svg viewBox="0 0 24 24" className="pointer-events-none absolute start-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-3.5-3.5" />
-        </svg>
+    <motion.div
+      ref={box}
+      style={phone ? undefined : { width }}
+      className={`dk-isb relative ms-auto ${phone ? "order-last basis-full pb-1" : "flex-none"}${open ? " on" : ""}${typed ? " has" : ""}`}
+    >
+      {/* the whole pill is the target (mock-up html:1836) */}
+      <div data-nav-item className="dk-isb-pill" onClick={(e) => e.target === e.currentTarget && input.current?.focus()}>
+        <span className="dk-isb-ic" aria-hidden onClick={() => input.current?.focus()}>
+          <DkIcon name="search" size={20} />
+        </span>
         <input
           ref={input}
+          type="search"
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
@@ -305,81 +383,72 @@ export function GlobalSearch() {
             refresh();
             setOpen(true);
           }}
+          onBlur={() => window.setTimeout(() => document.activeElement !== input.current && setOpen(false), 0)}
           onKeyDown={onKeyDown}
           placeholder={c.ph}
           aria-label={c.label}
           role="combobox"
           aria-expanded={showPanel}
           aria-controls="global-search-list"
+          aria-autocomplete="list"
           aria-activedescendant={showPanel && active ? `gs-${active.id}` : undefined}
           autoComplete="off"
-          className="h-12 w-full rounded-xl border border-fg/15 bg-soft/60 ps-12 pe-4 text-sm outline-none transition placeholder:text-muted/80 focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/25"
+          spellCheck={false}
         />
+        <button
+          type="button"
+          tabIndex={-1}
+          className="dk-isb-x"
+          aria-label={c.clear}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            setQ("");
+            input.current?.focus();
+          }}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M7 7L17 17M17 7L7 17" />
+          </svg>
+        </button>
+        <kbd className="dk-isb-k">Ctrl K</kbd>
       </div>
       <p role="status" aria-live="polite" className="sr-only">
         {live}
       </p>
 
-      {showPanel && (
-        <div id="global-search-list" role="listbox" aria-label={c.label} className="absolute inset-x-0 top-[calc(100%-0.25rem)] z-50 mt-2 max-h-[min(28rem,70vh)] overflow-y-auto rounded-2xl bg-card p-2 shadow-2xl ring-1 ring-fg/10 md:top-full">
-          {results.length === 0 ? (
-            ordersPending ? (
-              <div aria-hidden className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-muted">
-                <Spinner />
-                <span>{c.searching}</span>
-              </div>
-            ) : (
-              <div aria-hidden className="px-4 py-8 text-center">
-                {ordersFailed && <p className="mb-1 text-sm text-muted">{c.ordersFailed}</p>}
-                <p className="text-sm font-semibold">
-                  {ordersFailed ? c.noneElse : c.none} <span dir="auto">{shown}</span>
-                </p>
-                <p className="mt-1 text-xs text-muted">{c.hint}</p>
-              </div>
-            )
+      <div id="global-search-list" role="listbox" aria-label={c.label} className="dk-isb-res">
+        {!showPanel ? null : results.length === 0 ? (
+          ordersPending ? (
+            <div aria-hidden className="flex items-center justify-center gap-2 px-4 py-6 text-sm text-dk-muted">
+              <Spinner />
+              <span>{c.searching}</span>
+            </div>
           ) : (
-            GROUPS.map((g) => {
-              const items = results.filter((r) => r.group === g);
-              const waiting = g === ORDERS && (ordersPending || ordersFailed);
-              if (!items.length && !waiting) return null;
-              return (
-                <div key={g} role="group" aria-labelledby={`gs-group-${g}`} className="py-1">
-                  <p id={`gs-group-${g}`} className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wide text-muted">
-                    {c.groups[g]}
-                  </p>
-                  {items.map((r) => {
-                    const on = r === active;
-                    return (
-                      <button
-                        key={r.id}
-                        id={`gs-${r.id}`}
-                        type="button"
-                        role="option"
-                        tabIndex={-1}
-                        aria-selected={on}
-                        onMouseEnter={() => setActiveId(r.id)}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => go(r)}
-                        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-start text-sm transition-colors ${on ? "bg-black/[0.07] dark:bg-white/[0.1]" : ""}`}
-                      >
-                        <span dir="auto" className="truncate font-semibold">
-                          {r.label}
-                        </span>
-                        {r.sub && (
-                          <span dir="auto" className="shrink-0 text-xs text-muted">
-                            {r.sub}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  {waiting && statusRow(ordersPending)}
-                </div>
-              );
-            })
-          )}
-        </div>
-      )}
-    </div>
+            <div aria-hidden className="p-3.5 text-[13px] text-dk-muted">
+              {ordersFailed && <p className="mb-1">{c.ordersFailed}</p>}
+              {c.noResults}
+            </div>
+          )
+        ) : !typed ? (
+          results.map(row)
+        ) : (
+          GROUPS.map((g) => {
+            const items = results.filter((r) => r.group === g);
+            const waiting = g === ORDERS && (ordersPending || ordersFailed);
+            if (!items.length && !waiting) return null;
+            return (
+              <div key={g} role="group" aria-labelledby={`gs-group-${g}`} className="py-0.5">
+                {/* the app also finds orders, products, coupons and his own pages (not in the mock-up: owner's choice), under these titles */}
+                <p id={`gs-group-${g}`} className="px-2.5 pb-1 pt-2 text-[11px] font-semibold text-dk-muted">
+                  {c.groups[g]}
+                </p>
+                {items.map(row)}
+                {waiting && statusRow(ordersPending)}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </motion.div>
   );
 }

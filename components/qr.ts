@@ -1,11 +1,16 @@
 /* A small QR code maker, so a store's link becomes a QR code right in the browser: the link is never sent to another
    site to draw it. Byte mode (the text as UTF-8), error correction level M (about 15% of the code can be damaged or
-   covered), versions 1 to 10 (up to 213 bytes, far more than any store link). It follows the QR standard (ISO/IEC 18004)
+   covered) or Q (about 25%: the store's QR code with its logo in the middle, which covers part of the code), versions 1
+   to 10 (up to 213 bytes at M, far more than any store link). It follows the QR standard (ISO/IEC 18004)
    the same way the well-known open implementations do; written here, so no package is added. */
 
-/* error correction codewords per block and number of blocks, level M, versions 1-10 */
-const ECC_PER_BLOCK = [10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
-const BLOCKS = [1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+/** The error correction level: M keeps about 15% of the code readable when damaged, Q about 25% */
+export type QrLevel = "M" | "Q";
+/* error correction codewords per block and number of blocks, versions 1-10, per level (the QR standard's table) */
+const ECC_PER_BLOCK: Record<QrLevel, number[]> = { M: [10, 16, 26, 18, 24, 16, 18, 22, 22, 26], Q: [13, 22, 18, 26, 18, 24, 18, 22, 20, 24] };
+const BLOCKS: Record<QrLevel, number[]> = { M: [1, 1, 1, 2, 2, 4, 4, 4, 5, 5], Q: [1, 1, 2, 2, 4, 4, 6, 6, 8, 8] };
+/* the two bits each level writes into the format information */
+const LEVEL_BITS: Record<QrLevel, number> = { M: 0b00, Q: 0b11 };
 export const QR_MAX_VERSION = 10;
 
 /** How many modules of a version carry data (everything that is not a fixed pattern or format/version info) */
@@ -19,8 +24,8 @@ function rawModules(ver: number): number {
   return n;
 }
 
-/** How many data bytes (after error correction) a version holds at level M */
-export const dataCodewords = (ver: number) => Math.floor(rawModules(ver) / 8) - ECC_PER_BLOCK[ver - 1] * BLOCKS[ver - 1];
+/** How many data bytes (after error correction) a version holds at a level */
+export const dataCodewords = (ver: number, level: QrLevel = "M") => Math.floor(rawModules(ver) / 8) - ECC_PER_BLOCK[level][ver - 1] * BLOCKS[level][ver - 1];
 
 /* ---------- Reed-Solomon over GF(256), polynomial 0x11D ---------- */
 function gfMul(x: number, y: number): number {
@@ -81,9 +86,9 @@ const MASKS: ((x: number, y: number) => boolean)[] = [
   (x, y) => (((x + y) % 2) + ((x * y) % 3)) % 2 === 0,
 ];
 
-/** The format bits of level M with this mask (15 bits, BCH coded and masked as the standard says) */
-export function formatBits(mask: number): number {
-  const data = (0 << 3) | mask; /* level M is 00 */
+/** The format bits of a level with this mask (15 bits, BCH coded and masked as the standard says) */
+export function formatBits(mask: number, level: QrLevel = "M"): number {
+  const data = (LEVEL_BITS[level] << 3) | mask;
   let rem = data;
   for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
   return ((data << 10) | rem) ^ 0x5412;
@@ -98,11 +103,13 @@ export function versionBits(ver: number): number {
 
 class Grid {
   ver: number;
+  level: QrLevel;
   size: number;
   dark: boolean[][];
   fixed: boolean[][];
-  constructor(ver: number) {
+  constructor(ver: number, level: QrLevel) {
     this.ver = ver;
+    this.level = level;
     this.size = ver * 4 + 17;
     this.dark = Array.from({ length: this.size }, () => Array<boolean>(this.size).fill(false));
     this.fixed = Array.from({ length: this.size }, () => Array<boolean>(this.size).fill(false));
@@ -144,7 +151,7 @@ class Grid {
     }
   }
   format(mask: number) {
-    const f = formatBits(mask);
+    const f = formatBits(mask, this.level);
     const s = this.size;
     for (let i = 0; i <= 5; i++) this.set(8, i, bit(f, i));
     this.set(8, 7, bit(f, 6));
@@ -207,16 +214,17 @@ class Grid {
 }
 
 /** The QR code of a text, as rows of dark (true) and light modules, without the quiet zone around it. Null when the text
-    is too long for version 10. `mask` forces one mask (for tests); by default the best one is chosen. */
-export function qrMatrix(text: string, mask?: number): boolean[][] | null {
+    is too long for version 10. `mask` forces one mask (for tests); by default the best one is chosen. `level`: M, or Q
+    for a code with a logo over its middle. */
+export function qrMatrix(text: string, mask?: number, level: QrLevel = "M"): boolean[][] | null {
   const bytes = Array.from(new TextEncoder().encode(text));
   let ver = 1;
   for (; ver <= QR_MAX_VERSION; ver++) {
     const countBits = ver <= 9 ? 8 : 16;
-    if (4 + countBits + bytes.length * 8 <= dataCodewords(ver) * 8) break;
+    if (4 + countBits + bytes.length * 8 <= dataCodewords(ver, level) * 8) break;
   }
   if (ver > QR_MAX_VERSION) return null;
-  const capacity = dataCodewords(ver) * 8;
+  const capacity = dataCodewords(ver, level) * 8;
   const bits: number[] = [];
   const put = (v: number, n: number) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
   put(0b0100, 4);
@@ -229,7 +237,7 @@ export function qrMatrix(text: string, mask?: number): boolean[][] | null {
   for (let i = 0; i < bits.length; i += 8) data.push(bits.slice(i, i + 8).reduce((a, b) => (a << 1) | b, 0));
 
   /* split into blocks, add each block's error correction, then interleave */
-  const blocks = BLOCKS[ver - 1], ecc = ECC_PER_BLOCK[ver - 1];
+  const blocks = BLOCKS[level][ver - 1], ecc = ECC_PER_BLOCK[level][ver - 1];
   const raw = Math.floor(rawModules(ver) / 8);
   const short = blocks - (raw % blocks);
   const shortLen = Math.floor(raw / blocks);
@@ -244,7 +252,7 @@ export function qrMatrix(text: string, mask?: number): boolean[][] | null {
   const all: number[] = [];
   for (let i = 0; i < parts[0].length; i++) parts.forEach((b, j) => { if (i !== shortLen - ecc || j >= short) all.push(b[i]); });
 
-  const grid = new Grid(ver);
+  const grid = new Grid(ver, level);
   grid.patterns();
   grid.codewords(all);
   const tryMask = (m: number) => {

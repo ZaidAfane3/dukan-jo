@@ -5,15 +5,17 @@ import { latin } from "@/components/digits";
 import { Dialog } from "./dialogs";
 import { OwnPasswordField, passwordAgainWords } from "./passwordAgain";
 import { MARK_METHODS, methodText, Select, todayJo } from "./shopBits";
-import { area, Btn, field, send, useFmt, useT } from "./ui";
+import { area, Btn, field, SaveBtn, send, useFmt, useT } from "./ui";
+import { useSaveState } from "../StatefulButton";
 
 /* Correcting a payment staff marked as received, when it was recorded wrong (testing D-5): its amount, date, method,
-   reference and note, with a reason and the staff member's own password (app/api/diwan/payments/[id]). The values before
+   reference, note and whether it pays Dukkan's commission (only those lower what the store owes on its Wallet), with a reason and the staff member's own password (app/api/diwan/payments/[id]). The values before
    are kept in the activity log, and the dialog shows the payment's history under the form. Saved only from the version
    the form showed: when another staff member corrected it meanwhile, the form shows what is there now and asks to check
    it and save again. A theme bought in the theme store is not a payment staff recorded, so it has no "Correct". */
 
-type Values = { amount: string; method: string; paidOn: string; reference: string; note: string };
+/* purpose: "commission" when it pays Dukkan's commission, "" for anything else */
+type Values = { amount: string; method: string; paidOn: string; reference: string; note: string; purpose: string };
 type Payment = Values & { id: string; version: number };
 type Step = { at: string; by: string | null; kind: "recorded" | "edited"; reason: string; before: Partial<Values> | null; after: Partial<Values> | null };
 
@@ -24,7 +26,7 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
   const t = useT();
   const f = useFmt();
   const [p, setP] = useState<Payment | null>(null);
-  const [v, setV] = useState<Values>({ amount: "", method: "cliq", paidOn: "", reference: "", note: "" });
+  const [v, setV] = useState<Values>({ amount: "", method: "cliq", paidOn: "", reference: "", note: "", purpose: "" });
   const [history, setHistory] = useState<Step[]>([]);
   const [reason, setReason] = useState("");
   const [myPassword, setMyPassword] = useState("");
@@ -34,7 +36,7 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
 
   const fill = (x: Payment) => {
     setP(x);
-    setV({ amount: typedAmount(x.amount), method: x.method, paidOn: x.paidOn, reference: x.reference, note: x.note });
+    setV({ amount: typedAmount(x.amount), method: x.method, paidOn: x.paidOn, reference: x.reference, note: x.note, purpose: x.purpose ?? "" });
   };
   const load = async () => {
     const r = await fetch(`/api/diwan/payments/${encodeURIComponent(id)}`, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
@@ -49,18 +51,23 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
   }, [id]);
 
   const amountOk = /^\d{1,7}([.,]\d{1,3})?$/.test(v.amount) && Number(v.amount.replace(",", ".")) > 0;
+  /* Save shows the correction reaching the server (StatefulButton.tsx); the dialog closes once it says "Saved" */
+  const saving = useSaveState();
   const submit = async () => {
+    if (saving.state === "success") return;
     setErr("");
     if (!p) return;
     if (!amountOk || !v.paidOn) return setErr(t("Check the amount and the date.", "تحقق من المبلغ والتاريخ."));
     if (reason.trim().length < 5) return setErr(t("Write why it is corrected (at least 5 characters).", "اكتب سبب التصحيح (5 أحرف على الأقل)."));
     if (!myPassword) return setErr(t("Type your own password to confirm.", "اكتب كلمة مرورك للتأكيد."));
     setBusy(true);
+    saving.start();
     const r = await send(`/api/diwan/payments/${encodeURIComponent(id)}`, "PATCH", { ...v, version: p.version, reason, myPassword });
     setBusy(false);
+    saving.finish(r.ok);
     if (r.ok) {
       setMyPassword("");
-      onSaved();
+      saving.afterSaved(onSaved);
       return;
     }
     const res = r.data?.result;
@@ -88,9 +95,12 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
   const label = "mb-1 block text-sm font-medium";
   /* one value of a step, in words */
   const word = (k: keyof Values, x: string | undefined) =>
-    x == null || x === "" ? t("none", "لا شيء") : k === "amount" ? f.jod(x) : k === "method" ? methodText(t, x) : k === "paidOn" ? f.date(x) : x;
+    k === "purpose"
+      ? x === "commission" ? t("Dukkan's commission", "عمولة دكان") : t("not the commission", "ليست للعمولة")
+      : x == null || x === "" ? t("none", "لا شيء") : k === "amount" ? f.jod(x) : k === "method" ? methodText(t, x) : k === "paidOn" ? f.date(x) : x;
   const names: Record<keyof Values, string> = {
     amount: t("amount", "المبلغ"), method: t("method", "الطريقة"), paidOn: t("paid on", "تاريخ الدفع"), reference: t("reference", "المرجع"), note: t("note", "الملاحظة"),
+    purpose: t("what it pays", "ما تدفعه"),
   };
 
   return (
@@ -107,7 +117,7 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
       footer={
         <>
           <Btn type="button" kind="ghost" disabled={busy} onClick={onClose}>{t("Cancel", "إلغاء")}</Btn>
-          <Btn type="submit" disabled={busy || !p}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save the correction", "حفظ التصحيح")}</Btn>
+          <SaveBtn type="submit" state={saving.state} disabled={!p}>{t("Save the correction", "حفظ التصحيح")}</SaveBtn>
         </>
       }
     >
@@ -139,6 +149,10 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
             <span className={label}>{t("Note", "ملاحظة")}</span>
             <input maxLength={300} dir="auto" value={v.note} onChange={(e) => V("note")(e.target.value)} className={field} />
           </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={v.purpose === "commission"} onChange={(e) => V("purpose")(e.target.checked ? "commission" : "")} className="size-4 accent-primary" />
+            {t("This pays Dukkan's commission (it lowers what the store owes on its Wallet)", "هذه دفعة لعمولة دكان (تُنقص ما على المتجر في محفظته)")}
+          </label>
           <label className="block">
             <span className={label}>{t("Why it is corrected *", "سبب التصحيح *")}</span>
             <textarea rows={2} maxLength={500} dir="auto" value={reason} onChange={(e) => setReason(e.target.value)} className={area} />
@@ -159,6 +173,7 @@ export function EditPaymentDialog({ id, onClose, onSaved }: { id: string; onClos
                         {t("Recorded", "سُجّلت")}
                         {h.after?.amount ? ` ${f.jod(h.after.amount)}` : ""}
                         {h.after?.method ? `${t(", ", "، ")}${methodText(t, h.after.method)}` : ""}
+                        {h.after?.purpose === "commission" ? `${t(", ", "، ")}${t("for Dukkan's commission", "لعمولة دكان")}` : ""}
                       </p>
                     ) : (
                       <>

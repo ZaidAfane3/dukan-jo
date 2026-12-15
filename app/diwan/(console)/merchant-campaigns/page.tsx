@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { askConfirm, tell } from "@/components/diwan/dialogs";
 import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
-import { area, Badge, Btn, card, field, Loaded, LoadMore, PageHead, refusedWords, send, useApi, useCreateOnce, useFmt, useMore, useT, type ArForms, type Tone } from "@/components/diwan/ui";
+import { Accent, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, LoadMore, PageHead, refusedWords, send, useApi, useCreateOnce, useFmt, useMore, useT, type ArForms, type Tone, chip } from "@/components/diwan/ui";
+import { useSaveState } from "@/components/StatefulButton";
 import {
   AUDIENCE_JOINED, AUDIENCE_LANGS, AUDIENCE_ORDERS, AUDIENCE_STORES, EVERY_MERCHANT, MARKETING_PAUSE_DAYS, MERCHANT_CAMPAIGN_MAX,
   UNSUB_REASONS, UNSUB_REASON_WORDS, UNSUB_TEXT_MAX, type MerchantAudience, type UnsubReason, type UnsubText, type MerchantCampaignContent, type MerchantCampaignField, type MerchantCampaignProblem,
@@ -16,13 +17,18 @@ import { SITE_HOST } from "@/components/siteAddress";
    background with its progress here and a stop while it is sending. Ended ones stay under "Sent", where one can be
    copied into a new draft. A third tab shows the page the emails' "Stop" link opens: how many merchants paused or
    stopped these emails and why (counts only), and its message, which can be changed here. Numbers only: never a
-   merchant's address. Every change is in the staff log. */
+   merchant's address. Every change is in the staff log.
+   The lists are the redesign mock-up's table (V.mcampaigns, html:1334): «الحملة / المستلمون / فتح», the open rate from
+   the emails' open picture (server/merchantCampaigns.ts "opens"; «—» while nothing is known, or for a campaign that
+   doesn't count opens). The status, numbers and buttons of before sit in the campaign's cell and at the row's end. */
 
 type Status = "draft" | "sending" | "sent" | "failed" | "stopped";
 type Campaign = MerchantCampaignContent & {
   id: string; status: Status; audience: MerchantAudience; recipients: number; sent: number; failed: number; skipped: number;
   note: string | null; createdBy: string | null; startedBy: string | null; stoppedBy: string | null;
   createdAt: string; updatedAt: string; startedAt: string | null; finishedAt: string | null;
+  /* opensCounted: its emails carry the open picture; opened: how many merchants opened it (counts only) */
+  opensCounted: boolean; opened: number;
 };
 type Today = { used: number; max: number };
 type NowData = { campaigns: Campaign[]; today: Today; emailOn: boolean };
@@ -153,14 +159,17 @@ export default function MerchantCampaignsPage() {
     <div>
       <PageHead
         title={t("Campaigns to merchants", "حملات للتجار")}
-        sub={t(
-          "Emails from Dukkan to store owners, each in the language they use Dukkan in. Choose who gets one by filters: you see how many, never who.",
-          "رسائل بريد من دكان إلى أصحاب المتاجر، كلٌّ بلغته في دكان. اختر من تصلهم بالفلاتر: ترى عددهم فقط، دون معرفة من هم.",
-        )}
+        headline={
+          <>
+            {t("Emails ", "إيميلات ")}
+            <Accent>{t("to our merchants", "لتجارنا")}</Accent>
+          </>
+        }
+        sub={t("Counts only.", "أعداد فقط.")}
         actions={!form && <Btn onClick={() => (setForm(blank()), setView("now"))}>{t("New campaign", "حملة جديدة")}</Btn>}
       />
       {today && (
-        <p className="-mt-5 mb-5 text-sm text-muted">
+        <p className="-mt-3 mb-5 text-sm text-muted">
           {t(`Started today: ${f.num(today.used)} of ${f.num(today.max)} a day.`, `بدأت اليوم: ${f.num(today.used)} من ${f.num(today.max)} في اليوم.`)}
           {s.data && !s.data.emailOn && <span className="ms-2 font-semibold text-red-600">{t("Email isn't set up on this server: campaigns can be saved, not sent.", "البريد غير مُعدّ على هذا الخادم: يمكن حفظ الحملات دون إرسالها.")}</span>}
         </p>
@@ -169,7 +178,7 @@ export default function MerchantCampaignsPage() {
       <div role="tablist" aria-label={t("Which campaigns", "أي الحملات")} className="mb-4 flex flex-wrap gap-2">
         {tabs.map(([k, word]) => (
           <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
-            className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${view === k ? "bg-primary text-white" : "bg-card ring-1 ring-fg/10 hover:bg-soft"}`}>
+            className={chip(view === k)}>
             {word}
           </button>
         ))}
@@ -182,24 +191,25 @@ export default function MerchantCampaignsPage() {
           {(d) => (
             <>
               {form && <Editor form={form} setForm={setForm} onDone={() => (setForm(null), reloadBoth())} onSaved={() => s.reload()} />}
-              <div className="space-y-3">
-                {d.campaigns.length === 0 && !form && <p className={`${card} text-center text-sm text-muted`}>{t("No drafts. Sent campaigns are under Sent.", "لا توجد مسودات. الحملات المُرسلة في «المُرسلة».")}</p>}
-                {d.campaigns.map((c) => (
-                  <article key={c.id} className={card}>
-                    <Summary c={c} />
-                    <div className="mt-3 flex flex-wrap gap-2 border-t border-fg/10 pt-3">
-                      {c.status === "draft" ? (
+              {d.campaigns.length === 0 && !form ? (
+                <p className={`${card} text-center text-sm text-muted`}>{t("No drafts. Sent campaigns are under Sent.", "لا توجد مسودات. الحملات المُرسلة في «المُرسلة».")}</p>
+              ) : (
+                d.campaigns.length > 0 && (
+                  <CampaignTable
+                    rows={d.campaigns}
+                    actions={(c) =>
+                      c.status === "draft" ? (
                         <>
-                          <Btn kind="ghost" onClick={() => edit(c)}>{t("Edit", "تعديل")}</Btn>
-                          <Btn kind="danger" onClick={() => void remove(c)}>{t("Delete", "حذف")}</Btn>
+                          <Btn kind="ghost" className="dk-btn--sm" onClick={() => edit(c)}>{t("Edit", "تعديل")}</Btn>
+                          <Btn kind="danger" className="dk-btn--sm" onClick={() => void remove(c)}>{t("Delete", "حذف")}</Btn>
                         </>
                       ) : (
-                        <Btn kind="danger" onClick={() => void stop(c)}>{t("Stop sending", "إيقاف الإرسال")}</Btn>
-                      )}
-                    </div>
-                  </article>
-                ))}
-              </div>
+                        <Btn kind="danger" className="dk-btn--sm" onClick={() => void stop(c)}>{t("Stop sending", "إيقاف الإرسال")}</Btn>
+                      )
+                    }
+                  />
+                )
+              )}
             </>
           )}
         </Loaded>
@@ -207,18 +217,12 @@ export default function MerchantCampaignsPage() {
         <Loaded s={past} skeleton={<AnnouncementsSkeleton />}>
           {(d) => (
             <>
-              <div className="space-y-3">
-                {d.rows.length === 0 && <p className={`${card} text-center text-sm text-muted`}>{t("No campaign was sent yet.", "لم تُرسل أي حملة بعد.")}</p>}
-                {/* what went out is kept as it was: no editing, only copying it into a new draft */}
-                {d.rows.map((c) => (
-                  <article key={c.id} className={card}>
-                    <Summary c={c} />
-                    <div className="mt-3 flex flex-wrap gap-2 border-t border-fg/10 pt-3">
-                      <Btn kind="ghost" onClick={() => copy(c)}>{t("Copy into a new draft", "نسخها إلى مسودة جديدة")}</Btn>
-                    </div>
-                  </article>
-                ))}
-              </div>
+              {/* what went out is kept as it was: no editing, only copying it into a new draft */}
+              {d.rows.length === 0 ? (
+                <p className={`${card} text-center text-sm text-muted`}>{t("No campaign was sent yet.", "لم تُرسل أي حملة بعد.")}</p>
+              ) : (
+                <CampaignTable rows={d.rows} actions={(c) => <Btn kind="ghost" className="dk-btn--sm" onClick={() => copy(c)}>{t("Copy into a new draft", "نسخها إلى مسودة جديدة")}</Btn>} />
+              )}
               <LoadMore s={past} />
             </>
           )}
@@ -228,7 +232,41 @@ export default function MerchantCampaignsPage() {
   );
 }
 
-/** One campaign: its status, subject, who it was for, and its numbers (with a progress bar while it is sending) */
+/** The campaigns as the mock-up's table: «الحملة / المستلمون / فتح», then the row's buttons */
+function CampaignTable({ rows, actions }: { rows: Campaign[]; actions: (c: Campaign) => React.ReactNode }) {
+  const t = useT();
+  const f = useFmt();
+  return (
+    <DataTable head={[t("Campaign", "الحملة"), t("Recipients", "المستلمون"), t("Opened", "فتح"), ""]}>
+      {rows.map((c) => (
+        <tr key={c.id}>
+          <td className="px-5 py-3.5 align-top">
+            <Summary c={c} />
+          </td>
+          <td className="whitespace-nowrap px-5 py-3.5 align-top tabular-nums">{c.status === "draft" ? "—" : f.num(c.recipients)}</td>
+          <td className="whitespace-nowrap px-5 py-3.5 align-top tabular-nums">
+            <OpenRate c={c} />
+          </td>
+          <td className="px-5 py-3.5 text-end align-top">
+            <div className="flex flex-wrap justify-end gap-2">{actions(c)}</div>
+          </td>
+        </tr>
+      ))}
+    </DataTable>
+  );
+}
+
+/** «فتح»: the share of the emails that went out that were opened («61%»), the count in the tooltip. «—» for a draft, for
+    a campaign that doesn't count opens (started before, or with the setting off), and while none went out yet. */
+function OpenRate({ c }: { c: Campaign }) {
+  const t = useT();
+  const f = useFmt();
+  if (!c.opensCounted || c.sent === 0) return <span className="text-dk-muted">—</span>;
+  const pct = Math.min(100, Math.round((c.opened / c.sent) * 100));
+  return <span title={t(`${f.num(c.opened)} of ${f.num(c.sent)} opened`, `فتحها ${f.num(c.opened)} من ${f.num(c.sent)}`)}>{f.num(pct)}%</span>;
+}
+
+/** One campaign in its row: its status, subject, who it was for and its numbers (with a progress bar while it is sending) */
 function Summary({ c }: { c: Campaign }) {
   const t = useT();
   const f = useFmt();
@@ -242,42 +280,30 @@ function Summary({ c }: { c: Campaign }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="flex flex-wrap items-start gap-3">
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={STATUS[c.status].tone}>{label}</Badge>
-          <span className="text-xs text-muted">{who}</span>
-        </div>
-        <h2 dir="auto" className="mt-2 break-words font-bold ltr:text-left rtl:text-right">{t(c.subjectEn || c.subjectAr, c.subjectAr || c.subjectEn) || t("(no subject yet)", "(بلا عنوان بعد)")}</h2>
-        <p dir="auto" className="mt-1 line-clamp-2 whitespace-pre-line break-words text-sm text-muted ltr:text-left rtl:text-right">{t(c.bodyEn || c.bodyAr, c.bodyAr || c.bodyEn)}</p>
-        <p className="mt-2 text-xs text-muted">
-          {c.startedAt
-            ? `${t("Started", "بدأت")} ${f.dateTime(c.startedAt)}${c.startedBy ? ` · ${t("by", "بواسطة")} ${c.startedBy}` : ""}${c.finishedAt ? ` · ${t("finished", "انتهت")} ${f.dateTime(c.finishedAt)}` : ""}`
-            : `${t("Saved", "حُفظت")} ${f.dateTime(c.updatedAt)}${c.createdBy ? ` · ${t("by", "بواسطة")} ${c.createdBy}` : ""}`}
-        </p>
-        {c.status === "sending" && (
-          <div className="mt-3 max-w-md" aria-label={t("Progress", "التقدّم")}>
-            <div className="h-2 overflow-hidden rounded-full bg-fg/10">
-              <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${pct}%` }} />
-            </div>
-            <p className="mt-1 text-xs text-muted tabular-nums">{t(`${f.num(done)} of ${f.num(c.recipients)} done`, `${f.num(done)} من ${f.num(c.recipients)}`)}</p>
-          </div>
-        )}
+    <div className="min-w-0 max-w-[34rem]">
+      <b dir="auto" className="block break-words font-semibold ltr:text-left rtl:text-right">{t(c.subjectEn || c.subjectAr, c.subjectAr || c.subjectEn) || t("(no subject yet)", "(بلا عنوان بعد)")}</b>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <Badge tone={STATUS[c.status].tone}>{label}</Badge>
+        <span className="text-xs text-dk-muted">{who}</span>
       </div>
+      <p className="mt-1.5 text-xs text-dk-muted">
+        {c.startedAt
+          ? `${t("Started", "بدأت")} ${f.dateTime(c.startedAt)}${c.startedBy ? ` · ${t("by", "بواسطة")} ${c.startedBy}` : ""}${c.finishedAt ? ` · ${t("finished", "انتهت")} ${f.dateTime(c.finishedAt)}` : ""}`
+          : `${t("Saved", "حُفظت")} ${f.dateTime(c.updatedAt)}${c.createdBy ? ` · ${t("by", "بواسطة")} ${c.createdBy}` : ""}`}
+      </p>
+      {/* what became of the emails (an app extra): sent, failed, not sent */}
       {c.status !== "draft" && (
-        <dl className="grid shrink-0 grid-cols-4 gap-3 text-end">
-          {[
-            [t("Merchants", "التجار"), c.recipients],
-            [t("Sent", "أُرسلت"), c.sent],
-            [t("Failed", "فشلت"), c.failed],
-            [t("Not sent", "لم تُرسل"), c.skipped],
-          ].map(([k, v]) => (
-            <div key={String(k)}>
-              <dd className="text-lg font-bold tabular-nums">{f.num(v as number)}</dd>
-              <dt className="whitespace-nowrap text-xs text-muted">{k}</dt>
-            </div>
-          ))}
-        </dl>
+        <p className="mt-0.5 text-xs tabular-nums text-dk-muted">
+          {t(`Sent ${f.num(c.sent)} · failed ${f.num(c.failed)} · not sent ${f.num(c.skipped)}`, `أُرسلت ${f.num(c.sent)} · فشلت ${f.num(c.failed)} · لم تُرسل ${f.num(c.skipped)}`)}
+        </p>
+      )}
+      {c.status === "sending" && (
+        <div className="mt-2.5 max-w-xs" aria-label={t("Progress", "التقدّم")}>
+          <div className="h-2 overflow-hidden rounded-full bg-dk-soft">
+            <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-dk-muted tabular-nums">{t(`${f.num(done)} of ${f.num(c.recipients)} done`, `${f.num(done)} من ${f.num(c.recipients)}`)}</p>
+        </div>
       )}
     </div>
   );
@@ -290,6 +316,8 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
   const w = useAudienceWords();
   const once = useCreateOnce();
   const [busy, setBusy] = useState<"" | "save" | "test" | "send">("");
+  /* "Save draft" shows the draft reaching the server (StatefulButton.tsx): its "Saved" is the confirmation */
+  const draftSave = useSaveState();
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
   const [look, setLook] = useState<"ar" | "en">("ar");
@@ -369,7 +397,8 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
   };
 
   const saveOnly = () => run("save", async () => {
-    if (await save()) setNote(t("Draft saved.", "حُفظت المسودة."));
+    draftSave.start();
+    draftSave.finish(!!(await save()));
   });
   const test = () => run("test", async () => {
     /* one email in one language: the one the preview shows */
@@ -406,7 +435,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
       <div className="flex flex-wrap gap-2">
         {list.map((x) => (
           <button key={String(x)} type="button" aria-pressed={value === x} onClick={() => on(x)}
-            className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${value === x ? "bg-primary text-white" : "bg-card ring-1 ring-fg/15 hover:bg-soft"}`}>
+            className={chip(value === x)}>
             {words[String(x)]}
           </button>
         ))}
@@ -472,10 +501,10 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
           </div>
 
           {err && <p role="alert" className="text-sm font-semibold text-red-600">{err}</p>}
-          {note && <p role="status" className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">{note}</p>}
+          {note && <p role="status" className="text-sm font-semibold text-emerald-700">{note}</p>}
           <div className="flex flex-wrap gap-2">
             <Btn type="button" disabled={!!busy} onClick={() => void sendNow()}>{busy === "send" ? t("Sending…", "جارٍ الإرسال…") : t("Send…", "إرسال…")}</Btn>
-            <Btn kind="ghost" type="button" disabled={!!busy} onClick={() => void saveOnly()}>{busy === "save" ? t("Saving…", "جارٍ الحفظ…") : t("Save draft", "حفظ المسودة")}</Btn>
+            <SaveBtn kind="ghost" type="button" state={draftSave.state} disabled={!!busy && busy !== "save"} onClick={() => void saveOnly()}>{t("Save draft", "حفظ المسودة")}</SaveBtn>
             <Btn kind="ghost" type="button" disabled={!!busy} onClick={() => void test()}>{busy === "test" ? t("Sending the test…", "جارٍ إرسال التجربة…") : look === "ar" ? t("Send me a test in Arabic", "أرسل إليّ تجربة بالعربية") : t("Send me a test in English", "أرسل إليّ تجربة بالإنجليزية")}</Btn>
             <Btn kind="ghost" type="button" disabled={!!busy} onClick={() => setForm(null)}>{t("Close", "إغلاق")}</Btn>
           </div>
@@ -524,6 +553,9 @@ function UnsubPage() {
   const [text, setText] = useState<UnsubText | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; words: string } | null>(null);
+  /* Save shows the message reaching the server (StatefulButton.tsx): its "Saved" is the confirmation; the line above it
+     says why when it was not kept */
+  const saving = useSaveState();
   useEffect(() => {
     if (s.data && !text) setText(s.data.text);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -532,12 +564,13 @@ function UnsubPage() {
   const save = async () => {
     if (!text || busy) return;
     setBusy(true);
+    saving.start();
     setMsg(null);
     try {
       const r = await send("/api/diwan/merchant-campaigns/unsub-page", "PUT", text);
+      saving.finish(r.ok);
       if (r.ok) {
         setText(r.data.text);
-        setMsg({ ok: true, words: t("Saved. The page shows it now.", "حُفظت. تظهر في الصفحة الآن.") });
         s.reload();
       } else
         setMsg({
@@ -605,9 +638,9 @@ function UnsubPage() {
                 ))}
               </div>
             )}
-            {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-sm font-semibold ${msg.ok ? "text-emerald-700 dark:text-emerald-300" : "text-red-600"}`}>{msg.words}</p>}
+            {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-sm font-semibold ${msg.ok ? "text-emerald-700" : "text-red-600"}`}>{msg.words}</p>}
             <div className="mt-4">
-              <Btn type="button" disabled={busy || !text} onClick={() => void save()}>{busy ? t("Saving…", "جارٍ الحفظ…") : t("Save the message", "حفظ الرسالة")}</Btn>
+              <SaveBtn type="button" state={saving.state} disabled={!text} onClick={() => void save()}>{t("Save the message", "حفظ الرسالة")}</SaveBtn>
             </div>
           </section>
         </div>

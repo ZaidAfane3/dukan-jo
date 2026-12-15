@@ -1,22 +1,31 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { answer, currentAccount, guarded, otherAccount, sameOrigin, startRunning, tooManyFor, readJsonOr, unreadable, type SessionAccount } from "@/server/auth";
-import { reservedForNew } from "@/components/safe";
+import { hasDoubleDash, reservedForNew } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { seal } from "@/server/crypto";
 import { approvedFor, courierApprovals, handOverProofs, ownCourierPhone, pinLegacyApprovals, pinNextApprovals, proofChecks } from "@/server/courierProof";
 import { proofSent, sellWhy, type SellWhy } from "@/components/sellWhy";
 import { db } from "@/server/db";
+import { readSetting } from "@/server/settings";
 import { keepMediaInUse, movePicturesOut, sweepSoon } from "@/server/media";
 import { SHOP_KEYS, slugTaken, syncShop, touchShop } from "@/server/shops";
-import { mergeOnlineSales, ONLINE_KEYS, onlineRev, renumberHandOrders, sellPlatform, shopLock, sizesNamedTwice, type OnlineKey } from "@/server/storeOrders";
+import { bigStockUnlimited, mergeOnlineSales, ONLINE_KEYS, onlineRev, renumberHandOrders, sellPlatform, shopLock, sizesNamedTwice, type OnlineKey } from "@/server/storeOrders";
 import { liveMissing, readyToSell, shipsByDefaultFor, type SellNeed } from "@/components/safeOrder";
 import { cleanThemeState, themeInUse, themeOwner } from "@/server/themeOwnership";
 import { stripPaidLooks } from "@/components/themeLooks";
+import { lightPage } from "@/components/storefront/lightPage";
 import { valueVersion } from "@/server/storeVersion";
 import { keepLegalPages } from "@/server/legalPages";
+import { enforcePagesSave } from "@/server/infoPages";
 import { slugHeld } from "@/server/slugHolds";
+import { STORE_QR_KEY } from "@/components/storeQr";
 import { LIST_KEYS, VERSION_KEYS } from "@/components/listMerge";
 import { lastOrderNumber, ORDER_NUMBER_KEY } from "@/components/orderNumbers";
+import { cleanGoalColor, GOAL_COLOR_KEY } from "@/components/goalColor";
+import { maintenanceText } from "@/components/maintenance";
+import { keepAlertsWhenOff } from "@/server/productAlerts";
+import { keepInvoiceMarksWhenOff } from "@/server/invoiceMarks";
+import { INVOICE_KEY } from "@/components/ordersContent";
 
 /* the keys whose save may name the version it was made from (see PUT "base") */
 const VERSIONED = (k: string) => LIST_KEYS.has(k) || VERSION_KEYS.has(k);
@@ -85,9 +94,16 @@ const pausedIn = (v: string | null) => {
   const m = parsed(v);
   return !!m && typeof m === "object" && (m as { on?: unknown }).on === true;
 };
+/* closed since the setup ended, never opened yet (components/maintenance.ts `ready`) */
+const readyIn = (v: string | null) => {
+  const m = parsed(v);
+  return pausedIn(v) && (m as { ready?: unknown }).ready === true;
+};
 
 /** All of the account's saved data, as { key: value }, or only the keys asked for (?keys=a,b). "rev": the newest store
-    order the saved products and coupons include, read in the same query so it always matches them. */
+    order the saved products and coupons include, read in the same query so it always matches them. "times": when each
+    key was last changed here, so a browser's change the server never confirmed is kept only when it is newer
+    (components/serverSync.ts keepUnsent). */
 export const GET = guarded(async (req: NextRequest) => {
   const a = await currentAccount(req);
   if (!a) return answer({ result: "none" }, 401);
@@ -97,19 +113,21 @@ export const GET = guarded(async (req: NextRequest) => {
   const only = (req.nextUrl.searchParams.get("keys") ?? "").split(",").filter((k) => k && okKey(k)).slice(0, 20);
   const pool = await db();
   const { rows } = await pool.query(
-    `SELECT key, value, (SELECT COALESCE(MAX(id), 0) FROM store_orders WHERE account_id = $1) AS rev
+    `SELECT key, value, (EXTRACT(EPOCH FROM updated_at) * 1000)::float8 AS t, (SELECT COALESCE(MAX(id), 0) FROM store_orders WHERE account_id = $1) AS rev
        FROM store_data WHERE account_id = $1${only.length ? " AND key = ANY($2::text[])" : ""}`,
     only.length ? [a.id, only] : [a.id],
   );
   const data: Record<string, string> = {};
   /* the version of each list, which the browser names when it saves it (see PUT "base") */
   const versions: Record<string, string> = {};
+  const times: Record<string, number> = {};
   for (const r of rows) {
     data[r.key] = r.value;
     if (VERSIONED(r.key)) versions[r.key] = valueVersion(r.value);
+    times[r.key] = Math.round(Number(r.t));
   }
   const rev = rows.length ? Number(rows[0].rev) : await onlineRev(pool, a.id);
-  return answer({ result: "ok", data, rev, versions });
+  return answer({ result: "ok", data, rev, versions, times });
 });
 
 /** Saves changes: { set: { key: value }, remove: [key] }. Answers { result: "ok", rewritten?: { key: value } } */
@@ -149,6 +167,9 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   if (set.length + remove.length > 500) return answer({ result: "invalid" }, 400);
   for (const [k, v] of set) if (!okKey(k) || typeof v !== "string") return answer({ result: "invalid" }, 400);
   for (const k of remove) if (typeof k !== "string" || !okKey(k)) return answer({ result: "invalid" }, 400);
+  /* the reports he made to download again (components/Reports.tsx) are kept only while Diwan has report files on */
+  const reportsAt = set.findIndex(([k]) => k === "seen-reports");
+  if (reportsAt >= 0 && !(await readSetting("reports_features")).files) set.splice(reportsAt, 1);
   /* the version each list's copy came from ("" when the browser had none on the server): a list changed since is not
      saved, and the answer gives it as it is now ("stale"), for the browser to merge with its own and send again. The
      setup, pause and themes (VERSION_KEYS) name one only when the browser sends a change it kept waiting from before
@@ -168,9 +189,24 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
      use, or a copy or edit of it in use) is refused for that key, with the design saved with it: both stay as they are
      on the server and come back in "refused" (result "theme-not-bought", the theme), for the page to put back and say
      so. The rest of the save goes on. */
+  /* the Store link page's QR code choices (logo, colour) are kept only while Diwan has the QR code card on (platform
+     setting store_qr): with it off the page has no card, and a save of them from an old page is left out, not stored */
+  const qrSave = set.findIndex(([k]) => k === STORE_QR_KEY);
+  if (qrSave >= 0 && !(await readSetting("store_qr")).on) set.splice(qrSave, 1);
   /* each key the server changed from what the browser sent, sent back for it to keep */
   const rewritten: Record<string, string> = {};
   const refused: Record<string, { result: "theme-not-bought"; theme: string; value: string | null } | { result: "not-ready"; missing: SellNeed[]; why: SellWhy; value: string | null }> = {};
+  /* the colour of his monthly goal's bar (components/Dashboard.tsx): kept only while Diwan lets merchants choose one
+     (platform setting home_options.goalColor) and only as a hex code; otherwise it is kept empty (espresso brown) and
+     comes back in "rewritten", so his page shows the bar as Dukkan keeps it */
+  const goalColor = set.find(([k]) => k === GOAL_COLOR_KEY);
+  if (goalColor) {
+    const kept = (await readSetting("home_options")).goalColor ? cleanGoalColor(goalColor[1]) : "";
+    if (kept !== goalColor[1]) {
+      goalColor[1] = kept;
+      rewritten[GOAL_COLOR_KEY] = kept;
+    }
+  }
   const themeState = set.find(([k]) => k === "seen-themes");
   const designSave = set.find(([k]) => k === "seen-storefront");
   const owns = themeState || designSave ? await themeOwner(await db(), a.id) : null;
@@ -213,6 +249,21 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       /* not JSON: the pages read it back as no design */
     }
   }
+  /* a design kept: always a light store (owner, 15 Dec 2026; components/storefront/lightPage.ts). A dark page background or
+     light page text becomes the starter design's light page and dark text, and the veil over a page picture is at least
+     PAGE_VEIL_MIN; the kept value comes back in "rewritten", so the designer shows what the store keeps */
+  if (designSave && set.includes(designSave)) {
+    try {
+      const design = JSON.parse(designSave[1] as string);
+      const kept = lightPage(design);
+      if (kept !== design) {
+        designSave[1] = JSON.stringify(kept);
+        rewritten["seen-storefront"] = designSave[1] as string;
+      }
+    } catch {
+      /* not JSON: the pages read it back as no design */
+    }
+  }
   /* A store opens to customers with its first design save (seen-storefront) and again when he takes it off maintenance
      (seen-maintenance): neither is kept while it is not ready to sell (safeOrder readyToSell: a way to pay that is on,
      and pickup or a valid delivery choice). A live store is never taken offline for it, but a setup save that would
@@ -226,7 +277,7 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
   const touchesLive = [...set.map(([k]) => k), ...(remove as string[])].some((k) => LIVE_KEYS.includes(k));
   /* what Dukkan has on; whether Diwan approved his own courier's proof is asked under the save lock below, for each
      setup checked (an approval is for one courier: server/courierProof.ts) */
-  const platform = touchesLive ? await sellPlatform() : null;
+  const platform = touchesLive ? await sellPlatform(a.id) : null;
 
   /* a store link belongs to one shop only */
   const setup = set.find(([k]) => k === "seen-setup");
@@ -241,7 +292,10 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     /* another store's old link, still held for it for a couple of days (server/slugHolds.ts) */
     if (slug && (await slugHeld(slug, a.id))) return answer({ result: "slug-reserved" }, 409);
     /* a name reserved later (safe.ts RESERVED_FOR_NEW) stays with a store that already had it, but can't be newly chosen */
-    if (slug && reservedForNew(slug)) {
+    /* and so do two dashes in a row (safe.ts hasDoubleDash): kept by a store that had them, refused as a new choice. The
+       same "slug-reserved" answer, which the browser already knows how to undo (serverSync.ts takeBackSlug); the Store
+       link page refuses such a link before it is ever sent, so only an old page open somewhere would meet it. */
+    if (slug && (reservedForNew(slug) || hasDoubleDash(slug))) {
       const cur = await (await db()).query(`SELECT slug FROM shops WHERE account_id = $1`, [a.id]);
       if ((cur.rows[0]?.slug as string | null | undefined)?.toLowerCase() !== slug.toLowerCase()) return answer({ result: "slug-reserved" }, 409);
     }
@@ -254,6 +308,16 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
     if (next !== null) {
       entry[1] = next;
       rewritten[entry[0]] = next;
+    }
+  }
+  /* his info pages: formatted text cleaned again here, and a part of the editor Diwan switched off can't be added
+     (server/infoPages.ts); the browser gets back what was kept */
+  const pagesEntry = set.find(([k]) => k === "seen-pages");
+  if (pagesEntry) {
+    const kept = await enforcePagesSave(pagesEntry[1] as string, await readSetting("info_pages"), a.id);
+    if (kept !== null) {
+      pagesEntry[1] = kept;
+      rewritten["seen-pages"] = kept;
     }
   }
   const tooLong = set.find(([, v]) => (v as string).length > MAX_VALUE);
@@ -314,6 +378,47 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       };
       const before = (k: string) => was.get(k) ?? null;
       const isLive = (get: (k: string) => string | null) => get("seen-storefront") !== null && !pausedIn(get("seen-maintenance"));
+      /* the closed "ready" mark belongs to the design's first save only (Designer.tsx sends it when its own copy has no
+         design yet). A designer whose copy is behind (another device finished the setup since, and may have opened the
+         store) sends it with a design the server already has: never kept then, whatever happens to the design, so an
+         open store is never closed by it. Dropped, and answered "stale" with the server's copy for the browser to take
+         back (the same copy as sent: taken without a word). */
+      const sentPause = set.findIndex(([k]) => k === "seen-maintenance");
+      if (sentPause >= 0 && before("seen-storefront") !== null && readyIn(set[sentPause][1] as string)) {
+        set.splice(sentPause, 1);
+        delete rewritten["seen-maintenance"];
+        const cur = before("seen-maintenance");
+        stale["seen-maintenance"] = { value: cur, v: cur === null ? "" : valueVersion(cur) };
+      }
+      /* the design's first save (the setup's last step) leaves the store closed, "ready", until he opens it himself
+         (owner, 15 Dec 2026), unless Diwan's switch setup_auto_open is on: kept closed whatever the page sent. The pages
+         send it closed with that save (Designer.tsx); a page that sent it open gets the closed value back in "rewritten".
+         It is still checked below as a store going live, so a store that can't sell yet keeps its first design back, as
+         before. */
+      const firstSave = before("seen-storefront") === null && after("seen-storefront") !== null;
+      const autoOpen = firstSave && (await readSetting("setup_auto_open")).on;
+      if (firstSave && !autoOpen && !pausedIn(after("seen-maintenance"))) {
+        const closed = maintenanceText({ on: true, ready: true, message: { en: "", ar: "" } });
+        const i = set.findIndex(([k]) => k === "seen-maintenance");
+        if (i >= 0) set[i][1] = closed;
+        else set.push(["seen-maintenance", closed]);
+        const j = remove.indexOf("seen-maintenance");
+        if (j >= 0) remove.splice(j, 1);
+        rewritten["seen-maintenance"] = closed;
+      }
+      /* With the switch on, the first save opens the store: a "ready" close sent with it (a page whose copy of the switch
+         was stale, or could not be read, sends one) is dropped and the store saved open, the open value going back in
+         "rewritten" so the page takes it. A store he paused himself (no "ready" mark) stays paused. */
+      if (autoOpen) {
+        const i = set.findIndex(([k]) => k === "seen-maintenance");
+        if (i >= 0 && readyIn(set[i][1] as string)) {
+          const m = parsed(set[i][1] as string) as { message?: { en?: unknown; ar?: unknown } } | null;
+          const text = (x: unknown) => (typeof x === "string" ? x : "");
+          const open = maintenanceText({ on: false, message: { en: text(m?.message?.en), ar: text(m?.message?.ar) } });
+          set[i][1] = open;
+          rewritten["seen-maintenance"] = open;
+        }
+      }
       const afterSetup = setupIn(after("seen-setup"));
       const beforeSetup = setupIn(before("seen-setup"));
       /* an approval from before approvals kept their courier is tied to the courier saved until now (or to none when he
@@ -341,7 +446,7 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
          stop a live store, so a store that saved his own courier before a proof was asked (or puts it back with an Undo)
          still saves; its pages ask him for the proof instead */
       const newlyMissing = now.missing.filter((m) => m !== "setup" && !then.missing.includes(m));
-      if (isLive(after) && !isLive(before) && opening.length) hold = ["seen-storefront", "seen-maintenance"];
+      if ((isLive(after) || firstSave) && !isLive(before) && opening.length) hold = ["seen-storefront", "seen-maintenance"];
       else if (isLive(after) && isLive(before) && newlyMissing.length) hold = ["seen-setup"];
       hold = hold.filter((k) => set.some(([s]) => s === k) || remove.includes(k));
       if (hold.length) {
@@ -378,11 +483,25 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
           await client.query("ROLLBACK");
           return answer({ result: "invalid", why: "size-twice" }, 400);
         }
+        /* the product Alerts switched off in Diwan: each product keeps the alert values the server has */
+        const sent = entry[1];
+        if (entry[0] === "seen-products") entry[1] = await keepAlertsWhenOff(client, a.id, entry[1] as string);
+        /* a set number above 999 pieces is kept as unlimited (only for products not already saved that way) */
+        if (entry[0] === "seen-products") entry[1] = await bigStockUnlimited(client, a.id, entry[1] as string);
         const kept = await mergeOnlineSales(client, a.id, entry[0] as OnlineKey, entry[1] as string);
-        if (kept !== entry[1]) {
+        if (kept !== sent) {
           entry[1] = kept;
           rewritten[entry[0]] = kept;
         }
+      }
+    }
+    /* the invoice's watermark and stamp switched off in Diwan: the store keeps the ones the server has */
+    const invoiceEntry = set.find(([k]) => k === INVOICE_KEY);
+    if (invoiceEntry) {
+      const kept = await keepInvoiceMarksWhenOff(client, a.id, invoiceEntry[1] as string);
+      if (kept !== invoiceEntry[1]) {
+        invoiceEntry[1] = kept;
+        rewritten[INVOICE_KEY] = kept;
       }
     }
     /* a new order of his whose number a store order already has gets the next free one: the kept list comes back in

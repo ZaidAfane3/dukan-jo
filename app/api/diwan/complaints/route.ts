@@ -5,6 +5,7 @@ import { answer, readJson } from "@/server/auth";
 import { emailKey, seal } from "@/server/crypto";
 import { db } from "@/server/db";
 import { audit, staffRoute } from "@/server/staff";
+import { readStoreNumber } from "@/server/storeNumber";
 
 export const dynamic = "force-dynamic";
 
@@ -89,17 +90,23 @@ export const POST = staffRoute("complaints", async (req: NextRequest, me) => {
   if (!shop || !reason || visibleLength(text) < REPORT_LIMITS.min) return answer({ result: "invalid" }, 400);
 
   const pool = await db();
-  /* all digits can be a store's number or a store link ("123"): the link is looked up too, and wins when both match
-     (a link is what staff copy from a store's address) */
+  /* all digits can be a store link ("123"), a store number (server/storeNumber.ts: its 5 digits, «#48213» too) or the
+     store's id: each is looked up, the link wins (it is what staff copy from a store's address), then the store number
+     (what the merchant writes in his transfer note), then the id */
+  const no = readStoreNumber(shop);
   const found = shop.includes("@")
     ? await pool.query(`SELECT id FROM accounts WHERE email_hash = $1`, [emailKey(shop)])
     : /^\d{1,18}$/.test(shop)
       ? await pool.query(
-          `SELECT id FROM (SELECT account_id AS id, 1 AS rank FROM shops WHERE lower(slug) = $1 UNION ALL SELECT id, 2 FROM accounts WHERE id = $1::bigint) f
+          `SELECT id FROM (SELECT account_id AS id, 1 AS rank FROM shops WHERE lower(slug) = $1
+                           UNION ALL SELECT account_id, 2 FROM shops WHERE store_number = $2
+                           UNION ALL SELECT id, 3 FROM accounts WHERE id = $1::bigint) f
             ORDER BY rank LIMIT 1`,
-          [shop],
+          [shop, no],
         )
-      : await pool.query(`SELECT account_id AS id FROM shops WHERE lower(slug) = $1`, [shop]);
+      : no !== null
+        ? await pool.query(`SELECT account_id AS id FROM shops WHERE store_number = $1`, [no])
+        : await pool.query(`SELECT account_id AS id FROM shops WHERE lower(slug) = $1`, [shop]);
   const accountId = found.rows[0]?.id;
   if (!accountId) return answer({ result: "no-shop" }, 404);
   const { rows } = await pool.query(

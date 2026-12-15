@@ -5,6 +5,7 @@ import { NAME_KEYS_VERSION, nameKeys, seal } from "./crypto";
 import { db } from "./db";
 import { touchShop } from "./shops";
 import { logMerchant } from "./merchantLog";
+import { giveStoreNumber } from "./storeNumber";
 
 /* A sign-up waits in signup_pending until its email code is typed (server/emailVerify.ts "s:" refs,
    app/api/auth/signup and app/api/auth/signup/code). Its browser holds a random token in the dukkan-signup cookie;
@@ -89,6 +90,8 @@ export async function makeAccount(p: Pending): Promise<MadeAccount> {
     );
     const id = String(rows[0].id);
     await c.query(`INSERT INTO shops (account_id) VALUES ($1) ON CONFLICT DO NOTHING`, [id]);
+    /* his store number (server/storeNumber.ts), given with the shop row */
+    await giveStoreNumber(c, id);
     /* made: the waiting sign-up keeps nothing of the person (no email, name, mobile or password), only that it is done */
     await c.query(
       `UPDATE signup_pending SET account_id = $2, email = '', email_hash = '', name = '', phone = '', phone_hash = '', password_hash = '', name_keys = NULL WHERE id = $1`,

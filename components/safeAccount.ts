@@ -10,7 +10,7 @@ import { jordanMobile, savedMobile, typedPhone } from "./phone";
 import { cleanDate, cleanLine, cleanLines, cleanMoney, emailOf, isSlug, safeColor, safeImage, safeStoredImage } from "./safe";
 import type { SavedSetup } from "./setup";
 import { PRODUCT_MAX } from "./records";
-import { PRODUCT_KINDS, productKind, productSizes, savedCities, savedPays, type ProductKind } from "./safeOrder";
+import { PRODUCT_KINDS, productKind, productSizes, savedCities, savedFree, savedFreeOwn, savedOwnSpeeds, savedPays, savedSpeeds, type ProductKind } from "./safeOrder";
 
 /** The longest each field may be. The form fields use the same numbers. */
 export const ACCOUNT_LIMITS = {
@@ -117,6 +117,13 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
           ...(sh.mode !== "seen" && cleanMoney(sh.fee, ACCOUNT_LIMITS.shipFee) !== "" ? { fee: Number(cleanMoney(sh.fee, ACCOUNT_LIMITS.shipFee)) } : {}),
           /* his own courier's cities: only names on the list; none left means every city (the key is left out) */
           ...(sh.mode !== "seen" && savedCities(sh.cities).length ? { cities: savedCities(sh.cities) } : {}),
+          /* the faster Dukkan Ship speeds he offers: only with Dukkan Ship, known ones only; none: standard only */
+          ...(sh.mode === "seen" && savedSpeeds(sh.speeds).length ? { speeds: savedSpeeds(sh.speeds) } : {}),
+          /* the faster speeds his free delivery covers: only with Dukkan Ship, known ones only; left out: Diwan's default */
+          ...(sh.mode === "seen" && savedFree(sh.free) ? { free: savedFree(sh.free) } : {}),
+          /* his own courier's options (each checked: safeOrder savedOwnSpeeds) and the ones his free delivery covers */
+          ...(sh.mode !== "seen" && savedOwnSpeeds(sh.options).length ? { options: savedOwnSpeeds(sh.options) } : {}),
+          ...(sh.mode !== "seen" && savedFreeOwn(sh.free, savedOwnSpeeds(sh.options)) ? { free: savedFreeOwn(sh.free, savedOwnSpeeds(sh.options)) } : {}),
         }
       : null,
     /* the ways to pay he chose: known ways only; left out (an older store) means every way Dukkan has on */
@@ -126,7 +133,8 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
 
 /** What to say when the store address is well formed but belongs to the platform (RESERVED_SLUGS in safe.ts). */
 /* also for a link with a rude word in it: the same words, without saying which word */
-export const reservedSlugError = { en: "This name can't be used. Choose another one.", ar: "لا يمكن استخدام هذا الاسم، اختر اسمًا آخر." };
+/* the mock-up's words (Store link page, 6 Dec 2026), the same in the store setup */
+export const reservedSlugError = { en: "This link is reserved by Dukkan, you can’t take it. Try another name.", ar: "هذا الرابط محجوز لدكان، لا يمكنك أخذه. جرّب اسمًا آخر." };
 
 /* ---------------- support tickets ---------------- */
 

@@ -29,6 +29,19 @@ Keep this list up to date: add an item whenever something is left "for launch".
       the default site of that nginx. The support email (hello@dukkan.store) uses this domain too.
 - [ ] **favicon / manifest / share card** need nothing: they use relative addresses.
 
+- [ ] **2-step codes by WhatsApp** (owner, 15 Dec 2026; server/whatsapp.ts). Until all three are set, WhatsApp is not
+      offered and codes go by email:
+      - Meta Business verification of Dukkan's business, a WhatsApp Business account and a phone number on the WhatsApp
+        Cloud API (a number not used in the normal WhatsApp app).
+      - Create an **Authentication** template with a **copy-code** button, in two languages: Arabic (`ar`) and English
+        (`en`, not en_US), with "Add security recommendation" on and "code expires in 10 minutes" (codes work 10
+        minutes). Wait for Meta's approval of both.
+      - In the production environment: `WHATSAPP_TOKEN` (a permanent system-user token with whatsapp_business_messaging),
+        `WHATSAPP_PHONE_ID` (the number's Phone number ID, not the number) and `WHATSAPP_CODE_TEMPLATE` (the template's
+        name).
+      - Then turn on Diwan > Settings > "2-step codes by WhatsApp", and set "WhatsApp messages a day" (500 is a sample).
+      - Add a payment method in Meta's WhatsApp Manager: authentication messages are charged per message.
+
 ## 2. Files with the demo address written in them
 
 - [ ] public/llms.txt: the key links name dukkan-demo.afaneh.dev. Replace with the final domain.
@@ -66,3 +79,16 @@ Keep this list up to date: add an item whenever something is left "for launch".
 - [ ] Store pages in a second language, and readable product addresses (/store/product-name instead of ?p=).
 
 - [ ] Hide the "Continue without an account" button (kept for testing, owner decision 4 Dec) and make middleware ignore the `dukkan-guest` cookie (components/guest.ts), so signed-out visitors always go to sign-in.
+
+## Orders and customer data (owner, 10 Dec 2026)
+
+The privacy policy (components/legalContent.ts, "How long we keep it") now promises these. Build them before launch, and
+check the periods with a lawyer under Jordan's Personal Data Protection Law (2023) and the tax rules for keeping records.
+
+- [ ] **No order is deleted automatically.** The archive only hides delivered orders from the board.
+- [ ] **Merchants can delete only cancelled or test orders by hand**, with a warning that it can't be undone. Delivered or
+      paid orders can only be archived, so a store's sales records stay complete.
+- [ ] **Erase customers' personal details 3 years after the order** (name, phone, address), and sooner when a customer
+      asks. Keep the order's items, amounts and date so reports still add up.
+- [ ] **Closing a store:** the merchant can download all their orders in one file first. We keep the data 90 days in case
+      they come back, then delete it, except what the law requires us to keep. Tell them this before they close.
