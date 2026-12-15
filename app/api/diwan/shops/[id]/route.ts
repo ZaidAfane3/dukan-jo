@@ -17,6 +17,7 @@ import { proofSent } from "@/components/sellWhy";
 import { sellPlatform } from "@/server/storeOrders";
 import { cleanSetup } from "@/components/safeAccount";
 import { readyToSell, type SellNeed } from "@/components/safeOrder";
+import { readSetting } from "@/server/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -93,6 +94,8 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
               /* never the owner's email or mobile (security F08): "Contact the merchant" asks for them with the password
                  (app/api/diwan/shops/[id]/contacts) */
               a.name AS owner, a.last_login_at, a.login_count, a.totp_on, a.created_at AS signed_up,
+              /* how he heard about Dukkan (components/HeardAbout.tsx): his answer, his own words with "other", and when */
+              a.heard_about, a.heard_about_note, a.heard_about_at,
               /* how many orders customers placed on its public page (in order_count too), and the card/CliQ test orders
                  left out of both: counts only, never the orders (they are the shop's) */
               so.n AS storefront_orders, so.test AS storefront_test,
@@ -208,9 +211,12 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
   /* a paid theme with no purchase is not shown to its customers: the store shows the free theme (server/themeOwnership.ts,
      the same rule as the public store) */
   const theme = inUse && { ...inUse, shownFree: inUse.how === "not_bought" && (await enforcedPaidThemes(pool)).has(inUse.id) };
+  /* the words of his answer, from Diwan's list of choices (null: "other", "skip", none, or a choice since removed) */
+  const heardChoice = shopRow.heard_about ? (await readSetting("heard_about")).choices.find((c) => c.id === shopRow.heard_about) : undefined;
+  const heardLabel = heardChoice ? { en: heardChoice.en, ar: heardChoice.ar } : null;
   return answer({
     result: "ok",
-    shop: shop[0] && { ...shopRow, visitors_30: visitors30, not_ready: notReady },
+    shop: shop[0] && { ...shopRow, visitors_30: visitors30, not_ready: notReady, heard_label: heardLabel },
     theme,
     payments: payments && { ...payments, total: payments.total ?? "0" },
     themes,

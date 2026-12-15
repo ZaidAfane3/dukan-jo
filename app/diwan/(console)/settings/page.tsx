@@ -59,6 +59,7 @@ export default function SettingsPage() {
               <SetupAutoOpen e={d.settings.setup_auto_open} />
               <InfoPagesEditor e={d.settings.info_pages} />
               <CampaignOpens e={d.settings.merchant_campaign_opens} />
+              <HeardAboutCard e={d.settings.heard_about} />
             </div>
             {/* Dukkan's commission and the Dukkan Card, and where merchants pay it (their Wallet's pay slip); a store can
                 have its own commission values on its page */}
@@ -897,6 +898,80 @@ function CampaignOpens({ e }: { e: Entry<"merchant_campaign_opens"> }) {
         >
           <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
         </button>
+      </div>
+    </Section>
+  );
+}
+
+/* The «كيف سمعت عن دكان؟» / "How did you hear about Dukkan?" pop-up a new merchant gets once after he is signed in
+   (components/HeardAbout.tsx, owner 15 Dec 2026): on or off (the server refuses answers while off), the choices he can
+   tap (each keeps its id, so answers stay counted under it when its words change; a removed choice's answers still count
+   on the Funnel page, by id), and the «أخرى» choice with his own short line. The answers: Funnel page, and each store's
+   page. */
+function HeardAboutCard({ e }: { e: Entry<"heard_about"> }) {
+  const t = useT();
+  const s = useSaver("heard_about", e);
+  const v = s.value;
+  const name = t("“How did you hear about Dukkan?”", "«كيف سمعت عن دكان؟»");
+  const set = (part: Partial<typeof v>) => s.setValue({ ...v, ...part });
+  /* a new choice gets an id of its own now; empty rows are left out when saved */
+  const add = () => set({ choices: [...v.choices, { id: `c-${Date.now().toString(36)}`, en: "", ar: "" }] });
+  const save = () => void s.save({ ...v, choices: v.choices.filter((c) => c.en.trim() || c.ar.trim()) });
+  const sw = (on: boolean, label: string, flip: () => void) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={flip}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${on ? "bg-primary" : "bg-fg/20"}`}
+    >
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.375rem]" : "start-0.5"}`} />
+    </button>
+  );
+  return (
+    <Section
+      title={name}
+      sub={t(
+        "A short question a new merchant gets once, right after signing in, before the 2-step sign-in ask. One tap answers, and he can skip it. Accounts made before it are never asked. The answers are on the Funnel page and each store's page.",
+        "سؤال قصير يظهر للتاجر الجديد مرة واحدة بعد تسجيل دخوله، قبل طلب التحقق بخطوتين. يجيب بلمسة واحدة ويستطيع تخطيه. لا يُسأل أصحاب الحسابات الأقدم منه. الإجابات في صفحة مراحل البدء وفي صفحة كل متجر.",
+      )}
+      info={s.info}
+      state={s.state}
+      button={s.button}
+      onSave={save}
+    >
+      <div className="flex items-center gap-3">
+        <p className="flex-1 text-sm font-semibold">{v.on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
+        {sw(v.on, name, () => set({ on: !v.on }))}
+      </div>
+      <div>
+        <p className="mb-1 text-xs text-muted">{t("The choices, in order (English, Arabic)", "الخيارات بالترتيب (إنجليزي، عربي)")}</p>
+        <div className="space-y-2">
+          {v.choices.map((c, i) => (
+            <div key={c.id} className="flex items-center gap-2">
+              <input aria-label={`${t("Choice", "خيار")} ${i + 1} (${t("English", "إنجليزي")})`} dir="ltr" className={field} maxLength={LIMITS.heardChoice} value={c.en} onChange={(x) => set({ choices: v.choices.map((y, j) => (j === i ? { ...y, en: x.target.value } : y)) })} />
+              <input aria-label={`${t("Choice", "خيار")} ${i + 1} (${t("Arabic", "عربي")})`} dir="rtl" className={field} maxLength={LIMITS.heardChoice} value={c.ar} onChange={(x) => set({ choices: v.choices.map((y, j) => (j === i ? { ...y, ar: x.target.value } : y)) })} />
+              {v.choices.length > 1 && (
+                <button type="button" onClick={() => set({ choices: v.choices.filter((_, j) => j !== i) })} className="shrink-0 text-sm text-red-600 hover:underline">
+                  {t("Remove", "حذف")}
+                </button>
+              )}
+            </div>
+          ))}
+          {v.choices.length < LIMITS.heardChoices && (
+            <button type="button" onClick={add} className="text-sm font-semibold text-primary hover:underline">
+              {t("+ Add a choice", "+ إضافة خيار")}
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <p className="flex-1 text-sm">
+          <span className="font-semibold">{t("«Other» with his own words", "«أخرى» مع كتابة ما يريد")}</span>
+          <span className="block text-xs text-muted">{t("Last in the list; the line he writes is optional.", "في آخر القائمة، وكتابة السطر اختيارية.")}</span>
+        </p>
+        {sw(v.other, t("«Other» with his own words", "«أخرى» مع كتابة ما يريد"), () => set({ other: !v.other }))}
       </div>
     </Section>
   );

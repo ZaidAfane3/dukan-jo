@@ -32,6 +32,7 @@ import { useProofs } from "./proofStatus";
 import { PROOF_LINK } from "./ReadyToSell";
 import { RevealAdded } from "./RevealAdded";
 import { loadSetup } from "./setup";
+import { HeardAbout } from "./HeardAbout";
 import { TwoStepPrompt } from "./TwoStepPrompt";
 import { UndoToast } from "./UndoToast";
 import { Badge, newWords } from "./Badge";
@@ -873,6 +874,9 @@ export function DashboardBar({
       </header>
       {/* Outside the sticky header, so it scrolls away with the page and is there again at the top */}
       <DemoStrip />
+      {/* «كيف سمعت عن دكان؟», once per account, the first time he is signed in: before every other pop-up, the 2-step ask
+          below waits for it (HeardAbout.tsx) */}
+      <HeardAbout />
       {/* right after signing in or up without a 2-step code: a full page over the dashboard asking to turn it on, only as
           a page opens and never over something already started. It takes the tab's pop-up place first, before the two
           below (TwoStepPrompt.tsx) */}

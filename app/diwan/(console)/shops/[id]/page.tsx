@@ -72,6 +72,12 @@ type Shop = {
   login_count: number;
   totp_on: boolean;
   signed_up: string;
+  /* «كيف سمعت عن دكان؟» (components/HeardAbout.tsx): a choice's id, "other", "skip", or null (not answered yet, or never
+     asked when heard_about_at is set: an account made before the question); heard_label: the choice's words */
+  heard_about: string | null;
+  heard_about_note: string | null;
+  heard_about_at: string | null;
+  heard_label: Bi | null;
   status: string;
 };
 /* a part of the store's history: its newest rows and how many there are; null when this role can't see that part */
@@ -317,6 +323,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 {/* "seen" is noted at most every 5 minutes (touchShop), so a sign-in can be newer: never older than it */}
                 <Line k={t("Last seen", "آخر ظهور")} v={f.ago(sh.last_login_at && (!sh.last_seen_at || sh.last_login_at > sh.last_seen_at) ? sh.last_login_at : sh.last_seen_at)} />
                 <Line k={t("2-step code", "رمز التحقق بخطوتين")} v={sh.totp_on ? t("On", "مفعّل") : t("Off", "غير مفعّل")} />
+                <Line k={t("Heard about Dukkan", "سمع عن دكان")} v={heardText(t, sh)} />
                 <p className="pt-2 text-xs text-muted">{t("Email and mobile: Contact the merchant, above.", "البريد والجوال: «التواصل مع التاجر» في الأعلى.")}</p>
               </Info>
               <Info title={t("Store", "المتجر")}>
@@ -753,6 +760,15 @@ function ThemeLine({ theme: th, link }: { theme: ThemeInUse; link: boolean }) {
       }
     />
   );
+}
+
+/* how the merchant heard about Dukkan, in words (his own words with «أخرى» in quotes) */
+function heardText(t: (en: string, ar: string) => string, sh: Shop): string {
+  const a = sh.heard_about;
+  if (!a) return sh.heard_about_at ? t("Not asked (older account)", "لم يُسأل (حساب أقدم)") : t("Not answered yet", "لم يجب بعد");
+  if (a === "skip") return t("Skipped the question", "تخطّى السؤال");
+  if (a === "other") return sh.heard_about_note ? t(`Other: “${sh.heard_about_note}”`, `أخرى: «${sh.heard_about_note}»`) : t("Other", "أخرى");
+  return sh.heard_label ? t(sh.heard_label.en, sh.heard_label.ar) : t(`${a} (a choice since removed)`, `${a} (خيار محذوف)`);
 }
 
 function Line({ k, v, ltr }: { k: string; v: React.ReactNode; ltr?: boolean }) {

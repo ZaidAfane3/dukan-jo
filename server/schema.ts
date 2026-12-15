@@ -1528,4 +1528,21 @@ export const DIWAN_SCHEMA = `
     END IF;
   END $$;
   ALTER TABLE shops ADD COLUMN IF NOT EXISTS open_greeted_at TIMESTAMPTZ;
+
+  /* ---------- «كيف سمعت عن دكان؟» / "How did you hear about Dukkan?" (owner, 15 Dec 2026) ----------
+     Added 2026-12-15. A new merchant is asked once, right after he is signed in (components/HeardAbout.tsx,
+     app/api/account/heard-about); answered or skipped, he is never asked again, on any device.
+     heard_about_at: when he answered or skipped; NULL: still to be asked.
+     heard_about: what he picked: the id of one of Diwan's choices (platform setting heard_about), 'other', or 'skip';
+       NULL with heard_about_at set: never asked (the account was made before the question existed).
+     heard_about_note: his own words with 'other' (at most 120 letters), sealed like the account's other details.
+     Added once, inside the check: every account made before this change counts as asked, so none of them gets it. */
+  DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'accounts' AND column_name = 'heard_about_at') THEN
+      ALTER TABLE accounts ADD COLUMN heard_about_at TIMESTAMPTZ;
+      UPDATE accounts SET heard_about_at = now();
+    END IF;
+  END $$;
+  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS heard_about TEXT;
+  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS heard_about_note TEXT;
 `;

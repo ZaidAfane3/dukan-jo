@@ -197,7 +197,19 @@ export type PlatformSettings = {
      phone, whatever this says (the courier calls him). Off: every order needs a phone, the email stays optional.
      server/storeOrders.ts reads it for every order (components/safeOrder.ts checkCheckout emailOnly) */
   email_checkout: { on: boolean };
+  /* The «كيف سمعت عن دكان؟» / "How did you hear about Dukkan?" pop-up a new merchant gets once, right after he is signed
+     in (owner, 15 Dec 2026; components/HeardAbout.tsx). `on`: whether it is asked at all (off: nobody is asked, and the
+     server refuses answers: app/api/account/heard-about). `choices`: the answers he can tap, in order, each with a fixed
+     id the answers are counted by (Diwan's funnel page) and its words; `other`: an «أخرى» / "Other" choice at the end,
+     with a short optional line of his own. Not decided by the owner: the starting list is a sample staff change here. */
+  heard_about: HeardAboutSetting;
 };
+/** One answer of the "How did you hear about Dukkan?" pop-up: its id (a-z, 0-9 and "-", never "other" or "skip") and words */
+export type HeardChoice = { id: string; en: string; ar: string };
+export type HeardAboutSetting = { on: boolean; choices: HeardChoice[]; other: boolean };
+/* the answers kept for the pop-up's own buttons, never a choice's id */
+export const HEARD_RESERVED = ["other", "skip"] as const;
+export const okHeardId = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9-]{1,24}$/.test(id) && !(HEARD_RESERVED as readonly string[]).includes(id);
 export type SettingKey = keyof PlatformSettings;
 
 /* Dukkan once sold domains, with a "domain_prices" setting; it no longer does (every store lives at the site address/<its
@@ -205,7 +217,7 @@ export type SettingKey = keyof PlatformSettings;
    Removed on 2026-11-16: "shipping_companies" (a list of couriers nothing outside this settings page ever read: a merchant
    names his own delivery partner), and "default_themes" and "seo_defaults", which are now set in the code
    (components/platformDefaults.ts). A row still saved under any of these keys is never read, sent or shown. */
-export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout"];
+export const SETTING_KEYS: SettingKey[] = ["payment_methods", "dukkan_ship", "store_legal_templates", "support_contact", "support_reply_hours", "commission", "commission_payee", "invoice_printing", "invoice_marks", "invoice_emails", "new_order_popup", "home_options", "product_alerts", "cart_reminders", "store_qr", "info_pages", "order_notices", "campaign_tracking", "reports_features", "order_archive", "discount_features", "merchant_campaign_opens", "commission_objection", "setup_auto_open", "email_checkout", "heard_about"];
 /* What any visitor's page may read (GET /api/platform/settings): prices, ways to pay and texts every store shows anyway,
    whether merchants can print an order's invoice, whether a new order pops up on their dashboard, whether they can send
    cart reminders, which parts of the info pages editor and the reports page are on, and the discount switches (the
@@ -320,6 +332,19 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   setup_auto_open: { on: false },
   /* on (owner, 15 Dec 2026): a pickup or not-delivered order can be placed with an email alone */
   email_checkout: { on: true },
+  /* on (owner, 15 Dec 2026); the choices are a SAMPLE starting list for Jordan, not decided */
+  heard_about: {
+    on: true,
+    choices: [
+      { id: "instagram", en: "Instagram", ar: "إنستغرام" },
+      { id: "tiktok", en: "TikTok", ar: "تيك توك" },
+      { id: "facebook", en: "Facebook", ar: "فيسبوك" },
+      { id: "google", en: "Google search", ar: "بحث جوجل" },
+      { id: "friend", en: "A friend or another store owner", ar: "صديق أو صاحب متجر آخر" },
+      { id: "whatsapp", en: "WhatsApp", ar: "واتساب" },
+    ],
+    other: true,
+  },
 };
 
 /* The info pages a store starts with, from the legal pages' text (Diwan's templates): the return policy, the terms and the
@@ -403,6 +428,9 @@ export const LIMITS = {
   reviewDaysMax: 30,
   /* the days an emailed invoice link keeps opening its invoice: 1 to 365 */
   invoiceLinkDaysMax: 365,
+  /* the "How did you hear about Dukkan?" pop-up: at most 12 choices of 40 letters, and his own words with «أخرى» at most
+     120 letters */
+  heardChoices: 12, heardChoice: 40, heardNote: 120,
 };
 
 /** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
@@ -674,6 +702,21 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
     case "setup_auto_open":
     case "email_checkout":
       return isObj(v) && typeof v.on === "boolean" ? { on: v.on } : null;
+    case "heard_about": {
+      /* the switch, 1 to 12 choices each with its own id and both languages, and the «أخرى» switch; a choice with one
+         language missing or two with the same id is refused, never saved half written */
+      if (!isObj(v) || typeof v.on !== "boolean" || !Array.isArray(v.choices)) return null;
+      const other = v.other === undefined ? true : v.other;
+      if (typeof other !== "boolean" || v.choices.length < 1 || v.choices.length > LIMITS.heardChoices) return null;
+      const choices: HeardChoice[] = [];
+      for (const x of v.choices) {
+        if (!isObj(x) || !okHeardId(x.id) || choices.some((c) => c.id === x.id)) return null;
+        const words = biLine(x, LIMITS.heardChoice);
+        if (!words) return null;
+        choices.push({ id: x.id, ...words });
+      }
+      return { on: v.on, choices, other };
+    }
     case "home_options": {
       /* two on/off switches; anything that is not true or false is refused */
       if (!isObj(v) || typeof v.goalColor !== "boolean" || typeof v.changeBadges !== "boolean") return null;

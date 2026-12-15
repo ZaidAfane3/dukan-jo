@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { TWO_STEP_ASK, TWO_STEP_NEW } from "./accounts";
 import { brandName } from "./content";
 import { DashSkeleton } from "./DashSkeleton";
+import { heardAboutPending, onHeardAboutChange } from "./HeardAbout";
 import { isStaffPage } from "./diwan/nav";
 import { popupSlot, popupSlotChanged, watchStarted } from "./MerchantPopup";
 import { signedInAs } from "./demoSandbox";
@@ -175,6 +176,9 @@ export function TwoStepPrompt() {
   useEffect(() => {
     here.current = pathname;
   }, [pathname]);
+  /* «كيف سمعت عن دكان؟» goes first (HeardAbout.tsx): asked again once it is answered, skipped or not to be asked */
+  const [heardGate, setHeardGate] = useState(0);
+  useEffect(() => onHeardAboutChange(() => setHeardGate((n) => n + 1)), []);
 
   /* a layout effect: whether the page waits for the answer is known before it is painted */
   useLayoutEffect(() => {
@@ -191,6 +195,7 @@ export function TwoStepPrompt() {
     if (mark !== "1" && mark !== "off") return;
     /* the setup is not finished or the account is minutes old: the ask is kept for a later page */
     if (!mayAsk(path)) return;
+    if (heardAboutPending()) return;
     if (popupSlot.open) return;
     popupSlot.open = true;
     const h = holds.current;
@@ -263,7 +268,7 @@ export function TwoStepPrompt() {
       setShow(false);
       setWaiting(false);
     };
-  }, [pathname]);
+  }, [pathname, heardGate]);
 
   /* "Not now" and "Turn on" both end it for this sign-in; the place is free for the next pop-up */
   const close = () => {

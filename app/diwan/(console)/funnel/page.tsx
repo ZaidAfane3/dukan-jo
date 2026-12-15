@@ -6,7 +6,9 @@ import { FunnelBars } from "@/components/diwan/overviewBits";
 import { Accent, card, Loaded, PageHead, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { FunnelSkeleton } from "@/components/diwan/skeletons";
 
-type Funnel = { period: string; signed_up: number; setup: number; product: number; published: number; ordered: number };
+/* how the period's new merchants heard about Dukkan (app/api/diwan/funnel `heard`) */
+type Heard = { on: boolean; choices: { id: string; label: { en: string; ar: string } | null; n: number }[]; skipped: number; waiting: number };
+type Funnel = { period: string; signed_up: number; setup: number; product: number; published: number; ordered: number; heard: Heard };
 
 /* How far new shops get: of the shops that signed up in the period, how many reached each step. The redesign mock-up's
    funnel (html:1313, 1330): one card (760px at most) of bars that get shorter step by step, the number inside, the step's
@@ -78,6 +80,7 @@ export default function FunnelPage() {
                   );
                 })}
               </ul>
+              <HeardCard h={d.heard} />
             </div>
           );
         }}
@@ -89,5 +92,47 @@ export default function FunnelPage() {
         )}
       </p>
     </>
+  );
+}
+
+/* «كيف سمعت عن دكان؟» (components/HeardAbout.tsx): of the same new merchants, how many picked each answer, as plain bars
+   (the share is of those who answered), then how many skipped it and how many have not been asked yet. Accounts made
+   before the question are not counted. Its switch and choices: Settings. */
+function HeardCard({ h }: { h: Heard }) {
+  const t = useT();
+  const f = useFmt();
+  const answered = h.choices.reduce((a, c) => a + c.n, 0);
+  return (
+    <section className={`${card} !mt-6`}>
+      <h2 className="text-base font-bold">{t("How they heard about Dukkan", "كيف سمعوا عن دكان")}</h2>
+      <p className="mt-0.5 text-sm text-muted">
+        {h.on
+          ? t("What new merchants answered after signing in. One answer each.", "ما أجاب به التجار الجدد بعد تسجيل دخولهم. إجابة واحدة لكل تاجر.")
+          : t("The question is switched off in Settings: nobody is asked now.", "السؤال متوقف من الإعدادات: لا يُسأل أحد الآن.")}
+      </p>
+      <ul className="mt-4 space-y-2.5">
+        {h.choices.map((c) => {
+          const label = c.label ? t(c.label.en, c.label.ar) : c.id === "other" ? t("Other", "أخرى") : t(`${c.id} (removed)`, `${c.id} (محذوف)`);
+          const share = answered ? c.n / answered : 0;
+          return (
+            <li key={c.id}>
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="font-semibold">{label}</span>
+                <span className="tabular-nums text-muted">
+                  {f.num(c.n)}
+                  {answered ? ` · ${Math.round(share * 100)}%` : ""}
+                </span>
+              </div>
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-fg/[.06]">
+                <div className="h-full rounded-full bg-primary" style={{ width: `${share * 100}%` }} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-4 text-xs text-muted">
+        {t(`Skipped: ${f.num(h.skipped)} · Not answered yet: ${f.num(h.waiting)}`, `تخطّوا السؤال: ${f.num(h.skipped)} · لم يجيبوا بعد: ${f.num(h.waiting)}`)}
+      </p>
+    </section>
   );
 }
