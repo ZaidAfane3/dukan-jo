@@ -1554,4 +1554,30 @@ export const DIWAN_SCHEMA = `
   END $$;
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS heard_about TEXT;
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS heard_about_note TEXT;
+
+  /* ---------- «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026) ----------
+     Added 2026-12-15. A merchant connects his Instagram business or creator account by pasting an access token
+     (components/InstagramImport.tsx, app/api/instagram) and adds his posts as hidden products (server/instagram.ts).
+     instagram_links: one per account. token: his access token, sealed (server/crypto.ts), never sent back to a page;
+       ig_user_id and username: the account it reads, as Instagram gave them when it was checked; refreshed_at: when the
+       token was last renewed with Instagram (a long-lived token lasts 60 days and is renewed now and then on use).
+       Disconnecting deletes the row.
+     instagram_imports: every post made into a product, so the same post is never imported twice (also after he
+       disconnects and connects again, or deletes the product): media_id is Instagram's id of the post, product_id the
+       product's id in his products ("seen-products"). */
+  CREATE TABLE IF NOT EXISTS instagram_links (
+    account_id   BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    token        TEXT NOT NULL,
+    ig_user_id   TEXT NOT NULL,
+    username     TEXT NOT NULL,
+    connected_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    refreshed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE TABLE IF NOT EXISTS instagram_imports (
+    account_id BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    media_id   TEXT NOT NULL,
+    product_id BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, media_id)
+  );
 `;
