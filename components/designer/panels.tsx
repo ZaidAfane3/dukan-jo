@@ -1105,9 +1105,10 @@ const menuBtn = "flex items-center gap-1.5 rounded-md border border-fg/15 px-2.5
 const roundBtn = "grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-fg/10 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent";
 
 /** The small editor of one text: right, center or left, bold and italic. Pressing the chosen alignment again goes back to the theme's. */
-function StyleBar({ lang, value, onChange, boldNow }: { lang: Lang; value?: TextStyle; onChange: (v: TextStyle) => void; /* whether the text is bold in the theme */ boldNow: boolean }) {
+function StyleBar({ lang, value, onChange, boldNow, alignNow }: { lang: Lang; value?: TextStyle; onChange: (v: TextStyle) => void; /* whether the text is bold in the theme */ boldNow: boolean; /* where the text sits while none is chosen (the theme's), shown as the chosen one (designer notes: none looked chosen) */ alignNow?: "left" | "center" | "right" }) {
   const w = popT[lang];
   const v = value ?? {};
+  const align = v.align ?? alignNow;
   const bold = v.bold ?? boldNow;
   const btn = (on: boolean) => `grid h-9 w-9 place-items-center rounded-lg border text-sm transition ${on ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`;
   const lines = (a: "left" | "center" | "right") => (
@@ -1121,7 +1122,7 @@ function StyleBar({ lang, value, onChange, boldNow }: { lang: Lang; value?: Text
       {/* dir="ltr" so the left button is on the left and the right one on the right, in both languages */}
       <div dir="ltr" className="flex flex-wrap items-center gap-1.5">
         {(["left", "center", "right"] as const).map((a) => (
-          <button key={a} type="button" onClick={() => onChange({ ...v, align: v.align === a ? undefined : a })} aria-pressed={v.align === a} aria-label={a === "left" ? w.alignLeft : a === "center" ? w.alignCenter : w.alignRight} title={a === "left" ? w.alignLeft : a === "center" ? w.alignCenter : w.alignRight} className={btn(v.align === a)}>
+          <button key={a} type="button" onClick={() => onChange({ ...v, align: v.align === a ? undefined : a })} aria-pressed={align === a} aria-label={a === "left" ? w.alignLeft : a === "center" ? w.alignCenter : w.alignRight} title={a === "left" ? w.alignLeft : a === "center" ? w.alignCenter : w.alignRight} className={btn(align === a)}>
             {lines(a)}
           </button>
         ))}
@@ -1972,7 +1973,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     const setStyle = (key: "title" | "subtitle" | "eyebrow", v: TextStyle) => onChange({ ...s, settings: { ...s.settings, styles: { ...(s.settings.styles ?? {}), [key]: v } } });
     const more = (key: HeroKey) => (
       <>
-        {(key === "title" || key === "subtitle" || key === "eyebrow") && <StyleBar lang={lang} value={s.settings.styles?.[key]} onChange={(v) => setStyle(key, v)} boldNow={key !== "subtitle"} />}
+        {(key === "title" || key === "subtitle" || key === "eyebrow") && <StyleBar lang={lang} value={s.settings.styles?.[key]} onChange={(v) => setStyle(key, v)} boldNow={key !== "subtitle"} alignNow={(s.settings.layout ?? "banner") === "banner" && s.settings.textPos === "bottom-center" ? "center" : lang === "ar" ? "right" : "left"} />}
         {stepper(key)}
         {colorChip(key)}
       </>
@@ -3446,7 +3447,8 @@ const picturesFullNote = (lang: Lang, n: number): PicNote => ({
   text: lang === "ar" ? `يمكنك استخدام ${arCount(n, "صور", "صورةً")} كحد أقصى: لم تُضف الصور الزائدة.` : `You can use up to ${n} pictures: the extra ones were not added.`,
 });
 /* the cover's pictures run out before its backgrounds do: colors can still be added */
-const coverPicsFull = { en: (n: number) => `You can use up to ${n} pictures. You can still add colors.`, ar: (n: number) => `يمكنك استخدام ${arCount(n, "صور", "صورةً")} كحد أقصى، ويمكنك إضافة ألوان.` };
+/* (one limit, said one way: up to 6 backgrounds, of which up to n pictures; designer notes: "4 pictures" beside "5/6") */
+const coverPicsFull = { en: (n: number) => `Up to ${n} of the 6 backgrounds can be pictures, so the picture button is off. You can still add colors.`, ar: (n: number) => `يمكن أن تكون ${n} فقط من الخلفيات الست صورًا، لذلك زر الصور متوقف. ويمكنك إضافة ألوان.` };
 /* moving one up or down its list, inside its card */
 const orderBtn = "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-fg/15 text-xs font-semibold transition hover:bg-soft disabled:opacity-30 disabled:hover:bg-transparent";
 
