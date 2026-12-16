@@ -4635,8 +4635,13 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
   const set = (patch: Partial<StorefrontConfig["announcement"]>) => setCfg((c) => ({ ...c, announcement: { ...c.announcement, ...patch } }));
   const edit = (i: number, patch: Partial<StorefrontConfig["announcement"]["messages"][number]>) => set({ messages: a.messages.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
   const last = a.messages[a.messages.length - 1];
-  /* a message he has just added opens by itself */
+  /* a message he has just added opens by itself, and once its card has slid open the cursor waits in its words (as a new header link) */
   const [added, setAdded] = useState<number | null>(null);
+  useEffect(() => {
+    if (added === null) return;
+    const t = setTimeout(() => (document.querySelector(`[data-announce-text="${added}"]`) as HTMLInputElement | null)?.focus(), 260);
+    return () => clearTimeout(t);
+  }, [added]);
   const seg = (on: boolean) => `h-10 flex-1 rounded-lg text-sm font-semibold transition ${on ? "bg-ink text-onink" : "text-muted hover:bg-fg/5"}`;
   type Msg = StorefrontConfig["announcement"]["messages"][number];
   /* the bar color and the text color: of one message (fading), or of the whole bar (scrolling) */
@@ -4702,7 +4707,7 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
             removeLabel={t.remove}
           >
             <Field label={t.textLabel}>
-              <input value={m.text[lang]} onChange={(e) => edit(i, { text: { ...m.text, [lang]: e.target.value } })} aria-label={t.textLabel} placeholder={itemWords[lang].messagePh} maxLength={ANNOUNCE_TEXT_MAX} className={`${input} h-11`} />
+              <input data-announce-text={i} value={m.text[lang]} onChange={(e) => edit(i, { text: { ...m.text, [lang]: e.target.value } })} aria-label={t.textLabel} placeholder={itemWords[lang].messagePh} maxLength={ANNOUNCE_TEXT_MAX} className={`${input} h-11`} />
               <CharCount value={m.text[lang]} max={ANNOUNCE_TEXT_MAX} always />
               <RudeNote lang={lang} text={m.text[lang]} />
             </Field>
