@@ -3654,6 +3654,20 @@ export function ProductPicturePanel({ lang, name, image, value, onChange, onBack
   );
 }
 
+/** Where the logo and name sit in the header, named by the side he sees (in Arabic the start is the right); the theme's
+    own place until he picks one, and the header's buttons move to the free side. In Store identity and in the header's
+    look (where he looks for it first): the same setting in both. */
+function NamePlace({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
+  const pt = popT[lang];
+  const align = cfg.identity.align;
+  return (
+    <Part lang={lang} label={pt.namePlace}>
+      <Seg value={align} onChange={(a) => setCfg((c) => ({ ...c, identity: { ...c.identity, align: a } }))} cols={3} options={[{ key: "start", label: lang === "ar" ? pt.placeRight : pt.placeLeft }, { key: "center", label: pt.placeCenter }, { key: "end", label: lang === "ar" ? pt.placeLeft : pt.placeRight }]} />
+      {align !== "center" && <p className="mt-2 text-[11px] leading-relaxed text-muted">{pt.namePlaceOther}</p>}
+    </Part>
+  );
+}
+
 /** The store's identity, all in one screen: its name and how it shows at the top of the store (logo, font, color, size, the
     small line under it), the tab icon, the description the footer shows, and the store color. Always a screen of its own. */
 function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg; draft: Draft; update: Update }) {
@@ -3696,12 +3710,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
         </Part>
         <Stepper lang={lang} label={pt.logoSize} value={id.logoSize ?? 40} auto={id.logoSize === undefined} min={LOGO_SIZES[0]} max={LOGO_SIZES[1]} onChange={(logoSize) => setId({ logoSize })} onReset={() => setId({ logoSize: undefined })} />
       </Blocked>
-      {/* where the logo and name sit in the header, named by the side he sees (in Arabic the start is the right); the theme's
-          own place until he picks one, and the header's buttons move to the free side */}
-      <Part lang={lang} label={pt.namePlace}>
-        <Seg value={id.align} onChange={(align) => setId({ align })} cols={3} options={[{ key: "start", label: lang === "ar" ? pt.placeRight : pt.placeLeft }, { key: "center", label: pt.placeCenter }, { key: "end", label: lang === "ar" ? pt.placeLeft : pt.placeRight }]} />
-        {id.align !== "center" && <p className="mt-2 text-[11px] leading-relaxed text-muted">{pt.namePlaceOther}</p>}
-      </Part>
+      <NamePlace lang={lang} cfg={cfg} setCfg={setCfg} />
       <Part lang={lang} label={pt.nameFont}>
         <FontGrid lang={lang} value={id.nameFont} onChange={(nameFont) => setId({ nameFont, /* the size he sees stays: a font of its own used to double an automatic size (20 to 40) */ nameSize: id.nameSize ?? (!!id.nameFont === !!nameFont ? undefined : id.nameFont ? 40 : 20) })} first={pt.nameFontSame} />
       </Part>
@@ -4602,6 +4611,7 @@ function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const autoInk = legibleOn(cfg.theme.text, ground, cfg.theme.text);
   return (
     <>
+      <NamePlace lang={lang} cfg={cfg} setCfg={setCfg} />
       <Part lang={lang} label={w.bg} hint={w.bgHint} preview={hd.background ? hd.background : w.samePage} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: ground }} />}>
         <div className="space-y-3">
           <Seg value={hd.background ? "own" : "auto"} onChange={(k) => set({ background: k === "auto" ? "" : "#1f0433" })} options={[{ key: "auto", label: w.samePage }, { key: "own", label: pp.pickColor }]} />
