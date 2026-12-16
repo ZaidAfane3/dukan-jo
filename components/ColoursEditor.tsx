@@ -10,7 +10,7 @@
    name box, in the dashboard's language: what he types is that language's name, and the other language's name follows
    it, unless that one already says something else (an older colour named in both). */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { latin } from "./digits";
 import { COLOUR_MAX } from "./safeOrder";
@@ -147,6 +147,21 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
   /* always the latest list, for pictures that finish after other changes */
   const latest = useRef(colours);
   latest.current = colours;
+  /* the pictures on their way, counted here too, so Save's count is told outside React's state updates */
+  const pendingNow = useRef<Record<string, number>>({});
+  /* this editor is still on screen: a picture that finishes after it closed (colours off, the editor closed, the kind
+     changed, another product opened: Products.tsx opens each product in a new one) is dropped, and Save stops waiting */
+  const alive = useRef(true);
+  const busyOut = useRef(onBusy);
+  busyOut.current = onBusy;
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      pendingNow.current = {};
+      busyOut.current(0);
+    };
+  }, []);
   const edit = (id: string, patch: Partial<ColourDraft>) => onChange(colours.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const named = (c: ColourDraft) => (lang === "ar" ? c.ar || c.en : c.en || c.ar) || w.colour;
   const other: Lang = lang === "ar" ? "en" : "ar";
@@ -178,18 +193,21 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
   const pickPics = async (id: string, list: FileList | null) => {
     const c = colours.find((x) => x.id === id);
     if (!c || !list?.length) return;
-    const room = Math.max(0, COLOUR_MAX.pictures - c.images.length - (pending[id] ?? 0));
+    const room = Math.max(0, COLOUR_MAX.pictures - c.images.length - (pendingNow.current[id] ?? 0));
     const take = Array.from(list).slice(0, room);
     if (!take.length) return;
     setPicBad(null);
-    const busy = (n: number) =>
-      setPending((cur) => {
-        const next = { ...cur, [id]: Math.max(0, (cur[id] ?? 0) + n) };
-        onBusy(Object.values(next).reduce((a, b) => a + b, 0));
-        return next;
-      });
+    const busy = (n: number) => {
+      if (!alive.current) return;
+      const next = { ...pendingNow.current, [id]: Math.max(0, (pendingNow.current[id] ?? 0) + n) };
+      pendingNow.current = next;
+      setPending(next);
+      onBusy(Object.values(next).reduce((a, b) => a + b, 0));
+    };
     busy(take.length);
     const made = await Promise.all(take.map((f) => addPhoto(f).catch(() => null))).finally(() => busy(-take.length));
+    /* the editor closed while they uploaded: they belong to nothing on screen now */
+    if (!alive.current) return;
     const ok = made.filter((u): u is string => !!u);
     if (ok.length < take.length || take.length < list.length) setPicBad(id);
     const now = latest.current;

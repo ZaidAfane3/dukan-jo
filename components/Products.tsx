@@ -327,6 +327,9 @@ export function Products() {
   const [chartBusy, setChartBusy] = useState(false);
   /* colour pictures still uploading (ColoursEditor): Save waits for them too */
   const [colourBusy, setColourBusy] = useState(0);
+  /* which opening of the editor this is: each opening gets its own colours editor, so a colour picture still uploading
+     for the product before is dropped, never added to this one */
+  const [opening, setOpening] = useState(0);
   /* Save shows the product reaching the server (StatefulButton.tsx); once the server kept it the editor shows "Saved" a
      moment and closes, back to the list (owner, 15 Dec); a save that failed stays open with its "Try again" */
   const saving = useSaveState();
@@ -474,6 +477,8 @@ export function Products() {
     /* photos still on their way belong to the product they were picked for, never to this one */
     photoRound.current++;
     setPending([]);
+    setOpening((n) => n + 1);
+    setColourBusy(0);
     setDraft(d);
     setErrors({});
     setPhotos(x.images ?? []);
@@ -491,6 +496,8 @@ export function Products() {
     opened.current = null;
     photoRound.current++;
     setPending([]);
+    setOpening((n) => n + 1);
+    setColourBusy(0);
     setDraft(blank);
     setErrors({});
     setPhotos([]);
@@ -1289,6 +1296,7 @@ export function Products() {
                         <>
                           <SwitchRow label={cw.pics} hint={cw.picsHint} on={draft.colourPics} onChange={(v) => set("colourPics", v)} />
                           <ColoursEditor
+                            key={opening}
                             lang={lang}
                             colours={draft.colours}
                             onChange={(v) => { set("colours", v); if (errors.colours) setErrors((x) => ({ ...x, colours: undefined })); }}

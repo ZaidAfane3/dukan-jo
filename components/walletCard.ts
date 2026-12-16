@@ -13,6 +13,11 @@ import { merchantCall, onServer } from "./merchantApi";
 export type WalletCard = { open: boolean | null; left: number; read: boolean; asked: boolean };
 
 let cached: Promise<WalletCard> | null = null;
+/* asked again on a page opened a minute after the last answer, and at once when the Wallet's own answer differs
+   (cardFromWallet): a store that reaches the Silver card gets CliQ on every page without a reload */
+let cachedAt = 0;
+const FRESH_MS = 60_000;
+const watchers = new Set<(c: WalletCard) => void>();
 
 function fetchCard(): Promise<WalletCard> {
   return merchantCall("/api/wallet/card", "GET").then((r) => {
@@ -34,12 +39,31 @@ export function useWalletCard(): WalletCard {
     }
     setCard((c) => (c.asked ? c : { ...c, asked: true }));
     let live = true;
-    (cached ??= fetchCard()).then((c) => live && setCard(c));
+    if (!cached || Date.now() - cachedAt > FRESH_MS) {
+      cached = fetchCard();
+      cachedAt = Date.now();
+    }
+    cached.then((c) => live && setCard(c));
+    const watch = (c: WalletCard) => live && setCard(c);
+    watchers.add(watch);
     return () => {
       live = false;
+      watchers.delete(watch);
     };
   }, []);
   return card;
+}
+
+/** The Wallet's own answer (GET /api/wallet: its card level): when CliQ's state differs from the one kept here, every
+    page showing the card takes the Wallet's at once */
+export function cardFromWallet(open: boolean, left: number): void {
+  const next: WalletCard = { open, left: Math.max(0, left), read: true, asked: true };
+  void (cached ?? Promise.resolve(null)).then((c) => {
+    if (c && c.open === next.open && c.left === next.left) return;
+    cached = Promise.resolve(next);
+    cachedAt = Date.now();
+    for (const w of watchers) w(next);
+  });
 }
 
 /** Whether a page may offer CliQ or say it works (the ways-to-pay switch, the "customers can pay with" lists): only once

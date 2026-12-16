@@ -5,7 +5,7 @@ import { dateLocale } from "../content";
 import { DatePicker } from "../dash/DatePicker";
 import { jordanMobile, phoneError, typedPhone } from "../phone";
 import { payNote, storePayKey, usePublicSettings } from "../platformPublic";
-import { colourName } from "../safeOrder";
+import { colourName, inLang, KNOWN_CITIES } from "../safeOrder";
 import { currency, moneyIn } from "./parts";
 
 /* A shopper's account on Bastah stores (owner, 16 Dec 2026; the server side: server/shoppers.ts, app/api/shopper/*).
@@ -839,7 +839,7 @@ function OrderDetails({ id, o, lang, money }: { id: string; o: Order; lang: Lang
           <b>{w.payNames[o.pay]}</b>
           {o.paid ? <span className="ms-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">{w.paid}</span> : null}
         </span>
-        <span className="opacity-80">{o.fulfil === "pickup" ? w.pickup : o.city ? w.deliverTo.replace("{city}", o.city) : w.deliverHome}</span>
+        <span className="opacity-80">{o.fulfil === "pickup" ? w.pickup : o.city ? w.deliverTo.replace("{city}", inLang(o.city, KNOWN_CITIES, lang)) : w.deliverHome}</span>
         {o.store.slug && (
           <a href={`/${encodeURIComponent(o.store.slug)}`} className="ms-auto inline-flex items-center gap-1 font-bold text-[var(--sf-primarytext,var(--sf-primary))] hover:underline">
             {w.visit} «<bdi>{o.store.name}</bdi>»
@@ -909,6 +909,9 @@ function useStoreTone(el: React.RefObject<HTMLElement | null>, ready: boolean): 
 function ProfilePage({ lang }: { lang: Lang }) {
   const w = W[lang];
   const { p, setP, failed, load } = useProfile();
+  /* the form as it is now, for a save's answer: what he typed while it was saving stays */
+  const pNow = useRef<Profile | null>(null);
+  pNow.current = p;
   const [errors, setErrors] = useState<string[]>([]);
   const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const box = useRef<HTMLFormElement>(null);
@@ -928,12 +931,15 @@ function ProfilePage({ lang }: { lang: Lang }) {
   };
   const save = async () => {
     setState("saving");
+    const sent = p;
     try {
       const r = await post("/api/shopper/profile", { firstName: p.firstName, lastName: p.lastName, email: p.email, birthday: p.birthday, gender: p.gender });
       if (r.json?.result === "ok") {
-        if (r.json.profile) setP(r.json.profile as Profile);
+        /* a change typed while it was saving stays, and the button offers Save again; otherwise the saved values show */
+        const changed = JSON.stringify(pNow.current) !== JSON.stringify(sent);
+        if (r.json.profile && !changed) setP(r.json.profile as Profile);
         setErrors([]);
-        setState("saved");
+        setState(changed ? "idle" : "saved");
         void refreshShopper();
       } else if (r.status === 401) void refreshShopper(true);
       else if (r.json?.result === "invalid" && Array.isArray(r.json.fields)) {
@@ -1077,6 +1083,12 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
         setMe({ status: "out", name: "" });
         setAsk(false);
         onGone();
+        return;
+      }
+      /* signed out meanwhile (his session ended): the sign-in shows, as on the other pages */
+      if (r.status === 401) {
+        setAsk(false);
+        void refreshShopper(true);
         return;
       }
       setProblem(w.errSave);

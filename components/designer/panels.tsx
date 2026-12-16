@@ -5244,7 +5244,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
   const names = { categories: pp.dCategories, pages: pp.dPages, links: pp.dLinks, custom: pp.dCustom };
   const storePages = useStorePages(lang);
   const [cats, setCats] = useState<string[]>([]);
-  useEffect(() => setCats(storeCategories(readProducts(), lang)), [lang]);
+  useEffect(() => setCats(storeCategories(readProducts(true), lang)), [lang]);
   /* what each group would list in the store, with the key the store uses for it */
   const groupRows = (kind: (typeof items)[number]["kind"]): { key: string; title: string; on?: boolean }[] => {
     if (kind === "categories") return cats.map((c) => ({ key: c, title: c }));

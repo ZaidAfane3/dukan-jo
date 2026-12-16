@@ -223,7 +223,9 @@ function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>,
   /* ...unless the other side changed how the stock is split (sizes or colours added, removed, renamed) and this side
      didn't: a stale page's plain quantity can't stand for a product another device split since, so the whole group is
      theirs (else their colours or sizes would be dropped and the product saved without them) */
-  const splitOnlyTheirs = counted.some((k) => SPLIT_FIELDS.has(k) && markIn(mine, k) === baseOf(k) && markIn(theirs, k) !== baseOf(k));
+  const splitOnlyTheirs =
+    counted.some((k) => SPLIT_FIELDS.has(k) && markIn(theirs, k) !== baseOf(k)) &&
+    !counted.some((k) => SPLIT_FIELDS.has(k) && markIn(mine, k) !== baseOf(k));
   const mineCounts = !splitOnlyTheirs && counted.some((k) => markIn(mine, k) !== baseOf(k));
   const take = (k: string) => {
     const inMine = has(mine, k);

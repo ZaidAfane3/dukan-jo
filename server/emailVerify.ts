@@ -482,7 +482,24 @@ export async function checkCodeFor(ref: string, code: string): Promise<CheckResu
           RETURNING id, purpose, email_hash, new_email, code_hash, attempts`,
     shopper ? [ref, cap, shopper.id] : [ref, CODE_TRIES],
   );
-  const r = rows[0] as { id: string; purpose: string; email_hash: string; new_email: string | null; code_hash: string; attempts: number } | undefined;
+  type Row = { id: string; purpose: string; email_hash: string; new_email: string | null; code_hash: string; attempts: number };
+  const r = rows[0] as Row | undefined;
+  /* the right code: it ends, and this visitor's wrong tries on this address are forgotten, as a right password forgets
+     them. `back`: a try counted on another code for this same typing, given back too. */
+  const signIn = async (row: Row, back?: Held): Promise<CheckResult> => {
+    const used = await pool.query(`UPDATE email_codes SET used_at = now(), confirmed_at = now() WHERE id = $1 AND used_at IS NULL`, [row.id]);
+    giveBack();
+    if (back && back.n > 0) back.n--;
+    if (used.rowCount !== 1) return { result: "expired" };
+    if (wk) wrongTries.delete(wk);
+    /* a shopper's right code: the other connections' codes of his ref end too (he is in; left live they would only be
+       more codes to guess), and only this connection gets the "second tab" answer */
+    if (isShopper) {
+      heldOf(usedByKey(String(row.id))).visitor = visitor;
+      await pool.query(`UPDATE email_codes SET used_at = now() WHERE ${LIVE}`, [ref]);
+    }
+    return { result: "ok", emailHash: row.email_hash, newEmail: row.new_email ?? null, again: false };
+  };
   if (!r) {
     giveBack();
     /* just used by the same right code (a second tab): "ok" again, for a few minutes only. A shopper's, only to the
@@ -499,6 +516,33 @@ export async function checkCodeFor(ref: string, code: string): Promise<CheckResu
     return { result: live.length ? "too-many" : "expired" };
   }
   if (!sameHex(rowHash(ref, r, code), r.code_hash)) {
+    /* A shopper's connection with a code of its own, and a newer code of his ref still good (asked for on another
+       connection: a code on the laptop, then one on the phone, and he types the newest WhatsApp message on the laptop).
+       That newer code is tried too, with the tries of a connection that didn't ask for it (CODE_TRIES for this
+       connection, the row's shared SHOPPER_SHARED_TRIES, SHOPPER_CODE_MAX in all for its asker), so it is no free guess.
+       Its try is counted before it is compared, like the one above; given back when it wasn't tried or was right. */
+    const newest = good[0];
+    if (shopper && own[0] && newest && String(newest.id) !== shopper.id) {
+      const newId = String(newest.id);
+      const t = triesOf(newId, visitor);
+      if (t.n < CODE_TRIES) {
+        t.n++;
+        const { rows: other } = await pool.query(
+          `UPDATE email_codes SET attempts = attempts + 1
+            WHERE id = $3 AND ${LIVE} AND attempts < $2
+            RETURNING id, purpose, email_hash, new_email, code_hash, attempts`,
+          [ref, askedBy(newId, visitor) ? SHOPPER_CODE_MAX : SHOPPER_SHARED_TRIES, newId],
+        );
+        const o = other[0] as Row | undefined;
+        if (!o) {
+          if (t.n > 0) t.n--;
+        } else if (sameHex(rowHash(ref, o, code), o.code_hash)) {
+          /* right: the try on this connection's own code wasn't a wrong one either */
+          await pool.query(`UPDATE email_codes SET attempts = attempts - 1 WHERE id = $1 AND attempts > 0`, [r.id]);
+          return signIn(o, t);
+        }
+      }
+    }
     /* the code of an earlier email of this ref (a newer one was sent since): not a guess, so the try is given back and
        the answer is "expired", which tells the person to use the newest email. Matching an old code gives nothing away:
        it can't be used any more. */
@@ -524,18 +568,7 @@ export async function checkCodeFor(ref: string, code: string): Promise<CheckResu
     if ((await refLockedFor(ref)) || (wk && wrongLocked(wk))) return { result: "locked" };
     return { result: (shopper ? shopper.mine.n : r.attempts) >= CODE_TRIES ? "too-many" : "wrong" };
   }
-  const used = await pool.query(`UPDATE email_codes SET used_at = now(), confirmed_at = now() WHERE id = $1 AND used_at IS NULL`, [r.id]);
-  giveBack();
-  if (used.rowCount !== 1) return { result: "expired" };
-  /* the right code: this visitor's wrong tries on this address are forgotten, as a right password forgets them */
-  if (wk) wrongTries.delete(wk);
-  /* a shopper's right code: the other connections' codes of his ref end too (he is in; left live they would only be
-     more codes to guess), and only this connection gets the "second tab" answer */
-  if (isShopper) {
-    heldOf(usedByKey(String(r.id))).visitor = visitor;
-    await pool.query(`UPDATE email_codes SET used_at = now() WHERE ${LIVE}`, [ref]);
-  }
-  return { result: "ok", emailHash: r.email_hash, newEmail: r.new_email ?? null, again: false };
+  return signIn(r);
 }
 
 /** Ends every code still good for `ref`. `cancel`: given up (an email change cancelled), so nothing is waiting any more. */

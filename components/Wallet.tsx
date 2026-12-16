@@ -10,6 +10,7 @@ import { merchantCall, onServer } from "./merchantApi";
 import { loadSetup, saveSetup, type SavedSetup } from "./setup";
 import { PAYMENTS } from "./safeOrder";
 import { storePays, usePublicSettings } from "./platformPublic";
+import { cardFromWallet } from "./walletCard";
 import { sendNow } from "./serverSync";
 import { storeToday } from "./records";
 import { SETTING_DEFAULTS } from "./diwan/platformSettings";
@@ -279,7 +280,10 @@ export function Wallet() {
     if (r?.status === 200 && r.data.wallet) {
       setFailed(false);
       setShown(q);
-      setData(r.data.wallet as WalletData);
+      const wd = r.data.wallet as WalletData;
+      setData(wd);
+      /* the other pages' card (CliQ open or not) follows this fresh answer, so reaching Silver opens CliQ everywhere */
+      cardFromWallet(!!wd.level.cliqOpen, thresholdsOf(wd.settings)[CLIQ_LEVEL] - wd.level.delivered);
     } else setFailed(true);
   }, [per, range]);
   useEffect(() => {

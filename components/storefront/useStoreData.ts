@@ -311,9 +311,10 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
 }
 
 /** The merchant's real products (not deleted), for pickers in the designer. */
-export function readProducts(): { id: number; name: string; category: string; categories?: string[] }[] {
+/** `onStore`: only the ones on show (not hidden), as the store lists them: for its categories */
+export function readProducts(onStore = false): { id: number; name: string; category: string; categories?: string[] }[] {
   return savedList("seen-products")
-    .filter((p) => !p.deletedAt)
+    .filter((p) => !p.deletedAt && !(onStore && p.hidden))
     .map((p) => {
       /* every category it is in, so the designer can offer them all (the first one is its label) */
       const all = productCategories(p);

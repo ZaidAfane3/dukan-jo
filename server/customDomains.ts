@@ -76,10 +76,11 @@ export async function lookUp(hosts: string[], target = domainTarget()): Promise<
       ok(hosts.map(() => ({ kind: "unknown" })));
     }, CHECK_MS);
   });
-  /* the addresses that count as Bastah's: the configured ones (never the placeholder) and the target's own, asked once */
+  /* the addresses that count as Bastah's: the configured ones (never the placeholder); only with none configured, the
+     target's own, asked once (behind a proxy those are shared with other sites, so a configured address replaces them) */
   const ours = Promise.all([
-    r.resolve4(target).catch(() => [] as string[]),
-    r.resolve6(target).catch(() => [] as string[]),
+    set ? ([] as string[]) : r.resolve4(target).catch(() => [] as string[]),
+    set ? ([] as string[]) : r.resolve6(target).catch(() => [] as string[]),
   ]).then(([t4, t6]) => ({
     v4: new Set([...(set ? v4 : []), ...t4]),
     v6: new Set([...v6, ...t6.map((x) => sameIp(x, 6) ?? x)]),

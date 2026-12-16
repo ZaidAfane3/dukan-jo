@@ -84,7 +84,8 @@ export function useStorePages(lang: Lang, version = 0) {
 export function useStoreCategories(lang: Lang) {
   const [list, setList] = useState<string[]>([]);
   useEffect(() => {
-    const read = () => setList(storeCategories(readProducts(), lang));
+    /* the categories the store shows: a category whose products are all hidden isn't one (publicStore lists shown ones) */
+    const read = () => setList(storeCategories(readProducts(true), lang));
     read();
     window.addEventListener("storage", read);
     return () => window.removeEventListener("storage", read);

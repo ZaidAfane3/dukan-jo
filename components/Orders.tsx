@@ -12,7 +12,7 @@ import { countDiscountUses, LEGACY_FD_ID } from "./discounts";
 import { cleanLine, visibleLength } from "./safe";
 import { CONFIRMED_STATUSES, colourName, holdsStockAfter, lineColour, ownCities, stockNotBack, stockTaken, takeStock } from "./safeOrder";
 import { nextOrderNumber } from "./orderNumbers";
-import { shipCityLists, usePublicSettings } from "./platformPublic";
+import { publicSettings, shipCityLists, usePublicSettings } from "./platformPublic";
 import { loadSetup } from "./setup";
 import { RequiredMark } from "./Required";
 import { DELETE_REASON, cleanDeleteReason, deleteReasonOk, logDeletion, unlogDeletion } from "./orderDeletions";
@@ -125,8 +125,13 @@ function moveLocalStock(order: Order, take: boolean, dry = false): { ok: true; i
   try {
     if (products && lines.length) {
       if (take) {
-        /* a new take records anew what each colour gives (none kept from an earlier take) */
-        const t = stockTaken(products, lines.map(({ tookColours: _was, ...it }) => it));
+        /* a new take records anew what each colour gives (none kept from an earlier take). While Diwan has colours off,
+           a product in colours is left alone (took 0): the server keeps its colours' stock as it is then
+           (server/productColours.ts), so a take here would never reach it, and a later cancel would give back pieces
+           never taken */
+        const coloursOff = publicSettings().product_colours?.on === false;
+        const inColours = (id: unknown) => products.some((x) => { const o = x as { id?: unknown; colours?: unknown }; return o?.id === id && Array.isArray(o.colours) && o.colours.length > 0; });
+        const t = stockTaken(products, lines.map(({ tookColours: _was, ...it }) => (coloursOff && inColours(it.id) ? { ...it, qty: 0 } : it)));
         if (t.short.length) return { ok: false, short: t.short.map(told) };
         if (dry) return { ok: true, notBack };
         localStorage.setItem("seen-products", JSON.stringify(takeStock(products, t.lines.map((it) => ({ ...it, qty: it.took })))));

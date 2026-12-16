@@ -676,6 +676,14 @@ export const DIWAN_SCHEMA = `
       INSERT INTO notifications (account_id, announcement_id, kind) VALUES (NULL, nid, 'announcement');
       INSERT INTO start_seeds (key) VALUES ('welcome-note');
     END IF;
+    /* the two rows above, seeded before the Bastah name (16 Dec 2026) on a database that already ran: renamed once */
+    IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'bastah-rename') THEN
+      UPDATE popups SET title_en = 'Bastah Founders', title_ar = 'مؤسسو بسطة',
+        slots = jsonb_set(jsonb_set(slots, '{title}', jsonb_build_object('en', 'Bastah Founders', 'ar', 'مؤسسو بسطة')), '{body}', jsonb_build_object('en', 'Because you are one of Bastah''s founders, we are gifting you this free theme for your store.', 'ar', 'لأنك من مؤسسي بسطة، نهديك هذا التصميم مجانًا لتستخدمه في متجرك.'))
+        WHERE template = 'theme-gift' AND title_en = 'Dukkan Founders';
+      UPDATE announcements SET title_en = 'Welcome to Bastah!', title_ar = 'أهلًا بك في بسطة!' WHERE title_en = 'Welcome to Dukkan!';
+      INSERT INTO start_seeds (key) VALUES ('bastah-rename');
+    END IF;
   END $$;
   INSERT INTO catalog_themes (id, source, status, price, sort, released_at) VALUES
     ('atelier', 'code', 'live', 19.99, 10, now()), ('lamma', 'code', 'live', 39, 20, now())
