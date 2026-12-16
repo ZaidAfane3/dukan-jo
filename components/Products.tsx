@@ -344,6 +344,30 @@ export function Products() {
     });
   };
   const editorBox = useRef<HTMLElement>(null);
+  /* On a wide screen the list and the form each scroll inside a column as tall as the screen below the bar (products.css).
+     Before the page is scrolled the columns start lower (under the page's title), so a column of that height ran past
+     the bottom of the screen and took the form's floating Save bar with it (designer notes: Save off the screen on a
+     laptop). The columns' room is measured from where they really start: --pp-top, never above where they stick (6rem). */
+  useEffect(() => {
+    const grid = editorBox.current?.parentElement;
+    if (!grid) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      grid.style.setProperty("--pp-top", `${Math.max(96, Math.round(grid.getBoundingClientRect().top))}px`);
+    };
+    const later = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener("scroll", later, { passive: true });
+    window.addEventListener("resize", later);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", later);
+      window.removeEventListener("resize", later);
+    };
+  }, [editing]);
   const formRef = useRef<HTMLFormElement>(null);
   /* The product's photos: shrunk and saved with the product, so the store shows them */
   const [photos, setPhotos] = useState<string[]>([]);
