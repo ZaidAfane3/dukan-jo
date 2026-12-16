@@ -3,6 +3,7 @@
    language, change the other. The few lines the mock-up has no words for are marked where they are. */
 
 import type { Lang } from "./content";
+import { arCount } from "./undo";
 import type { DiscountType } from "./records";
 
 const en = {
@@ -15,6 +16,8 @@ const en = {
   tabs: { all: "All", on: "Active", sch: "Scheduled", exp: "Expired", off: "Off" },
   cols: ["Discount", "Type", "Status", "Used"],
   status: { on: "Active", sch: "Scheduled", exp: "Expired", off: "Off" },
+  /* (no mock-up words: an ended discount whose uses ran out, rather than its dates) */
+  usedUp: "Used up",
   codeShort: "Code",
   autoShort: "Automatic",
   none: "No discounts here.",
@@ -123,19 +126,19 @@ const en = {
   saved: "Discount saved",
   deleted: "Discount deleted",
   forEvery: "For every city",
-  forN: (n: number) => `For ${n} cities`,
+  forN: (n: number) => (n === 1 ? "For 1 city" : `For ${n} cities`),
   off: "off",
-  onProducts: (n: number) => `On ${n} products`,
-  onCats: (n: number) => `On ${n} categories`,
-  buysLine: (v: string, byAmount: boolean, cur: string) => `Buys ${v}${byAmount ? ` ${cur}` : " items"}`,
+  onProducts: (n: number) => (n === 1 ? "On 1 product" : `On ${n} products`),
+  onCats: (n: number) => (n === 1 ? "On 1 category" : `On ${n} categories`),
+  buysLine: (v: string, byAmount: boolean, cur: string) => `Buys ${v}${byAmount ? ` ${cur}` : v === "1" ? " item" : " items"}`,
   getsFree: (n: string) => `Gets ${n} free`,
   getsPct: (n: string, v: string) => `Gets ${n} at ${v}% off`,
   getsEach: (n: string, v: string, cur: string) => `Gets ${n} with ${v} ${cur} off each`,
   noMin: "No minimum purchase",
   minLine: (v: string, cur: string) => `Minimum ${v} ${cur}`,
-  minItemsLine: (v: string) => `Minimum ${v} items`,
+  minItemsLine: (v: string) => `Minimum ${v} ${v === "1" ? "item" : "items"}`,
   noLimit: "No usage limit",
-  upTo: (v: string) => `Up to ${v} uses`,
+  upTo: (v: string) => `Up to ${v} ${v === "1" ? "use" : "uses"}`,
   once: "Once per customer",
   combines: "Combines with other discounts",
   noCombine: "Doesn't combine with other discounts",
@@ -158,10 +161,14 @@ const en = {
   errCount: "A number of 1 or more.",
   errCities: "Pick at least one city.",
   errEnd: "The end must be after the start.",
+  /* (no mock-up words: "Set an end date" pressed, no day picked yet) */
+  errEndPick: "Pick an end date.",
+  /* (no mock-up words: an amount typed with more than 3 decimals keeps 3, the fils, and says so) */
+  filsOnly: "Amounts go to 3 decimals (fils), so the rest was left out.",
   /* OWNER DECIDES (next-order coupons): the old Coupons page's words */
   errDays: "Enter a number of days between 1 and 365.",
   checkTitle: "Check the marked fields",
-  checkSub: (n: number) => `${n} fields need a change`,
+  checkSub: (n: number) => (n === 1 ? "1 field needs a change" : `${n} fields need a change`),
 
   /* the products window */
   chooseProducts: "Choose products",
@@ -178,6 +185,9 @@ const en = {
 
 type Words = typeof en;
 
+/* a number of pieces in Arabic («قطعة واحدة», «قطعتان», «3 قطع», «11 قطعة»); "…" while it is not typed yet */
+const pieces = (v: string, two = "قطعتان") => (/^\d+$/.test(v) ? arCount(Number(v), { one: "قطعة واحدة", two, few: "قطع", many: "قطعة" }) : `${v} قطع`);
+
 const ar: Words = {
   eyebrow: "الخصومات",
   h1: ["خصومات ", "تبيع أكثر"],
@@ -187,6 +197,7 @@ const ar: Words = {
   tabs: { all: "الكل", on: "فعّالة", sch: "مجدولة", exp: "منتهية", off: "موقوفة" },
   cols: ["الخصم", "النوع", "الحالة", "الاستخدام"],
   status: { on: "فعّال", sch: "مجدول", exp: "منتهي", off: "موقوف" },
+  usedUp: "استُخدم بالكامل",
   codeShort: "كود",
   autoShort: "تلقائي",
   none: "لا خصومات هنا.",
@@ -287,19 +298,19 @@ const ar: Words = {
   saved: "حُفظ الخصم",
   deleted: "حُذف الخصم",
   forEvery: "لكل المدن",
-  forN: (n) => `لـ ${n} مدن`,
+  forN: (n) => (n === 1 ? "لمدينة واحدة" : n === 2 ? "لمدينتين" : `لـ ${arCount(n, { one: "", two: "", few: "مدن", many: "مدينة" })}`),
   off: "خصم",
-  onProducts: (n) => `على ${n} منتجات`,
-  onCats: (n) => `على ${n} أقسام`,
-  buysLine: (v, byAmount, cur) => `يشتري ${v}${byAmount ? ` ${cur}` : " قطع"}`,
+  onProducts: (n) => `على ${arCount(n, { one: "منتج واحد", two: "منتجين", few: "منتجات", many: "منتجًا" })}`,
+  onCats: (n) => `على ${arCount(n, { one: "قسم واحد", two: "قسمين", few: "أقسام", many: "قسمًا" })}`,
+  buysLine: (v, byAmount, cur) => `يشتري ${byAmount ? `${v} ${cur}` : pieces(v, "قطعتين")}`,
   getsFree: (n) => `يحصل على ${n} مجانًا`,
   getsPct: (n, v) => `يحصل على ${n} بخصم ${v}%`,
   getsEach: (n, v, cur) => `يحصل على ${n} بخصم ${v} ${cur} لكل قطعة`,
   noMin: "بدون حد أدنى للشراء",
   minLine: (v, cur) => `الحد الأدنى ${v} ${cur}`,
-  minItemsLine: (v) => `الحد الأدنى ${v} قطع`,
+  minItemsLine: (v) => `الحد الأدنى ${pieces(v)}`,
   noLimit: "بلا حد للاستخدام",
-  upTo: (v) => `حتى ${v} استخدام`,
+  upTo: (v) => (/^\d+$/.test(v) ? `حتى ${arCount(Number(v), { one: "استخدام واحد", two: "استخدامين", few: "استخدامات", many: "استخدامًا" })}` : `حتى ${v} استخدام`),
   once: "مرة واحدة لكل عميل",
   combines: "يُجمع مع خصومات أخرى",
   noCombine: "لا يُجمع مع خصومات أخرى",
@@ -321,9 +332,11 @@ const ar: Words = {
   errCount: "عدد من 1 فأكثر.",
   errCities: "اختر مدينة واحدة على الأقل.",
   errEnd: "يجب أن يكون الانتهاء بعد البداية.",
+  errEndPick: "اختر تاريخ الانتهاء.",
+  filsOnly: "المبالغ حتى 3 منازل عشرية (بالفلس)، فحُذف الباقي.",
   errDays: "أدخل عدد أيام بين 1 و365.",
   checkTitle: "راجع الحقول المظللة",
-  checkSub: (n) => `${n} حقول تحتاج تعديلًا`,
+  checkSub: (n) => arCount(n, { one: "حقل واحد يحتاج تعديلًا", two: "حقلان يحتاجان تعديلًا", few: "حقول تحتاج تعديلًا", many: "حقلًا تحتاج تعديلًا" }),
 
   chooseProducts: "اختر المنتجات",
   searchProducts: "ابحث عن منتج",
