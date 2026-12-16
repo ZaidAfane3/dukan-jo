@@ -7,7 +7,7 @@ import { brandName } from "../content";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
-import { NewPageDialog, OpenPage, useStorePages } from "./PageLink";
+import { NewPageDialog, OpenPage } from "./PageLink";
 import { load as loadPages, savePages } from "../InfoPages";
 import { LangSwitch, usePrefs } from "../Prefs";
 import { oneSided, startingWords, textsNow, TRANSLATE_WORDS } from "./translations";
@@ -381,7 +381,11 @@ export function Designer() {
   const showCartPage = useCallback(() => { setOpenedPage(null); setSysView((v) => (v === "cart" || v === "checkout" || v === "thanks" ? v : "cart")); }, []);
   /* The page asked about in the trash question of the page menu */
   const [delAsk, setDelAsk] = useState<number | null>(null);
-  const storePages = useStorePages(lang, pagesVersion);
+  /* his pages, the ones he turned off too (marked hidden): the one he is editing stays open when he turns it off */
+  const storePages = useMemo(() => {
+    const other = lang === "ar" ? "en" : "ar";
+    return loadPages().map((p) => ({ id: p.id, title: p.title[lang] || p.title[other], hidden: !p.published }));
+  }, [lang, pagesVersion]);
   /* The page open in the designer, with its elements */
   const pageRec = useMemo(() => (openedPage === null ? null : loadPages().find((p) => p.id === openedPage) ?? null), [openedPage, pagesVersion]);
   /* A click in the preview on the header, the footer or the product cards edits the whole store, even while a page is open */
@@ -1356,6 +1360,7 @@ export function Designer() {
                     <div className={`flex items-center rounded-xl transition hover:bg-soft ${openedPage === p.id ? "bg-primary/15" : ""}`}>
                       <button type="button" onClick={() => { setPagesMenu(false); setOpenedPage(p.id); setSysView(null); setPanelOpen(true); }} className={`min-w-0 flex-1 truncate px-3 py-2.5 text-start text-sm font-medium ${openedPage === p.id ? "font-bold text-primary" : ""}`}>
                         {p.title}
+                        {p.hidden && <span className="ms-1.5 text-[10px] font-semibold text-muted">{lang === "ar" ? "(مخفية)" : "(hidden)"}</span>}
                       </button>
                       <button type="button" disabled={readOnly} onClick={() => setDelAsk(p.id)} aria-label={lang === "ar" ? "حذف الصفحة" : "Delete the page"} title={lang === "ar" ? "حذف الصفحة" : "Delete the page"} className="me-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-30">
                         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>

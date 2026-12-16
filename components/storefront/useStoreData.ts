@@ -79,6 +79,7 @@ export type StoreData = {
   /* Every published page of the store, with its text: buttons can lead to any of them, and the footer shows the ones that asked to be there */
   /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
   pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[] }[];
+  hiddenPages?: StoreData["pages"];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
   pickup: boolean;
   /* With his own courier: his delivery fee per order (0 is free, his choice), or "ask" when he never set one (the
@@ -228,13 +229,15 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     const ps = publicSettings();
     return pagesForShow(loadPages() as ShowPage[], ps.store_legal_templates, ps.info_pages);
   };
-  const allPages = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
+  const everyPage = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300);
+  const allPages = everyPage.filter((p) => p.published);
   const pages = allPages.filter((p) => p.footer).map((p) => ({ id: p.id, title: p.title[lang] || p.title[other] }));
-  const pageList = allPages.map((p) => {
+  const pageOf = (p: ShowPage) => {
     /* the formatted text of the language shown, else of the other language when this one has no text at all */
     const rich = p.content?.[lang] ? p.rich?.[lang] : p.rich?.[lang] ?? p.rich?.[other];
     return { id: p.id, title: p.title[lang] || p.title[other], content: p.content?.[lang] || p.content?.[other] || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [] };
-  });
+  };
+  const pageList = allPages.map(pageOf);
 
   return {
     name: setup?.name?.trim() || defaultStoreName(lang),
@@ -253,6 +256,8 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     categories: storeCategories(products, lang),
     links: pages,
     pages: pageList,
+    /* the merchant's own pages he turned off (never a visitor's): the designer still shows one he is editing */
+    hiddenPages: visitor ? [] : everyPage.filter((p) => !p.published).map(pageOf),
     pickup: setup?.pickup === true,
     /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {

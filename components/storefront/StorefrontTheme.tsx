@@ -601,7 +601,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (popAt.y !== null) window.scrollTo(0, popAt.y);
     else root.current?.scrollIntoView({ block: "start" });
   }, [popAt]);
-  const shownPage = pageId !== null ? data.pages.find((p) => p.id === pageId) : undefined;
+  /* (in the designer, a page he turned off is still shown while he edits it, marked as hidden) */
+  const shownPage = pageId !== null ? data.pages.find((p) => p.id === pageId) ?? (design ? data.hiddenPages?.find((p) => p.id === pageId) : undefined) : undefined;
+  const shownHidden = !!design && pageId !== null && !data.pages.some((p) => p.id === pageId) && !!shownPage;
   /* The public store only (never the merchant's preview, the designer or the tour): each page a visitor opens is counted
      for the merchant's visitor numbers (components/storeVisits.ts). Sent once per page: the same page drawn again is not
      a new one, and closing the cart is not either. */
@@ -1580,6 +1582,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           <>
             <section className={`${compact ? "px-4 pt-8" : "px-8 pt-12"} ${shownPage.sections.length || design ? "pb-2" : compact ? "min-h-[420px] pb-10" : "min-h-[640px] pb-16"}`}>
               <div className="mx-auto max-w-3xl">
+                {shownHidden && (
+                  <p className="mb-5 rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 px-4 py-3 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
+                    {lang === "ar" ? "هذه الصفحة مخفية: لا يراها العملاء حتى تشغّل «منشورة»" : "This page is hidden: customers can't see it until you turn on Published"}
+                  </p>
+                )}
                 <button type="button" onClick={closePage} className="inline-flex items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
                   <span className="rotate-180">{icons.arrow}</span>
                   {config.texts.back?.[lang]?.trim() || (lang === "ar" ? "العودة إلى المتجر" : "Back to the store")}
