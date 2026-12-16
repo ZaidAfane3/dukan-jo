@@ -26,6 +26,7 @@ const banner = {
   en: { title: "Your store is under construction", body: "All you have to do is finish the launch steps today to start your journey with Bastah.", button: "Finish the launch steps", preview: "Preview" },
   ar: { title: "متجرك حاليًا قيد الإنشاء", body: "كل ما عليك هو إتمام خطوات التدشين اليوم لبدء رحلتك في التجارة مع بسطة.", button: "استكمل خطوات التدشين", preview: "معاينة" },
 };
+const openingWords = { en: "Opening the preview…", ar: "جارٍ فتح المعاينة…" };
 /* the line over a preview opened from the designer: what it shows is not on the store yet */
 const nowWords = {
   en: "A preview of your design as it is in the designer, unsaved changes included. Your customers see them once you press Save changes.",
@@ -205,7 +206,6 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   if (!ready) {
     return (
       <div role="status" aria-label="Loading" className="min-h-screen bg-white">
-        {preview && <PreviewBanner b={b} />}
         {early && <StorefrontTheme skeleton config={early.config} products={early.products} store={early.store} />}
       </div>
     );
@@ -274,12 +274,16 @@ function PreviewBanner({ b }: { b: (typeof banner)["ar"] }) {
   );
 }
 
-/** The preview's loading screen before its page is in (app/preview/loading.tsx): its bar, and nothing in place of the store */
+/** The preview's loading screen before its page is in (app/preview/loading.tsx): a spinner that says it is opening (the
+    "under construction" bar shows only for a store not live yet, which is known only once the page is in) */
 export function StorePreviewLoading() {
   const { lang } = usePrefs();
   return (
-    <div role="status" aria-label="Loading" className="min-h-screen bg-white">
-      <PreviewBanner b={banner[lang]} />
+    <div role="status" className="grid min-h-screen place-items-center bg-white">
+      <span className="flex flex-col items-center gap-3 text-sm font-semibold text-muted">
+        <span aria-hidden className="h-8 w-8 animate-spin rounded-full border-[3px] border-silver border-t-primary" />
+        {openingWords[lang]}
+      </span>
     </div>
   );
 }
