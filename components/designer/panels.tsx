@@ -308,7 +308,7 @@ const popT = {
     dEmptyLinks: "No header links yet. Add them in Navigation links.",
     menuLinkAdd: "Add a sidebar link",
     menuLinksTitle: "Side-menu-only links",
-    menuLinksHint: "Choose what else the sidebar has and where each link goes: a page of the store or a part of the page. Each one has its own switch.",
+    menuLinksHint: "Choose what else the sidebar has and where each link goes: a page of the store, a part of the page or a web address. Each one has its own switch.",
     tabsTitle: "Your own footer links",
     tabsHint: "Add links like Contact us or Shipping. Each one leads where you choose and has its own switch. Use the arrows (or drag by the handle) to change its place.",
     tabLabel: "Link text",
@@ -585,7 +585,7 @@ const popT = {
     dEmptyLinks: "لا روابط في الهيدر بعد. أضفها من «روابط التنقل».",
     menuLinkAdd: "إضافة رابط في القائمة الجانبية",
     menuLinksTitle: "روابط القائمة الجانبية فقط",
-    menuLinksHint: "اختر ماذا تضم القائمة الجانبية أيضًا وإلى أين يذهب كل رابط: صفحة من المتجر أو جزء من الصفحة. لكل واحد مفتاحه الخاص.",
+    menuLinksHint: "اختر ماذا تضم القائمة الجانبية أيضًا وإلى أين يذهب كل رابط: صفحة من المتجر أو جزء من الصفحة أو عنوان موقع. لكل واحد مفتاحه الخاص.",
     tabsTitle: "روابطك الخاصة في التذييل",
     tabsHint: "أضف روابط مثل تواصل معنا أو الشحن. كل رابط يذهب إلى ما تختاره وله مفتاحه الخاص. غيّر مكانه بالأسهم (أو اسحبه من مقبضه).",
     tabLabel: "نص الرابط",
@@ -4361,7 +4361,7 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
               <RudeNote lang={lang} text={m.text[lang]} />
             </Field>
             <Field label={t.linkLabel} hint={t.linkHint}>
-              <LinkPicker lang={lang} value={m.link} onChange={(link) => edit(i, { link })} label={t.linkLabel} web={false} />
+              <LinkPicker lang={lang} value={m.link} onChange={(link) => edit(i, { link })} label={t.linkLabel} />
             </Field>
             <Blocked when={a.motion === "ticker"} why={why(lang, `غير متاح لأن «${t.motion}» هو «${t.ticker}».`, `Not available because “${t.motion}” is “${t.ticker}”.`)}>
               <div className="space-y-3">{msgColors(m, (patch) => edit(i, patch))}</div>
@@ -5657,7 +5657,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
       ))}
       </ItemList>
       <div className="pt-3">
-        <OwnLinksForm lang={lang} tabs={cfg.drawer.custom ?? []} update={(fn) => setCfg((c) => ({ ...c, drawer: { ...c.drawer, custom: fn(c.drawer.custom ?? []) } }))} title={pp.menuLinksTitle} hint={pp.menuLinksHint} add={pp.menuLinkAdd} others={otherLinks(cfg, lang, "menu")} web={false} />
+        <OwnLinksForm lang={lang} tabs={cfg.drawer.custom ?? []} update={(fn) => setCfg((c) => ({ ...c, drawer: { ...c.drawer, custom: fn(c.drawer.custom ?? []) } }))} title={pp.menuLinksTitle} hint={pp.menuLinksHint} add={pp.menuLinkAdd} others={otherLinks(cfg, lang, "menu")} />
       </div>
     </div>
   );

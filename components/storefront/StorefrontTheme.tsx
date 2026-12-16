@@ -1152,8 +1152,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const l = (raw ?? "").trim();
     if (!l) return false;
     const to = resolveLink(l, { pages: data.pages.map((p) => p.id), sections: [...config.sections.map((x) => x.id), "footer"] });
-    if (!to || to.kind === "url") return false;
-    if (design) return true;
+    if (!to) return false;
+    if (design || to.kind === "url") return true;
     return to.kind !== "dead" && !(to.kind === "section" && hiddenPart(l));
   };
   const navOwn = config.nav.links
@@ -1685,7 +1685,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </div>
             {config.drawer.items.filter(drawerShows).map((it) => {
               /* sub: a dropdown of the header, a group that opens in place (MegaMenu.tsx DrawerDropdown) */
-              const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
+              const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; /* a web address, an email or a phone: opened by the browser itself (a web address in a new tab) */ out?: { target?: string; rel?: string }; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
                 it.kind === "categories"
                   ? data.categories.map((name) => ({ key: name, title: name, href: categoryHref(name), on: () => { setMenu(false); openCategory(name); } }))
                   : it.kind === "pages"
@@ -1693,7 +1693,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                     : it.kind === "custom"
                       ? (config.drawer.custom ?? [])
                           /* a label of only spaces counts as empty: not shown */
-                          /* the sidebar leads only inside the store: a web address, an email or a phone (an older or imported design) is not shown (the designer marks it) */
+                          /* like the header's links: a page of the store, a part of the page, a category, a product, or a web
+                             address, an email or a phone */
                           /* a link that leads nowhere is not shown, like the header's: no destination picked (anywhere), and for
                              customers a page the store no longer has or a part of the page that is not there or shows nothing
                              (the designer still lists those, and its panel marks them) */
@@ -1701,6 +1702,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                           .map((x) => ({
                             key: x.id,
                             title: inLang(x.label, lang).trim(),
+                            ...(!design && resolveLink(x.link)?.kind === "url" ? ((lp) => ({ href: lp.href, out: { target: "target" in lp ? lp.target : undefined, rel: "rel" in lp ? lp.rel : undefined } }))(linkProps(x.link, ctx)) : {}),
                             on: () => {
                               setMenu(false);
                               if (design || !x.link.trim()) return;
@@ -1725,6 +1727,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                           const style = { ...(config.theme.titleStyle === "pop" ? onWhite : {}), ...(linkColor(r.color, drawerLinkOn) ? { color: r.color } : {}) };
                           if (r.sub) return <DrawerDropdown title={r.title} items={r.sub.items} cards={r.sub.cards} viewAll={r.sub.viewAll} className={cls} style={style} onGo={() => setMenu(false)} />;
                           /* a category is a real link (its own address: a new tab opens it); the rest are buttons */
+                          if (r.out) return <a href={r.href} target={r.out.target} rel={r.out.rel} onClick={() => setMenu(false)} className={`block ${cls}`} style={style}><bdi>{r.title}</bdi></a>;
                           return r.href ? (
                             <a href={r.href} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0) return; e.preventDefault(); r.on(); }} className={`block ${cls}`} style={style}>
                               <bdi>{r.title}</bdi>
