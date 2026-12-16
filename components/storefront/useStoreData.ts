@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
@@ -9,6 +9,7 @@ import { pagesForShow, starterLegalPages, type PublicSettings } from "../diwan/p
 import type { RichBi, RichDoc } from "../richDoc";
 import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
+import { useProofs } from "../proofStatus";
 import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
@@ -317,7 +318,12 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [lang, sample, visitor, legal, coloursOn]);
-  return data;
+  /* His own courier is offered on the live store only once Bastah approved its proof (server/publicStore.ts): his own
+     preview (the designer, the dashboard's view of the store) goes by the same rule, so it never promises a delivery
+     the live store hides. Until the server answered, it shows what is saved. */
+  const proofs = useProofs(!visitor);
+  const courierWaits = !visitor && proofs.read && proofs.state !== "approved";
+  return useMemo(() => (courierWaits && data.shipMode === "own" ? { ...data, shipMode: null } : data), [data, courierWaits]);
 }
 
 /** The merchant's real products (not deleted), for pickers in the designer. */
