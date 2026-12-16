@@ -2894,7 +2894,7 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
   const body = inLang(s.body, ctx.lang);
   /* with no words at all the store skips it; the designer keeps both places, each with its faint hint, so it can still be clicked */
   const empty = !title?.trim() && !body?.trim();
-  if (empty && !ctx.design) return null;
+  if (empty && !s.image?.trim() && !ctx.design) return null;
   const center = s.align === "center";
   /* a size or color the merchant chose for one part (otherwise the look's own) */
   const sz = (k: "title" | "body" | "eyebrow" | "button", def: number) => (s.sizes?.[k] ? scaled(s.sizes[k]!, ctx.compact) : def);
@@ -2942,13 +2942,27 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
   const rtl = ctx.lang === "ar";
   const far = rtl ? "left" : "right";
   const box = aligns.includes("center") ? "mx-auto max-w-2xl" : aligns.includes(far) ? "ms-auto max-w-2xl" : "max-w-2xl";
+  /* «صورة بجانب النص»: a picture on one side and the words with their button on the other; on a phone the picture sits on top */
+  const pic = s.image?.trim() ? s.image : "";
+  /* the button shows only when it has words and somewhere to lead (the designer says so on the button) */
+  const button = s.link?.trim() ? inLang(s.button, ctx.lang).trim() : "";
+  const btn = "mt-6 inline-flex min-h-[44px] items-center gap-2 px-7 py-3 text-[15px] font-bold transition hover:opacity-90";
+  const btnStyle = { background: "var(--sf-primary)", color: col("button") || "var(--sf-on)", fontSize: s.sizes?.button || undefined, borderRadius: "var(--sf-pill)" };
   return (
     <section className={section(ctx.compact)}>
       <div
-        className={`rounded-[var(--sf-r)] ${s.tint ? "px-6 py-9 sm:px-12" : ""}`}
+        className={`rounded-[var(--sf-r)] ${s.tint ? "px-6 py-9 sm:px-12" : ""} ${pic ? `grid items-center ${ctx.compact ? "gap-6" : "grid-cols-2 gap-12"}` : ""}`}
         style={s.tint ? { background: "color-mix(in srgb, var(--sf-primary) 8%, var(--sf-bg))" } : undefined}
       >
-        <div className={box}>
+        {pic && (
+          <Pick ctx={ctx} id={id} field="image" block>
+            <div className={`relative aspect-[4/3] overflow-hidden rounded-[var(--sf-r)] ${!ctx.compact && s.imageSide === "end" ? "order-last" : ""}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img {...pictureProps(pic, PIC_SIZES.card)} alt="" loading="lazy" className="h-full w-full object-cover" style={picFill(s.imagePos)} />
+            </div>
+          </Pick>
+        )}
+        <div className={pic ? "" : box}>
           {(title || empty) && (
             <Pick ctx={ctx} id={id} field="title" block>
               <h2 className={`font-extrabold tracking-tight text-[var(--sf-title)] ${ctx.compact ? "text-xl" : "text-2xl"}`} style={{ fontSize: s.sizes?.title ? sz("title", 24) : undefined, color: col("title") , ...tx(own("title")) }}><Say>{title}</Say></h2>
@@ -2962,6 +2976,13 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
                 ))}
               </div>
             </Pick>
+          )}
+          {button && (
+            <div style={{ textAlign: own("body").align ?? undefined }}>
+              <Pick ctx={ctx} id={id} field="button">
+                {!ctx.design ? <a {...linkProps(s.link!, ctx)} className={btn} style={btnStyle}><Say>{button}</Say></a> : <span className={btn} style={btnStyle} onClick={designOpen(s.link, ctx)}><Say>{button}</Say></span>}
+              </Pick>
+            </div>
           )}
         </div>
       </div>
@@ -3925,7 +3946,7 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
     case "reviews":
       return !data.isDemo && !(sec.settings.items ?? []).some((r) => r.text.trim());
     case "text":
-      return !said(sec.settings.title) && !said(sec.settings.body);
+      return !said(sec.settings.title) && !said(sec.settings.body) && !sec.settings.image?.trim();
     case "ribbon":
       return ribbonWords(sec.settings.items ?? [], lang, sells).length === 0;
     case "chips":

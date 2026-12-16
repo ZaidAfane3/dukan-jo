@@ -291,6 +291,11 @@ const popT = {
     textEyebrow: "Small line above the title",
     textButton: "Button text (empty hides it)",
     textLeads: "Where the button leads",
+    textPic: "Picture beside the text",
+    textPicHint: "Optional. On a phone it sits above the text.",
+    textPicSide: "Picture side",
+    textPicStart: "Before the text",
+    textPicEnd: "After the text",
     trustTitle: "Short promises under the button",
     trustAdd: "Add a promise",
     trustRemove: "Remove this promise",
@@ -574,6 +579,11 @@ const popT = {
     textEyebrow: "سطر صغير فوق العنوان",
     textButton: "نص الزر (فارغ: بدون زر)",
     textLeads: "إلى أين يذهب الزر",
+    textPic: "صورة بجانب النص",
+    textPicHint: "اختياري. على الهاتف تظهر فوق النص.",
+    textPicSide: "جهة الصورة",
+    textPicStart: "قبل النص",
+    textPicEnd: "بعد النص",
     trustTitle: "وعود قصيرة تحت الزر",
     trustAdd: "إضافة وعد",
     trustRemove: "إزالة هذا الوعد",
@@ -2325,6 +2335,23 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
                   ))}
                 </ItemList>
                 <AddLimited compact count={(s.settings.trust ?? []).length} max={5} label={popT[lang].trustAdd} words={limitWords[lang].promises} onAdd={() => set({ trust: [...(s.settings.trust ?? []), { en: "", ar: "" }] })} />
+              </div>
+            </Part>
+          </>
+        )}
+        {/* the plain look: a button under the words, and a picture beside them (none: words only) */}
+        {s.settings.style !== "statement" && (
+          <>
+            {text(s.settings.button ?? noText, (button) => set({ button }), popT[lang].textButton, false, "button", more("button"), <Leads lang={lang} label={popT[lang].textLeads} value={s.settings.link ?? ""} onChange={(link) => set({ link })} words={s.settings.button} />, hasWords(s.settings.button) && !s.settings.link?.trim() ? hiddenWords[lang] : undefined)}
+            <Part lang={lang} label={popT[lang].textPic} hint={popT[lang].textPicHint} field="image">
+              <div className="space-y-3">
+                <PhotoPicker lang={lang} value={s.settings.image ?? ""} onChange={(image) => set({ image: image || undefined, imagePos: undefined })} max={1600} />
+                <PictureMover lang={lang} image={s.settings.image ?? ""} value={s.settings.imagePos} onChange={(imagePos) => set({ imagePos })} fill ratio="4 / 3" radius="12px" />
+                {s.settings.image && (
+                  <Field label={popT[lang].textPicSide}>
+                    <Seg value={s.settings.imageSide ?? "start"} onChange={(imageSide) => set({ imageSide })} options={[{ key: "start", label: popT[lang].textPicStart }, { key: "end", label: popT[lang].textPicEnd }]} />
+                  </Field>
+                )}
               </div>
             </Part>
           </>
