@@ -75,7 +75,7 @@ function merge(s: Partial<StorefrontConfig>): StorefrontConfig {
     pageBackground: { ...defaultConfig.pageBackground, ...s.pageBackground },
     cards: { ...defaultConfig.cards, ...s.cards },
     cart: { style: s.cart?.style ?? defaultConfig.cart?.style ?? "drawer" },
-    productPage: { style: s.productPage?.style ?? defaultConfig.productPage?.style ?? "classic" },
+    productPage: { ...s.productPage, style: s.productPage?.style ?? defaultConfig.productPage?.style ?? "classic" },
     /* the shoppers' filters and sorting (filters.ts); none saved: the default, both on with every filter */
     categoryPage: { ...defaultConfig.categoryPage, ...s.categoryPage },
     texts: { ...defaultConfig.texts, ...s.texts },
