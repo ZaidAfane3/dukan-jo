@@ -270,6 +270,12 @@ const popT = {
     slideOwnWords: "Words on this picture (Optional)",
     slideOwnWordsHint: "Empty: the picture shows alone. The button shows only with a link.",
     slideLine: "Short text",
+    optional: "Optional",
+    tileBig: "Big picture (two rows high)",
+    tileNameLook: "Name look",
+    nameShade: "On a dark fade",
+    nameLabel: "On a white label",
+    nameUnder: "Under the picture",
     cardsPick: "Products on the cards",
     cardsHint: "Pick up to 3, in the order they show. Until you pick, your first products show.",
     cardsPicked: "picked",
@@ -561,6 +567,12 @@ const popT = {
     slideOwnWords: "كلمات على هذه الصورة (اختياري)",
     slideOwnWordsHint: "فارغة: تظهر الصورة وحدها. الزر يظهر فقط مع رابط.",
     slideLine: "نص قصير",
+    optional: "اختياري",
+    tileBig: "صورة كبيرة (بارتفاع صفّين)",
+    tileNameLook: "شكل الاسم",
+    nameShade: "على ظل داكن",
+    nameLabel: "على بطاقة بيضاء",
+    nameUnder: "تحت الصورة",
     cardsPick: "المنتجات في البطاقات",
     cardsHint: "اختر حتى 3 منتجات بالترتيب الذي تظهر به. إلى أن تختار تظهر أول منتجاتك.",
     cardsPicked: "مختار",
@@ -5602,6 +5614,23 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
               <Field label={t.tileLink}>
                 <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.tileLink} />
               </Field>
+              {/* its own short text and button (all optional: empty shows nothing); the button needs the link above */}
+              {(["text", "button"] as const).map((k) => {
+                const name = k === "text" ? popT[lang].slideLine : popT[lang].slideButton;
+                const max = k === "text" ? 120 : 40;
+                return (
+                  <Field key={k} label={`${name} (${popT[lang].optional})`}>
+                    <input value={x[k]?.[lang] ?? ""} onChange={(e) => edit(i, { [k]: { ...(x[k] ?? { en: "", ar: "" }), [lang]: e.target.value } })} aria-label={name} maxLength={max} className={`${input} h-10`} />
+                    <CharCount value={x[k]?.[lang] ?? ""} max={max} />
+                    <RudeNote lang={lang} text={x[k]?.[lang]} />
+                    {k === "button" && !!x.button?.[lang]?.trim() && !x.link?.trim() && <p className="mt-1 text-xs text-amber-700">{hiddenWords[lang]}</p>}
+                  </Field>
+                );
+              })}
+              {/* «صورة كبيرة»: two columns and two rows, so big and small pictures mix */}
+              <Blocked when={s.settings.style === "circles"} why={why(lang, `لا يعمل مع «${popT[lang].tilesCircles}» (من «${lx.tilesStyle}»).`, `Doesn\'t work with “${popT[lang].tilesCircles}” (in “${lx.tilesStyle}”).`)}>
+                <Toggle on={!!x.big} onChange={(big) => edit(i, { big: big || undefined })} label={popT[lang].tileBig} />
+              </Blocked>
               {/* drag the picture to choose which part shows in its frame (the circle, or the tall card) */}
               {cropping?.key !== x.key && (
                 <Field label={listB[lang].tilePic}>
@@ -5628,6 +5657,12 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
       <Part lang={lang} label={lx.tilesStyle}>
         <Seg lang={lang} value={s.settings.style ?? "classic"} onChange={(style) => set({ style })} options={[{ key: "classic", label: lx.tilesClassic }, { key: "editorial", label: lx.tilesEditorial }, { key: "circles", label: popT[lang].tilesCircles }]} cols={3} />
       </Part>
+      {/* where the names sit on the classic tiles: on a dark fade (as before), on a small white label, or under the picture */}
+      <Blocked when={(s.settings.style ?? "classic") !== "classic"} why={why(lang, `يعمل فقط مع «${lx.tilesClassic}» (من «${lx.tilesStyle}»).`, `Works only with “${lx.tilesClassic}” (in “${lx.tilesStyle}”).`)}>
+        <Part lang={lang} label={popT[lang].tileNameLook}>
+          <Seg value={s.settings.nameLook ?? "shade"} cols={3} onChange={(nameLook) => set({ nameLook })} options={[{ key: "shade", label: popT[lang].nameShade }, { key: "label", label: popT[lang].nameLabel }, { key: "under", label: popT[lang].nameUnder }]} />
+        </Part>
+      </Blocked>
       {/* the editorial look has a «عرض الكل» / "View all" beside the title: where it leads (none chosen: every product) */}
       <Blocked when={s.settings.style !== "editorial"} why={why(lang, `غير متاح لأن «${lx.tilesStyle}» ليس «${lx.tilesEditorial}».`, `Not available because “${lx.tilesStyle}” isn't “${lx.tilesEditorial}”.`)}>
         <Part lang={lang} label={popT[lang].viewAllLeads}>

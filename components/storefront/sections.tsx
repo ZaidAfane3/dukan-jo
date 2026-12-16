@@ -2446,6 +2446,9 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
                   <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
                 </div>
                 {label && <span className={`${dense ? "mt-3" : "mt-5"} text-center`} style={{ fontFamily: "var(--sf-heading)", fontSize: dense ? (ctx.compact ? 13 : 16) : ctx.compact ? 18 : 22 }}><Say>{label}</Say></span>}
+                {/* its own short text and button under the name (empty: none; a button needs a link) */}
+                {inLang(x.text, ctx.lang).trim() && <span className={`mt-1 text-center leading-snug text-sf-text/75 ${dense ? "line-clamp-2 text-[11px]" : "line-clamp-3 text-sm"}`}><Say>{inLang(x.text, ctx.lang).trim()}</Say></span>}
+                {x.link?.trim() && inLang(x.button, ctx.lang).trim() && <span className={`mt-2 inline-flex items-center gap-1 font-bold text-[var(--sf-primarytext,var(--sf-primary))] ${dense ? "text-[11px]" : "text-sm"}`}><Say>{inLang(x.button, ctx.lang).trim()}</Say>{icons.arrow}</span>}
               </div>
             );
             return x.link && !ctx.design ? <a key={n} {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block">{body}</a> : <div key={n} onClick={designOpen(x.link, ctx)}>{body}</div>;
@@ -2454,37 +2457,76 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
       </section>
     );
   }
+  /* «شكل الاسم» / "Name look" (classic tiles): on a dark fade over the picture (default), on a small white label, or under the picture */
+  const look = editorial ? "shade" : s.nameLook ?? "shade";
+  /* a big tile takes two columns and two rows (only when the row has room for it) */
+  const bigOk = cols >= 3 || (ctx.compact && cols >= 2);
   return (
     <section className={`relative isolate ${section(ctx.compact)}`}>
       {title && <Heading title={title} ctx={ctx} more={editorial} link={s.link || undefined} />}
-      <div className={`grid ${dense ? "gap-3" : editorial ? "gap-5" : "gap-4"}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      <div className={`grid ${dense ? "gap-3" : editorial ? "gap-5" : "gap-4"}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridAutoFlow: "row dense" }}>
         {list.map((x, n) => {
           const label = inLang(x.label, ctx.lang);
+          /* its own short text and button (empty: none; a button needs a link) */
+          const line = inLang(x.text, ctx.lang).trim();
+          const button = x.link?.trim() ? inLang(x.button, ctx.lang).trim() : "";
+          const big = !!x.big && bigOk;
           const dark = x.chip === "dark";
-          const body = (
-            <div className={`group relative overflow-hidden bg-black/5 ${editorial ? `rounded-[4px] ${ctx.compact ? "h-[200px]" : "h-[260px]"}` : "aspect-[4/5] rounded-[var(--sf-r)]"}`}>
+          const btn = button ? (
+            <span className={`mt-2 inline-flex items-center gap-1.5 bg-white px-3.5 py-1.5 font-extrabold text-black ${dense && !big ? "text-[11px]" : "text-xs"}`} style={{ borderRadius: "var(--sf-pill)" }}><Say>{button}</Say>{icons.arrow}</span>
+          ) : null;
+          /* a big tile keeps the same shape, twice as big (the two rows beside it fill its height) */
+          const frame = `group relative overflow-hidden bg-black/5 ${editorial ? `rounded-[4px] ${ctx.compact ? (big ? "h-[420px]" : "h-[200px]") : big ? "h-[540px]" : "h-[260px]"}` : "aspect-[4/5] rounded-[var(--sf-r)]"}`;
+          const words = (onPic: boolean) => (
+            <>
+              <span className={`line-clamp-2 break-words ${big && !dense ? "text-lg" : ""}`}><Say>{label}</Say></span>
+              {line && <span className={`mt-1 block font-normal leading-snug ${onPic ? "opacity-90" : "text-sf-text/75"} ${dense && !big ? "line-clamp-2 text-[11px]" : "line-clamp-3 text-xs"}`}><Say>{line}</Say></span>}
+              {onPic && btn}
+            </>
+          );
+          const pic = (
+            <div className={frame}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.card)} alt={label} className="h-full w-full object-cover" style={picFill(x.pos)} />
-              {label &&
+              {(label || line || btn) && look !== "under" &&
                 (editorial ? (
                   <span
                     /* a long name keeps to two lines, so it never covers the picture (designer notes: 8 per row, 40 letters) */
                     className={`absolute start-3 top-3 max-w-[calc(100%-1.5rem)] rounded-[10px] px-3.5 py-1.5 backdrop-blur-[6px] ${dark ? "bg-[rgba(18,14,11,.55)] text-white" : "bg-[rgba(255,250,246,.7)] text-[#1c1a17]"}`}
                     style={{ fontFamily: "var(--sf-heading)" }}
                   >
-                    <span className={`line-clamp-2 break-words font-light ${dense ? "text-sm" : ctx.compact ? "text-lg" : "text-[22px]"}`}><Say>{label}</Say></span>
+                    {label && <span className={`line-clamp-2 break-words font-light ${dense ? "text-sm" : ctx.compact ? "text-lg" : "text-[22px]"}`}><Say>{label}</Say></span>}
+                    {line && <span className={`mt-0.5 block leading-snug ${dense ? "line-clamp-2 text-[11px]" : "line-clamp-3 text-xs"}`}><Say>{line}</Say></span>}
+                    {btn}
+                  </span>
+                ) : look === "label" ? (
+                  /* a small white label at the bottom of the picture */
+                  <span className={`absolute bottom-3 start-3 max-w-[calc(100%-1.5rem)] rounded-[10px] bg-white text-black shadow-sm ${dense ? "px-2.5 py-1.5 text-xs" : "px-3.5 py-2 text-sm"} font-bold`}>
+                    {words(false)}
+                    {btn}
                   </span>
                 ) : (
-                  <span className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent font-bold text-white ${dense ? "px-2 pb-2 pt-8 text-xs" : "px-4 pb-3 pt-10 text-sm"}`}><span className="line-clamp-2 break-words"><Say>{label}</Say></span></span>
+                  <span className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent font-bold text-white ${dense ? "px-2 pb-2 pt-8 text-xs" : "px-4 pb-3 pt-10 text-sm"}`}>{words(true)}</span>
                 ))}
             </div>
           );
+          /* the name under the picture: no fade over it */
+          const body = look === "under" && (label || line || button) ? (
+            <div>
+              {pic}
+              <div className={`${dense ? "mt-2 text-xs" : "mt-3 text-sm"} font-bold`}>
+                {words(false)}
+                {button && <span className={`mt-1.5 inline-flex items-center gap-1 text-[var(--sf-primarytext,var(--sf-primary))] ${dense ? "text-[11px]" : "text-xs"}`}><Say>{button}</Say>{icons.arrow}</span>}
+              </div>
+            </div>
+          ) : pic;
+          const span: React.CSSProperties | undefined = big ? { gridColumn: "span 2", gridRow: "span 2" } : undefined;
           return x.link && !ctx.design ? (
-            <a key={n} {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block">
+            <a key={n} {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block" style={span}>
               {body}
             </a>
           ) : (
-            <div key={n}>{body}</div>
+            <div key={n} style={span} onClick={designOpen(x.link, ctx)}>{body}</div>
           );
         })}
       </div>
