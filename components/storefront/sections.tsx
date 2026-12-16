@@ -2750,7 +2750,16 @@ function Slides({ s, ctx }: { s: Extract<SectionConfig, { type: "slides" }>["set
     );
   }
 
-  const ratio = ctx.compact ? "aspect-[16/9]" : s.ratio === "standard" ? "aspect-[2/1]" : "aspect-[3/1]";
+  /* a picture's own words (title, a line, a button), in the visitor's language only; a button needs somewhere to lead */
+  const wordsOf = (x: (typeof list)[number]) => {
+    const title = inLang(x.title, ctx.lang).trim();
+    const text = inLang(x.text, ctx.lang).trim();
+    const button = x.link?.trim() ? inLang(x.button, ctx.lang).trim() : "";
+    return title || text || button ? { title, text, button } : null;
+  };
+  const worded = list.some((x) => wordsOf(x));
+  /* on a phone a wide strip has no room for words: it grows taller when a picture has some */
+  const ratio = ctx.compact ? (worded ? "aspect-[4/3]" : "aspect-[16/9]") : s.ratio === "standard" ? "aspect-[2/1]" : "aspect-[3/1]";
   const arrow = "absolute top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/85 text-fg shadow-md backdrop-blur transition hover:scale-105 hover:bg-white";
   return (
     <section className={section(ctx.compact)}>
@@ -2760,14 +2769,34 @@ function Slides({ s, ctx }: { s: Extract<SectionConfig, { type: "slides" }>["set
             // eslint-disable-next-line @next/next/no-img-element
             <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.full)} alt="" className="h-full w-full object-cover" style={picFill(x.pos)} />
           );
+          const w = wordsOf(x);
+          /* with a button, the button leads (the picture itself is not a second link) */
+          const whole = x.link && !ctx.design && !w?.button;
           return (
-            <div key={n} className="absolute inset-0 transition-opacity duration-700" style={{ opacity: n === idx ? 1 : 0 }} aria-hidden={n !== idx}>
-              {x.link && !ctx.design ? (
+            <div key={n} className="absolute inset-0 transition-opacity duration-700" style={{ opacity: n === idx ? 1 : 0, pointerEvents: n === idx ? undefined : "none" }} aria-hidden={n !== idx}>
+              {whole ? (
                 <a {...linkProps(x.link, ctx)} className="block h-full w-full" tabIndex={n === idx ? 0 : -1}>
                   {img}
                 </a>
               ) : (
                 img
+              )}
+              {w && (
+                <>
+                  {/* a soft dark fade under the words so they read on any picture */}
+                  <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
+                  <div className={`pointer-events-none absolute inset-x-0 bottom-0 text-white ${ctx.compact ? "px-5 pb-9" : "max-w-xl px-14 pb-12"}`}>
+                    {w.title && <h3 dir="auto" className={`font-extrabold leading-tight ${ctx.compact ? "text-xl" : "text-3xl"}`} style={{ fontFamily: "var(--sf-heading)" }}><Say>{w.title}</Say></h3>}
+                    {w.text && <p dir="auto" className={`mt-2 leading-relaxed opacity-90 ${ctx.compact ? "text-sm" : "text-base"}`}><Say>{w.text}</Say></p>}
+                    {w.button && (
+                      x.link && !ctx.design ? (
+                        <a {...linkProps(x.link, ctx)} tabIndex={n === idx ? 0 : -1} className="pointer-events-auto mt-4 inline-flex min-h-[44px] items-center gap-2 bg-white px-6 py-2.5 text-sm font-extrabold text-black transition hover:-translate-y-0.5" style={{ borderRadius: "var(--sf-pill)" }}><Say>{w.button}</Say>{icons.arrow}</a>
+                      ) : (
+                        <span className="pointer-events-auto mt-4 inline-flex min-h-[44px] items-center gap-2 bg-white px-6 py-2.5 text-sm font-extrabold text-black" style={{ borderRadius: "var(--sf-pill)" }} onClick={designOpen(x.link, ctx)}><Say>{w.button}</Say>{icons.arrow}</span>
+                      )
+                    )}
+                  </div>
+                </>
               )}
             </div>
           );

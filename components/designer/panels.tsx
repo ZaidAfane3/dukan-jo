@@ -267,6 +267,9 @@ const popT = {
     slideText: "Subtitle",
     slideButton: "Button text",
     slideLeads: "Where its button leads",
+    slideOwnWords: "Words on this picture (Optional)",
+    slideOwnWordsHint: "Empty: the picture shows alone. The button shows only with a link.",
+    slideLine: "Short text",
     cardsPick: "Products on the cards",
     cardsHint: "Pick up to 3, in the order they show. Until you pick, your first products show.",
     cardsPicked: "picked",
@@ -555,6 +558,9 @@ const popT = {
     slideText: "العنوان الفرعي",
     slideButton: "نص الزر",
     slideLeads: "إلى أين يذهب زرها",
+    slideOwnWords: "كلمات على هذه الصورة (اختياري)",
+    slideOwnWordsHint: "فارغة: تظهر الصورة وحدها. الزر يظهر فقط مع رابط.",
+    slideLine: "نص قصير",
     cardsPick: "المنتجات في البطاقات",
     cardsHint: "اختر حتى 3 منتجات بالترتيب الذي تظهر به. إلى أن تختار تظهر أول منتجاتك.",
     cardsPicked: "مختار",
@@ -5357,6 +5363,23 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
               <Field label={t.slideLink}>
                 <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.slideLink} />
               </Field>
+              {/* words of its own on the picture (all optional: empty shows nothing); the button needs the link above */}
+              <Part lang={lang} label={popT[lang].slideOwnWords} hint={popT[lang].slideOwnWordsHint}>
+                <div className="space-y-3">
+                  {(["title", "text", "button"] as const).map((k) => {
+                    const name = k === "title" ? popT[lang].slideTitle : k === "text" ? popT[lang].slideLine : popT[lang].slideButton;
+                    const max = k === "text" ? 160 : 60;
+                    return (
+                      <Field key={k} label={name}>
+                        <input value={x[k]?.[lang] ?? ""} onChange={(e) => edit(i, { [k]: { ...(x[k] ?? { en: "", ar: "" }), [lang]: e.target.value } })} aria-label={name} maxLength={max} className={`${input} h-10`} />
+                        <CharCount value={x[k]?.[lang] ?? ""} max={max} />
+                        <RudeNote lang={lang} text={x[k]?.[lang]} />
+                        {k === "button" && !!x.button?.[lang]?.trim() && !x.link?.trim() && <p className="mt-1 text-xs text-amber-700">{hiddenWords[lang]}</p>}
+                      </Field>
+                    );
+                  })}
+                </div>
+              </Part>
               {cropping?.key !== x.key && (
                 <Field label={itemWords[lang].place}>
                   <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.ratio === "standard" ? "2 / 1" : "3 / 1"} radius="10px" />
