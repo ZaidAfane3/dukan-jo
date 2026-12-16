@@ -324,10 +324,13 @@ export function Pick({ ctx, id, field, children, block = false }: { ctx: Ctx; id
 /* the title look of the section being drawn, for its Heading */
 const SectionTitleLook = createContext<TitleLook | undefined>(undefined);
 
-function Heading({ title, ctx, more: moreOn, right, link, moreHole, onMore }: { title: string; ctx: Ctx; more?: boolean; right?: React.ReactNode; /* where "view all" leads */ link?: string; /* a section with no products yet: its "view all" shows in the designer while the merchant edits that wording, to see where it goes */ moreHole?: boolean; /* "view all" with no link: it shows every product of the section in place (Featured, Deals) */ onMore?: () => void }) {
+function Heading({ title, ctx, more: moreOn, right, link: own, moreHole, onMore }: { title: string; ctx: Ctx; more?: boolean; right?: React.ReactNode; /* where "view all" leads */ link?: string; /* a section with no products yet: its "view all" shows in the designer while the merchant edits that wording, to see where it goes */ moreHole?: boolean; /* "view all" with no link: it shows every product of the section in place (Featured, Deals) */ onMore?: () => void }) {
   const c = copy[ctx.lang];
   const spots = useSpots();
-  const more = moreOn || (!!moreHole && !!ctx.design && spots.some((x) => x.key === "viewall"));
+  /* "view all" always leads somewhere on the store: where he set, else every product of the store (designer notes: it
+     showed as plain words that did nothing); a store with no products part has no "view all" to give */
+  const link = own?.trim() || (onMore ? undefined : moreOn ? ctx.shop || undefined : undefined);
+  const more = (moreOn && (!!ctx.design || !!link || !!onMore)) || (!!moreHole && !!ctx.design && spots.some((x) => x.key === "viewall"));
   /* his own size, color and font for this section's title, over the theme's (a color that vanishes on the page: the theme's) */
   const look = useContext(SectionTitleLook);
   const lookStyle = (size: number): React.CSSProperties => ({ fontFamily: look?.font ? heroTitleFamily(look.font) : "var(--sf-heading)", fontSize: scaled(look?.size ?? size, ctx.compact), ...(look?.color && readsOn(look.color, ctx.config.theme.background) ? { color: look.color } : {}) });
@@ -336,12 +339,12 @@ function Heading({ title, ctx, more: moreOn, right, link, moreHole, onMore }: { 
   const pop = ctx.config.theme.titleStyle === "pop";
   /* A title of only spaces: the store shows no heading, the designer a faint hint in its place (something to click) */
   const empty = isBlank(title);
-  if (empty && !ctx.design && !more && !link && !right) return null;
+  if (empty && !ctx.design && !more && !right) return null;
   const words = empty ? ctx.design ? <span data-sf-empty className="opacity-40">{emptyHint.title[ctx.lang]}</span> : null : <Say>{title}</Say>;
   /* The ornament style: three small diamonds above a centered title; with "view all" the title sits at the start and the link at the end */
   if (ctx.config.theme.titleStyle === "ornament") {
     const h2 = <h2 className="font-semibold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere]" style={lookStyle(ctx.config.theme.sectionTitleSize ?? 44)}>{words}</h2>;
-    if (more || link) {
+    if (more) {
       const cls = "inline-flex min-h-[44px] items-center text-sm underline underline-offset-[6px] transition hover:opacity-70";
       return (
         <div className="mb-8 flex items-end justify-between gap-4">
@@ -2012,6 +2015,11 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const panel = s.panelColor || (bgs[0].kind === "color" ? bgs[0].color || primary : primary);
     const light = onColor(panel) !== "#ffffff";
     const photoFirst = (s.photoSide ?? "start") === "start";
+    /* no photo of its own: the first cover picture he uploaded (a cover switched to this layout before the designer
+       carried it over) */
+    const firstPic = bgs.find((b) => b.kind === "image" && b.image);
+    const photo = s.photo || firstPic?.image || "";
+    const photoPos = s.photo ? s.photoPos : firstPic?.pos;
     const full = !!s.fullWidth;
     const eyebrow = pick(s.eyebrow);
     const size = pick(s.size);
@@ -2027,9 +2035,9 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           style={{ background: panel, color: light ? "var(--sf-text)" : "#ffffff", ...surfaceInk(ctx, panel), ...(full && !ctx.compact ? bleed() : {}) }}
         >
           <div className={`relative overflow-hidden ${ctx.compact ? "aspect-[4/3]" : full ? "min-h-[720px]" : "min-h-[26rem]"} ${photoFirst ? "" : "md:order-2"}`}>
-            {s.photo ? (
+            {photo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img {...imgLoad} {...pictureProps(s.photo, PIC_SIZES.half)} alt="" className="absolute inset-0 h-full w-full object-cover" style={picFill(s.photoPos)} />
+              <img {...imgLoad} {...pictureProps(photo, PIC_SIZES.half)} alt="" className="absolute inset-0 h-full w-full object-cover" style={picFill(photoPos)} />
             ) : (
               <span className="absolute inset-0 grid place-items-center bg-black/10 px-6 text-center text-sm font-semibold opacity-80">
                 {ctx.design ? (l === "ar" ? "أضف صورة الغلاف من القائمة الجانبية" : "Add the cover photo from the side panel") : ""}
@@ -2443,7 +2451,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
   }
   return (
     <section className={`relative isolate ${section(ctx.compact)}`}>
-      {title && <Heading title={title} ctx={ctx} more={editorial} />}
+      {title && <Heading title={title} ctx={ctx} more={editorial} link={s.link || undefined} />}
       <div className={`grid ${dense ? "gap-3" : editorial ? "gap-5" : "gap-4"}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {list.map((x, n) => {
           const label = inLang(x.label, ctx.lang);
@@ -2455,13 +2463,14 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
               {label &&
                 (editorial ? (
                   <span
-                    className={`absolute start-3 top-3 rounded-[10px] px-3.5 py-1.5 backdrop-blur-[6px] ${dark ? "bg-[rgba(18,14,11,.55)] text-white" : "bg-[rgba(255,250,246,.7)] text-[#1c1a17]"}`}
+                    /* a long name keeps to two lines, so it never covers the picture (designer notes: 8 per row, 40 letters) */
+                    className={`absolute start-3 top-3 max-w-[calc(100%-1.5rem)] rounded-[10px] px-3.5 py-1.5 backdrop-blur-[6px] ${dark ? "bg-[rgba(18,14,11,.55)] text-white" : "bg-[rgba(255,250,246,.7)] text-[#1c1a17]"}`}
                     style={{ fontFamily: "var(--sf-heading)" }}
                   >
-                    <span className={`font-light ${dense ? "text-sm" : ctx.compact ? "text-lg" : "text-[22px]"}`}><Say>{label}</Say></span>
+                    <span className={`line-clamp-2 break-words font-light ${dense ? "text-sm" : ctx.compact ? "text-lg" : "text-[22px]"}`}><Say>{label}</Say></span>
                   </span>
                 ) : (
-                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-4 pb-3 pt-10 text-sm font-bold text-white"><Say>{label}</Say></span>
+                  <span className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent font-bold text-white ${dense ? "px-2 pb-2 pt-8 text-xs" : "px-4 pb-3 pt-10 text-sm"}`}><span className="line-clamp-2 break-words"><Say>{label}</Say></span></span>
                 ))}
             </div>
           );

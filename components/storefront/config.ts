@@ -84,7 +84,7 @@ export type LogoConfig = { kind: "auto" | "letter" | "sample" | "image"; sample:
 export type HeroBg = { kind: "color" | "image" | "video"; color: string; image: string; video?: string; /* where the picture sits in the banner */ pos?: PicPos; /* words of its own while it shows (empty: the cover's main words) */ title?: Bi; subtitle?: Bi; button?: Bi; link?: string };
 
 /* One picture (or GIF) of the animated-pictures element, with an optional link */
-export type Slide = { image: string; link: string; /* where the picture sits in its frame */ pos?: PicPos };
+export type Slide = { /* its own name, so its card stays open on it when the list is reordered */ key?: string; image: string; link: string; /* where the picture sits in its frame */ pos?: PicPos };
 
 /* One picture tile of the picture-tiles element: a picture, an optional name on it, and an optional link.
    `chip` is the color of the frosted label (editorial style). */
@@ -204,14 +204,14 @@ export type SectionConfig = (
   | { id: string; type: "perks"; visible: boolean; settings: { items: Perk[]; /* where the icon and words sit in each box: in a row on the left or the right, or stacked in the middle ("start": the side the words begin on, the default) */ align?: "start" | "left" | "center" | "right"; /* the boxes' own background (a color or a gradient) and border (empty: the theme's white box with a faint line) */ cardBg?: string; border?: "none" | "thin" | "thick"; borderColor?: string } }
   | { id: string; type: "featured"; visible: boolean; settings: { title: Bi; count: number; /* the products he picked for it, in his order (none: the ones marked featured) */ productIds?: number[] } & ProductRows }
   | { id: string; type: "discounts"; visible: boolean; settings: { title: Bi; count: number } & ProductRows }
-  | { id: string; type: "tiles"; visible: boolean; settings: { title: Bi; items: Tile[]; columns: 3 | 4 | 5 | 6 | 8; /* "circles": round pictures in thin rings, the name under each */ style?: "classic" | "editorial" | "circles" } }
+  | { id: string; type: "tiles"; visible: boolean; settings: { title: Bi; items: Tile[]; columns: 3 | 4 | 5 | 6 | 8; /* "circles": round pictures in thin rings, the name under each */ style?: "classic" | "editorial" | "circles"; /* where its "view all" leads (editorial; "": every product) */ link?: string } }
   | { id: string; type: "banners"; visible: boolean; settings: { items: Banner[]; height?: "normal" | "tall" } }
   | { id: string; type: "ribbon"; visible: boolean; settings: { items: Bi[]; background: string; color: string; /* the words slide across in one line (default) or stand still */ motion?: "move" | "still"; speed?: "slow" | "normal" | "fast"; /* the words' size in px (empty: 18) */ size?: number } }
   | { id: string; type: "chips"; visible: boolean; settings: { items: { /* its own name, so it keeps its place in the designer when reordered */ key?: string; label: Bi; color: string; link: string }[]; /* how the row sits: where the buttons gather, whether they are tilted, how big */ align?: "start" | "center" | "end"; tilt?: boolean; size?: "sm" | "md" | "lg" } }
   | { id: string; type: "newsletter"; visible: boolean; settings: { title: Bi; accentWord: Bi; text: Bi; button: Bi; placeholder: Bi; thanks: Bi; background: string; accent: string; buttonColor: string; /* after subscribing: the thank-you message (default) or go to a destination */ after?: "message" | "link" | "popup"; link?: string; /* «داخل تذييل الصفحة» / "Inside the footer": the block sits at the top of the footer, on every page, in the footer's colors
      (unless it has a band color of its own), instead of in its place on the home page */ inFooter?: boolean; /* the pop-up shown after subscribing */ popup?: { title: Bi; text: Bi; button: Bi; background: string; accent: string; image?: string; imagePos?: PicPos; textFont?: HeroFont } } }
   | { id: string; type: "slides"; visible: boolean; settings: { slides: Slide[]; autoplay: boolean; seconds: number; ratio: "wide" | "standard" } }
-  | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; count: number; columns: RowColumns; /* where "view all" leads ("" shows it without a link) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } & ProductRows }
+  | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; count: number; columns: RowColumns; /* where "view all" leads ("": every product of the store) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } & ProductRows }
   | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[] } }
   | { id: string; type: "text"; visible: boolean; settings: { title: Bi; body: Bi; align: "start" | "center"; tint: boolean; /* "statement": a centered block with a small line above, a big title, a button and a row of short promises */ style?: "plain" | "statement"; eyebrow?: Bi; button?: Bi; link?: string; trust?: Bi[]; /* text sizes in pixels and colors of their own (empty: the theme's) */ sizes?: { title?: number; body?: number; eyebrow?: number; button?: number }; colors?: { title?: string; body?: string; eyebrow?: string; button?: string }; styles?: { title?: TextStyle; body?: TextStyle; eyebrow?: TextStyle } } }
   /* «فيديو» / "Video": a YouTube or Vimeo video from its link (components/storefront/video.ts). quiet: it plays by itself,
@@ -577,16 +577,47 @@ export function newTiles(id: string): SectionConfig {
   return { id, type: "tiles", visible: true, settings: { title: { en: "", ar: "" }, items: [], columns: 4 } };
 }
 
+/* A new store-perks element added from "Add element": the usual secure payment (it follows the ways to pay the store
+   has, sections.tsx perkLineWith) and words that promise nothing the store didn't decide (designer notes: a new block
+   said "Easy returns – within 7 days"). The default design's perks stay as they were. */
+export function newPerks(id: string): SectionConfig {
+  return {
+    id,
+    type: "perks",
+    visible: true,
+    settings: {
+      items: [
+        { icon: "shield", title: { en: "Secure payment", ar: "دفع آمن" }, desc: { en: "Cards, CliQ or cash", ar: "بطاقة أو كليك أو نقدًا" } },
+        newPerk(),
+        { icon: "gift", title: { en: "Picked with care", ar: "مختارة بعناية" }, desc: { en: "Products we stand behind", ar: "منتجات نثق بها" } },
+      ],
+    },
+  };
+}
+/** A perk added to the list: sample words in both languages, so it shows at once (he writes his own over them) */
+export const newPerk = (): Perk => ({ icon: "chat", title: { en: "Here to help", ar: "نحن هنا لمساعدتك" }, desc: { en: "Ask us about any product", ar: "اسألنا عن أي منتج" } });
+
+/** A banner added to the list: the same sample words as the first one, its button leading to the store's products (`to`) */
+export const newBanner = (to = ""): Banner => ({ image: "", title: { en: "New collection", ar: "مجموعة جديدة" }, text: { en: "Discover what is new in our store.", ar: "اكتشف الجديد في متجرنا." }, button: { en: "Shop now", ar: "تسوّق الآن" }, link: to });
+
+/** The words and colors new colored buttons take in turn ("New", "Best sellers", "Offers", "Gifts") */
+const CHIP_SAMPLES: { label: Bi; color: string }[] = [
+  { label: { en: "New", ar: "جديد" }, color: "#ff8fb1" },
+  { label: { en: "Best sellers", ar: "الأكثر طلبًا" }, color: "#c9b6ff" },
+  { label: { en: "Offers", ar: "عروض" }, color: "#ffe36e" },
+  { label: { en: "Gifts", ar: "هدايا" }, color: "#b9f3d0" },
+];
+/** A colored button added to the row: the next sample words and color in turn, leading to the store's products (`to`) */
+export const newChip = (n: number, key: string, to = "") => ({ key, label: { ...CHIP_SAMPLES[n % CHIP_SAMPLES.length].label }, color: CHIP_SAMPLES[n % CHIP_SAMPLES.length].color, link: to });
+
 /* A new promo-banners element starts with one banner he can fill in. */
-export function newBanners(id: string): SectionConfig {
+export function newBanners(id: string, /* where its button leads at first: the store's products (see shopTarget) */ to = ""): SectionConfig {
   return {
     id,
     type: "banners",
     visible: true,
     settings: {
-      items: [
-        { image: "", title: { en: "New collection", ar: "مجموعة جديدة" }, text: { en: "Discover what is new in our store.", ar: "اكتشف الجديد في متجرنا." }, button: { en: "Shop now", ar: "تسوّق الآن" }, link: "" },
-      ],
+      items: [newBanner(to)],
     },
   };
 }
@@ -653,18 +684,12 @@ export function fontChoices(lang: "en" | "ar", picked?: string, text = false): F
 
 /* A new row of colored chips (quick categories). Each chip has its own color and sits a little tilted. */
 export function newChips(id: string, /* where every chip leads at first: the store's products (see shopTarget), never nowhere */ to = ""): SectionConfig {
-  const bi = (en: string, ar: string): Bi => ({ en, ar });
   return {
     id,
     type: "chips",
     visible: true,
     settings: {
-      items: [
-        { key: "c1", label: bi("New", "جديد"), color: "#ff8fb1", link: to },
-        { key: "c2", label: bi("Best sellers", "الأكثر طلبًا"), color: "#c9b6ff", link: to },
-        { key: "c3", label: bi("Offers", "عروض"), color: "#ffe36e", link: to },
-        { key: "c4", label: bi("Gifts", "هدايا"), color: "#b9f3d0", link: to },
-      ],
+      items: [0, 1, 2, 3].map((n) => newChip(n, `c${n + 1}`, to)),
     },
   };
 }
@@ -679,7 +704,8 @@ export function newNewsletter(id: string): SectionConfig {
     settings: {
       title: bi("Join our club", "انضم لنادينا"),
       accentWord: bi("club", "لنادينا"),
-      text: bi("10% off your first order, and news before everyone else", "خصم ١٠٪ على أول طلب + أخبار الإصدارات قبل الكل"),
+      /* no discount he never offered (designer notes): only what any store can send */
+      text: bi("New arrivals and news from the store, straight to your inbox", "وصل حديثًا وأخبار المتجر، مباشرة إلى بريدك"),
       button: bi("Subscribe", "اشترك"),
       placeholder: bi("Your email", "إيميلك"),
       thanks: bi("Thank you! We will be in touch.", "شكرًا! سنتواصل معك."),

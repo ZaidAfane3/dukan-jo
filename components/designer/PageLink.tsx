@@ -19,11 +19,14 @@ import { matchCategory, readProducts, storeCategories } from "../storefront/useS
 export const OpenPage = createContext<((id: number) => void) | null>(null);
 
 /** The parts of the page being designed (the list is given by the designer around the forms) */
-export const LinkTargets = createContext<{ id: string; name: string }[]>([]);
+/* hidden: customers don't see that part (hidden, or nothing in it yet): the list marks it, a button leading there goes nowhere */
+export const LinkTargets = createContext<{ id: string; name: string; hidden?: boolean }[]>([]);
 
 const words = {
   en: {
     nowhere: "None",
+    hiddenPart: "customers don't see it",
+    hiddenNote: "Customers don't see this part (it is hidden, or has nothing in it yet), so this leads nowhere for them. Fill or show it, or pick another place.",
     here: "A part of this page",
     pages: "A page of the store",
     web: "A web address",
@@ -52,6 +55,8 @@ const words = {
   },
   ar: {
     nowhere: "لا شيء",
+    hiddenPart: "لا يراه العملاء",
+    hiddenNote: "لا يرى العملاء هذا الجزء (مخفي أو فارغ بعد)، لذلك لا يؤدي إلى أي مكان عندهم. املأه أو أظهره، أو اختر مكانًا آخر.",
     here: "جزء من هذه الصفحة",
     pages: "صفحة من المتجر",
     web: "عنوان موقع",
@@ -124,7 +129,7 @@ export function useStoreProducts() {
 }
 
 /** One button's destination */
-export function LinkPicker({ lang, value, onChange, label, web = true }: { lang: Lang; value: string; onChange: (v: string) => void; label: string; /* false: no "web address" choice (a link he already had still shows) */ web?: boolean }) {
+export function LinkPicker({ lang, value, onChange, label, web = true, none }: { lang: Lang; value: string; onChange: (v: string) => void; label: string; /* false: no "web address" choice (a link he already had still shows) */ web?: boolean; /* the name of the empty choice where empty means somewhere ("All products"), not "None" */ none?: string }) {
   const w = words[lang];
   const sections = useContext(LinkTargets);
   const openPage = useContext(OpenPage);
@@ -148,15 +153,30 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
   const partGone = !webMode && !isPage && !isSection && catName === null && productId === null && value.trim() !== "footer" && /^[\w-]{1,60}$/.test(value.trim());
   const kind = value === "" && !webMode ? "" : isPage ? value : isSection ? `section:${value}` : catName !== null ? (catNow ? categoryLink(catNow) : "__catgone") : productId !== null ? (productGone ? "__productgone" : productLink(productId)) : partGone ? "__partgone" : "web";
   const webBad = kind === "web" && !!value.trim() && !safeDesignLink(value);
+  /* the arrow keys move through the list: passing over "+ Make a new page…" stops there without opening its window, which
+     opens on Enter (or a click) only (designer notes: the keyboard got stuck on it, and "A web address" was out of reach) */
+  const byKeys = useRef(false);
+  const [atNew, setAtNew] = useState(false);
 
   return (
     <div className="space-y-2">
       <select
         aria-label={label}
-        value={kind}
+        value={atNew ? "__new" : kind}
+        onKeyDown={(e) => {
+          byKeys.current = /^(Arrow|Page|Home|End)/.test(e.key);
+          if (e.key === "Enter" && atNew) {
+            e.preventDefault();
+            setAtNew(false);
+            setMaking(true);
+          }
+        }}
+        onMouseDown={() => (byKeys.current = false)}
+        onBlur={() => setAtNew(false)}
         onChange={(e) => {
           const v = e.target.value;
-          if (v === "__new") return setMaking(true);
+          setAtNew(false);
+          if (v === "__new") return byKeys.current ? setAtNew(true) : setMaking(true);
           if (v === "__catgone" || v === "__productgone" || v === "__partgone") return;
           setWebMode(v === "web");
           if (v === "web") onChange(isPage || isSection || catName !== null || productId !== null || partGone ? "" : value);
@@ -164,11 +184,11 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
         }}
         className={`${input} h-10`}
       >
-        <option value="">{w.nowhere}</option>
+        <option value="">{none ?? w.nowhere}</option>
         {(sections.length > 0 || partGone) && (
           <optgroup label={w.here}>
             {sections.map((s) => (
-              <option key={s.id} value={`section:${s.id}`}>{s.name}</option>
+              <option key={s.id} value={`section:${s.id}`}>{s.hidden ? `${s.name} (${w.hiddenPart})` : s.name}</option>
             ))}
             {partGone && <option value="__partgone">{w.partGone}</option>}
           </optgroup>
@@ -207,6 +227,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
       {catGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.catGoneNote}</p>}
       {productGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.productGoneNote}</p>}
       {partGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.partGoneNote}</p>}
+      {isSection && sections.find((s) => s.id === value)?.hidden && <p role="status" className="text-xs font-semibold text-amber-800">{w.hiddenNote}</p>}
       {making && (
         <NewPageDialog
           lang={lang}
