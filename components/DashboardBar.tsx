@@ -263,7 +263,7 @@ export type BellItem = { id: string; kind: AppNotification["kind"]; read: boolea
    bag, a cross for something refused, a wallet for money, a cart, a reply bubble, a truck, a tick, a coupon; Bastah's
    news has the megaphone */
 const KIND_ICON: Record<AppNotification["kind"], DkIconName> = {
-  orderPlaced: "order", orderCreated: "order", lowStock: "products", outOfStock: "products", storeBusy: "alert",
+  orderPlaced: "order", orderCreated: "order", lowStock: "products", outOfStock: "products", storeBusy: "alert", contactMessage: "reply",
   documentStatus: "alert", shopSuspended: "alert", payOff: "alert", campaignStopped: "alert", twoStepOff: "alert", twoStepOn: "alert", commissionRejected: "alert", objectionAnswered: "alert",
   paymentReceived: "pay", commissionConfirmed: "pay",
   reminderSent: "cart", remindAllSent: "cart",
@@ -514,7 +514,8 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
             kind: item.kind,
             read: item.read,
             text: textOf(item),
-            body: item.kind === "announcement" ? (lang === "ar" ? item.params.bodyAr : item.params.bodyEn) : undefined,
+            /* an announcement's words, or the message a visitor wrote from the store's contact form */
+            body: item.kind === "announcement" ? (lang === "ar" ? item.params.bodyAr : item.params.bodyEn) : item.kind === "contactMessage" ? item.params.note : undefined,
             when: ago(item.ts),
           }))}
         />

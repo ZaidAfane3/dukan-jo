@@ -3,7 +3,7 @@ import { PRIVATE_PARAMS, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmailSoon } from "./email";
 import {
-  commissionConfirmedEmail, commissionRejectedEmail, documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
+  commissionConfirmedEmail, commissionRejectedEmail, contactMessageEmail, documentStatusEmail, type EmailLang, type EmailWords, orderPlacedEmail, shipFailedEmail, shopReactivatedEmail, shopSuspendedEmail,
   ticketRepliedEmail, twoStepOffEmail, twoStepOnEmail, wordsIn,
 } from "./emailWords";
 import { stockAlertEmail, type ReceiptOrder } from "./emailWords";
@@ -46,13 +46,16 @@ import type { StockAlert } from "./stockAlerts";
                                                 partly accepted or turned down (bell only; his Wallet's stub shows each order)
      storeBusy       { max }                    the store took `max` orders in an hour, so new customers are asked to
                                                 try again shortly; at most one an hour, bell only (server/storeBusy.ts)
+     contactMessage  { name, subject, note }    a visitor wrote from the store's contact form (server/storeContact.ts):
+                                                his name, his email and/or phone (subject) and his message (note), all
+                                                sealed; emailed too, always, so the merchant can reply
    Bastah has no plans or free trial, so the old planChanged kind is no longer sent, and "Log in as merchant" was removed
    on 2026-11-16, so neither is the old supportViewed kind (the bell still words both for older messages). Announcements are not sent with
    this: they are rows in announcements, shown to whoever they are for. */
 export type NotifyKind =
   | "ticketReplied" | "ticketStatus" | "documentStatus" | "shopSuspended" | "shopReactivated"
   | "paymentReceived" | "orderPlaced" | "shipDelivered" | "shipFailed" | "shipCityGone" | "payOff" | "twoStepOff" | "twoStepOn"
-  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered";
+  | "lowStock" | "outOfStock" | "campaignStopped" | "storeBusy" | "commissionConfirmed" | "commissionRejected" | "objectionAnswered" | "contactMessage";
 
 /* the free-text details (a ticket's subject, a staff note, a suspension reason) are stored encrypted; numbers, kinds
    and statuses stay plain so the bell can find a ticket's notices. db() opens them again on the way out. */
@@ -85,6 +88,8 @@ const EMAILED = new Set<NotifyKind>([
   /* his commission payment confirmed or turned down: always emailed, with no switch on Customize notifications (owner
      decision 2026-12-14), so they stay out of PREF_OF */
   "commissionConfirmed", "commissionRejected",
+  /* a visitor's message from his store's contact form: the email is how he gets their details to reply */
+  "contactMessage",
 ]);
 
 type Params = Record<string, string | number>;
@@ -114,6 +119,13 @@ function wordsFor(kind: NotifyKind, p: Params): Words | null {
       return (l) => commissionConfirmedEmail(l, { amount: String(p.amount ?? "0") });
     case "commissionRejected":
       return (l) => commissionRejectedEmail(l, { reason: String(p.reason ?? "") });
+    case "contactMessage": {
+      /* subject: "email · phone", either one alone, as server/storeContact.ts put it */
+      const ways = String(p.subject ?? "").split(" · ");
+      const email = ways.find((x) => x.includes("@")) ?? "";
+      const phone = ways.find((x) => x && !x.includes("@")) ?? "";
+      return (l) => contactMessageEmail(l, { name: String(p.name ?? ""), email, phone, message: String(p.note ?? "") });
+    }
     default:
       return null;
   }

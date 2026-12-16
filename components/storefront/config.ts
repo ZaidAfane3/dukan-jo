@@ -142,6 +142,10 @@ export type SectionConfig = (
   | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; count: number; columns: 2 | 3 | 4; /* where "view all" leads ("" shows it without a link) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } }
   | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[] } }
   | { id: string; type: "text"; visible: boolean; settings: { title: Bi; body: Bi; align: "start" | "center"; tint: boolean; /* "statement": a centered block with a small line above, a big title, a button and a row of short promises */ style?: "plain" | "statement"; eyebrow?: Bi; button?: Bi; link?: string; trust?: Bi[]; /* text sizes in pixels and colors of their own (empty: the theme's) */ sizes?: { title?: number; body?: number; eyebrow?: number; button?: number }; colors?: { title?: string; body?: string; eyebrow?: string; button?: string }; styles?: { title?: TextStyle; body?: TextStyle; eyebrow?: TextStyle } } }
+  /* «نموذج تواصل» / "Contact form": a visitor writes his name, how to reach him and a message; on the public store it goes
+     to the merchant's bell and email (POST /api/public/store/<link>/contact, server/storeContact.ts). phone: ask for a
+     phone number too (default yes). An empty text shows the store's own words in the page's language. */
+  | { id: string; type: "contact"; visible: boolean; settings: { title: Bi; text: Bi; button: Bi; thanks: Bi; phone?: boolean } }
   | { id: string; type: "products"; visible: boolean; settings: { title: Bi; columns: 2 | 3 | 4; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] } }
 ) & { moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
 
@@ -571,6 +575,23 @@ export function newNewsletter(id: string): SectionConfig {
       background: "#2b1b47",
       accent: "#ffe36e",
       buttonColor: "#ffe36e",
+    },
+  };
+}
+
+/* A new contact form: a title, a line of text, and the fields a visitor fills (name, email, phone, message) */
+export function newContact(id: string): SectionConfig {
+  const bi = (en: string, ar: string): Bi => ({ en, ar });
+  return {
+    id,
+    type: "contact",
+    visible: true,
+    settings: {
+      title: bi("Contact us", "تواصل معنا"),
+      text: bi("Send us a message and we'll get back to you soon.", "أرسل لنا رسالة وسنرد عليك قريبًا."),
+      button: bi("Send", "إرسال"),
+      thanks: bi("Thank you! Your message was sent.", "شكرًا! وصلتنا رسالتك."),
+      phone: true,
     },
   };
 }
