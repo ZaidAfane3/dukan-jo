@@ -512,11 +512,21 @@ export async function sendNow(): Promise<"ok" | "refused" | "waiting"> {
   window.addEventListener(SAVE_REFUSED, hear);
   try {
     await flushSaves();
+    /* A key put back to wait for its pictures (one still being cut, or still too big until its pictures have gone as
+       files) is not on the server yet, though the send above is over: the Save button keeps saying it saves until it is
+       (at most a minute and a half), so the store a visitor loads right after "Saved" is the saved one (QA: new picture
+       tiles reached the live store about 2 minutes after the button said saved). */
+    const until = Date.now() + 90_000;
+    while (pending.size && !no && !halted && !paused && !waitingNow && gate() && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, holds ? 500 : 1_500));
+      if (!pending.size || holds) continue;
+      await flushSaves();
+    }
   } finally {
     window.removeEventListener(SAVE_REFUSED, hear);
   }
   if (no) return "refused";
-  return waitingNow || halted ? "waiting" : "ok";
+  return waitingNow || halted || pending.size ? "waiting" : "ok";
 }
 
 /* A batch body above this goes key by key (the server reads at most 8 MB, and one key's problem must not stop the rest) */

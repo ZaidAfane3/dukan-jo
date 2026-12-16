@@ -4,7 +4,7 @@ import type { Lang } from "../content";
 export const dc = {
   en: {
     title: "Store design",
-    canvas: { in: "Zoom in", out: "Zoom out", reset: "Back to 100%", fit: "Whole page", hand: "Move the page by dragging" },
+    canvas: { in: "Zoom in", out: "Zoom out", reset: "Back to 100%", fit: "Whole page", hand: "Move the page by dragging", device: "See the store on", computer: "Computer", phone: "Phone", phoneNote: "Your store on a phone, with your changes. Tap around it as a customer would. To change something by clicking it, go back to Computer." },
     problems: {
       name: "Write your store name (at least 2 letters)",
       color: "The store color code is not valid",
@@ -18,7 +18,7 @@ export const dc = {
     },
     problemGo: "Show me",
     problemWhere: { identity: "Store identity", options: "Design options" },
-    themeName: "Bastah theme",
+    themeName: "Bastah (default)",
     themeStore: "Theme store",
     luxe: {
       ribbonHint: "A dark strip of short words about your store: your categories, materials or what makes it special. They slide across in one line, with a small star between them.",
@@ -41,7 +41,7 @@ export const dc = {
       footerColors: "Footer colors", footerBg: "Background", footerText: "Text", footerAuto: "Automatic (tap to choose a color)", footerAutoBack: "Back to automatic",
     },
     trying: "Trying a theme with sample photos (press Save to keep it)",
-    saveAsTheme: "Save this design as a theme", themeNamePh: "Theme name", themeDefaultName: "My design", themeSaved: "Saved in My themes", themeFail: "Could not save the theme (too many pictures, or you already have 10 saved themes)",
+    saveAsTheme: "Save my current design as a theme", themeNamePh: "Theme name", themeDefaultName: "My design", themeSaved: "Saved in My themes", themeFail: "Could not save the theme (too many pictures, or you already have 10 saved themes)",
     demoView: "Fake demo: view only",
     demoBlocked: "Fake demo: the design cannot be changed here, and nothing can be uploaded.",
     demoNoUpload: "Not available in the demo",
@@ -197,7 +197,7 @@ export const dc = {
   },
   ar: {
     title: "تصميم المتجر",
-    canvas: { in: "تكبير", out: "تصغير", reset: "العودة إلى 100%", fit: "الصفحة كاملة", hand: "تحريك الصفحة بالسحب" },
+    canvas: { in: "تكبير", out: "تصغير", reset: "العودة إلى 100%", fit: "الصفحة كاملة", hand: "تحريك الصفحة بالسحب", device: "اعرض المتجر على", computer: "كمبيوتر", phone: "جوال", phoneNote: "متجرك على الجوال، مع تعديلاتك. تصفّحه كما يفعل الزبون. لتعدّل شيئًا بالنقر عليه، ارجع إلى «كمبيوتر»." },
     problems: {
       name: "اكتب اسم المتجر (حرفان على الأقل)",
       color: "رمز لون المتجر غير صحيح",
@@ -211,7 +211,7 @@ export const dc = {
     },
     problemGo: "دلّني عليه",
     problemWhere: { identity: "هوية المتجر", options: "خيارات التصميم" },
-    themeName: "ثيم بسطة",
+    themeName: "بسطة (الأساسي)",
     themeStore: "متجر الثيمات",
     luxe: {
       ribbonHint: "شريط داكن من كلمات قصيرة عن متجرك: أصنافك، أو خاماتك، أو ما يميّزك. تنزلق في سطر واحد وبينها نجمة صغيرة.",
@@ -234,7 +234,7 @@ export const dc = {
       footerColors: "ألوان التذييل", footerBg: "الخلفية", footerText: "النص", footerAuto: "تلقائي (اضغط لاختيار لون)", footerAutoBack: "العودة إلى التلقائي",
     },
     trying: "تجربة ثيم بصور تجريبية (اضغط حفظ لتثبيته)",
-    saveAsTheme: "احفظ هذا التصميم كثيم", themeNamePh: "اسم الثيم", themeDefaultName: "تصميمي", themeSaved: "تم الحفظ في ثيماتي", themeFail: "تعذّر حفظ الثيم (صور كثيرة، أو لديك 10 ثيمات محفوظة بالفعل)",
+    saveAsTheme: "احفظ تصميمي الحالي كثيم", themeNamePh: "اسم الثيم", themeDefaultName: "تصميمي", themeSaved: "تم الحفظ في ثيماتي", themeFail: "تعذّر حفظ الثيم (صور كثيرة، أو لديك 10 ثيمات محفوظة بالفعل)",
     demoView: "تجربة وهمية: للعرض فقط",
     demoBlocked: "تجربة وهمية: لا يمكن تعديل التصميم هنا، ولا رفع أي شيء.",
     demoNoUpload: "غير متاح في التجربة",

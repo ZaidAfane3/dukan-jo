@@ -16,6 +16,13 @@ import type { ThemeInfo } from "./themes";
 /** Where a theme's view-only page is: a theme's sample store, or a design he saved, drawn on his own store */
 export const previewUrl = (t: ThemeInfo) => (t.custom ? `/store?saved=${t.id}` : `/store?theme=${t.id}`);
 
+/* a theme's own sample store is not his store: the window says so instead of showing his address over it, and says it
+   is opening until the store has loaded */
+const frameWords = {
+  en: { sample: "Sample store with made-up products", loading: "Opening the preview…" },
+  ar: { sample: "متجر تجريبي بمنتجات وهمية", loading: "جارٍ فتح المعاينة…" },
+};
+
 /* how long the window takes to fade away before it is gone (the mock-up's 320ms) */
 const LEAVE_MS = 320;
 
@@ -79,12 +86,16 @@ export function PreviewWindow({ theme, onClose }: { theme: ThemeInfo; onClose: (
             <b className="block text-sm font-bold">{w.previewTitle}</b>
             <small className="block truncate text-xs text-muted">{theme.name[lang]}</small>
           </div>
-          <span dir="ltr" className="ms-auto hidden max-w-[40%] truncate rounded-full bg-soft px-3 py-[5px] text-xs text-muted sm:inline">{address}</span>
+          {theme.custom ? (
+            <span dir="ltr" className="ms-auto hidden max-w-[40%] truncate rounded-full bg-soft px-3 py-[5px] text-xs text-muted sm:inline">{address}</span>
+          ) : (
+            <span className="ms-auto hidden max-w-[40%] truncate rounded-full bg-soft px-3 py-[5px] text-xs text-muted sm:inline">{frameWords[lang].sample}</span>
+          )}
           <button ref={closeBtn} type="button" onClick={close} aria-label={w.close} title={w.close} className={`${roundBtn} max-sm:ms-auto`}>
             <Glyph name="x" size={18} />
           </button>
         </div>
-        <ScaledStore src={`${previewUrl(theme)}&look=1`} title={theme.name[lang]} />
+        <ScaledStore src={`${previewUrl(theme)}&look=1`} title={theme.name[lang]} loading={frameWords[lang].loading} />
       </motion.div>
     </motion.div>
   );
@@ -96,8 +107,10 @@ const DESK = 1440;
 /** The store inside the preview window: laid out as on a 1440px desktop and shrunk to the window's width, so he sees the
     whole desktop page as the mock-up's screenshot shows it, not the narrower tablet layout a 1080px window would give.
     It still scrolls inside the window. */
-function ScaledStore({ src, title }: { src: string; title: string }) {
+function ScaledStore({ src, title, loading }: { src: string; title: string; loading: string }) {
   const box = useRef<HTMLDivElement>(null);
+  /* until the store has loaded in the frame, a spinner says it is opening (it can take a few seconds) */
+  const [loaded, setLoaded] = useState(false);
   const [size, setSize] = useState({ w: DESK, h: 800 });
   useEffect(() => {
     const el = box.current;
@@ -115,9 +128,18 @@ function ScaledStore({ src, title }: { src: string; title: string }) {
       <iframe
         src={src}
         title={title}
+        onLoad={() => setLoaded(true)}
         className="absolute left-0 top-0 origin-top-left overscroll-contain border-0 bg-white"
         style={{ width: size.w / k, height: size.h / k, transform: `scale(${k})` }}
       />
+      {!loaded && (
+        <div role="status" className="absolute inset-0 grid place-items-center bg-white">
+          <span className="flex flex-col items-center gap-3 text-sm font-semibold text-muted">
+            <span aria-hidden className="h-8 w-8 animate-spin rounded-full border-[3px] border-silver border-t-primary" />
+            {loading}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

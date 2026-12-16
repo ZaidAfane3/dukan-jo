@@ -17,6 +17,8 @@ import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
 import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
 import { dismissToast, toast, ToastHost } from "../dash/Toast";
 import { DesignerSkeleton } from "../StoreSkeletons";
+import { DESIGN_NOW, DESIGN_NOW_PARAM, type DesignNow } from "../storefront/designNow";
+import { PhoneView } from "./PhoneView";
 import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady } from "../storefront/storage";
 import { defaultConfig, dropPageLinks, headingFamily, type BlockPage, type PicEdit, type SectionMove } from "../storefront/config";
 import { Canvas } from "./Canvas";
@@ -150,7 +152,32 @@ const TASKS = 6; /* the store design task is the last one of the setup list */
    clears it. A design the server did not keep because the store was not ready to sell is kept here too (serverSync.ts
    keepRefusedDesign), without the store's name and contact: those come from the setup, as when the designer opens. */
 const DRAFT_KEY = "seen-design-draft";
-function loadDraft(): (Omit<Draft, "identity"> & { identity?: Draft["identity"] }) | null {
+/* the page of the store the preview shows, for this tab only (sessionStorage): an info page's id, or one of the store's
+   other pages (the page menu's: product, cart, category, search ...); neither is the home page */
+const VIEW_KEY = "seen-design-view";
+const STORE_PAGES: readonly StorePage[] = ["product", "cart", "checkout", "thanks", "category", "search", "searchNone", "notFound"];
+type KeptView = { page: number | null; view: StorePage | null };
+function readView(): KeptView | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null") as Partial<KeptView> | null;
+    if (!v || typeof v !== "object") return null;
+    return {
+      page: typeof v.page === "number" && Number.isFinite(v.page) ? v.page : null,
+      view: STORE_PAGES.includes(v.view as StorePage) ? (v.view as StorePage) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+function keepView(v: KeptView) {
+  try {
+    if (v.page === null && v.view === null) sessionStorage.removeItem(VIEW_KEY);
+    else sessionStorage.setItem(VIEW_KEY, JSON.stringify(v));
+  } catch {
+    /* storage blocked: the designer opens on the home page */
+  }
+}
+function loadDraft():(Omit<Draft, "identity"> & { identity?: Draft["identity"] }) | null {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
     return d && typeof d === "object" && d.config && typeof d.config === "object" && (d.identity === undefined || (d.identity && typeof d.identity === "object")) ? d : null;
@@ -367,6 +394,8 @@ export function Designer() {
   /* On a phone or a tablet (under 1024px) the panel takes the whole height and the store is shown instead of it, by the Settings / Preview switch.
      Anything that opens the panel (a tap on the store, a rail button) brings the settings back. */
   const [phoneStore, setPhoneStore] = useState(false);
+  /* the store shown as a phone shows it (PhoneView.tsx), instead of the computer canvas where clicks edit */
+  const [phoneView, setPhoneView] = useState(false);
   const setPanelOpen = (v: boolean | ((o: boolean) => boolean)) => {
     setPanelOpenRaw(v);
     if (v === true) setPhoneStore(false);
@@ -430,6 +459,21 @@ export function Designer() {
   useEffect(() => {
     if (openedPage !== null && !loadPages().some((p) => p.id === openedPage)) setOpenedPage(null);
   }, [openedPage, pagesVersion]);
+  /* The page shown in the preview is kept for this tab (VIEW_KEY), so the designer opens on it again after a reload or
+     after signing in again (accounts.ts sends a signed-out tab to sign in and back here), never back on the home page */
+  const viewRead = useRef(false);
+  useEffect(() => {
+    if (viewRead.current) return;
+    viewRead.current = true;
+    const v = readView();
+    if (!v) return;
+    if (typeof v.page === "number") setOpenedPage(v.page);
+    else if (v.view) setSysView(v.view);
+  }, []);
+  useEffect(() => {
+    if (!viewRead.current) return;
+    keepView({ page: openedPage, view: sysView });
+  }, [openedPage, sysView]);
   const [moreMenu, setMoreMenu] = useState(false);
   /* A "are you sure?" asked in the page (never the browser's own window): what it asks, the button that goes on, and what
      that does. Cancel has the focus first. */
@@ -756,6 +800,19 @@ export function Designer() {
   useEffect(() => onHandOver(() => {
     if (dirty && draft && !readOnly && keepWork(draft)) setSaved(JSON.stringify(draft));
   }), [dirty, draft, readOnly]);
+
+  /* The Preview button's tab (app/store/StorePreview.tsx, /preview?draft=1) shows the design as it is here now, his
+     unsaved changes too (owner's rule: Preview shows what he sees in the designer; nothing goes live before Save): that
+     tab reads it from this window, which opened it, once as it opens. Nothing is saved or sent for it. */
+  const designNow = useRef<DesignNow | null>(null);
+  useEffect(() => {
+    const host = window as Window & { [DESIGN_NOW]?: () => DesignNow | null };
+    const read = () => designNow.current;
+    host[DESIGN_NOW] = read;
+    return () => {
+      if (host[DESIGN_NOW] === read) delete host[DESIGN_NOW];
+    };
+  }, []);
 
   /* Closing the tab or reloading with unsaved changes asks first. */
   useEffect(() => {
@@ -1381,6 +1438,13 @@ export function Designer() {
   const canSave = notReadyToOpen ? dirty : dirty || (live && !isOpen);
 
   const colorOk = HEX.test(draft.identity.color) ? draft.identity.color : undefined;
+  /* what the Preview tab shows: the design as it is here now, saved or not (see showNowInPreview) */
+  designNow.current = {
+    config: draft.config,
+    store: { name: draft.identity.name, description: (lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? "", color: colorOk, phone: draft.identity.phone },
+    ...(draft.pages ? { pages: draft.pages } : {}),
+    sample,
+  };
   const railBtn = (key: Tab, label: string, ic: React.ReactNode) => (
     <button
       type="button"
@@ -1683,7 +1747,7 @@ export function Designer() {
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" /></svg>
                 {TRANSLATE_WORDS[lang].menu}
               </button>
-              <a href={templateMode ? "/store?original=1" : `/store?theme=${originalTheme.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.starter}</a>
+              <a href={templateMode ? "/store?original=1" : `/store?theme=${originalTheme.id}`} target="_blank" rel="noreferrer" onClick={() => setMoreMenu(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.starter}</a>
               {!templateMode && (
                 /* the design the store is built on, as it first came, back in the draft: one step Undo can take back, saved only with Save */
                 <button
@@ -1709,7 +1773,7 @@ export function Designer() {
                 </button>
               )}
               {templateMode && !catalogTheme && (
-                <a href="/store?starter=1" target="_blank" rel="noreferrer" className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.templatePreview}</a>
+                <a href="/store?starter=1" target="_blank" rel="noreferrer" onClick={() => setMoreMenu(false)} className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-soft">{railIcons.external}{t.templatePreview}</a>
               )}
               {themeName === null ? (
                 <button type="button" disabled={readOnly} title={readOnly ? t.demoBlocked : undefined} onClick={() => { themeKept.current = null; themeSave.reset(); setThemeName(t.themeDefaultName); }} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">{railIcons.bookmark}{t.saveAsTheme}</button>
@@ -1767,7 +1831,17 @@ export function Designer() {
             Changing it keeps the changes not saved yet. (On a phone it is in the "more" menu.) */}
         <span className="hidden shrink-0 sm:block"><LangSwitch /></span>
 
-        <a href="/preview" target="_blank" rel="noreferrer" aria-label={t.previewBtn} className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-fg/15 px-2.5 text-sm font-semibold transition hover:bg-soft sm:px-3">
+        <a
+          href="/preview"
+          target="_blank"
+          rel="noreferrer"
+          /* opened by this page, so the preview can read the design as it is here now (unsaved changes too); a blocked
+             window, or a middle click, opens the saved store as before */
+          onClick={(e) => {
+            if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            if (window.open(`/preview?${DESIGN_NOW_PARAM}=1`, "_blank")) e.preventDefault();
+          }}
+          aria-label={t.previewBtn} className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-fg/15 px-2.5 text-sm font-semibold transition hover:bg-soft sm:px-3">
           {railIcons.eye}
           <span className="hidden sm:inline lg:hidden xl:inline">{t.previewBtn}</span>
         </a>
@@ -1902,9 +1976,13 @@ export function Designer() {
         {/* Preview: the store can be made smaller to see it all, and moved around. On a phone or a tablet it gives the screen to the open
             panel; it zooms in on the footer only once it is shown (frameOn), so the footer is in view when he switches to it. */}
         <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${phone && panelOpen && !phoneStore ? "hidden" : ""}`}>
+        {phoneView ? (
+          <PhoneView lang={lang} version={draft} sample={sample} onComputer={() => setPhoneView(false)} />
+        ) : (
         <Preview
           lang={lang}
           reveal={reveal}
+          device={setPhoneView}
           frameOn={panelOpen && !pic && !(phone && !phoneStore) && (footerForm || (selected === "footer" && tab === "pages")) ? "footer" : null}
           config={draft.config}
           typing={typing}
@@ -1925,6 +2003,7 @@ export function Designer() {
           openCart={showCartPage}
           acts={acts}
         />
+        )}
         </div>
       </div>
 
@@ -2016,9 +2095,11 @@ type Acts = Required<Omit<Design, "selected">>;
  * (a menu, a message, a panel opening). While a text is being typed it follows a moment later: when typing pauses, and at
  * least every quarter of a second, so the side panel keeps up with the keys.
  */
-const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, openCart, acts }: {
+const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, openCart, acts }: {
   lang: Lang;
   reveal: { id: string; n: number } | null;
+  /* shows the store as a phone shows it (the canvas's computer / phone switch) */
+  device: (phone: boolean) => void;
   frameOn: string | null;
   config: StorefrontConfig;
   typing: boolean;
@@ -2056,6 +2137,7 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
   }, [live]);
 
   const now = shown.current;
+  const deviceSwitch = useMemo(() => ({ set: device }), [device]);
   const design = useMemo<Design>(
     () => ({ selected, select: (id, field) => acts.current.select(id, field), selectProduct: (p) => acts.current.selectProduct(p), moveBit: (id, key, at) => acts.current.moveBit(id, key, at), editPic: (id, key, at) => acts.current.editPic(id, key, at), reorderChips: (id, from, to) => acts.current.reorderChips(id, from, to), openPage: (id) => acts.current.openPage(id), sampleProducts: (on) => acts.current.sampleProducts(on) }),
     [selected, acts],
@@ -2066,7 +2148,7 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
     [now, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, closeCart, openCart, design],
   );
   return (
-    <Canvas lang={lang} reveal={reveal} frameOn={frameOn}>
+    <Canvas lang={lang} reveal={reveal} frameOn={frameOn} device={deviceSwitch}>
       {store}
     </Canvas>
   );

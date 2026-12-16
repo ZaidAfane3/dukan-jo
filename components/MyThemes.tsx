@@ -214,10 +214,8 @@ export function MyThemes() {
     }
     void namingSave.run(async () => (await sendNow()) === "ok").then((ok) => {
       if (!ok) return;
-      setTimeout(() => {
-        setNaming(null);
-        done("saved");
-      }, SAVED_CLOSE_MS);
+      /* the toast with Undo already says it was saved (undoable above): no second message in the green bar */
+      setTimeout(() => setNaming(null), SAVED_CLOSE_MS);
     });
   };
 
