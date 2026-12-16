@@ -3824,7 +3824,7 @@ const megaWords = {
     subName: "Link name", addSub: "+ Add a link under it", ownPic: "Its picture (none: the category's or product's picture)",
     linkPictures: "Pictures beside the links", cards: "Big pictures", cardsHint: "Up to 3 pictures beside the links, each with your own words and link.",
     cardName: "Words under the picture", cardNoPic: "Hidden from customers until it has a picture.", addCard: "+ Add a picture", removeCard: "Remove this picture",
-    gone: "Hidden from customers: its category or product is no longer in the store (renamed, deleted or hidden). Choose another one.",
+    gone: "Hidden from customers: where it goes is no longer in the store (a category, product or part of the page that was renamed, deleted or hidden). Choose where it goes again.",
   },
   ar: {
     type: "نوع الرابط", link: "رابط", menu: "قائمة منسدلة", shows: "ماذا تعرض", all: "كل التصنيفات", picked: "روابط أختارها",
@@ -3838,7 +3838,7 @@ const megaWords = {
     subName: "اسم الرابط", addSub: "+ إضافة رابط تحته", ownPic: "صورته (إن لم تخترها: صورة التصنيف أو المنتج)",
     linkPictures: "صور بجانب الروابط", cards: "صور كبيرة", cardsHint: "حتى 3 صور بجانب الروابط، لكل صورة كلماتك ورابطك.",
     cardName: "الكلمات تحت الصورة", cardNoPic: "مخفية عن العملاء حتى تختار لها صورة.", addCard: "+ إضافة صورة", removeCard: "حذف هذه الصورة",
-    gone: "مخفي عن العملاء: لم يعد تصنيفه أو منتجه في المتجر (تغيّر اسمه أو حُذف أو أُخفي). اختر غيره.",
+    gone: "مخفي عن العملاء: وجهته لم تعد في المتجر (تصنيف أو منتج أو جزء من الصفحة تغيّر اسمه أو حُذف أو أُخفي). اختر وجهته من جديد.",
   },
 };
 
@@ -4061,7 +4061,10 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                   /* a link to a category the store no longer has (renamed or removed): it shows all the products */
                   const gone = categoryOfLink(l.to);
                   const goneProduct = productOfLink(l.to);
-                  if (!noName && !l.menu && ((gone !== null && !matchCategory(gone, navCats)) || (goneProduct !== null && !navProducts.some((p) => p.id === goneProduct))))
+                  /* a part of the page this design no longer has (another theme was put on since) */
+                  const to = l.to?.trim() ?? "";
+                  const partGone = !!to && to !== "footer" && /^[\w-]{1,60}$/.test(to) && gone === null && goneProduct === null && !cfg.sections.some((x) => x.id === to);
+                  if (!noName && !l.menu && ((gone !== null && !matchCategory(gone, navCats)) || (goneProduct !== null && !navProducts.some((p) => p.id === goneProduct)) || partGone))
                     return (
                       <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-rose-700 transition hover:bg-rose-100">
                         <span aria-hidden>⚠</span>

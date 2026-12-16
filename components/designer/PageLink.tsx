@@ -45,6 +45,8 @@ const words = {
     catGone: "no longer in the store",
     catGoneNote: "This category is no longer in the store (renamed or removed): menus leave this link out and buttons show all the products. Pick another category.",
     products: "A product of the store",
+    partGone: "A part that is no longer on the page",
+    partGoneNote: "This part is no longer on the page (another theme was put on, or it was removed): menus leave this link out and buttons go nowhere. Pick where it goes again.",
     productGone: "Deleted or hidden product",
     productGoneNote: "This product is no longer shown in the store (deleted or hidden): menus leave this link out and buttons show all the products. Pick another product.",
   },
@@ -71,6 +73,8 @@ const words = {
     catGone: "لم يعد في المتجر",
     catGoneNote: "لم يعد هذا التصنيف في المتجر (تغيّر اسمه أو حُذف): تُخفي القوائم هذا الرابط وتعرض الأزرار كل المنتجات. اختر تصنيفًا آخر.",
     products: "منتج من المتجر",
+    partGone: "جزء لم يعد في الصفحة",
+    partGoneNote: "لم يعد هذا الجزء في الصفحة (وُضع ثيم آخر أو حُذف): تُخفي القوائم هذا الرابط ولا تؤدي الأزرار إلى أي مكان. اختر وجهته من جديد.",
     productGone: "منتج محذوف أو مخفي",
     productGoneNote: "لم يعد هذا المنتج ظاهرًا في المتجر (حُذف أو أُخفي): تُخفي القوائم هذا الرابط وتعرض الأزرار كل المنتجات. اختر منتجًا آخر.",
   },
@@ -133,7 +137,9 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
   const productId = productOfLink(value);
   const productGone = productId !== null && !products.some((p) => p.id === productId);
   const [webMode, setWebMode] = useState(false);
-  const kind = value === "" && !webMode ? "" : isPage ? value : isSection ? `section:${value}` : catName !== null ? (catNow ? categoryLink(catNow) : "__catgone") : productId !== null ? (productGone ? "__productgone" : productLink(productId)) : "web";
+  /* the name of a part of the page this design no longer has (another theme was put on since: menu test #12) */
+  const partGone = !webMode && !isPage && !isSection && catName === null && productId === null && value.trim() !== "footer" && /^[\w-]{1,60}$/.test(value.trim());
+  const kind = value === "" && !webMode ? "" : isPage ? value : isSection ? `section:${value}` : catName !== null ? (catNow ? categoryLink(catNow) : "__catgone") : productId !== null ? (productGone ? "__productgone" : productLink(productId)) : partGone ? "__partgone" : "web";
   const webBad = kind === "web" && !!value.trim() && !safeDesignLink(value);
 
   return (
@@ -144,19 +150,20 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
         onChange={(e) => {
           const v = e.target.value;
           if (v === "__new") return setMaking(true);
-          if (v === "__catgone" || v === "__productgone") return;
+          if (v === "__catgone" || v === "__productgone" || v === "__partgone") return;
           setWebMode(v === "web");
-          if (v === "web") onChange(isPage || isSection || catName !== null || productId !== null ? "" : value);
+          if (v === "web") onChange(isPage || isSection || catName !== null || productId !== null || partGone ? "" : value);
           else onChange(v.startsWith("section:") ? v.slice(8) : v);
         }}
         className={`${input} h-10`}
       >
         <option value="">{w.nowhere}</option>
-        {sections.length > 0 && (
+        {(sections.length > 0 || partGone) && (
           <optgroup label={w.here}>
             {sections.map((s) => (
               <option key={s.id} value={`section:${s.id}`}>{s.name}</option>
             ))}
+            {partGone && <option value="__partgone">{w.partGone}</option>}
           </optgroup>
         )}
         {((catsOn && cats.length > 0) || catName !== null) && (
@@ -192,6 +199,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
       {/* a category renamed or removed since he picked it: the store shows all the products instead (StorefrontTheme) */}
       {catGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.catGoneNote}</p>}
       {productGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.productGoneNote}</p>}
+      {partGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.partGoneNote}</p>}
       {making && (
         <NewPageDialog
           lang={lang}

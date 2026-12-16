@@ -1091,7 +1091,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      products it holds), or the links he picked; and its "View all": where he set it, else all the products */
   /* a link to a category or a product the store no longer has (renamed, deleted or hidden): the menus leave it out (a
      button elsewhere leads to all the products instead: linkProps) */
-  const linkGone = (l?: string) => linkGoneIn(l, data);
+  const linkGone = (l?: string) => linkGoneIn(l, data, config.sections);
   const catPick = (name: string) => {
     const list = data.products.filter((p) => inCategory(p, name));
     return { pic: list.find((p) => p.image) ?? list[0], count: list.length };
@@ -1805,9 +1805,15 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
   );
 }
 
-/** Whether a link leads to a category or a product the store no longer has (renamed, deleted or hidden): the menus, the
-    header, the footer and the sidebar leave such a link out (menu test #5; the designer marks it in red) */
-function linkGoneIn(l: string | undefined, data: { categories: string[]; products: { id: number }[] }): boolean {
+/** Whether a link leads to a category or a product the store no longer has (renamed, deleted or hidden), or to a part
+    of the home page the design no longer has: the menus, the header, the footer and the sidebar leave such a link out
+    (menu test #5, #12; the designer marks it in red) */
+function linkGoneIn(l: string | undefined, data: { categories: string[]; products: { id: number }[] }, sections?: { id: string }[]): boolean {
+  /* a part of the home page this design does not have (another theme was put on since: menu test #12) */
+  if (sections && resolveLink(l ?? "")?.kind === "section") {
+    const id = (l ?? "").trim();
+    return id !== "footer" && !sections.some((s) => s.id === id);
+  }
   const named = categoryOfLink(l);
   if (named !== null) return !matchCategory(named, data.categories);
   const pid = productOfLink(l);
@@ -1905,7 +1911,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   type Item = { key: string; title: string; to: Resolved; cat?: string | null };
   const items = (list: { id: string; label: { en: string; ar: string }; link: string; visible: boolean }[] | undefined): Item[] =>
     (list ?? [])
-      .filter((x) => x.visible && bi(x.label) && !linkGoneIn(x.link, data))
+      .filter((x) => x.visible && bi(x.label) && !linkGoneIn(x.link, data, config.sections))
       .map((x) => ({ key: x.id, title: bi(x.label), to: resolveLink(x.link, { pages: pageIds, sections: sectionIds }), cat: toCategory?.of([x.label.en, x.label.ar], x.link) }))
       .filter((x) => design || x.to?.kind !== "dead");
   /* The pages column: the pages of the store, then the merchant's own links. Its switch hides all of it. */
