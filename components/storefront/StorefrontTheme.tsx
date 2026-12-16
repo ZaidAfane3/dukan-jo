@@ -1119,6 +1119,15 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const viewAll = where ? { key: "all", title: own ? config.texts.viewAll[lang]?.trim() || c.viewAll : lang === "ar" ? "كل المنتجات" : "All products", link: linkProps(where, ctx) } : null;
     return { items, viewAll };
   };
+  /* whether a link of the side menu leads somewhere (see the side menu below) */
+  const sideLinkGoes = (raw: string) => {
+    const l = (raw ?? "").trim();
+    if (!l) return false;
+    const to = resolveLink(l, { pages: data.pages.map((p) => p.id), sections: [...config.sections.map((x) => x.id), "footer"] });
+    if (!to || to.kind === "url") return false;
+    if (design) return true;
+    return to.kind !== "dead" && !(to.kind === "section" && hiddenPart(l));
+  };
   const navOwn = config.nav.links
     .map((l, at) => ({ at, name: inLang(l, lang).trim(), to: l.to?.trim() || undefined, color: l.color as string | undefined, hole: false, cat: l.menu ? null : linkCategory([l.en, l.ar], l.to), menu: l.menu as NavMenu | undefined }))
     /* a link to a category stays while its part of the page is hidden: it leads to the category's own page. A dropdown
@@ -1631,7 +1640,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                       ? (config.drawer.custom ?? [])
                           /* a label of only spaces counts as empty: not shown */
                           /* the sidebar leads only inside the store: a web address, an email or a phone (an older or imported design) is not shown (the designer marks it) */
-                          .filter((x) => x.visible && inLang(x.label, lang).trim() && resolveLink(x.link)?.kind !== "url")
+                          /* a link that leads nowhere is not shown, like the header's: no destination picked (anywhere), and for
+                             customers a page the store no longer has or a part of the page that is not there or shows nothing
+                             (the designer still lists those, and its panel marks them) */
+                          .filter((x) => x.visible && inLang(x.label, lang).trim() && sideLinkGoes(x.link))
                           .map((x) => ({
                             key: x.id,
                             title: inLang(x.label, lang).trim(),

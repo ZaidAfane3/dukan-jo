@@ -234,7 +234,25 @@ const copy = {
   },
 };
 
+/* The store designer keeps the pages he changes there in its own unsaved copy (its draft) until he presses Save, like
+   the rest of the design: while the designer is open, load() reads that copy and savePages() writes to it, so its
+   preview, page list and link lists show his work while customers still see the saved pages (owner's rule: nothing goes
+   live before Save). Set by components/designer/Designer.tsx while it is open; null everywhere else. */
+let draftCopy: (() => InfoPage[] | undefined) | null = null;
+let draftWrite: ((list: InfoPage[]) => void) | null = null;
+export function setDesignerPages(read: (() => InfoPage[] | undefined) | null, write: ((list: InfoPage[]) => void) | null) {
+  draftCopy = read;
+  draftWrite = write;
+}
+
 export function load(): InfoPage[] {
+  const d = draftCopy?.();
+  if (d) return d;
+  return loadSaved();
+}
+
+/** The pages as saved (what customers see), never the designer's unsaved copy */
+export function loadSaved(): InfoPage[] {
   try {
     const raw = localStorage.getItem(scope);
     if (raw) {
@@ -259,12 +277,28 @@ export function starterPages(): InfoPage[] {
 
 /** Saves the list of pages (the same list the Info pages dashboard shows) */
 export function savePages(list: InfoPage[]): boolean {
+  if (draftWrite) {
+    draftWrite(list);
+    return true;
+  }
+  return saveSavedPages(list);
+}
+
+/** Saves the list of pages for real (the designer's Save), never into the designer's unsaved copy */
+export function saveSavedPages(list: InfoPage[]): boolean {
   try {
     localStorage.setItem(scope, JSON.stringify(scope === KEY ? list.filter((x) => !themePage(x.id)) : list));
     return true;
   } catch {
     return false;
   }
+}
+
+/** A number for a new page that no page ever had: never the number of a deleted page that a link may still name, so a new
+    page can never take over an old link (seconds since 2026 keep it past every number used before) */
+export function newPageId(...lists: { id: number }[][]): number {
+  const most = lists.flat().reduce((m, p) => Math.max(m, p.id), 0);
+  return Math.max(most, 3, Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 1000)) + 1;
 }
 
 /* Ready pages a merchant can start a new page from. The text is a starting point he can edit. */
@@ -914,7 +948,7 @@ function Editor({
          one): above every id in the list and above the starting pages (1 to 3), and at least the seconds since 2026
          began, which only grow */
       const st = draft.legal ? legalStarter(draft.legal) : null;
-      const id = st && !l.some((p) => p.id === st.id) ? st.id : Math.max(l.reduce((m, p) => Math.max(m, p.id), 0), 3, Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 1000)) + 1;
+      const id = st && !l.some((p) => p.id === st.id) ? st.id : newPageId(l);
       const made: InfoPage = { id, type: st ? st.type : draft.type, created: st && id === st.id ? st.created : Date.now(), ...words(null), ...meta };
       list = [made, ...l];
     } else {

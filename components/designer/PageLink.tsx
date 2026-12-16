@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { editLocked } from "../demoSandbox";
 import { picFill } from "../storefront/parts";
-import { load as loadPages, pageTemplates, savePages } from "../InfoPages";
+import { load as loadPages, loadSaved as loadSavedPages, newPageId, pageTemplates, savePages } from "../InfoPages";
 import { input } from "./controls";
 import { safeDesignLink } from "../safeDesign";
 import { usePublicSettings } from "../platformPublic";
@@ -70,15 +70,22 @@ const words = {
   },
 };
 
-/** The published pages of the store (read again when the list changes) */
+/** The published pages of the store (read again when the list changes: in the designer, its unsaved pages, InfoPages.tsx) */
 export function useStorePages(lang: Lang, version = 0) {
   const [list, setList] = useState<{ id: number; title: string }[]>([]);
   useEffect(() => {
     const other = lang === "ar" ? "en" : "ar";
-    setList(loadPages().filter((p) => p.published).map((p) => ({ id: p.id, title: p.title[lang] || p.title[other] })));
+    const read = () => setList(loadPages().filter((p) => p.published).map((p) => ({ id: p.id, title: p.title[lang] || p.title[other] })));
+    read();
+    window.addEventListener("storage", read);
+    return () => window.removeEventListener("storage", read);
   }, [lang, version]);
   return list;
 }
+
+/** Said before a page is deleted: the links that lead to it go with it */
+export const pageLinksNote = (lang: Lang, names: string[]) =>
+  lang === "ar" ? `تُحذف معها الروابط إليها: ${names.map((n) => `«${n}»`).join("، ")}` : `Links to it go too: ${names.map((n) => `“${n}”`).join(", ")}`;
 
 /** The store's categories, as its visitors see them (read again when the products change in another tab) */
 export function useStoreCategories(lang: Lang) {
@@ -194,7 +201,8 @@ export function NewPageDialog({ lang, onClose, onCreated }: { lang: Lang; onClos
     if (editLocked()) return setError(w.demo);
     if (!title.trim()) return setError(w.errTitle);
     const list = loadPages();
-    const id = list.reduce((m, p) => Math.max(m, p.id), 0) + 1;
+    /* never the number of a page deleted before: a link that still names it must not lead to this new page */
+    const id = newPageId(list, loadSavedPages());
     /* Untouched, the ready page keeps both of its languages; written by him, the text is in the language he wrote it in */
     const same = title === tpl.title[lang];
     const page = {

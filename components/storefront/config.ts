@@ -669,3 +669,51 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
   if (!cfg.drawer.custom) delete next.drawer.custom;
   return changed ? next : cfg;
 }
+
+/* ---------------- Deleting a page: the links that lead to it ---------------- */
+
+const linkKeys = ["link", "link2", "to"];
+/* a link of a list (the header, the side menu, the footer, a dropdown): words of its own and nothing else to show. A
+   picture tile or a coloured chip is a block of its own, kept with no destination. */
+const isListLink = (o: Record<string, unknown>) =>
+  !o.menu && !("image" in o) && (isBi(o.label) ? !("color" in o) : typeof o.en === "string" && typeof o.ar === "string");
+const isBi = (v: unknown): v is Bi => !!v && typeof v === "object" && typeof (v as Bi).en === "string" && typeof (v as Bi).ar === "string";
+
+/** The design with nothing leading to page `id` any more (he is deleting it): a link of the header, the side menu, the
+    footer or a dropdown that leads to it is taken out; a button, a picture or a header link with a dropdown keeps its
+    place with no destination. `found` gets the words of each link that led there. */
+export function dropPageLinks(cfg: StorefrontConfig, id: number, found: Bi[] = []): StorefrontConfig {
+  const target = `page:${id}`;
+  const leads = (o: Record<string, unknown>) => linkKeys.some((k) => typeof o[k] === "string" && (o[k] as string).trim() === target);
+  const words = (o: Record<string, unknown>): Bi => (isBi(o.label) ? o.label : isBi(o.title) ? o.title : isBi(o.button) ? o.button : { en: typeof o.en === "string" ? o.en : "", ar: typeof o.ar === "string" ? o.ar : "" });
+  let changed = false;
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) {
+      const kept = v.filter((x) => {
+        if (!x || typeof x !== "object" || Array.isArray(x)) return true;
+        const o = x as Record<string, unknown>;
+        if (!leads(o) || !isListLink(o)) return true;
+        found.push(words(o));
+        changed = true;
+        return false;
+      });
+      return kept.map(walk);
+    }
+    if (!v || typeof v !== "object") return v;
+    const o = v as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    if (leads(o)) found.push(words(o));
+    for (const [k, x] of Object.entries(o)) {
+      if (linkKeys.includes(k) && typeof x === "string" && x.trim() === target) {
+        changed = true;
+        /* a header link's "to" is left out (no destination), a button's link is emptied */
+        if (k !== "to") out[k] = "";
+        continue;
+      }
+      out[k] = walk(x);
+    }
+    return out;
+  };
+  const next = walk(cfg) as StorefrontConfig;
+  return changed ? next : cfg;
+}
