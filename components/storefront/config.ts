@@ -527,16 +527,47 @@ export function newTiles(id: string): SectionConfig {
   return { id, type: "tiles", visible: true, settings: { title: { en: "", ar: "" }, items: [], columns: 4 } };
 }
 
+/* A new store-perks element added from "Add element": the usual secure payment (it follows the ways to pay the store
+   has, sections.tsx perkLineWith) and words that promise nothing the store didn't decide (designer notes: a new block
+   said "Easy returns – within 7 days"). The default design's perks stay as they were. */
+export function newPerks(id: string): SectionConfig {
+  return {
+    id,
+    type: "perks",
+    visible: true,
+    settings: {
+      items: [
+        { icon: "shield", title: { en: "Secure payment", ar: "دفع آمن" }, desc: { en: "Cards, CliQ or cash", ar: "بطاقة أو كليك أو نقدًا" } },
+        newPerk(),
+        { icon: "gift", title: { en: "Picked with care", ar: "مختارة بعناية" }, desc: { en: "Products we stand behind", ar: "منتجات نثق بها" } },
+      ],
+    },
+  };
+}
+/** A perk added to the list: sample words in both languages, so it shows at once (he writes his own over them) */
+export const newPerk = (): Perk => ({ icon: "chat", title: { en: "Here to help", ar: "نحن هنا لمساعدتك" }, desc: { en: "Ask us about any product", ar: "اسألنا عن أي منتج" } });
+
+/** A banner added to the list: the same sample words as the first one, its button leading to the store's products (`to`) */
+export const newBanner = (to = ""): Banner => ({ image: "", title: { en: "New collection", ar: "مجموعة جديدة" }, text: { en: "Discover what is new in our store.", ar: "اكتشف الجديد في متجرنا." }, button: { en: "Shop now", ar: "تسوّق الآن" }, link: to });
+
+/** The words and colors new colored buttons take in turn ("New", "Best sellers", "Offers", "Gifts") */
+const CHIP_SAMPLES: { label: Bi; color: string }[] = [
+  { label: { en: "New", ar: "جديد" }, color: "#ff8fb1" },
+  { label: { en: "Best sellers", ar: "الأكثر طلبًا" }, color: "#c9b6ff" },
+  { label: { en: "Offers", ar: "عروض" }, color: "#ffe36e" },
+  { label: { en: "Gifts", ar: "هدايا" }, color: "#b9f3d0" },
+];
+/** A colored button added to the row: the next sample words and color in turn, leading to the store's products (`to`) */
+export const newChip = (n: number, key: string, to = "") => ({ key, label: { ...CHIP_SAMPLES[n % CHIP_SAMPLES.length].label }, color: CHIP_SAMPLES[n % CHIP_SAMPLES.length].color, link: to });
+
 /* A new promo-banners element starts with one banner he can fill in. */
-export function newBanners(id: string): SectionConfig {
+export function newBanners(id: string, /* where its button leads at first: the store's products (see shopTarget) */ to = ""): SectionConfig {
   return {
     id,
     type: "banners",
     visible: true,
     settings: {
-      items: [
-        { image: "", title: { en: "New collection", ar: "مجموعة جديدة" }, text: { en: "Discover what is new in our store.", ar: "اكتشف الجديد في متجرنا." }, button: { en: "Shop now", ar: "تسوّق الآن" }, link: "" },
-      ],
+      items: [newBanner(to)],
     },
   };
 }
@@ -603,18 +634,12 @@ export function fontChoices(lang: "en" | "ar", picked?: string, text = false): F
 
 /* A new row of colored chips (quick categories). Each chip has its own color and sits a little tilted. */
 export function newChips(id: string, /* where every chip leads at first: the store's products (see shopTarget), never nowhere */ to = ""): SectionConfig {
-  const bi = (en: string, ar: string): Bi => ({ en, ar });
   return {
     id,
     type: "chips",
     visible: true,
     settings: {
-      items: [
-        { key: "c1", label: bi("New", "جديد"), color: "#ff8fb1", link: to },
-        { key: "c2", label: bi("Best sellers", "الأكثر طلبًا"), color: "#c9b6ff", link: to },
-        { key: "c3", label: bi("Offers", "عروض"), color: "#ffe36e", link: to },
-        { key: "c4", label: bi("Gifts", "هدايا"), color: "#b9f3d0", link: to },
-      ],
+      items: [0, 1, 2, 3].map((n) => newChip(n, `c${n + 1}`, to)),
     },
   };
 }
@@ -629,7 +654,8 @@ export function newNewsletter(id: string): SectionConfig {
     settings: {
       title: bi("Join our club", "انضم لنادينا"),
       accentWord: bi("club", "لنادينا"),
-      text: bi("10% off your first order, and news before everyone else", "خصم ١٠٪ على أول طلب + أخبار الإصدارات قبل الكل"),
+      /* no discount he never offered (designer notes): only what any store can send */
+      text: bi("New arrivals and news from the store, straight to your inbox", "وصل حديثًا وأخبار المتجر، مباشرة إلى بريدك"),
       button: bi("Subscribe", "اشترك"),
       placeholder: bi("Your email", "إيميلك"),
       thanks: bi("Thank you! We will be in touch.", "شكرًا! سنتواصل معك."),
