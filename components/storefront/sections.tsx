@@ -1531,7 +1531,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
 }
 
 /* The row of products that slides: where it is, how to move it, and its two arrows (they can sit in the section's title line) */
-function useRail(count: number, cols: number, ctx: Ctx) {
+function useRail(count: number, cols: number, ctx: Ctx, /* a page count ("1/3") instead of the dots */ counter = false) {
   const rail = useRef<HTMLDivElement>(null);
   const animating = useRef<number | null>(null);
   const [edge, setEdge] = useState({ start: true, end: false, page: 0 });
@@ -1587,11 +1587,15 @@ function useRail(count: number, cols: number, ctx: Ctx) {
         <span className="rotate-180">{icons.arrow}</span>
       </button>
       {/* One dot for each row of products, so a change in the number of products shown can be seen: more products, more dots */}
+      {counter ? (
+        <span dir="ltr" className="min-w-[2.5rem] text-center text-sm font-bold tabular-nums text-[var(--sf-text)]" aria-hidden>{Math.min(edge.page + 1, Math.max(1, Math.ceil(count / cols)))}/{Math.max(1, Math.ceil(count / cols))}</span>
+      ) : (
       <span className="flex items-center gap-1.5" aria-hidden>
         {Array.from({ length: Math.max(1, Math.ceil(count / cols)) }, (_, i) => (
           <span key={i} className="h-2 rounded-full transition-all duration-300" style={{ width: i === edge.page ? 18 : 8, background: "var(--sf-text)", opacity: i === edge.page ? 1 : 0.25 }} />
         ))}
       </span>
+      )}
       <button type="button" disabled={edge.end} onClick={() => slide(1)} aria-label={rtl ? "التالي" : "Next"} className={arrow}>
         <span>{icons.arrow}</span>
       </button>
@@ -1622,8 +1626,11 @@ const rowCols = (ctx: Pick<Ctx, "compact">, look: ProductRows | undefined, colum
 function Grid({ items, ctx, columns, rail, look }: { items: StoreProduct[]; ctx: Ctx; columns: number; rail?: ReturnType<typeof useRail>; /* his choice of products per row (computer and phone) and of one sliding row or many rows */ look?: ProductRows }) {
   const cols = rowCols(ctx, look, columns);
   const gap = ctx.compact ? 12 : 20;
-  const own = useRail(items.length, cols, ctx);
+  const own = useRail(items.length, cols, ctx, !!look?.edge);
   const r = rail ?? own;
+  /* «حتى حافة الصفحة»: the row reaches past the section's side room to the page's edge (where the row goes on), the cards
+     keeping their width in the column, so the next one peeks in */
+  const out = look?.edge ? `calc(${ctx.compact ? "1rem" : "2rem"} + var(--sf-gut, 0px))` : "";
 
   if (items.length <= cols || look?.arrange === "rows") {
     /* fewer products than the row holds (one or two deals): centered like every short row (cardRows) */
@@ -1638,9 +1645,9 @@ function Grid({ items, ctx, columns, rail, look }: { items: StoreProduct[]; ctx:
   return (
     <div>
       {!rail && <div className="mb-3 flex justify-end">{own.arrows}</div>}
-      <div ref={r.rail} onScroll={r.measure} className="flex snap-x snap-mandatory overflow-x-auto pb-3 pe-2 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ gap }}>
+      <div ref={r.rail} onScroll={r.measure} className="flex snap-x snap-mandatory overflow-x-auto pb-3 pe-2 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ gap, ...(out ? { marginInlineEnd: `calc(-1 * ${out})`, paddingInlineEnd: out } : {}) }}>
         {items.map((p) => (
-          <div key={p.id} className="shrink-0 snap-start" style={{ width: `calc((100% - ${(cols - 1) * gap}px) / ${cols})` }}>
+          <div key={p.id} className="shrink-0 snap-start" style={{ width: out ? `calc((100% - ${out} - ${(cols - 1) * gap}px) / ${cols})` : `calc((100% - ${(cols - 1) * gap}px) / ${cols})` }}>
             <ProductCard p={p} ctx={ctx} cols={cols} />
           </div>
         ))}
@@ -3153,7 +3160,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   /* He chose how many products the section holds; they sit in one row that slides when there are more than fit */
   const items = s.limit ? all.slice(0, s.limit) : all;
   const cols = rowCols(ctx, s, s.columns);
-  const railCtl = useRail(items.length, cols, ctx);
+  const railCtl = useRail(items.length, cols, ctx, !!s.edge);
   /* in the designer only: why the grid shows something else than his choice */
   const note = !ctx.design || !narrowed || !ctx.data.products.length ? "" : ctx.data.isDemo
     ? (ctx.lang === "ar" ? "تظهر منتجات تجريبية الآن، واختيارك للمنتجات ينطبق على منتجاتك الحقيقية." : "Sample products are showing now. Your choice of products applies to your real products.")
