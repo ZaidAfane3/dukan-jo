@@ -1428,6 +1428,20 @@ export function Designer() {
       return ok;
     });
     setTimeout(() => setFlash((f) => (f === what ? null : f)), what === "savedExcept" ? 6000 : 3000);
+    /* saved, but the store is not open yet (the setup's end leaves it closed until he opens it): said with the save, not
+       only in the bar's hover hint, so he doesn't think customers see it now (designer notes: "coming soon" after saving) */
+    if (!templateMode && ((firstSave && !autoOpen) || closed === "ready")) {
+      toast({
+        key: "designer-not-open",
+        title: t.closedHint,
+        tone: "info",
+        action: (
+          <a href="/dashboard" className="rounded-md px-2 py-1 text-sm font-bold text-primary hover:bg-primary/10">
+            {lang === "ar" ? "افتح متجرك" : "Open your store"}
+          </a>
+        ),
+      });
+    }
     return true;
   };
 
