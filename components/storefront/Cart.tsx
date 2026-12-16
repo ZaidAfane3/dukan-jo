@@ -389,6 +389,21 @@ function saveOrder(o: { customer: string; phone: string; total: number; items: (
   }
 }
 
+/* A discount as the cart and the thank-you name it: its code, or the name customers saw */
+type Named = { code: string; name: string };
+/* The discounts that took something off the products or the order, each named, as the merchant's order panel and
+   invoice name them (records.ts discountOf: free delivery is in the delivery line, so it is left out here) */
+function namedOf(list: unknown[]): Named[] {
+  return list.flatMap((d): Named[] => {
+    if (!d || typeof d !== "object") return [];
+    const x = d as Record<string, unknown>;
+    if (x.dtype === "ship" || !(typeof x.amount === "number" && x.amount > 0)) return [];
+    const code = typeof x.code === "string" ? x.code.slice(0, 24) : "";
+    const name = typeof x.name === "string" ? x.name.slice(0, 80) : "";
+    return code || name ? [{ code, name }] : [];
+  }).slice(0, 10);
+}
+
 /* A key for one checkout on the public store (letters, digits and dashes, as the server takes it) */
 function checkoutKey(): string {
   try {
@@ -425,7 +440,7 @@ function keepDetails(slug: string, form: Record<(typeof DETAIL_KEYS)[number], st
 }
 
 /* the server's answer for an order that is in (POST /api/public/store/<link>/orders) */
-type PlacedAnswer = { number: number; items: PricedLine[]; total: number; subtotal?: number; discount?: number; delivery?: number; coupon?: string | null; fulfil?: string; feeOpen?: boolean; review?: boolean; speed?: string; speedName?: unknown };
+type PlacedAnswer = { number: number; items: PricedLine[]; total: number; subtotal?: number; discount?: number; delivery?: number; coupon?: string | null; /* every discount it got (server/storeOrders.ts PlacedOrder) */ discounts?: unknown; fulfil?: string; feeOpen?: boolean; review?: boolean; speed?: string; speedName?: unknown };
 
 /* how long one send of an order may take before it is given up (and sent once more with the same key) */
 const SEND_TIMEOUT = 20_000;
@@ -523,7 +538,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const [sendErr, setSendErr] = useState("");
   /* (the receipt's lines as the server worked them out: the subtotal, the coupon's discount and the delivery, so they add
      up to the total; `feeOpen`: his own courier with no fee set, the store confirms it) */
-  const [placed, setPlaced] = useState<{ number: number; items: PricedLine[]; subtotal: number; discount: number; coupon: string | null; delivery: number; fulfil: Fulfil; feeOpen: boolean; review: boolean; total: number; /* the speed it goes at (none: standard, or nothing to choose), its name and how long it takes; his own courier's option is drawn as express */ speed: ShipLevel | null; speedName: string; speedTime: string; phone: string; email: string; pay: Pay | null; /* something in it is delivered (no delivery line otherwise) */ ships: boolean } | null>(null);
+  const [placed, setPlaced] = useState<{ number: number; items: PricedLine[]; subtotal: number; discount: number; coupon: string | null; /* the discounts that took something off, each named (its code, or the name customers saw) */ named: Named[]; delivery: number; fulfil: Fulfil; feeOpen: boolean; review: boolean; total: number; /* the speed it goes at (none: standard, or nothing to choose), its name and how long it takes; his own courier's option is drawn as express */ speed: ShipLevel | null; speedName: string; speedTime: string; phone: string; email: string; pay: Pay | null; /* something in it is delivered (no delivery line otherwise) */ ships: boolean } | null>(null);
   /* the public store: the delivery fee and free delivery offer as the server answered them, when they changed since the
      page opened (the cart then works its total out from these, as the server does) */
   /* (`fee` null: his own courier with no fee set, the store confirms it) */
@@ -722,6 +737,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* each amount on its own, as on the product cards (parts.tsx money): a whole one whole ("22"), any other with two
      decimals ("18.50"), whatever the amounts next to it */
   const amount = (n: number) => `${moneyIn(n, priceLanguage)} ${currency(priceLanguage)}`;
+  /* the discounts' names one after the other, with the page's own comma («، » in Arabic, ", " in English) */
+  const namesShown = (list: Named[]) => list.map((a, i) => <span key={i}>{i > 0 && (lang === "ar" ? "، " : ", ")}{a.code ? <span dir="ltr" className="font-bold">{a.code}</span> : <bdi className="font-bold">{appliedLabel(a)}</bdi>}</span>);
   /* a product's price or line: one sold for nothing says so (freeWord) rather than "0 JOD"; totals stay amounts */
   const itemAmount = (n: number) => (n === 0 ? freeWord(priceLanguage) : amount(n));
   /* kept to the fils like the server's (safeOrder priceCart), so the coupon's minimum, its percent and the free delivery
@@ -832,6 +849,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       subtotal: num(got.subtotal, toFils(items.reduce((n, it) => n + it.qty * it.price, 0))),
       discount: num(got.discount, discount),
       coupon: typeof got.coupon === "string" && got.coupon ? got.coupon : got.coupon === null ? null : cp?.ok ? cp.coupon.code : null,
+      /* an older answer without them: the code it names (shown alone, as before) */
+      named: Array.isArray(got.discounts) ? namedOf(got.discounts) : typeof got.coupon === "string" && got.coupon ? [{ code: got.coupon, name: "" }] : [],
       delivery: num(got.delivery, delivery),
       fulfil: got.fulfil === "pickup" || got.fulfil === "delivery" ? got.fulfil : fulfil,
       feeOpen: typeof got.feeOpen === "boolean" ? got.feeOpen : feeOpen,
@@ -1171,6 +1190,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       subtotal: priced.subtotal,
       discount: off,
       coupon: used.coupon ? used.coupon.code : null,
+      named: namedOf(used.applied),
       delivery: toFils(fee),
       fulfil: checked.value.fulfil,
       feeOpen: feeAsk && fee === 0 && !(!ships || used.freeDelivery || checked.value.fulfil === "pickup"),
@@ -1297,7 +1317,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     <div className={s.sums}>
       <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(subtotal)}</span></p>
       {/* the discount, named: the code and the names of the automatic discounts that took something off */}
-      {discount > 0 && <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {dz.applied.filter((a) => a.dtype !== "ship" && a.amount > 0).map((a, i) => <span key={a.id}>{i > 0 && "، "}{a.code ? <span dir="ltr" className="font-bold">{a.code}</span> : <bdi className="font-bold">{appliedLabel(a)}</bdi>}</span>)}</span><span dir="auto">−{amount(discount)}</span></p>}
+      {discount > 0 && <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(namedOf(dz.applied))}</span><span dir="auto">−{amount(discount)}</span></p>}
       {/* no way to get the order: no delivery line (never a false "Free"); picked up: it says so */}
       {noDelivery || !ships ? null : fulfil === "pickup" ? (
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span>{canDeliver ? w.pickupLine : w.pickupOnly}</span></p>
@@ -1575,7 +1595,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
      alike): a tick that draws itself, the order number as a chip that copies, how the store will reach him, the way he
      pays with its next step, and the order under one summary, with a button back to the store in its own style */
   /* the designer's thank-you page: a sample order made of the lines shown (never sent anywhere) */
-  const placedNow = placed ?? (contained && showStep === "done" ? { number: 1024, items: lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p) }) as PricedLine), subtotal, discount: 0, coupon: null, delivery: 0, fulfil: "pickup" as Fulfil, feeOpen: false, review: false, total: subtotal, speed: null as ShipLevel | null, speedName: "", speedTime: "", phone: "0790000000", email: "", pay: "cash" as Pay, ships: false } : null);
+  const placedNow = placed ?? (contained && showStep === "done" ? { number: 1024, items: lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p) }) as PricedLine), subtotal, discount: 0, coupon: null, named: [], delivery: 0, fulfil: "pickup" as Fulfil, feeOpen: false, review: false, total: subtotal, speed: null as ShipLevel | null, speedName: "", speedTime: "", phone: "0790000000", email: "", pay: "cash" as Pay, ships: false } : null);
   const doneView = placedNow ? (
     <div className="py-6" style={iconColours}>
       <div className="text-center">
@@ -1626,7 +1646,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           <div className="mt-3 space-y-1.5 border-t border-sf-text/10 pt-3 text-sm">
             <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(placedNow.subtotal)}</span></p>
             {placedNow.discount > 0 && (
-              <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount}{placedNow.coupon && <> <span dir="ltr" className="font-bold">{placedNow.coupon}</span></>}</span><span dir="auto">−{amount(placedNow.discount)}</span></p>
+              <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount} {namesShown(placedNow.named)}</span><span dir="auto">−{amount(placedNow.discount)}</span></p>
             )}
             {placedNow.fulfil === "delivery" && placedNow.ships && (placedNow.feeOpen ? (
               <p className="flex justify-between gap-3"><span className="opacity-70">{w.deliveryFee}</span><span>{w.feeByStore}</span></p>
