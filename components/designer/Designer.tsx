@@ -17,6 +17,7 @@ import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
 import { StorefrontTheme } from "../storefront/StorefrontTheme";
 import { DesignerSkeleton } from "../StoreSkeletons";
 import { DESIGN_NOW, DESIGN_NOW_PARAM, type DesignNow } from "../storefront/designNow";
+import { PhoneView } from "./PhoneView";
 import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady } from "../storefront/storage";
 import { defaultConfig, dropPageLinks, headingFamily, type PicEdit, type SectionMove } from "../storefront/config";
 import { Canvas } from "./Canvas";
@@ -391,6 +392,8 @@ export function Designer() {
   /* On a phone or a tablet (under 1024px) the panel takes the whole height and the store is shown instead of it, by the Settings / Preview switch.
      Anything that opens the panel (a tap on the store, a rail button) brings the settings back. */
   const [phoneStore, setPhoneStore] = useState(false);
+  /* the store shown as a phone shows it (PhoneView.tsx), instead of the computer canvas where clicks edit */
+  const [phoneView, setPhoneView] = useState(false);
   const setPanelOpen = (v: boolean | ((o: boolean) => boolean)) => {
     setPanelOpenRaw(v);
     if (v === true) setPhoneStore(false);
@@ -1917,9 +1920,13 @@ export function Designer() {
         {/* Preview: the store can be made smaller to see it all, and moved around. On a phone or a tablet it gives the screen to the open
             panel; it zooms in on the footer only once it is shown (frameOn), so the footer is in view when he switches to it. */}
         <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${phone && panelOpen && !phoneStore ? "hidden" : ""}`}>
+        {phoneView ? (
+          <PhoneView lang={lang} version={draft} sample={sample} onComputer={() => setPhoneView(false)} />
+        ) : (
         <Preview
           lang={lang}
           reveal={reveal}
+          device={setPhoneView}
           frameOn={panelOpen && !pic && !(phone && !phoneStore) && (footerForm || (selected === "footer" && tab === "pages")) ? "footer" : null}
           config={draft.config}
           typing={typing}
@@ -1938,6 +1945,7 @@ export function Designer() {
           openCart={showCartPage}
           acts={acts}
         />
+        )}
         </div>
       </div>
 
@@ -2005,9 +2013,11 @@ type Acts = Required<Omit<Design, "selected">>;
  * (a menu, a message, a panel opening). While a text is being typed it follows a moment later: when typing pauses, and at
  * least every quarter of a second, so the side panel keeps up with the keys.
  */
-const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showCategory, showCart, showMenu, openCart, acts }: {
+const Preview = memo(function Preview({ lang, reveal, device, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showCategory, showCart, showMenu, openCart, acts }: {
   lang: Lang;
   reveal: { id: string; n: number } | null;
+  /* shows the store as a phone shows it (the canvas's computer / phone switch) */
+  device: (phone: boolean) => void;
   frameOn: string | null;
   config: StorefrontConfig;
   typing: boolean;
@@ -2043,6 +2053,7 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
   }, [live]);
 
   const now = shown.current;
+  const deviceSwitch = useMemo(() => ({ set: device }), [device]);
   const design = useMemo<Design>(
     () => ({ selected, select: (id, field) => acts.current.select(id, field), selectProduct: (p) => acts.current.selectProduct(p), moveBit: (id, key, at) => acts.current.moveBit(id, key, at), editPic: (id, key, at) => acts.current.editPic(id, key, at), reorderChips: (id, from, to) => acts.current.reorderChips(id, from, to), openPage: (id) => acts.current.openPage(id), sampleProducts: (on) => acts.current.sampleProducts(on) }),
     [selected, acts],
@@ -2053,7 +2064,7 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
     [now, sample, products, showPage, showProduct, showCategory, showCart, showMenu, closeCart, openCart, design],
   );
   return (
-    <Canvas lang={lang} reveal={reveal} frameOn={frameOn}>
+    <Canvas lang={lang} reveal={reveal} frameOn={frameOn} device={deviceSwitch}>
       {store}
     </Canvas>
   );

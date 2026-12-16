@@ -19,7 +19,7 @@ import { StoreOpenedGreeting } from "@/components/StoreOpenedPopup";
 import { demoActive } from "@/components/demoSandbox";
 import { usePublicSettings } from "@/components/platformPublic";
 import { storeArabicOnly } from "@/components/storeEnglish";
-import { designFromOpener, type DesignNow } from "@/components/storefront/designNow";
+import { DESIGN_NOW_CHANGED, designFromOpener, inDesignerFrame, type DesignNow } from "@/components/storefront/designNow";
 import { setDesignerPages } from "@/components/InfoPages";
 
 const banner = {
@@ -66,6 +66,29 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   const [now, setNow] = useState<DesignNow | null>(null);
   /* the store is live: "under construction" is no longer true, so its bar goes */
   const [live, setLive] = useState(false);
+  /* the designer's phone view (a frame inside it): the store alone, as a customer's phone shows it, following each change */
+  const [framed, setFramed] = useState(false);
+  useEffect(() => {
+    if (!preview || !inDesignerFrame()) return;
+    setFramed(true);
+    const changed = (e: MessageEvent) => {
+      if (e.source !== window.parent || e.origin !== window.location.origin || e.data !== DESIGN_NOW_CHANGED) return;
+      const drawn = designFromOpener();
+      if (!drawn) return;
+      fromDesigner.current = drawn;
+      if (drawn.pages) {
+        const pages = drawn.pages;
+        setDesignerPages(() => pages, () => {});
+        /* the store reads its pages again (useStoreData listens for it) */
+        window.dispatchEvent(new Event("storage"));
+      }
+      setConfig(drawn.config);
+      setNow(drawn);
+      setDemo(drawn.sample);
+    };
+    window.addEventListener("message", changed);
+    return () => window.removeEventListener("message", changed);
+  }, [preview]);
   /* he opened his store here («افتح متجرك الآن»): the congratulations, if it is the first time (StoreOpenedPopup.tsx) */
   const [opened, setOpened] = useState(false);
   /* his own store with English off (Diwan's store_english on): Arabic only, as his customers see it; never the sample
@@ -202,8 +225,8 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   return (
     <div className="min-h-screen bg-white">
       {opened && <StoreOpenedGreeting />}
-      {preview && !live && <PreviewBanner b={b} />}
-      {now && (
+      {preview && !live && !framed && <PreviewBanner b={b} />}
+      {now && !framed && (
         <p role="status" className="bg-brand-dark px-5 py-2.5 text-center text-sm font-semibold text-white">
           {nowWords[lang]}
         </p>

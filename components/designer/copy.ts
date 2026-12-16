@@ -4,7 +4,7 @@ import type { Lang } from "../content";
 export const dc = {
   en: {
     title: "Store design",
-    canvas: { in: "Zoom in", out: "Zoom out", reset: "Back to 100%", fit: "Whole page", hand: "Move the page by dragging" },
+    canvas: { in: "Zoom in", out: "Zoom out", reset: "Back to 100%", fit: "Whole page", hand: "Move the page by dragging", device: "See the store on", computer: "Computer", phone: "Phone", phoneNote: "Your store on a phone, with your changes. Tap around it as a customer would. To change something by clicking it, go back to Computer." },
     problems: {
       name: "Write your store name (at least 2 letters)",
       color: "The store color code is not valid",
@@ -196,7 +196,7 @@ export const dc = {
   },
   ar: {
     title: "تصميم المتجر",
-    canvas: { in: "تكبير", out: "تصغير", reset: "العودة إلى 100%", fit: "الصفحة كاملة", hand: "تحريك الصفحة بالسحب" },
+    canvas: { in: "تكبير", out: "تصغير", reset: "العودة إلى 100%", fit: "الصفحة كاملة", hand: "تحريك الصفحة بالسحب", device: "اعرض المتجر على", computer: "كمبيوتر", phone: "جوال", phoneNote: "متجرك على الجوال، مع تعديلاتك. تصفّحه كما يفعل الزبون. لتعدّل شيئًا بالنقر عليه، ارجع إلى «كمبيوتر»." },
     problems: {
       name: "اكتب اسم المتجر (حرفان على الأقل)",
       color: "رمز لون المتجر غير صحيح",

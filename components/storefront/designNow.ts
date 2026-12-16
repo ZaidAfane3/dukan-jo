@@ -21,13 +21,26 @@ export type DesignNow = {
 export const DESIGN_NOW = "__bastahDesignNow";
 /** The preview's address part that asks for it */
 export const DESIGN_NOW_PARAM = "now";
+/** The message the designer sends its phone view (a frame of the preview, designer/PhoneView.tsx) when the design changed */
+export const DESIGN_NOW_CHANGED = "bastah-design-now";
 
-/** The designer's design now, when this tab was opened by its Preview button and the designer is still open; else null.
+/** This page is the designer's phone view: a frame of this same site inside the designer */
+export function inDesignerFrame(): boolean {
+  try {
+    return window.parent !== window && window.parent.location.origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+/** The designer's design now, when this tab was opened by its Preview button (or is its phone view) and the designer is
+    still open; else null.
     Copied (never the designer's own objects) and checked as a saved design is (storage.ts designFrom). */
 export function designFromOpener(): DesignNow | null {
   try {
     if (new URLSearchParams(window.location.search).get(DESIGN_NOW_PARAM) !== "1") return null;
-    const opener = window.opener as (Window & { [DESIGN_NOW]?: () => DesignNow | null }) | null;
+    /* the designer's window: the one that opened this tab, or the one this frame (its phone view) is in */
+    const opener = (inDesignerFrame() ? window.parent : window.opener) as (Window & { [DESIGN_NOW]?: () => DesignNow | null }) | null;
     if (!opener || opener.location.origin !== window.location.origin) return null;
     const read = opener[DESIGN_NOW];
     const raw = typeof read === "function" ? read() : null;
