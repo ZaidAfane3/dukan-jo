@@ -5,8 +5,10 @@ import { normalizeHex } from "../safe";
 
 /* Form controls used by the designer's panels. */
 
+/* `[unicode-bidi:plaintext]`: what he types reads in its own direction (an English review in the Arabic designer ends with its
+   full stop, not starts with it) */
 export const input =
-  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "w-full [unicode-bidi:plaintext] rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
   return (

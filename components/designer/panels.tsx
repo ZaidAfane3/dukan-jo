@@ -1163,7 +1163,7 @@ function Part({ lang, label, hint, more, field, also, force = false, error, icon
       <div data-part-flat>
         <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg/80">
           {icon}
-          <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{must ? label.slice(0, -2) : label}</span>
+          <span className="min-w-0 leading-snug [overflow-wrap:anywhere] [unicode-bidi:plaintext]">{must ? label.slice(0, -2) : label}</span>
           {must && <span className="ms-1 text-rose-600">*</span>}
           <ThemeMark lang={lang} theme={fromTheme} />
         </p>
@@ -1184,7 +1184,7 @@ function Part({ lang, label, hint, more, field, also, force = false, error, icon
     <button type="button" onClick={() => { if (open) { hide(); onClose?.(); return; } setAimed(true); show(); onOpen?.(); }} aria-expanded={open} className={`flex items-center justify-between gap-2 text-start ${before || after ? "min-w-0 flex-1" : "w-full"}`}>
       <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg/80">
         {icon}
-        <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{must ? label.slice(0, -2) : label}</span>
+        <span className="min-w-0 leading-snug [overflow-wrap:anywhere] [unicode-bidi:plaintext]">{must ? label.slice(0, -2) : label}</span>
         {must && <span className="ms-1 text-rose-600">*</span>}
         <ThemeMark lang={lang} theme={fromTheme} />
       </span>
@@ -1354,7 +1354,8 @@ const cuttable = (url: string) => url.startsWith("data:image/jpeg");
 /** A block's name in the designer's lists: its kind, numbered when the page has more than one of that kind ("Promo banners 2") */
 function blockName(s: SectionConfig, all: SectionConfig[], lang: Lang): string {
   const same = all.filter((x) => x.type === s.type);
-  return same.length > 1 ? `${dc[lang].elements[s.type]} ${same.indexOf(s) + 1}` : dc[lang].elements[s.type];
+  /* the number is held to the name's last word (a no-break space), so it never drops onto a line of its own */
+  return same.length > 1 ? `${dc[lang].elements[s.type]}\u00a0${same.indexOf(s) + 1}` : dc[lang].elements[s.type];
 }
 /** The block's own words that tell it apart: its title, or its first picture's title (empty when it has none) */
 function blockTitle(s: SectionConfig, lang: Lang): string {
