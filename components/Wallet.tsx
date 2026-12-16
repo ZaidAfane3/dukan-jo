@@ -842,6 +842,7 @@ function Logo({ k, small = false }: { k: MethodKey; small?: boolean }) {
   return <span className={`wl-logo${small ? " sm" : ""}${k === "cash" ? " cash" : ""}`} aria-hidden>{k === "cash" ? <CashIcon /> : <img src={LOGOS[k]} alt="" />}</span>;
 }
 function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang; flip: (k: "cash" | "cliq") => void; fresh: Fresh }) {
+  const platform = usePublicSettings();
   const t = w.t;
   const total = d.period.byPay.cash + d.period.byPay.cliq + d.period.byPay.card;
   const need = d.settings.silver;
@@ -894,6 +895,20 @@ function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang;
                     <i style={{ width: `${Math.round((have / need) * 100)}%` }} />
                   </span>
                 </span>
+                <div className="wl-mt">
+                  <Logo k={k} />
+                  <span className="wl-sw" aria-hidden />
+                </div>
+                <b>{m.name}</b>
+                <p>{m.how}</p>
+              </div>
+            );
+          /* a way Bastah has off for every store (Diwan): no switch, as on the Delivery page's ways to pay; turning it on
+             here would say "on" while checkout never offers it */
+          if (!(k === "cliq" && !d.level.cliqOpen) && !storePays(platform).includes(k))
+            return (
+              <div key={k} data-mk={k} className="wl-m off soon" aria-disabled="true">
+                <span className="wl-soon">{t("غير متاح على بسطة حاليًا", "Not available on Bastah right now")}</span>
                 <div className="wl-mt">
                   <Logo k={k} />
                   <span className="wl-sw" aria-hidden />

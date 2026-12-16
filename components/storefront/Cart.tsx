@@ -18,7 +18,7 @@ import type { CartStyle } from "./config";
 import { basketMost, currency, freeWord, icons, moneyIn, mostWords, priceOf, ProductImage } from "./parts";
 import { categoriesOf, type StoreProduct } from "./useStoreData";
 import { lineStock } from "./basketKeys";
-import { cartKey, useServerCart } from "./visitorCart";
+import { cartKey, cartLinkOf, useServerCart } from "./visitorCart";
 import { PIC_SIZES } from "../picture";
 import { useVisitorRefresh } from "./visitorStore";
 import { motion, useReducedMotion } from "framer-motion";
@@ -891,9 +891,10 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          /* `cart`: the key of the basket kept on the server (visitorCart.ts), so the order marks it recovered; `lang`: the
-             language he shops in, which his order emails come in (server/orderNotices.ts) */
-          body: JSON.stringify({ ...order, expect: shown, attempt: attemptKey.current?.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo ? { cart: cartKey(orderTo) } : {}), lang }),
+          /* `cart`: the key of the basket kept on the server (visitorCart.ts), so the order marks it recovered, and
+             `cartLink`: the reminder's link it was brought back with, so the cart that link names is recovered too; `lang`:
+             the language he shops in, which his order emails come in (server/orderNotices.ts) */
+          body: JSON.stringify({ ...order, expect: shown, attempt: attemptKey.current?.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo ? { cart: cartKey(orderTo), ...(cartLinkOf(orderTo) ? { cartLink: cartLinkOf(orderTo) } : {}) } : {}), lang }),
           signal: stop.signal,
         });
         status = r.status;

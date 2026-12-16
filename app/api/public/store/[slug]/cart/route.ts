@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 /* A visitor's basket on a store's public page, kept on the server so the merchant can remind him of it
    (server/storeCarts.ts), without a session:
      POST /api/public/store/<link name>/cart { key, lines, email?, phone?, name?, city?, lang, link? }   keeps (or, empty, deletes) it
-       (link: the reminder's link the basket came back with, the proof to take that reminded cart over)
+       (link: the reminder's link the basket came back with, the proof to take that reminded cart over, or with an
+       emptied basket to end it)
      POST /api/public/store/<link name>/cart { restore: "<id>-<signature>" }              the lines of a reminder's link
    The cart sends it a few seconds after each change, only once a valid email or mobile is typed at checkout. Every
    price is worked out again from the store's own products.

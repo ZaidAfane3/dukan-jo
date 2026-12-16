@@ -69,6 +69,10 @@ export function keepCartLink(slug: string, link: string): void {
   if (LINK.test(link)) writeKey(slug, { ...readKey(slug), link });
 }
 
+/** The reminder's link this basket was brought back with, if any: sent with the order, so the cart it names ends too
+    (server/storeCarts.ts cartsRecovered), even when he orders on another device with only a mobile */
+export const cartLinkOf = (slug: string): string | undefined => readKey(slug).link;
+
 export type CartLine = { id: number; qty: number; size?: string };
 
 /** Keeps the basket on the server while `slug` is set (the public store), as above. `hold`: an order is on its way or
@@ -80,6 +84,9 @@ export function useServerCart(slug: string | undefined, lines: CartLine[], who: 
   const [round, setRound] = useState(0);
   /* the send waiting for its few seconds: sent at once when he leaves the page or hides it (below) */
   const pending = useRef<(() => void) | null>(null);
+  /* the basket had something in it on this page: only then does emptying it end the cart a reminder's link names (a
+     basket still being read back when the page opens is not an emptied one) */
+  const hadLines = useRef(false);
   const linesFp = JSON.stringify(lines);
   const email = visitorEmail(who.email);
   const mobile = jordanMobile(who.phone.trim());
@@ -98,10 +105,16 @@ export function useServerCart(slug: string | undefined, lines: CartLine[], who: 
     const list = JSON.parse(linesFp) as CartLine[];
     /* a valid email or mobile, or a cart already kept whose contact is being typed again (the server keeps its own) */
     const keep = list.length > 0 && (!!email || !!mobile || (k.kept && !cleared));
+    /* a basket a reminder's link filled, emptied here: the server ends that reminded cart too, even when this key has no
+       cart of its own (no contact typed on this device) */
+    const emptiedLinked = list.length === 0 && !!k.link && hadLines.current;
+    if (list.length > 0) hadLines.current = true;
     /* nothing to keep: the open cart goes only when the basket was emptied or both contacts cleared (an email half
        typed again keeps it as it was) */
-    if (!keep && !(k.kept && (list.length === 0 || cleared))) return;
-    const body = keep ? { key: k.key, lines: list, email: emailSent, phone: phoneSent, name, city, lang, ...(k.link ? { link: k.link } : {}) } : { key: k.key, lines: [] };
+    if (!keep && !(k.kept && (list.length === 0 || cleared)) && !emptiedLinked) return;
+    const body = keep
+      ? { key: k.key, lines: list, email: emailSent, phone: phoneSent, name, city, lang, ...(k.link ? { link: k.link } : {}) }
+      : { key: k.key, lines: [], ...(list.length === 0 && k.link ? { link: k.link } : {}) };
     const fp = JSON.stringify(body);
     if (sent.current === fp) return;
     /* the basket and contact an order ended (bought, maybe on another device): not sent again under the new key, or it

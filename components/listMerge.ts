@@ -51,6 +51,8 @@ const COUNTED_FIELDS: Record<string, readonly string[]> = {
   "seen-products": ["quantity", "sizes", "colours", "soldOnline"],
   "seen-coupons": ["used", "usedOnline"],
 };
+/* the counted fields that split an item's stock (its sizes, its colours): see byField */
+const SPLIT_FIELDS = new Set(["sizes", "colours"]);
 
 /** id of a list item -> mark of the item, as the server had the list */
 export type ItemMarks = Record<string, number>;
@@ -218,7 +220,11 @@ function byField(mine: Record<string, unknown>, theirs: Record<string, unknown>,
   const markIn = (o: Record<string, unknown>, k: string) => (has(o, k) ? fieldMark(o[k]) : NO_FIELD);
   /* changed on this side, even to the value the other side has too: one more sale of his own (a preview order) and one
      on the store leave the same stock, but only his count says the store's sale must still be taken */
-  const mineCounts = counted.some((k) => markIn(mine, k) !== baseOf(k));
+  /* ...unless the other side changed how the stock is split (sizes or colours added, removed, renamed) and this side
+     didn't: a stale page's plain quantity can't stand for a product another device split since, so the whole group is
+     theirs (else their colours or sizes would be dropped and the product saved without them) */
+  const splitOnlyTheirs = counted.some((k) => SPLIT_FIELDS.has(k) && markIn(mine, k) === baseOf(k) && markIn(theirs, k) !== baseOf(k));
+  const mineCounts = !splitOnlyTheirs && counted.some((k) => markIn(mine, k) !== baseOf(k));
   const take = (k: string) => {
     const inMine = has(mine, k);
     const inTheirs = has(theirs, k);

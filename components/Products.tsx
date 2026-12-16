@@ -260,6 +260,9 @@ export function Products() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState(0);
   const [editing, setEditing] = useState<number | "new" | null>(null);
+  /* the product open now, for an undo that runs later (its put, below) */
+  const editingNow = useRef<number | "new" | null>(null);
+  editingNow.current = editing;
   const [draft, setDraft] = useState<Draft>(blank);
   const [errors, setErrors] = useState<{ name?: string; price?: string; sale?: string; images?: string; quantity?: string; sizes?: string; colours?: string }>({});
   const [picked, setPicked] = useState<number[]>([]);
@@ -295,8 +298,17 @@ export function Products() {
           const was = itemsNow.current;
           itemsNow.current = list;
           setItems(list);
-          /* the editor does not stay open on a product the undo changed or took away */
-          setEditing((e) => (typeof e === "number" && JSON.stringify(was.find((x) => x.id === e)) !== JSON.stringify(list.find((x) => x.id === e)) ? null : e));
+          /* the editor does not stay open on a product the undo changed or took away; one whose only change is shown/hidden
+             (a bulk «إظهار»/«إخفاء» undone) stays open with his unsaved changes, taking the state back as setShown does */
+          const e = editingNow.current;
+          const a = typeof e === "number" ? was.find((x) => x.id === e) : undefined;
+          const b = typeof e === "number" ? list.find((x) => x.id === e) : undefined;
+          if (a && b && JSON.stringify({ ...a, hidden: b.hidden }) === JSON.stringify(b)) {
+            if (!!a.hidden !== !!b.hidden) {
+              if (dirtyNow.current) takeHidden(!!b.hidden);
+              else openEdit(b);
+            }
+          } else setEditing((cur) => (typeof cur === "number" && JSON.stringify(was.find((x) => x.id === cur)) !== JSON.stringify(list.find((x) => x.id === cur)) ? null : cur));
         },
       }),
     });
@@ -778,11 +790,26 @@ export function Products() {
     if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
   };
 
-  /* «إظهار»: the picked hidden products go on the store at once (with an Undo, like every change here) */
+  /* his unsaved changes stay, and the editor takes the new shown/hidden state too (as already saved), so his Save
+     doesn't put the old one back */
+  function takeHidden(hidden: boolean) {
+    setDraft((d) => ({ ...d, hidden }));
+    setClean((c) => {
+      try {
+        const s = JSON.parse(c) as [Draft, string[], { x: number; y: number }];
+        return JSON.stringify([{ ...s[0], hidden }, s[1], s[2]]);
+      } catch {
+        return c;
+      }
+    });
+  }
+
+  /* «إظهار»: the picked hidden products go on the store at once (with an Undo, like every change here); one without a
+     price stays hidden (a product on show needs a price) */
   /* «إظهار» / «إخفاء»: the picked products shown on the store, or hidden from it, at once */
   const setShown = (ids: number[], show: boolean) => {
     const list = itemsNow.current;
-    const hit = ids.filter((id) => list.some((x) => x.id === id && !x.deletedAt && !!x.hidden === show));
+    const hit = ids.filter((id) => list.some((x) => x.id === id && !x.deletedAt && !!x.hidden === show && !(show && x.price === null)));
     if (hit.length) change(list.map((x) => (hit.includes(x.id) ? { ...x, hidden: !show } : x)), (l) => (show ? productsCopy[l].undoShown(hit.length) : productsCopy[l].undoHidden(hit.length)));
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
     /* the open one shows its new state (as restore does), unless he has unsaved changes there */
@@ -790,19 +817,7 @@ export function Products() {
       if (!dirty) {
         const back = itemsNow.current.find((x) => x.id === editing);
         if (back) openEdit(back);
-      } else {
-        /* his unsaved changes stay, and the editor takes the new shown/hidden state too (as already saved), so his Save
-           doesn't put the old one back */
-        setDraft((d) => ({ ...d, hidden: !show }));
-        setClean((c) => {
-          try {
-            const s = JSON.parse(c) as [Draft, string[], { x: number; y: number }];
-            return JSON.stringify([{ ...s[0], hidden: !show }, s[1], s[2]]);
-          } catch {
-            return c;
-          }
-        });
-      }
+      } else takeHidden(!show);
     }
   };
 
@@ -983,12 +998,14 @@ export function Products() {
                   <>
                     {/* the picked ones that are hidden, shown in one press; the ones on show, hidden in one press */}
                     {(() => {
-                      const hid = picked.filter((id) => items.some((x) => x.id === id && x.hidden && !x.deletedAt));
+                      const hid = picked.filter((id) => items.some((x) => x.id === id && x.hidden && !x.deletedAt && x.price !== null));
+                      const unpriced = picked.filter((id) => items.some((x) => x.id === id && x.hidden && !x.deletedAt && x.price === null)).length;
                       const vis = picked.filter((id) => items.some((x) => x.id === id && !x.hidden && !x.deletedAt));
                       return (
                         <>
                           {hid.length > 0 && <button type="button" onClick={() => setShown(hid, true)} className="pp-mini">{p.showSelected} ({hid.length})</button>}
                           {vis.length > 0 && <button type="button" onClick={() => setShown(vis, false)} className="pp-mini">{p.hideSelected} ({vis.length})</button>}
+                          {unpriced > 0 && <span className="text-xs text-muted">{p.noPriceStaysHidden(unpriced)}</span>}
                         </>
                       );
                     })()}

@@ -164,9 +164,14 @@ export async function saveStoreCart(
     if (!own.rowCount)
       await pool.query(
         `DELETE FROM store_carts WHERE id = (SELECT id FROM store_carts WHERE account_id = $1 AND recovered_at IS NULL AND ${MOVED_FROM} ORDER BY updated_at DESC, id DESC LIMIT 1)
+           AND account_id = $1 AND recovered_at IS NULL
            AND NOT EXISTS (SELECT 1 FROM store_carts o WHERE o.account_id = $1 AND o.key_hash = $2)`,
         [id, kh],
       );
+    /* the basket a reminder's link filled was emptied (on another device, say, under a key with no cart of its own):
+       the cart that link names ends too, so its reminders stop as the email says. Its signature is the proof */
+    const linked = lines?.length === 0 ? linkedCart(id, body.link) : null;
+    if (linked) await pool.query(`DELETE FROM store_carts WHERE id = $1 AND account_id = $2 AND recovered_at IS NULL`, [linked, id]);
     return { status: 200 as const, body: { result: "ok" as const } };
   };
   /* both contacts cleared (one still being typed keeps what the cart has: checked after the save below) */
@@ -327,8 +332,10 @@ export async function cartFromLink(slug: unknown, link: unknown): Promise<{ stat
 /** An order was placed (inside its transaction, server/storeOrders.ts): the checkout's own cart (its key, if sent) and
     every open cart in this store with the same email or mobile are recovered by it, and so is an open cart another
     device took over from that key (moved_from: it holds this browser's basket). A key with no cart yet gets one
-    already ended, so a save of that basket still on its way can't open it again afterwards. */
-export async function cartsRecovered(c: { query: PoolClient["query"] }, accountId: string, o: { key: unknown; email: string; phone: string; number: number }): Promise<void> {
+    already ended, so a save of that basket still on its way can't open it again afterwards. `link`: the reminder's link
+    this basket was brought back with (visitorCart.ts), if any: the open cart it names ends too once its signature is
+    this store's own (an order on another device, with only a mobile, still ends the cart that was reminded). */
+export async function cartsRecovered(c: { query: PoolClient["query"] }, accountId: string, o: { key: unknown; link?: unknown; email: string; phone: string; number: number }): Promise<void> {
   if (typeof o.key === "string" && KEY.test(o.key)) {
     const kh = keyHash(accountId, o.key);
     await c.query(
@@ -344,6 +351,8 @@ export async function cartsRecovered(c: { query: PoolClient["query"] }, accountI
         WHERE account_id = $1 AND recovered_at IS NULL AND (email_hash = $2 OR phone_hash = $3)`,
       [accountId, o.email ? emailHash(accountId, o.email) : null, o.phone ? phoneHash(accountId, o.phone) : null, o.number],
     );
+  const linked = linkedCart(accountId, o.link);
+  if (linked) await c.query(`UPDATE store_carts SET recovered_at = now(), order_number = $3 WHERE id = $1 AND account_id = $2 AND recovered_at IS NULL`, [linked, accountId, o.number]);
 }
 
 /* ---------------- the merchant's list ---------------- */
@@ -428,7 +437,7 @@ export async function listStoreCarts(
   /* a cursor (time and id) rather than an offset, so a cart that changed meanwhile never shows twice or pushes one out */
   const cut = before ? CURSOR.exec(before) : null;
   const { rows } = await pool.query(
-    `SELECT id, name, email, phone, city, items, subtotal, created_at, updated_at, updated_at::text AS at_text, recovered_at, order_number, reminders, reminded_at, now() AS at
+    `SELECT id, name, email, phone, city, items, subtotal, created_at, updated_at, updated_at::text AS at_text, recovered_at, order_number, reminders, reminded_at, promised, now() AS at
        FROM store_carts WHERE ${where} ${cut ? "AND (updated_at, id) < ($3::timestamptz, $4::bigint)" : ""}
       ORDER BY updated_at DESC, id DESC LIMIT ${LIST_PAGE + 1}`,
     cut ? [accountId, r, cut[1], cut[2]] : [accountId, r],
@@ -460,7 +469,7 @@ export async function listStoreCarts(
       updatedAt: updated.toISOString(),
       reminders,
       remindedAt: remindedAt ? remindedAt.toISOString() : null,
-      auto: autoOf({ recovered, email: !!email, on: autoOn, closed, full, since: mine?.onSince ?? null, updated, remindedAt, reminders, steps, now }),
+      auto: autoOf({ recovered, email: !!email, on: autoOn, closed, full, since: mine?.onSince ?? null, updated, remindedAt, reminders, promised: x.promised == null ? null : Number(x.promised), steps, now }),
       recovered,
       order: x.order_number == null ? null : Number(x.order_number),
     };
@@ -487,12 +496,13 @@ export async function listStoreCarts(
 }
 
 /** What a cart's card says of its automatic reminders (AutoState) */
-function autoOf(c: { recovered: boolean; email: boolean; on: boolean; closed: boolean; full: boolean; since: Date | null; updated: Date; remindedAt: Date | null; reminders: number; steps: number[]; now: number }): CartRow["auto"] {
+function autoOf(c: { recovered: boolean; email: boolean; on: boolean; closed: boolean; full: boolean; since: Date | null; updated: Date; remindedAt: Date | null; reminders: number; promised: number | null; steps: number[]; now: number }): CartRow["auto"] {
   const none = (state: AutoState) => ({ state, at: null });
   if (c.recovered) return none("recovered");
   if (!c.email) return none("phone");
   if (!c.on) return none("off");
-  if (c.reminders >= c.steps.length) return none("done");
+  /* all of the store's steps sent, or all its first reminder promised (the sweep sends no more) */
+  if (c.reminders >= c.steps.length || (c.promised != null && c.reminders >= c.promised)) return none("done");
   if (!c.since || c.updated < c.since) return none("before");
   const at = dueAt(c.updated, c.remindedAt, c.reminders, c.steps);
   /* held back past LATE_HOURS (Diwan's switch, the store closed or at its daily most): the sweep skips it until he changes the cart */
@@ -797,6 +807,7 @@ export async function sweepCartReminders(): Promise<number> {
               AND s.status <> 'suspended' AND s.published AND NOT s.paused
               AND c.recovered_at IS NULL AND c.email IS NOT NULL AND jsonb_array_length(c.items) > 0
               AND c.updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}) AND c.reminders < $1
+              AND (c.promised IS NULL OR c.reminders < c.promised)
               AND NOT (c.id = ANY($4::bigint[]))
               AND ((c.reminders = 0 AND c.updated_at < now() - make_interval(hours => a.first_hours)
                     AND ${inTime("c.updated_at + make_interval(hours => a.first_hours)")})
@@ -848,18 +859,22 @@ async function shopCtx(q: Q, accountId: string, limits: { max: number; gapHours:
 async function sendAutoReminder(pool: Q, ctx: ShopCtx, cartId: string, step: number, limits: { storeDay: number; addressDay: number }): Promise<"sent" | "skip" | "store-full" | "busy"> {
   const day = await pool.query(`SELECT count(*)::int AS n FROM store_cart_reminder_sends WHERE account_id = $1 AND sent_at > now() - interval '24 hours'`, [ctx.accountId]);
   if (Number(day.rows[0]?.n) >= limits.storeDay) return "store-full";
-  /* taken: the count moves from the step before to this one, in one step with every check */
+  /* taken: the count moves from the step before to this one, in one step with every check. The first one keeps how many
+     it promises (promised: the store's steps now); a cart never gets more than that, though fewer steps later still
+     stop it sooner */
   const claimed = await pool.query(
     `WITH old AS (
        SELECT id, reminded_at FROM store_carts
         WHERE id = $1 AND account_id = $2 AND reminders = $3 AND recovered_at IS NULL AND email IS NOT NULL AND jsonb_array_length(items) > 0
           AND updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES})
+          AND (promised IS NULL OR reminders < promised)
         FOR UPDATE SKIP LOCKED)
-     UPDATE store_carts c SET reminders = c.reminders + 1, reminded_at = now() FROM old WHERE c.id = old.id
-     RETURNING c.email, c.lang, c.items, c.subtotal, old.reminded_at AS before`,
-    [cartId, ctx.accountId, step - 1],
+     UPDATE store_carts c SET reminders = c.reminders + 1, reminded_at = now(), promised = CASE WHEN c.reminders = 0 THEN $4 ELSE c.promised END
+       FROM old WHERE c.id = old.id
+     RETURNING c.email, c.lang, c.items, c.subtotal, c.promised, old.reminded_at AS before`,
+    [cartId, ctx.accountId, step - 1, ctx.steps.length],
   );
-  const row = claimed.rows[0] as { email: string; lang: string; items: unknown; subtotal: string; before: string | null } | undefined;
+  const row = claimed.rows[0] as { email: string; lang: string; items: unknown; subtotal: string; promised: number | null; before: string | null } | undefined;
   if (!row) return "skip";
   let sendId: string | null = null;
   const giveBack = async () => {
@@ -899,10 +914,12 @@ async function sendAutoReminder(pool: Q, ctx: ShopCtx, cartId: string, step: num
 /* One try at one step's email (the step already taken and counted): "sent" (or written to the console in development);
    "busy": Resend's "too many for now" (429), nothing went; "refused": a clear refusal (another 4xx, or nothing reached
    Resend), nothing went; "unsure": it may have gone (timed out, no connection, Resend's 5xx) */
-async function deliver(ctx: ShopCtx, cartId: string, step: number, row: { email: string; lang: string; items: unknown; subtotal: string }): Promise<"sent" | "busy" | "refused" | "unsure"> {
+async function deliver(ctx: ShopCtx, cartId: string, step: number, row: { email: string; lang: string; items: unknown; subtotal: string; promised?: number | null }): Promise<"sent" | "busy" | "refused" | "unsure"> {
   const lang = row.lang === "en" ? "en" : "ar";
   const items = (Array.isArray(row.items) ? row.items : []).filter(isObj);
-  const email = reminderEmail(lang, { store: ctx.store, slug: ctx.slug, url: cartLink(ctx.slug, ctx.accountId, cartId), items, total: Number(row.subtotal) || 0, auto: ctx.auto, code: ctx.code, max: ctx.steps.length });
+  /* the most it can still get: what its first reminder promised, or fewer if the store has fewer steps now */
+  const max = row.promised ? Math.min(Number(row.promised), ctx.steps.length) : ctx.steps.length;
+  const email = reminderEmail(lang, { store: ctx.store, slug: ctx.slug, url: cartLink(ctx.slug, ctx.accountId, cartId), items, total: Number(row.subtotal) || 0, auto: ctx.auto, code: ctx.code, max });
   /* whether the request left for Resend (before that, nothing can have gone) */
   let asked = false;
   try {
@@ -916,7 +933,7 @@ async function deliver(ctx: ShopCtx, cartId: string, step: number, row: { email:
       /* development without email: what would have gone, so the timing and the content can be checked (never the address) */
       console.info(
         [
-          `[dev] automatic cart reminder ${step}/${ctx.steps.length} for cart ${cartId} of «${ctx.store}» to ${masked(row.email)} (${lang}; email is off, nothing was sent, counted as sent)`,
+          `[dev] automatic cart reminder ${step}/${max} for cart ${cartId} of «${ctx.store}» to ${masked(row.email)} (${lang}; email is off, nothing was sent, counted as sent)`,
           `  subject: ${email.subject}`,
           ...email.text.split("\n").map((x) => `  text: ${x}`),
           ...(email.receipt ? email.receipt.items.map((it) => `  product: ${it.name} ×${it.qty} ${it.price ?? ""}${it.image ? " (picture)" : ""}`).concat(`  ${email.receipt.total.label}: ${email.receipt.total.value}`) : ["  products: not shown"]),
@@ -971,11 +988,11 @@ async function retryUnsure(pool: Q, shops: Map<string, ShopCtx | null>, limits: 
     if (waiting.has(cartId)) continue;
     /* still this step, still open and with an email: else there is nothing to settle (it stays counted) */
     const { rows } = await pool.query(
-      `SELECT account_id, email, lang, items, subtotal FROM store_carts
+      `SELECT account_id, email, lang, items, subtotal, promised FROM store_carts
         WHERE id = $1 AND reminders = $2 AND recovered_at IS NULL AND email IS NOT NULL AND jsonb_array_length(items) > 0`,
       [cartId, u.step],
     );
-    const row = rows[0] as { account_id: string; email: string; lang: string; items: unknown; subtotal: string } | undefined;
+    const row = rows[0] as { account_id: string; email: string; lang: string; items: unknown; subtotal: string; promised: number | null } | undefined;
     if (!row) {
       unsure.delete(cartId);
       continue;

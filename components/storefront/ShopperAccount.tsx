@@ -218,13 +218,14 @@ const setMe = (v: Me) => {
 };
 let asking: Promise<void> | null = null;
 /** Asks the server again whether this browser is signed in (after signing in or out, or a page that found it signed out) */
-export function refreshShopper(): Promise<void> {
+/** `ended`: the server just answered 401 (his session is gone), so a busy answer here still leaves him signed out */
+export function refreshShopper(ended = false): Promise<void> {
   asking ??= fetch("/api/shopper/me", { cache: "no-store", credentials: "same-origin", headers: { accept: "application/json" } })
     /* a busy or failing answer (429, 500) is no answer: the state stays as it was, as when offline */
     .then((r) => (r.ok ? (r.json() as Promise<{ signedIn?: boolean; name?: unknown }>) : Promise.reject(new Error(String(r.status)))))
     .then((j) => setMe(j?.signedIn ? { status: "in", name: typeof j.name === "string" ? j.name : "" } : { status: "out", name: "" }))
     .catch(() => {
-      if (me.status === "unknown") setMe({ status: "out", name: "" });
+      if (ended || me.status === "unknown") setMe({ status: "out", name: "" });
     })
     .finally(() => {
       asking = null;
@@ -683,7 +684,7 @@ function OrdersPage({ lang, prices, pending, compact }: { lang: Lang; prices: La
     setFailed(false);
     try {
       const r = await fetch("/api/shopper/orders", { cache: "no-store", credentials: "same-origin", headers: { accept: "application/json" } });
-      if (r.status === 401) return void refreshShopper();
+      if (r.status === 401) return void refreshShopper(true);
       const j = (await r.json()) as { result?: string; orders?: Order[] };
       if (j.result !== "ok" || !Array.isArray(j.orders)) throw new Error("bad");
       setOrders(j.orders);
@@ -861,7 +862,7 @@ function useProfile() {
     setFailed(false);
     try {
       const r = await fetch("/api/shopper/profile", { cache: "no-store", credentials: "same-origin", headers: { accept: "application/json" } });
-      if (r.status === 401) return void refreshShopper();
+      if (r.status === 401) return void refreshShopper(true);
       const j = (await r.json()) as { result?: string; profile?: Profile };
       if (j.result !== "ok" || !j.profile) throw new Error("bad");
       setP(j.profile);
@@ -934,7 +935,7 @@ function ProfilePage({ lang }: { lang: Lang }) {
         setErrors([]);
         setState("saved");
         void refreshShopper();
-      } else if (r.status === 401) void refreshShopper();
+      } else if (r.status === 401) void refreshShopper(true);
       else if (r.json?.result === "invalid" && Array.isArray(r.json.fields)) {
         setErrors(r.json.fields as string[]);
         setState("idle");
@@ -1058,7 +1059,7 @@ function SettingsPage({ lang, onGone }: { lang: Lang; onGone: () => void }) {
       if (r.json?.result !== "ok") {
         setP({ ...p, promo: !want });
         setProblem(r.status === 401 ? "" : w.errSave);
-        if (r.status === 401) void refreshShopper();
+        if (r.status === 401) void refreshShopper(true);
       }
     } catch {
       setP({ ...p, promo: !want });

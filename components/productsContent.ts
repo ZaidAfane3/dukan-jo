@@ -173,6 +173,8 @@ type Copy = {
   undoRestored: (n: number) => string;
   /* the picked hidden products shown on the store at once (owner, 16 Dec 2026: after an Instagram import) */
   showSelected: string;
+  /* the picked hidden ones without a price: they stay hidden (a product on show needs a price, as the editor says) */
+  noPriceStaysHidden: (n: number) => string;
   undoShown: (n: number) => string;
   hideSelected: string;
   undoHidden: (n: number) => string;
@@ -322,6 +324,7 @@ export const productsCopy: Record<Lang, Copy> = {
     undoBin: (n) => (n === 1 ? "Product deleted" : `${n} products deleted`),
     undoRestored: (n) => (n === 1 ? "Product restored" : `${n} products restored`),
     showSelected: "Show",
+    noPriceStaysHidden: (n) => (n === 1 ? "1 without a price stays hidden" : `${n} without a price stay hidden`),
     hideSelected: "Hide",
     undoHidden: (n) => (n === 1 ? "Product hidden from your store" : `${n} products hidden from your store`),
     undoShown: (n) => (n === 1 ? "Product shown on your store" : `${n} products shown on your store`),
@@ -470,6 +473,7 @@ export const productsCopy: Record<Lang, Copy> = {
     undoBin: (n) => (n === 1 ? "حُذف المنتج" : `حُذف ${n} من المنتجات`),
     undoRestored: (n) => (n === 1 ? "تمت استعادة المنتج" : `استُعيد ${n} من المنتجات`),
     showSelected: "إظهار",
+    noPriceStaysHidden: (n) => (n === 1 ? "منتج بلا سعر يبقى مخفيًا" : n === 2 ? "منتجان بلا سعر يبقيان مخفيين" : n <= 10 ? `${n} منتجات بلا سعر تبقى مخفية` : `${n} منتجًا بلا سعر يبقى مخفيًا`),
     hideSelected: "إخفاء",
     undoHidden: (n) => (n === 1 ? "أُخفي المنتج من متجرك" : n === 2 ? "أُخفي منتجان من متجرك" : n <= 10 ? `أُخفيت ${n} منتجات من متجرك` : `أُخفي ${n} منتجًا من متجرك`),
     undoShown: (n) => (n === 1 ? "ظهر المنتج في متجرك" : n === 2 ? "ظهر منتجان في متجرك" : n <= 10 ? `ظهرت ${n} منتجات في متجرك` : `ظهر ${n} منتجًا في متجرك`),

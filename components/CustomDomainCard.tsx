@@ -284,16 +284,27 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, on]);
 
+  /* the minute's own check while it runs (up to a few seconds): a press of Connect or Remove waits for it, shown as
+     loading, instead of being dropped */
+  const checkRunning = useRef<Promise<unknown> | null>(null);
+  const afterCheck = async () => {
+    const running = checkRunning.current;
+    if (running) await running.catch(() => {});
+  };
+
   const recheck = useCallback(
     async (byHand: boolean) => {
       if (busy.current) return;
       busy.current = true;
       if (byHand) checking.start();
       try {
-        const s = await call("POST");
+        const asked = call("POST");
+        checkRunning.current = asked;
+        const s = await asked;
         const ok = take(s);
         if (byHand) checking.finish(ok);
       } finally {
+        checkRunning.current = null;
         busy.current = false;
       }
     },
@@ -323,9 +334,11 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
 
   const connect = async () => {
     setTouched(true);
-    if (!canConnect || busy.current || !clean.ok) return;
-    busy.current = true;
+    if (!canConnect || !clean.ok) return;
     saving.start();
+    await afterCheck();
+    if (busy.current) return saving.finish(false);
+    busy.current = true;
     try {
       const ok = take(await call("PUT", { domain: clean.host }));
       saving.finish(ok);
@@ -339,9 +352,11 @@ export function CustomDomainCard({ lang }: { lang: Lang }) {
   };
 
   const remove = async () => {
-    if (busy.current) return;
-    busy.current = true;
+    if (removing.state === "loading") return;
     removing.start();
+    await afterCheck();
+    if (busy.current) return removing.finish(false);
+    busy.current = true;
     try {
       const ok = take(await call("DELETE"));
       removing.finish(ok);

@@ -527,8 +527,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     );
 
     /* the carts this customer left on the store are recovered by this order (server/storeCarts.ts): the checkout's own
-       (`cart`, its basket's key) and any other with his email or mobile, in this same transaction */
-    await cartsRecovered(c, id, { key: body.cart, email: v.email, phone: v.phone, number });
+       (`cart`, its basket's key), any other with his email or mobile, and the one a reminder's link brought back into this
+       basket (`cartLink`), in this same transaction */
+    await cartsRecovered(c, id, { key: body.cart, link: body.cartLink, email: v.email, phone: v.phone, number });
 
     /* the order is his account's, across every Bastah store, by his mobile (server/shoppers.ts): the account is made with
        his first order. Under a savepoint: it can never stop the order. */
