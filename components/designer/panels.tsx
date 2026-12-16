@@ -5945,10 +5945,11 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
       </div>
       {text(st.title, (title) => set({ title }), pp.nTitle, false, "title")}
       {text(st.accentWord, (accentWord) => set({ accentWord }), pp.nAccent)}
-      {text(st.text, (t) => set({ text: t }), pp.nText, false, "text", <SubFontField lang={lang} value={s.subFont} onChange={(subFont) => onChange({ ...s, subFont })} />)}
+      {/* a sentence, not a name: a text box like the other paragraphs (the 60-letter line cut it mid-word: "...special of") */}
+      {text(st.text, (t) => set({ text: t }), pp.nText, true, "text", <SubFontField lang={lang} value={s.subFont} onChange={(subFont) => onChange({ ...s, subFont })} />)}
       {text(st.button, (button) => set({ button }), pp.nButton)}
       {text(st.placeholder, (placeholder) => set({ placeholder }), pp.nPlaceholder)}
-      {text(st.thanks, (thanks) => set({ thanks }), pp.nThanks)}
+      {text(st.thanks, (thanks) => set({ thanks }), pp.nThanks, true)}
       <Part lang={lang} label={pp.nBg}>
         <div className="space-y-3">
           {st.inFooter && <Seg value={st.background ? "own" : "footer"} onChange={(k) => set({ background: k === "footer" ? "" : "#2b1b47" })} options={[{ key: "footer", label: footSignT[lang].footerColors }, { key: "own", label: pp.pickColor }]} />}
