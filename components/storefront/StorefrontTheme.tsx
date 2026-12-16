@@ -1264,7 +1264,27 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const linksHeader = config.nav.style === "links";
   /* the pill of links, or the search in its place while it is open (nothing at all with no links and no search) */
   const pillMiddle = searchOpen && h.showSearch ? "search" : navLinks.length ? "links" : null;
-  const [navOn, setNavOn] = useState(0);
+  /* The link lit in the chosen color is the one for where the shopper is: the category or the page open, or the product's
+     own link; on the home page none, until he presses a link to one of its parts (it then stays lit while he is on the
+     home page). In the designer the same; only with his header settings open and no link for the page shown, the first
+     link is lit, so he sees the color he picks. */
+  const [navPicked, setNavPicked] = useState<number | null>(null);
+  const onHome = pageId === null && productId === null && !(design ? null : ownCat) && !acct;
+  /* leaving the home page forgets the part he went to */
+  useEffect(() => {
+    if (!onHome) setNavPicked(null);
+  }, [onHome]);
+  const navHere = navLinks.findIndex((l) => {
+    if (l.menu || l.hole) return false;
+    const cat = design ? null : ownCat;
+    if (cat) return !!l.cat && l.cat.trim().toLowerCase() === cat.trim().toLowerCase();
+    if (l.cat || !l.to) return false;
+    const r = resolveLink(l.to);
+    if (pageId !== null) return r?.kind === "page" && r.id === pageId;
+    if (productId !== null) return r?.kind === "product" && String(r.id) === String(productId);
+    return false;
+  });
+  const navOn = navHere >= 0 ? navHere : onHome && navPicked !== null ? navPicked : design && navSpotted ? 0 : -1;
   /* The pill header: the name in a dark pill, the links in a white pill (the chosen one colored), and a round basket button */
   const pillBrand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className="inline-flex min-w-0 max-w-full items-center gap-2.5 px-5 py-2 text-xl font-extrabold" style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
@@ -1298,7 +1318,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         <a
           key={i}
           href={navA(l).href}
-          onClick={(e) => { goTo(e, l.to, l.cat); setNavOn(i); }}
+          onClick={(e) => { goTo(e, l.to, l.cat); setNavPicked(!l.cat && l.to && resolveLink(l.to)?.kind === "section" ? i : null); }}
           className="whitespace-nowrap px-4 py-1.5 transition duration-200 hover:-translate-y-0.5 hover:scale-105 hover:bg-black/[0.07] active:scale-95"
           style={{ borderRadius: "var(--sf-pill)", ...(linkColor(l.color, "#ffffff") ? { color: l.color } : {}), ...(i === navOn ? { background: config.nav.activeColor || "#ff8fb1", color: onColor(config.nav.activeColor || "#ff8fb1") } : {}) }}
         >
