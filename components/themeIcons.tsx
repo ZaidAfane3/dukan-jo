@@ -3,10 +3,10 @@
    Icons: full text in licenses/keyline-icons-LICENSE.txt.
 
    Two kinds, as in the mock-up:
-   - TwoTone: wherever an icon stands beside words (a button, a row, a heading). The icon rule (owner, 9 Dec): an espresso
+   - TwoTone: wherever an icon stands beside words (a button, a row, a heading). The icon rule (owner, 9 Dec): a Dark
      outline (--icon-line, Dark) at 1.5 over one pale shape (--icon-tint, Lavender tint), with nothing behind it (no tile).
-   - Glyph: one colour, for the small round buttons (rename, preview, close) and on dark or orange surfaces (the picture's
-     dark «معاينة» label, the orange «مميّز» pill), where a pale shape would not show. */
+   - Glyph: one colour, for the small round buttons (rename, preview, close) and on dark or Lavender surfaces (the picture's
+     dark «معاينة» label, the Lavender «مميّز» pill), where a pale shape would not show. */
 
 const LINE = "var(--icon-line)";
 const TINT = "var(--icon-tint)";
@@ -53,7 +53,7 @@ function tintOf(name: KLName): string {
 
 const svgProps = (size: number) => ({ viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true });
 
-/** A two-tone icon: espresso outline over one pale-orange shape, no tile */
+/** A two-tone icon: Dark outline over one Lavender-tint shape, no tile */
 export function TwoTone({ name, size = 20, className = "" }: { name: KLName; size?: number; className?: string }) {
   const tint = tintOf(name);
   return (

@@ -19,7 +19,7 @@ import type { EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./email
                            of one change (notify.ts emailStockNotices)
    - staffChangeEmail      the Diwan staff routes (app/api/diwan/staff), to the other owners
    - staffSigninCodeEmail, staffEmailApproveEmail, staffEmailCodeEmail, staffEmailChangedEmail   a staff member's own codes (server/staffSignin.ts)
-   - cartReminderEmail     server/storeCarts.ts, to a store's customer: the cart he left, when the merchant reminds him
+   - cartReminderEmail     server/storeCarts.ts, to a store's customer: the cart he left, sent by the store's automatic reminders
    - backInStockEmail      server/storeSignups.ts, to a store's customer: the product he asked about is back, when the merchant says so
    - campaignFoot          server/campaigns.ts, the line under a store's campaign email (the rest is the merchant's words)
    - dukkanCampaignFoot    server/merchantCampaigns.ts, the line under Bastah's own campaign to merchants
@@ -713,37 +713,89 @@ const arPieces = (n: number) => {
   return `${n} منتج`;
 };
 
-/** A reminder of the cart a customer left on a store, sent when the store's merchant asks (Marketing > Abandoned
-    carts), in the language the customer shopped in. `count`: pieces in the cart; `products`: their names (the first
-    three are named); `url`: the store's address that fills his basket again. The store's name and its products'
-    names are the merchant's words, each kept apart on one short line (line). Nothing about the customer is in it.
-    `foot`: the line under the email (why it came, and that the reminders stop by themselves). */
-export function cartReminderEmail(lang: EmailLang, p: { store: string; count: number; products: string[]; url: string }): EmailWords & { foot: string } {
+/** A store's automatic reminder of the cart its customer left (server/storeCarts.ts, sent by the reminders sweep; the
+    merchant's preview on Marketing > Automatic reminders is drawn from this same function), in the language he shopped
+    in. What is in it is the merchant's choice (components/cartReminderRules.ts):
+    - `message`: his own short words, on top (plain text, a paragraph per line; none when he wrote none in this language);
+    - `items`: the cart's products with their pictures, quantities and prices and the cart's total, as a receipt
+      (left out: the first few products are named in the text instead);
+    - `code`: one of his discount codes, in the small box under the text;
+    and always the «أكمل طلبك» button back to the cart (`url` fills the basket again). `max`: the most reminders this cart
+    can get from the store, said in the line under the email. The store's and the products' names are the merchant's
+    words, each kept apart on one line (line). */
+export function cartReminderEmail(
+  lang: EmailLang,
+  p: {
+    store: string;
+    count: number;
+    products: string[];
+    url: string;
+    items?: { name: string; qty: number; price: number | string; size?: string; colour?: { ar?: string; en?: string } | null; image?: string }[] | null;
+    total?: number | string;
+    message?: string;
+    code?: string;
+    max: number;
+  },
+): EmailWords & { foot: string } {
+  const ar = lang === "ar";
   const store = line(p.store, 80);
   const shown = p.products.slice(0, 3).map((x) => line(x, 60)).filter(Boolean);
   const more = p.products.length > shown.length;
-  const button = { label: lang === "ar" ? "العودة إلى سلتي" : "Back to my cart", url: p.url };
-  if (lang === "ar") {
+  const button = { label: ar ? "أكمل طلبك" : "Complete your order", url: p.url };
+  const code = p.code ? line(p.code, 30) : "";
+  /* his words, a paragraph per line, each line kept apart from the sentence direction around it */
+  const message = (p.message ?? "").split("\n").map((x) => x.trim()).filter(Boolean).map((x) => `⁨${x}⁩`);
+  const list = (p.items ?? []).filter((it) => it && Number(it.qty) > 0);
+  const receipt: EmailReceipt | undefined = list.length
+    ? (() => {
+        const items: ReceiptItem[] = list.slice(0, RECEIPT_ITEMS.full).map((it) => {
+          const colour = it.colour ? line(colourName(it.colour, lang), 30) : "";
+          const note = [it.size ? (ar ? `المقاس: ${line(it.size, 30)}` : `Size: ${line(it.size, 30)}`) : "", colour ? (ar ? `اللون: ${colour}` : `Colour: ${colour}`) : ""].filter(Boolean).join(" · ");
+          const image = imageOf(it.image);
+          return { name: line(it.name, PRODUCT_MAX.name), ...(note ? { note } : {}), qty: Number(it.qty), price: jod(roundFils(Number(it.qty) * Number(it.price)), lang), ...(image ? { image } : {}), initial: initialOf(it.name) };
+        });
+        const rest = list.slice(items.length);
+        const moreRow: ReceiptRow | undefined = rest.length
+          ? { label: ar ? `منتجات أخرى (${rest.length})` : `${rest.length} more ${rest.length === 1 ? "product" : "products"}`, value: jod(roundFils(rest.reduce((k, it) => k + Number(it.qty) * Number(it.price), 0)), lang) }
+          : undefined;
+        const total = p.total ?? roundFils(list.reduce((k, it) => k + Number(it.qty) * Number(it.price), 0));
+        return { store: line(p.store, 60), title: ar ? "سلتك" : "Your cart", facts: [], items, ...(moreRow ? { more: moreRow } : {}), sums: [], total: { label: ar ? "المجموع" : "Total", value: jod(total, lang) } };
+      })()
+    : undefined;
+  /* at most `max` emails about this cart: "رسالة واحدة", "رسالتين", "3 رسائل" */
+  const max = Math.max(1, Math.floor(p.max) || 1);
+  if (ar) {
     const names = shown.length ? `: ${shown.join("، ")}${more ? "…" : ""}` : "";
+    const most = max === 1 ? "رسالة واحدة" : max === 2 ? "رسالتين" : max <= 10 ? `${max} رسائل` : `${max} رسالة`;
     return {
       subject: `سلتك في ${store} بانتظارك`,
       heading: "سلتك بانتظارك",
-      text:
-        `ما زال في سلتك في ${arStore(store)} ${arPieces(p.count)}${names}.\n` +
+      text: [
+        ...message,
+        receipt ? `ما زالت منتجاتك في سلتك في ${arStore(store)} بانتظارك.` : `ما زال في سلتك في ${arStore(store)} ${arPieces(p.count)}${names}.`,
+        ...(code ? [`استخدم كود الخصم ${code} عند إكمال طلبك.`] : []),
         "اضغط الزر لتعود إلى سلتك وتكمل طلبك. قد تتغير الأسعار أو الكميات المتوفرة قبل أن تطلب.",
+      ].join("\n"),
+      ...(receipt ? { receipt } : {}),
+      ...(code ? { details: [{ label: "كود الخصم", value: code }] } : {}),
       button,
-      foot: "وصلتك هذه الرسالة لأنك كتبت بريدك الإلكتروني عند الطلب في هذا المتجر ولم تكمله. لن تصلك أكثر من 3 رسائل عن هذه السلة، وتتوقف إذا أكملت طلبك أو أفرغت سلتك. أُرسلت عبر بسطة، ولا يُستقبل الرد عليها.",
+      foot: `وصلتك هذه الرسالة لأنك كتبت بريدك الإلكتروني عند الطلب في هذا المتجر ولم تكمله. لن تصلك أكثر من ${most} عن هذه السلة، وتتوقف إذا أكملت طلبك أو أفرغت سلتك. أُرسلت عبر بسطة، ولا يُستقبل الرد عليها.`,
     };
   }
   const names = shown.length ? `: ${shown.join(", ")}${more ? "…" : ""}` : "";
   return {
     subject: `Your cart at ${store} is waiting`,
     heading: "Your cart is waiting",
-    text:
-      `You still have ${p.count === 1 ? "1 item" : `${p.count} items`} in your cart at ${store}${names}.\n` +
+    text: [
+      ...message,
+      receipt ? `Your products are still waiting in your cart at ${store}.` : `You still have ${p.count === 1 ? "1 item" : `${p.count} items`} in your cart at ${store}${names}.`,
+      ...(code ? [`Use the discount code ${code} when you finish your order.`] : []),
       "Press the button to go back to your cart and finish your order. Prices and stock may change before you order.",
+    ].join("\n"),
+    ...(receipt ? { receipt } : {}),
+    ...(code ? { details: [{ label: "Discount code", value: code }] } : {}),
     button,
-    foot: "You got this email because you typed it at checkout on this store and didn't finish your order. You'll get at most 3 emails about this cart, and they stop once you order or empty your cart. Sent through Bastah; replies aren't read.",
+    foot: `You got this email because you typed it at checkout on this store and didn't finish your order. You'll get at most ${max === 1 ? "1 email" : `${max} emails`} about this cart, and they stop once you order or empty your cart. Sent through Bastah; replies aren't read.`,
   };
 }
 

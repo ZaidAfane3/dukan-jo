@@ -20,6 +20,7 @@ import { CLIQ_LEVEL, commissionOf, daysText, deliveredText, hoursText, ordersTex
 import { Bank, FILE_MAX, growIn, Icon, IC, Line, money, payByText, reduced, shrinkOut, TICK, TT, wait, WalletGlyph, WalletToast, X_PATH, ZIG_POINTS, type IconKey, type Lang, type WalletToastMsg } from "./walletBits";
 import Link from "next/link";
 import "./wallet.css";
+import { EmptyState } from "./dash/EmptyState";
 
 /* The merchant's Wallet («المحفظة»): his store's money, as the owner approved it on 12 Dec 2026 (the mock-up
    redesign/wip/payments.js, its words word for word). Customers pay him directly; Bastah never holds their money. He owes
@@ -692,7 +693,7 @@ function Figures({ w, d, when }: { w: W; d: WalletData; when: string }) {
 
 
 /* ---------- the commission due (all time; it never follows the period) ---------- */
-/* a magnifier over a receipt (the objection button), two-tone: the lens is the one cream-orange shape */
+/* a magnifier over a receipt (the objection button), two-tone: the lens is the one Lavender-tint shape */
 const AuditIcon = () => (
   <TT
     size={18}
@@ -871,8 +872,8 @@ function Methods({ w, d, lang, flip, fresh }: { w: W; d: WalletData; lang: Lang;
                 <p>{m.how}</p>
               </div>
             );
-          /* CliQ before the Silver card: a cream veil with its logo and the orders still to go; the tile keeps its size */
-          /* the level-up replay («شاهد الترقية»): a preview of CliQ opening (its veil fades, its switch turns on, an orange
+          /* CliQ before the Silver card: a pale veil with its logo and the orders still to go; the tile keeps its size */
+          /* the level-up replay («شاهد الترقية»): a preview of CliQ opening (its veil fades, its switch turns on, a Lavender
              ring), never a real change; the tile is locked again afterwards */
           if (k === "cliq" && !d.level.cliqOpen && fresh !== "done")
             return (
@@ -1072,7 +1073,7 @@ function Payments({ w, d, lang, tab, setTab, sectionRef, from, to }: {
             ) : (
               <tr>
                 <td colSpan={6} className="none">
-                  {tab === "due" ? t("لا عمولة مستحقة عليك الآن.", "No commission due right now.") : t("لا دفعات بهذه الطريقة بعد.", "No payments with this method yet.")}
+                  <EmptyState compact icon="coin" hint={tab === "due" ? t("لا عمولة مستحقة عليك الآن.", "No commission due right now.") : t("لا دفعات بهذه الطريقة بعد.", "No payments with this method yet.")} />
                 </td>
               </tr>
             )}
@@ -1199,7 +1200,7 @@ function ModalHost({ modal, w, d, lang, close, payBtnRef, sent, replayed }: {
 const RING_R = 58;
 const RING_C = 2 * Math.PI * RING_R;
 /* the level-up replay's stages on the page, after the card pop-up closed: CliQ's veil fading ("opening"), then its tile
-   open and switched on with a short orange ring ("done"); "idle" when no replay is running */
+   open and switched on with a short Lavender ring ("done"); "idle" when no replay is running */
 type Fresh = "idle" | "opening" | "done";
 
 function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang; onReplayed: () => void }) {
@@ -1226,7 +1227,7 @@ function CardModal({ w, d, lang, onReplayed }: { w: W; d: WalletData; lang: Lang
   const left =
     nx === null ? t("وصلت إلى أعلى بطاقة", "You're on the highest card") : n >= steps[nx] ? `${t("وصلت إلى ", "You reached ")}${w.level(nx).card}` : `${ordersText(steps[nx] - n, lang)}${t(" حتى ", " to ")}${w.level(nx).card}`;
 
-  /* from the Orange card one delivered order before Silver; the ring fills; Orange fades into Silver; «فُتح كليك تلقائيًا»;
+  /* from the Purple card one delivered order before Silver; the ring fills; Purple fades into Silver; «فُتح كليك تلقائيًا»;
      then the pop-up closes and the page shows CliQ opening (Wallet: `fresh`). Reduced motion: straight to Silver. */
   const replay = async () => {
     if (busy) return;

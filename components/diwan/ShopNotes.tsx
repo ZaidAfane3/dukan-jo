@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useSaveState } from "../StatefulButton";
-import { area, LoadMore, SaveBtn, send, useFmt, useMore, useT } from "./ui";
+import { area, Busy, Empty, LoadMore, SaveBtn, send, useFmt, useMore, useT } from "./ui";
+import { NotesSkeleton } from "./skeletons";
 
 /* The team's internal notes about one store (the redesign mock-up's store panel, html:1423 «ملاحظات داخلية»): each a
    yellow sticky note with its writer's name after a dash («— رما»), newest first (50 at a time, then «عرض المزيد» /
@@ -72,7 +73,7 @@ export function ShopNotes({ shopId }: { shopId: string }) {
           ))}
         </div>
       ) : (
-        s.data && <p className="text-[13px] text-dk-muted">{t("No notes about this store yet.", "لا ملاحظات عن هذا المتجر بعد.")}</p>
+        s.data ? <Empty title={t("No notes about this store yet.", "لا ملاحظات عن هذا المتجر بعد.")} compact /> : <Busy><NotesSkeleton /></Busy>
       )}
       {/* the older notes, past the first 50 */}
       <LoadMore s={s} />

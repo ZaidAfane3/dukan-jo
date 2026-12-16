@@ -50,8 +50,10 @@ export type ShipOrder = {
   createdAt: string;
   status: string;
   ship: { state: ShipState; note: string | null; at: string | null; by: string | null };
-  store: { id: string; name: string; slug: string | null; phone: string; pickupCity: string; pickupAddress: string };
-  customer: { name: string; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null };
+  /* courierNote: the merchant's standing note for the courier at pickup (Delivery options), "" when none */
+  store: { id: string; name: string; slug: string | null; phone: string; pickupCity: string; pickupAddress: string; courierNote: string };
+  /* note: the customer's note to the store; deliveryNote: his note for the courier, typed at checkout */
+  customer: { name: string; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null; deliveryNote: string | null };
   items: { name: string; qty: number; size?: string; /* the colour chosen: its names */ colour?: { ar: string; en: string } }[];
   total: number;
   delivery: number;
@@ -92,9 +94,9 @@ export async function listShipOrders(tab: ShipTab, q: string, before: string | n
   const [rows, counts] = await Promise.all([
     pool.query(
       `SELECT o.id, o.number, o.created_at, o.status, o.items, o.delivery_fee, o.total, o.payment_method, o.payment_status,
-              o.customer_name, o.customer_phone, o.customer_email, o.city, o.address, o.notes,
+              o.customer_name, o.customer_phone, o.customer_email, o.city, o.address, o.notes, o.delivery_note,
               o.ship_state, o.ship_note, o.ship_at, o.ship_level, ${RANK_SQL} AS rank, st.name AS ship_by_name,
-              s.account_id AS shop_id, s.name AS shop_name, s.slug, s.phone AS shop_phone, s.pickup_city, s.pickup_address
+              s.account_id AS shop_id, s.name AS shop_name, s.slug, s.phone AS shop_phone, s.pickup_city, s.pickup_address, s.courier_note
          ${from} LEFT JOIN staff st ON st.id = o.ship_staff ${where} AND ${TAB_SQL[tab]}${after}
         ORDER BY ${fastest ? `${RANK_SQL}, ` : ""}o.id DESC LIMIT ${PAGE + 1}`,
       listParams,
@@ -142,8 +144,9 @@ function shipRow(r: Record<string, any>): ShipOrder {
       phone: String(r.shop_phone ?? ""),
       pickupCity: String(r.pickup_city ?? ""),
       pickupAddress: String(r.pickup_address ?? ""),
+      courierNote: String(r.courier_note ?? ""),
     },
-    customer: { name: String(r.customer_name ?? ""), phone: text(r.customer_phone), email: text(r.customer_email), city: text(r.city), address: text(r.address), note: text(r.notes) },
+    customer: { name: String(r.customer_name ?? ""), phone: text(r.customer_phone), email: text(r.customer_email), city: text(r.city), address: text(r.address), note: text(r.notes), deliveryNote: text(r.delivery_note) },
     items,
     total: Number(r.total),
     delivery: Number(r.delivery_fee),

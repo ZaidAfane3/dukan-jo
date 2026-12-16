@@ -16,7 +16,7 @@ import "./shipSlide.css";
    3. shipping, "at the door": the scooter pulls up at a house and the customer waves from the open door, with the four
       steps on one thin ruler line under it (shipSlide.css, the owner's spec of 16 Dec 2026).
    It is a picture only (aria-hidden). Its texts are in content.ts (signup.side), its look in globals.css (.sp): the
-   dark "Espresso" colours (a design of its own, the site has no dark mode), with light cards. A language switch keeps the page it is
+   dark Dark/Royal purple colours (a design of its own, the site has no dark mode), with light cards. A language switch keeps the page it is
    on: Prefs.tsx slides it out and back in ([data-lang-slide]). Below 1024 px it isn't shown. */
 
 /* the journey's page is 0.9 s shorter since its steps start sooner (owner, 16 Dec 2026): the end stays on screen as long */

@@ -27,7 +27,7 @@ import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { Tilt } from "./ui";
 import { latin } from "./digits";
 import { isJordanMobile, jordanMobile, savedMobile, shownMobile, typedPhone } from "./phone";
-import { cleanFileName, cleanLine, cleanLines, cleanMoney, imageRules, initialOf, isMediaUrl, isNewSlug, isPickupAddress, isSlug, latinName, normalizeHex, slugDropped, slugDroppedText, SLUG_RULE, typedSlug, uploadProblemFor, visibleLength, type UploadProblem } from "./safe";
+import { cleanFileName, cleanLine, cleanLines, cleanMoney, imageRules, initialOf, isMediaUrl, isNewSlug, isPickupAddress, isSlug, normalizeHex, slugDropped, slugDroppedText, SLUG_RULE, typedSlug, uploadProblemFor, visibleLength, type UploadProblem } from "./safe";
 import { ACCOUNT_LIMITS, reservedSlugError, savedPhone } from "./safeAccount";
 import { pickPicture, toSavedLogo } from "./designer/image";
 import { ImageCropper } from "./ImageCropper";
@@ -37,7 +37,7 @@ import { merchantCall, onServer } from "./merchantApi";
 import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, syncProofPartner, usePartnerProofs, type ProofFile } from "./partnerProofs";
 import { loadConfig, saveConfig, storeIsLive } from "./storefront/storage";
 import { StorefrontTheme } from "./storefront/StorefrontTheme";
-import { liveMissing, SellNeeds, sellWords, ShipDefaultNote, storeLiveNow, useSellReady } from "./ReadyToSell";
+import { useSellReady } from "./ReadyToSell";
 import { ProductPhoto } from "./storefront/NoPhoto";
 import { dropUndos, offerUndo } from "./undo";
 import { PRODUCT_MAX, typedMoney } from "./records";
@@ -55,10 +55,11 @@ import { merchantMoney } from "./moneyText";
 
 const TOTAL_TASKS = 6;
 const MAX_DESCRIPTION = 200;
-/* espresso and light orange in place of the old dark teal and mint (owner, 14 Dec); purple brand 16 Dec 2026: the brand
-   ones follow the palette (Lavender, Dark, Emerald in place of orange, espresso and light orange). A store colour is saved
-   as a hex code, so these stay hex */
-const SWATCHES = ["#ae72ff", "#1f0433", "#0b6b4a", "#8b2f35", "#e0a94e", "#9eec98", "#5b8dd6", "#e06070"];
+/* Merchant colour choices, owner 16 Dec 2026: a fresh set with none of the old Dukkan orange, espresso browns or
+   mint/teal. Bastah's Lavender first, then Dark, Cobalt, Raspberry, Sunflower, Emerald, Sky and Forest. Each one reads
+   with white or Dark words (onColor in components/storefront/parts.tsx): the dark ones carry white (4.5:1 or more), the
+   light ones Dark. A store colour is saved as a hex code, so these stay hex. */
+const SWATCHES = ["#ae72ff", "#1f0433", "#2f54c8", "#b0265e", "#f5c842", "#9eec98", "#7cc4f5", "#2e7d32"];
 
 type LogoFile = { url: string; name: string; size: string };
 
@@ -155,20 +156,6 @@ function colorFromImage(url: string): Promise<string | null> {
 
 function formatSize(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-/** "Olive & Co" -> "olive-co". A long name is shortened at the end of a whole word (never "olive-and-compan"); only a
-    single word longer than the limit is cut. */
-function slugify(value: string): string {
-  /* an Arabic name is spelled in Latin letters first, so it gets a suggestion too */
-  const full = latinName(value)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  if (full.length <= 30) return full;
-  const cut = full.slice(0, 31);
-  const lastBreak = cut.lastIndexOf("-");
-  return (lastBreak >= 3 ? cut.slice(0, lastBreak) : full.slice(0, 30)).replace(/-+$/, "");
 }
 
 /* ====================================================================
@@ -333,7 +320,7 @@ function PreviewPanel({ hint, children }: { hint: string; children: React.ReactN
   );
 }
 
-/* an espresso shadow at the old teal shadow's strength (a teal one showed as a blue-grey haze under the orange card) */
+/* a Dark shadow at the old shadow's strength (a coloured one showed as a haze under the brand card) */
 const card3d = "rounded-2xl bg-card shadow-[0_28px_55px_-25px_rgb(var(--dark)/0.5)]";
 
 /* ====================================================================
@@ -819,8 +806,7 @@ function LinkStep({ store, onSave }: StepProps) {
   const valid = (slug !== "" && slug === store.slug && isSlug(slug)) || isNewSlug(slug);
   /* Wrong after he leaves the field, or still empty after he pressed Save */
   const showError = (!valid && ((touched && slug !== "") || tried)) || (taken !== "" && taken === slug) || (reserved !== "" && reserved === slug);
-  const suggestion = slugify(store.name);
-  const canSuggest = isNewSlug(suggestion) && suggestion !== slug;
+  /* no link is suggested to him (no «استخدم …» from the store name, no example links): he types his own (owner, 16 Dec 2026) */
 
   const clean = typedSlug;
   /* he typed something a link can't hold (Arabic letters, symbols): say so instead of dropping it silently */
@@ -866,14 +852,7 @@ function LinkStep({ store, onSave }: StepProps) {
             </FieldError>
           ) : dropped ? (
             <p role="status" className="mt-2 text-xs text-amber-700">{slugDroppedText[lang]}</p>
-          ) : (
-            <p dir="ltr" className="mt-2 text-xs text-muted">{c.link.examples}</p>
-          )}
-          {canSuggest && (
-            <button type="button" onClick={() => { setSlug(suggestion); setDropped(false); }} className="mt-3 rounded-full border border-primary/40 px-3 py-1 text-xs font-semibold text-primary transition hover:bg-ink hover:text-onink">
-              {c.link.suggest} <span dir="ltr">{c.link.prefix}{suggestion}</span>
-            </button>
-          )}
+          ) : null}
         </div>
         <SaveButton
           onClick={async () => {
@@ -1106,7 +1085,7 @@ function ProductStep({ store, onSave }: StepProps) {
             className={`flex items-center gap-4 rounded-2xl border-2 bg-card p-4 text-start transition ${kind === k ? "border-primary shadow-md" : "border-fg/10 hover:-translate-y-0.5 hover:border-primary/50"}`}
           >
             {/* The chosen kind: thick border and a tick; its icon is two-tone with nothing behind it (the icon rule), its
-                pale shape turning orange */}
+                pale shape turning Lavender */}
             <span className={`grid shrink-0 place-items-center transition ${kind === k ? "[--icon-tint:rgb(var(--lavender))]" : ""}`}><TwoTone icon={KIND_ICONS[k]} /></span>
             <span className="min-w-0 flex-1">
               <span className="block font-bold">{kw.names[k]}</span>
@@ -1442,7 +1421,9 @@ function ShippingStep({ store, onSave }: StepProps) {
       }
       /* the Bastah Ship speeds he already offers (Delivery page) stay as they are: this step doesn't ask about them */
       const speeds = loadSetup()?.shipping?.mode === "seen" ? loadSetup()?.shipping?.speeds : undefined;
-      onSave({ pickup, pays, shipping: { mode: "seen", kind: 0, name: s.seenName, phone: "", proofs: [], city, address: cleanLine(address, ACCOUNT_LIMITS.address), ...(speeds?.length ? { speeds } : {}) } });
+      /* and so does his note for Bastah Ship's courier (Delivery page «ملاحظات لمندوب التوصيل») */
+      const courierNote = loadSetup()?.shipping?.mode === "seen" ? loadSetup()?.shipping?.courierNote : undefined;
+      onSave({ pickup, pays, shipping: { mode: "seen", kind: 0, name: s.seenName, phone: "", proofs: [], city, address: cleanLine(address, ACCOUNT_LIMITS.address), ...(speeds?.length ? { speeds } : {}), ...(courierNote ? { courierNote } : {}) } });
     };
     return (
       <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_1.15fr]">
@@ -1758,19 +1739,10 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
   }, []);
   const url = storeUrl(slug);
   const ghost = "inline-flex h-11 items-center rounded-xl border border-primary/60 px-5 text-sm font-semibold text-primary transition hover:bg-ink hover:text-onink";
-  /* not ready to sell (safeOrder readyToSell): no "your store is live" yet, but what is missing, each a link to fix it.
-     A store already live stays live: the list then says customers can't complete an order, unless it delivers with
-     Bastah Ship by default (ReadyToSell shipsByDefault): that is said instead, asking him to choose */
-  if (sell.read && !sell.ok) {
-    const live = storeLiveNow();
-    const missing = liveMissing(sell.missing, live && sell.shipDefault);
-    return (
-      <div className="mt-8 space-y-3">
-        {missing.length > 0 && <SellNeeds lang={lang} missing={missing} why={sell.why} title={live ? sellWords[lang].liveNotReady : undefined} />}
-        {live && sell.shipDefault && <ShipDefaultNote lang={lang} />}
-      </div>
-    );
-  }
+  /* not ready to sell (safeOrder readyToSell): no "your store is live" yet. (No standing «متجرك غير جاهز للبيع بعد»
+     list here: deleted, owner 16 Dec 2026; nothing delivers by default either: he chooses on Delivery options, owner
+     16 Dec 2026. Opening the store says what is missing.) */
+  if (sell.read && !sell.ok) return null;
   return (
     <section className="mt-8 rounded-3xl border border-primary/40 bg-primary/5 p-6 text-center sm:p-8" aria-labelledby="ob-live-title">
       <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-ink text-onink" aria-hidden>

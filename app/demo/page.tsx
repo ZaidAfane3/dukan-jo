@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { DashSkeleton } from "@/components/DashSkeleton";
+import { DemoSkeleton } from "./DemoSkeleton";
 import { startDemo } from "@/components/demoSandbox";
 import { usePrefs } from "@/components/Prefs";
 
@@ -29,5 +29,5 @@ export default function DemoPage() {
     /* A full load, so every page starts from the tour's data */
     window.location.replace("/dashboard");
   }, [lang, router]);
-  return <DashSkeleton variant="home" />;
+  return <DemoSkeleton />;
 }

@@ -7,9 +7,9 @@
    - the popover pops from the field's edge: opacity 0 → 1, scale .96 → 1 on a 520/38/0.7 spring; it opens above the field
      when there is no room under it, and leaves with opacity 0, scale .97 in 100 ms;
    - a month change slides the title and the day grid 24 px and cross-fades them (460/38/0.7), mirrored in Arabic;
-   - the picked day's orange pill glides from the old day to the new one (a shared layout id, same spring), the number
+   - the picked day's Lavender pill glides from the old day to the new one (a shared layout id, same spring), the number
      dips to .9 while pressed, and the popover closes 160 ms later, handing focus back to the field.
-   Bastah's additions (as the mock-up): Espresso colours, Arabic (right to left, the week starts on Saturday, Jordan's week)
+   Bastah's additions (as the mock-up): the purple palette, Arabic (right to left, the week starts on Saturday, Jordan's week)
    and English (from Sunday), a range mode for start / end pairs (two months side by side, the band between the days, a
    preview band while choosing the end), and a year / month grid (date of birth). Styles: components/dash/date-picker.css. */
 
@@ -125,11 +125,14 @@ type CalendarProps = {
   /** range: the new start and end, and which one the next pick fills */
   onRange?: (from: Date | null, to: Date | null, phase: Phase) => void;
   onClose: (focusBack: boolean) => void;
+  /** colours for the popover (its --dp-* variables, a font): a store's own colours on its pages (the popover is drawn
+      outside the page's own elements, so it can't read their variables) */
+  tone?: React.CSSProperties;
 };
 
 type Layer = "days" | "years" | "months";
 
-function Calendar({ lang, range, birth, from, to, phase, min, max, clearable = true, anchor, onSingle, onRange, onClose }: CalendarProps) {
+function Calendar({ lang, range, birth, from, to, phase, min, max, clearable = true, anchor, onSingle, onRange, onClose, tone }: CalendarProps) {
   const w = WORDS[lang];
   const rtl = lang === "ar";
   const reduce = !!useReducedMotion();
@@ -534,7 +537,7 @@ function Calendar({ lang, range, birth, from, to, phase, min, max, clearable = t
       role="dialog"
       aria-label={range ? w.chooseDates : w.chooseDate}
       dir={rtl ? "rtl" : "ltr"}
-      style={{ left: -9999, top: 0 }}
+      style={{ left: -9999, top: 0, ...tone }}
       initial={reduce ? false : { opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1, transition: reduce ? NONE : POP }}
       exit={reduce ? { opacity: 0, transition: NONE } : { opacity: 0, scale: 0.97, transition: { duration: 0.1, ease: "easeOut" } }}
@@ -697,11 +700,13 @@ export type DatePickerProps = {
   "aria-label"?: string;
   "aria-describedby"?: string;
   "aria-invalid"?: boolean;
+  /** the popover's colours (see CalendarProps tone): a store page passes its own */
+  tone?: React.CSSProperties;
 };
 
 export function DatePicker({
   value, onChange, min, max, name, id, disabled, required, placeholder, lang: langProp, mode = "date", clearable = true, className = "",
-  "aria-label": ariaLabel, "aria-describedby": describedBy, "aria-invalid": invalid,
+  "aria-label": ariaLabel, "aria-describedby": describedBy, "aria-invalid": invalid, tone,
 }: DatePickerProps) {
   const prefs = usePrefs();
   const lang: Lang = langProp ?? (prefs.lang === "en" ? "en" : "ar");
@@ -767,6 +772,7 @@ export function DatePicker({
                 anchor={anchor}
                 onSingle={(x) => onChange(iso(x))}
                 onClose={close}
+                tone={tone}
               />
             )}
           </AnimatePresence>,

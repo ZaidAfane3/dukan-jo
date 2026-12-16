@@ -5,7 +5,7 @@ import { AudiencePicker, audienceBody, audienceForm, blankAudience, useAudienceT
 import { HomeSketch, MockDashboard, PageSketch, PreviewPanel, type Look } from "@/components/diwan/MerchantPreview";
 import { THEME_CATALOG } from "@/components/diwan/themeCatalog";
 import { RunTabs, StartAgain, type RunView } from "@/components/diwan/pastRuns";
-import { Accent, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, reachOf, SavedNote, send, useApi, useCreateOnce, useFmt, useJustSaved, useMore, useStaff, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { PopupsSkeleton } from "@/components/diwan/skeletons";
 import { content } from "@/components/content";
@@ -153,10 +153,10 @@ export default function PopupsPage() {
                   <SavedNote note={form ? null : js.note} />
                   <div className="space-y-3">
                     {js.rows(d.popups).length === 0 && !form && (
-                      <div className={`${card} text-center`}>
-                        <p className="font-semibold">{t("No drafts, nothing showing or scheduled.", "لا مسودات، ولا نوافذ ظاهرة أو مجدولة.")}</p>
-                        <p className="mt-1 text-sm text-muted">{t("Make one to tell merchants about an offer or something new. Ended ones are under Past.", "أنشئ واحدة لتخبر التجار بعرض أو بشيء جديد. المنتهية في «السابقة».")}</p>
-                      </div>
+                      <Empty
+                        title={t("No drafts, nothing showing or scheduled.", "لا مسودات، ولا نوافذ ظاهرة أو مجدولة.")}
+                        sub={t("Make one to tell merchants about an offer or something new. Ended ones are under Past.", "أنشئ واحدة لتخبر التجار بعرض أو بشيء جديد. المنتهية في «السابقة».")}
+                      />
                     )}
                     {js.rows(d.popups).map((r) => <PopupRow key={r.id} r={r} shops={d.shops} ring={js.ring(r.id)} onEdit={() => edit(r, d.shops)} reload={reloadBoth} />)}
                   </div>
@@ -172,7 +172,7 @@ export default function PopupsPage() {
             return (
               <>
                 <div className="space-y-3">
-                  {d.rows.length === 0 && <p className={`${card} text-center text-sm text-muted`}>{t("No past pop-ups yet.", "لا توجد نوافذ سابقة بعد.")}</p>}
+                  {d.rows.length === 0 && <Empty title={t("No past pop-ups yet.", "لا توجد نوافذ سابقة بعد.")} />}
                   {d.rows.map((r) => <PopupRow key={r.id} r={r} shops={shops} past onCopy={() => copy(r, shops)} reload={reloadBoth} />)}
                 </div>
                 <LoadMore s={past} />
@@ -228,7 +228,7 @@ function PopupRow({ r, shops, past, ring = "", onEdit, onCopy, reload }: { r: Ro
             // eslint-disable-next-line @next/next/no-img-element
             <img src={pic} alt="" className="h-full w-full object-cover object-top" />
           ) : (
-            <div className="grid h-full place-items-center bg-gradient-to-br from-primary/25 via-primary/10 to-amber-300/30 text-primary">
+            <div className="grid h-full place-items-center bg-gradient-to-br from-primary/25 via-primary/10 to-lavender-tint/40 text-primary">
               <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M7 10h10M7 14h6" /></svg>
             </div>
           )}

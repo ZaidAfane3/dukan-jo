@@ -30,7 +30,7 @@ export function FocusPicker({
   /* Called when he tries to change it while it is switched off (the platform tour) */
   onBlocked?: () => void;
   labels: { tall: string; square: string; wide: string; center: string; zoom?: string };
-  /* the product form's look (the mock-up): an orange point that glides, the picture and the three shapes side by side
+  /* the product form's look (the mock-up): a purple point that glides, the picture and the three shapes side by side
      (tall 3:4), no zoom slider, and "Back to the center" left to the form's own header row */
   plain?: boolean;
 }) {

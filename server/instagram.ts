@@ -11,7 +11,7 @@ import { shopLock } from "./storeOrders";
 
 /* «استيراد من إنستغرام» / "Import from Instagram" (owner, 15 Dec 2026). A merchant pastes the access token of his
    Instagram business or creator account, and his posts become hidden products:
-   the caption's first line the name, the rest the description, a price written clearly in it the price, the post's
+   the caption's first line the name, the whole caption the description (owner, 16 Dec 2026), a price written clearly in it the price, the post's
    pictures (each picture of a carousel, a video's cover) the product's pictures (components/instagramCaption.ts).
 
    Everything Instagram is asked happens here, on the server: the token is kept sealed (instagram_links,

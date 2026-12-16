@@ -245,11 +245,9 @@ export type Content = {
       hint: string;
       prefix: string;
       ph: string;
-      examples: string;
       invalid: string;
       errEmpty: string;
       previewHint: string;
-      suggest: string;
       fallback: string;
     };
   };
@@ -282,7 +280,6 @@ export type Content = {
     welcomeNoName: string;
     welcomeSub: string;
     /** the setup card: its pill, its title ({name}: the store's name, drawn in the script font) and «{done}/{total}» */
-    setupEyebrow: string;
     setupTitle: string;
     setupProgress: string;
     setupCta: string;
@@ -777,11 +774,9 @@ export const content: Record<Lang, Content> = {
         hint: "This is the link your customers use to visit your store.",
         prefix: STORE_PREFIX,
         ph: "your-store",
-        examples: `Examples: ${STORE_PREFIX}oud-house or ${STORE_PREFIX}amman-perfumes`,
         invalid: "Use 3 to 30 letters (a to z), numbers or hyphens. It can't start or end with a hyphen.",
         errEmpty: "Choose your store link.",
         previewHint: "Your store link appears in the browser tab and when your store is shared",
-        suggest: "Use",
         fallback: "your-store",
       },
     },
@@ -873,7 +868,6 @@ export const content: Record<Lang, Content> = {
       welcome: "Welcome back, {name}",
       welcomeNoName: "Welcome back",
       welcomeSub: "Here is how your store is doing today.",
-      setupEyebrow: "Store setup",
       setupTitle: "Launching {name}",
       setupProgress: "{done}/{total}",
       setupCta: "Start",
@@ -1358,11 +1352,9 @@ export const content: Record<Lang, Content> = {
         hint: "هذا هو الرابط الذي يستخدمه العملاء لزيارة متجرك.",
         prefix: STORE_PREFIX,
         ph: "your-store",
-        examples: `أمثلة: ${STORE_PREFIX}oud-house أو ${STORE_PREFIX}amman-perfumes`,
         invalid: "استخدم من 3 إلى 30 حرفًا لاتينيًا (a-z) أو أرقامًا أو شرطات، ولا يبدأ أو ينتهي بشرطة.",
         errEmpty: "اختر رابط متجرك.",
         previewHint: "يظهر رابط متجرك في تبويب المتصفح وعند مشاركة المتجر",
-        suggest: "استخدم",
         fallback: "your-store",
       },
     },
@@ -1454,7 +1446,6 @@ export const content: Record<Lang, Content> = {
       welcome: "حيّاك الله، {name}",
       welcomeNoName: "حيّاك الله",
       welcomeSub: "هذا ملخص أداء متجرك اليوم.",
-      setupEyebrow: "تجهيز المتجر",
       setupTitle: "رحلة إطلاق {name}",
       setupProgress: "{done}/{total}",
       setupCta: "ابدأ",

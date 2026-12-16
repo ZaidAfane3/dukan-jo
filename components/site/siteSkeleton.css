@@ -1,0 +1,54 @@
+/* The website's loading screens drawn from the real pages (components/site/SiteSkeleton.tsx): the header, the top of the
+   page and its first part are the page's own (home.css), so everything sits exactly where it will. Only what they show is
+   held back: every line of words becomes a bar of its own length (a thick strike in Line), the
+   logo, icons and pictures become quiet blocks or nothing, and the coloured bits (the label pill, the "Coming soon" tag,
+   the browser's three dots) turn grey. No orange, no brand colour: Silver and Line from app/globals.css. */
+[data-site-skeleton] { --sk-bar: rgb(var(--divider)); --sk-fill: rgb(var(--neutral)); }
+[data-site-skeleton] :is(.hdr, .sec--soft),
+[data-site-skeleton].sk-on-page { --sk-fill: rgb(var(--silver)); }
+[data-site-skeleton] *:not(svg, svg *),
+[data-site-skeleton] *::before,
+[data-site-skeleton] *::after {
+  -webkit-text-fill-color: transparent;
+  text-decoration-line: line-through !important;
+  text-decoration-style: solid !important;
+  text-decoration-thickness: 0.78em !important;
+  text-decoration-color: var(--sk-bar) !important;
+  text-decoration-skip-ink: none !important;
+  caret-color: transparent;
+}
+[data-site-skeleton] ::placeholder { color: transparent !important; -webkit-text-fill-color: transparent; }
+[data-site-skeleton] :is(img, video, picture, canvas, iframe, svg) { visibility: hidden !important; }
+/* the logo keeps its place as a block */
+[data-site-skeleton] .logo { background: var(--sk-bar); border-radius: 10px; }
+/* the small coloured pills and marks go grey */
+[data-site-skeleton] .eyebrow { background: var(--sk-fill) !important; }
+[data-site-skeleton] .eyebrow::before { background: var(--sk-bar) !important; }
+[data-site-skeleton] a[data-pricing]::after { background: var(--sk-fill) !important; border-color: transparent !important; }
+[data-site-skeleton] .bg-soft { background: var(--sk-fill) !important; }
+[data-site-skeleton] li::marker { color: transparent; }
+/* the calligraphic word is bigger and its font draws a strike much higher: its bar is painted instead, the height of the
+   title's bars and in line with them */
+[data-site-skeleton] .calli {
+  text-decoration-line: none !important;
+  background: linear-gradient(var(--sk-bar), var(--sk-bar)) 0 62% / 100% 0.61em no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+[data-site-skeleton] :is(.ind__ic, .ph) { background: var(--sk-fill) !important; border-color: transparent !important; }
+/* dark and coloured lines (the facts' top rule, the form's fields) go to Line */
+[data-site-skeleton] .fact { border-top-color: var(--sk-bar) !important; }
+[data-site-skeleton] :is(input, textarea) { border-color: var(--sk-bar) !important; }
+[data-site-skeleton] .browser__bar i { background: rgb(var(--divider)) !important; box-shadow: none !important; }
+/* a picture's place */
+[data-site-skeleton] .sk-fill { background: var(--sk-fill); }
+/* the reveal on scroll (home.css [data-rv]) would hide parts of a loading screen: they show at once */
+[data-site-skeleton] [data-rv] { opacity: 1 !important; transform: none !important; transition: none !important; }
+[data-site-skeleton] > * { animation: site-skeleton-pulse 1.4s ease-in-out infinite alternate; }
+@keyframes site-skeleton-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.72; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-site-skeleton] > * { animation: none; }
+}

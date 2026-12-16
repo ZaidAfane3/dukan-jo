@@ -198,8 +198,8 @@ export function ThemePreview({
   /* The frame around the window takes the theme's own colors (its background, with a touch of its accent), so each theme feels like itself */
   const backdrop = config
     ? (() => {
-        const bg = config.theme.background || "#f7f2ea";
-        const tint = config.theme.accent || config.theme.primary || config.theme.text || "#c9b48e";
+        const bg = config.theme.background || "rgb(var(--neutral))";
+        const tint = config.theme.accent || config.theme.primary || config.theme.text || "rgb(var(--lavender-tint))";
         return `linear-gradient(135deg, color-mix(in srgb, ${tint} 28%, ${bg}), ${bg} 55%, color-mix(in srgb, ${tint} 40%, ${bg}))`;
       })()
     : "linear-gradient(135deg, rgb(var(--silver)), rgb(var(--neutral)) 55%, rgb(var(--divider)))";
@@ -273,7 +273,7 @@ export function ThemePreview({
 
   return (
     <div className="rounded-2xl p-3 sm:p-5" style={{ background: backdrop }} onClickCapture={onClickCapture}>
-      <div className="overflow-hidden rounded-xl bg-white shadow-[0_30px_60px_-25px_rgba(28,26,23,0.55)] ring-1 ring-black/10">
+      <div className="overflow-hidden rounded-xl bg-white shadow-[0_30px_60px_-25px_rgb(var(--dark)/0.55)] ring-1 ring-black/10">
         {/* The browser's bar with the store's address */}
         <div dir="ltr" className="flex items-center border-b border-black/10 bg-dk-soft px-3 py-2">
           <span className="mx-auto flex h-6 w-4/5 min-w-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-white px-2 text-[11px] text-dk-muted ring-1 ring-black/5">

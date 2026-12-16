@@ -54,7 +54,7 @@
 .dk-gx-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .dk-gx-row.is-act { background: var(--gx-act); color: var(--gx-act-fg); }
 .dk-gx-row[aria-disabled="true"] { opacity: .4 !important; cursor: default; }
-/* the chosen row's orange dot */
+/* the chosen row's Lavender dot */
 .dk-gx-row > i { width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--brand)); flex: none; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -10,7 +10,7 @@ import { readSetting } from "@/server/settings";
 import { keepMediaInUse, movePicturesOut, sweepSoon } from "@/server/media";
 import { SHOP_KEYS, slugTaken, syncShop, touchShop } from "@/server/shops";
 import { bigStockUnlimited, mergeOnlineSales, ONLINE_KEYS, onlineRev, renumberHandOrders, sellPlatform, shopLock, sizesNamedTwice, type OnlineKey } from "@/server/storeOrders";
-import { liveMissing, readyToSell, shipsByDefaultFor, type SellNeed } from "@/components/safeOrder";
+import { liveMissing, readyToSell, type SellNeed } from "@/components/safeOrder";
 import { cleanThemeState, themeInUse, themeOwner } from "@/server/themeOwnership";
 import { stripPaidLooks } from "@/components/themeLooks";
 import { lightPage } from "@/components/storefront/lightPage";
@@ -438,9 +438,10 @@ async function save(req: NextRequest, a: SessionAccount): Promise<NextResponse> 
       const now = readyToSell(afterSetup, sellFor(afterSetup));
       const then = readyToSell(beforeSetup, sellFor(beforeSetup));
       /* a store that was live and is paused opens again by the rule that keeps a live store selling (safeOrder
-         liveMissing: setup steps left, or Bastah Ship by default, don't stop it); only going live the first time needs
+         liveMissing: setup steps left don't stop it; a way to get orders always counts, nothing delivers by default);
+         only going live the first time needs
          every setup step (testing S-1) */
-      const opening = before("seen-storefront") !== null ? liveMissing(now.missing, shipsByDefaultFor(afterSetup, platform.shipCities)) : now.missing;
+      const opening = before("seen-storefront") !== null ? liveMissing(now.missing) : now.missing;
       let hold: string[] = [];
       /* a live store's save is held only for what keeps it selling (a way to pay, a way to get orders): setup steps don't
          stop a live store, so a store that saved his own courier before a proof was asked (or puts it back with an Undo)

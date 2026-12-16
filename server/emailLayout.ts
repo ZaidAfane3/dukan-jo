@@ -8,10 +8,10 @@ import { SITE_HOST } from "@/components/siteAddress";
    owner's preview page.
 
    What an email looks like, top to bottom, on Bastah's purple palette (light only: there is no dark mode):
-   - the header: Bastah's full logo on light (public/brand/dukkan-email-logo.png, from public/brand/bastah-logo-on-light.svg;
+   - the header: Bastah's full logo on light (public/brand/bastah-email-logo.png, from public/brand/bastah-logo-on-light.svg;
      the name is part of the artwork, never typed beside it); a store's own
      email to its customers (a campaign, an order step, a cart reminder, back in stock) shows the store's name instead;
-   - a white card with a big cropped piece of the B mark in two opposite corners (public/brand/dukkan-email-corner-*.png,
+   - a white card with a big cropped piece of the B mark in two opposite corners (public/brand/bastah-email-corner-*.png,
      drawn by scripts/email-corners.mjs): the B's bottom-left part in the top corner at the end of the reading line, its
      upper-right part in the bottom corner at the start, so an Arabic email has them mirrored. Inside it: a short Lavender
      line and the heading in Readex Pro (the site's own heading font), a one-time code shown large when there is one,
@@ -124,12 +124,12 @@ const MONO = "'SFMono-Regular',Menlo,Consolas,'Courier New',monospace";
 /** Where the email's pictures live: Bastah's own site (public/brand/). The preview swaps this for its local copies. */
 export const EMAIL_BRAND_URL = `https://${SITE_HOST}/brand/`;
 /** The logo's address: Bastah's full logo on light (scripts/email-logo.mjs), a 303×168 PNG drawn at 101×56, sharp on phone screens */
-export const EMAIL_LOGO_URL = `${EMAIL_BRAND_URL}dukkan-email-logo.png`;
+export const EMAIL_LOGO_URL = `${EMAIL_BRAND_URL}bastah-email-logo.png`;
 /** Bastah's B alone in Purple (scripts/email-logo.mjs), a 42×42 PNG drawn at 14×14 beside "Powered by Bastah" (too small for the name) */
-export const EMAIL_MARK_URL = `${EMAIL_BRAND_URL}dukkan-email-b.png`;
+export const EMAIL_MARK_URL = `${EMAIL_BRAND_URL}bastah-email-b.png`;
 /* the corner pieces: 240px PNGs drawn at 120px (76px on a phone); "-rtl" is the mirrored pair for Arabic */
 const CORNER = 120;
-const cornerUrl = (where: "top" | "bottom", lang: EmailLang) => `${EMAIL_BRAND_URL}dukkan-email-corner-${where}${lang === "ar" ? "-rtl" : ""}.png`;
+const cornerUrl = (where: "top" | "bottom", lang: EmailLang) => `${EMAIL_BRAND_URL}bastah-email-corner-${where}${lang === "ar" ? "-rtl" : ""}.png`;
 
 const NAME = { ar: "بسطة", en: "Bastah" };
 const FOOT = {
@@ -249,7 +249,7 @@ function detailsBox(lang: EmailLang, details: EmailDetail[]): string {
 const PAPER = "#F3ECFF"; // Lavender wash (was the warm cream #FBF7F1, owner 16 Dec: "doesn't fit the new colouring")
 const SLIP_W = 460;
 const THUMB = 48;
-const brand = (f: string) => `${EMAIL_BRAND_URL}dukkan-email-receipt-${f}.png`;
+const brand = (f: string) => `${EMAIL_BRAND_URL}bastah-email-receipt-${f}.png`;
 const edgeImg = (where: "top" | "bottom") =>
   `<img src="${escapeHtml(brand(where))}" width="${SLIP_W}" height="12" alt="" style="display:block;width:100%;max-width:${SLIP_W}px;height:12px;border:0">`;
 const dashed = (pad = "14px 0") => `<div style="margin:${pad};height:0;line-height:0;font-size:0;border-top:1px dashed #DCC6FF">&nbsp;</div>`;

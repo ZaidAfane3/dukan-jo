@@ -103,7 +103,7 @@ const Cross = () => (
 
 /* No connection: a Wi-Fi fan with only its smallest band left, struck through. Drawn the dashboard's two-tone way
    (components/dash/Icon.tsx: the outline at 1.5 over one pale shape, --icon-tint, Lavender tint), the outline in the
-   button's text colour like the other icons: espresso on a light button, white on a dark one. */
+   button's text colour like the other icons: Dark on a light button, white on a dark one. */
 const NoSignal = () => (
   <svg {...svg} strokeWidth={1.5}>
     <path d="M12 20 8.5 16.43a5 5 0 0 1 7 0Z" fill="var(--icon-tint)" stroke="none" />

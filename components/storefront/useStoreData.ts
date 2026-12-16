@@ -11,7 +11,6 @@ import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
 import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
-import { storeIsLive } from "./storage";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
 import { noPhotoHue, WARM_HUE } from "./NoPhoto";
 import { PRODUCT_MAX, productCategories } from "../records";
@@ -264,8 +263,8 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     shipSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.speeds,
     freeSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.free,
     ownOptions: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.options,
-    /* his own preview of a live store goes by the same rule as its checkout: no choice saved, Bastah Ship (checkoutShipMode) */
-    shipMode: visitor ? visitor.setup.shipping?.mode ?? null : loadSetup()?.shipping?.mode ?? (storeIsLive() ? checkoutShipMode(loadSetup()) : null),
+    /* his own preview goes by the same rule as its checkout: no choice saved, no home delivery (checkoutShipMode) */
+    shipMode: visitor ? visitor.setup.shipping?.mode ?? null : checkoutShipMode(loadSetup()),
     ...(() => {
       const pays = visitor ? visitor.setup.pays : loadSetup()?.pays;
       return pays ? { pays } : {};

@@ -10,7 +10,7 @@ import { percentOf } from "./moneyText";
    A returned (refunded) order owes nothing. After payHours the commission is late with no further notice, then the grace
    period runs (graceDays). Pausing a store or going to court is only in the terms: nothing here does either.
 
-   The Bastah Card: a store's card rises with its delivered orders. Orange from the start (cash on delivery), Silver at
+   The Bastah Card: a store's card rises with its delivered orders. Purple from the start (cash on delivery), Silver at
    `silver` (it opens CliQ for the store's customers), Gold at `gold` and Black at `black` (perks coming soon). Card
    (Visa/Mastercard) and Apple Pay are "coming soon" and are not tied to the cards. */
 
@@ -19,10 +19,10 @@ export type LevelKey = (typeof LEVELS)[number];
 /** The card that opens CliQ (Silver) */
 export const CLIQ_LEVEL = 1;
 
-/** The delivered orders each card needs, Orange first (0) */
+/** The delivered orders each card needs, Purple first (0) */
 export const thresholdsOf = (s: Pick<CommissionSettings, "silver" | "gold" | "black">): [number, number, number, number] => [0, s.silver, s.gold, s.black];
 
-/** The card a store with `delivered` orders holds (0 Orange … 3 Black) */
+/** The card a store with `delivered` orders holds (0 Purple … 3 Royal) */
 export function levelOf(delivered: number, s: Pick<CommissionSettings, "silver" | "gold" | "black">): 0 | 1 | 2 | 3 {
   const t = thresholdsOf(s);
   return delivered >= t[3] ? 3 : delivered >= t[2] ? 2 : delivered >= t[1] ? 1 : 0;

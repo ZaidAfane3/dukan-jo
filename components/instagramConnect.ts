@@ -44,7 +44,7 @@ export const connectCopy: Record<
 > = {
   ar: {
     button: "اربط حسابك على إنستغرام",
-    note: "ستسجّل الدخول عبر ميتا وتختار حسابك التجاري أو حساب صانع المحتوى. تقرأ بسطة ملفك ومنشوراتك فقط، ولا تصل إلى رسائلك أو تعليقاتك ولا تنشر شيئًا.",
+    note: "ستسجّل الدخول عبر ميتا وتختار حسابك التجاري.",
     advanced: "متقدم: لصق رمز الوصول",
     errors: {
       cancelled: "لم يكتمل الربط لأنك أغلقت صفحة ميتا أو رفضت الإذن. حاول مرة أخرى متى شئت.",
@@ -63,7 +63,7 @@ export const connectCopy: Record<
   },
   en: {
     button: "Connect with Instagram",
-    note: "You'll sign in with Meta and choose your business or creator account. Bastah only reads your profile and posts: never your messages or comments, and it never posts anything.",
+    note: "You'll sign in with Meta and choose your business account.",
     advanced: "Advanced: paste a token",
     errors: {
       cancelled: "The connection wasn't finished because Meta's page was closed or permission was declined. Try again whenever you like.",

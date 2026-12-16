@@ -17,6 +17,7 @@ import { colourName } from "./safeOrder";
 import { usePrefs } from "./Prefs";
 import { accountHeader } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
+import { EmptyState } from "./dash/EmptyState";
 
 /* Marketing > Customer notifications (the mock-up's «إشعارات العملاء»). On top, the emails each customer gets after each
    step of his order (components/orderNoticeRules.ts, server/orderNotices.ts, GET/PUT /api/order-notices): one card per
@@ -272,7 +273,7 @@ export function CustomerEmails() {
   const newsletter = (s: Stats) => (
     <div className="mt-5 space-y-4">
       <p className="rounded-xl bg-soft/70 px-4 py-3 text-sm leading-relaxed">{c.privacy}</p>
-      {s.total === 0 && live && <p className="rounded-xl border border-dashed border-fg/20 px-4 py-4 text-center text-sm text-muted">{c.empty.newsletter}</p>}
+      {s.total === 0 && live && <EmptyState compact icon="mail" hint={c.empty.newsletter} />}
       {tiles([
         [c.stats.total, s.total],
         [c.stats.month, s.thisMonth],
@@ -316,7 +317,7 @@ export function CustomerEmails() {
       ])}
       {s.sending > 0 && <p role="status" className="rounded-xl bg-primary/10 px-4 py-3 text-sm leading-relaxed text-primary">{c.sendingAll(s.sending)}</p>}
       {s.groups.length === 0 ? (
-        live && <p className="rounded-xl border border-dashed border-fg/20 px-4 py-6 text-center text-sm text-muted">{c.empty.back_in_stock}</p>
+        live && <EmptyState compact icon="bellRing" hint={c.empty.back_in_stock} />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-fg/10">
           <table className="w-full min-w-[860px] border-collapse">
@@ -464,7 +465,7 @@ export function CustomerEmails() {
 
 /* ---------------- the head's pieces ---------------- */
 
-/* the orange script words at the end of a page title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
+/* the purple script words at the end of a page title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
    PARITY: use PageHead, which carries this */
 const accent = (lang: Lang) =>
   lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-primary" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-primary";
@@ -637,7 +638,7 @@ function OrderNotices({ lang, live }: { lang: Lang; live: boolean | null }) {
                 <span aria-hidden className="inline-block transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1">→</span>
               </button>
               {/* PARITY: use GlassSwitch (the shared switch being built on build-shared-2026-12-13); the dashboard's
-                  current switch for now, in the orange, size and pill knob the mock-up shows (its glass switch: 46×22) */}
+                  current switch for now, in the Lavender, size and pill knob the mock-up shows (its glass switch: 46×22) */}
               <label className={`relative inline-flex ${live ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`} title={live ? undefined : demoOffText(lang)}>
                 <input
                   type="checkbox"

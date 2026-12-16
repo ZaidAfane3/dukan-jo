@@ -26,8 +26,8 @@ export const STATUS_DOT: Record<StatusKey, string> = {
   pending: "bg-amber-500",
   review: "bg-zinc-400",
   processing: "bg-sky-500",
-  shipping: "bg-sky-500",
-  delivered: "bg-emerald-500",
+  shipping: "bg-lavender", /* the shipping pill's purple, not a lone blue (16 Dec 2026) */
+  delivered: "bg-success",
   cancelled: "bg-rose-500",
   refunded: "bg-rose-500",
 };
@@ -134,6 +134,7 @@ type OrdersCopy = {
   loadFailed: string;
   retry: string;
   note: string;
+  deliveryNote: string;
   payNames: { cliq: string; cash: string; card: string };
   cancelledPay: string;
   refundedPay: string;
@@ -248,6 +249,8 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     loadFailed: "Your orders couldn't be loaded. Check your connection and try again.",
     retry: "Try again",
     note: "Customer note",
+    /* the customer's note for the courier, typed at checkout (a delivered order only) */
+    deliveryNote: "Delivery notes",
     payNames: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" },
     cancelledPay: "Cancelled, not paid",
     refundedPay: "Refunded to the customer",
@@ -360,6 +363,7 @@ export const ordersCopy: Record<Lang, OrdersCopy> = {
     loadFailed: "تعذّر تحميل طلباتك. تحقق من الاتصال وحاول مرة أخرى.",
     retry: "حاول مرة أخرى",
     note: "ملاحظة العميل",
+    deliveryNote: "ملاحظات التوصيل",
     payNames: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
     cancelledPay: "ملغي — لم يُدفع",
     refundedPay: "أُعيد المبلغ للعميل",
@@ -1019,6 +1023,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     taxNo: "Tax no.",
     grand: "Grand total",
     notes: "Order notes",
+    deliveryNotes: "Delivery notes",
     contact: "Contact details",
     returns: "Return and exchange policy",
     returnsText: "Items can be exchanged or returned within 7 days of delivery in their original condition.",
@@ -1072,6 +1077,7 @@ export const invoiceWords: Record<Lang, Record<string, string>> = {
     taxNo: "الرقم الضريبي",
     grand: "إجمالي الطلب",
     notes: "ملاحظات على الطلب",
+    deliveryNotes: "ملاحظات التوصيل",
     contact: "بيانات التواصل",
     returns: "سياسة الاستبدال والاسترجاع",
     returnsText: "يمكن استبدال المنتجات أو إرجاعها خلال 7 أيام من التسليم بحالتها الأصلية.",

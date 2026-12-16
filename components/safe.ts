@@ -621,6 +621,8 @@ const PAGES_ADDED_LATER = [
   "store-design",
   /* the invoice page a store's customer opens from his invoice email (app/invoice), added 2026-12-14 */
   "invoice",
+  /* Bastah's pages for merchants at their Bastah name (app/from-bastah; /from-dukkan, above, still sends there), 2026-12-16 */
+  "from-bastah",
 ];
 
 /* The platform's pages that really answer at a name of their own at the top of the site: each folder in app/ with a page
@@ -628,7 +630,7 @@ const PAGES_ADDED_LATER = [
    "marketing" whose pages are only under it) has no page: middleware.ts answers it with the not-found page and a 404,
    rather than letting it fall into app/[slug] as "store not found" with a 200. Add a new top-level page here. */
 export const APP_PAGES = new Set([
-  "dashboard", "delivery", "demo", "design", "diwan", "en", "from-dukkan", "onboarding", "orders", "pages", "preview",
+  "dashboard", "delivery", "demo", "design", "diwan", "en", "from-bastah", "from-dukkan", "onboarding", "orders", "pages", "preview",
   "privacy", "products", "reports", "settings", "signup", "store", "store-link", "support", "suspended", "terms", "themes",
   "unsubscribe", "your-store", "solutions", "industries", "guides", "faq", "about", "contact", "wallet",
   "store-design", "invoice",
@@ -648,7 +650,7 @@ export const isSitePage = (pathname: string): boolean =>
    anyone: the website (isSitePage), sign-in and sign-up, the tour's start (/demo, which sends to sign-in itself), the
    stores at their links, Diwan, the suspended and unsubscribe pages. */
 const DASHBOARD_PAGES = new Set([
-  "dashboard", "delivery", "design", "from-dukkan", "marketing", "onboarding", "orders", "pages", "preview", "products",
+  "dashboard", "delivery", "design", "from-bastah", "from-dukkan", "marketing", "onboarding", "orders", "pages", "preview", "products",
   "reports", "settings", "store", "store-design", "store-link", "support", "themes", "wallet",
 ]);
 

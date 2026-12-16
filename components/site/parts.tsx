@@ -11,7 +11,7 @@ import { useHomeLink, useSite, useSiteLang } from "@/components/useSiteContent";
 import { bi, type Bi } from "./words";
 export { bi, type Bi };
 
-/** The top of a page: the way back to the home page (breadcrumbs), a small label, the big title with its orange word,
+/** The top of a page: the way back to the home page (breadcrumbs), a small label, the big title with its purple word,
     one short paragraph, and the two buttons (start free, try the demo) unless `actions={false}` */
 export function PageHero({ crumbs, eyebrow, title, lead, actions = true, children }: {
   crumbs: { label: Bi; href?: string }[];

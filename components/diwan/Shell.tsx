@@ -11,12 +11,12 @@ import { NewBadge, useBadges, useNewWords } from "./badges";
 import { DIWAN_NAV, NAV_GROUPS, navItemFor, type NavGroup } from "./nav";
 import { can, type Role } from "./perms";
 import { DraftsBack, forgetDrafts } from "./signInAgain";
-import { send, StaffContext, useT } from "./ui";
+import { Empty, send, StaffContext, useT } from "./ui";
 
 export type ShellStaff = { name: string; email: string; role: Role };
 
 /* Diwan's look follows the redesign mock-up (work-in-progress-dashboard-diwan.html, 13 Dec 2026): a white page under a
-   white sidebar with thin warm lines, espresso words, and orange only for what is chosen. The sidebar is one flat list
+   white sidebar with thin Silver lines, Dark words, and purple only for what is chosen. The sidebar is one flat list
    (html:1190), the top bar has the trail, search, help, the bell and «إعلان جديد» (html:1191). */
 /** The sign-in page's paper (app/diwan/login): a warm off-white. The console itself is white, as the mock-up. */
 export const PAPER = "bg-page";
@@ -59,7 +59,7 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
 
   const groups = (Object.keys(NAV_GROUPS) as NavGroup[]).filter((g) => items.some((i) => i.group === g));
 
-  /* a page in the menu: its two-tone icon and name; the chosen one on the pale orange with a thin orange bar on the
+  /* a page in the menu: its two-tone icon and name; the chosen one on the Lavender wash with a thin Lavender bar on the
      sidebar's edge (html:59-60). Slim: the icon only, the name in the tooltip and for screen readers, the red number as a
      dot-sized badge on the icon's corner. */
   const link = (i: (typeof items)[number], slim = false) => {
@@ -173,7 +173,7 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
 
   return (
     <StaffContext.Provider value={staff}>
-      {/* .diwan-frame (app/globals.css) turns the words espresso and the fonts to the mock-up's (Plex text, Readex titles) */}
+      {/* .diwan-frame (app/globals.css) turns the words Dark and the fonts to the mock-up's (Plex text, Readex titles) */}
       <div className="diwan-frame flex min-h-screen bg-white text-fg">
         {/* the sidebar: as tall as the window, it stays put while the page scrolls and scrolls on its own */}
         <aside
@@ -224,7 +224,7 @@ export function DiwanShell({ staff, children }: { staff: ShellStaff; children: R
           {/* the text typed before the session ended, put back after signing in again */}
           <DraftsBack page={path} />
         </div>
-        {/* the thin espresso-to-tan scrollbars of the page and of every box that scrolls up and down (gradient-scroll.js) */}
+        {/* the thin purple-grey scrollbars of the page and of every box that scrolls up and down (gradient-scroll.js) */}
         <DashScrollbars />
       </div>
     </StaffContext.Provider>
@@ -308,7 +308,7 @@ function TopBar({ pageName, menuButton, news, canAnnounce }: { pageName: string;
                 ))}
               </ul>
             ) : (
-              <p className="py-3 text-center text-dk-muted">{t("Nothing new.", "لا جديد.")}</p>
+              <Empty title={t("Nothing new.", "لا جديد.")} compact />
             )}
           </div>
         )}

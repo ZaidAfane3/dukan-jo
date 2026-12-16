@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ContactCell } from "./Contact";
 import { StatusBadge, storeLink, StoreNo, themeNameOf } from "./shopBits";
-import { useFmt, useT } from "./ui";
+import { Empty, useFmt, useT } from "./ui";
 
 /* Pieces of Diwan's Overview (app/diwan/(console)/page.tsx) that other pages show too: the stores table (Stores list)
    and the funnel's bars (the Onboarding funnel page). */
@@ -21,7 +21,7 @@ export type StoreColumns<R> = { head: string[]; cells: (r: R) => React.ReactNode
     columns after those five; `empty`: the words when there is no row. */
 export function StoresTable<R extends NewStore>({ rows, onOpen, more, empty }: { rows: R[]; onOpen: (id: string) => void; more?: StoreColumns<R>; empty?: string }) {
   const t = useT();
-  if (!rows.length) return <p className="py-6 text-center text-[13px] text-dk-muted">{empty ?? t("No new stores in this period.", "لا متاجر جديدة في هذه الفترة.")}</p>;
+  if (!rows.length) return <Empty title={empty ?? t("No new stores in this period.", "لا متاجر جديدة في هذه الفترة.")} compact />;
   const th = "whitespace-nowrap border-b border-dk-line px-1.5 py-2 text-start text-[12px] font-medium text-dk-muted";
   const td = "border-b border-dk-line px-1.5 py-[11px] align-middle";
   return (

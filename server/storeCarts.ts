@@ -1,15 +1,18 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
 import { storeHome } from "@/components/campaignRules";
 import { jordanMobile } from "@/components/phone";
+import { cartSteps, CART_AUTO_DEFAULT, checkCartAuto, cleanCartText, type CartAuto, type CartAutoProblem } from "@/components/cartReminderRules";
+import { discountAllowed } from "@/components/discounts";
+import { cleanCoupon, couponDates, nextOrderEnded, parseList, type Coupon } from "@/components/records";
 import { cleanText } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import { colourIdOf, ORDER_LIMITS, priceCart, toFils, visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
-import { reserveTry } from "./auth";
 import { blind, emailKey, plainDeep, seal } from "./crypto";
 import { db } from "./db";
 import { emailOn, sendEmail } from "./email";
+import { htmlOf, type Email } from "./emailLayout";
 import { cartReminderEmail } from "./emailWords";
 import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
@@ -25,32 +28,31 @@ import { customerLang } from "./storeEnglish";
    name he typed (sealed), the city he picked (sealed: the merchant's cart card says where the cart is from, as the
    owner's mock-up of 8 Dec 2026 shows) and the language he shopped in. Nothing about his address or note.
 
-   - A cart with no change for CART_IDLE_MINUTES counts as abandoned: the merchant sees it and may remind him. It
+   - A cart with no change for CART_IDLE_MINUTES counts as abandoned: the merchant sees it, and his automatic reminders
+     may go to it. It
      still does when he comes back to it later (abandoned_at), so an order then counts as recovered.
    - Placing an order ends it (cartsRecovered, from server/storeOrders.ts in the order's own transaction): the cart of
      the checkout's key, and any open cart in this store with the same email or mobile, are marked recovered.
    - Emptying the basket (or clearing both email and mobile) deletes the open cart.
    - Carts untouched for CART_KEEP_DAYS are deleted.
 
-   A reminder is an email only (WhatsApp is not built: a cart with only a mobile can't be reminded yet). Each email
-   carries a link back to the store that fills the basket again (?cart=<id>-<signature>, cartFromLink): the signature is
-   a keyed fingerprint of the cart, so a link can't be made up for another cart, and it holds as long as the cart is
-   kept. Limits, all here on the server: one reminder a day per cart, at most REMIND_MAX per cart, only for a cart
-   abandoned and not recovered; and per store and per email address across Bastah, so no store can use reminders to
-   flood a mailbox. Diwan can switch reminders off for every store (platform setting cart_reminders): then none goes. */
+   Reminders are automatic only (owner, 16 Dec 2026: «تذكيرات تلقائية», no button that sends to all, so it limits spam):
+   the merchant turns them on and picks when each goes and what is in it (components/cartReminderRules.ts, table
+   store_cart_auto), and the sweep below sends each one when it is due. A reminder is an email only (WhatsApp is not
+   built: a cart with only a mobile can't be reminded yet). Each email carries a link back to the store that fills the
+   basket again (?cart=<id>-<signature>, cartFromLink): the signature is a keyed fingerprint of the cart, so a link can't
+   be made up for another cart, and it holds as long as the cart is kept. Limits, all here on the server, their numbers
+   from Diwan (platform setting cart_reminders: on, max, gapHours, storeDay, addressDay): at most `max` reminders a cart
+   and never two closer than `gapHours`; only for a cart abandoned, not recovered, with an email, left after the
+   merchant turned reminders on; and per store and per email address across Bastah in 24 hours, so no store can use
+   reminders to flood a mailbox. Diwan's switch off: none goes. */
 
 /** A cart with no change for this long counts as abandoned */
 export const CART_IDLE_MINUTES = 60;
 /** Carts untouched for this long are deleted */
 export const CART_KEEP_DAYS = 30;
-/** The most reminders one cart can get, and the wait between two */
-export const REMIND_MAX = 3;
-export const REMIND_GAP_HOURS = 24;
 /* the most carts one store keeps: a script can't fill the database through one store (its open carts still update) */
 const CARTS_MAX = 20_000;
-/* the most reminders one store can send in a day, and one email address can get from all stores together */
-const SHOP_MAILS_DAY = 100;
-const ADDRESS_MAILS_DAY = 3;
 /* one page of the merchant's list (the next ones come with "Show more") */
 const LIST_PAGE = 100;
 /* where a page ends: the last cart's change time as Postgres writes it (to the microsecond) and its id */
@@ -263,12 +265,17 @@ export type CartRow = {
   updatedAt: string;
   reminders: number;
   remindedAt: string | null;
-  /* when the next reminder can go (null: now, or never: a recovered cart, no email, or REMIND_MAX sent) */
-  nextAt: string | null;
-  canRemind: boolean;
+  /* its automatic reminders (autoOf): what comes next, and when (`at`, for "next") */
+  auto: { state: AutoState; at: string | null };
   recovered: boolean;
   order: number | null;
 };
+
+/* a cart's automatic reminders, as its card says: the next one at `at` ("next"), due now and going out with the next
+   sweep ("soon"), all of the store's steps sent ("done"), none because it has only a mobile ("phone"), because reminders
+   are off (the store's or Diwan's switch, "off"), or because it was left before the store turned them on ("before");
+   ended by an order ("recovered") */
+export type AutoState = "next" | "soon" | "done" | "phone" | "off" | "before" | "recovered";
 
 /* a cart was abandoned: reminded, left an hour with no change and then saved again (abandoned_at: he came back to
    it), or left an hour with no change (still open, or ordered only after that hour) */
@@ -277,12 +284,6 @@ const ABANDONED = `(reminders > 0 OR abandoned_at IS NOT NULL OR (recovered_at I
 /* the start of a range of the page (reports.ranges): the last 7 days, the last 30 days, this month (Jordan time) */
 const SINCE = `CASE $2::int WHEN 0 THEN now() - interval '7 days' WHEN 1 THEN now() - interval '30 days'
                ELSE date_trunc('month', now() AT TIME ZONE 'Asia/Amman') AT TIME ZONE 'Asia/Amman' END`;
-
-/* an open cart never reminded that a reminder can go to now: «remind all» sends to these */
-const REMIND_ALL = `(recovered_at IS NULL AND reminders = 0 AND email IS NOT NULL
-                    AND updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}))`;
-/* the most carts one «remind all» sends to (the store's daily allowance, SHOP_MAILS_DAY, holds anyway) */
-const REMIND_ALL_MAX = 100;
 
 /** The store's abandoned carts with their last change in the range (0, 1 or 2, as above), newest first, a page of
     LIST_PAGE at a time (`before`: where the page before ended, the `next` it gave; null for the first page), and for
@@ -293,16 +294,19 @@ export async function listStoreCarts(
   accountId: string,
   range: number,
   before: string | null = null,
-): Promise<{ carts: CartRow[]; next: string | null; count: number; recovered: number; average: number; open: number; openValue: number; recoveredCarts: number; remindersSent: number; reminded: number; notReminded: number; remindable: number }> {
+): Promise<{ carts: CartRow[]; next: string | null; count: number; recovered: number; average: number; open: number; openValue: number; recoveredCarts: number; remindersSent: number; reminded: number; notReminded: number; auto: { on: boolean } }> {
   const pool = await db();
+  kickCartReminders();
+  const [limits, mine] = await Promise.all([readSetting("cart_reminders"), autoRow(pool, accountId)]);
+  const steps = mine ? cartSteps(mine, limits) : [];
+  const autoOn = limits.on && !!mine?.on;
   const r = range === 1 || range === 2 ? range : 0;
   const where = `account_id = $1 AND updated_at >= ${SINCE} AND jsonb_array_length(items) > 0 AND ${ABANDONED}`;
   const sums = await pool.query(
     `SELECT count(*)::int AS n, count(recovered_at)::int AS back, COALESCE(avg(subtotal), 0) AS avg,
             count(*) FILTER (WHERE recovered_at IS NULL)::int AS open, COALESCE(sum(subtotal) FILTER (WHERE recovered_at IS NULL), 0) AS open_value,
             COALESCE(sum(reminders), 0)::int AS sent, count(*) FILTER (WHERE reminders > 0)::int AS reminded,
-            count(*) FILTER (WHERE recovered_at IS NULL AND reminders = 0)::int AS not_yet,
-            count(*) FILTER (WHERE ${REMIND_ALL})::int AS can_all
+            count(*) FILTER (WHERE recovered_at IS NULL AND reminders = 0)::int AS not_yet
        FROM store_carts WHERE ${where}`,
     [accountId, r],
   );
@@ -326,9 +330,6 @@ export async function listStoreCarts(
     const updated = new Date(x.updated_at as string);
     const recovered = !!x.recovered_at;
     const email = String(x.email ?? "");
-    /* the next time a reminder may go: an hour after his last change, a day after the last reminder */
-    const after = Math.max(updated.getTime() + CART_IDLE_MINUTES * 60_000, remindedAt ? remindedAt.getTime() + REMIND_GAP_HOURS * 3_600_000 : 0);
-    const open = !recovered && !!email && reminders < REMIND_MAX;
     return {
       id: String(x.id),
       name: String(x.name ?? ""),
@@ -344,8 +345,7 @@ export async function listStoreCarts(
       updatedAt: updated.toISOString(),
       reminders,
       remindedAt: remindedAt ? remindedAt.toISOString() : null,
-      nextAt: open && after > now ? new Date(after).toISOString() : null,
-      canRemind: open && after <= now,
+      auto: autoOf({ recovered, email: !!email, on: autoOn, since: mine?.onSince ?? null, updated, remindedAt, reminders, steps, now }),
       recovered,
       order: x.order_number == null ? null : Number(x.order_number),
     };
@@ -362,274 +362,370 @@ export async function listStoreCarts(
     openValue: toFils(Number(s.open_value)),
     recoveredCarts: Number(s.back) || 0,
     remindersSent: Number(s.sent) || 0,
-    /* the carts reminded at least once; the open ones never reminded; and of those, the ones «remind all» can send to
-       now (an email, left an hour) */
+    /* the carts reminded at least once, and the open ones never reminded */
     reminded: Number(s.reminded) || 0,
     notReminded: Number(s.not_yet) || 0,
-    remindable: Number(s.can_all) || 0,
+    /* whether the store's automatic reminders are going (its switch and Diwan's) */
+    auto: { on: autoOn },
   };
 }
 
-/* ---------------- a reminder ---------------- */
+/** What a cart's card says of its automatic reminders (AutoState) */
+function autoOf(c: { recovered: boolean; email: boolean; on: boolean; since: Date | null; updated: Date; remindedAt: Date | null; reminders: number; steps: number[]; now: number }): CartRow["auto"] {
+  const none = (state: AutoState) => ({ state, at: null });
+  if (c.recovered) return none("recovered");
+  if (!c.email) return none("phone");
+  if (!c.on) return none("off");
+  if (c.reminders >= c.steps.length) return none("done");
+  if (!c.since || c.updated < c.since) return none("before");
+  const at = dueAt(c.updated, c.remindedAt, c.reminders, c.steps);
+  return at > c.now ? { state: "next", at: new Date(at).toISOString() } : none("soon");
+}
 
-export type RemindResult =
-  | { status: 200; body: { result: "ok"; reminders: number; nextAt: string | null; stub?: true } }
-  | { status: 404; body: { result: "none" } }
-  /* why this cart can't be reminded now: ended by an order, only a mobile (WhatsApp is not built), REMIND_MAX sent,
-     reminded less than a day ago (nextAt: when it can), or changed less than an hour ago (he is still shopping) */
-  | { status: 409; body: { result: "recovered" | "no-email" | "max" | "wait" | "active" | "closed" | "off"; nextAt?: string } }
-  | { status: 429; body: { result: "slow-down" } }
-  /* email is not set up on this server (production without RESEND_API_KEY / EMAIL_FROM), or Resend refused it */
-  | { status: 503; body: { result: "no-sender" | "failed" } };
+/* when a cart's next step is due: the first `steps[0]` hours after his last change, each next one `steps[k]` hours after
+   the reminder before it; never while he is still shopping (an hour after his last change) */
+const dueAt = (updated: Date, remindedAt: Date | null, reminders: number, steps: number[]) =>
+  Math.max(updated.getTime() + CART_IDLE_MINUTES * 60_000, reminders === 0 || !remindedAt ? updated.getTime() + steps[0] * 3_600_000 : remindedAt.getTime() + steps[reminders] * 3_600_000);
+
+/* ---------------- automatic reminders: the store's choice ---------------- */
 
 const isDev = () => process.env.NODE_ENV !== "production";
 /* what the development console shows of the address: enough to tell tries apart */
 const masked = (to: string) => `${to.split("@")[0]?.slice(0, 1) ?? ""}…@${to.split("@")[1] ?? ""}`;
+type Q = { query: PoolClient["query"] };
 
-/** Emails the customer of one of the merchant's own carts a reminder (in the language he shopped in), with the link
-    back to his cart. The cart's count is taken first, in one step with every check, so two presses at once can't both
-    send; it is given back when the email does not go out. The store's and the address's daily allowances are taken
-    the same way, each before anything is waited for (reserveTry), so reminders sent at the same moment on many carts
-    with one address can't all pass the look before the first ones are counted; they are given back when nothing was
-    sent. In development without email set up, the email's link is written to the server's console instead (`stub`:
-    nothing was sent, so nothing is counted). */
-export async function remindStoreCart(accountId: string, cartId: string): Promise<RemindResult> {
-  if (!/^\d{1,18}$/.test(cartId)) return { status: 404, body: { result: "none" } };
-  /* Diwan switched cart reminders off for every store */
-  if (!(await readSetting("cart_reminders")).on) return { status: 409, body: { result: "off" } };
-  return sendReminder(accountId, cartId);
-}
-
-/* ---------------- «ذكّر الكل» ---------------- */
-
-/** Where one store's «ذكّر الكل» is: running, how many carts it took (queued), and so far (or in the end) the emails
-    that went out (sent; in development without email, `stub` says they were only written to the console) and the carts
-    that could not be reminded (missed, with the first reason, `why`). */
-export type RemindAllRun = { id?: string; running: boolean; queued: number; sent: number; missed: number; why?: string; stub?: true };
-
-/* `id`: this run's own (none: no run since the server started); `told`: a page already said how it ended */
-type Run = { id: string; running: boolean; told: boolean; queued: number; sent: number; stubs: number; missed: number; why?: string };
-/* the runs of this server process, by store (the last one of each is kept, so the page can say how it ended, once):
-   kept across Next's reloads of this file */
-const ga = globalThis as typeof globalThis & { dukkanRemindAll?: { runs: Map<string, Run> } };
-const runs = (ga.dukkanRemindAll ??= { runs: new Map() });
-
-const viewOf = (x: Run): RemindAllRun => ({
-  id: x.id,
-  running: x.running,
-  queued: x.queued,
-  sent: x.sent + x.stubs,
-  missed: x.missed,
-  ...(x.why ? { why: x.why } : {}),
-  ...(x.stubs && !x.sent ? { stub: true as const } : {}),
-});
-
-/** The store's «ذكّر الكل» as it is now (none started since the server started: no id, not running, nothing queued).
-    `tell`: it has ended and no page said so yet. It is true for one look only (the run is marked told at once), so
-    the page that looks first says how it ended and puts it on the bell, and no other tab, or later visit, says it
-    again; a merchant who left the page during the run hears it on his next visit. */
-export function remindAllState(accountId: string): { run: RemindAllRun; tell: boolean } {
-  const x = runs.runs.get(accountId);
-  if (!x) return { run: { running: false, queued: 0, sent: 0, missed: 0 }, tell: false };
-  const tell = !x.running && !x.told;
-  if (tell) x.told = true;
-  return { run: viewOf(x), tell };
-}
-
-/** «ذكّر الكل»: a reminder to every open cart of the range (as listStoreCarts) never reminded and remindable now, at most
-    REMIND_ALL_MAX, one after another through the same path as one cart's (every limit holds for each). Refused while
-    Diwan has cart reminders or «remind all» off, and stopped ("off") when Diwan switches either off during the run.
-    Resend takes only a few requests a second for the whole of Bastah (sign-in codes and every store's order emails
-    too), so each reminder waits for its turn on the clock all bulk email shares (server/resendPace.ts: one request
-    every PACE_MS for all stores' «ذكّر الكل» and campaigns together), and they stop at the first "too many" from Resend
-    (the rest count as missed, "busy"). That takes longer than the page waits for an answer, so they are sent in the
-    background: the answer comes at once ("started", with how many carts it took), and remindAllState says how far it
-    got. A second press while one is running starts nothing ("running"). */
-export async function remindAllStoreCarts(
-  accountId: string,
-  range: number,
-): Promise<{ status: 200; body: { result: "started" | "running"; run: RemindAllRun } } | { status: 409; body: { result: "off" } } | { status: 503; body: { result: "no-sender" } }> {
-  const set = await readSetting("cart_reminders");
-  if (!set.on || !set.remindAll) return { status: 409, body: { result: "off" } };
-  if (!emailOn() && !isDev()) return { status: 503, body: { result: "no-sender" } };
-  const going = runs.runs.get(accountId);
-  if (going?.running) return { status: 200, body: { result: "running", run: viewOf(going) } };
-  /* taken before the carts are read, so two presses at the same moment can't both start one */
-  const run: Run = { id: randomUUID(), running: true, told: false, queued: 0, sent: 0, stubs: 0, missed: 0 };
-  runs.runs.set(accountId, run);
-  try {
-    const r = range === 1 || range === 2 ? range : 0;
-    const { rows } = await (await db()).query(
-      `SELECT id FROM store_carts
-        WHERE account_id = $1 AND updated_at >= ${SINCE} AND jsonb_array_length(items) > 0 AND ${ABANDONED} AND ${REMIND_ALL}
-        ORDER BY updated_at DESC, id DESC LIMIT ${REMIND_ALL_MAX}`,
-      [accountId, r],
-    );
-    run.queued = rows.length;
-    const ids = rows.map((x: Record<string, unknown>) => String(x.id));
-    void remindEach(accountId, ids, run)
-      .catch((e) => {
-        console.error("[carts] remind all stopped:", (e as Error)?.message ?? e);
-        run.missed = Math.max(0, run.queued - run.sent - run.stubs);
-        run.why ??= "failed";
-      })
-      .finally(() => {
-        run.running = false;
-      });
-    return { status: 200, body: { result: "started", run: viewOf(run) } };
-  } catch (e) {
-    run.running = false;
-    throw e;
-  }
-}
-
-/* Diwan's switches as «ذكّر الكل» reads them before each email (cart reminders, and «remind all»), read from the
-   database at most every SWITCH_MS, so a long run stops soon after either is switched off */
-const SWITCH_MS = 5_000;
-let switchRead: { at: number; on: Promise<boolean> } | null = null;
-function remindAllOn(): Promise<boolean> {
-  if (!switchRead || Date.now() - switchRead.at > SWITCH_MS) {
-    const on = readSetting("cart_reminders").then((s) => s.on && s.remindAll);
-    const mine = { at: Date.now(), on };
-    switchRead = mine;
-    /* a failed read is not kept: the next one asks the database again */
-    on.catch(() => {
-      if (switchRead === mine) switchRead = null;
-    });
-  }
-  return switchRead.on;
-}
-
-/* the reminders of one «ذكّر الكل», one after another */
-async function remindEach(accountId: string, ids: string[], run: Run): Promise<void> {
-  for (const id of ids) {
-    const pace: Pace = { busy: false };
-    const one = await sendReminder(accountId, id, pace);
-    if (one.status === 200) {
-      if (one.body.stub) run.stubs++;
-      else run.sent++;
-      continue;
-    }
-    run.missed++;
-    /* Resend said too many for now: the rest would only add to it (and hold up other stores' emails) */
-    if (pace.busy) {
-      run.why ??= "busy";
-      run.missed = ids.length - run.sent - run.stubs;
-      return;
-    }
-    run.why ??= one.body.result;
-    /* the store can't sell, or Diwan switched reminders off meanwhile: the rest would be refused the same way (a
-       "slow-down" may be one address's own allowance, so the others are still tried; once the store's is used up each
-       try stops at once, before any email) */
-    if (one.body.result === "closed" || one.body.result === "off") {
-      /* the reason the rest were not tried, over a single cart's own reason before */
-      run.why = one.body.result;
-      run.missed = ids.length - run.sent - run.stubs;
-      return;
-    }
-  }
-}
-
-/* `busy`: Resend answered "too many" to a reminder of «ذكّر الكل» */
-type Pace = { busy: boolean };
-
-/* one cart's reminder, once the switch was checked. `pace` (from «ذكّر الكل»): it first waits for its turn on the
-   shared clock (resendTurn), then looks at Diwan's switches again ("off" when either went off meanwhile), and only
-   then claims the cart, so a restart during the wait leaves the cart as it was; pace.busy says when Resend refused
-   it as too many for now */
-async function sendReminder(accountId: string, cartId: string, pace?: Pace): Promise<RemindResult> {
-  if (!emailOn() && !isDev()) return { status: 503, body: { result: "no-sender" } };
-  const backShop = reserveTry(`cart-mail-shop:${accountId}`, SHOP_MAILS_DAY, 24 * 60);
-  if (!backShop) return { status: 429, body: { result: "slow-down" } };
-  let backAddress: (() => void) | null = null;
-  let sent = false;
-  try {
-    if (pace) {
-      /* in development without email nothing goes to Resend: no turn is waited for */
-      if (emailOn()) await resendTurn();
-      if (!(await remindAllOn())) return { status: 409, body: { result: "off" } };
-    }
-    const pool = await db();
-    const shop = await pool.query(`SELECT slug, name, status, paused, published FROM shops WHERE account_id = $1`, [accountId]);
-    const s = shop.rows[0] as { slug: string; name: string; status: string; paused: boolean; published: boolean } | undefined;
-    if (!s) return { status: 404, body: { result: "none" } };
-    /* the link would open a store that can't sell */
-    if (!isOpen(s)) return { status: 409, body: { result: "closed" } };
-
-    const claimed = await pool.query(
-      `WITH old AS (
-         SELECT id, reminded_at FROM store_carts
-          WHERE id = $1 AND account_id = $2 AND recovered_at IS NULL AND email IS NOT NULL AND jsonb_array_length(items) > 0
-            AND updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}) AND reminders < ${REMIND_MAX}
-            AND (reminded_at IS NULL OR reminded_at < now() - make_interval(hours => ${REMIND_GAP_HOURS}))
-          FOR UPDATE)
-       UPDATE store_carts c SET reminders = c.reminders + 1, reminded_at = now() FROM old WHERE c.id = old.id
-       RETURNING c.email, c.lang, c.items, c.reminders, c.reminded_at, old.reminded_at AS before`,
-      [cartId, accountId],
-    );
-    const row = claimed.rows[0] as { email: string; lang: string; items: unknown; reminders: number; reminded_at: string; before: string | null } | undefined;
-    if (!row) return await whyNot(accountId, cartId);
-    const giveBack = () =>
-      pool.query(`UPDATE store_carts SET reminders = GREATEST(reminders - 1, 0), reminded_at = $3 WHERE id = $1 AND account_id = $2`, [cartId, accountId, row.before]).catch((e) => console.error("[carts] giving a reminder back", e));
-
-    /* the address is known only now: its allowance is taken at once, before the email is waited for */
-    backAddress = reserveTry(`cart-mail:${emailKey(row.email)}`, ADDRESS_MAILS_DAY, 24 * 60);
-    if (!backAddress) {
-      await giveBack();
-      return { status: 429, body: { result: "slow-down" } };
-    }
-    const setupRow = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]);
-    const store = cleanSetup(parse(setupRow.rows[0]?.value as string | undefined))?.name || s.name || s.slug;
-    const items = (Array.isArray(row.items) ? row.items : []).filter(isObj);
-    const lang = row.lang === "en" ? "en" : "ar";
-    const words = cartReminderEmail(lang, {
-      store,
-      count: items.reduce((n, it) => n + (Number(it.qty) || 0), 0),
-      products: items.map((it) => String(it.name ?? "")).filter(Boolean),
-      url: cartLink(s.slug, accountId, cartId),
-    });
-    let stub = false;
-    try {
-      if (emailOn()) {
-        await sendEmail({ to: row.email, lang, subject: words.subject, heading: words.heading, text: words.text, button: words.button, sender: store, contact: storeHome(s.slug), foot: { lang, text: words.foot } });
-        sent = true;
-      } else {
-        stub = true;
-        console.info(`[dev] cart reminder for ${masked(row.email)} (email is off, nothing was sent): ${words.button?.url ?? ""}`);
-      }
-    } catch (e) {
-      await giveBack();
-      /* server/email.ts sendEmail names Resend's status in its error: 429 is "too many for now" */
-      if (pace && /\(429\)/.test(String((e as Error)?.message ?? ""))) pace.busy = true;
-      console.error("[carts] reminder could not be sent:", (e as Error)?.message ?? e);
-      return { status: 503, body: { result: "failed" } };
-    }
-    const reminders = Number(row.reminders);
-    const nextAt = reminders < REMIND_MAX ? new Date(new Date(row.reminded_at).getTime() + REMIND_GAP_HOURS * 3_600_000).toISOString() : null;
-    return { status: 200, body: { result: "ok", reminders, nextAt, ...(stub ? { stub: true as const } : {}) } };
-  } finally {
-    /* nothing went out (refused, failed, a database error, or only written to the console): the allowances come back */
-    if (!sent) {
-      backShop();
-      backAddress?.();
-    }
-  }
-}
-
-/* why a cart could not be claimed for a reminder (read after the claim found nothing) */
-async function whyNot(accountId: string, cartId: string): Promise<RemindResult> {
-  const { rows } = await (await db()).query(
-    `SELECT recovered_at, email IS NOT NULL AS has_email, jsonb_array_length(items) AS n, reminders, reminded_at,
-            updated_at >= now() - make_interval(mins => ${CART_IDLE_MINUTES}) AS active
-       FROM store_carts WHERE id = $1 AND account_id = $2`,
-    [cartId, accountId],
+/* the store's saved choice (none: never saved, so off), and when it was last turned on */
+type AutoRow = CartAuto & { onSince: Date | null };
+async function autoRow(q: Q, accountId: string): Promise<AutoRow | null> {
+  const { rows } = await q.query(
+    `SELECT enabled, first_hours, second_hours, third_hours, show_items, show_message, message_ar, message_en, coupon_id, on_since FROM store_cart_auto WHERE account_id = $1`,
+    [accountId],
   );
-  const x = rows[0];
-  if (!x || !Number(x.n)) return { status: 404, body: { result: "none" } };
-  if (x.recovered_at) return { status: 409, body: { result: "recovered" } };
-  if (!x.has_email) return { status: 409, body: { result: "no-email" } };
-  if (Number(x.reminders) >= REMIND_MAX) return { status: 409, body: { result: "max" } };
-  if (x.active) return { status: 409, body: { result: "active" } };
-  const next = x.reminded_at ? new Date(new Date(x.reminded_at).getTime() + REMIND_GAP_HOURS * 3_600_000).toISOString() : undefined;
-  return { status: 409, body: { result: "wait", ...(next ? { nextAt: next } : {}) } };
+  const r = rows[0] as Record<string, unknown> | undefined;
+  if (!r) return null;
+  return {
+    on: r.enabled === true,
+    first: Number(r.first_hours) || CART_AUTO_DEFAULT.first,
+    second: Number(r.second_hours) || 0,
+    third: Number(r.third_hours) || 0,
+    items: r.show_items !== false,
+    message: r.show_message === true,
+    /* cleaned again on the way out, as everything shown or sent is */
+    text: cleanCartText({ ar: r.message_ar ?? "", en: r.message_en ?? "" }),
+    coupon: typeof r.coupon_id === "string" ? r.coupon_id : "",
+    onSince: r.on_since ? new Date(r.on_since as string) : null,
+  };
+}
+
+/** A discount code the merchant can put in a reminder */
+export type ReminderCoupon = { id: string; code: string; name: string };
+/* a code anyone can type now: on, typed (not automatic), inside its dates, not used up, not a next-order coupon (those
+   are given to one customer after his order), and allowed by Diwan's discount switches */
+async function usableCoupons(q: Q, accountId: string): Promise<Coupon[]> {
+  const [saved, features] = await Promise.all([q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-coupons'`, [accountId]), readSetting("discount_features")]);
+  const list = parseList((saved.rows[0]?.value as string | undefined) ?? null, cleanCoupon);
+  return list.filter((c) => c.active && c.method !== "auto" && !!c.code && c.type !== 3 && couponDates(c) === "now" && !nextOrderEnded(c) && !(c.limit > 0 && c.used >= c.limit) && discountAllowed(c, features));
+}
+
+/** The merchant's page: his choice (a new store: CART_AUTO_DEFAULT, off), Diwan's switch and limits (the steps he can
+    pick), the codes he can put in, and whether his store has English customers (the English message box) */
+export async function cartAutoOf(accountId: string): Promise<{ settings: CartAuto; limits: { on: boolean; max: number; gapHours: number }; coupons: ReminderCoupon[]; english: boolean }> {
+  const pool = await db();
+  kickCartReminders();
+  const [limits, mine, coupons, lang] = await Promise.all([readSetting("cart_reminders"), autoRow(pool, accountId), usableCoupons(pool, accountId), customerLang(pool, accountId, "en")]);
+  const { onSince: _since, ...settings } = mine ?? { ...CART_AUTO_DEFAULT, onSince: null };
+  return {
+    settings,
+    limits: { on: limits.on, max: limits.max, gapHours: limits.gapHours },
+    coupons: coupons.map((c) => ({ id: c.id, code: c.code, name: c.name })),
+    english: lang === "en",
+  };
+}
+
+export type CartAutoSave =
+  | { status: 200; body: { result: "ok"; settings: CartAuto } }
+  | { status: 400; body: { result: "invalid"; problem: CartAutoProblem; long?: ("ar" | "en")[] } };
+
+/** Saves the merchant's choice (checked again here, refused when anything is off: components/cartReminderRules.ts
+    checkCartAuto). A code must be one he can use now, unless it is the one already saved (it may have ended since: it
+    is then just left out of the emails). Turning them on starts the clock: only carts left from now get reminders. */
+export async function saveCartAuto(accountId: string, body: unknown): Promise<CartAutoSave> {
+  const limits = await readSetting("cart_reminders");
+  const c = checkCartAuto(body, limits);
+  if (!c.ok) return { status: 400, body: { result: "invalid", problem: c.problem, ...(c.long ? { long: c.long } : {}) } };
+  const v = c.value;
+  const pool = await db();
+  if (v.coupon) {
+    const before = await autoRow(pool, accountId);
+    if (before?.coupon !== v.coupon && !(await usableCoupons(pool, accountId)).some((x) => x.id === v.coupon)) return { status: 400, body: { result: "invalid", problem: "coupon" } };
+  }
+  await pool.query(
+    `INSERT INTO store_cart_auto (account_id, enabled, first_hours, second_hours, third_hours, show_items, show_message, message_ar, message_en, coupon_id, on_since)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $2 THEN now() END)
+     ON CONFLICT (account_id) DO UPDATE SET enabled = $2, first_hours = $3, second_hours = $4, third_hours = $5, show_items = $6, show_message = $7,
+            message_ar = $8, message_en = $9, coupon_id = $10, updated_at = now(),
+            on_since = CASE WHEN $2 AND NOT store_cart_auto.enabled THEN now() ELSE store_cart_auto.on_since END`,
+    [accountId, v.on, v.first, v.second, v.third, v.items, v.message, v.text.ar ? seal(v.text.ar) : null, v.text.en ? seal(v.text.en) : null, v.coupon || null],
+  );
+  if (v.on) kickCartReminders();
+  return { status: 200, body: { result: "ok", settings: v } };
+}
+
+/* the store's name as its emails say it, and its link name */
+async function storeOf(q: Q, accountId: string): Promise<{ slug: string; store: string; open: boolean } | null> {
+  const shop = await q.query(`SELECT slug, name, status, paused, published FROM shops WHERE account_id = $1`, [accountId]);
+  const s = shop.rows[0] as { slug: string; name: string; status: string; paused: boolean; published: boolean } | undefined;
+  if (!s) return null;
+  const setupRow = await q.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-setup'`, [accountId]);
+  const store = cleanSetup(parse(setupRow.rows[0]?.value as string | undefined))?.name || s.name || s.slug;
+  return { slug: s.slug, store, open: isOpen(s) };
+}
+
+/* One reminder email, as it is sent and as the merchant's preview shows it: the store's choice (`auto`), the cart's lines
+   and total, the code (or ""), and how many reminders this cart can get in all (`max`) */
+function reminderEmail(lang: "ar" | "en", o: { store: string; slug: string; url: string; items: Record<string, unknown>[]; total: number; auto: CartAuto; code: string; max: number }): Omit<Email, "to"> {
+  const words = cartReminderEmail(lang, {
+    store: o.store,
+    count: o.items.reduce((n, it) => n + (Number(it.qty) || 0), 0),
+    products: o.items.map((it) => String(it.name ?? "")).filter(Boolean),
+    url: o.url,
+    items: o.auto.items
+      ? o.items.map((it) => ({
+          name: String(it.name ?? ""),
+          qty: Number(it.qty) || 0,
+          price: Number(it.price) || 0,
+          ...(typeof it.size === "string" && it.size ? { size: it.size } : {}),
+          ...(isObj(it.colour) ? { colour: it.colour as { ar?: string; en?: string } } : {}),
+          ...(typeof it.image === "string" ? { image: it.image } : {}),
+        }))
+      : null,
+    total: o.total,
+    message: o.auto.message ? o.auto.text[lang] : "",
+    code: o.code,
+    max: o.max,
+  });
+  return {
+    lang,
+    subject: words.subject,
+    heading: words.heading,
+    text: words.text,
+    ...(words.receipt ? { receipt: words.receipt } : {}),
+    ...(words.details ? { details: words.details } : {}),
+    button: words.button,
+    sender: o.store,
+    contact: storeHome(o.slug),
+    foot: { lang, text: words.foot },
+  };
+}
+
+/** The merchant's preview (Marketing > Automatic reminders): the email his customer gets with the choices on his page
+    now (saved or not), drawn by the very code that sends it (reminderEmail, server/emailLayout.ts htmlOf), with a
+    sample cart of his own first products (or two sample ones), in the language asked. Bastah's address in it is made
+    relative, so the pictures load from this same server (the preview runs on a copy that has them). */
+export async function previewCartAuto(accountId: string, body: unknown): Promise<{ status: 200; body: { result: "ok"; subject: string; from: string; html: string } } | { status: 400; body: { result: "invalid"; problem: CartAutoProblem } } | { status: 404; body: { result: "none" } }> {
+  const o = isObj(body) ? body : {};
+  const lang = o.lang === "en" ? "en" : "ar";
+  const limits = await readSetting("cart_reminders");
+  const c = checkCartAuto(o.settings, limits);
+  if (!c.ok) return { status: 400, body: { result: "invalid", problem: c.problem } };
+  const pool = await db();
+  const shop = await storeOf(pool, accountId);
+  if (!shop) return { status: 404, body: { result: "none" } };
+  /* a sample cart: his first two products he sells now, at their prices, with their pictures */
+  const saved = await pool.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products'`, [accountId]);
+  const { catalog, images } = catalogOf(parse(saved.rows[0]?.value as string | undefined), { colours: false });
+  const picked = catalog.slice(0, 2);
+  const priced = priceCart(picked.map((p, i) => ({ id: p.id, qty: i + 1, ...(p.sizes?.length ? { size: p.sizes[0].name } : {}) })), catalog);
+  const items: Record<string, unknown>[] = priced.items.length
+    ? priced.items.map((it) => ({ ...it, ...(images.get(it.id) ? { image: images.get(it.id) } : {}) }))
+    : [
+        { name: lang === "ar" ? "منتج تجريبي" : "Sample product", qty: 1, price: 12.5 },
+        { name: lang === "ar" ? "منتج تجريبي آخر" : "Another sample product", qty: 2, price: 8 },
+      ];
+  const total = priced.items.length ? priced.subtotal : 28.5;
+  const code = c.value.coupon ? ((await usableCoupons(pool, accountId)).find((x) => x.id === c.value.coupon)?.code ?? "") : "";
+  const email = reminderEmail(lang, { store: shop.store, slug: shop.slug, url: `https://${SITE_HOST}/${shop.slug}`, items, total, auto: c.value, code, max: cartSteps(c.value, limits).length });
+  const html = htmlOf(email).split(`https://${SITE_HOST}/`).join("/");
+  return { status: 200, body: { result: "ok", subject: email.subject, from: shop.store, html } };
+}
+
+/* ---------------- automatic reminders: the sweep that sends them ----------------
+
+   Every SWEEP_MS each server process looks for reminders that are due (started by instrumentation.ts, and by the
+   merchant's carts and reminders pages, so a server that missed its start still sends). Only one process sweeps at a
+   time (a Postgres advisory lock held for the sweep, LOCK), and each step of each cart is taken in the database before
+   its email goes (the cart's reminders count moves from step-1 to step, and store_cart_reminder_sends gets the cart's
+   step, unique), so no step is ever sent twice, even with two servers. A reminder that could not go is given back and
+   tried on a later sweep. The counts of the last 24 hours (per store, per address) are read from
+   store_cart_reminder_sends, so they hold across servers and restarts. Each email waits for its turn on the clock all
+   of Bastah's bulk email shares (server/resendPace.ts), and a "too many" from Resend ends the sweep until the next one.
+   In development without email set up, the email is written to the server's console instead, and counted as sent, so
+   the timing and the limits can be watched there. */
+
+const SWEEP_MS = 60_000;
+/* the most due reminders one sweep reads (the rest wait for the next sweep) */
+const SWEEP_BATCH = 200;
+/* how long the sends are kept (more than the 24 hours counted) */
+const SENDS_KEEP_HOURS = 48;
+/* the advisory lock's number (server/db.ts holds 71001 for the schema) */
+const LOCK = 71_020;
+
+/* one loop per server process, kept across Next's reloads of this file in development; `tick` is always this file's
+   newest sweep, so a reload never leaves the old code running */
+const ga = globalThis as typeof globalThis & { dukkanCartAuto?: { timer: ReturnType<typeof setTimeout> | null; running: boolean; tick: () => void } };
+const loop = (ga.dukkanCartAuto ??= { timer: null, running: false, tick: () => {} });
+loop.tick = () => void runSweep();
+
+const later = (ms: number) => {
+  if (loop.timer) return;
+  loop.timer = setTimeout(() => {
+    loop.timer = null;
+    loop.tick();
+  }, ms);
+};
+
+/** Makes sure this process sweeps for due reminders (now, then every SWEEP_MS). Never waits. */
+export function kickCartReminders(): void {
+  if (loop.timer || loop.running) return;
+  later(1_000);
+}
+
+async function runSweep(): Promise<void> {
+  if (loop.running) return;
+  loop.running = true;
+  try {
+    await sweepCartReminders();
+  } catch (e) {
+    console.error("[carts] reminders sweep stopped, trying again in a minute:", (e as Error)?.message ?? e);
+  } finally {
+    loop.running = false;
+    later(SWEEP_MS);
+  }
+}
+
+/* what one store's reminders need during a sweep */
+type ShopCtx = { accountId: string; slug: string; store: string; auto: AutoRow; code: string; steps: number[] };
+
+/** One sweep: every due step of every store with reminders on, oldest carts first. Gives how many went out. */
+export async function sweepCartReminders(): Promise<number> {
+  if (!emailOn() && !isDev()) return 0;
+  const limits = await readSetting("cart_reminders");
+  if (!limits.on) return 0;
+  const pool = await db();
+  const lock = await pool.connect();
+  let sent = 0;
+  try {
+    const got = await lock.query(`SELECT pg_try_advisory_lock($1) AS ok`, [LOCK]);
+    /* another process is sweeping now */
+    if (got.rows[0]?.ok !== true) return 0;
+    try {
+      await pool.query(`DELETE FROM store_cart_reminder_sends WHERE sent_at < now() - make_interval(hours => ${SENDS_KEEP_HOURS})`);
+      /* a step is due: the first `first_hours` after his last change, each later one its hours (at least Diwan's gap)
+         after the one before; at most Diwan's most; only carts left after the store turned reminders on */
+      const due = await pool.query(
+        `SELECT c.id, c.account_id, c.reminders FROM store_carts c JOIN store_cart_auto a ON a.account_id = c.account_id
+          WHERE a.enabled AND a.on_since IS NOT NULL AND c.updated_at >= a.on_since
+            AND c.recovered_at IS NULL AND c.email IS NOT NULL AND jsonb_array_length(c.items) > 0
+            AND c.updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}) AND c.reminders < $1
+            AND ((c.reminders = 0 AND c.updated_at < now() - make_interval(hours => a.first_hours))
+              OR (c.reminders = 1 AND a.second_hours > 0 AND c.reminded_at < now() - make_interval(hours => GREATEST(a.second_hours, $2)))
+              OR (c.reminders = 2 AND a.second_hours > 0 AND a.third_hours > 0 AND c.reminded_at < now() - make_interval(hours => GREATEST(a.third_hours, $2))))
+          ORDER BY c.updated_at, c.id LIMIT ${SWEEP_BATCH}`,
+        [limits.max, limits.gapHours],
+      );
+      const shops = new Map<string, ShopCtx | null>();
+      for (const r of due.rows as { id: string; account_id: string; reminders: number }[]) {
+        const accountId = String(r.account_id);
+        if (!shops.has(accountId)) shops.set(accountId, await shopCtx(pool, accountId, limits));
+        const ctx = shops.get(accountId);
+        if (!ctx) continue;
+        const out = await sendAutoReminder(pool, ctx, String(r.id), Number(r.reminders) + 1, limits);
+        if (out === "sent") sent++;
+        /* Resend said too many for now: the rest wait for the next sweep */
+        if (out === "busy") break;
+        /* the store sent its most for 24 hours: its other carts wait */
+        if (out === "store-full") shops.set(accountId, null);
+      }
+    } finally {
+      await lock.query(`SELECT pg_advisory_unlock($1)`, [LOCK]).catch(() => {});
+    }
+  } finally {
+    lock.release();
+  }
+  return sent;
+}
+
+/* a store's reminders for this sweep; null when it can't send now (closed or suspended: the link would open a store
+   that can't sell; reminders turned off meanwhile) */
+async function shopCtx(q: Q, accountId: string, limits: { max: number; gapHours: number }): Promise<ShopCtx | null> {
+  const [shop, auto] = await Promise.all([storeOf(q, accountId), autoRow(q, accountId)]);
+  if (!shop?.open || !auto?.on) return null;
+  /* a code that ended (or was deleted) since he picked it is left out */
+  const code = auto.coupon ? ((await usableCoupons(q, accountId)).find((x) => x.id === auto.coupon)?.code ?? "") : "";
+  return { accountId, slug: shop.slug, store: shop.store, auto, code, steps: cartSteps(auto, limits) };
+}
+
+/* one step of one cart: "sent" (or written to the console in development), "skip" (taken meanwhile, the address had its
+   most for 24 hours, or the email failed: tried again later), "store-full", or "busy" (Resend's "too many") */
+async function sendAutoReminder(pool: Q, ctx: ShopCtx, cartId: string, step: number, limits: { storeDay: number; addressDay: number }): Promise<"sent" | "skip" | "store-full" | "busy"> {
+  const day = await pool.query(`SELECT count(*)::int AS n FROM store_cart_reminder_sends WHERE account_id = $1 AND sent_at > now() - interval '24 hours'`, [ctx.accountId]);
+  if (Number(day.rows[0]?.n) >= limits.storeDay) return "store-full";
+  /* taken: the count moves from the step before to this one, in one step with every check */
+  const claimed = await pool.query(
+    `WITH old AS (
+       SELECT id, reminded_at FROM store_carts
+        WHERE id = $1 AND account_id = $2 AND reminders = $3 AND recovered_at IS NULL AND email IS NOT NULL AND jsonb_array_length(items) > 0
+          AND updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES})
+        FOR UPDATE SKIP LOCKED)
+     UPDATE store_carts c SET reminders = c.reminders + 1, reminded_at = now() FROM old WHERE c.id = old.id
+     RETURNING c.email, c.lang, c.items, c.subtotal, old.reminded_at AS before`,
+    [cartId, ctx.accountId, step - 1],
+  );
+  const row = claimed.rows[0] as { email: string; lang: string; items: unknown; subtotal: string; before: string | null } | undefined;
+  if (!row) return "skip";
+  let sendId: string | null = null;
+  const giveBack = async () => {
+    await pool.query(`UPDATE store_carts SET reminders = GREATEST(reminders - 1, 0), reminded_at = $3 WHERE id = $1 AND account_id = $2 AND reminders = $4`, [cartId, ctx.accountId, row.before, step]).catch((e) => console.error("[carts] giving a reminder back", e));
+    if (sendId) await pool.query(`DELETE FROM store_cart_reminder_sends WHERE id = $1`, [sendId]).catch(() => {});
+  };
+  const address = emailKey(row.email);
+  const most = await pool.query(`SELECT count(*)::int AS n FROM store_cart_reminder_sends WHERE address_key = $1 AND sent_at > now() - interval '24 hours'`, [address]);
+  if (Number(most.rows[0]?.n) >= limits.addressDay) {
+    await giveBack();
+    return "skip";
+  }
+  const kept = await pool.query(
+    `INSERT INTO store_cart_reminder_sends (account_id, cart_id, step, address_key) VALUES ($1, $2, $3, $4) ON CONFLICT (cart_id, step) DO NOTHING RETURNING id`,
+    [ctx.accountId, cartId, step, address],
+  );
+  /* this step went out before (its count was given back by hand, say): it is never sent twice */
+  if (!kept.rows[0]) return "skip";
+  sendId = String(kept.rows[0].id);
+  const lang = row.lang === "en" ? "en" : "ar";
+  const items = (Array.isArray(row.items) ? row.items : []).filter(isObj);
+  const email = reminderEmail(lang, { store: ctx.store, slug: ctx.slug, url: cartLink(ctx.slug, ctx.accountId, cartId), items, total: Number(row.subtotal) || 0, auto: ctx.auto, code: ctx.code, max: ctx.steps.length });
+  try {
+    if (emailOn()) {
+      await resendTurn();
+      await sendEmail({ ...email, to: row.email });
+    } else {
+      /* development without email: what would have gone, so the timing and the content can be checked (never the address) */
+      console.info(
+        [
+          `[dev] automatic cart reminder ${step}/${ctx.steps.length} for cart ${cartId} of «${ctx.store}» to ${masked(row.email)} (${lang}; email is off, nothing was sent, counted as sent)`,
+          `  subject: ${email.subject}`,
+          ...email.text.split("\n").map((x) => `  text: ${x}`),
+          ...(email.receipt ? email.receipt.items.map((it) => `  product: ${it.name} ×${it.qty} ${it.price ?? ""}${it.image ? " (picture)" : ""}`).concat(`  ${email.receipt.total.label}: ${email.receipt.total.value}`) : ["  products: not shown"]),
+          `  code: ${ctx.code || "none"}`,
+          `  button: ${email.button?.label ?? ""} → ${email.button?.url ?? ""}`,
+        ].join("\n"),
+      );
+    }
+    return "sent";
+  } catch (e) {
+    await giveBack();
+    console.error("[carts] reminder could not be sent:", (e as Error)?.message ?? e);
+    /* server/email.ts sendEmail names Resend's status in its error: 429 is "too many for now" */
+    return /\(429\)/.test(String((e as Error)?.message ?? "")) ? "busy" : "skip";
+  }
 }

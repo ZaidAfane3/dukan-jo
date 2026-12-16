@@ -46,7 +46,7 @@ const field =
 const label = "mb-[7px] flex items-center gap-2 font-display text-[13px] font-semibold leading-snug text-dk-ink";
 /* bug or idea, and «رد جديد»: small round badges beside the subject (mock-up mps.js .mp-kb) */
 const kindBadge = (kind: "bug" | "idea" | "new") =>
-  `rounded-full px-2 font-display text-[10.5px] font-bold leading-[1.7] ${kind === "bug" ? "bg-dk-bad-tint text-dk-bad" : kind === "idea" ? "bg-[#e4eefa] text-[#1d5fa8]" : "bg-[rgb(var(--brand))] text-onink"}`;
+  `rounded-full px-2 font-display text-[10.5px] font-bold leading-[1.7] ${kind === "bug" ? "bg-dk-bad-tint text-dk-bad" : kind === "idea" ? "bg-dk-info-tint text-dk-info" : "bg-[rgb(var(--brand))] text-onink"}`;
 /* the status as a solid tag with 7px corners and no dot (owner's «Option D», 10 Dec; mock-up mps.js:462-463) */
 const statusTag: Record<MerchantStatus, string> = {
   open: "dk-tag bg-[#F6B27A] text-[#4A2206]",
@@ -54,7 +54,7 @@ const statusTag: Record<MerchantStatus, string> = {
   solved: "dk-tag bg-success-fill text-dk-ink",
   closed: "dk-tag bg-silver text-dk-ink-2",
 };
-/* how long a changed row stays pale orange (the flash itself is 2.4s, .dk-flash) */
+/* how long a changed row stays Lavender wash (the flash itself is 2.4s, .dk-flash) */
 const FLASH_MS = 2600;
 
 /** «اليوم · 5:53 م» / "Today · 5:53 PM" for today, «11 ديسمبر · 6:33 م» for other days (mock-up mps.js:1482-1487,
@@ -87,7 +87,7 @@ function loadTickets(): Ticket[] {
   }
 }
 
-/* The help articles block: Bastah's published pages for merchants (the From Bastah pages, /from-dukkan) */
+/* The help articles block: Bastah's published pages for merchants (the From Bastah pages, /from-bastah) */
 const helpWords = {
   en: { title: "Help articles", search: "Search help articles", searchPh: "Search by title", none: "No article matches this search." },
   ar: { title: "مقالات المساعدة", search: "ابحث في مقالات المساعدة", searchPh: "ابحث بالعنوان", none: "لا توجد مقالة تطابق هذا البحث." },
@@ -250,7 +250,7 @@ export function Support() {
     const t = window.setTimeout(() => setThreadNo(null), 500);
     return () => window.clearTimeout(t);
   }, [openNo]);
-  /* the row just created, closed or reopened turns pale orange and fades back (mock-up mps.js:1587, :1620): a server
+  /* the row just created, closed or reopened turns Lavender wash and fades back (mock-up mps.js:1587, :1620): a server
      ticket by its number, a browser one by its "#id" */
   const [flash, setFlash] = useState<number | string | null>(null);
   const flashRow = (key: number | string) => {
@@ -711,9 +711,12 @@ export function Support() {
           accent={s.h1[1]}
           note={server === null ? undefined : server ? sv.note : s.note}
           action={
-            <Button disabled={holding || busy} onClick={openNew}>
-              + {s.newTicket}
-            </Button>
+            /* with no ticket at all, «+ تذكرة جديدة» is in the empty card instead (as Discounts) */
+            ready && count === 0 && (!server || remote !== null) ? undefined : (
+              <Button disabled={holding || busy} onClick={openNew}>
+                + {s.newTicket}
+              </Button>
+            )
           }
         />
 
@@ -754,7 +757,7 @@ export function Support() {
             </section>
           )}
 
-          {/* the kinds filter: chips on the shared gliding pill, the chosen one espresso, each with its count */}
+          {/* the kinds filter: chips on the shared gliding pill, the chosen one Dark, each with its count */}
           {kinded && count > 0 && (
             <PillGroup
               variant="chips"
@@ -850,20 +853,20 @@ export function Support() {
                   <button type="button" onClick={() => void reload()} className="font-semibold underline">{sv.retry}</button>
                 </p>
               )}
-              {count > 0 && shownCount === 0 && <p className="px-4 py-[38px] text-center text-[13px] text-dk-muted">{s.noneOfKind}</p>}
+              {count > 0 && shownCount === 0 && <EmptyState compact live icon="tickets" hint={s.noneOfKind} />}
             </div>
           )}
-          {/* no tickets yet: big, in the middle, with no button of its own: «+ تذكرة جديدة» is only the one at the top
-              (owner, 16 Dec 2026) */}
+          {/* no tickets yet: the app's one empty state (as Discounts), with the page's «+ تذكرة جديدة» under the words
+              (owner, 16 Dec 2026: «when the page is empty for anything use this») */}
           {ready && count === 0 && (!server || remote !== null) && (
-            <EmptyState icon="headset" title={s.empty} hint={s.emptyHint} className="dk-empty--big" />
+            <EmptyState icon="headset" title={s.empty} hint={s.emptyHint} className="mt-4" action={{ label: <>+ {s.newTicket}</>, onClick: openNew, disabled: holding || busy }} />
           )}
         </section>
       </main>
 
       {holding && <HeldSendBar text={heldWords[lang].ticket} undo={heldWords[lang].undo} onUndo={undoSend} />}
       {/* the new ticket in the side drawer (mock-up mps.js:1527-1540): the ticket icon, «تذكرة جديدة» and the note, the
-          fields, and the footer with «إنشاء التذكرة» (espresso) and «إلغاء» («حفظ كمسودة» is the app's own) */}
+          fields, and the footer with «إنشاء التذكرة» (Dark) and «إلغاء» («حفظ كمسودة» is the app's own) */}
       <Drawer
         open={creating}
         onClose={closeDrawer}
@@ -1010,7 +1013,7 @@ function HelpArticles() {
   const { lang } = usePrefs();
   const w = helpWords[lang];
   const [q, setQ] = useState("");
-  /* the same list as /from-dukkan (app/api/dukkan-pages); signed out, in the tour, failed or empty: no block */
+  /* the same list as /from-bastah (app/api/dukkan-pages); signed out, in the tour, failed or empty: no block */
   const st = useMerchant("/api/dukkan-pages", (d) => (Array.isArray(d.pages) ? (d.pages as MerchantPage[]) : []), 0);
   const pages = st.kind === "ok" ? st.data : null;
   const shown = useMemo(() => {
@@ -1048,7 +1051,7 @@ function HelpArticles() {
             const x = pageText(p, lang);
             return (
               <li key={p.slug} className="min-w-0">
-                <Link href={`/from-dukkan/${p.slug}`} className="block h-full rounded-xl bg-soft/50 px-4 py-3 ring-1 ring-fg/10 transition hover:ring-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <Link href={`/from-bastah/${p.slug}`} className="block h-full rounded-xl bg-soft/50 px-4 py-3 ring-1 ring-fg/10 transition hover:ring-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                   <p dir="auto" className="break-words text-sm font-semibold">{x.title}</p>
                   {x.summary && <p dir="auto" className="mt-0.5 line-clamp-2 break-words text-xs text-muted">{x.summary}</p>}
                 </Link>
@@ -1057,7 +1060,7 @@ function HelpArticles() {
           })}
         </ul>
       ) : (
-        <p className="mt-3 rounded-xl bg-soft/50 px-4 py-6 text-center text-sm text-muted">{w.none}</p>
+        <EmptyState compact live icon="book" hint={w.none} className="mt-3" />
       )}
     </section>
   );

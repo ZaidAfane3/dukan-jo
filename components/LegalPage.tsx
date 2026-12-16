@@ -12,7 +12,8 @@ import "./home.css";
    readable column of text, in the language on screen like the rest of the website. The words are in
    components/legalContent.ts. */
 
-function LegalArticle({ kind }: { kind: LegalKind }) {
+/** The text column; also the loading screen's, as bars (components/site/SiteSkeleton.tsx LegalSkeleton) */
+export function LegalArticle({ kind }: { kind: LegalKind }) {
   const lang = useSiteLang();
   const doc = LEGAL_DOCS[kind];
   const other: LegalKind = kind === "privacy" ? "terms" : "privacy";

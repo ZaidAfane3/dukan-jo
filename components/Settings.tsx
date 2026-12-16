@@ -24,6 +24,7 @@ import { EmailCodeStep } from "./EmailCodeStep";
 import type { CodeAnswer } from "./accounts";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
+import { StackToast } from "./dash/Toast";
 
 const PROFILE_KEY = "seen-account-profile";
 
@@ -96,16 +97,16 @@ const live = {
 };
 
 /* The head both settings pages share (mock-up themes-account.js:658, 755): the chip «الإعدادات», a title whose last
-   words are in the orange script, and the two tabs. */
+   words are in the purple script, and the two tabs. */
 const heads: Record<Lang, { account: [string, string]; notif: [string, string] }> = {
   en: { account: ["Your account, ", "your way"], notif: ["What reaches you, ", "and how"] },
   ar: { account: ["حسابك ", "بين يديك"], notif: ["ما يصلك، ", "وكيف"] },
 };
 
 /* ---------------- two-tone icons ----------------
-   The owner's icon rule: an espresso outline over one pale-orange shape, with no tile behind. The paths are the
+   The owner's icon rule: a Dark outline over one Lavender-tint shape, with no tile behind. The paths are the
    mock-up's Keyline icons (themes-account.js:35-72, html:1115-1127); `t` is the shape that takes the tint, `dot` a small
-   part filled in espresso. PARITY: use <Icon> (components/dash/Icon.tsx, build-shared-2026-12-13) once it is merged. */
+   part filled in Dark. PARITY: use <Icon> (components/dash/Icon.tsx, build-shared-2026-12-13) once it is merged. */
 type TwoToneIcon = { d: string; t?: string; circle?: [number, number, number]; dot?: string };
 export const SET_ICONS = {
   bell: { d: "M12 3C14.7614 3 17 5.23858 17 8C17 13 19 14 19 15C19 15.5523 18.5523 16 18 16H6C5.44772 16 5 15.5523 5 15C5 14 7 13 7 8C7 5.23858 9.23858 3 12 3ZM10.2679 20C10.6252 20.6188 11.2855 21 12 21C12.7145 21 13.3748 20.6188 13.7321 20M21 8C21 6.22 20.4722 4.48 19.4833 3M3 8C3 6.22 3.5278 4.48 4.5167 3", t: "M12 3C14.7614 3 17 5.23858 17 8C17 13 19 14 19 15C19 15.5523 18.5523 16 18 16H6C5.44772 16 5 15.5523 5 15C5 14 7 13 7 8C7 5.23858 9.23858 3 12 3Z" },
@@ -154,7 +155,7 @@ export function SettingsTop({ page }: { page: "account" | "notif" }) {
           15 Dec: the person and the bell read as the cards' own icons, not as settings), drawn by the shared two-tone icon
           at the eyebrow's 15px, centred on the words. */}
       <PageHead icon="cog" eyebrow={s.group} title={plain} accent={accent} />
-      {/* PARITY: use <Tabs> from the shared pieces once merged (the mock-up's .ta-tabs: white pills, the open one espresso) */}
+      {/* PARITY: use <Tabs> from the shared pieces once merged (the mock-up's .ta-tabs: white pills, the open one Dark) */}
       <nav role="tablist" aria-label={s.group} className="mb-[18px] flex animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both] flex-wrap gap-2">
         {tabs.map(([label, href, on]) => (
           <Link
@@ -260,7 +261,7 @@ function Field({ label, children, error, id, required = false }: { label: string
   );
 }
 
-/* A password box with the eye that shows or hides what was typed; the eye turns orange while it shows (mock-up
+/* A password box with the eye that shows or hides what was typed; the eye turns purple while it shows (mock-up
    themes-account.js:592-593, 653) */
 function PasswordInput({ id, value, onChange, placeholder, autoComplete, invalid, lang }: { id: string; value: string; onChange: (v: string) => void; placeholder: string; autoComplete: string; invalid: boolean; lang: Lang }) {
   const [show, setShow] = useState(false);
@@ -741,7 +742,7 @@ export function Settings() {
           </div>
 
           {/* Save under both cards, at the end (mock-up themes-account.js:672).
-              PARITY: use <Button variant="ink"> (the espresso pill) once merged; it stays a StatefulButton. */}
+              PARITY: use <Button variant="ink"> (the dark pill) once merged; it stays a StatefulButton. */}
           <div className="mt-[18px] flex animate-[fadeIn_0.5s_cubic-bezier(.22,1,.36,1)_both] justify-end">
             <StatefulButton type="submit" state={saving.state} className="min-w-[132px] justify-center rounded-full bg-btn-ink px-[26px] py-3 text-sm font-semibold text-white transition hover:-translate-y-px enabled:hover:bg-btn-ink-hover disabled:opacity-60">
               {s.save}
@@ -783,14 +784,8 @@ export function Settings() {
         </div>
       </main>
 
-      {/* PARITY: use <Toast> (the shared bottom-corner toasts, build-shared-2026-12-13) once merged. Until then this note
-          is drawn like the mock-up's toast: a white card with a green tick square, at the bottom corner. */}
-      {toast && (
-        <div role="status" className="fixed bottom-[22px] end-[22px] z-50 flex min-w-[260px] max-w-[min(440px,calc(100vw-44px))] animate-[pop_0.6s_cubic-bezier(.34,1.56,.64,1)_both] items-center gap-3 rounded-[18px] border border-fg/10 bg-card px-4 py-3 text-sm font-semibold shadow-[0_2px_4px_rgb(var(--dark)/.06),0_40px_80px_-24px_rgb(var(--dark)/.28)]">
-          <span aria-hidden className={`grid h-9 w-9 shrink-0 place-items-center rounded-[10px] font-bold ${toastOk ? "bg-dk-good-tint text-dk-good" : "bg-[#fbe6e4] text-[#c0362c]"}`}>{toastOk ? "✓" : "!"}</span>
-          {toast}
-        </div>
-      )}
+      {/* the note, in the shared toast stack (components/dash/Toast.tsx): a green tick, or a red mark when something did not go through */}
+      {toast && <StackToast tone={toastOk ? "good" : "bad"} title={toast} />}
     </div>
   );
 }

@@ -1300,7 +1300,7 @@ function AddLimited({ count, max, label, words, onAdd, onPick, multiple, compact
   );
 }
 
-/** One thing of a list. Its frame is thicker than the boxes inside it (teal while open), and it folds: closed, it shows its
+/** One thing of a list. Its frame is thicker than the boxes inside it (purple while open), and it folds: closed, it shows its
     own name (what he wrote as its title, or "New …" while empty) and a small picture of it. Inside, each field has its name
     above it and an example in it (see Field), and the remove button comes last. */
 function ItemCard({ lang, name, empty, icon, force, extra, end, note, onRemove, removeLabel, children }: { lang: Lang; /* under the name row, outside the fold: seen while the card is closed too (what a link is missing) */ note?: React.ReactNode; /* what he wrote as its title (or link text, message...) */ name?: string; /* shown while that is empty: "New perk" */ empty: string; icon?: React.ReactNode; /* opened from outside (just added) */ force?: boolean; /* beside the name, outside the fold (a drag handle, a show/hide switch) */ extra?: React.ReactNode; /* at the other end of the name row, outside the fold (an on/off switch) */ end?: React.ReactNode; onRemove?: () => void; removeLabel?: string; children: React.ReactNode }) {
@@ -1624,26 +1624,26 @@ const blockInfo: Record<SectionType, { en: string; ar: string; words: string }> 
 const searchable = (s: string) =>
   s.toLowerCase().replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه");
 
-/** A small sketch of how each block looks, in the site's colors: currentColor is the teal, the faint parts follow the text color */
+/** A small sketch of how each block looks, in the site's colors: currentColor is the brand colour, the faint parts follow the text color */
 function BlockSketch({ type }: { type: SectionType }) {
   const soft = "fill-fg/10";
   const mid = "fill-fg/25";
-  const teal = "fill-current";
+  const accent = "fill-current";
   const shapes: Record<SectionType, React.ReactNode> = {
-    hero: <><rect x="4" y="4" width="72" height="40" rx="5" className="fill-current opacity-20" /><rect x="10" y="12" width="30" height="5" rx="2" className={teal} /><rect x="10" y="21" width="24" height="3" rx="1.5" className={mid} /><rect x="10" y="31" width="14" height="6" rx="3" className={teal} /><rect x="50" y="10" width="20" height="28" rx="3" className={mid} /></>,
-    perks: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="14" width="22" height="20" rx="3" className={soft} /><circle cx={x + 6} cy="24" r="3.5" className={teal} /><rect x={x + 11} y="21" width="8" height="2.5" rx="1" className={mid} /><rect x={x + 11} y="26" width="6" height="2" rx="1" className={soft} /></g>)}</>,
-    featured: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="8" width="20" height="22" rx="3" className={mid} /><path d={`M${x + 16} 11l1 2 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2-1.5-1.4 2-.3z`} className={teal} /><rect x={x} y="33" width="14" height="3" rx="1.5" className={soft} /><rect x={x} y="38" width="9" height="3" rx="1.5" className={teal} /></g>)}</>,
-    discounts: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="8" width="20" height="22" rx="3" className={mid} /><rect x={x + 2} y="10" width="9" height="5" rx="2" className="fill-rose-500" /><rect x={x} y="33" width="9" height="3" rx="1.5" className={teal} /><rect x={x + 11} y="33" width="7" height="3" rx="1.5" className={soft} /></g>)}</>,
+    hero: <><rect x="4" y="4" width="72" height="40" rx="5" className="fill-current opacity-20" /><rect x="10" y="12" width="30" height="5" rx="2" className={accent} /><rect x="10" y="21" width="24" height="3" rx="1.5" className={mid} /><rect x="10" y="31" width="14" height="6" rx="3" className={accent} /><rect x="50" y="10" width="20" height="28" rx="3" className={mid} /></>,
+    perks: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="14" width="22" height="20" rx="3" className={soft} /><circle cx={x + 6} cy="24" r="3.5" className={accent} /><rect x={x + 11} y="21" width="8" height="2.5" rx="1" className={mid} /><rect x={x + 11} y="26" width="6" height="2" rx="1" className={soft} /></g>)}</>,
+    featured: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="8" width="20" height="22" rx="3" className={mid} /><path d={`M${x + 16} 11l1 2 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2-1.5-1.4 2-.3z`} className={accent} /><rect x={x} y="33" width="14" height="3" rx="1.5" className={soft} /><rect x={x} y="38" width="9" height="3" rx="1.5" className={accent} /></g>)}</>,
+    discounts: <>{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="8" width="20" height="22" rx="3" className={mid} /><rect x={x + 2} y="10" width="9" height="5" rx="2" className="fill-rose-500" /><rect x={x} y="33" width="9" height="3" rx="1.5" className={accent} /><rect x={x + 11} y="33" width="7" height="3" rx="1.5" className={soft} /></g>)}</>,
     products: <>{[4, 23, 42, 61].flatMap((x) => [6, 27].map((y) => <rect key={`${x}-${y}`} x={x} y={y} width="15" height="16" rx="2.5" className={y === 6 ? mid : soft} />))}</>,
-    text: <><rect x="20" y="8" width="40" height="5" rx="2" className={teal} /><rect x="12" y="19" width="56" height="3" rx="1.5" className={mid} /><rect x="12" y="25" width="56" height="3" rx="1.5" className={mid} /><rect x="18" y="31" width="44" height="3" rx="1.5" className={mid} /><rect x="26" y="37" width="28" height="3" rx="1.5" className={soft} /></>,
-    reviews: <>{[4, 42].map((x) => <g key={x}><rect x={x} y="8" width="34" height="32" rx="4" className={soft} /><path d={`M${x + 5} 15h4v4l-2 3h-2l1.5-3H${x + 5}z`} className={teal} /><rect x={x + 5} y="25" width="24" height="2.5" rx="1" className={mid} /><rect x={x + 5} y="30" width="18" height="2.5" rx="1" className={mid} /></g>)}</>,
-    collection: <><rect x="4" y="6" width="22" height="4" rx="2" className={teal} />{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="14" width="20" height="20" rx="3" className={mid} /><circle cx={x + 17} cy="17" r="2" className={teal} /><rect x={x} y="37" width="13" height="3" rx="1.5" className={soft} /></g>)}</>,
-    slides: <><rect x="12" y="6" width="56" height="30" rx="4" className={mid} /><rect x="4" y="12" width="6" height="18" rx="2" className={soft} /><rect x="70" y="12" width="6" height="18" rx="2" className={soft} /><circle cx="34" cy="42" r="2" className={teal} /><circle cx="40" cy="42" r="2" className={soft} /><circle cx="46" cy="42" r="2" className={soft} /></>,
-    tiles: <>{[4, 23, 42, 61].map((x) => <g key={x}><rect x={x} y="8" width="15" height="24" rx="3" className={mid} /><rect x={x + 2} y="26" width="11" height="4" rx="2" className={teal} /></g>)}</>,
-    banners: <><rect x="4" y="8" width="35" height="32" rx="4" className={mid} /><rect x="41" y="8" width="35" height="32" rx="4" className="fill-current opacity-25" /><rect x="8" y="26" width="18" height="3" rx="1.5" className={teal} /><rect x="8" y="32" width="11" height="4" rx="2" className={teal} /><rect x="45" y="26" width="18" height="3" rx="1.5" className={teal} /><rect x="45" y="32" width="11" height="4" rx="2" className={teal} /></>,
+    text: <><rect x="20" y="8" width="40" height="5" rx="2" className={accent} /><rect x="12" y="19" width="56" height="3" rx="1.5" className={mid} /><rect x="12" y="25" width="56" height="3" rx="1.5" className={mid} /><rect x="18" y="31" width="44" height="3" rx="1.5" className={mid} /><rect x="26" y="37" width="28" height="3" rx="1.5" className={soft} /></>,
+    reviews: <>{[4, 42].map((x) => <g key={x}><rect x={x} y="8" width="34" height="32" rx="4" className={soft} /><path d={`M${x + 5} 15h4v4l-2 3h-2l1.5-3H${x + 5}z`} className={accent} /><rect x={x + 5} y="25" width="24" height="2.5" rx="1" className={mid} /><rect x={x + 5} y="30" width="18" height="2.5" rx="1" className={mid} /></g>)}</>,
+    collection: <><rect x="4" y="6" width="22" height="4" rx="2" className={accent} />{[4, 30, 56].map((x) => <g key={x}><rect x={x} y="14" width="20" height="20" rx="3" className={mid} /><circle cx={x + 17} cy="17" r="2" className={accent} /><rect x={x} y="37" width="13" height="3" rx="1.5" className={soft} /></g>)}</>,
+    slides: <><rect x="12" y="6" width="56" height="30" rx="4" className={mid} /><rect x="4" y="12" width="6" height="18" rx="2" className={soft} /><rect x="70" y="12" width="6" height="18" rx="2" className={soft} /><circle cx="34" cy="42" r="2" className={accent} /><circle cx="40" cy="42" r="2" className={soft} /><circle cx="46" cy="42" r="2" className={soft} /></>,
+    tiles: <>{[4, 23, 42, 61].map((x) => <g key={x}><rect x={x} y="8" width="15" height="24" rx="3" className={mid} /><rect x={x + 2} y="26" width="11" height="4" rx="2" className={accent} /></g>)}</>,
+    banners: <><rect x="4" y="8" width="35" height="32" rx="4" className={mid} /><rect x="41" y="8" width="35" height="32" rx="4" className="fill-current opacity-25" /><rect x="8" y="26" width="18" height="3" rx="1.5" className={accent} /><rect x="8" y="32" width="11" height="4" rx="2" className={accent} /><rect x="45" y="26" width="18" height="3" rx="1.5" className={accent} /><rect x="45" y="32" width="11" height="4" rx="2" className={accent} /></>,
     ribbon: <><rect x="0" y="16" width="80" height="16" className="fill-fg/80" />{[6, 30, 54].map((x) => <rect key={x} x={x} y="22" width="16" height="4" rx="2" className="fill-lavender" />)}{[25, 49].map((x) => <circle key={x} cx={x} cy="24" r="1.5" className="fill-lavender opacity-70" />)}</>,
     chips: <>{[[4, 14, "fill-pink-300"], [26, 18, "fill-violet-300"], [48, 12, "fill-amber-300"], [16, 16, "fill-emerald-300"], [38, 20, "fill-sky-300"]].map(([x, w, c], i) => <rect key={i} x={x as number} y={i < 3 ? 12 : 27} width={(w as number) + 6} height="10" rx="5" className={c as string} />)}</>,
-    newsletter: <><rect x="4" y="6" width="72" height="36" rx="5" className="fill-current opacity-20" /><rect x="22" y="12" width="36" height="4" rx="2" className={teal} /><rect x="14" y="24" width="36" height="9" rx="4.5" className="fill-card" /><rect x="52" y="24" width="14" height="9" rx="4.5" className={teal} /></>,
+    newsletter: <><rect x="4" y="6" width="72" height="36" rx="5" className="fill-current opacity-20" /><rect x="22" y="12" width="36" height="4" rx="2" className={accent} /><rect x="14" y="24" width="36" height="9" rx="4.5" className="fill-card" /><rect x="52" y="24" width="14" height="9" rx="4.5" className={accent} /></>,
   };
   return <svg viewBox="0 0 80 48" className="h-full w-full rtl:-scale-x-100" aria-hidden>{shapes[type]}</svg>;
 }
@@ -2455,6 +2455,13 @@ function SampleSwitch({ lang }: { lang: Lang }) {
 /* What the discount color paints, drawn small under its colors: a discount badge, a price after a discount (with the old price
    beside it, which keeps the text color) and the number on the basket. No color of his own: the store color, and the price
    stays in the text color, like the store does. */
+/* Merchant colour choices, owner 16 Dec 2026: fresh sets with none of the old Dukkan orange, espresso browns or
+   mint/teal, Bastah's Lavender in each. The discount colours fill a badge with white or Dark words (onColor): reds and
+   pinks first, then Cobalt, Dark and Lavender. The title colours are words on the light page, so each has 3:1 or more
+   on white (Lavender, the brand, about 3:1): Lavender, Royal, Forest, Cobalt, Crimson, Raspberry, Plum, Dark. */
+const SALE_SWATCHES = ["#e11d48", "#c62839", "#b0265e", "#2f54c8", "#1f0433", "#ae72ff"];
+const TITLE_SWATCHES = ["#ae72ff", "#3c1c54", "#2e7d32", "#2f54c8", "#c62839", "#b0265e", "#7a2e8e", "#1f0433"];
+
 function DiscountSample({ lang, color, store, text }: { lang: Lang; color?: string; store: string; text?: string }) {
   const fill = color || store || "#ae72ff";
   const ink = legibleOn(text || "#1f0433", "#ffffff");
@@ -2515,7 +2522,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
         </Part>
       </Blocked>
       <Part lang={lang} label={popT[lang].saleColor} hint={popT[lang].saleColorHint}>
-        <ColorPicker value={th.saleColor || (th.primary || draft.identity.color)} onChange={(saleColor) => set({ saleColor })} label={popT[lang].saleColor} bad={dc[lang].identity.hexBad} list={["#d9534f", "#e11d48", "#c0392b", "#e08a1e", "#161616", "#ae72ff"]} />
+        <ColorPicker value={th.saleColor || (th.primary || draft.identity.color)} onChange={(saleColor) => set({ saleColor })} label={popT[lang].saleColor} bad={dc[lang].identity.hexBad} list={SALE_SWATCHES} />
         <DiscountSample lang={lang} color={th.saleColor} store={th.primary || draft.identity.color} text={th.text} />
         {th.saleColor && (
           <button type="button" onClick={() => set({ saleColor: "" })} className="mt-3 text-sm font-semibold text-primary hover:underline">
@@ -2567,7 +2574,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       </Blocked>
       <div>
       <Part lang={lang} label={t.titles}>
-        <ColorPicker value={th.titleColor || th.text} onChange={(titleColor) => set({ titleColor })} label={t.titles} bad={dc[lang].identity.hexBad} list={["#ae72ff", "#3c1c54", "#1f7a4d", "#2f6fde", "#d9534f", "#e08a1e", "#7a3ea1", "#161616"]} />
+        <ColorPicker value={th.titleColor || th.text} onChange={(titleColor) => set({ titleColor })} label={t.titles} bad={dc[lang].identity.hexBad} list={TITLE_SWATCHES} />
         {th.titleColor && (
           <button type="button" onClick={() => set({ titleColor: "" })} className="mt-3 text-sm font-semibold text-primary hover:underline">
             {t.sameAsText}
@@ -3157,8 +3164,9 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
 }
 
 const draftColor = "#ae72ff";
-/* Dark second, so "Add color" after the Lavender slide gives a Dark one (before: orange then espresso, and the old dark teal before that) */
-const bgSwatches = ["#ae72ff", "#1f0433", "#dcc6ff", "#1f7a4d", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
+/* Dark second, so "Add color" after the Lavender slide gives a Dark one (before: orange then espresso, and the old dark teal before that).
+   Forest #2e7d32 in place of the teal-green #1f7a4d (merchant colour choices, owner 16 Dec 2026) */
+const bgSwatches = ["#ae72ff", "#1f0433", "#dcc6ff", "#2e7d32", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
 /* a new color slide takes the first color of the list that no other slide has yet (an empty color is the store color) */
 const nextColor = (list: HeroBg[]) => {
   const used = list.filter((b) => b.kind === "color").map((b) => (b.color || draftColor).toLowerCase());

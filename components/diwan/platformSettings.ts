@@ -90,7 +90,7 @@ export type SupportContact = { phone: string; whatsapp: string; email: string };
    grace on its Diwan page (shop_commission); the card thresholds are the same for every store (owner, 14 Dec 2026). rateBp: the commission in hundredths of a percent (250 = 2.5%) of each delivered order's products
    after the discount; payHours: the hours the merchant has to pay it, counted from the end of the store's return period
    for the order (from delivery while there is none); graceDays: the grace after it is late; silver / gold / black: the
-   delivered orders each card needs (the Orange card is the start, 0). */
+   delivered orders each card needs (the Purple card is the start, 0). */
 export type CommissionSettings = { rateBp: number; payHours: number; graceDays: number; silver: number; gold: number; black: number };
 /* Where merchants pay Bastah its commission, shown on the Wallet's pay slip: the CliQ alias and the name on it, the bank
    (both languages), the account name and the IBAN */
@@ -100,10 +100,18 @@ export type CommissionPayee = { cliqAlias: string; cliqName: string; bank: Bi; a
    changeBadges = each figure of the month summary shows its change from the same days of last month (off: no badges).
    Both sample values (13 Dec 2026). */
 export type HomeOptions = { goalColor: boolean; changeBadges: boolean };
-/* Reminders of abandoned carts (Marketing > Abandoned carts, server/storeCarts.ts): on lets merchants email a customer a
-   reminder of the cart he left; remindAll adds the page's «ذكّر الكل» button, which sends one to every cart of the period
-   not reminded yet. Off: the buttons are gone from the page and the server refuses the reminders. */
-export type CartReminders = { on: boolean; remindAll: boolean };
+/* Automatic reminders of abandoned carts (Marketing > Automatic reminders, server/storeCarts.ts; owner, 16 Dec 2026:
+   automatic only, no button that sends to all). `on`: whether any store's reminders go out at all (off: the sweep sends
+   none and the merchant's page says they are off). The limits every store's reminders keep, so no store can use them to
+   flood a mailbox (all SAMPLE values, not decided by the owner):
+   - max: the most reminders one cart gets (the merchant picks up to this many steps);
+   - gapHours: the least time between two reminders of one cart (the merchant's later steps are never closer);
+   - storeDay: the most reminders one store sends in 24 hours;
+   - addressDay: the most reminders one email address gets in 24 hours, from all stores together.
+   A row saved before these limits existed ({ on, remindAll }) keeps its `on` and gets the starting limits. */
+export type CartReminders = { on: boolean; max: number; gapHours: number; storeDay: number; addressDay: number };
+/** Cart reminders' starting values (SAMPLE, 16 Dec 2026): see CartReminders */
+export const CART_REMINDER_DEFAULTS: CartReminders = { on: true, max: 3, gapHours: 24, storeDay: 100, addressDay: 3 };
 /* The info pages' full-page editor (components/InfoPages.tsx), each part with its own switch in Diwan (rule: every new
    option has one, enforced by the server; a save can't add a part that is off, and a page that already had it keeps
    it stored, unused, for when it is on again: server/infoPages.ts):
@@ -187,7 +195,7 @@ export type PlatformSettings = {
      keeps each product's saved alert values as they were (server/productAlerts.ts). */
   product_alerts: { on: boolean };
   cart_reminders: CartReminders;
-  /* the QR code card on the merchant's Store link page (its logo switch, black or orange, PNG / SVG download). Off: the
+  /* the QR code card on the merchant's Store link page (its logo switch, black or purple, PNG / SVG download). Off: the
      card is gone from the page, and the store's QR choices ("seen-store-qr") are refused by app/api/store */
   store_qr: { on: boolean };
   /* whether Bastah's own campaigns to merchants count how many were opened (Diwan's «فتح» column, the redesign mock-up
@@ -372,8 +380,9 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   home_options: { goalColor: false, changeBadges: true },
   /* SAMPLE: on, as the mock-up shows the section (owner's switch in Diwan) */
   product_alerts: { on: true },
-  /* SAMPLE starting values: both on, as the carts page had its reminder button before this switch existed */
-  cart_reminders: { on: true, remindAll: true },
+  /* SAMPLE starting values (16 Dec 2026), not decided: on; 3 reminders a cart at most, a day apart; 100 a store and 3 an
+     address in 24 hours (the numbers the manual reminders had) */
+  cart_reminders: CART_REMINDER_DEFAULTS,
   /* SAMPLE default: on, as the mock-up shows it (13 Dec 2026) */
   store_qr: { on: true },
   /* SAMPLE starting value (13 Dec 2026): on */
@@ -497,6 +506,9 @@ export const LIMITS = {
   heardChoices: 12, heardChoice: 40, heardNote: 120,
   /* the most Instagram posts read and imported at a time: 1 to 1,000 */
   instagramPostsMax: 1_000,
+  /* cart reminders: at most 3 a cart (the merchant's page has three steps), 24 hours to 7 days apart (the page's later
+     steps start at 1 day), up to 10,000 a store and 20 an address in 24 hours */
+  cartRemindMax: 3, cartGapHoursMin: 24, cartGapHoursMax: 168, cartStoreDayMax: 10_000, cartAddressDayMax: 20,
 };
 
 /** A whole number from `min` to `max`, typed or sent as a number (Arabic digits too), or null */
@@ -887,8 +899,15 @@ export function cleanSetting(key: SettingKey, v: unknown): PlatformSettings[Sett
       return { goalColor: v.goalColor, changeBadges: v.changeBadges };
     }
     case "cart_reminders": {
-      if (!isObj(v) || typeof v.on !== "boolean" || typeof v.remindAll !== "boolean") return null;
-      return { on: v.on, remindAll: v.remindAll };
+      if (!isObj(v) || typeof v.on !== "boolean") return null;
+      /* a number left out (a row saved before the limits existed) takes its starting value; one sent and wrong is refused */
+      const num = (k: "max" | "gapHours" | "storeDay" | "addressDay", min: number, max: number) => (v[k] === undefined ? CART_REMINDER_DEFAULTS[k] : wholeIn(v[k], min, max));
+      const max = num("max", 1, LIMITS.cartRemindMax);
+      const gapHours = num("gapHours", LIMITS.cartGapHoursMin, LIMITS.cartGapHoursMax);
+      const storeDay = num("storeDay", 1, LIMITS.cartStoreDayMax);
+      const addressDay = num("addressDay", 1, LIMITS.cartAddressDayMax);
+      if (max === null || gapHours === null || storeDay === null || addressDay === null) return null;
+      return { on: v.on, max, gapHours, storeDay, addressDay };
     }
   }
   return null;

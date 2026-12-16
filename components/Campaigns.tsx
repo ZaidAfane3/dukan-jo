@@ -19,6 +19,7 @@ import { accountHeader, leaveUnasked } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { noteNoConnection } from "./connection";
 import { timeoutSignal } from "./timeoutSignal";
+import { EmptyState } from "./dash/EmptyState";
 
 /* Marketing > Campaigns: the merchant writes one message and Bastah sends it to his own store's customers
    (server/campaigns.ts; GET/POST /api/campaigns, /api/campaigns/<id>, .../send, /api/campaigns/test,
@@ -607,7 +608,7 @@ export function Campaigns() {
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="marketing" subtabs={[c.title]} activeSub={0} />
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
-        {/* The mock-up's head: the chip with the page's icon, the title with its orange words, the line, and the dark
+        {/* The mock-up's head: the chip with the page's icon, the title with its purple words, the line, and the dark
             «+ حملة جديدة» at its end. PARITY: use PageHead (the shared page head being built on build-shared-2026-12-13) */}
         <header className="flex flex-wrap items-end justify-between gap-4 motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]">
           <div className="min-w-0">
@@ -621,7 +622,9 @@ export function Campaigns() {
             </h1>
             <p className="mt-1.5 max-w-[620px] text-muted">{c.head.sub}</p>
           </div>
-          {/* PARITY: use the shared espresso pill button once build-shared-2026-12-13 is merged */}
+          {/* PARITY: use the shared dark pill button once build-shared-2026-12-13 is merged. With no campaign at all
+              it is in the empty card instead (as Discounts) */}
+          {!(live !== null && !(live && (loading || failed)) && rows.length === 0) && (
           <button
             type="button"
             onClick={() => setForm({ draft: null })}
@@ -630,6 +633,7 @@ export function Campaigns() {
           >
             + {c.create}
           </button>
+          )}
         </header>
 
         {live === false && <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary">{c.tour}</p>}
@@ -648,13 +652,11 @@ export function Campaigns() {
               <button type="button" onClick={() => void read()} className={`${btn} mt-3 h-10 border border-fg/20 hover:bg-soft`}>{c.retry}</button>
             </div>
           ) : rows.length === 0 ? (
-            <div className="flex flex-col items-center rounded-[18px] border border-dashed border-dk-line bg-white px-4 py-10 text-center">
-              {megaphoneBig}
-              <p className="mt-3 max-w-md text-sm text-muted">{c.empty}</p>
-            </div>
+            <EmptyState icon={megaphoneBig} hint={c.empty} action={{ label: <>+ {c.create}</>, onClick: () => setForm({ draft: null }), disabled: !info }} />
           ) : (
             <>
-              <ul className="grid gap-[18px] min-[1100px]:grid-cols-3">
+              {/* one row per campaign, no picture (owner, 16 Dec 2026) */}
+              <ul className="overflow-hidden rounded-[18px] border border-dk-line bg-white">
                 {rows.map((x, i) => (
                   <CampaignCard
                     key={x.id}
@@ -853,11 +855,10 @@ const pctOf = (part: number, whole: number) => {
   return `${p >= 10 ? Math.round(p) : Math.round(p * 10) / 10}%`;
 };
 
-/* One campaign as the mock-up's card: a small picture of an email (orange title bar, two grey lines, a dark button),
-   the name with its status pill, then three numbers: «مستلم» (how many it goes to), «فتح» and «نقر» (the share of
+/* One campaign as a row (owner, 16 Dec 2026: no picture, just rows): the name with its status pill, then three numbers: «مستلم» (how many it goes to), «فتح» and «نقر» (the share of
    those it reached who opened it and who pressed its button; "—" while it is sending or when it carries no counting).
    With Diwan's campaign_tracking off, only the first number shows. Under them, what the app adds (the mock-up's cards
-   have no buttons): Edit / View / Delete, and the progress while it sends. */
+   have no buttons): Edit / View / Delete at the row's end, and the progress while it sends. */
 function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFailed, tour, onOpen, onAsk, onKeep, onDelete }: {
   x: Row; i: number; c: Copy; lang: Lang; tracking: boolean; busy: boolean; asking: boolean; deleting: boolean; delFailed: string; tour: boolean;
   onOpen: () => void; onAsk: () => void; onKeep: () => void; onDelete: () => void;
@@ -877,19 +878,13 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
   return (
     <li
       style={{ animationDelay: `${i * 0.06}s` }}
-      className="flex flex-col rounded-[18px] border border-dk-line bg-white p-5 transition-[box-shadow,transform] duration-[350ms] ease-[cubic-bezier(.22,1,.36,1)] hover:-translate-y-[3px] hover:shadow-[0_1px_2px_rgb(var(--dark)/.06),0_12px_40px_-12px_rgb(var(--dark)/.18)] motion-safe:animate-[rise_.7s_cubic-bezier(.22,1,.36,1)_both]"
+      className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-dk-line px-5 py-4 transition-colors first:border-t-0 hover:bg-dk-soft/50"
     >
-      <div aria-hidden className="relative mb-3.5 h-[130px] overflow-hidden rounded-xl bg-dk-soft p-3.5">
-        <div className="h-2.5 w-[60%] rounded-[5px] bg-brand opacity-80" />
-        <div className="mt-3 h-2 w-[85%] rounded bg-dk-line" />
-        <div className="mt-2 h-2 w-[70%] rounded bg-dk-line" />
-        <div className="absolute bottom-3.5 start-3.5 h-[26px] w-[90px] rounded-full bg-dk-ink" />
-      </div>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-w-[220px] flex-1 items-center gap-3">
         <b className="min-w-0 truncate font-bold text-dk-ink" dir="auto" title={title}>{title}</b>
         <span className={`shrink-0 whitespace-nowrap rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${st.tone}`}>{st.text}</span>
       </div>
-      <dl className={`mt-3 grid gap-2 text-xs text-muted ${tracking ? "grid-cols-3" : "grid-cols-1"}`}>
+      <dl className={`grid w-auto shrink-0 gap-6 text-xs text-muted ${tracking ? "grid-cols-3" : "grid-cols-1"}`}>
         {nums.map(([v, k]) => (
           <div key={k} className="flex flex-col-reverse">
             <dt>{k}</dt>
@@ -897,10 +892,10 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
           </div>
         ))}
       </dl>
-      {x.status === "sending" && <p className="mt-2 text-xs text-muted">{c.progress(x.sent, x.recipients)}</p>}
-      {/* the app's actions, under a line at the foot of the card */}
-      <div className="mt-auto pt-3.5">
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-dk-line pt-3">
+      {x.status === "sending" && <p className="text-xs text-muted">{c.progress(x.sent, x.recipients)}</p>}
+      {/* the app's actions, at the row's end */}
+      <div className="ms-auto">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {x.channel === "mobile" && <span className="me-auto text-xs text-muted">{c.channel.mobile}</span>}
           {asking ? (
             <>
@@ -929,7 +924,7 @@ function CampaignCard({ x, i, c, lang, tracking, busy, asking, deleting, delFail
 
 /* ---------------- the head's pieces ---------------- */
 
-/* the orange script words at the end of the title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
+/* the purple script words at the end of the title (the mock-up's .accent): Aref Ruqaa in Arabic, Amiri italic in English.
    PARITY: use PageHead, which carries this */
 const accent = (lang: Lang) =>
   lang === "ar" ? "font-[family-name:var(--font-ruqaa)] text-[1.12em] font-bold text-primary" : "font-[family-name:var(--font-lp-calli)] font-bold italic text-primary";
@@ -1208,7 +1203,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
                 >
                   {icons[ch]}
                   {c.channel[ch]}
-                  {ch === "mobile" && !info.mobileOn && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700">{f.soon}</span>}
+                  {ch === "mobile" && !info.mobileOn && <span className="rounded-full bg-dk-tint px-2 py-0.5 text-[11px] font-bold text-dk-brand-ink">{f.soon}</span>}
                 </button>
               ))}
             </div>
@@ -1300,7 +1295,7 @@ function CampaignForm({ c, lang, info, draft, tour, onClose, onDone, onSaved }: 
             {ordersFiltered(aud) && <p className="text-xs text-muted">{f.ordersNote}</p>}
           </Fold>
 
-          <div className="flex items-start gap-3 rounded-xl bg-sky-500/10 px-4 py-3 text-sm text-sky-800" aria-live="polite">
+          <div className="flex items-start gap-3 rounded-xl bg-dk-tint px-4 py-3 text-sm text-dk-brand-ink" aria-live="polite">
             <span className="mt-0.5 shrink-0">{icons.people}</span>
             <div>
               <p className="font-semibold">

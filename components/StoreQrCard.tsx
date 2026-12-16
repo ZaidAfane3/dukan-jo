@@ -8,7 +8,7 @@ import { asDataUrl, loadQrPrefs, QR_COLORS, saveFile, saveQrPrefs, storeQrCode, 
 
 /* The store's QR code card on the Store link page (mock-up work-in-progress-dashboard-diwan.html:1295, 1572-1576 and the
    download pill 1681-1731, 1854-1901): the code as it prints (with «امسح للتسوق», the store's name and its address), his
-   logo in the middle or not, black or orange, and Download, which opens PNG / SVG, fills a bar while the file is made,
+   logo in the middle or not, black or purple, and Download, which opens PNG / SVG, fills a bar while the file is made,
    and ends on a tick. The choices are kept with the store (storeQr.ts STORE_QR_KEY). Diwan can switch the whole card off
    (platform setting store_qr): StoreLink.tsx then leaves it out. */
 
@@ -50,7 +50,7 @@ const words = {
 type Dl = "closed" | "open" | "load" | "done";
 type Fmt = "PNG" | "SVG";
 
-/* the two-tone download icon (Keyline, owner's icon rule): the arrow and tray in espresso, the tray filled pale orange */
+/* the two-tone download icon (Keyline, owner's icon rule): the arrow and tray in Dark, the tray filled Lavender tint */
 const downloadIcon = (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="var(--icon-line)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M4 18H20V19C20 20.1046 19.1046 21 18 21H6C4.89543 21 4 20.1046 4 19Z" fill="var(--icon-tint)" />
@@ -197,8 +197,8 @@ export function StoreQrCard({ slug, name, logo, lang, className = "" }: { slug: 
             </svg>
           )}
           <b className="text-[15px] font-bold leading-snug">{w.scan}</b>
-          <span className="text-[13px] font-semibold leading-snug text-[#3a3a36]">{name || w.storeName}</span>
-          <small dir="ltr" className="text-[11px] text-[#77776f]">{STORE_PREFIX}{slug}</small>
+          <span className="text-[13px] font-semibold leading-snug text-dk-ink-2">{name || w.storeName}</span>
+          <small dir="ltr" className="text-[11px] text-dk-muted">{STORE_PREFIX}{slug}</small>
         </div>
 
         <div className="grid w-full min-w-0 gap-3">

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { askConfirm } from "@/components/diwan/dialogs";
-import { Accent, area, Badge, Btn, SaveBtn, card, chip, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, card, chip, field, Loaded, PageHead, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { ThemesSkeleton } from "@/components/diwan/skeletons";
@@ -107,7 +107,7 @@ export default function ThemesPage() {
                     {FREE.map((th) => <ThemeCard key={th.id} theme={th} nums={d.nums[th.id] ?? noNums} onOpen={() => setOpenId(th.id)} />)}
                   </div>
                 ) : shown.length === 0 ? (
-                  <p className={`${card} text-sm text-muted`}>{filter === "hidden" ? t("No hidden theme. A new theme starts here.", "لا يوجد ثيم مخفي. الثيم الجديد يبدأ هنا.") : t("No theme is in the store.", "لا يوجد ثيم في المتجر.")}</p>
+                  <Empty title={filter === "hidden" ? t("No hidden theme. A new theme starts here.", "لا يوجد ثيم مخفي. الثيم الجديد يبدأ هنا.") : t("No theme is in the store.", "لا يوجد ثيم في المتجر.")} />
                 ) : (
                   <div className="diwan-stagger grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
                     {shown.map((e) => <ThemeCard key={e.row.id} theme={e.theme} row={e.row} nums={d.nums[e.row.id] ?? noNums} onOpen={() => setOpenId(e.row.id)} />)}
@@ -196,7 +196,7 @@ function ThemeCard({ theme: th, row, nums: n, onOpen }: { theme: ThemeInfo; row?
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5 px-1">
         {row ? <Badge tone={statusTone[row.status]}>{w.status(row.status)}</Badge> : <Badge tone="grey">{t("Free for every store", "مجاني لكل متجر")}</Badge>}
-        {row?.featured && <Badge tone="amber">★ {t("Featured", "مميّز")}</Badge>}
+        {row?.featured && <Badge tone="primary">★ {t("Featured", "مميّز")}</Badge>}
         {row?.source === "design" && <Badge tone="blue">{t("Made in Diwan", "صُنع في الديوان")}</Badge>}
       </div>
       <p className="mt-1.5 px-1 text-xs text-muted">
@@ -296,7 +296,7 @@ function ThemePanel({ entry: { row, theme: th }, nums: n, reload, onClose }: { e
           <div className="flex flex-wrap items-center gap-1.5 px-5 pt-4">
             <Badge tone={statusTone[row.status]}>{w.status(row.status)}</Badge>
             <PriceBadge price={row.price} />
-            {row.featured && <Badge tone="amber">★ {t("Featured", "مميّز")}</Badge>}
+            {row.featured && <Badge tone="primary">★ {t("Featured", "مميّز")}</Badge>}
             <Badge tone={row.source === "design" ? "blue" : "grey"}>{row.source === "design" ? t("Made in Diwan", "صُنع في الديوان") : t("In Bastah's code", "في كود بسطة")}</Badge>
           </div>
           <div className="mx-5 mt-4 flex gap-1 rounded-xl bg-soft p-1" role="tablist">
@@ -393,7 +393,7 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
   const [price, setPrice] = useState(String(row.price));
   const [sort, setSort] = useState(String(row.sort));
   const [featured, setFeatured] = useState(row.featured);
-  const [demo, setDemo] = useState({ name: biText(row.demo?.name), about: biText(row.demo?.about), color: row.demo?.color ?? "#1c1a17" });
+  const [demo, setDemo] = useState({ name: biText(row.demo?.name), about: biText(row.demo?.about), color: row.demo?.color ?? "#1f0433" });
   /* the theme's "last changed" this form was filled from: the server refuses the save when another staff member saved
      it since (app/api/diwan/themes/[id] PATCH, "changed"), instead of this form putting back what they changed */
   const [version, setVersion] = useState(row.updatedAt ?? "");
@@ -406,7 +406,7 @@ function DetailsForm({ row, code, reload }: { row: ListingRow; code: ThemeInfo |
     setPrice(String(r.price));
     setSort(String(r.sort));
     setFeatured(r.featured);
-    setDemo({ name: biText(r.demo?.name), about: biText(r.demo?.about), color: r.demo?.color ?? "#1c1a17" });
+    setDemo({ name: biText(r.demo?.name), about: biText(r.demo?.about), color: r.demo?.color ?? "#1f0433" });
     setVersion(r.updatedAt ?? "");
   };
   const [busy, setBusy] = useState(false);

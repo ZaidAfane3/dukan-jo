@@ -26,7 +26,7 @@ import { StatefulButton, useSaveState } from "./StatefulButton";
 const copy = {
   en: {
     title: "Connect your own domain",
-    lead: "Let customers open your store at a domain you own, like yourname.com. Your free address keeps working.",
+    lead: "Let customers open your store at a domain you own. Your free address keeps working.",
     label: "Your domain",
     connect: "Connect domain",
     connecting: "Connecting",
@@ -100,7 +100,7 @@ const copy = {
   },
   ar: {
     title: "اربط نطاقك الخاص",
-    lead: "اجعل عملاءك يفتحون متجرك على نطاق تملكه، مثل yourname.com. يبقى رابطك المجاني يعمل كما هو.",
+    lead: "اجعل عملاءك يفتحون متجرك على نطاق تملكه. يبقى رابطك المجاني يعمل كما هو.",
     label: "نطاقك",
     connect: "ربط النطاق",
     connecting: "جارٍ الربط",

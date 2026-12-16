@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Fragment } from "react";
 
-/* Pages Bastah's team publishes for merchants (guides, news, rules), read in the merchant dashboard at /from-dukkan.
+/* Pages Bastah's team publishes for merchants (guides, news, rules), read in the merchant dashboard at /from-bastah.
    Made in Diwan's marketing pages (/diwan/pages). Shared by the server (the rules) and the pages (the limits and how a
    page's text is shown).
 

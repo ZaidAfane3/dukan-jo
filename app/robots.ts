@@ -10,7 +10,8 @@ import { SITE_HOST } from "@/components/siteAddress";
    address's page (/your-store). A new store needs no change here: only the platform's own private pages
    are listed, everything else is allowed.
    Closed: the API, Diwan, the merchant dashboard and its pages, onboarding, previews, the demo and the theme samples
-   (sample data, not real stores), Bastah's pages for merchants (signed in only), and the suspended/unsubscribe/invoice pages.
+   (sample data, not real stores), Bastah's pages for merchants (signed in only), the suspended/unsubscribe/invoice pages,
+   and a shopper's account pages inside a store (?account=).
    Keep this list in step with the platform's pages in components/safe.ts (RESERVED_SLUGS, PAGES_ADDED_LATER) when a new
    private page is added at the top of the site.
 
@@ -39,6 +40,8 @@ const PAGES = [
   "/preview",
   "/store",
   "/demo",
+  "/from-bastah",
+  /* the old address of the same pages (it sends on to /from-bastah) */
   "/from-dukkan",
   "/suspended",
   "/unsubscribe",
@@ -48,7 +51,13 @@ const PAGES = [
 /* A Disallow line matches by its start: "/store" alone would also close a merchant's store at "/store-ahmad" or
    "/demo-perfumes". So each page is closed as itself ("$": the address ends there; Google and Bing read it), with its query
    ("?") and with anything under it ("/"), never a store whose link only starts with the same letters. */
-const PRIVATE = PAGES.flatMap((p) => [`${p}$`, `${p}?`, `${p}/`]);
+const PRIVATE = [
+  ...PAGES.flatMap((p) => [`${p}$`, `${p}?`, `${p}/`]),
+  /* a shopper's own account pages inside any store (/<store>?account=<tab>, components/storefront/ShopperAccount.tsx):
+     signed-in pages, nothing for a search engine (the store's own address and its products and pages stay open) */
+  "/*?account=",
+  "/*&account=",
+];
 
 const AI_CRAWLERS = ["GPTBot", "PerplexityBot", "ClaudeBot", "Google-Extended"];
 

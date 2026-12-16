@@ -138,6 +138,8 @@ export type Product = {
   /* how the notifications go out: to him when it runs low, and to the customers waiting for it */
   lowBy?: SendBy;
   restockBy?: SendBy;
+  /* he switched this product's notifications off (owner, 16 Dec 2026): no "running low" / "run out" for it */
+  alertsOff?: boolean;
   created: number;
   deletedAt?: number;
   /* How many the public store sold online, per size ("" without sizes): kept as it is, so the server can tell how many
@@ -242,6 +244,7 @@ export function cleanProduct(raw: Record<string, unknown>): Product | null {
     restockPct: count(x.restockPct, 100, 100),
     lowBy: oneOf(x.lowBy, SEND_BY, "both"),
     restockBy: oneOf(x.restockBy, SEND_BY, "both"),
+    ...(x.alertsOff === true ? { alertsOff: true } : {}),
     created: time(x.created, 0),
     ...(x.deletedAt !== undefined && x.deletedAt !== null ? { deletedAt: time(x.deletedAt, Date.now()) } : {}),
     ...(Object.keys(soldOnline(x.soldOnline)).length ? { soldOnline: soldOnline(x.soldOnline) } : {}),
@@ -286,6 +289,8 @@ export type Order = {
   city?: string;
   address?: string;
   note?: string;
+  /* the customer's note for the courier («ملاحظات التوصيل»), a delivered order only */
+  deliveryNote?: string;
   pay?: "cliq" | "cash" | "card";
   /* The coupon used at checkout: its code and what it took off (the total is already after it) */
   coupon?: { code: string; discount: number };
@@ -353,6 +358,7 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     ...(isKnownCity(x.city) || (typeof x.city === "string" && x.city !== "" && cleanLine(x.city, 40) === x.city) ? { city: x.city } : {}),
     ...(typeof x.address === "string" ? { address: cleanLine(x.address, 200) } : {}),
     ...(typeof x.note === "string" ? { note: cleanLines(x.note, 500) } : {}),
+    ...(typeof x.deliveryNote === "string" && x.deliveryNote ? { deliveryNote: cleanLines(x.deliveryNote, 300) } : {}),
     ...(x.pay !== undefined ? { pay: oneOf(x.pay, ["cliq", "cash", "card"] as const, "cash") } : {}),
     ...(couponOf(x.coupon) ? { coupon: couponOf(x.coupon) } : {}),
     /* saved as the discounts it got ({ id, ... }) or their ids: kept as ids */

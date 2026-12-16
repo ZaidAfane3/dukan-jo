@@ -1,0 +1,82 @@
+/* owner's final art, 16 Dec 2026: the abandoned carts page's top card ("three frames"), from the owner's spec
+   (Downloads/Bastah-abandoned-carts-frames-prompt.md) and demo (Bastah-abandoned-carts-frames-demo.html), copied as
+   written: hex colours allowed in this block (the owner's artwork). Only the font is mapped to the app's own Readex Pro
+   (next/font, --font-sans). The markup: components/AbandonedCarts.tsx HeroFrames, the art: components/cartsFramesArt.tsx. */
+.af { container: af / inline-size; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: stretch; border-radius: 28px; background: #FFFFFF; border: 1px solid #E8E4EB; overflow: hidden; font-family: var(--font-sans), system-ui, sans-serif; color: #1F0433; }
+.af p { margin: 0; }
+
+/* the Dark side: the money */
+.af-side { flex: 1 1 320px; max-width: 400px; box-sizing: border-box; background: #1F0433; color: #FFFFFF; padding: 36px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.af-label { font-size: 14px; line-height: 22px; font-weight: 600; color: #D9C2FF; }
+.af-amount { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; }
+.af-amount b { font-size: 56px; line-height: 62px; font-weight: 700; }
+.af-amount span { font-size: 20px; font-weight: 600; color: #B9A9CC; }
+.af-none { display: none; font-size: 26px; line-height: 38px; font-weight: 700; }
+.af:not(.has-left) .af-none { display: block; order: -1; }
+.af:not(.has-left) .af-label { order: -2; }
+.af:not(.has-left) .af-amount b { font-size: 15px; line-height: 24px; font-weight: 500; color: #B9A9CC; }
+.af:not(.has-left) .af-amount span { font-size: 15px; font-weight: 500; }
+.af-status { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 24px; font-weight: 600; color: #9EEC98; }
+.af-status svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.af-btn { align-self: flex-start; margin-top: 4px; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 22px; border: 1.5px solid rgba(255, 255, 255, 0.3); background: none; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.af-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.af-btn:focus-visible { outline: 3px solid #AE72FF; outline-offset: 3px; }
+
+/* the light side: three frames, read right to left */
+.af-frames { flex: 1 1 560px; min-width: 0; box-sizing: border-box; list-style: none; margin: 0; padding: 26px 28px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px; align-content: center; }
+.af-frame { position: relative; min-width: 0; }
+.af-pic { border-radius: 22px; background: #F5F4F6; border: 2px solid #E8E4EB; overflow: hidden; direction: ltr; }
+.af-art { display: block; width: 100%; height: auto; }
+.af-arrow { position: absolute; inset-inline-start: -27px; top: calc((100% - 62px) / 2 - 12px); width: 24px; height: 24px; fill: none; stroke: #6D33D6; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.af-stat { margin-top: 14px; display: flex; align-items: flex-start; justify-content: center; gap: 12px; }
+.af-n { font-size: 32px; line-height: 38px; font-weight: 700; }
+.af-stat strong { display: block; font-size: 15px; line-height: 22px; font-weight: 700; }
+.af-stat strong em { margin-inline-start: 6px; font-style: normal; font-size: 16px; color: #1B6E37; }
+.af-stat div span { display: block; font-size: 12px; line-height: 18px; color: #6A5C78; }
+.af-frame.is-zero .af-n { color: #B9A9CC; }
+.af-frame.is-zero em { display: none; }
+@container af (max-width: 900px) {
+  .af-side { max-width: none; }
+  .af-frames { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 20px; }
+  .af-frame { display: grid; grid-template-columns: 44% minmax(0, 1fr); align-items: center; gap: 16px; }
+  .af-stat { margin-top: 0; justify-content: flex-start; }
+  .af-arrow { display: none; }
+}
+
+/* what is in each frame depends on the numbers */
+.af:not(.has-left) .af-baskets, .af:not(.has-reminded) .af-reminder, .af:not(.has-returned) .af-return { display: none; }
+
+/* the entrance: one frame after another */
+.af-basket, .af-badge, .af-arm { transform-box: fill-box; }
+.af-basket { transform-origin: 50% 100%; }
+.af-badge, .af-arm { transform-origin: 50% 50%; }
+.af.is-waiting .af-frame { opacity: 0; }
+.af.is-playing .af-frame { animation: af-in 0.5s both; animation-delay: calc(var(--af-k) * 1.1s); }
+.af.is-playing .af-basket { animation: af-pop 0.4s both; animation-delay: calc(var(--af-j) * 0.12s + 0.3s); }
+.af.is-playing .af-badge { animation: af-pop 0.35s 0.8s both; }
+.af.is-playing .af-mail { animation: af-fly 0.8s 1.45s both; }
+.af.is-playing .af-trail, .af.is-playing .af-speed { animation: af-fade 0.35s 2.15s both; }
+.af.is-playing .af-person { animation: af-walk 0.9s 2.55s both; }
+.af.is-playing .af-arm { animation: af-wave 1.1s 3.45s both; }
+@keyframes af-in { from { opacity: 0; transform: translateY(16px); } }
+@keyframes af-pop { from { opacity: 0; transform: scale(0.3); } 70% { transform: scale(1.1); } }
+@keyframes af-fade { from { opacity: 0; } }
+@keyframes af-fly { 0% { opacity: 0; transform: translate(110px, -26px) scale(0.6); animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1); } 25% { opacity: 1; } 100% { opacity: 1; transform: translate(0, 0) scale(1); } }
+@keyframes af-walk { 0% { opacity: 0; transform: translate(-80px, 0); } 15% { opacity: 1; } 25% { transform: translate(-58px, -4px); } 50% { transform: translate(-38px, 0); } 75% { transform: translate(-16px, -4px); } 100% { opacity: 1; transform: translate(0, 0); } }
+@keyframes af-wave { 0%, 100% { transform: rotate(0deg); } 20% { transform: rotate(-14deg); } 40% { transform: rotate(9deg); } 60% { transform: rotate(-12deg); } 80% { transform: rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .af, .af * { animation: none !important; }
+}
+
+/* ---------- Bastah's own additions around the owner's card (not the owner's art: tokens only) ---------- */
+/* the line under the amount when there are carts (the page's own: the carts left and how many never got a reminder) */
+.af-line { font-size: 14px; line-height: 22px; color: rgb(var(--lavender-tint)); }
+/* the status while some carts have had no reminder and the automatic ones are off: no tick, not green */
+.af-status.af-status-off { color: rgb(var(--lavender-tint)); }
+/* the button is a link to the automatic reminders' settings */
+a.af-btn { text-decoration: none; }
+a.af-btn:hover { border-color: rgb(var(--card) / 0.6); }
+/* English reads left to right: the amount at the line's start ("386.50 JOD"), and the arrows point the story's way */
+.af[dir="ltr"] .af-amount { justify-content: flex-start; }
+.af[dir="ltr"] .af-arrow { transform: scaleX(-1); }
+.af { margin-bottom: 16px; }

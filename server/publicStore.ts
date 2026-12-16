@@ -6,7 +6,6 @@ import { readSettings } from "./settings";
 import { publicDiscounts } from "./storeOrders";
 import { cleanLine, cleanLines, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
-import { checkoutShipMode } from "@/components/safeOrder";
 import { safePicture, sanitizeDesign, sanitizePages } from "@/components/safeDesign";
 import { defaultConfig, type PageRef, type StorefrontConfig } from "@/components/storefront/config";
 import { stripPaidLooks, withLookOf } from "@/components/themeLooks";
@@ -84,8 +83,13 @@ function publicProduct(p: Record<string, unknown>): Record<string, unknown> {
 
 type ShopRow = { account_id: string; name: string; slug: string; color: string; status: string; paused: boolean; published: boolean };
 
-/** The store at this link name, as its visitors may see it, or null when no shop has it */
-export async function publicStore(slug: string): Promise<PublicStore | null> {
+/** A shop's row and its saved data as one trip to the database read them (storeRows), before anything else is asked */
+export type StoreRows = { shop: ShopRow; data: Map<string, string> };
+
+/** The first and only read of a store's own data: the shop at this link name and, beside it, its saved keys (READ_KEYS).
+    null when no shop has the link. publicStore goes on from it; the store's page also draws its loading screen from it
+    (storeLoadingLook) while the rest is asked. */
+export async function storeRows(slug: string): Promise<StoreRows | null> {
   const name = String(slug ?? "").toLowerCase();
   if (!SLUG_RULE.test(name)) return null;
   const pool = await db();
@@ -100,9 +104,46 @@ export async function publicStore(slug: string): Promise<PublicStore | null> {
   const first = rows[0] as (ShopRow & { key: string | null; value: string | null }) | undefined;
   if (!first) return null;
   const shop: ShopRow = { account_id: first.account_id, name: first.name, slug: first.slug, color: first.color, status: first.status, paused: first.paused, published: first.published };
-  if (shop.status === "suspended") return { status: "unavailable" };
   const data = new Map<string, string>();
   for (const r of rows as { key: string | null; value: string | null }[]) if (r.key !== null && r.value !== null) data.set(r.key, r.value);
+  return { shop, data };
+}
+
+/* the platform settings the shaping below reads */
+const SHAPE_SETTINGS = ["product_colours", "discount_features", "store_english", "mega_menu", "store_legal_templates", "info_pages"] as const;
+type ShapeSettings = Awaited<ReturnType<typeof readSettings<(typeof SHAPE_SETTINGS)[number]>>>;
+
+/** What the store will look like, for its loading screen only (app/[slug]/page.tsx): shaped by the same code as publicStore
+    from the store's own rows and Bastah's settings, read side by side, without the further questions publicStore asks one
+    after the other (whether it bought its theme, its courier's proof, CliQ, the legal pages kept for it). Never sent as
+    the store: the page draws it with every word and picture held back (StorefrontTheme `skeleton`), and the real store
+    replaces it as soon as publicStore has answered. Nothing is written. */
+export async function storeLoadingLook(rows: StoreRows): Promise<PublicStore> {
+  if (rows.shop.status === "suspended") return { status: "unavailable" };
+  const pool = await db();
+  const s = await readSettings(SHAPE_SETTINGS);
+  const shaped = await shapePublicStore(
+    rows.shop,
+    rows.data,
+    /* a store with no design of its own (or whose theme falls back) is drawn with the starter design, as publicStore does */
+    async () => (await pool.query(`SELECT value FROM platform_settings WHERE key = 'starter_template'`)).rows[0]?.value ?? null,
+    undefined,
+    undefined,
+    undefined,
+    s,
+  );
+  if (shaped.status === "open" && shaped.pages) shaped.pages = pagesForShow(shaped.pages as Parameters<typeof pagesForShow>[0], s.store_legal_templates, s.info_pages);
+  return shaped;
+}
+
+/** The store at this link name, as its visitors may see it, or null when no shop has it. `read`: its rows, when the page
+    read them already (storeRows), so they are not asked for twice. */
+export async function publicStore(slug: string, read?: StoreRows | null): Promise<PublicStore | null> {
+  const got = read === undefined ? await storeRows(slug) : read;
+  if (!got) return null;
+  const { shop, data } = got;
+  if (shop.status === "suspended") return { status: "unavailable" };
+  const pool = await db();
   /* a live store that never saved its pages gets the legal pages' text as it is today, kept as its own
      (server/legalPages.ts), so a later change in Diwan does not change a live store's terms. If that can't be done now,
      the store is served as before and it is tried again on the next visit. */
@@ -141,7 +182,10 @@ export async function shapePublicStore(
   owner?: () => Promise<(themeId: string) => boolean>,
   courierOk?: (phone: string) => Promise<boolean>,
   cliqOpen?: () => Promise<boolean>,
+  /* Bastah's settings, when they were read already (storeLoadingLook); otherwise read here */
+  settings?: ShapeSettings,
 ): Promise<PublicStore> {
+  const setting = <K extends (typeof SHAPE_SETTINGS)[number]>(keys: readonly K[]): Promise<Pick<ShapeSettings, K>> => (settings ? Promise.resolve(settings) : readSettings(keys));
   if (shop.status === "suspended") return { status: "unavailable" };
   const setup = cleanSetup(parse(data.get("seen-setup")));
   const storeName = setup?.name || shop.name || "";
@@ -176,15 +220,15 @@ export async function shapePublicStore(
     slug: shop.slug,
     logo,
     pickup: setup?.pickup === true,
-    /* a live store from before a delivery choice was asked for, with no choice saved, delivers with Bastah Ship as it did
-       then, pickup on or off (safeOrder checkoutShipMode): the checkout offers what the server will accept for its orders */
+    /* no delivery choice saved: no home delivery (safeOrder checkoutShipMode null; nothing is chosen for him, owner
+       16 Dec 2026), pickup only when he allows it: the checkout offers what the server will accept for its orders */
     /* his own courier is offered only once Bastah's team approved its proof (server/courierProof.ts): until then no
        delivery choice is sent, so the checkout offers pickup only (when he allows it), as the server accepts */
     shipping: setup?.shipping?.mode === "own" && courierOk && !(await courierOk(setup.shipping.phone))
       ? null
       : setup?.shipping
       ? { mode: setup.shipping.mode, ...(setup.shipping.fee !== undefined ? { fee: setup.shipping.fee } : {}), ...(setup.shipping.cities ? { cities: setup.shipping.cities } : {}), ...(setup.shipping.speeds ? { speeds: setup.shipping.speeds } : {}), ...(setup.shipping.free ? { free: setup.shipping.free } : {}), ...(setup.shipping.options ? { options: setup.shipping.options } : {}) }
-      : { mode: checkoutShipMode(setup) },
+      : null,
     ...(setup?.pays ? { pays: setup.pays } : {}),
   };
   /* CliQ is offered only once the store holds the Silver Bastah Card, or kept from before the cards
@@ -219,7 +263,7 @@ export async function shapePublicStore(
 
   const rawProducts = parse(data.get("seen-products"));
   /* Diwan's product colours off: the store shows no colours (and the server sells as if there were none) */
-  const coloursOn = (await readSettings(["product_colours"] as const)).product_colours.on;
+  const coloursOn = (await setting(["product_colours"] as const)).product_colours.on;
   const products = Array.isArray(rawProducts)
     ? rawProducts.filter(isObj).filter((p) => !p.deletedAt && !p.hidden).slice(0, 2000).map((p) => publicProduct(coloursOn ? p : { ...p, colours: undefined, colourPics: undefined }))
     : [];
@@ -231,7 +275,7 @@ export async function shapePublicStore(
 
   /* the discounts (the Discounts page), with the old free delivery offer read as one of them (components/discounts.ts):
      the automatic ones the cart applies by itself, and the "free delivery above N" line the store's bar shows */
-  const { discount_features, store_english } = await readSettings(["discount_features", "store_english"] as const);
+  const { discount_features, store_english } = await setting(["discount_features", "store_english"] as const);
   const legacyFd = legacyFreeDelivery(parse(data.get("seen-freedelivery")));
   const all = [...parseList(data.get("seen-coupons") ?? null, cleanCoupon), ...(legacyFd ? [legacyFd] : [])];
   const freeDelivery = freeDeliveryShown(all, discount_features);
@@ -241,7 +285,7 @@ export async function shapePublicStore(
   const arabicOnly = storeArabicOnly(design, store_english.on);
 
   /* Diwan's mega menu switch off: header dropdowns and links to categories are sent as plain links (categoryLinks.ts) */
-  if (!(await readSettings(["mega_menu"] as const)).mega_menu.on) {
+  if (!(await setting(["mega_menu"] as const)).mega_menu.on) {
     if (design) design = withoutMegaMenu(design);
     if (isObj(template)) template = withoutMegaMenu(template as Partial<StorefrontConfig>);
   }

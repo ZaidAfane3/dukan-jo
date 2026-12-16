@@ -144,7 +144,9 @@ export default function CampaignsPage() {
         sub={t("Counts only, never addresses.", "أعداد فقط، بلا عناوين.")}
       />
       <ShopOnly id={shop} name={s.data?.rows[0] ? s.data.rows[0].shop || s.data.rows[0].owner : null} onClear={() => setShop("")} />
-      {/* PARITY: use <Pill> (wip/pill-nav.js) */}
+      {/* PARITY: use <Pill> (wip/pill-nav.js). No campaign at all ("All" chosen and none): the chips hide until there is
+          one (owner, 16 Dec 2026: nothing to filter, only the empty state) */}
+      {!(status === "" && s.data && s.data.total === 0) && (
       <div className="mb-5 flex flex-wrap gap-2">
         {STATUSES.map((x) => (
           <button key={x || "all"} onClick={() => setList({ status: x })} className={chip(status === x)}>
@@ -152,6 +154,7 @@ export default function CampaignsPage() {
           </button>
         ))}
       </div>
+      )}
 
       <Loaded s={s} skeleton={<CampaignsSkeleton />}>
         {(d) => (

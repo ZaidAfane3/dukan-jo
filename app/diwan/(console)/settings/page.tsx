@@ -386,7 +386,8 @@ function Support({ e }: { e: Entry<"support_contact"> }) {
         {shown.tel || shown.whatsapp || shown.mailto ? (
           <div className="mt-2 flex flex-wrap gap-2">
             {shown.tel && <span className={`${chip} bg-ink text-onink`}>{t("Call", "اتصال")}&nbsp;<span dir="ltr">{shown.phone}</span></span>}
-            {shown.whatsapp && <span className={`${chip} bg-emerald-600 text-white`}>{t("WhatsApp", "واتساب")}</span>}
+            {/* WhatsApp's own green #25D366 (a third-party colour, owner 16 Dec 2026) with Dark words: 8.5:1, where white would be 2:1 */}
+            {shown.whatsapp && <span className={`${chip} bg-[#25D366] text-fg`}>{t("WhatsApp", "واتساب")}</span>}
             {shown.mailto && <span className={`${chip} ring-1 ring-fg/15`} dir="ltr">{shown.email}</span>}
           </div>
         ) : (
@@ -444,49 +445,79 @@ function ReplyTime({ e }: { e: Entry<"support_reply_hours"> }) {
   );
 }
 
-/* Reminders of abandoned carts (Marketing > Abandoned carts): whether a merchant can email a customer a reminder of the
-   cart he left, and whether the page has «ذكّر الكل», one press that reminds every cart not reminded yet. The server
-   refuses a reminder while its switch is off (server/storeCarts.ts), and the page hides the buttons. */
+/* Automatic reminders of abandoned carts (Marketing > Automatic reminders; owner, 16 Dec 2026: automatic only, no button
+   that sends to all): whether any store's reminders go out, and the limits every store's keep. The numbers are samples,
+   not decided. The sweep that sends them reads these each time (server/storeCarts.ts); the merchant's page offers only
+   the steps they allow. */
 function CartReminders({ e }: { e: Entry<"cart_reminders"> }) {
   const t = useT();
   const s = useSaver("cart_reminders", e);
-  const rows: { k: "on" | "remindAll"; name: string; sub: string; off?: boolean }[] = [
-    { k: "on", name: t("Cart reminders", "تذكير السلات"), sub: t("The «Remind» button on each cart: an email in the store's name with a link back to the cart.", "زر «ذكّر» على كل سلة: بريد باسم المتجر فيه رابط يعيد العميل إلى سلته.") },
-    { k: "remindAll", name: t("Remind all", "ذكّر الكل"), sub: t("One button that reminds every cart of the period not reminded yet.", "زر واحد يذكّر كل سلات الفترة التي لم يصلها تذكير بعد."), off: !s.value.on },
+  const v = s.value;
+  const name = t("Automatic cart reminders", "التذكيرات التلقائية للسلات");
+  /* the boxes keep what is typed; the saved values change only on Save */
+  const keys = ["max", "gapHours", "storeDay", "addressDay"] as const;
+  type K = (typeof keys)[number];
+  const [typed, setTyped] = useState<Record<K, string>>(() => ({ max: String(e.value.max), gapHours: String(e.value.gapHours), storeDay: String(e.value.storeDay), addressDay: String(e.value.addressDay) }));
+  useEffect(() => setTyped({ max: String(v.max), gapHours: String(v.gapHours), storeDay: String(v.storeDay), addressDay: String(v.addressDay) }), [v.max, v.gapHours, v.storeDay, v.addressDay]);
+  const range: Record<K, [number, number]> = { max: [1, LIMITS.cartRemindMax], gapHours: [LIMITS.cartGapHoursMin, LIMITS.cartGapHoursMax], storeDay: [1, LIMITS.cartStoreDayMax], addressDay: [1, LIMITS.cartAddressDayMax] };
+  const num = (k: K) => wholeIn(typed[k], range[k][0], range[k][1]);
+  const rows: { k: K; label: string }[] = [
+    { k: "max", label: t("Most reminders a cart gets", "أكثر عدد من التذكيرات تحصل عليه السلة") },
+    { k: "gapHours", label: t("Least hours between two reminders of a cart", "أقل عدد ساعات بين تذكيرين للسلة نفسها") },
+    { k: "storeDay", label: t("Most reminders a store sends in 24 hours", "أكثر عدد من التذكيرات يرسله المتجر في 24 ساعة") },
+    { k: "addressDay", label: t("Most reminders one email address gets in 24 hours, from all stores", "أكثر عدد من التذكيرات يصل بريدًا واحدًا في 24 ساعة، من كل المتاجر") },
   ];
   return (
     <Section
-      title={t("Abandoned cart reminders", "تذكيرات السلات المتروكة")}
-      sub={t("What merchants can send from Marketing > Abandoned carts. Off: the button is gone and the server refuses it.", "ما يستطيع التاجر إرساله من التسويق > السلات المتروكة. عند الإيقاف يختفي الزر ويرفضه الخادم.")}
+      title={name}
+      sub={t(
+        "Each store turns its own automatic reminders on and picks when they go and what they say (Marketing > Automatic reminders). Off: no reminder goes out from any store, and the merchant's page says they are off.",
+        "يشغّل كل متجر تذكيراته التلقائية بنفسه ويختار موعدها ومحتواها (التسويق > التذكيرات التلقائية). عند الإيقاف لا يُرسل أي تذكير من أي متجر، وتقول صفحة التاجر إنها متوقفة.",
+      )}
       info={s.info}
       state={s.state}
       button={s.button}
-      onSave={() => void s.save()}
+      /* a number that fails the rules is still sent (NaN goes as null), so the server refuses it and the card says so */
+      onSave={() => void s.save({ on: v.on, max: num("max") ?? NaN, gapHours: num("gapHours") ?? NaN, storeDay: num("storeDay") ?? NaN, addressDay: num("addressDay") ?? NaN })}
     >
-      {rows.map((r) => {
-        const on = s.value[r.k] && !r.off;
-        return (
-          <div key={r.k} className={`flex items-center gap-3 rounded-2xl p-4 ring-1 transition ${on ? "bg-card ring-primary/40" : "bg-soft/60 ring-fg/10"}`}>
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold">{r.name}</p>
-              <p className="mt-0.5 text-xs text-muted">{r.sub}</p>
-              {/* «remind all» sends cart reminders: with those off it can't work, whatever its own switch says */}
-              {r.off && <p className="mt-1 text-xs font-semibold text-amber-700">{t("Needs cart reminders on.", "يحتاج تذكير السلات مفعّلًا.")}</p>}
+      <div className="flex items-center gap-3">
+        <p className="flex-1 text-sm font-semibold">{v.on ? t("On", "مفعّل") : t("Off", "متوقف")}</p>
+        {/* PARITY: use <GlassSwitch> (the same switch as the cards around it, until the shared one lands) */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={v.on}
+          aria-label={name}
+          onClick={() => s.setValue({ ...v, on: !v.on })}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${v.on ? "bg-ink" : "bg-fg/20"}`}
+        >
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${v.on ? "start-[1.375rem]" : "start-0.5"}`} />
+        </button>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {rows.map((r) => {
+          const bad = num(r.k) === null;
+          return (
+            <div key={r.k}>
+              <label htmlFor={`cart-rem-${r.k}`} className="mb-1 block text-xs font-semibold text-muted">{r.label}</label>
+              <input
+                id={`cart-rem-${r.k}`}
+                dir="ltr"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                className={`${field} w-32`}
+                value={typed[r.k]}
+                aria-invalid={bad}
+                aria-describedby={bad ? `cart-rem-${r.k}-bad` : undefined}
+                onChange={(x) => setTyped((o) => ({ ...o, [r.k]: latin(x.target.value) }))}
+              />
+              {bad && <p id={`cart-rem-${r.k}-bad`} className="mt-1 text-xs text-red-600">{t(`A whole number from ${range[r.k][0]} to ${range[r.k][1].toLocaleString("en")}.`, `عدد صحيح من ${range[r.k][0]} إلى ${range[r.k][1].toLocaleString("en")}.`)}</p>}
             </div>
-            {/* PARITY: use <GlassSwitch> (the same switch as the ways to pay above, until the shared one lands) */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={s.value[r.k]}
-              aria-label={r.name}
-              onClick={() => s.setValue({ ...s.value, [r.k]: !s.value[r.k] })}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${s.value[r.k] ? "bg-ink" : "bg-fg/20"}`}
-            >
-              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${s.value[r.k] ? "start-[1.375rem]" : "start-0.5"}`} />
-            </button>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted">{t("Sample values, not decided yet.", "قيم مبدئية، لم تُحسم بعد.")}</p>
     </Section>
   );
 }
@@ -937,7 +968,7 @@ function ProductAlerts({ e }: { e: Entry<"product_alerts"> }) {
   );
 }
 
-/* Whether merchants have the QR code card on their Store link page (their logo in the middle, black or orange, PNG or SVG
+/* Whether merchants have the QR code card on their Store link page (their logo in the middle, black or purple, PNG or SVG
    download: components/StoreQrCard.tsx). Off: the card is gone from every store's Store link page, and a save of the
    card's choices is left out by the server (app/api/store, key "seen-store-qr"). Owner's rule (13 Dec 2026): every new
    option can be switched on and off here. */
@@ -1586,7 +1617,7 @@ function Commission({ e }: { e: Entry<"commission"> }) {
         {box("graceDays", t("Grace days", "أيام السماح"), graceDays === null, t("0 to 90 days.", "من 0 إلى 90 يومًا."))}
       </div>
       <div className="flex flex-wrap gap-4">
-        {box("silver", t("Silver card at (opens CliQ)", "البطاقة الفضية عند (تفتح كليك)"), silver === null || !levelsOk, t("Silver below Gold below Black.", "الفضية قبل الذهبية قبل السوداء."))}
+        {box("silver", t("Silver card at (opens CliQ)", "البطاقة الفضية عند (تفتح كليك)"), silver === null || !levelsOk, t("Silver below Gold below Royal.", "الفضية قبل الذهبية قبل الملكية."))}
         {box("gold", t("Gold card at", "البطاقة الذهبية عند"), gold === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
         {box("black", t("Royal card at", "البطاقة الملكية عند"), black === null, t("A whole number of orders.", "عدد طلبات صحيح."))}
       </div>
@@ -1601,7 +1632,7 @@ function Commission({ e }: { e: Entry<"commission"> }) {
 }
 
 /* The merchant home page's extras (components/Dashboard.tsx), each on or off: his own colour for the monthly goal's bar
-   (off: no colour box, every bar espresso brown, and the server keeps no colour) and the change badges on the month's
+   (off: no colour box, every bar Dark to Royal, and the server keeps no colour) and the change badges on the month's
    figures (off: no badges). */
 function HomeOptions({ e }: { e: Entry<"home_options"> }) {
   const t = useT();

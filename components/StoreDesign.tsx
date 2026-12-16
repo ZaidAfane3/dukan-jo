@@ -44,7 +44,7 @@ const words: Record<Lang, { chip: string; headPre: string; headAccent: string; l
   },
 };
 
-/* the page's two-tone brush (owner's icon rule: espresso outline, one pale-orange shape) */
+/* the page's two-tone brush (owner's icon rule: Dark outline, one Lavender-tint shape) */
 const brushIcon = (
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--icon-line)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M8 2h8a2 2 0 0 1 2 2v8H6V4a2 2 0 0 1 2-2Z" fill="var(--icon-tint)" stroke="none" />
@@ -83,7 +83,7 @@ export function StoreDesign() {
       <DashboardBar active="store" subtabs={[w.chip]} activeSub={0} />
 
       <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
-        {/* PARITY: use <PageHead> — the eyebrow chip with the page's icon, the title with its last words in the orange
+        {/* PARITY: use <PageHead> — the eyebrow chip with the page's icon, the title with its last words in the purple
             script, and the line under it (mock-up themes-account.js:282) */}
         <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
           {brushIcon}
@@ -135,7 +135,7 @@ export function StoreDesign() {
             </div>
           </div>
 
-          {/* a drawing of the designer: its side panel and a store on the canvas, with the orange cursor moving over it */}
+          {/* a drawing of the designer: its side panel and a store on the canvas, with the purple cursor moving over it */}
           <div aria-hidden="true" className="relative grid h-[180px] grid-cols-[110px_1fr] gap-3 rounded-[18px] border border-white/[0.12] bg-white/[0.05] p-3.5 min-[900px]:h-[240px]">
             <div className="grid content-start gap-2 rounded-xl bg-white/[0.07] p-3">
               {["w-full", "w-[70%]", "w-full", "w-[55%]", "w-full"].map((c, i) => (

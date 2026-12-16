@@ -642,7 +642,7 @@ export function DitherUpload({
       if (now - colorsAt > 1000) {
         colorsAt = now;
         const cs = getComputedStyle(zone);
-        colors = { ink: varColor(cs, "--primary", "orange"), dot: varColor(cs, "--muted", "gray"), track: varColor(cs, "--soft", "gainsboro") };
+        colors = { ink: varColor(cs, "--primary", "rgb(109 51 214)"), dot: varColor(cs, "--muted", "gray"), track: varColor(cs, "--soft", "gainsboro") };
       }
       const { W, H } = box;
       if (!W || !H) return false;

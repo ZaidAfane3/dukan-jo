@@ -6,7 +6,7 @@ import { usePrefs } from "../Prefs";
 import { DkIcon, type DkIconName } from "./Icon";
 
 /** The dashboard's side drawer (mock-up html:220-228; used by Support's new ticket and conversation, mps.js:1527-1540,
-    :1592-1618): it slides in from the side away from the sidebar over a blurred espresso scrim, with a header (icon,
+    :1592-1618): it slides in from the side away from the sidebar over a blurred Dark scrim, with a header (icon,
     title, the note under it, × close), a scrolling body and a footer for the buttons. Escape and the scrim close it.
     While it is open the toasts move to the other side (globals.css body:has(.dk-drawer.on)).
 

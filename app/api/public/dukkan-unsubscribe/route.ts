@@ -5,7 +5,7 @@ import { marketingUnsubscribe } from "@/server/merchantCampaigns";
 export const dynamic = "force-dynamic";
 
 /* Pausing, stopping or turning on again Bastah's marketing emails to a merchant, without a session
-   (server/merchantCampaigns.ts), from the /unsubscribe/dukkan page:
+   (server/merchantCampaigns.ts), from the /unsubscribe/bastah page:
      POST /api/public/dukkan-unsubscribe { t, email, action: "pause" | "off", reason? }   pause 30 days / stop them
      POST /api/public/dukkan-unsubscribe { t, email, action: "on" }                        turn them on again
    Never one click (owner decision 2026-11-24): the merchant types his account's email, and only when it is the address

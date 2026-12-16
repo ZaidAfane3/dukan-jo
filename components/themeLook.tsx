@@ -1,12 +1,12 @@
 /* The look My themes and the theme store share (the redesign mock-up, redesign/wip/themes-account.js and the main file's
    .btn / .ta-pill / .ta-ib): pill buttons that lift a pixel on hover and press in a little, small rounded labels, round
-   icon buttons, thin warm lines and the soft shadow. Colours the dashboard has no token for yet are the mock-up's own:
+   icon buttons, thin Silver lines and the soft shadow. Colours the dashboard has no token for yet are the mock-up's own:
    line dk-line, the pale purple dk-tint with its words dk-brand-ink, green dk-good on dk-good-tint, red #c0362c on #fbe6e4. */
 
 import { TwoTone, type KLName } from "./themeIcons";
 
-/* PARITY: use <EspressoButton> (build-shared-2026-12-13): the dark espresso pill. Until it lands the main button keeps the
-   dashboard's `ink` colour (orange), in the mock-up's pill shape. */
+/* PARITY: use the shared dark button (build-shared-2026-12-13): the dark pill. Until it lands the main button keeps the
+   dashboard's `ink` colour (Lavender), in the mock-up's pill shape. */
 const btn = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition duration-200 hover:-translate-y-px active:scale-[.97] disabled:pointer-events-none disabled:opacity-60";
 export const btnInk = `${btn} bg-ink text-onink hover:bg-deep`;
 export const btnGhost = `${btn} border border-dk-line bg-card text-fg hover:bg-soft`;

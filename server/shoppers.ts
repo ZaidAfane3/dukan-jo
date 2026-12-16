@@ -1,0 +1,443 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { NextRequest, NextResponse } from "next/server";
+import type { Pool, PoolClient } from "pg";
+import { jordanMobile, savedMobile } from "@/components/phone";
+import { cleanLine, safeStoredImage } from "@/components/safe";
+import { cleanSetup } from "@/components/safeAccount";
+import { visitorEmail } from "@/components/safeOrder";
+import { secureCookies } from "./auth";
+import { blind, seal } from "./crypto";
+import { db } from "./db";
+import { SHOPPER_SCHEMA } from "./shopperSchema";
+
+/* Shoppers' accounts on Bastah stores (owner, 16 Dec 2026). The tables: server/shopperSchema.ts. The pages: the store's
+   account icon and «حسابي» pages (components/storefront/ShopperAccount.tsx), through app/api/shopper/*.
+
+   One account across every Bastah store, keyed by the shopper's Jordan mobile. It is made by his first order placed with
+   that mobile (placeStoreOrder calls noteShopperOrder in the order's own transaction), never by a sign-up; every order
+   placed with that mobile in any store is his. He signs in with his mobile and a 6-digit code Bastah sends to it
+   (server/emailVerify.ts, purpose "shopper-login", ref "sh:<phone fingerprint>"), every time: no password.
+
+   Privacy: his mobile, names, email, birthday and gender are sealed (crypto.ts seal); the account and his orders are found
+   by a keyed fingerprint of the mobile (shopperKey), never by the mobile itself. Merchants never read these tables: a
+   merchant still sees only his own store's orders, as before. The account reads only the orders whose shopper_hash is
+   his, and gives back only what a shopper needs to see of them (never another customer's details, never the store's
+   internal notes). Nothing here writes a mobile, a name or a code to the log. */
+
+/** The fingerprint that finds a shopper's account and his orders: his mobile in its saved form (+9627XXXXXXXX) */
+export const shopperKey = (phone: string) => blind(`shopper-phone:${phone}`);
+/** The fingerprint of a mobile or an email in the promotional "no" list (shopper_promo_off) */
+export const promoKey = (channel: "email" | "mobile", contact: string) =>
+  blind(`shopper-contact:${channel}:${channel === "email" ? contact.trim().toLowerCase() : contact}`);
+/** What a shopper's sign-in codes are kept under (server/emailVerify.ts refs) */
+export const shopperRef = (phone: string) => `sh:${shopperKey(phone)}`;
+
+/* ---------------- the tables, on a server that started before they existed ---------------- */
+
+/* db() runs the whole start-up setup (with SHOPPER_SCHEMA) once per start; a dev server already running when this file
+   arrived would only get the tables at its next start. So the first use here runs SHOPPER_SCHEMA once more (every
+   statement can run again), under the setup's own lock, then gives every older order its fingerprint. Kept on globalThis
+   so the dev server's reloads don't run it again. */
+const g = globalThis as { __shopperReady?: Promise<void>; __shopperReadyFor?: string };
+export function shopperReady(): Promise<void> {
+  if (!g.__shopperReady || g.__shopperReadyFor !== SHOPPER_SCHEMA) {
+    g.__shopperReadyFor = SHOPPER_SCHEMA;
+    g.__shopperReady = (async () => {
+      const pool = await db();
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("SELECT pg_advisory_xact_lock(71001)");
+        await c.query(SHOPPER_SCHEMA);
+        await c.query("COMMIT");
+      } catch (e) {
+        await c.query("ROLLBACK").catch(() => {});
+        throw e;
+      } finally {
+        c.release();
+      }
+      await linkOlderOrders(pool);
+    })().catch((e) => {
+      g.__shopperReady = undefined;
+      throw e;
+    });
+  }
+  return g.__shopperReady;
+}
+
+/* Orders placed before accounts existed (shopper_hash NULL) get their fingerprint, and each mobile its account (named
+   after its latest order), a batch at a time. Every order is opened here only to read its mobile and name. */
+async function linkOlderOrders(pool: Pool): Promise<void> {
+  for (let round = 0; round < 200; round++) {
+    const { rows } = await pool.query(
+      `SELECT id, customer_phone, customer_name FROM store_orders WHERE shopper_hash IS NULL ORDER BY id LIMIT 500`,
+    );
+    if (!rows.length) return;
+    const ids: string[] = [];
+    const hashes: string[] = [];
+    const people = new Map<string, { phone: string; name: string }>();
+    for (const r of rows as { id: string; customer_phone: string | null; customer_name: string | null }[]) {
+      const phone = r.customer_phone ? savedMobile(String(r.customer_phone)) : "";
+      ids.push(String(r.id));
+      hashes.push(phone ? shopperKey(phone) : "");
+      /* in id order: the latest order's name wins */
+      if (phone) people.set(shopperKey(phone), { phone, name: cleanLine(r.customer_name ?? "", 80) });
+    }
+    const c = await pool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query(
+        `UPDATE store_orders o SET shopper_hash = x.h FROM unnest($1::bigint[], $2::text[]) AS x(id, h) WHERE o.id = x.id AND o.shopper_hash IS NULL`,
+        [ids, hashes],
+      );
+      for (const [h, p] of people) await upsertAccount(c, h, p.phone, p.name);
+      await c.query("COMMIT");
+    } catch (e) {
+      await c.query("ROLLBACK").catch(() => {});
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+}
+
+async function upsertAccount(c: PoolClient, hash: string, phone: string, name: string): Promise<void> {
+  await c.query(
+    `INSERT INTO shopper_accounts (phone_hash, phone, name) VALUES ($1, $2, $3)
+     ON CONFLICT (phone_hash) DO UPDATE SET name = EXCLUDED.name, updated_at = now()`,
+    [hash, seal(phone), name ? seal(name) : null],
+  );
+}
+
+/** An order just placed (inside placeStoreOrder's transaction): it becomes the order of the account of its mobile, made
+    now if this is his first order anywhere on Bastah, and named after it. An order with no mobile belongs to none. Under
+    a savepoint, so nothing here can ever stop the order itself: an order that couldn't be noted keeps shopper_hash NULL
+    and is linked at the next start (linkOlderOrders). */
+export async function noteShopperOrder(c: PoolClient, orderId: unknown, phone: string, name: string, email: string): Promise<void> {
+  if (!orderId) return;
+  const mobile = phone ? savedMobile(phone) : "";
+  await c.query("SAVEPOINT shopper_note");
+  try {
+    if (!mobile) {
+      await c.query(`UPDATE store_orders SET shopper_hash = '' WHERE id = $1`, [orderId]);
+    } else {
+      const h = shopperKey(mobile);
+      await c.query(`UPDATE store_orders SET shopper_hash = $2 WHERE id = $1`, [orderId, h]);
+      await upsertAccount(c, h, mobile, cleanLine(name, 80));
+      /* he turned promotional messages off: this order's email is kept out of the stores' campaigns too */
+      const mail = visitorEmail(email);
+      if (mail) {
+        await c.query(
+          `INSERT INTO shopper_promo_off (contact_hash, shopper_id) SELECT $1, id FROM shopper_accounts WHERE phone_hash = $2 AND promo_off_at IS NOT NULL
+           ON CONFLICT (contact_hash) DO UPDATE SET shopper_id = EXCLUDED.shopper_id`,
+          [promoKey("email", mail), h],
+        );
+      }
+    }
+    await c.query("RELEASE SAVEPOINT shopper_note");
+  } catch (e) {
+    await c.query("ROLLBACK TO SAVEPOINT shopper_note").catch(() => {});
+    console.error("[shopper] an order could not be noted on its account:", (e as Error)?.message ?? e);
+  }
+}
+
+/** The account of a mobile (+9627XXXXXXXX), or null */
+export async function shopperByPhone(phone: string): Promise<{ id: string } | null> {
+  await shopperReady();
+  const { rows } = await (await db()).query(`SELECT id FROM shopper_accounts WHERE phone_hash = $1`, [shopperKey(phone)]);
+  return rows[0] ? { id: String(rows[0].id) } : null;
+}
+
+/* ---------------- sessions ---------------- */
+
+/* The browser holds a random token in an http-only cookie (SameSite=Lax, Secure on https, the whole site: one sign-in
+   for every store at Bastah's address); the database keeps only its SHA-256, so a leaked database can't sign anyone in.
+   A session lasts SESSION_DAYS and is not renewed; signing out or deleting the account ends it at once. */
+export const SHOPPER_COOKIE = "bastah-shopper";
+const SESSION_DAYS = 60;
+const tokenHash = (t: string) => createHash("sha256").update(t).digest("hex");
+const cookieOptions = (req: NextRequest, maxAge: number) => ({ httpOnly: true, sameSite: "lax" as const, secure: secureCookies(req), path: "/", maxAge });
+const tokenOf = (req: NextRequest) => {
+  const t = req.cookies.get(SHOPPER_COOKIE)?.value;
+  return t && t.length <= 100 ? t : null;
+};
+
+export async function startShopperSession(res: NextResponse, req: NextRequest, shopperId: string): Promise<void> {
+  const pool = await db();
+  const token = randomBytes(32).toString("base64url");
+  /* the session this browser held before ends now: a token it brought never lives on beside the new one */
+  const brought = tokenOf(req);
+  if (brought) await pool.query(`DELETE FROM shopper_sessions WHERE token_hash = $1`, [tokenHash(brought)]);
+  await pool.query(
+    `INSERT INTO shopper_sessions (token_hash, shopper_id, expires_at) VALUES ($1, $2, now() + make_interval(days => $3))`,
+    [tokenHash(token), shopperId, SESSION_DAYS],
+  );
+  await pool.query(`UPDATE shopper_accounts SET last_login_at = now() WHERE id = $1`, [shopperId]);
+  if (Math.random() < 0.05) pool.query(`DELETE FROM shopper_sessions WHERE expires_at < now()`).catch(() => {});
+  res.cookies.set(SHOPPER_COOKIE, token, cookieOptions(req, SESSION_DAYS * 86400));
+}
+
+/** The signed-in shopper of this request, or null */
+export async function currentShopper(req: NextRequest): Promise<{ id: string; hash: string } | null> {
+  const token = tokenOf(req);
+  if (!token) return null;
+  await shopperReady();
+  const { rows } = await (await db()).query(
+    `SELECT a.id, a.phone_hash FROM shopper_sessions s JOIN shopper_accounts a ON a.id = s.shopper_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
+    [tokenHash(token)],
+  );
+  return rows[0] ? { id: String(rows[0].id), hash: String(rows[0].phone_hash) } : null;
+}
+
+export async function endShopperSession(res: NextResponse, req: NextRequest): Promise<void> {
+  const token = tokenOf(req);
+  if (token) await (await db()).query(`DELETE FROM shopper_sessions WHERE token_hash = $1`, [tokenHash(token)]);
+  res.cookies.set(SHOPPER_COOKIE, "", cookieOptions(req, 0));
+}
+
+/* ---------------- his details ---------------- */
+
+export type ShopperProfile = {
+  /** the name of his latest order (shown until he saves his own first and last name) */
+  name: string;
+  firstName: string;
+  lastName: string;
+  /** his mobile's 9 digits (7XXXXXXXX): his sign-in, not changed here */
+  phone: string;
+  email: string;
+  /** YYYY-MM-DD or "" */
+  birthday: string;
+  gender: "m" | "f" | "";
+  promo: boolean;
+  saved: boolean;
+};
+
+export async function shopperProfile(id: string): Promise<ShopperProfile | null> {
+  const { rows } = await (await db()).query(
+    `SELECT phone, name, first_name, last_name, email, birthday, gender, profile_saved_at, promo_off_at FROM shopper_accounts WHERE id = $1`,
+    [id],
+  );
+  const r = rows[0];
+  if (!r) return null;
+  const name = String(r.name ?? "");
+  const saved = !!r.profile_saved_at;
+  /* never saved: his first and last name come from his latest order's name (its first word, then the rest) */
+  const words = name.split(" ").filter(Boolean);
+  return {
+    name: saved ? [r.first_name, r.last_name].filter(Boolean).join(" ") || name : name,
+    firstName: saved ? String(r.first_name ?? "") : words[0] ?? "",
+    lastName: saved ? String(r.last_name ?? "") : words.slice(1).join(" "),
+    phone: jordanMobile(String(r.phone ?? "")),
+    email: String(r.email ?? ""),
+    birthday: String(r.birthday ?? ""),
+    gender: r.gender === "m" || r.gender === "f" ? r.gender : "",
+    promo: !r.promo_off_at,
+    saved,
+  };
+}
+
+export const NAME_MAX = 40;
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** A birthday he may give: a real day, after 1900 and at least 10 years ago (or "" for none) */
+export function cleanBirthday(v: unknown): string | null {
+  if (v === "" || v == null) return "";
+  if (typeof v !== "string") return null;
+  const m = DAY.exec(v);
+  if (!m) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (d.getUTCMonth() !== +m[2] - 1 || +m[1] < 1900) return null;
+  const latest = new Date();
+  latest.setUTCFullYear(latest.getUTCFullYear() - 10);
+  return d.getTime() <= latest.getTime() ? v : null;
+}
+
+/** Saves «حسابي»: his first and last name, email, birthday and gender (his mobile is his sign-in: never changed here).
+    Answers the fields that were refused. */
+export async function saveShopperProfile(id: string, body: Record<string, unknown>): Promise<{ ok: true } | { ok: false; fields: string[] }> {
+  const firstName = cleanLine(body.firstName, NAME_MAX);
+  const lastName = cleanLine(body.lastName, NAME_MAX);
+  const emailIn = typeof body.email === "string" ? body.email.trim() : "";
+  const email = emailIn ? visitorEmail(emailIn) : "";
+  const birthday = cleanBirthday(body.birthday);
+  const gender = body.gender === "m" || body.gender === "f" ? body.gender : body.gender === "" || body.gender == null ? "" : null;
+  const fields: string[] = [];
+  if (firstName.length < 2) fields.push("firstName");
+  if (emailIn && !email) fields.push("email");
+  if (birthday === null) fields.push("birthday");
+  if (gender === null) fields.push("gender");
+  if (fields.length) return { ok: false, fields };
+  const pool = await db();
+  await pool.query(
+    `UPDATE shopper_accounts SET first_name = $2, last_name = $3, email = $4, birthday = $5, gender = $6, profile_saved_at = now(), updated_at = now() WHERE id = $1`,
+    [id, seal(firstName), lastName ? seal(lastName) : null, email ? seal(email) : null, birthday ? seal(birthday) : null, gender ? seal(gender) : null],
+  );
+  /* with promotional messages off, his new email is kept out of the campaigns too */
+  if (email) {
+    await pool.query(
+      `INSERT INTO shopper_promo_off (contact_hash, shopper_id) SELECT $2, id FROM shopper_accounts WHERE id = $1 AND promo_off_at IS NOT NULL
+       ON CONFLICT (contact_hash) DO UPDATE SET shopper_id = EXCLUDED.shopper_id`,
+      [id, promoKey("email", email)],
+    );
+  }
+  return { ok: true };
+}
+
+/* every mobile and email of his: his own mobile, his account's email and the emails of his orders */
+async function contactsOf(q: Pool | PoolClient, id: string, hash: string): Promise<string[]> {
+  const a = await q.query(`SELECT phone, email FROM shopper_accounts WHERE id = $1`, [id]);
+  const o = await q.query(`SELECT DISTINCT customer_email FROM store_orders WHERE shopper_hash = $1 AND customer_email IS NOT NULL LIMIT 500`, [hash]);
+  const keys = new Set<string>();
+  const phone = savedMobile(String(a.rows[0]?.phone ?? ""));
+  if (phone) keys.add(promoKey("mobile", phone));
+  for (const e of [a.rows[0]?.email, ...o.rows.map((r) => r.customer_email)]) {
+    const mail = visitorEmail(e);
+    if (mail) keys.add(promoKey("email", mail));
+  }
+  return [...keys];
+}
+
+/** «الرسائل الترويجية»: whether Bastah stores may send him their campaigns. Off: every mobile and email of his goes on the
+    "no" list the stores' campaigns read (server/campaigns.ts); on: they come off it. */
+export async function setShopperPromo(me: { id: string; hash: string }, on: boolean): Promise<void> {
+  const c = await (await db()).connect();
+  try {
+    await c.query("BEGIN");
+    const keys = await contactsOf(c, me.id, me.hash);
+    await c.query(`UPDATE shopper_accounts SET promo_off_at = ${on ? "NULL" : "COALESCE(promo_off_at, now())"}, updated_at = now() WHERE id = $1`, [me.id]);
+    if (on) await c.query(`DELETE FROM shopper_promo_off WHERE shopper_id = $1 OR contact_hash = ANY($2::text[])`, [me.id, keys]);
+    else if (keys.length)
+      await c.query(
+        `INSERT INTO shopper_promo_off (contact_hash, shopper_id) SELECT k, $1 FROM unnest($2::text[]) AS k
+         ON CONFLICT (contact_hash) DO UPDATE SET shopper_id = EXCLUDED.shopper_id`,
+        [me.id, keys],
+      );
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+/** Of these contacts (a store's campaign's addresses or mobiles, in their saved forms), the fingerprints of those whose
+    owner turned promotional messages off (server/campaigns.ts leaves them out) */
+export async function promoOffAmong(q: Pool | PoolClient, channel: "email" | "mobile", contacts: string[]): Promise<Set<string>> {
+  if (!contacts.length) return new Set();
+  await shopperReady();
+  const keys = contacts.map((x) => promoKey(channel, x));
+  const { rows } = await q.query(`SELECT contact_hash FROM shopper_promo_off WHERE contact_hash = ANY($1::text[])`, [keys]);
+  return new Set(rows.map((r: { contact_hash: string }) => String(r.contact_hash)));
+}
+
+/** «حذف الحساب». His account and everything it kept about him go (names, mobile, email, birthday, gender, sessions,
+    sign-in codes). His orders stay with the stores he bought from: they are the merchants' records (delivery, payment,
+    returns, the commission Bastah is owed), so they are not deleted or changed; they only stop being his account's
+    (shopper_hash ''), so an account made later with the same mobile never shows them. His "no promotional messages" stays
+    on the list (fingerprints only), so deleting the account never starts them again. */
+export async function deleteShopper(me: { id: string; hash: string }): Promise<void> {
+  const c = await (await db()).connect();
+  try {
+    await c.query("BEGIN");
+    await c.query(`UPDATE store_orders SET shopper_hash = '' WHERE shopper_hash = $1`, [me.hash]);
+    await c.query(`DELETE FROM shopper_accounts WHERE id = $1`, [me.id]);
+    await c.query(`DELETE FROM email_codes WHERE ref = $1`, [`sh:${me.hash}`]);
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+/* ---------------- his orders ---------------- */
+
+export type ShopperOrderLine = { name: string; qty: number; price: number; size?: string; colour?: { ar: string; en: string }; image?: string };
+export type ShopperOrder = {
+  /** the store's link name and the order's number together: the order's key on the page */
+  key: string;
+  number: number;
+  store: { name: string; slug: string };
+  created: number;
+  status: "pending" | "review" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
+  items: ShopperOrderLine[];
+  subtotal: number;
+  discount: number;
+  delivery: number;
+  total: number;
+  fulfil: "delivery" | "pickup";
+  city: string;
+  pay: "cliq" | "cash" | "card";
+  /** paid: a card or CliQ order the store marked received, or a cash order delivered */
+  paid: boolean;
+  /** waiting for his payment: a card or CliQ order not paid yet, and not cancelled or refunded */
+  awaitingPayment: boolean;
+};
+
+const STATUSES = new Set(["pending", "review", "processing", "shipping", "delivered", "cancelled", "refunded"]);
+const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+function lineOf(x: unknown): ShopperOrderLine[] {
+  if (!x || typeof x !== "object") return [];
+  const l = x as Record<string, unknown>;
+  const name = cleanLine(l.name, 120);
+  if (!name) return [];
+  const colour = l.colour && typeof l.colour === "object" ? (l.colour as Record<string, unknown>) : null;
+  const image = safeStoredImage(l.image);
+  return [
+    {
+      name,
+      qty: Math.max(0, Math.floor(num(l.qty))),
+      price: num(l.price),
+      ...(typeof l.size === "string" && l.size ? { size: cleanLine(l.size, 40) } : {}),
+      ...(colour ? { colour: { ar: cleanLine(colour.ar, 40), en: cleanLine(colour.en, 40) } } : {}),
+      ...(image ? { image } : {}),
+    },
+  ];
+}
+
+/** Every order of his, in every Bastah store, newest first (the last ORDERS_MAX): only what he needs to see of each */
+export const ORDERS_MAX = 200;
+export async function shopperOrders(me: { hash: string }): Promise<ShopperOrder[]> {
+  const { rows } = await (await db()).query(
+    `SELECT o.number, o.created_at, o.status, o.items, o.subtotal, o.discount, o.delivery_fee, o.total, o.fulfil, o.city,
+            o.payment_method, o.payment_status, s.slug, s.name AS shop_name, d.value AS setup
+       FROM store_orders o
+       JOIN shops s ON s.account_id = o.account_id
+       LEFT JOIN store_data d ON d.account_id = o.account_id AND d.key = 'seen-setup'
+      WHERE o.shopper_hash = $1
+      ORDER BY o.created_at DESC
+      LIMIT ${ORDERS_MAX}`,
+    [me.hash],
+  );
+  return rows.map((r: Record<string, unknown>): ShopperOrder => {
+    let setupName = "";
+    try {
+      setupName = cleanSetup(typeof r.setup === "string" ? JSON.parse(r.setup) : null)?.name ?? "";
+    } catch {
+      /* no saved setup: the shop's own name */
+    }
+    const slug = String(r.slug ?? "");
+    const status = (STATUSES.has(String(r.status)) ? String(r.status) : "pending") as ShopperOrder["status"];
+    const pay = (r.payment_method === "cash" || r.payment_method === "card" ? r.payment_method : "cliq") as ShopperOrder["pay"];
+    const paid = pay === "cash" ? status === "delivered" : r.payment_status === "paid";
+    return {
+      key: `${slug}-${num(r.number)}`,
+      number: num(r.number),
+      store: { name: cleanLine(setupName || String(r.shop_name ?? "") || slug, 80), slug },
+      created: new Date(String(r.created_at)).getTime(),
+      status,
+      items: (Array.isArray(r.items) ? r.items : []).slice(0, 100).flatMap(lineOf),
+      subtotal: num(r.subtotal),
+      discount: num(r.discount),
+      delivery: num(r.delivery_fee),
+      total: num(r.total),
+      fulfil: r.fulfil === "pickup" ? "pickup" : "delivery",
+      city: cleanLine(r.city ?? "", 60),
+      pay,
+      paid,
+      awaitingPayment: pay !== "cash" && !paid && status !== "cancelled" && status !== "refunded",
+    };
+  });
+}

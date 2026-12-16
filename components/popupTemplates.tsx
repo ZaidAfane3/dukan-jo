@@ -45,7 +45,7 @@ function LinkButton({ label, link, act }: { label: string; link: string; act: Te
   );
 }
 
-const Stripe = () => <div className="h-2 bg-gradient-to-r from-primary via-primary/60 to-amber-400" aria-hidden />;
+const Stripe = () => <div className="h-2 bg-gradient-to-r from-primary via-primary/60 to-lavender-tint" aria-hidden />;
 
 /* ---------------- card: a title, a text, a picture and a button ---------------- */
 
@@ -107,7 +107,7 @@ function ThemeGiftPopup({ slots, lang, act, titleId }: TemplateProps) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={image} alt="" draggable={false} className="dk-shot block w-full select-none" />
         ) : (
-          <div className="h-full bg-gradient-to-br from-primary/30 via-primary/10 to-amber-300/30" aria-hidden />
+          <div className="h-full bg-gradient-to-br from-primary/30 via-primary/10 to-lavender-tint/40" aria-hidden />
         )}
         {w("badge") && (
           <span className="absolute start-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-xs font-bold text-onink shadow">

@@ -7,7 +7,9 @@ import { demoOffText, useDemo } from "./demoSandbox";
 import { usePrefs } from "./Prefs";
 import { isPlatformPage, isSlug, slugDropped, slugDroppedText, slugProblem, type SlugProblem } from "./safe";
 import { reservedSlugError } from "./safeAccount";
-import { loadSetup, saveSetup, SETUP_KEY } from "./setup";
+import { loadSetup, saveSetup, SETUP_KEY, type SavedSetup } from "./setup";
+import { SETUP_STEPS } from "./safeOrder";
+import { pushNotification } from "./notifications";
 import { SAVE_REFUSED, saveNow, sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 import { merchantCall, onServer } from "./merchantApi";
@@ -20,6 +22,9 @@ import { storeIsLive } from "./storefront/storage";
 import { usePublicSettings } from "./platformPublic";
 import { StoreQrCard } from "./StoreQrCard";
 import { CustomDomainCard } from "./CustomDomainCard";
+
+/* the setup's link step (Onboarding LinkStep, the 3rd task): a link saved here counts as that step done */
+const LINK_STEP = 2;
 
 /* the undo note at the bottom (UndoToast.tsx) */
 const undoLink: Record<Lang, (s: string) => string> = { en: (s) => `Store link changed to ${s}`, ar: (s) => `تغيّر رابط المتجر إلى ${s}` };
@@ -59,8 +64,7 @@ const copy = {
     held: "Another store used this link until recently, and it is kept for that store for 2 days.",
     failed: "Couldn't save your store link. Check your connection and try again.",
     qrNote: "Changing the link changes your QR code; print the new one.",
-    noSlug: "You haven't chosen a store link yet. Finish setting up your store to pick one.",
-    setup: "Choose link",
+    empty: "Type the link you want for your store, then press “Save”.",
     lost: "Your store has no link right now, so visitors can't reach it. Choose a new one.",
     pageNow: "This link is now one of Bastah's own pages, so visitors can't reach your store at it. Choose another link.",
     warnTitle: "Change your store link?",
@@ -91,8 +95,7 @@ const copy = {
     held: "استخدم متجر آخر هذا الرابط حتى وقت قريب، وهو محفوظ لذلك المتجر لمدة يومين.",
     failed: "تعذّر حفظ رابط متجرك. تحقق من اتصالك وحاول مرة أخرى.",
     qrNote: "تغيير الرابط يغيّر رمز QR، اطبع الرمز الجديد",
-    noSlug: "لم تختر رابط متجرك بعد. أكمل إعداد متجرك لاختياره.",
-    setup: "اختيار الرابط",
+    empty: "اكتب الرابط الذي تريده لمتجرك، ثم اضغط «حفظ».",
     lost: "ليس لمتجرك رابط الآن، لذلك لا يستطيع الزوار الوصول إليه. اختر رابطًا جديدًا.",
     pageNow: "أصبح هذا الرابط صفحة من صفحات بسطة، لذلك لا يصل الزوار إلى متجرك من خلاله. اختر رابطًا آخر.",
     warnTitle: "هل تريد تغيير رابط متجرك؟",
@@ -110,7 +113,7 @@ const typed = (s: string) => s.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z
    days, or not asked yet / no answer (the tour has no server: it is free there) */
 type Check = { slug: string; result: "available" | "taken" | "held" | "reserved" | "invalid" | "checking" | "error" };
 
-/* the two-tone link icon of the page's eyebrow (owner's icon rule: espresso outline, one pale-orange shape) */
+/* the two-tone link icon of the page's eyebrow (owner's icon rule: Dark outline, one Lavender-tint shape) */
 const linkIcon = (
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--icon-line)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" fill="var(--icon-tint)" />
@@ -186,7 +189,9 @@ export function StoreLink() {
   const heard = check.slug === draft ? check.result : "checking";
   /* the ✓ / ✕ in the box and the line under it: unchanged, one reason it can't be saved, or free to save */
   const status: { ok: boolean | null; text: string } = !changed
-    ? { ok: true, text: c.now }
+    ? slug
+      ? { ok: true, text: c.now }
+      : { ok: null, text: c.empty }
     : problem
       ? { ok: false, text: `${c.why[problem]} ${c.cant}` }
       : heard === "available"
@@ -228,43 +233,50 @@ export function StoreLink() {
     }
     saving.start();
     setConfirming("");
-    const s = loadSetup();
-    if (s) {
-      let before: string | null = null;
-      try {
-        before = localStorage.getItem(SETUP_KEY);
-      } catch {
-        before = null;
-      }
-      saveSetup({ ...s, slug: v });
-      /* on Bastah's server: sent at once, and "updated" only once the server kept it. Not kept (another store took it
-         meanwhile, a reserved name, no connection): this browser has the server's setup back (saveNow), the page keeps
-         the link it had and says why, so no refused link is left in his saved setup to refuse his later saves (testing S-3) */
-      if (server && before !== null) {
-        let refusedWhy = "";
-        const hear = (e: Event) => (refusedWhy = String((e as CustomEvent<unknown>).detail ?? ""));
-        window.addEventListener(SAVE_REFUSED, hear);
-        const kept = await saveNow(SETUP_KEY, before).finally(() => window.removeEventListener(SAVE_REFUSED, hear));
-        if (!kept) {
-          saving.finish(false);
-          setSlug(loadSetup()?.slug ?? was);
-          setSaveError(refusedWhy === "slug-taken" ? `${c.taken} ${c.cant}` : refusedWhy === "slug-reserved" ? `${reservedSlugError[lang]} ${c.cant}` : c.failed);
-          return;
-        }
-      } else if ((await sendNow()) !== "ok") {
-        /* kept in this browser, not on the server yet (it goes on its own: SaveNotice.tsx says so) */
+    /* no setup kept yet (he came here before opening the setup): an empty one, as the setup page starts it (its colour is
+       a saved store colour, the default offered to a new store: Lavender, Onboarding EMPTY_STORE) */
+    const s: SavedSetup = loadSetup() ?? { name: "", description: "", color: "#ae72ff", phone: "", slug: "", done: Array.from({ length: SETUP_STEPS }, () => false), product: null, shipping: null, pays: [] };
+    /* a link saved here is the setup's link step done too (owner, 16 Dec 2026: he can choose it before the other steps) */
+    const stepWas = s.done[LINK_STEP] === true;
+    let before: string | null = null;
+    try {
+      before = localStorage.getItem(SETUP_KEY) ?? JSON.stringify(s);
+    } catch {
+      before = null;
+    }
+    saveSetup({ ...s, slug: v, done: s.done.map((d, i) => (i === LINK_STEP ? true : d)) });
+    /* on Bastah's server: sent at once, and "updated" only once the server kept it. Not kept (another store took it
+       meanwhile, a reserved name, no connection): this browser has the server's setup back (saveNow), the page keeps
+       the link it had and says why, so no refused link is left in his saved setup to refuse his later saves (testing S-3) */
+    if (server && before !== null) {
+      let refusedWhy = "";
+      const hear = (e: Event) => (refusedWhy = String((e as CustomEvent<unknown>).detail ?? ""));
+      window.addEventListener(SAVE_REFUSED, hear);
+      const kept = await saveNow(SETUP_KEY, before).finally(() => window.removeEventListener(SAVE_REFUSED, hear));
+      if (!kept) {
         saving.finish(false);
+        const back = loadSetup();
+        setSlug(back?.slug ?? was);
+        setLost(!!back && !back.slug && back.done[LINK_STEP] === true);
+        setSaveError(refusedWhy === "slug-taken" ? `${c.taken} ${c.cant}` : refusedWhy === "slug-reserved" ? `${reservedSlugError[lang]} ${c.cant}` : c.failed);
         return;
       }
+    } else if ((await sendNow()) !== "ok") {
+      /* kept in this browser, not on the server yet (it goes on its own: SaveNotice.tsx says so) */
+      saving.finish(false);
+      return;
     }
     saving.finish(true);
     setSlug(v);
+    setLost(false);
     setSaveError("");
     setDropped(false);
+    /* the step newly done: the same "you completed" note the setup page leaves (Onboarding finish) */
+    if (!stepWas) pushNotification("taskDone", { task: String(LINK_STEP) });
     /* PARITY: use <Toast> — the mock-up says «تم الحفظ» / "Saved" with the new address in a toast (html:1571); until the
        shared toasts land, the undo note below is the page's sign that it was saved */
     /* an Undo gives the store its link before back, unless the link changed again since or another store took the old one */
-    if (!s || !was || was === v) return;
+    if (!was || was === v) return;
     offerUndo({
       scope: "store-link",
       label: (l) => undoLink[l](v),
@@ -284,15 +296,12 @@ export function StoreLink() {
     });
   };
 
-  /* the box: no link yet because setup isn't finished sends him there instead (a lost link is chosen here) */
-  const noLink = ready && !slug && !lost;
-
   return (
     <div className="dash min-h-screen bg-page">
       <DashboardBar active="store" subtabs={[c.title]} activeSub={0} />
 
       <main data-lang-fade className="mx-auto max-w-[1280px] px-5 pb-[60px] pt-[26px] md:px-7">
-        {/* PARITY: use <PageHead> — the eyebrow chip with the page's icon, the title with its last words in the orange
+        {/* PARITY: use <PageHead> — the eyebrow chip with the page's icon, the title with its last words in the purple
             script, and the line under it (mock-up html:1293) */}
         <span className="inline-flex items-center gap-2 rounded-full bg-dk-tint px-3.5 py-[7px] text-[12.5px] font-semibold leading-none text-dk-brand-ink">
           {linkIcon}
@@ -318,11 +327,6 @@ export function StoreLink() {
               {!ready ? (
                 /* the link is read from this browser in a moment: its box's shape meanwhile, not a blank card */
                 <Skeleton className="h-12 w-full rounded-[14px]" />
-              ) : noLink ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-dk-soft px-5 py-5">
-                  <p className="text-sm text-muted">{c.noSlug}</p>
-                  <a href="/onboarding" className="rounded-full border border-dk-line bg-white px-4 py-2 text-[13px] font-semibold transition hover:bg-dk-soft">{c.setup}</a>
-                </div>
               ) : (
                 <>
                   {/* in the tour the form is greyed and quiet: the tour's usual note on top of forms (DemoBoot.tsx) would squeeze
@@ -358,15 +362,18 @@ export function StoreLink() {
                       className="h-[46px] min-w-0 flex-1 bg-transparent px-3 text-sm outline-none"
                     />
                     {/* ✓ when the link is his or free to take, ✕ when it can't be saved, … while Bastah is asked */}
-                    <span
-                      aria-hidden="true"
-                      className={`me-2.5 ms-3 inline-block flex-none rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${status.ok === null ? "bg-dk-soft text-muted" : status.ok ? "bg-dk-good-tint text-dk-good" : "bg-[#fbe6e4] text-[#c0362c]"}`}
-                    >
-                      {status.ok === null ? "…" : status.ok ? "✓" : "✕"}
-                    </span>
+                    {/* (none while the box is empty and he has no link yet: nothing to judge) */}
+                    {(changed || slug) && (
+                      <span
+                        aria-hidden="true"
+                        className={`me-2.5 ms-3 inline-block flex-none rounded-full px-[9px] py-0.5 text-[11px] font-semibold ${status.ok === null ? "bg-dk-soft text-muted" : status.ok ? "bg-dk-good-tint text-dk-good" : "bg-[#fbe6e4] text-[#c0362c]"}`}
+                      >
+                        {status.ok === null ? "…" : status.ok ? "✓" : "✕"}
+                      </span>
+                    )}
                     {/* «حفظ» shows only once the link is changed, and works only when the new link is acceptable (owner, 8 Dec) */}
                     {(changed || tour) && !confirming && (
-                      /* PARITY: use <Button variant="ink" size="sm"> (the espresso pill) */
+                      /* PARITY: use <Button variant="ink" size="sm"> (the dark pill) */
                       <StatefulButton
                         type="submit"
                         state={saving.state}

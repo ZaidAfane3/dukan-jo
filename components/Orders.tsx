@@ -24,6 +24,7 @@ import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { Skeleton } from "./Skeleton";
 import { SpeedBadge } from "./ShipSpeed";
+import { EmptyState } from "./dash/EmptyState";
 import { LEVEL_NAMES } from "./diwan/platformSettings";
 import { OrderInvoice } from "./InvoiceSheet";
 import { merchantMoney } from "./moneyText";
@@ -1151,6 +1152,10 @@ export function Orders() {
   }, [creating, platform]);
 
   const loading = serverState === "loading";
+  /* no orders at all (none on the board, none archived in this browser): the app's one empty state instead of the
+     board or the table, with «+ طلب جديد» in it; the filter, «تحديد» and board/table switch are gone too, nothing to
+     sort through (owner, 16 Dec 2026) */
+  const noOrders = !loading && serverState !== "failed" && all.length === 0 && archivedList.length === 0;
   /* under the archive's chips: their own "Load more" (the board's pages are not theirs) */
   const archLine = archRows && (!!arch?.next || archMore === "failed") && (
     <div className="mt-3 flex flex-col items-center gap-2 text-sm">
@@ -1204,6 +1209,7 @@ export function Orders() {
             </h1>
             <p>{b.sub}</p>
           </div>
+          {!noOrders && (
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               ref={ofBtn}
@@ -1230,6 +1236,7 @@ export function Orders() {
               + {o.newOrder}
             </button>
           </div>
+          )}
         </div>
 
         {/* the first list of his store orders did not come: said, with "Try again" */}
@@ -1240,7 +1247,15 @@ export function Orders() {
           </p>
         )}
 
-        {layout === "board" ? (
+        {noOrders ? (
+          <EmptyState
+            icon={<TwoTone {...IC.orders} size={48} />}
+            title={o.listEmpty}
+            hint={o.listEmptyHint}
+            className="ob-reveal"
+            action={{ label: <>+ {o.newOrder}</>, onClick: () => setCreating(true), disabled: serverState !== "ready" }}
+          />
+        ) : layout === "board" ? (
           <div ref={wrapRef}>
             <div ref={boardRef} className={`ob-board ob-reveal${selMode ? " ob-sel" : ""}`}>
               {columns.map(({ k, list }) => {
@@ -1416,7 +1431,7 @@ export function Orders() {
                     ))}
               </tbody>
             </table>
-            {!loading && !tableRows.length && <p className="py-8 text-center text-sm text-muted">{all.length === 0 ? o.listEmpty : o.noMatch}</p>}
+            {!loading && !tableRows.length && <EmptyState compact live icon={<TwoTone {...IC.orders} size={32} />} hint={all.length === 0 ? o.listEmpty : o.noMatch} className="mt-3" />}
             {archKey ? archLine : moreLine}
           </div>
         )}
@@ -1561,12 +1576,12 @@ export function Orders() {
       <div className="mt-1 grid gap-2">
         {!askPaid ? (
           <div>
-            <button type="button" onClick={() => setAskPaid(true)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700">{o.payReceived}</button>
+            <button type="button" onClick={() => setAskPaid(true)} className="rounded-lg bg-success-fill px-4 py-2 text-sm font-semibold text-fg transition hover:brightness-95">{o.payReceived}</button>
           </div>
         ) : (
           <div role="alert" className="flex flex-wrap items-center gap-3">
             <p className="text-sm font-semibold">{o.payReceivedAsk}</p>
-            <button type="button" disabled={!!paying} onClick={() => void markPaid(row)} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60">
+            <button type="button" disabled={!!paying} onClick={() => void markPaid(row)} className="rounded-lg bg-success-fill px-4 py-2 text-sm font-semibold text-fg transition hover:brightness-95 disabled:opacity-60">
               {paying === row.serverId ? o.paySaving : o.payReceivedYes}
             </button>
             <button type="button" disabled={!!paying} onClick={() => setAskPaid(false)} className="rounded-lg border border-fg/20 px-4 py-2 text-sm font-semibold transition hover:bg-soft disabled:opacity-60">{o.payReceivedNo}</button>
@@ -1600,9 +1615,9 @@ export function Orders() {
           <p className="text-xs text-[var(--o-muted)]">{o.channel}: {o.channels[0]} · {o.sources[row.source]}</p>
         )}
         {row.ship && (
-          <div className={`rounded-xl px-4 py-3 ${row.ship.state === "delivered" ? "bg-emerald-500/10" : row.ship.state === "failed" ? "bg-rose-500/10" : "ob-soft"}`}>
+          <div className={`rounded-xl px-4 py-3 ${row.ship.state === "delivered" ? "bg-success-tint" : row.ship.state === "failed" ? "bg-rose-500/10" : "ob-soft"}`}>
             <p className="flex flex-wrap items-center gap-2 text-xs text-muted">{o.shipTitle}<SpeedBadge level={row.ship.level} lang={lang} /></p>
-            <p className={`mt-1 text-sm font-semibold ${row.ship.state === "delivered" ? "text-emerald-700" : row.ship.state === "failed" ? "text-rose-700" : ""}`}>
+            <p className={`mt-1 text-sm font-semibold ${row.ship.state === "delivered" ? "text-success" : row.ship.state === "failed" ? "text-rose-700" : ""}`}>
               {o.shipStates[row.ship.state]}
               {row.ship.at ? <span className="ms-2 text-xs font-normal text-muted">{dateOf(row.ship.at, true)}</span> : null}
             </p>
@@ -1613,6 +1628,13 @@ export function Orders() {
           <div className="ob-soft px-4 py-3">
             <p className="text-xs text-muted">{o.note}</p>
             <p dir="auto" className="mt-1 whitespace-pre-line text-sm">{row.note}</p>
+          </div>
+        )}
+        {/* the customer's note for the courier (a delivered order only), apart from his note to the store */}
+        {row.deliveryNote && row.fulfil !== "pickup" && (
+          <div className="ob-soft px-4 py-3">
+            <p className="text-xs text-muted">{o.deliveryNote}</p>
+            <p dir="auto" className="mt-1 whitespace-pre-line text-sm">{row.deliveryNote}</p>
           </div>
         )}
         <div className="max-w-xs">

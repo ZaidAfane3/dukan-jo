@@ -82,6 +82,9 @@
   --dk-bad-tint: 251 230 228; /* #fbe6e4 */
   --dk-warn: 138 97 0; /* #8a6100 */
   --dk-warn-tint: 255 244 214; /* #fff4d6 */
+  /* blue, a status colour only (open tickets, scheduled, a store ready but not opened, ideas): never the brand */
+  --dk-info: 29 95 168; /* #1d5fa8 */
+  --dk-info-tint: 228 238 250; /* #e4eefa */
   /* two-tone icons: a Dark outline over one Lavender-tint shape (owner's icon rule, 9 Dec; purple 16 Dec 2026). Whole
      colours (not channels): components read var(--icon-line) as a stroke or fill */
   --icon-line: rgb(var(--dark));
@@ -205,6 +208,38 @@ body {
   .skeleton { animation: none; }
 }
 
+/* A store's loading screen (StorefrontTheme `skeleton`): the store drawn from its own design by the storefront's own code,
+   so its page colour, header, bands and sections sit exactly where they will. Only what it shows is held back: every line of
+   words becomes a block of its own length (a thick strike in a soft mix of the words' own colour and the store's page colour,
+   opaque so nested words never darken it), pictures, videos and icons are hidden, and the frames they sit in become a soft
+   tint of the store's text colour. No Bastah colour and no fixed grey: everything comes from the store (--sf-*). */
+[data-sf-skeleton] *:not(svg *) {
+  -webkit-text-fill-color: transparent;
+  text-decoration-line: line-through !important;
+  text-decoration-style: solid !important;
+  text-decoration-thickness: 0.78em !important;
+  text-decoration-color: color-mix(in srgb, currentColor 16%, var(--sf-bg)) !important;
+  text-decoration-skip-ink: none !important;
+  caret-color: transparent;
+}
+[data-sf-skeleton] ::placeholder { color: transparent !important; -webkit-text-fill-color: transparent; }
+[data-sf-skeleton] :is(img, video, picture, canvas, iframe) { visibility: hidden !important; }
+/* an icon (or a drawing) keeps its place as a small block of its own colour */
+[data-sf-skeleton] svg { background: color-mix(in srgb, currentColor 16%, var(--sf-bg)) !important; border-radius: 6px; }
+[data-sf-skeleton] svg * { visibility: hidden !important; }
+[data-sf-skeleton] [data-photo-frame] svg { background: none !important; }
+[data-sf-skeleton] :is(:has(> img), :has(> video), :has(> picture), [data-photo-frame]):not([data-sf-backdrop]) {
+  background: color-mix(in srgb, var(--sf-text) 9%, var(--sf-bg)) !important;
+}
+[data-sf-skeleton] > :not([data-sf-backdrop]) { animation: sf-skeleton-pulse 1.4s ease-in-out infinite alternate; }
+@keyframes sf-skeleton-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.72; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-sf-skeleton] > * { animation: none; }
+}
+
 /* Arabic needs looser lines and no negative tracking (it breaks letter joins). */
 [dir="rtl"] h1 { line-height: 1.55; letter-spacing: 0; }
 [dir="rtl"] h2,
@@ -215,6 +250,10 @@ body {
 
 /* Saved English: the page is sent in Arabic, so it stays hidden until it has switched to English (app/layout.tsx). */
 html[data-boot] body { visibility: hidden; }
+/* ...but a loading screen shows meanwhile: it has no words to show in the wrong language (blocks, or words drawn as bars),
+   and its shapes follow the English direction already set. Without this, that visitor saw an empty page until the page's
+   code had come. */
+html[data-boot] [role="status"][aria-label="Loading"] { visibility: visible; }
 
 /* Arabic letters like ي and ج have dots below the baseline. Text that is cut with an ellipsis
    (truncate, line-clamp) would clip them, so its clip box gets a little extra room underneath. */
@@ -254,6 +293,24 @@ html[lang="ar"] textarea,
 html[lang="ar"] select {
   line-height: 2;
 }
+/* Every drop-down draws its own small arrow with room around it: the browser's arrow sat against the rounded edge of
+   pill-shaped boxes and looked cut (owner, 16 Dec 2026). The arrow is in the text colour (currentColor), on the end side. */
+select:not([multiple]):not([size]) {
+  -webkit-appearance: none;
+  appearance: none;
+  /* a thin "v" drawn from two short lines (no picture file, no fixed colour) */
+  background-image: linear-gradient(45deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 0.6px), transparent calc(50% + 0.6px)),
+    linear-gradient(135deg, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 0.6px), transparent calc(50% + 0.6px));
+  background-repeat: no-repeat;
+  background-size: 6px 6px, 6px 6px;
+  background-position: calc(100% - 22px) 50%, calc(100% - 16.6px) 50%;
+  padding-inline-end: 38px;
+  /* the box keeps the height the browser's own drop-down had (the Arabic line height above is for typed text) */
+  line-height: 1.5;
+}
+[dir="rtl"] select:not([multiple]):not([size]) {
+  background-position: 16.6px 50%, 22px 50%;
+}
 html[lang="ar"] input::placeholder,
 html[lang="ar"] textarea::placeholder {
   line-height: 2;
@@ -286,8 +343,8 @@ form[data-demo-lock][data-demo-note]::before {
   margin-bottom: 1rem;
   padding: 0.6rem 0.9rem;
   border-radius: 0.75rem;
-  background: rgba(245, 158, 11, 0.15);
-  color: #92400e;
+  background: rgb(var(--dk-tint));
+  color: rgb(var(--dk-brand-ink));
   font-size: 0.8125rem;
   font-weight: 600;
 }
@@ -451,12 +508,12 @@ label[data-demo-off]::after {
   top: -0.7rem;
   inset-inline-end: 0.9rem;
   border-radius: 999px;
-  background: #fde8c4;
+  background: rgb(var(--dk-tint));
   padding: 3px 11px;
   font-size: 11px;
   font-weight: 700;
   line-height: 1.3;
-  color: #7c4a03;
+  color: rgb(var(--dk-brand-ink));
   white-space: nowrap;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
 }
@@ -511,7 +568,7 @@ label:has(> .sr-only) { position: relative; }
 }
 
 /* The usual cover with no color and no picture (storefront/sections.tsx): its gradient drifts slowly from the store
-   color through light orange to the pale orange tint and back, and its two soft circles float gently. Still for a
+   color through Lavender to the pale Lavender tint and back, and its two soft circles float gently. Still for a
    visitor who asked for less motion. */
 .sf-hero-drift {
   background-size: 220% 220% !important;
@@ -970,16 +1027,22 @@ body:has(.dk-drawer.on) .dk-toasts { inset-inline-end: auto; inset-inline-start:
 .dk-toast--order.leaving .dk-toast-bar { animation-play-state: paused; }
 @keyframes dk-toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(.97); } }
 
-/* an empty list (mps.js:452-454): a two-tone 48px icon, a 16px bold title, a muted hint and the main pill button */
-.dk-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 40px 20px; }
-.dk-empty > svg { width: 48px; height: 48px; margin-bottom: 4px; }
+/* THE empty state, the only one in the app (components/dash/EmptyState.tsx; owner 16 Dec 2026: «when the page is empty
+   for anything use this»), drawn as the Discounts page's empty page: a big rounded Silver card filling the width, a
+   two-tone 48px icon, one muted line (or a bold title and a line) and the main dark «+ …» button under it.
+   --compact: the same card, smaller, for a small "nothing here" inside another card or a narrow column. */
+.dk-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; width: 100%; padding: 48px 24px 52px; border-radius: 28px; background: rgb(var(--silver)); color: rgb(var(--dk-ink)); }
+.dk-empty-icon { display: inline-flex; margin-bottom: 6px; }
+.dk-empty-icon > svg { width: 48px; height: 48px; }
 .dk-empty h3 { font: 700 16px/1.4 var(--font-sans), system-ui, sans-serif; margin: 0; color: rgb(var(--dk-ink)); }
-.dk-empty p { margin: 0 0 8px; max-width: 380px; color: rgb(var(--dk-muted)); font-size: 13.5px; line-height: 1.6; }
-/* a page's whole empty state, big and in the middle (Support with no tickets yet, owner 16 Dec 2026) */
-.dk-empty--big { min-height: 42vh; justify-content: center; gap: 12px; padding: 64px 20px; }
-.dk-empty--big > svg { width: 80px; height: 80px; margin-bottom: 8px; }
-.dk-empty--big h3 { font-size: 24px; }
-.dk-empty--big p { font-size: 15px; max-width: 440px; }
+.dk-empty p { margin: 0 0 10px; max-width: 46ch; color: rgb(var(--dk-muted)); font-size: 14px; line-height: 1.7; }
+.dk-empty h3 + p { margin-top: -4px; }
+.dk-empty > p:last-child { margin-bottom: 0; }
+.dk-empty--compact { gap: 6px; padding: 24px 16px; border-radius: 18px; }
+.dk-empty--compact .dk-empty-icon { margin-bottom: 2px; }
+.dk-empty--compact .dk-empty-icon > svg { width: 32px; height: 32px; }
+.dk-empty--compact h3 { font-size: 14px; }
+.dk-empty--compact p { font-size: 13px; line-height: 1.6; margin-bottom: 6px; }
 
 @media (prefers-reduced-motion: reduce) {
   .dk-btn, .dk-link::after, .dk-reveal, .dk-flash, .dk-toast, .dk-toast--order, .dk-toast--order .dk-toast-ic, .dk-toast--order .dk-toast-ic::after, .dk-drawer, .dk-scrim { animation: none !important; transition: none !important; }

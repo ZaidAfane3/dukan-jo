@@ -1,10 +1,10 @@
 /* Bastah's logo in the emails (server/emailLayout.ts), as PNGs because Gmail and Outlook don't show SVG. Run:
      node scripts/email-logo.mjs
-   It writes two pictures into public/brand/ (the "dukkan-email-" names are kept so sent emails keep working):
-   - dukkan-email-logo.png: the full logo on light (public/brand/bastah-logo-on-light.svg, the brand file itself with its
+   It writes two pictures into public/brand/ (the "bastah-email-" names; the older "bastah-email-" copies stay in public/brand/ because emails sent before the Bastah name load them):
+   - bastah-email-logo.png: the full logo on light (public/brand/bastah-logo-on-light.svg, the brand file itself with its
      gradient and clip, not redrawn), 303×168, drawn 101×56 in the email's header on the Neutral page (the logo spec:
      56px tall or more on roomy pages and emails; the artwork is 1.81 wide to 1 tall);
-   - dukkan-email-b.png: the B alone (public/brand/bastah-b.svg) in Purple #6D33D6, the B's colour on light, 42×42, drawn
+   - bastah-email-b.png: the B alone (public/brand/bastah-b.svg) in Purple #6D33D6, the B's colour on light, 42×42, drawn
      14×14 beside "Powered by Bastah" (too small for the name: under 16px the brand kit uses the B alone).
    Both at three times their size so they stay sharp on phones; each fits its picture whole (the artwork's proportions are
    kept, any spare room is transparent). */
@@ -20,8 +20,8 @@ const BRAND = path.join(ROOT, "public", "brand");
 const sized = (file, w, h) =>
   fs.readFileSync(path.join(BRAND, file), "utf8").replace("<svg ", `<svg width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" `);
 
-await sharp(Buffer.from(sized("bastah-logo-on-light.svg", 303, 168))).png().toFile(path.join(BRAND, "dukkan-email-logo.png"));
+await sharp(Buffer.from(sized("bastah-logo-on-light.svg", 303, 168))).png().toFile(path.join(BRAND, "bastah-email-logo.png"));
 await sharp(Buffer.from(sized("bastah-b.svg", 42, 42).replace('fill="currentColor"', 'fill="#6D33D6"')))
   .png()
-  .toFile(path.join(BRAND, "dukkan-email-b.png"));
-console.log("public/brand/dukkan-email-logo.png, public/brand/dukkan-email-b.png");
+  .toFile(path.join(BRAND, "bastah-email-b.png"));
+console.log("public/brand/bastah-email-logo.png, public/brand/bastah-email-b.png");

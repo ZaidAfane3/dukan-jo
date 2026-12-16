@@ -50,7 +50,7 @@ export const dict: Record<Lang, Copy> = { en, ar };
 type Ctx = {
   lang: Lang;
   /** quiet: shows the page in a language without keeping it as the visitor's choice (no saving, no animation), for a
-      page that opens in a language of its own, e.g. the language of the email a link came from (app/unsubscribe/dukkan).
+      page that opens in a language of its own, e.g. the language of the email a link came from (app/unsubscribe/bastah).
       firstChoice (with quiet): a visitor who never chose a language keeps this one as his choice (the English home page
       at /en: its links to sign-up, the legal pages and the rest of the site then open in English, not the first visit's
       Arabic); a choice he made stays */

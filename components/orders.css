@@ -20,7 +20,7 @@
   --o-shadow-lg: 0 2px 4px rgb(var(--dark) / 0.06), 0 40px 80px -24px rgb(var(--dark) / 0.28);
   --o-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --o-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  /* two-tone icons (the icon rule): espresso line, one cream-orange shape */
+  /* two-tone icons (the icon rule): Dark line, one Lavender-tint shape */
   --o-stroke: rgb(var(--dark));
   --o-tint: rgb(var(--lavender-tint));
   color: var(--o-ink);
@@ -43,7 +43,7 @@ html[lang="ar"] .ob-accent { font-style: normal; font-size: 1.12em; }
 .ob-tip b { display: block; margin-bottom: 2px; font-weight: 600; }
 .ob-help:hover .ob-tip, .ob-help:focus-within .ob-tip { opacity: 1; transform: none; }
 
-/* ---------- buttons (PARITY: use the espresso <Button> from the shared branch) ---------- */
+/* ---------- buttons (PARITY: use the dark <Button> from the shared branch) ---------- */
 .ob-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; transition: transform 0.2s var(--o-ease), background 0.25s, color 0.25s, box-shadow 0.25s, border-color 0.25s; }
 .ob-btn:active { transform: scale(0.97); }
 .ob-btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -230,9 +230,6 @@ html[dir="ltr"] .ob-dlg .ft .ar svg { transform: scaleX(-1); }
 .ob-archgrid .row2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .ob-back { font-weight: 600; font-size: 12px; color: var(--o-brand-ink); padding: 5px 10px; border-radius: 999px; border: 1px solid rgb(var(--lavender-tint)); background: var(--o-brand-tint); transition: background 0.2s; }
 .ob-back:hover { background: rgb(var(--lavender-tint)); }
-.ob-archempty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 40px 10px; margin-top: 14px; }
-.ob-archempty b { font-weight: 700; font-size: 15px; }
-.ob-archempty small { color: var(--o-muted); font-size: 12.5px; line-height: 1.6; max-width: 300px; }
 
 /* ---------- the manual order (wip/manual-order.js) ---------- */
 .ob-mo { display: flex; flex-direction: column; gap: 14px; }

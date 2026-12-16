@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { askConfirm, tell } from "@/components/diwan/dialogs";
-import { AnnouncementsSkeleton } from "@/components/diwan/skeletons";
-import { Accent, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, LoadMore, PageHead, refusedWords, send, useApi, useCreateOnce, useFmt, useMore, useT, type ArForms, type Tone, chip } from "@/components/diwan/ui";
+import { AnnouncementsSkeleton, DailyLineSkeleton } from "@/components/diwan/skeletons";
+import { Accent, Empty, area, Badge, Btn, DataTable, SaveBtn, card, field, Loaded, LoadMore, PageHead, refusedWords, send, useApi, useCreateOnce, useFmt, useMore, useT, type ArForms, type Tone, chip } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import {
   AUDIENCE_JOINED, AUDIENCE_LANGS, AUDIENCE_ORDERS, AUDIENCE_STORES, EVERY_MERCHANT, MARKETING_PAUSE_DAYS, MERCHANT_CAMPAIGN_MAX,
@@ -169,6 +169,8 @@ export default function MerchantCampaignsPage() {
         sub={t("Counts only.", "أعداد فقط.")}
         actions={!form && <Btn onClick={() => (setForm(blank()), setView("now"))}>{t("New campaign", "حملة جديدة")}</Btn>}
       />
+      {/* while the first load is on its way, the line's place in grey (DailyLineSkeleton), so the tabs don't move down */}
+      {!today && s.loading && !s.error && <DailyLineSkeleton />}
       {today && (
         <p className="-mt-3 mb-5 text-sm text-muted">
           {t(`Started today: ${f.num(today.used)} of ${f.num(today.max)} a day.`, `بدأت اليوم: ${f.num(today.used)} من ${f.num(today.max)} في اليوم.`)}
@@ -193,7 +195,7 @@ export default function MerchantCampaignsPage() {
             <>
               {form && <Editor form={form} setForm={setForm} onDone={() => (setForm(null), reloadBoth())} onSaved={() => s.reload()} />}
               {d.campaigns.length === 0 && !form ? (
-                <p className={`${card} text-center text-sm text-muted`}>{t("No drafts. Sent campaigns are under Sent.", "لا توجد مسودات. الحملات المُرسلة في «المُرسلة».")}</p>
+                <Empty title={t("No drafts. Sent campaigns are under Sent.", "لا توجد مسودات. الحملات المُرسلة في «المُرسلة».")} />
               ) : (
                 d.campaigns.length > 0 && (
                   <CampaignTable
@@ -220,7 +222,7 @@ export default function MerchantCampaignsPage() {
             <>
               {/* what went out is kept as it was: no editing, only copying it into a new draft */}
               {d.rows.length === 0 ? (
-                <p className={`${card} text-center text-sm text-muted`}>{t("No campaign was sent yet.", "لم تُرسل أي حملة بعد.")}</p>
+                <Empty title={t("No campaign was sent yet.", "لم تُرسل أي حملة بعد.")} />
               ) : (
                 <CampaignTable rows={d.rows} actions={(c) => <Btn kind="ghost" className="dk-btn--sm" onClick={() => copy(c)}>{t("Copy into a new draft", "نسخها إلى مسودة جديدة")}</Btn>} />
               )}
@@ -547,7 +549,7 @@ function Editor({ form, setForm, onDone, onSaved }: { form: Form; setForm: (f: F
 
 type UnsubData = { text: UnsubText; defaults: UnsubText; stats: { off: number; paused: number; reasons: Record<UnsubReason | "none", number> } };
 
-/** The page the emails' "Stop Bastah's marketing emails" link opens (app/unsubscribe/dukkan): how many merchants have
+/** The page the emails' "Stop Bastah's marketing emails" link opens (app/unsubscribe/bastah): how many merchants have
     these emails stopped or paused now and why (counts only, never who), and its message in both languages, which
     can be changed here (an empty one goes back to the default; the change is in the staff log) */
 function UnsubPage() {

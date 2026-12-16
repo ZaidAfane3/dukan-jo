@@ -7,7 +7,7 @@ import { dateLocale } from "@/components/content";
 import { TextLink } from "@/components/dash/Button";
 import { FunnelBars, StoresTable, type Funnel, type NewStore } from "@/components/diwan/overviewBits";
 import { STATUS as TICKET_STATUS, type TStatus } from "@/components/diwan/ticketWords";
-import { Accent, Badge, card, Figures, Loaded, PageHead, Seg, useApi, useFmt, useStaff, useT } from "@/components/diwan/ui";
+import { Accent, Empty, Badge, card, Figures, Loaded, PageHead, Seg, useApi, useFmt, useStaff, useT } from "@/components/diwan/ui";
 import { HomeSkeleton } from "@/components/diwan/skeletons";
 import { usePrefs } from "@/components/Prefs";
 
@@ -148,7 +148,7 @@ export default function OverviewPage() {
                     </tbody>
                   </table>
                 ) : (
-                  <p className="py-6 text-center text-[13px] text-dk-muted">{t("No tickets yet.", "لا تذاكر بعد.")}</p>
+                  <Empty title={t("No tickets yet.", "لا تذاكر بعد.")} compact />
                 )}
               </section>
             </div>
@@ -172,7 +172,7 @@ export default function OverviewPage() {
   );
 }
 
-/* the sales bars (html:154-160, 1318): one a day (a month for All), the last one orange; they grow up one after another */
+/* the sales bars (html:154-160, 1318): one a day (a month for All), the last one Lavender; they grow up one after another */
 function SalesBars({ bars, unit }: { bars: Overview["sales"]["bars"]; unit: "day" | "month" }) {
   const t = useT();
   const f = useFmt();

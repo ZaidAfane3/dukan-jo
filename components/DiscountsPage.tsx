@@ -39,6 +39,8 @@ import { usePageTitle } from "./pageTitle";
 import { pullOnlineKeys, sendNow } from "./serverSync";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { jod, usePublicSettings } from "./platformPublic";
+import { EmptyState } from "./dash/EmptyState";
+import { StackToast } from "./dash/Toast";
 import type { DiscountFeature, DiscountFeatures } from "./diwan/platformSettings";
 
 const KEY = "seen-coupons";
@@ -360,7 +362,7 @@ function statusOf(c: Coupon): Exclude<Tab, "all"> {
 }
 const PILL: Record<Exclude<Tab, "all">, string> = {
   on: "bg-dk-good-tint text-dk-good",
-  sch: "bg-[#e4eefa] text-[#1d5fa8]",
+  sch: "bg-dk-info-tint text-dk-info",
   exp: "bg-[#fbe6e4] text-[#c0362c]",
   off: "bg-dk-soft text-dk-muted",
 };
@@ -588,14 +590,9 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
     return (
       <>
         <Head lang={lang} eyebrow={w.eyebrow} h1={w.h1} />
-        {/* one 48 px two-tone ticket, one sentence and the button, on a soft panel (owner, 9 Dec: no second heading) */}
-        <section className={`flex flex-col items-center gap-2.5 rounded-[28px] ${tone.soft} px-6 pb-[52px] pt-12 text-center`}>
-          <span className="mb-1.5">
-            <Icon name="ticket" size={48} />
-          </span>
-          <p className={`mb-2.5 max-w-[46ch] text-sm leading-[1.7] ${tone.muted}`}>{w.emptyText}</p>
-          {create}
-        </section>
+        {/* one 48 px two-tone ticket, one sentence and the button (owner, 9 Dec: no second heading): the app's one empty
+            state is drawn after this one (EmptyState) */}
+        <EmptyState icon={<Icon name="ticket" size={48} />} hint={w.emptyText} action={{ label: <>+ {w.create}</>, onClick: onCreate }} />
       </>
     );
   const shown = rows.filter((c) => tab === "all" || statusOf(c) === tab);
@@ -682,7 +679,9 @@ function ListView({ w, lang, rows, ready, tab, setTab, features, onCreate, onOpe
               );
             })
           ) : (
-            <p className={`border-t ${tone.line} py-[22px] text-[13px] ${tone.muted}`}>{w.none}</p>
+            <div className={`border-t ${tone.line} py-3`}>
+              <EmptyState compact live icon={<Icon name="ticket" size={32} />} hint={w.none} />
+            </div>
           )}
         </div>
       </section>
@@ -799,7 +798,11 @@ function ProductsWindow({ w, products, chosen, onDone, onClose }: { w: DiscountW
             </label>
           );
         })}
-        {!hits.length && <p className={`px-[22px] py-[18px] text-[13px] ${tone.muted}`}>{w.noMatch}</p>}
+        {!hits.length && (
+          <div className="px-[22px] py-3">
+            <EmptyState compact live icon={<Icon name="prod" size={32} />} hint={w.noMatch} />
+          </div>
+        )}
       </div>
       <footer className={`flex items-center justify-end gap-2 border-t ${tone.line} px-[22px] pb-1.5 pt-3`}>
         <span className={`me-auto self-center text-[13px] ${tone.muted}`}>{sel.length ? `${w.chosen}${sel.length}` : ""}</span>
@@ -1276,16 +1279,8 @@ function DiscountForm({ initial, list, products, features, onSave, onDelete, onC
         />
       )}
 
-      {/* PARITY: use toast (the shared toasts) */}
-      {toast && (
-        <div role="status" className={`fixed bottom-6 end-6 z-[95] flex min-w-[260px] items-center gap-3 rounded-[18px] border ${tone.line} bg-white px-4 py-3 shadow-[0_2px_4px_rgb(var(--dark)/.06),0_40px_80px_-24px_rgb(var(--dark)/.28)]`}>
-          <span className="grid h-7 w-7 place-items-center rounded-full bg-[#fbe6e4] text-sm font-bold text-[#c0362c]">!</span>
-          <div>
-            <b className="text-sm">{toast.title}</b>
-            <div className={`text-xs ${tone.muted}`}>{toast.sub}</div>
-          </div>
-        </div>
-      )}
+      {/* the note in the shared toast stack (components/dash/Toast.tsx) */}
+      {toast && <StackToast tone="bad" title={toast.title} sub={toast.sub} />}
     </FormCtx.Provider>
   );
 }

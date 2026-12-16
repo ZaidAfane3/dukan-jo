@@ -495,7 +495,7 @@ export function TwoStepSettings({ email }: { email?: string }) {
     <section id="two-step" className={`${card} scroll-mt-24`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold">{w.title}</h2>
-        <span className={`rounded-full px-3 py-1 text-xs font-bold ${state === "on" ? "bg-emerald-500/15 text-emerald-700" : "bg-fg/10"}`}>
+        <span className={`rounded-full px-3 py-1 text-xs font-bold ${state === "on" ? "bg-success-tint text-success" : "bg-fg/10"}`}>
           {state === "on" ? w.on : w.off}
         </span>
       </div>

@@ -1735,7 +1735,8 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   /* one big picture needs one buyable product; a fan or a row needs two to look like a stack */
   const enough = (s.cardLook?.arrange ?? "fan") === "single" ? 1 : 2;
   const real = chosen ? picked.slice(0, 3) : buyablePick(ctx.data.products, 3, enough);
-  /* With no products yet, warm empty cards (orange, peach, cream: NoPhoto.tsx) keep the banner from looking bare */
+  /* With no products yet, empty cards keep the banner from looking bare: three shades of the store's own colour (NoPhoto.tsx
+     StoreToneContext; the hues only pick the shade) */
   const tiles: StoreProduct[] = real.length || chosen ? real : ([WARM_HUE.orange, WARM_HUE.peach, WARM_HUE.cream] as number[]).map((hue, i) => ({ id: -i - 1, name: "", category: "", price: null, sale: null, featured: false, quantity: 0, hue }));
   const primary = ctx.config.theme.primary || ctx.data.color;
   const bgs = s.backgrounds?.length ? s.backgrounds : [{ kind: "color" as const, color: "", image: "" }];
@@ -1965,7 +1966,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const eyebrow = pick(s.eyebrow);
     const size = pick(s.size);
     const head = { fontFamily: "var(--sf-heading)" };
-    /* the white button's words are a lighter espresso (the designer shows the same color as "Automatic", panels.tsx autoColor) */
+    /* the white button's words are Bastah's Royal purple (the designer shows the same color as "Automatic", panels.tsx autoColor) */
     const solid = light ? "bg-[var(--sf-primary)] text-[var(--sf-on)]" : "bg-white text-royal";
     return (
       <section className={full ? "" : ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>
@@ -2067,7 +2068,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
             className={`absolute inset-0 -z-20 overflow-hidden transition-opacity duration-700 ${(b.kind === "image" && b.image) || b.color ? "" : "sf-hero-drift"}`}
             style={{
               opacity: i === idx ? 1 : 0,
-              /* no color and no picture: the store color drifting slowly into light orange and the pale orange tint and
+              /* no color and no picture: the store color drifting slowly into Lavender and the pale Lavender tint and
                  back (globals.css sf-hero-drift; still for a visitor who asked for less motion) */
               background: b.kind === "image" && b.image ? undefined : b.color ? b.color : `linear-gradient(120deg, ${slideColor(b.color)}, color-mix(in srgb, ${slideColor(b.color)} 72%, #ae72ff) 35%, color-mix(in srgb, ${slideColor(b.color)} 62%, #dcc6ff) 65%, ${slideColor(b.color)})`,
             }}
@@ -3430,7 +3431,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   );
 }
 
-/** A whole section: a teal outline and its name appear on hover, and a click selects it. */
+/** A whole section: a purple outline and its name appear on hover, and a click selects it. */
 function Selectable({ id, name, ctx, children }: { id: string; name: string; ctx: Ctx; children: React.ReactNode }) {
   if (!ctx.design) return <>{children}</>;
   const d = ctx.design;
@@ -3445,7 +3446,7 @@ function Selectable({ id, name, ctx, children }: { id: string; name: string; ctx
 /* the room between the outline and the edge of what it marks, so the edge of his banner still shows */
 const SEL_GAP = 10;
 
-/** The teal outline hugs what is seen of the section: its card when the section is only padding around one (the hero
+/** The purple outline hugs what is seen of the section: its card when the section is only padding around one (the hero
     banner), or the whole band when the section paints its own background. */
 function SelFrame({ on, onSelect, name, children }: { on: boolean; onSelect: () => void; name: string; children: React.ReactNode }) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -3649,7 +3650,7 @@ function moveTarget(root: HTMLElement, key: string): HTMLElement | null {
 
 /** A section whose words and pictures he can move anywhere in the designer (sideways, up and down), like a text box in Word:
     the box moves, and the alignment he chose still lines the words up inside it (the box shows as a dashed line under the
-    mouse). While dragging, teal lines show when its edges or middle line up with the section's, and it snaps to them
+    mouse). While dragging, purple lines show when its edges or middle line up with the section's, and it snaps to them
     (hold Alt to move freely). The store shows them where he left them. Double-click one to put it back.
     A group of product cards goes one level at a time, like Figma: a drag moves the whole group; a double-click goes into it
     (a dashed line around it), where a drag moves the one card (its frame); a double-click on a card's picture then edits
@@ -3793,7 +3794,7 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
     /* while dragging, a dashed box keeps the place it started from, to see how far it went; it goes when he lets go */
     const was = t.getBoundingClientRect();
     let ghost: HTMLDivElement | null = null;
-    /* the guides, like Figma's: a teal line where its left, middle or right (top, middle or bottom) lines up with the
+    /* the guides, like Figma's: a purple line where its left, middle or right (top, middle or bottom) lines up with the
        box's, and how far it moved next to it; they go when he lets go */
     const lines = [document.createElement("div"), document.createElement("div")];
     const tag = document.createElement("div");

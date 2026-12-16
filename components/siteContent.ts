@@ -13,7 +13,7 @@ export type Bi = { en: string; ar: string };
 /** A link: its words in both languages and where it goes. An empty `href` hides the link instead of a dead "#".
     `soon`: a part that does not exist yet (pricing): it gets a «قريبًا» / "Coming soon" badge (home.css a[data-pricing]). */
 export type SiteLink = { label: Bi; href: string; soon?: boolean };
-/** A heading with one word in the orange calligraphic hand: before, the word, after (partGap puts the spaces) */
+/** A heading with one word in the purple calligraphic hand: before, the word, after (partGap puts the spaces) */
 export type Headline = { before: Bi; highlight: Bi; after: Bi };
 
 /** A link's address that stands for Bastah support's email as staff set it in Diwan (Platform settings > Support
@@ -48,7 +48,7 @@ export const SOCIAL_NAMES: Record<SocialKind, Bi> = {
 /** A link in a header menu: its words, a short line under them and its icon */
 export type MenuLink = SiteLink & { desc: Bi; icon: MenuIcon };
 export type SiteIndustry = { icon: IndustryIcon; name: Bi; blurb: Bi };
-/** `wide`: two columns of the grid; `tone`: the dark or the orange tile; `more`: the "More on ..." line of a small tile;
+/** `wide`: two columns of the grid; `tone`: the dark or the Lavender tile; `more`: the "More on ..." line of a small tile;
     `alt`: what its picture shows */
 export type SiteFeature = { kind: FeatureKind; title: Bi; body: Bi; href: string; wide: boolean; tone: "" | "dark" | "brand"; more: Bi; alt: Bi };
 /** One of the three rows under the features (buying, delivery, the dashboard) */

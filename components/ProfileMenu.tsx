@@ -46,7 +46,7 @@ const text = {
   },
 };
 
-/* The store's first letter on espresso (mock-up hpr.js:764 AV): 30px round in the chip, a 52px rounded square in the menu */
+/* The store's first letter on Dark (mock-up hpr.js:764 AV): 30px round in the chip, a 52px rounded square in the menu */
 function Avatar({ name, big = false }: { name: string; big?: boolean }) {
   return (
     <span aria-hidden className={`dk-av${big ? " big" : ""}`}>
@@ -227,7 +227,7 @@ export function ProfileMenu() {
           </button>
           {/* «من بسطة» is the last row, just above logging out (owner, 16 Dec 2026) */}
           {!tour && (
-            <button type="button" role="menuitem" className="dk-row" onClick={() => go("/from-dukkan")}>
+            <button type="button" role="menuitem" className="dk-row" onClick={() => go("/from-bastah")}>
               <DkIcon name="book" size={20} />
               {t.fromDukkan}
             </button>

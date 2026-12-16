@@ -94,15 +94,15 @@ export function productFromCaption(caption: string): { name: string; description
   const lines = text.split("\n");
   const price = captionPrice(text);
   let name = "";
-  let rest = "";
   for (let i = 0; i < lines.length; i++) {
     const n = nameOf(lines[i], price !== null);
     if (visibleLength(n) < 2) continue;
     name = shorten(n, IG_NAME_MAX);
-    rest = lines.slice(name === n ? i + 1 : i).join("\n");
     break;
   }
-  return { name, description: cleanLines(rest, PRODUCT_MAX.description), price };
+  /* the whole caption goes straight into the description, its first line included (owner, 16 Dec 2026); the name is
+     still taken from its first line */
+  return { name, description: cleanLines(text, PRODUCT_MAX.description), price };
 }
 
 /** The name for a post whose caption gives none: «منشور إنستغرام 15/12/2026» / "Instagram post 15/12/2026" */

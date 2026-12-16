@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { cache } from "react";
+import { cache, Suspense } from "react";
 import { cookies, headers } from "next/headers";
-import { publicStore } from "@/server/publicStore";
+import { publicStore, storeLoadingLook, storeRows } from "@/server/publicStore";
+import type { PublicStore as Store } from "@/components/publicStore";
 import { MissingPage, MovedPage } from "@/components/StoreNotice";
 import { movedStore } from "@/server/slugHolds";
 import { PublicStore } from "./PublicStore";
@@ -19,8 +20,16 @@ import { shareMeta } from "@/components/shareMeta";
 
 export const dynamic = "force-dynamic";
 
-/* the page and its title ask once per visit */
-const load = cache((slug: string) => publicStore(slug));
+/* the page and its title ask once per visit: the store's rows first (one trip to the database), then the rest of what
+   publicStore asks, from those same rows */
+const rows = cache((slug: string) => storeRows(slug));
+const load = cache(async (slug: string) => publicStore(slug, await rows(slug)));
+/* the store as its rows already show it, for the loading screen drawn while publicStore asks the rest (never null for a
+   store that has rows; null only when no shop has the link) */
+const look = cache(async (slug: string): Promise<Store | null> => {
+  const r = await rows(slug);
+  return r ? storeLoadingLook(r).catch(() => null) : null;
+});
 /* a link no shop has now: a store that gave it up lately says where it moved (server/slugHolds.ts) */
 const moved = cache((slug: string) => movedStore(slug).catch(() => null));
 
@@ -77,6 +86,11 @@ async function visitorLang(): Promise<"en" | "ar"> {
    browser's choice is English too. A browser whose choice is not English (its cookie was older) stays hidden until
    the page's code switches it, like any page (Prefs shows it then, or 3 s after everything has loaded). */
 const showEnglish = `try{var d=document.documentElement;if(localStorage.getItem("seen-lang")==="en"){delete d.dataset.boot}else{d.dataset.boot="1";addEventListener("load",function(){setTimeout(function(){delete d.dataset.boot},3000)})}}catch(e){}`;
+/* A store in Arabic only is drawn in Arabic for every visitor, so there is nothing to wait for: shown at once, like a store
+   drawn in English for an English reader (its own direction is the store's: StorefrontTheme onlyArabic) */
+const showArabicOnly = `try{delete document.documentElement.dataset.boot}catch(e){}`;
+/** The script that shows the page as soon as it arrives, for a store drawn in this language */
+const showScript = (lang: "en" | "ar", arabicOnly: boolean) => (lang === "en" ? showEnglish : arabicOnly ? showArabicOnly : null);
 
 /* A phone, from the browser's name (or its hint), so the store's first drawing is the phone layout */
 async function onPhone(): Promise<boolean> {
@@ -120,15 +134,45 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
 
 export default async function StorePage(props: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await props.params;
-  const store = await load(params.slug);
+  /* An open store's page is sent in two steps. As soon as its rows are read, its loading screen: the store itself, drawn
+     from its own design by the storefront's code (its colours, header, sections in their order, the product or page the
+     address opens, in the store's direction), with every word and picture held back (StorefrontTheme `skeleton`). Then,
+     once publicStore has asked the rest, the store, in its place. Anything else (no such store, not open) waits for
+     publicStore and is drawn as it always was. */
+  const early = await look(params.slug);
+  if (early?.status !== "open") return <StoreBody slug={params.slug} searchParams={props.searchParams} />;
+  const q = await props.searchParams;
+  /* the language and the view the store itself will be drawn with (StoreBody works them out the same way) */
+  const lang = !early.arabicOnly ? await visitorLang() : "ar";
+  return (
+    <>
+      {showScript(lang, !!early.arabicOnly) && <script dangerouslySetInnerHTML={{ __html: showScript(lang, !!early.arabicOnly)! }} />}
+      <Suspense fallback={<PublicStore store={withoutLongWords(early, q)} view={firstView(early, q, lang)} phone={await onPhone()} lang={lang} skeleton />}>
+        <StoreBody slug={params.slug} searchParams={props.searchParams} early />
+      </Suspense>
+    </>
+  );
+}
+
+/* The loading screen draws the words as blocks, so it needs their length only where they are long and shown: a product's
+   description on its own page. Left out of every other product, so the page's first part stays small. */
+function withoutLongWords(store: Extract<Store, { status: "open" }>, q: Record<string, string | string[] | undefined>): Store {
+  const open = typeof q.p === "string" ? q.p : "";
+  return { ...store, products: store.products.map((p) => (String(p.id) === open || !("description" in p) ? p : { ...p, description: undefined })) };
+}
+
+/** The store as visitors see it, once publicStore has answered. `early`: its loading screen was sent already, with the
+    script that shows an English page (so it is not sent twice). */
+async function StoreBody({ slug, searchParams, early = false }: { slug: string; searchParams: Promise<Record<string, string | string[] | undefined>>; early?: boolean }) {
+  const store = await load(slug);
   /* drawn here rather than with notFound(): Next 14 shows its own plain page for a notFound() from this segment */
   if (!store) {
-    const to = await moved(params.slug);
+    const to = await moved(slug);
     return to ? <MovedPage to={to.slug} name={to.name} /> : <MissingPage kind="store" />;
   }
   /* a product's own address (?p=<id>) carries its structured data (components/jsonLd.tsx): the product, its offer and
      where it sits in the store, for search engines, in the page's first HTML */
-  const q = await props.searchParams;
+  const q = await searchParams;
   /* a store in Arabic only (its English off: components/storeEnglish.ts) is Arabic for everyone, whatever the visitor's
      language or the address (?lang=en) asks */
   const lang = store.status === "open" && !store.arabicOnly ? await visitorLang() : "ar";
@@ -140,7 +184,7 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
   return (
     <>
       {ld && <JsonLd data={ld} />}
-      {lang === "en" && <script dangerouslySetInnerHTML={{ __html: showEnglish }} />}
+      {!early && store.status === "open" && showScript(lang, !!store.arabicOnly) && <script dangerouslySetInnerHTML={{ __html: showScript(lang, !!store.arabicOnly)! }} />}
       <PublicStore store={store} view={view} phone={store.status === "open" ? await onPhone() : false} lang={lang} />
     </>
   );

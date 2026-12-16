@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { askConfirm, Dialog } from "./dialogs";
 import { area, Badge, Btn, card, Empty, field, ListBar, Loaded, LoadMore, refusedWords, send, useFmt, useMore, useT, type Tone } from "./ui";
+import { ShipOrderCardsSkeleton } from "./skeletons";
 import { LEVEL_NAMES, SHIP_LEVELS, type ShipLevel } from "./platformSettings";
 import { SpeedBadge } from "../ShipSpeed";
 import { usePrefs } from "../Prefs";
@@ -20,8 +21,10 @@ type ShipOrder = {
   createdAt: string;
   status: "pending" | "review" | "processing" | "shipping" | "delivered" | "cancelled" | "refunded";
   ship: { state: ShipState; note: string | null; at: string | null; by: string | null };
-  store: { id: string; name: string; slug: string | null; phone: string; pickupCity: string; pickupAddress: string };
-  customer: { name: string; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null };
+  /* courierNote: the merchant's standing note for the courier at pickup (his Delivery options), "" when none */
+  store: { id: string; name: string; slug: string | null; phone: string; pickupCity: string; pickupAddress: string; courierNote?: string };
+  /* note: the customer's note to the store; deliveryNote: his note for the courier, typed at checkout */
+  customer: { name: string; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null; deliveryNote?: string | null };
   items: { name: string; qty: number; size?: string; colour?: { ar: string; en: string } }[];
   total: number;
   delivery: number;
@@ -96,6 +99,9 @@ export function ShipOrders() {
   if (s.error === "not-allowed") return <Loaded s={s}>{() => null}</Loaded>;
 
   const counts = s.data?.counts;
+  /* no Bastah Ship order at all (not "none in this tab or search"): the tabs, the speed filter and the search hide until
+     there is one (owner, 16 Dec 2026: nothing to filter, only the empty state) */
+  const nothingAtAll = !!counts && counts.all === 0 && !q && !typed && speed === "all";
   const emptyWords = q
     ? t("No order matches this search.", "لا يوجد طلب يطابق هذا البحث.")
     : tab === "waiting" ? t("No order is waiting for delivery.", "لا يوجد طلب بانتظار التوصيل.")
@@ -118,6 +124,7 @@ export function ShipOrders() {
           </p>
         </div>
         {/* the speed filter: every order, or one speed (beside the heading, as the mock-up has it) */}
+        {!nothingAtAll && (
         <div role="group" aria-label={t("Speed", "السرعة")} className="flex flex-wrap gap-1.5">
           {(["all", ...SHIP_LEVELS] as const).map((k) => (
             <button
@@ -131,10 +138,12 @@ export function ShipOrders() {
             </button>
           ))}
         </div>
+        )}
       </div>
 
       {/* one row: the delivery tabs at the start, the search at the end (ListBar). Only the words on the tabs: the owner
           wants no numbers beside tabs in Diwan */}
+      {!nothingAtAll && (
       <ListBar
         tabs={
           <div role="tablist" aria-label={t("Delivery state", "حالة التوصيل")} className="flex flex-wrap gap-2">
@@ -163,10 +172,11 @@ export function ShipOrders() {
           />
         }
       />
+      )}
 
       {done && <p role="status" className="mb-3 rounded-xl bg-success-tint px-4 py-2.5 text-sm text-success ring-1 ring-success/25">{done}</p>}
 
-      <Loaded s={s}>
+      <Loaded s={s} skeleton={<ShipOrderCardsSkeleton />}>
         {(d) =>
           d.rows.length ? (
             <ul className="space-y-3">
@@ -185,7 +195,7 @@ export function ShipOrders() {
               ))}
             </ul>
           ) : (
-            <div className={card}><Empty title={emptyWords} /></div>
+            <Empty title={emptyWords} />
           )
         }
       </Loaded>
@@ -237,6 +247,12 @@ function OrderCard({ o, open, onToggle, onChanged, onStale }: { o: ShipOrder; op
             <p className="text-xs text-muted">{t("Pick up from", "الاستلام من")}</p>
             <Link href={`/diwan/shops/${o.store.id}`} className="font-semibold text-primary [overflow-wrap:anywhere] hover:underline">{storeName}</Link>
             <p className="text-xs text-muted">{o.store.pickupCity || "—"}</p>
+            {/* the merchant's note for the courier, on every pickup of his store (read-only) */}
+            {o.store.courierNote && (
+              <p dir="auto" className="mt-1 line-clamp-2 text-xs font-semibold text-amber-800 [overflow-wrap:anywhere]">
+                {t("Merchant's note: ", "ملاحظة التاجر: ")}{o.store.courierNote}
+              </p>
+            )}
           </div>
           <div className="min-w-0">
             <p className="text-xs text-muted">{t("Deliver to", "التوصيل إلى")}</p>
@@ -295,6 +311,7 @@ function Details({ o }: { o: ShipOrder }) {
           <Row label={t("Phone", "الهاتف")}>{o.store.phone ? <a dir="ltr" href={tel(o.store.phone)} className="text-primary hover:underline">{o.store.phone}</a> : dash}</Row>
           <Row label={t("City", "المدينة")}>{o.store.pickupCity || dash}</Row>
           <Row label={t("Address", "العنوان")}><span dir="auto">{o.store.pickupAddress || dash}</span></Row>
+          {o.store.courierNote && <Row label={t("Notes for the courier", "ملاحظات لمندوب التوصيل")}><span dir="auto" className="whitespace-pre-line">{o.store.courierNote}</span></Row>}
         </dl>
       </section>
       <section className={box}>
@@ -306,6 +323,7 @@ function Details({ o }: { o: ShipOrder }) {
           <Row label={t("City", "المدينة")}>{o.customer.city || dash}</Row>
           <Row label={t("Address", "العنوان")}><span dir="auto">{o.customer.address || dash}</span></Row>
           {o.customer.note && <Row label={t("Customer's note", "ملاحظة العميل")}><span dir="auto" className="whitespace-pre-line">{o.customer.note}</span></Row>}
+          {o.customer.deliveryNote && <Row label={t("Delivery notes", "ملاحظات التوصيل")}><span dir="auto" className="whitespace-pre-line">{o.customer.deliveryNote}</span></Row>}
         </dl>
       </section>
       <section className={box}>

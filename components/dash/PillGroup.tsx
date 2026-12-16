@@ -20,7 +20,7 @@ export type PillOption = { value: string; label: React.ReactNode; count?: number
 /**
  * A row of options with one gliding pill under the chosen one.
  * - variant "tabs": a soft track with a white pill (the mock-up's .tabs); "segment": the same, options of equal width;
- *   "chips": separate chips, the chosen one espresso (the Support filter, mps.js .mp-chip); add face="outline" for the
+ *   "chips": separate chips, the chosen one Dark (the Support filter, mps.js .mp-chip); add face="outline" for the
  *   white outlined chips (html .chip).
  * - role: "tablist" (tabs) or "radiogroup" (chips and segments) by default; the options are tabs / radios to match.
  *   The arrow keys move the choice (the right way in Arabic and English), Home and End jump to the ends.

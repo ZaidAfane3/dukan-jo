@@ -35,7 +35,9 @@ export type SavedSetup = {
      Ship's faster speeds, or the ids of his own courier's options; left out: he has not chosen, Diwan's default holds;
      [] is his choice of standard only */
   /* options: with his own courier, his own delivery options beside his fee (safeOrder OwnSpeed/ownSpeeds); left out: none */
-  shipping: { mode: "own" | "seen"; kind: number; name: string; phone: string; city: string; address: string; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[]; free?: string[]; options?: OwnSpeed[] } | null;
+  /* courierNote: with Bastah Ship, his standing note for its courier at pickup («ملاحظات لمندوب التوصيل»: which door, call
+     before arriving; ACCOUNT_LIMITS.courierNote), shown to Bastah Ship on each of his pickups; left out: none */
+  shipping: { mode: "own" | "seen"; kind: number; name: string; phone: string; city: string; address: string; fee?: number; cities?: string[]; speeds?: ("express" | "sameDay")[]; free?: string[]; options?: OwnSpeed[]; courierNote?: string } | null;
   /* The ways to pay he takes (safeOrder savedPays/orderPays). Left out: a store from before he could choose, every way
      Bastah has on. A new store starts with [] (no orders until he turns one on). */
   pays?: ("cliq" | "cash" | "card")[];

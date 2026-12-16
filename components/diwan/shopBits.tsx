@@ -31,9 +31,9 @@ export const STATUS_LOOK: Record<ShopStatus, { pill: string; band: string; icon:
     icon: "bg-success-fill text-fg",
   },
   ready: {
-    pill: "bg-sky-500/10 text-sky-800 ring-sky-500/25",
-    band: "bg-sky-500/[0.08] ring-sky-500/25 text-sky-950",
-    icon: "bg-sky-600 text-white",
+    pill: "bg-dk-info-tint text-dk-info ring-dk-info/25",
+    band: "bg-dk-info-tint/60 ring-dk-info/25 text-dk-info",
+    icon: "bg-dk-info text-white",
   },
   paused: {
     pill: "bg-amber-500/10 text-amber-800 ring-amber-500/30",
@@ -136,7 +136,8 @@ export function PayLogo({ method, className = "h-7 w-11", dim = false }: { metho
           <rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5v5M18 9.5v5" />
         </svg>
       ) : l === "bank" ? (
-        <svg viewBox="0 0 24 24" className="h-[62%] w-auto text-sky-800" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg viewBox="0 0 24 24" className="h-[62%] w-auto" fill="none" stroke="var(--icon-line)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 9.5 12 4l9 5.5Z" fill="var(--icon-tint)" stroke="none" />
           <path d="M3 9.5 12 4l9 5.5M5 10v7M9.5 10v7M14.5 10v7M19 10v7M3 20h18" />
         </svg>
       ) : (

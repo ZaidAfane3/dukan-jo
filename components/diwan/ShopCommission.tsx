@@ -7,7 +7,7 @@ import type { CommissionSettings } from "@/components/diwan/platformSettings";
 import { OwnPasswordField, passwordAgainWords } from "@/components/diwan/passwordAgain";
 import { Select, StoreNo, todayJo } from "@/components/diwan/shopBits";
 import { useSaveState } from "@/components/StatefulButton";
-import { area, Badge, Btn, card, field, Loaded, SaveBtn, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, card, Empty, field, Loaded, SaveBtn, send, useApi, useFmt, useT, type ApiState, type Tone } from "@/components/diwan/ui";
 
 /* One store's part of Bastah's commission on its Diwan page (app/diwan/(console)/shops/[id]): its Bastah Card, what it
    owes Bastah (all time), its own commission values (empty: Diwan's default, Settings; the Bastah Card thresholds are
@@ -192,7 +192,7 @@ export function ShopCommission({ id, onChange }: { id: string; onChange?: () => 
                   )}
                 </p>
                 {d.notices.length === 0 ? (
-                  <p className="text-sm text-muted">{t("No notices yet.", "لا إشعارات بعد.")}</p>
+                  <Empty title={t("No notices yet.", "لا إشعارات بعد.")} compact />
                 ) : (
                   <ul className="divide-y divide-fg/10">
                     {d.notices.map((n) => (
@@ -419,10 +419,14 @@ function AnswerForm({ id, notice, action, close, saved }: { id: string; notice: 
 
 /** The commission payment notices still waiting, across stores, at the top of Diwan's Payments page: each opens its
     store's page, where it is confirmed or not. Nothing shows while none waits. */
-export function WaitingCommissionNotices() {
+export type WaitingNotices = { notices: { id: string; shopId: string; shop: string; number: number | null; amount: string; at: string }[] };
+/** `s`: the notices when the page loads them itself (Payments waits for them before drawing its list, so the list does
+    not move down when they arrive) */
+export function WaitingCommissionNotices({ s: given }: { s?: ApiState<WaitingNotices> } = {}) {
   const t = useT();
   const f = useFmt();
-  const s = useApi<{ notices: { id: string; shopId: string; shop: string; number: number | null; amount: string; at: string }[] }>("/api/diwan/commission-notices");
+  const own = useApi<WaitingNotices>(given ? null : "/api/diwan/commission-notices");
+  const s = given ?? own;
   const list = s.data?.notices ?? [];
   if (!list.length) return null;
   return (
@@ -484,7 +488,7 @@ function Objections({ id, list, reload }: { id: string; list: Objection[]; reloa
     <div id="shop-objections" className={`${card} space-y-3 scroll-mt-24 lg:col-span-2`}>
       <h3 className="text-sm font-bold">{t("Commission objections", "اعتراضات على العمولة")}</h3>
       {list.length === 0 ? (
-        <p className="text-sm text-muted">{t("No objections.", "لا اعتراضات.")}</p>
+        <Empty title={t("No objections.", "لا اعتراضات.")} compact />
       ) : (
         <div className="space-y-4">
           {list.map((o) => (
@@ -727,10 +731,13 @@ function ObjectionCase({ id, o, saved }: { id: string; o: Objection; saved: () =
 /** The merchants' objections to the commission still open, across stores, at the top of Diwan's Payments page, as the
     mock-up's table (store, case, its orders, the amount, how long ago); a row opens its store's page, where it is
     answered. Nothing shows while none is open. */
-export function OpenCommissionObjections() {
+export type OpenObjections = { objections: { n: number; shopId: string; shop: string; number: number | null; orders: number; numbers?: number[]; amount: string; at: string }[] };
+/** `s`: as WaitingCommissionNotices */
+export function OpenCommissionObjections({ s: given }: { s?: ApiState<OpenObjections> } = {}) {
   const t = useT();
   const f = useFmt();
-  const s = useApi<{ objections: { n: number; shopId: string; shop: string; number: number | null; orders: number; numbers?: number[]; amount: string; at: string }[] }>("/api/diwan/commission-objections");
+  const own = useApi<OpenObjections>(given ? null : "/api/diwan/commission-objections");
+  const s = given ?? own;
   const list = s.data?.objections ?? [];
   if (!list.length) return null;
   const openCase = (shopId: string) => (window.location.href = `/diwan/shops/${shopId}#shop-objections`);

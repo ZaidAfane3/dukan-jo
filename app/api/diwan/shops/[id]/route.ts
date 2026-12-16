@@ -204,9 +204,8 @@ export const GET = staffRoute("shops.read", async (req, staff, ctx) => {
        shipping step is finished only with a proof sent for it (owner decision 2026-12-04), as his own saves read it */
     const phone = setup?.shipping?.mode === "own" ? setup.shipping.phone : null;
     notReady = readyToSell(setup, { ...platform, courierApproved: approvedFor(platform.approvals, phone), courierProof: proofSent(platform.proofs, phone) }).missing;
-    /* a live store with no delivery choice saved delivers with Bastah Ship by default while it serves a city (safeOrder
-       checkoutShipMode): it is not "without delivery"; its Delivery line says "Bastah Ship (default, not chosen)" */
-    if (shop[0].published && !setup?.shipping && platform.shipCities.en.length > 0) notReady = notReady.filter((m) => m !== "delivery");
+    /* a store with no delivery choice saved (and no pickup) is "without delivery": nothing delivers for it by default
+       (owner, 16 Dec 2026) */
     /* a store already live keeps selling with setup steps left: they only stop it going live */
     if (shop[0].published) notReady = notReady.filter((m) => m !== "setup");
   }

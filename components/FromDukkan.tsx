@@ -9,6 +9,7 @@ import { PageBody, type MerchantPage } from "./dukkanPages";
 import { merchantCall, onServer } from "./merchantApi";
 import { usePrefs } from "./Prefs";
 import { usePageTitle } from "./pageTitle";
+import { EmptyState } from "./dash/EmptyState";
 
 /* "From Bastah": the guides, news and rules Bastah's team publishes for merchants (made in Diwan's marketing pages,
    /diwan/pages), read here in the dashboard. Only for a signed-in account: they come from Bastah's server. */
@@ -82,7 +83,7 @@ const dateOf = (v: string | null, lang: "en" | "ar") => (v ? new Date(v).toLocal
 
 /** A page in the list of Bastah's pages. Also drawn by Diwan's preview (components/diwan/MerchantPreview.tsx), where it
     links nowhere (href null). */
-export function PageListCard({ page: p, lang, href = `/from-dukkan/${p.slug}` }: { page: MerchantPage; lang: "en" | "ar"; href?: string | null }) {
+export function PageListCard({ page: p, lang, href = `/from-bastah/${p.slug}` }: { page: MerchantPage; lang: "en" | "ar"; href?: string | null }) {
   const w = fromDukkanWords[lang];
   const x = pageText(p, lang);
   const cls = "block rounded-2xl bg-card p-5 shadow-sm ring-1 ring-fg/10 transition hover:ring-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
@@ -90,7 +91,7 @@ export function PageListCard({ page: p, lang, href = `/from-dukkan/${p.slug}` }:
     <>
       <div className="flex flex-wrap items-center gap-2">
         {p.inMenu && <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-bold text-primary">{w.pinned}</span>}
-        {!p.seen && <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-bold text-amber-800">{w.unread}</span>}
+        {!p.seen && <span className="rounded-full bg-dk-tint px-2.5 py-0.5 text-xs font-bold text-dk-brand-ink">{w.unread}</span>}
         <span className="text-xs text-muted">{dateOf(p.publishedAt, lang)}</span>
       </div>
       <h2 className="mt-2 break-words text-base font-bold">{x.title}</h2>
@@ -130,7 +131,7 @@ export function FromDukkanList() {
       ) : s.kind === "failed" || s.kind === "missing" ? (
         <Note text={w.failed} retry={() => setAgain((n) => n + 1)} />
       ) : s.data.length === 0 ? (
-        <Note text={w.empty} />
+        <EmptyState icon="mega" hint={w.empty} />
       ) : (
         <ul className="space-y-3">
           {s.data.map((p) => (
@@ -152,7 +153,7 @@ export function FromDukkanPage({ slug }: { slug: string }) {
   const s = useMerchant(`/api/dukkan-pages/${encodeURIComponent(slug)}`, (d) => d.page as MerchantPage, again);
   return (
     <Frame>
-      <Link href="/from-dukkan" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-fg">
+      <Link href="/from-bastah" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-fg">
         <span aria-hidden className="rtl:-scale-x-100">←</span>
         {w.back}
       </Link>

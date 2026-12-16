@@ -321,7 +321,7 @@ export function NotificationPrefs() {
                         </span>
                       </span>
                     ) : (
-                      /* the mock-up's switch: orange when on (its Liquid Glass switch, wip/glass-switch.js), 42 by 24, the knob
+                      /* the mock-up's switch: Lavender when on (its Liquid Glass switch, wip/glass-switch.js), 42 by 24, the knob
                          springs across.
                          PARITY: use <Switch> (the shared glass switch, build-shared-2026-12-13) once merged. */
                       <label key={ch} className={`grid ${colW[ch]} cursor-pointer place-items-center`}>

@@ -76,6 +76,9 @@ const words = {
     chooseCity: "Choose your city",
     address: "Area, street and building",
     note: "Note for the store (Optional)",
+    /* his note for the courier, a delivered order only (owner, 16 Dec 2026) */
+    deliveryNote: "Delivery notes (Optional)",
+    deliveryNotePh: "e.g. leave it at the door",
     fulfil: "How do you want your order?",
     fulfilDelivery: "Delivery",
     fulfilPickup: "I'll pick it up",
@@ -216,6 +219,8 @@ const words = {
     chooseCity: "اختر المدينة",
     address: "المنطقة والشارع والبناية",
     note: "ملاحظة للمتجر (اختياري)",
+    deliveryNote: "ملاحظات التوصيل (اختياري)",
+    deliveryNotePh: "مثلًا: اتركه عند الباب",
     fulfil: "كيف تريد استلام طلبك؟",
     fulfilDelivery: "توصيل",
     fulfilPickup: "سأستلمه بنفسي",
@@ -555,7 +560,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       const o = JSON.parse(kept.fp) as { customer?: Record<string, unknown>; coupon?: unknown };
       const c = o.customer ?? {};
       const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
-      setForm({ name: str(c.name, ORDER_LIMITS.name), phone: str(c.phone, 20), email: str(c.email, ORDER_LIMITS.email), city: str(c.city, 60), address: str(c.address, ORDER_LIMITS.address), note: str(c.note, ORDER_LIMITS.note) });
+      setForm({ name: str(c.name, ORDER_LIMITS.name), phone: str(c.phone, 20), email: str(c.email, ORDER_LIMITS.email), city: str(c.city, 60), address: str(c.address, ORDER_LIMITS.address), note: str(c.note, ORDER_LIMITS.note), deliveryNote: str(c.deliveryNote, ORDER_LIMITS.deliveryNote) });
       if (c.fulfil === "pickup" || c.fulfil === "delivery") setFulfil(c.fulfil);
       if (c.contact === "email" || c.contact === "phone") setContact(c.contact);
       if (c.pay === "cliq" || c.pay === "cash" || c.pay === "card") setPay(c.pay);
@@ -584,7 +589,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderTo]);
   const [step, setStep] = useState<"cart" | "details" | "done">("cart");
-  const [form, setForm] = useState({ name: "", phone: "", email: "", city: "", address: "", note: "" });
+  const [form, setForm] = useState({ name: "", phone: "", email: "", city: "", address: "", note: "", deliveryNote: "" });
   /* how the store reaches him (owner, 15 Dec 2026): his phone or his email. A delivered order always needs the phone
      (the courier calls him), and so does every order while Diwan has email-only checkout off (email_checkout); then the
      email is an optional field under it. Worked out below, once the delivery choice is known (contact, sent). */
@@ -1437,6 +1442,14 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             <input id="co-address" value={form.address} maxLength={ORDER_LIMITS.address} onChange={(e) => set("address", e.target.value)} aria-invalid={!!errors.address} className={field(errors.address)} />
             {errors.address && <p className="mt-1 text-xs text-rose-600">{errors.address}</p>}
           </div>
+        </div>
+      )}
+      {/* his note for the courier (owner, 16 Dec 2026: «ملاحظات التوصيل»): only when the order is delivered, apart from
+          his note to the store below; checked again by the server (safeOrder checkCheckout) */}
+      {fulfil === "delivery" && ships && !noDelivery && (
+        <div>
+          <label htmlFor="co-delivery-note" className={s.label}>{w.deliveryNote}</label>
+          <textarea id="co-delivery-note" value={form.deliveryNote} onChange={(e) => set("deliveryNote", e.target.value)} rows={2} maxLength={ORDER_LIMITS.deliveryNote} placeholder={w.deliveryNotePh} className={`${field()} h-auto resize-none py-2`} />
         </div>
       )}
       {/* Bastah Ship's speeds for his city, once it has more than one: radio cards «عادي · 3.000 د.أ · خلال 2–3 أيام عمل»

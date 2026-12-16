@@ -1,6 +1,6 @@
 import { timeoutSignal } from "./timeoutSignal";
 import { accountData, demoActive, freezeAccount, replaceAccountData, signedInAs, signInAs, storedValue } from "./demoSandbox";
-import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, leaveWithoutAsking, ONLINE_KEYS, pauseSaves, renameAccount, resendOldPictures, resumeSaves, sendAllWaiting, setOnlineRev, stopSaves, waitingKeys, whenSignedOut } from "./serverSync";
+import { adoptVersions, dropSaves, flushSaves, forgetOutboxes, leaveWithoutAsking, ONLINE_KEYS, pauseSaves, renameAccount, resendOldPictures, resumeSaves, sendAllWaiting, setOnlineRev, stopSaves, takeLive, waitingKeys, whenSignedOut } from "./serverSync";
 import { forgetAccount, forgetHeldSince, forgetOtherAccounts, heldForNobody } from "./forgetAccount";
 import { loadDrafts } from "./ticketDrafts";
 import { releaseTab, tabState } from "./oneTab";
@@ -589,7 +589,8 @@ function watchSession() {
 }
 
 /* Once per tab, when a page opens with an account signed in: checks the session is still good and brings in what the
-   store has on the server, in case it was changed on another device. If anything differs, the page loads again with it. */
+   store has on the server, in case it was changed on another device. If anything differs, the page loads again with it,
+   unless only keys an open page takes live differ (serverSync.ts takeLive): those are taken without a reload. */
 let checked = false;
 export async function syncOnOpen() {
   /* Diwan's pages are staff pages: never a merchant's */
@@ -700,6 +701,16 @@ export async function syncOnOpen() {
   /* and the versions of the lists it took, which their next save names (serverSync.ts, listMerge.ts) */
   adoptVersions(r.reply.data, r.reply.versions, kept);
   if (same) return pictures();
+  /* Only the products, coupons or the product and order numbers differ (as after an Instagram import, made on the
+     server: server/instagram.ts): taken while the page stays open, as pullOnlineKeys does. Loading the page again for
+     them threw away what the merchant had already done on it meanwhile: a product he pressed opened, and was gone a
+     moment later with the reload. */
+  const changed = Object.fromEntries(
+    Array.from(new Set([...Object.keys(local), ...Object.keys(server)]))
+      .filter((k) => local[k] !== server[k])
+      .map((k) => [k, server[k] ?? null]),
+  );
+  if (takeLive(changed, local)) return pictures();
   replaceAccountData(server);
   /* the reload below has the server's copy: it does not take it again (see `reloaded` above) */
   try {

@@ -3,6 +3,8 @@
    (IF NOT EXISTS / ON CONFLICT), so an existing database just gains what is new. A "shop" is one merchant account:
    account_id is the shop's id everywhere. Money is in JOD with 3 decimals (fils). */
 
+import { SHOPPER_SCHEMA } from "./shopperSchema";
+
 export const DIWAN_SCHEMA = `
   /* ---------- merchant accounts: sign-in history ---------- */
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
@@ -1081,6 +1083,40 @@ export const DIWAN_SCHEMA = `
   /* city: the city he picked at checkout (sealed, as his name), shown on the merchant's cart card; null until he picks
      one (carts kept before 13 Dec 2026 have none) */
   ALTER TABLE store_carts ADD COLUMN IF NOT EXISTS city TEXT;
+  /* store_cart_auto: one store's automatic cart reminders (components/cartReminderRules.ts; owner, 16 Dec 2026): on or off,
+     when each of the (at most three) reminders goes (hours; 0: none), what is in it (the products, his message per
+     language: plain text, sealed; a discount code by its coupon id). on_since: when he last turned them on (only carts
+     left after it get reminders). No row: off. Kept apart from store_data, so the browser's saving of the store's data
+     can never write it without the server's checks. */
+  CREATE TABLE IF NOT EXISTS store_cart_auto (
+    account_id   BIGINT PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    enabled      BOOLEAN NOT NULL DEFAULT false,
+    first_hours  INTEGER NOT NULL,
+    second_hours INTEGER NOT NULL DEFAULT 0,
+    third_hours  INTEGER NOT NULL DEFAULT 0,
+    show_items   BOOLEAN NOT NULL DEFAULT true,
+    show_message BOOLEAN NOT NULL DEFAULT false,
+    message_ar   TEXT,
+    message_en   TEXT,
+    coupon_id    TEXT,
+    on_since     TIMESTAMPTZ,
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  /* store_cart_reminder_sends: each automatic reminder that went out (taken before it is sent, deleted again when it
+     could not go): one per cart and step (UNIQUE), so no step is ever sent twice, even by two servers at once; and the
+     counts of the last 24 hours per store and per email address (address_key: the address's fingerprint, crypto.ts
+     emailKey, never the address). Rows older than two days are deleted by the sweep. */
+  CREATE TABLE IF NOT EXISTS store_cart_reminder_sends (
+    id          BIGSERIAL PRIMARY KEY,
+    account_id  BIGINT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    cart_id     BIGINT NOT NULL,
+    step        INTEGER NOT NULL,
+    address_key TEXT NOT NULL,
+    sent_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (cart_id, step)
+  );
+  CREATE INDEX IF NOT EXISTS store_cart_reminder_sends_shop ON store_cart_reminder_sends (account_id, sent_at);
+  CREATE INDEX IF NOT EXISTS store_cart_reminder_sends_address ON store_cart_reminder_sends (address_key, sent_at);
 
   /* ---------- marketing campaigns (server/campaigns.ts, Marketing > Campaigns) ----------
      store_campaigns: one message a merchant writes once for his store's customers. channel 'email', or 'mobile' (SMS /
@@ -1153,7 +1189,7 @@ export const DIWAN_SCHEMA = `
 
   /* ---------- Bastah's campaigns to merchants (server/merchantCampaigns.ts, Diwan > Marketing > Campaigns to merchants) ----------
      accounts.marketing_off_at: when the merchant stopped Bastah's marketing emails (the link in each of these emails,
-     /unsubscribe/dukkan); null: on. accounts.marketing_paused_until: he paused them until then (30 days); they come again
+     /unsubscribe/bastah); null: on. accounts.marketing_paused_until: he paused them until then (30 days); they come again
      after it. Every campaign meanwhile leaves him out. His account's own emails (codes, orders, tickets) are not
      marketing and still come.
      merchant_campaigns: one email Bastah's team writes in Arabic and in English for merchants; each gets one of them. status: 'draft', 'sending'
@@ -1629,4 +1665,16 @@ export const DIWAN_SCHEMA = `
       ALTER TABLE store_domains ADD CONSTRAINT store_domains_problem_check CHECK (problem IS NULL OR problem IN ('elsewhere', 'other-server', 'taken', 'www'));
     END IF;
   END $$;
+
+  /* ---------- notes for the Bastah Ship courier (owner, 16 Dec 2026) ----------
+     courier_note: the merchant's standing note for Bastah Ship's courier at pickup (Delivery options «ملاحظات لمندوب
+       التوصيل»: which door, call before arriving), from his setup (server/shops.ts syncShop); '' when none or not
+       Bastah Ship. Sealed (server/encryptData.ts). Diwan > Bastah Ship shows it on each of the store's pickups.
+     delivery_note: the customer's delivery note typed at checkout («ملاحظات التوصيل», a delivered order only), apart
+       from the note to the store (notes). Sealed like the other customer details; NULL when none. */
+  ALTER TABLE shops ADD COLUMN IF NOT EXISTS courier_note TEXT NOT NULL DEFAULT '';
+  ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS delivery_note TEXT;
+
+  /* ---------- shoppers' accounts across Bastah stores (owner, 16 Dec 2026): server/shopperSchema.ts ---------- */
+${SHOPPER_SCHEMA}
 `;

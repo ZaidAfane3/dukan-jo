@@ -76,6 +76,8 @@ const config: Config = {
         "dk-bad-tint": channel("dk-bad-tint"),
         "dk-warn": channel("dk-warn"),
         "dk-warn-tint": channel("dk-warn-tint"),
+        "dk-info": channel("dk-info"),
+        "dk-info-tint": channel("dk-info-tint"),
         "sf-text": mix("sf-text"),
         "sf-primary": mix("sf-primary"),
       },

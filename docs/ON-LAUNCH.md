@@ -51,6 +51,8 @@ Values are never written in this file, in chat or in git: the owner or Zaid type
 - [ ] **Already there, keep as they are:** `DATABASE_URL`, `DUKKAN_DATA_KEY`, `DIWAN_SETUP_KEY`, `RESEND_API_KEY`,
       `EMAIL_FROM`. Never rename or change `DUKKAN_DATA_KEY` for the Bastah name: it unlocks the customer details already
       saved, and a new name or value locks them for good.
+      `EMAIL_FROM` keeps its address, but check its name part says Bastah (`Bastah <no-reply@…>`): the example in
+      docker-compose.yml still says Dukkan, and the name is what every inbox shows as the sender (the code has no fallback).
 - [ ] **Connect with Instagram:** `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID` (the read-only configuration
       that asks for `instagram_basic` only). Details in "Instagram import" below.
 - [ ] **Bastah's address:** `NEXT_PUBLIC_SITE_HOST` (for example `bastah.store`) once the domain opens the site.

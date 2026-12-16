@@ -26,7 +26,7 @@ import "./storeOpened.css";
    الآن» on his store's own page (/store). The server marks it shown for the store (app/api/shop/opened,
    shops.open_greeted_at), so it never shows twice, on this device or another. It says his store's link with a copy
    button, «افتح المتجر» and «شارك الرابط», and the ways his customers can pay, each with its mark. Drawn in the
-   dashboard's own pop-up (DashModal.tsx), coming in with a light burst in Espresso colours (storeOpened.css). */
+   dashboard's own pop-up (DashModal.tsx), coming in with a light burst in Bastah's purples (storeOpened.css). */
 
 const words = {
   en: {

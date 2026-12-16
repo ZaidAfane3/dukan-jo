@@ -5,7 +5,7 @@ import { BastahLogo } from "./BastahLogo";
 import { MARKETING_PAUSE_DAYS, UNSUB_REASONS, UNSUB_REASON_WORDS, type UnsubReason, type UnsubText } from "./merchantCampaignRules";
 import { LangSwitch, usePrefs } from "./Prefs";
 
-/* The page "Stop Bastah's marketing emails" in a campaign from Bastah's team leads to (app/unsubscribe/dukkan,
+/* The page "Stop Bastah's marketing emails" in a campaign from Bastah's team leads to (app/unsubscribe/bastah,
    server/merchantCampaigns.ts). Owner decisions 2026-11-24:
    - never one click: the merchant types his account's email, and only when it is the address of the account the link
      was made for does anything change. A wrong address is told so, without ever showing the right one;

@@ -155,19 +155,21 @@ export async function syncShop(
     /* its own courier's name and whether customers may pick up, for Diwan's store page (its delivery way) */
     plainText(ship?.mode === "own" ? ship.name : ""),
     !!setup?.pickup,
+    /* his note for Bastah Ship's courier at pickup (sealed), for Diwan > Bastah Ship's orders */
+    seal(ship?.mode === "seen" ? ship.courierNote ?? "" : ""),
   ];
   const sql = `
     INSERT INTO shops (account_id, name, slug, phone, color, setup_done, published, paused, ship_mode, pickup_city, pickup_address,
-                       product_count, order_count, total_sales, published_at, first_product_at, first_order_at, theme_id, store_pays, counts_v, ship_name, pickup, opened_at, updated_at)
+                       product_count, order_count, total_sales, published_at, first_product_at, first_order_at, theme_id, store_pays, counts_v, ship_name, pickup, opened_at, courier_note, updated_at)
     VALUES ($1, $2, $3::text, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
             CASE WHEN $7 THEN now() END, COALESCE($17::timestamptz, CASE WHEN $12 > 0 THEN now() END),
-            COALESCE($15::timestamptz, CASE WHEN $13 > 0 THEN now() END), $16, $18::text, $19, $20, $21, CASE WHEN $7 AND NOT $8 THEN now() END, now())
+            COALESCE($15::timestamptz, CASE WHEN $13 > 0 THEN now() END), $16, $18::text, $19, $20, $21, CASE WHEN $7 AND NOT $8 THEN now() END, $22, now())
     ON CONFLICT (account_id) DO UPDATE SET
       name = EXCLUDED.name, slug = EXCLUDED.slug, phone = EXCLUDED.phone, color = EXCLUDED.color, setup_done = EXCLUDED.setup_done,
       published = EXCLUDED.published, paused = EXCLUDED.paused, ship_mode = EXCLUDED.ship_mode, pickup_city = EXCLUDED.pickup_city,
       pickup_address = EXCLUDED.pickup_address, product_count = EXCLUDED.product_count, order_count = EXCLUDED.order_count,
       total_sales = EXCLUDED.total_sales, theme_id = EXCLUDED.theme_id, store_pays = EXCLUDED.store_pays, counts_v = EXCLUDED.counts_v,
-      ship_name = EXCLUDED.ship_name, pickup = EXCLUDED.pickup,
+      ship_name = EXCLUDED.ship_name, pickup = EXCLUDED.pickup, courier_note = EXCLUDED.courier_note,
       published_at = COALESCE(shops.published_at, EXCLUDED.published_at),
       opened_at = COALESCE(shops.opened_at, EXCLUDED.opened_at),
       /* the oldest of: what was kept, the oldest saved time, and now when this is the first time it has any (LEAST skips
@@ -351,10 +353,9 @@ export const SALES_SQL = `(s.total_sales + so.sales)::numeric(14, 3)`;
     from his own preview: countShop), which the server cannot check. Platform figures go by the store page's only. */
 export const STORE_PAGE_SQL = `so.n AS store_orders, so.sales::numeric(14, 3) AS store_sales, s.order_count AS hand_orders, s.total_sales AS hand_sales`;
 
-/** A shop that delivers with Bastah Ship: it chose it, or it is live (published) with no delivery choice saved, a store
-    from before one was asked for, which delivers with Bastah Ship by default (safeOrder checkoutShipMode). Diwan's
-    Bastah Ship list and count go by this, and the store page says "default, not chosen" for the second. */
-export const SHIP_SQL = (s = "s") => `(${s}.ship_mode = 'seen' OR (${s}.ship_mode = '' AND ${s}.published))`;
+/** A shop that delivers with Bastah Ship: it chose it. Nothing delivers by default (owner, 16 Dec 2026: a store with no
+    choice saved has no home delivery, safeOrder checkoutShipMode). Diwan's Bastah Ship list and count go by this. */
+export const SHIP_SQL = (s = "s") => `(${s}.ship_mode = 'seen')`;
 
 /* ---------------- the shop list (Diwan's Shops page and its CSV) ---------------- */
 

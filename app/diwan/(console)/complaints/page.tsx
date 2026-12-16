@@ -2,7 +2,7 @@
 
 import { ShopAndOwner, ShopLink, ShopOnly, useUrlParam } from "@/components/diwan/shopBits";
 import { useState } from "react";
-import { Accent, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
+import { Accent, Empty, area, Badge, Btn, SaveBtn, card, field, Loaded, LoadMore, PageHead, send, useFmt, useMore, useT, type Tone, chip } from "@/components/diwan/ui";
 import { useSaveState } from "@/components/StatefulButton";
 import { ComplaintsSkeleton } from "@/components/diwan/skeletons";
 import { FilterBar } from "@/components/diwan/Filters";
@@ -36,7 +36,7 @@ type Row = {
 /* rows: the reports loaded so far ("Load more" asks for the ones before the last, next) */
 type Data = { counts: Partial<Record<Status, number>>; rows: Row[]; next: string | null };
 
-/* the mock-up's pills (html:1326): pale orange for new, pale yellow while it is followed up; closed is grey */
+/* the mock-up's pills (html:1326): Lavender wash for new, pale yellow while it is followed up; closed is grey */
 const tone: Record<Status, Tone> = { new: "primary", checking: "amber", closed: "grey" };
 const FILTERS = ["open", "new", "checking", "closed", "all"] as const;
 /* the tab and filters, kept in the address so Back from a store brings the list back as it was */
@@ -78,7 +78,9 @@ export default function ComplaintsPage() {
       <ShopOnly id={shop} name={s.data?.rows[0] ? s.data.rows[0].shopName || s.data.rows[0].ownerName : null} onClear={() => setShop("")} />
       {adding && <AddReport onDone={(added) => { setAdding(false); if (added) s.reload(); }} />}
 
-      {/* the status chips at the start of the row, the filters at its end (FilterBar) */}
+      {/* the status chips at the start of the row, the filters at its end (FilterBar); hidden while there is no report at
+          all (the counts are every status's, whatever the filters), only the empty state then (owner, 16 Dec 2026) */}
+      {!(s.data && Object.values(s.data.counts).every((n) => !n)) && (
       <FilterBar
         count={(reason ? 1 : 0) + (from ? 1 : 0)}
         onClear={() => setList({ reason: "", from: "" })}
@@ -109,11 +111,12 @@ export default function ComplaintsPage() {
           </select>
         </div>
       </FilterBar>
+      )}
 
       <Loaded s={s} skeleton={<ComplaintsSkeleton />}>
         {(d) =>
           d.rows.length === 0 ? (
-            <p className={`${card} text-center text-sm text-muted`}>{t("No reports here.", "لا توجد بلاغات هنا.")}</p>
+            <Empty title={t("No reports here.", "لا توجد بلاغات هنا.")} />
           ) : (
             <>
               <ReportTable reports={d.rows} statusName={statusName} onDone={s.reload} />

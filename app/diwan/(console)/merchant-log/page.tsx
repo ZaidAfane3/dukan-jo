@@ -60,6 +60,8 @@ export default function MerchantLogPage() {
 
       <ShopOnly id={shop} name={s.data?.shopName} onClear={() => setShop("")} />
 
+      {/* hidden while the log has nothing at all (no filter set and no line), only the empty state then (owner, 16 Dec 2026) */}
+      {!(s.data && s.data.rows.length === 0 && !Object.values(filters).some((v) => v.trim())) && (
       <FilterBar count={Object.values(filters).filter((v) => v.trim()).length} onClear={clear}>
         <form onSubmit={apply} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
@@ -98,6 +100,7 @@ export default function MerchantLogPage() {
           </div>
         </form>
       </FilterBar>
+      )}
 
       <Loaded s={s} skeleton={<ActivitySkeleton />}>
         {(d) => (

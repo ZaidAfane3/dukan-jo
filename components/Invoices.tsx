@@ -414,7 +414,7 @@ export function Invoices() {
           </aside>
         </div>
 
-        {/* changes not saved yet: a bar at the start side, under the settings (owner, 9 Dec), light espresso like every note at the bottom (.dk-snack, owner 15 Dec) */}
+        {/* changes not saved yet: a bar at the start side, under the settings (owner, 9 Dec), light Dark like every note at the bottom (.dk-snack, owner 15 Dec) */}
         {dirty && saving.state !== "loading" && (
           <div role="status" className="sticky bottom-[18px] z-20 me-auto mt-[18px] flex w-max max-w-[calc(100%-24px)] animate-[fadeIn_.45s_ease_both] items-center gap-[14px] rounded-full py-2 pe-2 ps-[18px] dk-snack">
             <span className="flex items-center gap-2 text-[13px] font-semibold">

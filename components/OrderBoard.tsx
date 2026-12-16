@@ -6,7 +6,7 @@
    (redesign/work-in-progress-dashboard-diwan.html V.orders / V.archive / orderDrawer / ord-confirm-js,
    wip/manual-order.js), rebuilt on the page's own data and words (ordersContent.ts boardCopy). Its look is orders.css. */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "./content";
 import { BOARD_STAGES, STATUS_PILL, agoText, boardCopy, invoiceWords, ordersCopy, piecesText, type StatusKey } from "./ordersContent";
 import { jordanMobile, jordanNumber } from "./phone";
@@ -17,6 +17,7 @@ import type { StoreOrderRow } from "./useStoreOrders";
 import { merchantMoney } from "./moneyText";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { CopyButton } from "./CopyButton";
+import { ToastHost, toast as showToast } from "./dash/Toast";
 
 export type Row = StoreOrderRow;
 type Copy = (typeof ordersCopy)[Lang];
@@ -91,7 +92,7 @@ export const canMove = (from: StatusKey, to: StatusKey) => {
   return a >= 0 && b >= 0 && Math.abs(a - b) === 1;
 };
 
-/* ---------------- icons: two-tone (espresso line, one cream-orange shape: the icon rule) ---------------- */
+/* ---------------- icons: two-tone (Dark line, one Lavender-tint shape: the icon rule) ---------------- */
 
 export function TwoTone({ d, tint, size = 22, className = "" }: { d: string[]; tint?: string; size?: number; className?: string }) {
   return (
@@ -304,33 +305,20 @@ export function ConfirmMove({ ask, lang, onClose }: { ask: ConfirmAsk; lang: Lan
   );
 }
 
-/* ---------------- the corner toasts (PARITY: use the shared <Toast> from the build-shared branch) ---------------- */
+/* ---------------- the corner toasts: the shared toast stack (components/dash/Toast.tsx) ---------------- */
 
 export type Toast = { id: number; title: string; sub?: string; warn?: boolean };
+const NO_TOASTS: Toast[] = [];
+/** [the list (always empty now: the shared stack holds them), show]: a ✓ toast, or a red ! one with `warn`, for 4.2s */
 export function useToasts(): [Toast[], (title: string, sub?: string, warn?: boolean) => void] {
-  const [list, setList] = useState<Toast[]>([]);
-  const seq = useRef(0);
-  const show = (title: string, sub?: string, warn?: boolean) => {
-    const id = ++seq.current;
-    setList((l) => [...l.slice(-2), { id, title, sub, warn }]);
-    window.setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), 4200);
-  };
-  return [list, show];
+  const show = useCallback((title: string, sub?: string, warn?: boolean) => {
+    showToast({ title, sub: sub || undefined, tone: warn ? "bad" : "good", duration: 4200 });
+  }, []);
+  return [NO_TOASTS, show];
 }
-export function Toasts({ list }: { list: Toast[] }) {
-  return (
-    <div className="ob ob-toasts" role="status" aria-live="polite">
-      {list.map((x) => (
-        <div key={x.id} className={`ob-toast${x.warn ? " warn" : ""}`}>
-          <span className="ic" aria-hidden>{x.warn ? "!" : "✓"}</span>
-          <div>
-            <b>{x.title}</b>
-            {x.sub && <small>{x.sub}</small>}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+/** Where the page's toasts were drawn: the shared stack draws them now (this only makes sure it is on the page) */
+export function Toasts(_: { list: Toast[] }) {
+  return <ToastHost />;
 }
 
 /* ---------------- the side panel (an order, the manual order) ---------------- */

@@ -27,7 +27,8 @@ function stockById(list: readonly unknown[]): Map<number, { name: string; left: 
   for (const raw of list) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
     const p = cleanProduct(raw as Record<string, unknown>);
-    if (!p || out.has(p.id) || p.unlimited || p.deletedAt !== undefined) continue;
+    /* a product with its notifications switched off never sends one */
+    if (!p || out.has(p.id) || p.unlimited || p.deletedAt !== undefined || p.alertsOff) continue;
     out.set(p.id, { name: p.name, left: p.quantity, lowAt: p.lowAt });
   }
   return out;

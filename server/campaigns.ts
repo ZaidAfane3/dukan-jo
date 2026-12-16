@@ -16,6 +16,7 @@ import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
 import { campaignFoot, campaignTestSubject } from "./emailWords";
 import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
+import { promoKey, promoOffAmong } from "./shoppers";
 
 /* Marketing campaigns (Marketing > Campaigns; tables store_campaigns, store_campaign_recipients, store_unsubscribes in
    server/schema.ts; the rules of the texts and the audience in components/campaignRules.ts).
@@ -317,10 +318,13 @@ async function peopleOf(q: Q, accountId: string, channel: CampaignChannel): Prom
   }
   const out = await q.query(`SELECT contact_hash FROM store_unsubscribes WHERE account_id = $1 AND ${OUT}`, [accountId]);
   const gone = new Set(out.rows.map((r) => String(r.contact_hash)));
+  /* and every shopper who turned «الرسائل الترويجية» off in his Bastah account (server/shoppers.ts): no store's campaign
+     reaches any of his mobiles or emails */
+  const noPromo = await promoOffAmong(q, channel, [...byContact.keys()]);
   const people: Person[] = [];
   for (const p of byContact.values()) {
     p.hash = contactHash(accountId, channel, p.contact);
-    if (!gone.has(p.hash)) people.push(p);
+    if (!gone.has(p.hash) && !noPromo.has(promoKey(channel, p.contact))) people.push(p);
   }
   return people;
 }
@@ -837,7 +841,9 @@ async function sendBatch(pool: Pool, id: string): Promise<Outcome> {
   /* anyone who unsubscribed or paused since it started is skipped */
   const gone = await pool.query(`SELECT contact_hash FROM store_unsubscribes WHERE account_id = $1 AND contact_hash = ANY($2::text[]) AND ${OUT}`, [s.accountId, rows.map((r) => r.contact_hash)]);
   const out = new Set(gone.rows.map((r) => String(r.contact_hash)));
-  const skip = rows.filter((r) => out.has(r.contact_hash) || !r.contact).map((r) => r.contact_hash);
+  /* and anyone who turned promotional messages off in his Bastah account since (server/shoppers.ts) */
+  const noPromo = await promoOffAmong(pool, s.channel, rows.flatMap((r) => (r.contact ? [r.contact] : [])));
+  const skip = rows.filter((r) => out.has(r.contact_hash) || !r.contact || noPromo.has(promoKey(s.channel, r.contact))).map((r) => r.contact_hash);
   await settle(pool, id, skip, "skipped");
   return deliver(pool, s, key, rows.filter((r) => !skip.includes(r.contact_hash)), false);
 }

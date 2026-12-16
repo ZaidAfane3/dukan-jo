@@ -5,7 +5,7 @@
      English, each drawn at a computer's width and at a phone's width side by side, with its sender, subject and its
      plain-text copy;
    - emails/<name>.<lang>.html: each email on its own, to open in a browser;
-   - dukkan-email-*.png: the logo, the card's corner pieces and the receipt's paper, edges and watermark, and
+   - bastah-email-*.png: the logo, the card's corner pieces and the receipt's paper, edges and watermark, and
      sample-*.jpg: the sample products' pictures, so the preview shows them without the live site (a real email loads
      them from Bastah's own address, server/emailLayout.ts EMAIL_BRAND_URL).
 
@@ -140,7 +140,7 @@ const EMAILS = [
           "Gift orders rise in the coming weeks.\nAdd clear photos of your products, set up a discount coupon for your customers, and check your stock before it runs out.",
         )(l),
         button: { label: tr("افتح لوحة التحكم", "Open your dashboard")(l), url: site("/dashboard") },
-        foot: { lang: l, text: foot.text, link: { label: foot.link, url: site("/unsubscribe/dukkan?t=sample") } },
+        foot: { lang: l, text: foot.text, link: { label: foot.link, url: site("/unsubscribe/bastah?t=sample") } },
         help: "dashboard",
       };
     },
@@ -163,14 +163,15 @@ const EMAILS = [
       return { lang: l, subject: w.subject, heading: w.heading, text: w.text, receipt: w.receipt, sender: S.store[l], contact: site(`/${S.slug}`), button: { label: w.button, url: site("/invoice?t=sample") }, foot: { lang: l, text: w.foot } };
     },
   ],
-  /* server/storeCarts.ts sendReminder */
+  /* server/storeCarts.ts sendAutoReminder (the store's automatic reminders, with its products shown) */
   [
     CUSTOMERS,
     "Cart reminder",
-    "The merchant reminds a customer of the cart he left (at most 3 per cart).",
+    "The store's automatic reminder of the cart a customer left (at most 3 per cart), with the cart's products.",
     (l) => {
-      const w = W.cartReminderEmail(l, { store: S.store[l], count: 3, products: S.products[l].slice(0, 2), url: site(`/${S.slug}?cart=sample`) });
-      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: S.store[l], contact: site(`/${S.slug}`), foot: { lang: l, text: w.foot } };
+      const items = sampleOrder(l).items.slice(0, 2);
+      const w = W.cartReminderEmail(l, { store: S.store[l], count: 3, products: S.products[l].slice(0, 2), url: site(`/${S.slug}?cart=sample`), items, max: 3 });
+      return { lang: l, subject: w.subject, heading: w.heading, text: w.text, receipt: w.receipt, details: w.details, button: w.button, sender: S.store[l], contact: site(`/${S.slug}`), foot: { lang: l, text: w.foot } };
     },
   ],
   /* server/storeSignups.ts emailsOf */
@@ -224,7 +225,7 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const slugOf = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 fs.mkdirSync(path.join(OUT, "emails"), { recursive: true });
-for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => f.startsWith("dukkan-email-") && f.endsWith(".png")))
+for (const f of fs.readdirSync(path.join(ROOT, "public/brand")).filter((f) => f.startsWith("bastah-email-") && f.endsWith(".png")))
   fs.copyFileSync(path.join(ROOT, "public/brand", f), path.join(OUT, f));
 /* the sample products' pictures, next to index.html like the brand pictures */
 for (const p of SAMPLE_PICTURES) fs.copyFileSync(path.join(ROOT, "public", p), path.join(OUT, `sample-${path.basename(p)}`));
@@ -289,7 +290,7 @@ summary{cursor:pointer;color:var(--muted);font-size:14px}
 pre{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;font:13px/1.6 Consolas,monospace;max-width:1080px}
 </style></head>
 <body data-view="both">
-<header><div class="bar"><img src="dukkan-email-logo.png" alt=""><h1>Bastah emails: samples</h1><span class="sp"></span>
+<header><div class="bar"><img src="bastah-email-logo.png" alt=""><h1>Bastah emails: samples</h1><span class="sp"></span>
 <div class="seg" id="lang"><button data-v="ar">العربية</button><button data-v="en">English</button></div>
 <div class="seg" id="view"><button data-v="both">Computer + phone</button><button data-v="desk">Computer</button><button data-v="phone">Phone</button></div>
 </div></header>

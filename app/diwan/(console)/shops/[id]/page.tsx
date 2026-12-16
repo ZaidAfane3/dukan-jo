@@ -11,7 +11,7 @@ import { DkIcon } from "@/components/dash/Icon";
 import { ticketHref } from "@/components/diwan/TicketChat";
 import { MARK_METHODS, MethodBadge, methodText, Select, STATUS_LOOK, StatusBadge, StatusIcon, storeLink, storeLinkHref, StoreNo, todayJo, type ShopStatus } from "@/components/diwan/shopBits";
 import { PRIORITY, STATUS as TICKET_STATUS, KIND, type TKind, type TPriority, type TStatus } from "@/components/diwan/ticketWords";
-import { area, Badge, Btn, card, field, Loaded, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
+import { area, Badge, Btn, card, Empty, field, Loaded, send, useApi, useFmt, useT, type Tone } from "@/components/diwan/ui";
 import { THEME_CHECKOUT_CHARGES } from "@/components/diwan/platformSettings";
 import { ShopSkeleton } from "@/components/diwan/skeletons";
 import { EditPaymentDialog } from "@/components/diwan/PaymentEdit";
@@ -386,9 +386,8 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                 />
                 {d.theme && <ThemeLine theme={d.theme} link={!!d.can.themes} />}
                 <Line k={t("Paused for maintenance", "متوقف للصيانة")} v={sh.paused ? t("Yes", "نعم") : t("No", "لا")} />
-                {/* the way it delivers, as the merchant chose it: Bastah Ship, its own courier (by name), pickup only, or none yet.
-                    A live store with no choice saved (from before one was asked for) delivers with Bastah Ship by default
-                    (safeOrder checkoutShipMode, server/shops.ts SHIP_SQL), pickup on or off */}
+                {/* the way it delivers, as the merchant chose it: Bastah Ship, its own courier (by name), pickup only, or none yet
+                    (nothing is chosen for him: owner, 16 Dec 2026) */}
                 <Line
                   k={t("Delivery", "التوصيل")}
                   v={(() => {
@@ -399,9 +398,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
                           ? sh.ship_name
                             ? t(`Own courier: ${sh.ship_name}`, `مندوب خاص: ${sh.ship_name}`)
                             : t("Own courier", "مندوب خاص")
-                          : sh.published
-                            ? t("Bastah Ship (default, not chosen)", "شحن بسطة (تلقائي، لم يُختر)")
-                            : null;
+                          : null;
                     if (way) return sh.pickup ? `${way}${t(" · pickup too", " · والاستلام من المتجر")}` : way;
                     return sh.pickup ? t("Pickup only", "استلام من المتجر فقط") : t("Not chosen yet", "لم يُختر بعد");
                   })()}
@@ -641,7 +638,7 @@ export default function ShopPage(props: { params: Promise<{ id: string }> }) {
 }
 
 /** The store's short history (the mock-up's «السجل», html:1423, and its .logline, html:412-413): a line each, its time,
-    a small orange diamond, then what happened. What the merchant did and what the team did are put together, newest
+    a small Lavender diamond, then what happened. What the merchant did and what the team did are put together, newest
     first, the team's lines starting with who did it. The time is the hour today, «أمس» yesterday, else the date. */
 function History({ merchant, staff }: { merchant: MerchantLine[]; staff: ActivityRow[] }) {
   const t = useT();
@@ -686,7 +683,9 @@ function History({ merchant, staff }: { merchant: MerchantLine[]; staff: Activit
           ))}
         </div>
       ) : (
-        <p className="text-[13px] text-dk-muted">{t("Nothing logged yet.", "لا يوجد شيء مسجّل بعد.")}</p>
+        <div className="max-w-[820px]">
+          <Empty title={t("Nothing logged yet.", "لا يوجد شيء مسجّل بعد.")} compact />
+        </div>
       )}
     </section>
   );
@@ -731,7 +730,7 @@ function ActionCard({ icon, title, line, onClick, danger = false }: { icon: stri
     <button
       type="button"
       onClick={onClick}
-      /* the mock-up's card (html:118-119): white, a thin warm line, 18px corners, lifting 3px under the pointer; the
+      /* the mock-up's card (html:118-119): white, a thin Silver line, 18px corners, lifting 3px under the pointer; the
          suspend card in the soft red of the mock-up's «إيقاف المتجر» button (.btn--bad) */
       className={`group flex min-h-[5.5rem] items-start gap-3.5 rounded-[18px] border bg-white p-4 text-start transition-[transform,box-shadow,border-color] duration-[350ms] [transition-timing-function:var(--dk-ease)] hover:-translate-y-[3px] hover:shadow-[var(--dk-shadow)] focus-visible:outline-none focus-visible:ring-2 motion-reduce:hover:translate-y-0 ${
         danger ? "border-dk-bad/30 hover:border-dk-bad/60 focus-visible:ring-dk-bad" : "border-dk-line hover:border-brand/50 focus-visible:ring-primary"
@@ -845,7 +844,13 @@ function Part({ title, count, note, all, empty, wide, children }: { title: strin
           </span>
         )}
       </header>
-      {count ? <ul className="divide-y divide-fg/[0.06]">{children}</ul> : <p className="px-5 py-6 text-sm text-muted">{empty}</p>}
+      {count ? (
+        <ul className="divide-y divide-fg/[0.06]">{children}</ul>
+      ) : (
+        <div className="p-4">
+          <Empty title={empty} compact />
+        </div>
+      )}
       {count > 5 && <p className="border-t border-fg/[0.06] px-5 py-2 text-xs text-muted">{t(`The newest 5 of ${f.num(count)}`, `أحدث 5 من ${f.num(count)}`)}</p>}
     </section>
   );

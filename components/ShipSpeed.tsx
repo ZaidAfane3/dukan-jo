@@ -73,7 +73,7 @@ export const ClockMark = () => (
 
 /** A speed's name as a badge in Diwan's lists: standard quiet, express tinted, same day dark (it goes out today) */
 export function SpeedBadge({ level, lang }: { level: ShipLevel; lang: "en" | "ar" }) {
-  const tone = level === "sameDay" ? "bg-brand-deep text-white" : level === "express" ? "bg-lavender-tint text-fg" : "bg-soft text-muted";
+  const tone = level === "sameDay" ? "bg-royal text-white" : level === "express" ? "bg-lavender-tint text-fg" : "bg-soft text-muted";
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full py-[3px] pe-2.5 ps-2 text-[11.5px] font-bold ${tone}`}>
       <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 ${level === "standard" ? "rtl:-scale-x-100" : ""}`}>

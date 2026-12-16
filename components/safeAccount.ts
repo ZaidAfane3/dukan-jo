@@ -21,6 +21,8 @@ export const ACCOUNT_LIMITS = {
   shipName: 60,
   city: 40,
   address: 120,
+  /* his standing note for Bastah Ship's courier (Delivery options) */
+  courierNote: 200,
   subject: 80,
   message: 1000,
   tickets: 200,
@@ -119,6 +121,8 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
           ...(sh.mode !== "seen" && savedCities(sh.cities).length ? { cities: savedCities(sh.cities) } : {}),
           /* the faster Bastah Ship speeds he offers: only with Bastah Ship, known ones only; none: standard only */
           ...(sh.mode === "seen" && savedSpeeds(sh.speeds).length ? { speeds: savedSpeeds(sh.speeds) } : {}),
+          /* his note for Bastah Ship's courier at pickup: only with Bastah Ship, cleaned like his other text (lines kept) */
+          ...(sh.mode === "seen" && cleanLines(sh.courierNote, ACCOUNT_LIMITS.courierNote).trim() ? { courierNote: cleanLines(sh.courierNote, ACCOUNT_LIMITS.courierNote).trim() } : {}),
           /* the faster speeds his free delivery covers: only with Bastah Ship, known ones only; left out: Diwan's default */
           ...(sh.mode === "seen" && savedFree(sh.free) ? { free: savedFree(sh.free) } : {}),
           /* his own courier's options (each checked: safeOrder savedOwnSpeeds) and the ones his free delivery covers */

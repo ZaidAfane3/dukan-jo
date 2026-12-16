@@ -95,8 +95,9 @@ export function afterPress(fn: () => void) {
   if (!down) id = window.setTimeout(done, WAIT);
 }
 
-/* Bastah's Lavender, Dark and Lavender tint first (they were orange, espresso and light orange; before that teal, owner 14 Dec) */
-const swatches = ["#ae72ff", "#1f0433", "#dcc6ff", "#1f7a4d", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
+/* Bastah's Lavender, Dark and Lavender tint first (they were orange, espresso and light orange; before that teal, owner 14 Dec).
+   Forest #2e7d32 in place of the teal-green #1f7a4d (merchant colour choices, owner 16 Dec 2026) */
+const swatches = ["#ae72ff", "#1f0433", "#dcc6ff", "#2e7d32", "#2f6fde", "#d9534f", "#7a3ea1", "#161616"];
 export const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A row of color circles plus a hex field. `onChange` only gets valid colors. `accept`: which colors this box takes (the page

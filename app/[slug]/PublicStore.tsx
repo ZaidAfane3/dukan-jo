@@ -23,7 +23,7 @@ import { VisitorRefreshContext, VisitorStoreContext } from "@/components/storefr
    `view`: the product, page or category of the address, as the server read it, so a shared ?p= link is drawn on that
    product from the start. `phone`: the server guessed a phone from the browser's name, so the first drawing is the
    phone layout (it follows the real width once the page's code runs). `lang`: the language the server drew it in. */
-function OpenStore({ store, view, phone, lang }: { store: PublicStoreOpen; view?: FirstView; phone?: boolean; lang?: "en" | "ar" }) {
+function OpenStore({ store, view, phone, lang, skeleton = false }: { store: PublicStoreOpen; view?: FirstView; phone?: boolean; lang?: "en" | "ar"; skeleton?: boolean }) {
   /* Bastah's own settings (the delivery line of the perks): the starting values on the server and the browser's first
      drawing, then the newest ones */
   const platform = usePublicSettings();
@@ -68,14 +68,16 @@ function OpenStore({ store, view, phone, lang }: { store: PublicStoreOpen; view?
         {/* Like a real website, the store fills the browser; its content keeps a comfortable width in the middle
             (StorefrontTheme STORE_COLUMN) */}
         <div className="min-h-screen bg-white">
-          <StorefrontTheme config={config} firstView={view} firstWidth={phone ? 390 : undefined} firstLang={lang} onlyArabic={!!store.arabicOnly} />
+          <StorefrontTheme config={config} firstView={view} firstWidth={phone ? 390 : undefined} firstLang={lang} onlyArabic={!!store.arabicOnly} skeleton={skeleton} />
         </div>
       </VisitorRefreshContext.Provider>
     </VisitorStoreContext.Provider>
   );
 }
 
-export function PublicStore({ store, view, phone, lang: firstLang }: { store: Store; view?: FirstView; phone?: boolean; /* the language the server drew the store in */ lang?: "en" | "ar" }) {
+/* `skeleton`: the store's loading screen (app/[slug]/page.tsx), drawn from what its rows already show while the server asks
+   the rest; the store itself takes its place */
+export function PublicStore({ store, view, phone, lang: firstLang, skeleton = false }: { store: Store; view?: FirstView; phone?: boolean; /* the language the server drew the store in */ lang?: "en" | "ar"; skeleton?: boolean }) {
   const { lang, setLang } = usePrefs();
   /* a store in Arabic only (its English off: components/storeEnglish.ts) puts the page itself in Arabic too (its language
      and direction), quietly: the visitor's own choice of language is kept for the rest of the site */
@@ -88,5 +90,5 @@ export function PublicStore({ store, view, phone, lang: firstLang }: { store: St
   if (store.status === "paused") {
     return <MaintenancePage lang={lang} name={store.name} message={store.message[lang]} />;
   }
-  return <OpenStore store={store} view={view} phone={phone} lang={firstLang} />;
+  return <OpenStore store={store} view={view} phone={phone} lang={firstLang} skeleton={skeleton} />;
 }

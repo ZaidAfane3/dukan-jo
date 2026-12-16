@@ -60,7 +60,8 @@ export const SEND_PER_IP = { max: 20, minutes: 60 };
    words come with them (CodeEmailWords), in the member's saved language or both. */
 /* "close": asking Bastah to close the account (app/api/account/close), so a session someone else got hold of can't. */
 export type MerchantCodePurpose = "signup" | "login" | "change" | "twostep" | "change-old" | "close";
-export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old";
+/* "shopper-login": a shopper signing in to his account on the stores (server/shoppers.ts), always by phone, with its own words */
+export type CodePurpose = MerchantCodePurpose | "staff-login" | "staff-change" | "staff-change-old" | "shopper-login";
 /** The approvals from the current email (merchants' and staff's): each code row names the new address it approves */
 const isApproval = (purpose: string) => purpose === "change-old" || purpose === "staff-change-old";
 /** An email's own words, for codes whose words aren't in codeWords (parts: both languages, server/emailWords.ts bothLangs) */

@@ -239,7 +239,7 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
   /* older than Diwan's days (read now, so a change there applies to the links already sent too) */
   if (now - who.sent > sw.invoice_emails.days * 24 * 60 * 60) return { why: "expired", store: named() };
   const { rows: orders } = await pool.query(
-    `SELECT number, created_at, status, items, subtotal, discount, delivery_fee, total, fulfil, ship_by, payment_method, customer_name, city, address, notes
+    `SELECT number, created_at, status, items, subtotal, discount, delivery_fee, total, fulfil, ship_by, payment_method, customer_name, city, address, notes, delivery_note
        FROM store_orders WHERE id = $1 AND account_id = $2`,
     [who.orderId, who.accountId],
   );
@@ -307,6 +307,8 @@ export async function invoiceForLink(t: unknown): Promise<InvoiceView | InvoiceS
       ...(discount ? { discount } : {}),
       total: Number(o.total) || 0,
       note: maskPhones(text(o.notes).trim()) || undefined,
+      /* his note for the courier (a delivered order only) */
+      deliveryNote: (!pickup && maskPhones(text(o.delivery_note).trim())) || undefined,
       policy: policy || undefined,
       phone: setup?.phone || setup?.whatsapp || undefined,
       storeAddress: [ship?.address, ship?.city ? inLang(ship.city, KNOWN_CITIES, L) : ""].filter(Boolean).join(L === "ar" ? "، " : ", ") || undefined,

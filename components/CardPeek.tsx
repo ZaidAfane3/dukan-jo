@@ -1,10 +1,32 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { Lang } from "./content";
 import { focusStyle, type Focus } from "./FocusPicker";
 import { moneyText } from "./moneyText";
 import { productsCopy } from "./productsContent";
-import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
+import { noPhotoHue, ProductPhoto, StoreToneContext } from "./storefront/NoPhoto";
+import { loadConfig } from "./storefront/storage";
+import { lightPage } from "./storefront/lightPage";
+import { legibleOn } from "./storefront/footerColors";
+import { loadSetup } from "./setup";
+
+/* The colours of his store (its design's, as StorefrontTheme sets them: --sf-primary, --sf-bg, --sf-text), so the card's
+   picture without a photo is the one his store really draws (NoPhoto StoreToneContext), never another brand's colour.
+   Read in the browser once the page is there; Bastah's starting store colours until then. */
+function useStoreColours(): React.CSSProperties {
+  const [c, setC] = useState({ primary: "#ae72ff", bg: "#f5f4f6", text: "#1f0433" });
+  useEffect(() => {
+    try {
+      const d = lightPage(loadConfig());
+      const bg = d.theme.background || "#f5f4f6";
+      setC({ primary: d.theme.primary || loadSetup()?.color || "#ae72ff", bg, text: legibleOn(d.theme.text, bg) });
+    } catch {
+      /* storage blocked: the starting colours */
+    }
+  }, []);
+  return { "--sf-primary": c.primary, "--sf-bg": c.bg, "--sf-text": c.text } as React.CSSProperties;
+}
 
 /* The product form's «كيف يظهر في المتجر؟» / "How does it look in the store?" section (the mock-up, 13 Dec 2026): the
    store's product card, always in view and filled with what he types: the first picture with its focus, the label on it,
@@ -13,6 +35,7 @@ import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
    (Until 13 Dec this was a small "!" beside each field, pointed at to see the card.) */
 export function CardPreview({ lang, values }: { lang: Lang; values: { name: string; notes: string; badge: string; category: string; price: string; sale: string; photo?: string; focus?: Focus; /* the product being edited (its placeholder's colour) */ id?: number } }) {
   const p = productsCopy[lang];
+  const colours = useStoreColours();
   const price = values.price.trim() === "" ? null : Number(values.price);
   const sale = values.sale.trim() === "" ? null : Number(values.sale);
   const amount = (n: number) => (
@@ -25,7 +48,11 @@ export function CardPreview({ lang, values }: { lang: Lang; values: { name: stri
       <div className="grid w-[186px] overflow-hidden rounded-[18px] bg-white pb-3 shadow-[0_10px_30px_-14px_rgb(var(--dark)/.3)]">
         <span className="relative block aspect-[3/4] overflow-hidden bg-dk-line">
           {/* no picture yet: the store's own placeholder, as the card will really show it */}
-          <ProductPhoto src={values.photo} hue={noPhotoHue(values.id)} className="h-full w-full" imgStyle={focusStyle(values.focus)} />
+          <span className="block h-full w-full" style={colours}>
+            <StoreToneContext.Provider value={true}>
+              <ProductPhoto src={values.photo} hue={noPhotoHue(values.id)} className="h-full w-full" imgStyle={focusStyle(values.focus)} />
+            </StoreToneContext.Provider>
+          </span>
           {values.badge.trim() && <em className="absolute start-2.5 top-2.5 rounded-full bg-brand px-[9px] py-[5px] text-[10.5px] font-semibold not-italic leading-none text-onink">{values.badge.trim()}</em>}
         </span>
         <span className="px-3 pt-2.5 text-[10.5px] text-dk-muted">{values.category.trim() || p.otherCategory}</span>

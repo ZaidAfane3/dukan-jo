@@ -18,6 +18,7 @@ import { emailNotice, emailStockNotices, notify } from "./notify";
 import { orderNoticeSoon, orderReceivedSoon } from "./orderNotices";
 import { invoiceEmailSoon } from "./invoiceEmails";
 import { cartsRecovered } from "./storeCarts";
+import { noteShopperOrder, shopperReady } from "./shoppers";
 import { readSetting, readSettings } from "./settings";
 import { customerLang } from "./storeEnglish";
 import { cardOf, cliqOpenFor, gatePays, keepCliqIfOnlyWay, storeCommission } from "./commission";
@@ -325,6 +326,9 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
      it is the answer, never a second order */
   const previous = previousAttempts(body.previous, attempt);
   const settings = await readSettings(["payment_methods", "dukkan_ship", "discount_features", "email_checkout", "product_colours"] as const);
+  /* the shoppers' accounts' tables (server/shoppers.ts), on a server that started before they existed; an order never
+     waits on a failure there (its account is linked at the next start) */
+  await shopperReady().catch(() => {});
 
   /* the owner's email about the order: sent once the order is committed (on a caller's client, the caller's COMMIT
      comes later, so no email from here) */
@@ -357,7 +361,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const setup = cleanSetup(parse(data.get("seen-setup")));
     const orderLang = await customerLang(c, id, body.lang);
     const ship = settings.dukkan_ship;
-    /* no delivery choice saved (a store from before one was asked for): Bastah Ship, as it did then (checkoutShipMode) */
+    /* no delivery choice saved: no home delivery at all (checkoutShipMode null, storeDelivery null), never Bastah Ship
+       chosen for him (owner, 16 Dec 2026); pickup still works when he allows it */
     /* his own courier delivers only once Bastah's team approved its proof (server/courierProof.ts): until then no home
        delivery with it (pickup still works), as the public store offers */
     const ownBlocked = checkoutShipMode(setup) === "own" && !(await courierApproved(c, id, setup?.shipping?.phone));
@@ -475,13 +480,13 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     const big = items.reduce((n, it) => n + Number(it.qty || 0), 0) > BIG_ORDER_ITEMS;
     /* no fee in the total because his own courier has none set (not free by his offer or a coupon): the store confirms it */
     const feeOpen = ships && fee === null && delivery === 0 && v.fulfil === "delivery" && !freeByCoupon;
-    const shipBy = !ships ? "none" : v.fulfil === "pickup" ? "pickup" : checkoutShipMode(setup) === "own" ? "own" : "dukkan";
+    const shipBy = !ships ? "none" : v.fulfil === "pickup" ? "pickup" : checkoutShipMode(setup) === "own" ? "own" : checkoutShipMode(setup) === "seen" ? "dukkan" : "none";
     const ownOption = shipBy === "own" && speed?.key && speed.name ? { id: speed.key, name: speed.name, time: speed.time } : null;
     const inserted = await c.query(
       `INSERT INTO store_orders (account_id, number, items, subtotal, discount, delivery_fee, total, coupon, fulfil,
                                  customer_name, customer_phone, customer_email, city, address, notes, payment_method, payment_status, source, attempt_key, ship_by, status, stock_taken, fee_open,
-                                 commission_bp, commission_hours, lang, discounts, customer_phone_hash, customer_email_hash, ship_level, ship_speed)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26, $27, $28)
+                                 commission_bp, commission_hours, lang, discounts, customer_phone_hash, customer_email_hash, ship_level, ship_speed, delivery_note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'test', 'storefront', $17, $18, $19, false, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)
        RETURNING id`,
       [
         /* the lines (product names, sizes) and the coupon code are the shop's own words, kept unsealed: made safe first */
@@ -502,6 +507,8 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
         shipBy === "dukkan" && speed ? speed.level : null,
         /* his own courier's option (not standard): its name and time as he wrote them then, kept with the order */
         ownOption ? JSON.stringify(plainDeep(ownOption)) : null,
+        /* the customer's note for the courier (a delivered order only: checkCheckout), private like his other details */
+        v.deliveryNote ? seal(v.deliveryNote) : null,
       ],
     );
 
@@ -522,6 +529,10 @@ export async function placeStoreOrder(slug: unknown, body: Record<string, unknow
     /* the carts this customer left on the store are recovered by this order (server/storeCarts.ts): the checkout's own
        (`cart`, its basket's key) and any other with his email or mobile, in this same transaction */
     await cartsRecovered(c, id, { key: body.cart, email: v.email, phone: v.phone, number });
+
+    /* the order is his account's, across every Bastah store, by his mobile (server/shoppers.ts): the account is made with
+       his first order. Under a savepoint: it can never stop the order. */
+    await noteShopperOrder(c, inserted.rows[0]?.id, v.phone, v.customer, v.email);
 
     /* the merchant's bell: kept only if the order is. `pay` and `fulfil` let the bell and the email say how it is paid (a
        cash order is a real order, cash on delivery or on pickup; a card or CliQ one waits for its payment), never "test":
@@ -603,6 +614,8 @@ export type MerchantStoreOrder = {
   city?: string;
   address?: string;
   note?: string;
+  /* the customer's note for the courier («ملاحظات التوصيل»), a delivered order only; left out when none */
+  deliveryNote?: string;
   pay: Payment;
   coupon?: { code: string; discount: number };
   /* what its discounts took off the products and the order (already in the total; free delivery is in `delivery`),
@@ -657,6 +670,7 @@ function merchantRow(r: Record<string, any>): MerchantStoreOrder {
     ...(r.city ? { city: String(r.city) } : {}),
     ...(r.address ? { address: String(r.address) } : {}),
     ...(r.notes ? { note: String(r.notes) } : {}),
+    ...(r.delivery_note ? { deliveryNote: String(r.delivery_note) } : {}),
     pay: r.payment_method as Payment,
     ...(r.coupon ? { coupon: { code: String(r.coupon), discount: Number(r.discount) } } : {}),
     /* an automatic discount has no code: the amount and the discounts' names come whether a code was typed or not */
@@ -748,7 +762,7 @@ export async function setStoreArchiveHours(accountId: string, hours: number | nu
 }
 
 const ROW = `id, number, created_at, status, items, subtotal, discount, discounts, delivery_fee, total, coupon, fulfil, customer_name, customer_phone,
-             customer_email, city, address, notes, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed,
+             customer_email, city, address, notes, delivery_note, payment_method, payment_status, ship_by, ship_state, ship_note, ship_at, fee_open, ship_level, ship_speed,
              board_at, CASE WHEN status = 'delivered' THEN COALESCE(delivered_at, ship_at, updated_at) END AS done_at`;
 
 /** How many store orders the Orders page asks for at a time */

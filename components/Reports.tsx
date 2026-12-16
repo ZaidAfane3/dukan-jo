@@ -1,7 +1,9 @@
 "use client";
 
 import { demoActive } from "./demoSandbox";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { DateRangePicker } from "./dash/DatePicker";
+import { EmptyState } from "./dash/EmptyState";
 import { brandName, content, type Content, type ReportWidget, dateLocale } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { usePrefs } from "./Prefs";
@@ -147,7 +149,7 @@ function Delta({ value }: { value: number | null }) {
       </span>
     );
   }
-  const tone = value > 0 ? "bg-emerald-500/15 text-emerald-600" : value < 0 ? "bg-rose-500/15 text-rose-600" : "bg-fg/10 text-muted";
+  const tone = value > 0 ? "bg-success-tint text-success" : value < 0 ? "bg-rose-500/15 text-rose-600" : "bg-fg/10 text-muted";
   return (
     <span dir="ltr" className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${tone}`}>
       {/* no change: just 0%, no arrow pointing up or down */}
@@ -191,7 +193,7 @@ function HelpTip({ id, info }: { id?: HelpKey; info?: HelpInfo }) {
           <span className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-soft px-3 py-2 text-xs font-semibold">
             {h.formula.map((part, i) =>
               part === "=" || part === "+" || part === "−" || part === "×" || part === "÷" ? (
-                <span key={i} aria-hidden className={part === "−" ? "text-rose-500" : part === "+" ? "text-emerald-600" : part === "×" || part === "÷" ? "text-sky-500" : "text-muted"}>{part}</span>
+                <span key={i} aria-hidden className={part === "−" ? "text-rose-500" : part === "+" ? "text-success" : part === "×" || part === "÷" ? "text-primary" : "text-muted"}>{part}</span>
               ) : (
                 <span key={i}>{part}</span>
               ),
@@ -296,7 +298,7 @@ function GenericReport({
         const items = w.items && tourProducts.length && (w.id === "i-wish" || w.id === "i-req") ? tourProducts : w.items;
         const d = widgetData({ ...w, items }, section, wi, range, seed, sample);
         const collapsed = w.kind === "list" && !!items && items.length > SHORT_LIST && !opened[w.id];
-        const tone = w.tone === "bad" ? "text-rose-500" : w.tone === "good" ? "text-emerald-600" : "text-primary";
+        const tone = w.tone === "bad" ? "text-rose-500" : w.tone === "good" ? "text-success" : "text-primary";
         const max = Math.max(...d.rows, 1);
         const total = d.rows.reduce((x, y) => x + y, 0);
         const empty = (w.kind === "list" || w.kind === "breakdown" || w.kind === "ratelist") && total === 0;
@@ -355,7 +357,7 @@ function GenericReport({
 
               {(w.kind === "list" || w.kind === "breakdown" || w.kind === "ratelist") &&
                 (empty ? (
-                  <p className="flex flex-1 items-center justify-center py-8 text-center text-sm text-muted">{r.noData}</p>
+                  <EmptyState compact icon="reports" hint={r.noData} className="flex-1" />
                 ) : (
                   <ul className="space-y-4">
                     {items?.map((name, i) => (collapsed && i >= SHORT_LIST ? null : (
@@ -562,7 +564,7 @@ function Bars({ rows, logos }: { rows: { label: string; value: number; shown?: s
   const { lang } = usePrefs();
   const [open, setOpen] = useState(false);
   const max = Math.max(...rows.map((x) => x.value), 1);
-  if (!rows.some((x) => x.value > 0)) return <p className="flex flex-1 items-center justify-center py-8 text-center text-sm text-muted">{content[lang].reports.noData}</p>;
+  if (!rows.some((x) => x.value > 0)) return <EmptyState compact icon="reports" hint={content[lang].reports.noData} className="flex-1" />;
   return (
     <>
       <ul className="space-y-4">
@@ -592,16 +594,7 @@ function Bars({ rows, logos }: { rows: { label: string; value: number; shown?: s
 function NotTrackedPanel({ note }: { note: string }) {
   const { lang } = usePrefs();
   return (
-    <div className="flex flex-col items-center rounded-2xl bg-card p-10 text-center shadow-sm ring-1 ring-fg/10">
-      <span className="grid h-16 w-16 place-items-center rounded-3xl bg-soft text-muted">
-        <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 7v5l3 2" />
-        </svg>
-      </span>
-      <p className="mt-4 font-bold">{real[lang].notTracked}</p>
-      <p className="mt-1 max-w-md text-sm text-muted">{note}</p>
-    </div>
+    <EmptyState icon="clock" title={real[lang].notTracked} hint={note} />
   );
 }
 
@@ -698,22 +691,24 @@ function VisitorsEmpty() {
   const [slug, setSlug] = useState("");
   useEffect(() => setSlug(loadSetup()?.slug ?? ""), []);
   return (
-    <div className="flex flex-col items-center rounded-2xl bg-card p-10 text-center shadow-sm ring-1 ring-fg/10">
-      <span className="grid h-16 w-16 place-items-center rounded-3xl bg-soft text-primary">
-        <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0" />
-        </svg>
-      </span>
-      <p className="mt-4 font-bold">{v.emptyTitle}</p>
-      <p className="mt-1 max-w-md text-sm text-muted">{v.emptyHint}</p>
-      <p className="mt-2 max-w-md text-xs text-muted">{v.ownVisits}</p>
-      {slug && (
-        <p className="mt-4 text-sm">
-          <span className="text-muted">{v.shareLink}: </span>
-          <a href={storeUrl(slug)} target="_blank" rel="noopener noreferrer" dir="ltr" className="font-semibold text-primary hover:underline">{storeAddress(slug)}</a>
-        </p>
-      )}
-    </div>
+    <EmptyState
+      icon="users"
+      title={v.emptyTitle}
+      hint={
+        <>
+          {v.emptyHint}
+          <span className="mt-2 block text-xs">{v.ownVisits}</span>
+        </>
+      }
+      action={
+        slug ? (
+          <p className="text-sm">
+            <span className="text-muted">{v.shareLink}: </span>
+            <a href={storeUrl(slug)} target="_blank" rel="noopener noreferrer" dir="ltr" className="font-semibold text-primary hover:underline">{storeAddress(slug)}</a>
+          </p>
+        ) : null
+      }
+    />
   );
 }
 
@@ -915,10 +910,7 @@ function CartsReport({ range }: { range: number }) {
     );
   if (sums.count === 0)
     return (
-      <div className="flex flex-col items-center gap-4 rounded-2xl bg-card p-10 text-center shadow-sm ring-1 ring-fg/10">
-        <p className="font-bold">{r.abandoned.empty}</p>
-        {link}
-      </div>
+      <EmptyState icon="carts" title={r.abandoned.empty} action={link} />
     );
   const card = (id: string, info: HelpInfo, body: React.ReactNode) => (
     <RealCard key={id} id={id} info={info} busy={busy} refresh={refresh}>
@@ -931,7 +923,7 @@ function CartsReport({ range }: { range: number }) {
         {card("rab-count", r.help.abandoned, <Stat><span dir="ltr"><AnimatedNumber value={sums.count} /></span></Stat>)}
         {/* what is still in the carts no order has ended yet */}
         {card("rab-lost", r.help.lostRevenue, <Stat tone="text-rose-500"><Money value={sums.openValue} currency={cur} /></Stat>)}
-        {card("rab-rate", r.help.recovery, <Rate value={sums.recovered} tone="text-emerald-600" labels={[r.abandoned.rows[0], r.abandoned.cards[0]]} a={sums.recoveredCarts} b={sums.count} />)}
+        {card("rab-rate", r.help.recovery, <Rate value={sums.recovered} tone="text-success" labels={[r.abandoned.rows[0], r.abandoned.cards[0]]} a={sums.recoveredCarts} b={sums.count} />)}
         {card("rab-sent", w.cartsReminders, <Stat><span dir="ltr"><AnimatedNumber value={sums.remindersSent} /></span></Stat>)}
       </div>
       {link}
@@ -976,7 +968,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
           "ro-day",
           w.byDay,
           o.all === 0 ? (
-            <p className="flex flex-1 items-center justify-center py-8 text-center text-sm text-muted">{r.noData}</p>
+            <EmptyState compact icon="trend" hint={r.noData} className="flex-1" />
           ) : (
             <div>
               <div dir="ltr" className="flex h-36 items-end gap-1" role="img" aria-label={w.byDay.title}>
@@ -1008,8 +1000,8 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     return (
       <div className={grid}>
         {card("rc-all", w.customers, <Stat delta={percentChange(c.customers, before.customers)} note={c.unknown ? w.noContact.replace("{n}", String(c.unknown)) : undefined}><span dir="ltr"><AnimatedNumber value={c.customers} /></span></Stat>)}
-        {card("rc-new", w.newCustomers, <Stat delta={percentChange(c.newCustomers, before.newCustomers)} tone="text-emerald-600"><span dir="ltr"><AnimatedNumber value={c.newCustomers} /></span></Stat>)}
-        {card("rc-return", w.returning, <Rate value={rate} tone="text-emerald-600" labels={w.returningItems} a={c.repeat} b={c.customers} />)}
+        {card("rc-new", w.newCustomers, <Stat delta={percentChange(c.newCustomers, before.newCustomers)} tone="text-success"><span dir="ltr"><AnimatedNumber value={c.newCustomers} /></span></Stat>)}
+        {card("rc-return", w.returning, <Rate value={rate} tone="text-success" labels={w.returningItems} a={c.repeat} b={c.customers} />)}
         {card("rc-top", w.top, <Bars rows={c.top.map((x) => ({ label: x.name, value: x.orders, shown: `${w.ordersN(x.orders)} · ${money2(x.spent)}` }))} />, true)}
       </div>
     );
@@ -1024,7 +1016,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
     return (
       <div className={grid}>
         {card("rp-methods", w.methods, <Bars rows={keys.map((k) => ({ label: w.pays[k], value: p[k].count, shown: `${p[k].count} · ${money2(p[k].sum)}` }))} logos={keys.map((k) => logos[k])} />, false)}
-        {card("rp-online", w.electronic, <Rate value={known ? Math.round((online / known) * 1000) / 10 : 0} tone="text-emerald-600" labels={w.electronicItems} a={online} b={known} />)}
+        {card("rp-online", w.electronic, <Rate value={known ? Math.round((online / known) * 1000) / 10 : 0} tone="text-success" labels={w.electronicItems} a={online} b={known} />)}
       </div>
     );
   }
@@ -1052,7 +1044,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
             ))}
           </ul>
         ) : (
-          <p className="flex flex-1 items-center justify-center py-8 text-center text-sm text-muted">{r.noData}</p>
+          <EmptyState compact icon="products" hint={r.noData} className="flex-1" />
         ),
       )}
     </div>
@@ -1070,7 +1062,7 @@ function RealReport({ section, range, data, span, prev, busy, refresh, signedIn 
 /* the page's periods: «7 أيام», «30 يوماً» (chosen first, as in the mock-up), «السنة» (the last 365 days) */
 const PERIOD_KINDS: RangeKind[] = [0, 1, 3];
 
-/* The page's icons, two-tone like every Bastah icon (the mock-up's ico + TINT): an espresso line over one pale shape */
+/* The page's icons, two-tone like every Bastah icon (the mock-up's ico + TINT): a Dark line over one pale shape */
 const ICON = {
   reports: { d: "M4 9V22M12 2V22M20 16V22", tint: "M10.5 2h3v20h-3Z" },
   trend: { d: "M2 17L8.5 10.5L13.5 15.5L21.4 7.6M16 7H21.5C21.7761 7 22 7.22386 22 7.5V13", tint: "M2 17l6.5-6.5 5 5L21.4 7.6V21H2Z" },
@@ -1139,7 +1131,7 @@ function DailySales({ orders, now, lang }: { orders: CountedOrder[]; now: Date; 
         </span>
       </div>
       {max === 0 ? (
-        <div className="rp-none">{w.noData}</div>
+        <EmptyState compact icon={<Ico k="trend" size={32} />} hint={w.noData} className="rp-chartempty" />
       ) : (
         <div className="rp-chartwrap">
           <svg
@@ -1237,7 +1229,8 @@ function Payments({ orders, span, lang }: { orders: CountedOrder[]; span: Span; 
           <div>
             <div>
               <b>{total.toLocaleString("en-US")}</b>
-              <small>{w.ordersUnit}</small>
+              {/* "1 order", not "1 orders" (Arabic keeps «طلب» under any number) */}
+              <small>{lang === "en" && total === 1 ? "order" : w.ordersUnit}</small>
             </div>
           </div>
         </div>
@@ -1266,7 +1259,7 @@ function BestSellers({ orders, products, span, lang, wide }: { orders: CountedOr
     <section className={`rp-card ${wide ? "" : "rp-s5"} rp-reveal`} style={{ animationDelay: "0.25s", ...(wide ? { gridColumn: "span 12" } : {}) }}>
       <h2 style={{ marginBottom: 12 }}>{w.best}</h2>
       {top.length === 0 ? (
-        <div className="rp-none">{w.noData}</div>
+        <EmptyState compact icon={<Ico k="box" size={32} />} hint={w.noData} />
       ) : (
         top.map((t, i) => {
           const pic = byName.get(t.name)?.images?.[0];
@@ -1293,11 +1286,104 @@ function BestSellers({ orders, products, span, lang, wide }: { orders: CountedOr
   );
 }
 
+/* ---------- «فترة مخصصة» / "Custom range": the period's fourth choice, a start and an end day he picks ---------- */
+
+/** A custom range: two local days, YYYY-MM-DD (the date picker's own format); a single day has from = to */
+type DayRange = { from: string; to: string };
+const CUSTOM = 3;
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const dayOf = (s: string) => {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+/** The range's whole days, as rangeSpan gives the fixed periods (from the start of the first day to the end of the last),
+    and the period just before it of the same number of days (a range of 10 days compares with the 10 days before it).
+    Built from the calendar, not by adding 24 hours, so a clock change does not shift a day. */
+function customSpans(r: DayRange): { span: Span; prev: Span } {
+  const a = dayOf(r.from);
+  const b = dayOf(r.to);
+  const days = Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getTime() - a.getTime()) / 86_400_000);
+  const span = { from: a.getTime(), to: new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getTime() };
+  return { span, prev: { from: new Date(a.getFullYear(), a.getMonth(), a.getDate() - days).getTime(), to: span.from } };
+}
+
+/* The custom range's popover, under the period switch (as the Wallet's range): the shared date picker's start / end pair
+   (components/dash/DatePicker.tsx, easyui's Date Picker motion), its calendar opened straight away on the start. Both
+   days picked: the range is used and the popover closes; Escape, or a press outside it, closes it and keeps the period
+   as it was. The focus goes back to the «فترة مخصصة» choice. */
+function CustomRange({ lang, min, max, onPick, onClose }: { lang: "ar" | "en"; min?: string; max: string; onPick: (r: DayRange) => void; onClose: (focusBack: boolean) => void }) {
+  const w = reportsCopy[lang];
+  const box = useRef<HTMLDivElement>(null);
+  /* each opening starts empty (the range in use stays on the switch): the first day picked is the start, the second the
+     end, so a new start is never applied with the old end */
+  const [draft, setDraft] = useState({ start: "", end: "" });
+  const done = useRef(false);
+  const timer = useRef(0);
+
+  useEffect(() => {
+    /* the calendar opens on the start field at once; registered before the calendar's own listeners, so one Escape
+       closes the calendar and this popover together */
+    box.current?.querySelector<HTMLButtonElement>(".dk-dp-field")?.click();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onClose(true);
+    };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      /* the calendar is drawn in a portal; the period switch's own presses are its own (the choice toggles the popover) */
+      if (t?.closest?.(".dk-dp-pop") || box.current?.parentElement?.contains(t)) return;
+      onClose(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onDown, true);
+      window.clearTimeout(timer.current);
+    };
+  }, [onClose]);
+
+  return (
+    <div ref={box} className="rp-range" role="dialog" aria-label={w.customTitle}>
+      <p>{w.customTitle}</p>
+      {/* above the pair: the calendar hangs from the pair and would cover anything under it */}
+      <small>{w.customHint}</small>
+      <DateRangePicker
+        lang={lang}
+        start={draft.start}
+        end={draft.end}
+        min={min}
+        max={max}
+        labels={{ start: w.customStart, end: w.customEnd }}
+        className="rp-dr"
+        onChange={(r) => {
+          setDraft(r);
+          if (!r.start || !r.end || done.current) return;
+          /* both days picked: a short beat so the calendar's pill lands, then the page shows the range */
+          done.current = true;
+          window.clearTimeout(timer.current);
+          timer.current = window.setTimeout(() => {
+            onPick({ from: r.start, to: r.end });
+            onClose(true);
+          }, 200);
+        }}
+      />
+    </div>
+  );
+}
+
 function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
   const w = reportsCopy[lang];
   const rtl = lang === "ar";
   const features = usePublicSettings().reports_features;
+  /* 0–2: the fixed periods (PERIOD_KINDS), 3: the custom range */
   const [period, setPeriod] = useState(1);
+  /* the custom range picked, kept while he is on the page (the fixed periods aren't saved either) */
+  const [custom, setCustom] = useState<DayRange | null>(null);
+  const [picking, setPicking] = useState(false);
+  const periodBox = useRef<HTMLDivElement>(null);
   const [panel, setPanel] = useState<PanelKind>(null);
   const data = useStoreOrders();
   const visits = useStoreVisits();
@@ -1305,10 +1391,26 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
 
   /* "now" moves on with each read of the orders (every minute), so a page left open past midnight follows the new day */
   const now = data.at ?? new Date();
-  const kind = PERIOD_KINDS[period];
-  const span = rangeSpan(kind, now);
-  const prev = previousSpan(kind, now);
+  const kind = PERIOD_KINDS[period === CUSTOM ? 1 : period];
+  const customOn = period === CUSTOM && !!custom;
+  const { span, prev } = customOn ? customSpans(custom!) : { span: rangeSpan(kind, now), prev: previousSpan(kind, now) };
   const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  /* the custom range's limits: no day after today, none before the store's first order (any past day when it has none) */
+  const today = isoDay(now);
+  const firstOrder = useMemo(() => {
+    let t = Infinity;
+    for (const o of data.orders) if (o.created > 0 && o.created < t) t = o.created;
+    return Number.isFinite(t) ? isoDay(new Date(Math.min(t, now.getTime()))) : undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.orders]);
+  const closePicker = useCallback((focusBack: boolean) => {
+    setPicking(false);
+    if (focusBack) requestAnimationFrame(() => periodBox.current?.querySelector<HTMLButtonElement>(`[data-v="${CUSTOM}"]`)?.focus({ preventScroll: true }));
+  }, []);
+  const periodOptions: ["0" | "1" | "2" | "3", string][] = [
+    ...w.periods.map((t, i) => [String(i) as "0" | "1" | "2", t] as ["0" | "1" | "2", string]),
+    ["3", custom ? w.rangeText(dayOf(custom.from), dayOf(custom.to)) : w.custom],
+  ];
 
   const figures = useMemo(() => {
     const placed = (s: Span) => data.orders.filter((o) => o.created > 0 && o.created >= s.from && o.created < s.to && !isTestOrder(o)).length;
@@ -1325,7 +1427,7 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
       customers: { value: fresh[0], delta: d(fresh[0], fresh[1]) },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.orders, data.products, visits.stats, period, dayKey]);
+  }, [data.orders, data.products, visits.stats, span.from, span.to, prev.from, prev.to]);
 
   const activity = useMemo(
     () => activityData(data.orders, visits.stats?.history ?? null, visits.stats?.weekHours ?? null, now),
@@ -1378,7 +1480,42 @@ function ReportsOverview({ lang }: { lang: "ar" | "en" }) {
         </div>
         <div className="rp-bar">
           {/* PARITY: use Pill (the gliding pill) */}
-          <Seg label={w.periodLabel} rtl={rtl} value={String(period) as "0" | "1" | "2"} onPick={(v) => setPeriod(Number(v))} options={w.periods.map((t, i) => [String(i) as "0" | "1" | "2", t])} />
+          {/* the fourth choice, «فترة مخصصة», opens the date picker's start / end pair each time it is pressed (Enter or
+              Space too); the arrow keys move onto it without opening when a range is already picked */}
+          <div
+            ref={periodBox}
+            className="rp-period"
+            onClickCapture={(e) => {
+              if ((e.target as Element).closest(`[data-v="${CUSTOM}"]`)) setPicking((o) => !o);
+            }}
+          >
+            <Seg
+              label={w.periodLabel}
+              rtl={rtl}
+              value={String(period) as "0" | "1" | "2" | "3"}
+              onPick={(v) => {
+                const n = Number(v);
+                if (n !== CUSTOM) {
+                  setPeriod(n);
+                  setPicking(false);
+                } else if (custom) setPeriod(CUSTOM);
+                else setPicking(true);
+              }}
+              options={periodOptions}
+            />
+            {picking && (
+              <CustomRange
+                lang={lang}
+                min={firstOrder}
+                max={today}
+                onPick={(r) => {
+                  setCustom(r);
+                  setPeriod(CUSTOM);
+                }}
+                onClose={closePicker}
+              />
+            )}
+          </div>
           {/* the owner's decision (decisions-later.md, Reports 12): the old side menu's sections become this one button,
               not open yet */}
           <span className="rp-btn rp-btn--soon" aria-disabled="true">
@@ -1566,7 +1703,7 @@ function SectionReports() {
   const cards: { id: WidgetId; help: HelpKey; title: string; value: number | null; slot: number; color: string; badge?: boolean; delta?: number | null; info?: HelpInfo; notes?: string[] }[] = [
     { id: "net", help: "netSales", title: r.cards[0], value: net, slot: 1, color: "text-primary" },
     { id: "sales", help: "totalSales", title: r.cards[1], value: figures.sales, slot: 2, color: "text-primary", badge: true },
-    { id: "profit", help: "netProfit", title: r.cards[2], value: profit, slot: 3, color: "text-emerald-600" },
+    { id: "profit", help: "netProfit", title: r.cards[2], value: profit, slot: 3, color: "text-success" },
     { id: "costs", help: "totalCosts", title: r.cards[3], value: costs, slot: 4, color: "text-rose-500" },
   ];
 
@@ -1574,13 +1711,13 @@ function SectionReports() {
   const rows: { help: HelpKey; label: string; value: number | null; tone: string; slot: number; delta?: number | null; note?: string; href?: string; info?: HelpInfo }[] = [
     { help: "totalSales", label: r.rows[0], value: figures.sales, tone: "", slot: 5 },
     { help: "discounts", label: r.rows[1], value: figures.discounts, tone: "text-rose-500", slot: 6 },
-    { help: "netSales", label: r.rows[2], value: net, tone: "text-emerald-600", slot: 7 },
+    { help: "netSales", label: r.rows[2], value: net, tone: "text-success", slot: 7 },
     { help: "cogs", label: r.rows[3], value: figures.cogs, tone: "text-rose-500", slot: 8 },
     { help: "shipping", label: r.rows[4], value: figures.shipping, tone: "text-rose-500", slot: 9 },
     { help: "taxes", label: r.rows[5], value: figures.taxes, tone: "text-rose-500", slot: 10 },
     { help: "fees", label: r.rows[6], value: figures.fees, tone: "text-rose-500", slot: 11 },
     { help: "totalCosts", label: r.rows[7], value: costs, tone: "text-rose-500", slot: 12 },
-    { help: "netProfit", label: r.rows[8], value: profit, tone: "text-emerald-600", slot: 13 },
+    { help: "netProfit", label: r.rows[8], value: profit, tone: "text-success", slot: 13 },
   ];
 
   if (realNow && realPrev) {
@@ -1634,7 +1771,7 @@ function SectionReports() {
   const abCards: { id: WidgetId; help: HelpKey; title: string; node: React.ReactNode; color: string; slot: number; badge?: boolean }[] = [
     { id: "ab1", help: "abandoned", title: r.abandoned.cards[0], node: <AnimatedNumber value={ab.count} />, color: "text-primary", slot: 21, badge: true },
     { id: "ab2", help: "lostRevenue", title: r.abandoned.cards[1], node: <Money value={ab.lost} currency={cur} />, color: "text-rose-500", slot: 22 },
-    { id: "ab3", help: "recovery", title: r.abandoned.cards[2], node: <span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span>, color: "text-emerald-600", slot: 23 },
+    { id: "ab3", help: "recovery", title: r.abandoned.cards[2], node: <span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span>, color: "text-success", slot: 23 },
   ];
 
   const abandonedView = (
@@ -1669,7 +1806,7 @@ function SectionReports() {
             <RefreshButton busy={!!busy.ab4} onClick={() => refresh("ab4")} label={r.refresh} />
           </div>
           {ab.count === 0 ? (
-            <p className="py-10 text-center text-sm text-muted">{r.abandoned.empty}</p>
+            <EmptyState compact icon="carts" hint={r.abandoned.empty} className="mt-5" />
           ) : (
             <ul className={`mt-5 space-y-4 transition-opacity duration-300 ${busy.ab4 ? "opacity-40" : ""}`}>
               {productNames.map((name, i) => (!topOpen && i >= SHORT_LIST ? null : (
@@ -1699,7 +1836,7 @@ function SectionReports() {
           <div className={`mt-5 transition-opacity duration-300 ${busy.ab5 ? "opacity-40" : ""}`}>
             <div className="flex items-center justify-between gap-3">
               <Delta value={change(seed, 24, sample)} />
-              <p className="dk-kpi dk-kpi-lg text-4xl text-emerald-600"><span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span></p>
+              <p className="dk-kpi dk-kpi-lg text-4xl text-success"><span dir="ltr"><AnimatedNumber value={ab.rate} decimals={pctDecimals(ab.rate)} />%</span></p>
             </div>
             <div className="mt-4 h-3 overflow-hidden rounded-full bg-fg/10" role="progressbar" aria-valuenow={ab.rate} aria-valuemin={0} aria-valuemax={100}>
               <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${Math.min(ab.rate * 4, 100)}%` }} />

@@ -14,7 +14,7 @@ import { offerUndo } from "./undo";
 /* A saved amount as the box shows it when the product opens: two decimals like the mock-up ("38.00"), three when it has fils */
 export const amountText = (n: number | null) => (n === null ? "" : Number.isInteger(n * 100) ? n.toFixed(2) : String(n));
 
-/* ---------- icons: the mock-up's Keyline icons, two-tone (the icon rule: espresso line, one cream-orange shape) ---------- */
+/* ---------- icons: the mock-up's Keyline icons, two-tone (the icon rule: Dark line, one Lavender-tint shape) ---------- */
 export function Ico({ d, tint, size = 20 }: { d: string; tint?: string; size?: number }) {
   return (
     <svg className="pp-i2" viewBox="0 0 24 24" width={size} height={size} fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
@@ -35,7 +35,7 @@ export const IC = {
 };
 export const XIcon = () => <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 7L17 17M17 7L7 17" /></svg>;
 
-/** A field's label, with the orange * when it must be filled */
+/** A field's label, with the purple * when it must be filled */
 export function Lbl({ id, children, required = false, opt }: { id?: string; children: React.ReactNode; required?: boolean; opt?: string }) {
   const inner = (
     <>

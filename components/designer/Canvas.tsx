@@ -317,7 +317,7 @@ export const Canvas = memo(function Canvas({ lang, reveal, frameOn = null, child
           {/* The name tag of a selected element sits over the store's header, so the first element's tag is not hidden under it */}
           <div ref={frame} className="absolute start-0 top-0 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10 [&_[data-sf]>div>span:last-child]:z-30" style={{ width: BASE, transform: `scale(${zoom})`, transformOrigin: "top left" }}>
             {children}
-            {/* what the open settings change: the same teal outline and name tag as a selected block */}
+            {/* what the open settings change: the same purple outline and name tag as a selected block */}
             {mark && (
               <>
                 <span aria-hidden data-spot-mark className="pointer-events-none absolute z-40 rounded-[10px] ring-2 ring-primary transition-[top,left,width,height] duration-200" style={{ top: mark.top, left: mark.left, width: mark.width, height: mark.height }} />

@@ -103,7 +103,7 @@ function useOpenNeeds() {
      before the setup asked for every step is never shown as closed by it) */
   const setupLeft = sell.read && setupComesFirst(sell.missing) ? Math.max(1, sell.why.steps?.length ?? SETUP_STEPS) : 0;
   /* and while they are left, what it needs is everything going live the first time needs (the steps included) */
-  const needs = !setupLeft && storeIsLive() ? liveMissing(sell.missing, sell.shipDefault) : sell.missing;
+  const needs = !setupLeft && storeIsLive() ? liveMissing(sell.missing) : sell.missing;
   return { read: sell.read, needs, why: sell.why, setupLeft };
 }
 
@@ -201,7 +201,7 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
         className={`flex w-full items-center justify-between gap-3 text-start text-sm ${disabled ? "cursor-not-allowed opacity-40" : cantOpen || setupFirst ? "cursor-not-allowed" : saving ? "cursor-wait" : ""}`}
       >
         <span className="flex min-w-0 items-start gap-3">
-          <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${open && !waiting ? "bg-emerald-500" : "bg-amber-500"}`} />
+          <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${open && !waiting ? "bg-success" : "bg-amber-500"}`} />
           <span className="min-w-0">
             <span className="block font-semibold">{setupFirst ? w.setupFirst : waiting ? w.notLive : open ? w.open : w.paused}</span>
             <span aria-live="polite" className="block text-xs text-muted">{saving ? w.saving : setupFirst ? w.stepsLeft(sell.setupLeft, SETUP_STEPS) : waiting ? w.notLiveHint : open ? w.openHint : w.pausedHint}</span>

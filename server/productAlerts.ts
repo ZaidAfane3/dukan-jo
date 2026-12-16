@@ -8,7 +8,7 @@ import { readSetting } from "./settings";
 
 /** The alert fields of a product, and what a new product starts with (the mock-up's: warn at 3 pieces by WhatsApp, tell
     customers by email once more than 15 are back) */
-export const ALERT_FIELDS = ["lowAt", "lowBy", "restockMin", "restockBy"] as const;
+export const ALERT_FIELDS = ["lowAt", "lowBy", "restockMin", "restockBy", "alertsOff"] as const;
 export const ALERT_START = { lowAt: 3, lowBy: "whatsapp", restockMin: 15, restockBy: "email" } as const;
 
 type Obj = Record<string, unknown>;
@@ -36,7 +36,8 @@ export async function keepAlertsWhenOff(c: { query: PoolClient["query"] }, accou
     const was = before.get(p.id);
     const next: Obj = { ...p };
     for (const k of ALERT_FIELDS) {
-      const keep = was ? was[k] : ALERT_START[k];
+      /* (a new product starts with its notifications on: no alertsOff) */
+      const keep = was ? was[k] : (ALERT_START as Record<string, unknown>)[k];
       if (keep === undefined) delete next[k];
       else next[k] = keep;
     }

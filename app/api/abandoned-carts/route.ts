@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
      GET /api/abandoned-carts?range=0|1|2              the last 7 days, the last 30 days, this month, newest first:
                                                        { carts, next, count, recovered (a percent), average,
                                                          open, openValue, recoveredCarts, remindersSent,
-                                                         reminded, notReminded, remindable }
+                                                         reminded, notReminded, auto: { on } }
+                                                       (each cart with its automatic reminders' state, auto)
      GET /api/abandoned-carts?range=...&before=<next>  the page after that one ("Show more") */
 export const GET = merchantRoute(async (req, me) => {
   const sp = req.nextUrl.searchParams;

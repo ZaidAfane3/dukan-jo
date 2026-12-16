@@ -9,7 +9,7 @@
    about 6 months), and by hour (the last 30 days, a row per weekday, a column per hour). Three measures: the store's
    orders (every order placed, card or CliQ test orders left out: storeNumbers.ts), its sales (what the orders that count
    as sales brought in) and its visits (counted by the server: server/storeVisits.ts). Cells take 5 shades of the brand
-   orange by quarters of the non-empty values. Hover, tap or the arrow keys show a cell's value in a tooltip that follows
+   Lavender by quarters of the non-empty values. Hover, tap or the arrow keys show a cell's value in a tooltip that follows
    on a spring, with a ring around the cell (and, by hour, its row and column lit); Esc lets go. The cells come in one
    after another when the card opens or a switch changes, unless the visitor asked for less motion. */
 
@@ -17,6 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { reportsCopy } from "./reportsContent";
 import { isTestOrder, saleState, type CountedOrder } from "./storeNumbers";
 import { merchantMoney } from "./moneyText";
+import { EmptyState } from "./dash/EmptyState";
 
 const DAY = 86_400_000;
 const MIX = [0, 28, 52, 76, 100];
@@ -401,14 +402,17 @@ export function ReportsActivity({ data, lang, campaignsHref }: { data: ActivityD
       </div>
       <div ref={body}>
         {empty ? (
-          <div className="rp-none">
-            {/* the 48 px two-tone clock of the mock-up's empty state */}
-            <svg className="rp-tt" viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <EmptyState
+            compact
+            icon={
+            /* the two-tone clock of the mock-up's empty state */
+            <svg className="rp-tt" viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path className="tn" d="M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z" />
               <path d="M12 6L12 12L17 12M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2Z" />
             </svg>
-            {w.empty}
-          </div>
+            }
+            hint={w.empty}
+          />
         ) : (
           <>
             <div className="rp-hm-sum">

@@ -158,7 +158,7 @@ export function menuEntries(lang: "en" | "ar", tour = false): MenuEntry[] {
         { label: ar ? "الصفحات" : "Pages", href: "/pages/mine" },
       ],
     },
-    /* Bastah's guides and news (/from-dukkan) open from the bell's panel and the profile menu, not from here */
+    /* Bastah's guides and news (/from-bastah) open from the bell's panel and the profile menu, not from here */
     { key: "reports", label: nav[6], icon: tt("reports"), href: "/reports", section: "reports" },
   ];
 }
@@ -504,7 +504,7 @@ function NotificationBell({ seenAt }: { seenAt: number | null }) {
           setTab={setTab}
           unread={unread}
           onMarkAll={markAllRead}
-          moreHref={tour ? undefined : "/from-dukkan"}
+          moreHref={tour ? undefined : "/from-bastah"}
           onPick={(id) => {
             const item = shown.find((x) => x.id === id);
             if (item) pick(item);

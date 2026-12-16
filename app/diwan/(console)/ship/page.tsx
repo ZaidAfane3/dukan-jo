@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { LEVEL_NAMES, LIMITS, shipCityOf, SHIP_LEVELS, type Bi, type DukkanShip, type FastLevel, type ShipLevels, type ShipSpeed } from "@/components/diwan/platformSettings";
 import { hourWords, LockMark, SpeedArt } from "@/components/ShipSpeed";
 import { Dialog } from "@/components/diwan/dialogs";
-import { area, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
+import { Empty, area, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
 import { useSaveState, type SaveState } from "@/components/StatefulButton";
 import { ShipSkeleton } from "@/components/diwan/skeletons";
 import { useUrlParam } from "@/components/diwan/shopBits";
@@ -234,7 +234,9 @@ function PriceCard({ d, onSaved }: { d: Data; onSaved: () => void }) {
           ))}
         </ul>
       ) : d.historyGap ? null : (
-        <p className="mt-2 text-sm text-muted">{t("The price has not been changed yet.", "لم يتغير السعر بعد.")}</p>
+        <div className="mt-2">
+          <Empty title={t("The price has not been changed yet.", "لم يتغير السعر بعد.")} compact />
+        </div>
       )}
       {next && (
         <div className="mt-3 flex flex-col items-start gap-1">
@@ -865,7 +867,10 @@ function Stores({ total }: { total: number }) {
           <h2 className="text-base font-bold">{t("Stores using Bastah Ship", "المتاجر التي تستخدم شحن بسطة")} <span className="font-normal text-muted">({f.num(total)})</span></h2>
           <p className="mt-0.5 text-sm text-muted">{t("Newest first. Search by store name or link, or an owner's full email or mobile.", "الأحدث أولًا. ابحث باسم المتجر أو رابطه، أو بالبريد أو الجوال الكامل للمالك.")}</p>
         </div>
-        <input type="search" aria-label={t("Search stores", "ابحث في المتاجر")} placeholder={t("Search stores", "ابحث في المتاجر")} className={`${field} w-full sm:w-72`} value={typed} onChange={(x) => setTyped(x.target.value)} />
+        {/* no store delivers with Bastah Ship at all: no search until there is one (owner, 16 Dec 2026) */}
+        {!(total === 0 && !typed && !q) && (
+          <input type="search" aria-label={t("Search stores", "ابحث في المتاجر")} placeholder={t("Search stores", "ابحث في المتاجر")} className={`${field} w-full sm:w-72`} value={typed} onChange={(x) => setTyped(x.target.value)} />
+        )}
       </div>
       {s.error ? (
         <p role="alert" className={`${card} text-sm text-red-600`}>{t("The stores couldn't be loaded.", "تعذّر تحميل المتاجر.")} <button type="button" className="font-semibold underline" onClick={s.reload}>{t("Try again", "حاول مجددًا")}</button></p>

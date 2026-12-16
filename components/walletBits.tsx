@@ -1,5 +1,6 @@
 import { BastahLogo } from "./BastahLogo";
 import { dateLocale } from "./content";
+import { StackToast, ToastHost } from "./dash/Toast";
 
 /* The Wallet's small shared pieces (components/Wallet.tsx and its objection pop-up, components/WalletObjection.tsx): the
    amounts as the mock-up writes them, the two-tone icons, the pop-ups' grow-and-shrink motion, the pay-by time and the
@@ -10,7 +11,7 @@ export type Lang = "ar" | "en";
 /** An amount as the mock-up writes it: two decimals, thousands with commas, Latin digits ("2,459.92") */
 export const money = (n: number) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/* ---------- two-tone icons (the icon rule: espresso line, one cream-orange shape; tokens in wallet.css) ---------- */
+/* ---------- two-tone icons (the icon rule: Dark line, one Lavender-tint shape; tokens in wallet.css) ---------- */
 /** `tint`: the one filled shape, drawn first; `d`: the lines */
 export function TT({ tint, d, size = 24 }: { tint?: string; d: string[]; size?: number }) {
   return (
@@ -101,23 +102,17 @@ export const WalletGlyph = () => (
 );
 
 /* ---------- a short toast: a line and a smaller one under it (a switch flipped, an objection raised) ---------- */
-/* PARITY: use Toast (the shared toasts, branch build-shared-2026-12-13) once it is merged */
 export type WalletToastMsg = { title: string; sub: string; bad?: boolean };
-/** The toast's live region stays on the page so a screen reader hears each new message */
+/** The toast, in the shared toast stack (components/dash/Toast.tsx): its live region stays on the page, so a screen
+    reader hears each new message; a new message comes in as a new toast */
 export function WalletToast({ msg }: { msg: WalletToastMsg | null }) {
-  return (
-    <div role="status" aria-live="polite" className="wl">
-      {msg && (
-        <div key={msg.title + msg.sub} className="wl-toast">
-          <span className={`ic${msg.bad ? " bad" : ""}`} aria-hidden>
-            {msg.bad ? <b>!</b> : <Line d={TICK} size={16} width={2.2} />}
-          </span>
-          <span>
-            <b>{msg.title}</b>
-            <small dir="auto">{msg.sub}</small>
-          </span>
-        </div>
-      )}
-    </div>
-  );
+  return msg ? <StackToast tone={msg.bad ? "bad" : "good"} title={msg.title} sub={<span dir="auto">{msg.sub}</span>} version={toastNumber(msg)} /> : <ToastHost />;
 }
+/* each message the page says is its own toast, even with the same words as one before (a switch flipped back and forth) */
+const toastNumbers = new WeakMap<WalletToastMsg, number>();
+let lastToastNumber = 0;
+const toastNumber = (m: WalletToastMsg) => {
+  let n = toastNumbers.get(m);
+  if (n === undefined) toastNumbers.set(m, (n = ++lastToastNumber));
+  return n;
+};

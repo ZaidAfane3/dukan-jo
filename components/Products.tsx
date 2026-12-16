@@ -40,6 +40,7 @@ import { merchantMoney } from "./moneyText";
 import { usePublicSettings } from "./platformPublic";
 import { InstagramImport } from "./InstagramImport";
 import { amountText, CategoryPicker, IC, Ico, Lbl, XIcon } from "./productFields";
+import { EmptyState } from "./dash/EmptyState";
 
 type Draft = {
   kind: ProductKind;
@@ -71,6 +72,8 @@ type Draft = {
   restockPct: string;
   lowBy: SendBy;
   restockBy: SendBy;
+  /* the product's notifications on (the section's switch) */
+  alertsOn: boolean;
 };
 
 const KEY = "seen-products";
@@ -106,6 +109,7 @@ const blank: Draft = {
   restockPct: "100",
   lowBy: "whatsapp",
   restockBy: "email",
+  alertsOn: true,
 };
 
 /* An amount typed in a field: null when empty, NaN when it is not an amount Bastah accepts (more than a million too) */
@@ -180,6 +184,7 @@ const matches: Record<FilterKey, (p: Product) => boolean> = {
   shipping: (p) => p.shipping,
   nearSoldOut: (p) => !p.unlimited && p.quantity > 0 && p.quantity <= p.lowAt,
   noDescription: (p) => !p.description.trim(),
+  instagram: (p) => !!p.instagram,
 };
 
 const Chev = () => <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 9L12 15L18 9" /></svg>;
@@ -302,7 +307,7 @@ export function Products() {
   const [photos, setPhotos] = useState<string[]>([]);
   /* what went wrong with the last photos picked: a file refused ("bad"), or more than fit ("max") */
   const [photoBad, setPhotoBad] = useState<false | "bad" | "max">(false);
-  /* photos still on their way: shown blurred with the orange scan line moving over them until they arrive */
+  /* photos still on their way: shown blurred with the Lavender scan line moving over them until they arrive */
   const [pending, setPending] = useState<{ key: number; url: string }[]>([]);
   const pendingKey = useRef(0);
   const uploading = pending.length;
@@ -448,6 +453,7 @@ export function Products() {
       lowAt: String(x.lowAt),
       lowBy: x.lowBy ?? "both",
       restockBy: x.restockBy ?? "both",
+      alertsOn: !x.alertsOff,
       restockMin: String(x.restockMin),
       restockPct: String(x.restockPct),
     };
@@ -642,7 +648,7 @@ export function Products() {
     /* colours on: at least one, each named (in either language), and their pictures arrived */
     if (coloursOn) {
       if (!draft.colours.length) next.colours = cw.errNone;
-      else if (colours.some((c) => !c.ar && !c.en)) next.colours = cw.errName;
+      else if (colours.some((c) => !c.ar.trim() && !c.en.trim())) next.colours = cw.errName;
       else if (colourBusy > 0) next.colours = cw.errBusy;
     }
     setErrors(next);
@@ -685,6 +691,7 @@ export function Products() {
       lowAt: Math.max(0, Math.floor(Number(draft.lowAt) || 0)),
       lowBy: draft.lowBy,
       restockBy: draft.restockBy,
+      alertsOff: draft.alertsOn ? undefined : true,
       restockMin: Math.max(0, Math.floor(Number(draft.restockMin) || 0)),
       /* everyone who asked is told (the share was taken out of the form; kept in the record for the backend) */
       restockPct: 100,
@@ -767,6 +774,20 @@ export function Products() {
     if (typeof editing === "number" && ids.includes(editing)) setEditing(null);
   };
 
+  /* «إظهار»: the picked hidden products go on the store at once (with an Undo, like every change here) */
+  /* «إظهار» / «إخفاء»: the picked products shown on the store, or hidden from it, at once */
+  const setShown = (ids: number[], show: boolean) => {
+    const list = itemsNow.current;
+    const hit = ids.filter((id) => list.some((x) => x.id === id && !x.deletedAt && !!x.hidden === show));
+    if (hit.length) change(list.map((x) => (hit.includes(x.id) ? { ...x, hidden: !show } : x)), (l) => (show ? productsCopy[l].undoShown(hit.length) : productsCopy[l].undoHidden(hit.length)));
+    setPicked((cur) => cur.filter((id) => !ids.includes(id)));
+    /* the open one shows its new state (as restore does), unless he has unsaved changes there */
+    if (typeof editing === "number" && hit.includes(editing) && !dirty) {
+      const back = itemsNow.current.find((x) => x.id === editing);
+      if (back) openEdit(back);
+    }
+  };
+
   const restore = (ids: number[]) => {
     const list = itemsNow.current;
     const hit = ids.filter((id) => list.some((x) => x.id === id && x.deletedAt));
@@ -802,6 +823,9 @@ export function Products() {
   const allPicked = shown.length > 0 && shown.every((x) => picked.includes(x.id));
   const togglePick = (id: number) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const anyProducts = items.some((x) => !x.deletedAt);
+  /* no product at all, not even a deleted one: the app's one empty state, and no search, filter, sort or «تحديد الكل»
+     above it (nothing to look through; owner, 16 Dec 2026). They come back with the first product. */
+  const noProducts = ready && items.length === 0;
   const openRow = (x: Product) => {
     if (x.id === editing) {
       /* the open product on a narrow screen: its editor shows again */
@@ -860,21 +884,26 @@ export function Products() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {/* «استيراد من إنستغرام»: his posts as hidden products, in one go (Diwan's switch instagram_import hides it) */}
-            <InstagramImport lang={lang} onImported={read} />
-            <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>
+            <InstagramImport lang={lang} onImported={read} onShowHidden={() => { setFilter("hidden"); setPicked([]); setFilterOpen(false); }} onShowImported={() => { setFilter("instagram"); setPicked([]); setFilterOpen(false); }} />
+            {/* with no product at all, «+ منتج جديد» is in the empty card instead (as Discounts) */}
+            {!(noProducts && editing === null) && <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>}
           </div>
         </div>
 
         {/* the list at the start (on the right in Arabic), the editor beside it; under 1100 px one of them, with a way back */}
+        {noProducts && editing === null ? (
+          <EmptyState icon={<Ico {...IC.box} size={48} />} title={p.empty} hint={p.emptyHint} action={{ label: <>+ {p.newProduct}</>, onClick: () => leave(openNew) }} />
+        ) : (
         <div className={`pp-grid ${editing !== null ? "mode-ed" : ""}`}>
           <section className="pp-card pp-list">
+            {!noProducts && (
             <div className="pp-lh">
               <label className="pp-search">
                 <Ico {...IC.search} />
                 <input value={query} onChange={(e) => { setQuery(e.target.value); setPicked([]); }} placeholder={p.searchPh} aria-label={p.searchPh} autoComplete="off" className="pp-field" />
               </label>
               <div className="pp-row2">
-                {/* the 12 filters in one list that opens under the button, each with its count */}
+                {/* the filters in one list that opens under the button, each with its count */}
                 <div ref={filterBox} className={`pp-fw ${filterOpen ? "open" : ""}`}>
                   <button type="button" className="pp-fbtn" aria-haspopup="listbox" aria-expanded={filterOpen} onClick={() => setFilterOpen((o) => !o)}>
                     <Ico {...IC.funnel} />
@@ -905,7 +934,9 @@ export function Products() {
                 </select>
               </div>
             </div>
+            )}
 
+            {!noProducts && (
             <div className="pp-tool">
               {/* PARITY: use GlassCheck */}
               <label className="pp-all">
@@ -923,12 +954,26 @@ export function Products() {
                     <button type="button" onClick={() => askForever(picked)} className="pp-mini bad">{p.deleteForever} ({picked.length})</button>
                   </>
                 ) : (
-                  <button type="button" onClick={() => askTrash(picked)} className="pp-mini bad">
-                    <Ico {...IC.trash} />
-                    {p.deleteSelected} ({picked.length})
-                  </button>
+                  <>
+                    {/* the picked ones that are hidden, shown in one press; the ones on show, hidden in one press */}
+                    {(() => {
+                      const hid = picked.filter((id) => items.some((x) => x.id === id && x.hidden && !x.deletedAt));
+                      const vis = picked.filter((id) => items.some((x) => x.id === id && !x.hidden && !x.deletedAt));
+                      return (
+                        <>
+                          {hid.length > 0 && <button type="button" onClick={() => setShown(hid, true)} className="pp-mini">{p.showSelected} ({hid.length})</button>}
+                          {vis.length > 0 && <button type="button" onClick={() => setShown(vis, false)} className="pp-mini">{p.hideSelected} ({vis.length})</button>}
+                        </>
+                      );
+                    })()}
+                    <button type="button" onClick={() => askTrash(picked)} className="pp-mini bad">
+                      <Ico {...IC.trash} />
+                      {p.deleteSelected} ({picked.length})
+                    </button>
+                  </>
                 ))}
             </div>
+            )}
 
             {/* still loading: rows of placeholders, not "No products yet" for a moment */}
             {!ready ? (
@@ -937,14 +982,11 @@ export function Products() {
               <ul className="pp-rows">
                 {shown.length === 0 ? (
                   <li className="pp-none">
-                    <span className="pp-arch"><Ico {...IC.box} size={48} /></span>
                     {/* no product at all (nothing searched, all products): how to start; anything else: nothing matches */}
-                    <b>{!anyProducts && filter === "all" && !query.trim() ? p.empty : p.noMatch}</b>
-                    {!anyProducts && filter === "all" && !query.trim() && (
-                      <>
-                        <p>{p.emptyHint}</p>
-                        <button type="button" onClick={() => leave(openNew)} className="pp-btn pp-btn--ink pp-btn--sm">+ {p.newProduct}</button>
-                      </>
+                    {!anyProducts && filter === "all" && !query.trim() ? (
+                      <EmptyState compact icon={<Ico {...IC.box} size={32} />} title={p.empty} hint={p.emptyHint} action={{ label: <>+ {p.newProduct}</>, onClick: () => leave(openNew) }} />
+                    ) : (
+                      <EmptyState compact live icon={<Ico {...IC.box} size={32} />} title={p.noMatch} />
                     )}
                   </li>
                 ) : (
@@ -986,11 +1028,7 @@ export function Products() {
           {/* Editor: on a wide screen it stays in view and scrolls by itself, not the whole page */}
           <section ref={editorBox} className="pp-ed">
             {editing === null ? (
-              <div className="pp-card pp-empty">
-                <span className="pp-arch"><Ico {...IC.box} size={48} /></span>
-                <p>{p.pickOne}</p>
-                <button type="button" onClick={openNew} className="pp-btn pp-btn--ink">+ {p.newProduct}</button>
-              </div>
+              <EmptyState icon={<Ico {...IC.box} size={48} />} hint={p.pickOne} action={{ label: <>+ {p.newProduct}</>, onClick: openNew }} />
             ) : deletedItem ? (
               /* a deleted product: its own card, to restore it or delete it for good (not the form) */
               <>
@@ -1271,6 +1309,9 @@ export function Products() {
                   {alertsOn && (
                     <section className="pp-card pp-sec">
                       <h3>{p.alerts}</h3>
+                      {/* he may not want notifications for this product at all (owner, 16 Dec 2026) */}
+                      <SwitchRow label={p.alertsSwitch} hint={p.alertsSwitchHint} on={draft.alertsOn} onChange={(v) => set("alertsOn", v)} />
+                      {draft.alertsOn && (
                       <div className="pp-2">
                         <div>
                           <div className="pp-f">
@@ -1296,10 +1337,11 @@ export function Products() {
                           <Seg value={draft.restockBy} onChange={(v) => set("restockBy", v)} words={p} label={p.sendByCustomers} />
                         </div>
                       </div>
+                      )}
                     </section>
                   )}
 
-                  {/* the floating footer: always says what * means; the orange dot on Save while there are unsaved changes */}
+                  {/* the floating footer: always says what * means; the Lavender dot on Save while there are unsaved changes */}
                   <div className={`pp-foot ${dirty ? "dirty" : ""}`}>
                     <span className="pp-reqn">{p.requiredNote}</span>
                     <span className="pp-sp" />
@@ -1317,6 +1359,7 @@ export function Products() {
             )}
           </section>
         </div>
+        )}
       </main>
 
       {/* the box that asks first: fades and scales in (the mock-up's own, never the browser's window) */}

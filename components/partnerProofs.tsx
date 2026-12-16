@@ -331,7 +331,7 @@ export function ProofStatusLine({ f, s, phone }: { f: ProofFile; s: Words; phone
   if (!f.status) return null;
   const other = f.status === "approved" && !approvedForPhone(f, phone);
   const text = other ? s.proofApprovedOther : f.status === "approved" ? s.proofApproved : f.status === "rejected" ? s.proofRejected : s.proofWaiting;
-  const tone = other ? "text-muted" : f.status === "approved" ? "text-emerald-700" : f.status === "rejected" ? "text-rose-600" : "text-amber-700";
+  const tone = other ? "text-muted" : f.status === "approved" ? "text-success" : f.status === "rejected" ? "text-rose-600" : "text-amber-700";
   return (
     <p className={`text-xs font-semibold ${tone}`}>
       {text}

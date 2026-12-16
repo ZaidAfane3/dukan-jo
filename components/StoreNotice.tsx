@@ -39,7 +39,7 @@ export function Notice({ kind, name, lang, ownerAction }: { kind: keyof typeof n
       <main className="grid flex-1 place-items-center px-5 py-16">
         <div className="w-full max-w-md text-center">
           {name?.trim() && <p className="text-lg font-extrabold"><bdi>{name}</bdi></p>}
-          {/* a store not open yet is "under maintenance": the same big drawing, in Bastah's orange */}
+          {/* a store not open yet is "under maintenance": the same big drawing (its own safety colours, MaintenanceArt.tsx) */}
           {kind === "soon" && <MaintenanceArt className="mt-6" />}
           <h1 className="mt-6 text-3xl font-extrabold tracking-tight sm:text-4xl">{w.title}</h1>
           <p className="mx-auto mt-3 max-w-sm leading-relaxed text-brand-ink/70">{w.body}</p>

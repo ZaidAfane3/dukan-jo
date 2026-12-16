@@ -39,8 +39,8 @@ const ICON: Record<Kind, React.ReactNode> = {
   ap: PHONE,
   cliq: (
     <>
-      <circle cx="0" cy="0" r="20" fill="#AE72FF"></circle>
-      <image href="/landing/logos/cliq-t.png" x="-15" y="-6.7" width="30" height="13.4" />
+      {/* the logo alone, no purple disc behind it (owner, 16 Dec 2026) */}
+      <image href="/landing/logos/cliq-t.png" x="-20" y="-8.9" width="40" height="17.9" />
     </>
   ),
   cod: (

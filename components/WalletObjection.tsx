@@ -38,7 +38,7 @@ import "./orders.css";
    Owner, 14 Dec 2026: a click on an order (its number or its row, in any of the tables) opens that order's contents and
    details in the Orders page's own side panel (OrderBoard.tsx OrderPanel), read-only: no move, no invoice, nothing to
    change, with the order's commission and rate in a block under its summary's total (15 Dec). The steps on top are big numbered circles joined by a line
-   that fills in as he goes, the current one in brand orange; «مستحق» under the sum has no "=", the "−" lines stay. */
+   that fills in as he goes, the current one in brand Lavender; «مستحق» under the sum has no "=", the "−" lines stay. */
 
 type T = (ar: string, en: string) => string;
 type Step = 1 | 2 | 3;
@@ -941,7 +941,7 @@ const Tick = ({ size = 13 }: { size?: number }) => (
 );
 
 /** The steps (and the case's track): a big numbered circle each, joined by a line that fills in up to where he is (a
-    gentle sweep when he moves on), the name under it. Done: espresso with a tick; now: brand orange with a soft ring;
+    gentle sweep when he moves on), the name under it. Done: Dark with a tick; now: brand Lavender with a soft ring;
     still to come: soft. `at` is the current step (1-based); past the last one, every step is done and the last is the
     current. `word`: the small "Step 1" over each name (the steps on top; the case's track has none). */
 function Steps({ label, names, at, word, small = false }: { label: string; names: string[]; at: number; word?: (k: number) => string; small?: boolean }) {

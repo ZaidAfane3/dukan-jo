@@ -21,6 +21,7 @@ import { storeUrl } from "./siteAddress";
 import { storeIsLive } from "./storefront/storage";
 import { plainToRich, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
+import { EmptyState } from "./dash/EmptyState";
 
 type Bi = { en: string; ar: string };
 export type InfoPage = {
@@ -61,10 +62,10 @@ const themePage = (id: number) => id >= 9100 && id < 9300;
    writes his own. A store that started before this keeps the pages it has (their old plain text reads as before).
    Each part of the editor can be switched off in Diwan (platform setting info_pages; the server keeps to it too). */
 
-/* the mock-up's colours (espresso): its ink, lines, soft fills and muted words */
+/* the mock-up's colours (the purple palette): its ink, lines, soft fills and muted words */
 const field =
   "w-full rounded-xl border border-control bg-white px-3.5 text-sm text-fg outline-none transition placeholder:text-muted/80 focus:border-fg focus:shadow-[0_0_0_3px_rgb(var(--dark)/.1)]";
-/* PARITY: use <EspressoButton> (dark «ink» button and the ghost one; the shared buttons are built on build-shared-2026-12-13) */
+/* PARITY: use the shared dark button (dark «ink» button and the ghost one; the shared buttons are built on build-shared-2026-12-13) */
 const btnInk = `inline-flex items-center justify-center gap-2 rounded-full bg-btn-ink px-4 text-[13px] font-semibold text-white transition hover:-translate-y-px hover:bg-btn-ink-hover active:scale-[.97]`;
 const btnGhost = "inline-flex items-center justify-center gap-2 rounded-full border border-dk-line bg-white px-4 text-[13px] font-semibold text-fg transition hover:-translate-y-px active:scale-[.97]";
 
@@ -630,9 +631,14 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
     <Shell screen={screen}>
       {/* PARITY: the mock-up's ghost «تخصيص» (gear) button opens «تخصيص الصفحات» (shared.md §18), a screen the app does not
           have yet: left out until that screen is built, so it never leads nowhere */}
-      <Head eyebrow={c.group} title={[c.yours, ""]} lead={c.yoursLead} right={<button type="button" onClick={() => openNew(false)} className={`${btnInk} h-10 px-4`}>+ {c.newPage}</button>} />
+      <Head eyebrow={c.group} title={[c.yours, ""]} lead={c.yoursLead} right={ready && mine.length === 0 ? undefined : <button type="button" onClick={() => openNew(false)} className={`${btnInk} h-10 px-4`}>+ {c.newPage}</button>} />
       {!ready ? (
         <div className="rounded-[18px] border border-dk-line bg-white p-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton my-1 h-12 rounded-xl" />)}</div>
+      ) : mine.length === 0 ? (
+        /* no page at all: the app's one empty state, without the search and sort (nothing to look through) */
+        <Reveal>
+          <EmptyState icon="mypages" title={c.emptyTitle} hint={c.emptyHint} action={{ label: <>+ {c.newPage}</>, onClick: () => openNew(false) }} />
+        </Reveal>
       ) : (
         <Reveal className="overflow-hidden rounded-[18px] border border-dk-line bg-white">
           <div className="flex gap-2 border-b border-dk-line p-3">
@@ -648,13 +654,10 @@ export function InfoPages({ screen }: { screen: "policies" | "pages" }) {
               {c.sorts.map((s, i) => <option key={s} value={i}>{s}</option>)}
             </select>
           </div>
-          {mine.length === 0 ? (
-            <div className="px-5 py-[46px] text-center">
-              <b className="block text-base font-semibold">{c.emptyTitle}</b>
-              <p className="mx-auto mt-1.5 max-w-[380px] text-[13px] leading-relaxed text-muted">{c.emptyHint}</p>
+          {shown.length === 0 ? (
+            <div className="p-3">
+              <EmptyState compact live icon="mypages" hint={c.noMatch} />
             </div>
-          ) : shown.length === 0 ? (
-            <p className="px-4 py-[38px] text-center text-[13px] text-muted">{c.noMatch}</p>
           ) : (
             <ul className="grid gap-0.5 p-1.5">
               {shown.map((p) => (

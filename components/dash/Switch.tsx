@@ -6,7 +6,7 @@
    At rest it is pure CSS (components/dash/glass.css): a 46 × 22 track and a white pill knob. While it is pressed or moving
    a small 2D canvas (no WebGL) is laid over it and draws the original's lens shader in software: the knob swells into
    a clear lens (1.4 ×) that bends the track and the card under it, then settles back into the frosted pill. The track's
-   orange fades in with the knob's position. The knob can be dragged or flicked; a tap toggles it as a click does. The
+   Lavender fades in with the knob's position. The knob can be dragged or flicked; a tap toggles it as a click does. The
    canvas is only there while it moves, so a page full of switches costs nothing at rest. */
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
@@ -189,9 +189,9 @@ function draw(st: Live) {
             m *= Math.pow(sat(1 - Math.exp(-q * q) * (right * 0.9 + up * 0.5 + left * 0.4 + down * 0.3) * inner * 1.5), 0.4545);
             gr *= m; gg *= m; gb *= m;
           }
-          /* the rim light: white, warm on the lower left, and an orange bounce (the original's is blue) */
+          /* the rim light: white, a touch of Lavender on the lower left, and a bounce of the accent colour (the original's is blue) */
           const warm = smooth(0.1, -0.5, nx), md = down * 0.6;
-          let cr = lerp(1, lerp(0.96, 1.2, warm), md), cg = lerp(1, lerp(0.95, 0.95, warm), md), cb = lerp(1, lerp(0.94, 0.78, warm), md);
+          let cr = lerp(1, lerp(0.96, 1.0, warm), md), cg = lerp(1, lerp(0.95, 0.9, warm), md), cb = lerp(1, lerp(0.94, 1.1, warm), md);
           const lb = left * 0.85;
           cr = lerp(cr, acc[0] * 1.25, lb); cg = lerp(cg, acc[1] * 1.25, lb); cb = lerp(cb, acc[2] * 1.25, lb);
           const rimA = smooth(rimW * 1.6, 0, Math.abs(dist + rimW * 1.8)) * (right * right * Math.exp(-(ly / 30) * (ly / 30)) * 0.9 + down * down * 0.2 + left * left * 0.55) * rim;

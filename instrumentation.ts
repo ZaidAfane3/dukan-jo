@@ -21,6 +21,9 @@ export async function register() {
     /* and "Tell them it's back" emails cut short by the stop are settled (server/storeSignups.ts sweepBackInStock) */
     const { kickBackInStock } = await import("./server/storeSignups");
     setTimeout(kickBackInStock, 15_000);
+    /* the stores' automatic cart reminders: a sweep every minute sends the ones that are due (server/storeCarts.ts) */
+    const { kickCartReminders } = await import("./server/storeCarts");
+    setTimeout(kickCartReminders, 20_000);
     const { prepareShops } = await import("./server/shops");
     /* not awaited: the server takes requests meanwhile */
     void (async () => {

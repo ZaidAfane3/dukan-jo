@@ -1,10 +1,11 @@
 "use client";
 
+import { BASTAH_B } from "./bastahLogoArt";
 import { usePrefs } from "./Prefs";
 
 /**
- * The Bastah Ship mark: a cardboard box that has grown an eye (the Bastah eye),
- * a raised eyebrow, little wheels and a trail of speed lines. It is meant
+ * The Bastah Ship mark: a parcel in the palette's Lavender wash and tint with Bastah's B on it (the brand's own B,
+ * components/bastahLogoArt.ts, in Purple text as on light), little wheels and a trail of speed lines. It is meant
  * to look a bit odd and friendly on purpose.
  */
 export function SeenShipMark({ className = "h-12 w-12" }: { className?: string }) {
@@ -28,14 +29,14 @@ export function SeenShipMark({ className = "h-12 w-12" }: { className?: string }
       {/* the box, tilted forward like it is in a hurry */}
       <g transform="rotate(-4 36 36)">
         {/* flaps standing up like ears */}
-        <path d="M22 24 19 15l8 4Z" fill="#e6d8c3" />
-        <path d="M46 24l3-9-8 4Z" fill="#e6d8c3" />
-        <rect x="18" y="22" width="36" height="25" rx="5" fill="#f7f1ea" />
+        <path d="M22 24 19 15l8 4Z" style={{ fill: "rgb(var(--lavender-tint))" }} />
+        <path d="M46 24l3-9-8 4Z" style={{ fill: "rgb(var(--lavender-tint))" }} />
+        <rect x="18" y="22" width="36" height="25" rx="5" style={{ fill: "rgb(var(--lavender-wash))" }} />
         {/* tape */}
-        <rect x="32" y="22" width="8" height="25" fill="#d9c9b5" opacity="0.7" />
+        <rect x="32" y="22" width="8" height="25" style={{ fill: "rgb(var(--lavender-tint))" }} opacity="0.7" />
 
-        {/* the shop's initial on the box */}
-        <text x="29" y="43" textAnchor="middle" fontSize="22" fontWeight="800" className="fill-brand-ink" fontFamily="system-ui, sans-serif">D</text>
+        {/* Bastah's B on the box (the brand's own shape, never typed: it exists in no font) */}
+        <path d={BASTAH_B} transform="translate(18.8 39.8) scale(0.19)" fillRule="evenodd" style={{ fill: "rgb(var(--purple-text))" }} />
 
         {/* a tiny smile on the tape side */}
         <path d="M44 41c1.6 1.8 4 1.8 5.6 0" fill="none" className="stroke-brand-ink" strokeWidth="1.8" strokeLinecap="round" />

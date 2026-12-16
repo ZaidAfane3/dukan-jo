@@ -12,7 +12,7 @@ const SEALED: { table: string; key: string[]; cols: string[] }[] = [
   { table: "accounts", key: ["id"], cols: ["email", "name", "phone", "totp_secret", "city", "dob", "gender", "two_step_phone"] },
   { table: "staff", key: ["id"], cols: ["email", "totp_secret"] },
   { table: "store_data", key: ["account_id", "key"], cols: ["value"] },
-  { table: "shops", key: ["account_id"], cols: ["phone", "pickup_address", "suspend_reason"] },
+  { table: "shops", key: ["account_id"], cols: ["phone", "pickup_address", "suspend_reason", "courier_note"] },
   { table: "tickets", key: ["id"], cols: ["subject", "where_text"] },
   { table: "ticket_messages", key: ["id"], cols: ["body"] },
   { table: "ticket_pictures", key: ["id"], cols: ["data"] },
@@ -22,6 +22,8 @@ const SEALED: { table: string; key: string[]; cols: string[] }[] = [
   { table: "documents", key: ["id"], cols: ["name", "note", "partner"] },
   /* a merchant's Instagram access token (server/instagram.ts): sealed when written; listed here so one ever stored plain is sealed too */
   { table: "instagram_links", key: ["account_id"], cols: ["token"] },
+  /* a shopper's account across Bastah stores (server/shoppers.ts): sealed when written; listed so none is ever left plain */
+  { table: "shopper_accounts", key: ["id"], cols: ["phone", "name", "first_name", "last_name", "email", "birthday", "gender"] },
 ];
 
 /** What this file seals, as text: db() runs the start-up setup again whenever it changes (server/db.ts SETUP_KEY) */

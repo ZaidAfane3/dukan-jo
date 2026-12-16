@@ -130,7 +130,7 @@ function problemsOf(c: MerchantCampaignContent, sending: boolean): MerchantCampa
   return out;
 }
 
-/* ---------------- the page that turns these emails off (/unsubscribe/dukkan) ---------------- */
+/* ---------------- the page that turns these emails off (/unsubscribe/bastah) ---------------- */
 
 /** How long "Pause for 30 days" stops these emails; after it they come again by themselves */
 export const MARKETING_PAUSE_DAYS = 30;

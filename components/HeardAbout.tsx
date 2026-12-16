@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { BastahLogo } from "./BastahLogo";
 import { brandName } from "./content";
 import type { HeardChoice } from "./diwan/platformSettings";
 import { LIMITS } from "./diwan/platformSettings";
@@ -123,6 +124,16 @@ function MegaphoneIcon() {
   return (
     <svg aria-hidden viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="var(--icon-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d={MEGAPHONE_BODY} fill="var(--icon-tint)" stroke="none" />
+      <path d={`${MEGAPHONE_BODY}M10 15V19C10 20.1046 9.10457 21 8 21C6.2 21 5.5 18.5 5.5 15M16 5.5V16`} />
+    </svg>
+  );
+}
+
+/* the same megaphone, huge, behind the page: its body in Lavender tint, its line Lavender (decoration only) */
+function BigMegaphone() {
+  return (
+    <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="rgb(var(--lavender))" strokeWidth="0.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d={MEGAPHONE_BODY} fill="rgb(var(--lavender-tint))" stroke="none" />
       <path d={`${MEGAPHONE_BODY}M10 15V19C10 20.1046 9.10457 21 8 21C6.2 21 5.5 18.5 5.5 15M16 5.5V16`} />
     </svg>
   );
@@ -265,8 +276,8 @@ export function HeardAbout() {
       disabled={!!sending}
       aria-pressed={sending === id || (id === "other" && otherOpen)}
       onClick={() => (id === "other" ? setOtherOpen(true) : void answer(id))}
-      className={`min-h-12 rounded-xl px-4 py-3 text-sm font-semibold ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default ${
-        sending === id || (id === "other" && otherOpen) ? "bg-brand-mist ring-primary" : "bg-page ring-fg/10 hover:ring-primary/60 disabled:opacity-60"
+      className={`min-h-14 rounded-2xl px-4 py-3 text-base font-semibold ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default ${
+        sending === id || (id === "other" && otherOpen) ? "bg-brand-mist ring-primary" : "bg-card ring-fg/10 hover:ring-primary/60 disabled:opacity-60"
       } ${wide ? "col-span-2" : ""}`}
     >
       {label}
@@ -275,23 +286,29 @@ export function HeardAbout() {
   /* two to a row; with an odd number the last one takes the whole row */
   const all = [...ask.choices.map((c) => ({ id: c.id, label: lang === "ar" ? c.ar : c.en })), ...(ask.other ? [{ id: "other", label: w.other }] : [])];
   return (
-    <div data-dukkan-popup data-heard-about className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-[2px]">
-      <div
-        ref={box}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="heard-about-title"
-        aria-describedby="heard-about-sub"
-        className="dash dk-pop my-6 w-full max-w-md rounded-3xl bg-card p-6 text-fg shadow-2xl ring-1 ring-fg/10 sm:p-7"
-      >
+    /* the whole page, not a pop-up (owner, 16 Dec 2026), with a huge megaphone behind it; same questions and rules */
+    <div data-dukkan-popup data-heard-about className="fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden bg-page">
+      <div aria-hidden className="pointer-events-none fixed -bottom-[12vh] -end-[10vw] h-[95vh] w-[95vh] opacity-[0.16] rtl:-scale-x-100">
+        <BigMegaphone />
+      </div>
+      <div className="relative flex min-h-full flex-col px-5 py-6 sm:px-10">
+        <BastahLogo height={44} />
+        <div
+          ref={box}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="heard-about-title"
+          aria-describedby="heard-about-sub"
+          className="dash dk-pop m-auto w-full max-w-xl py-10 text-fg"
+        >
         <MegaphoneIcon />
-        <h2 id="heard-about-title" className="mt-3 text-xl font-extrabold tracking-tight">
+        <h2 id="heard-about-title" className="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">
           {w.title(brandName(lang))}
         </h2>
-        <p id="heard-about-sub" className="mt-1.5 text-sm leading-relaxed text-muted">
+        <p id="heard-about-sub" className="mt-2 text-base leading-relaxed text-muted">
           {w.sub}
         </p>
-        <div className="mt-5 grid grid-cols-2 gap-2">
+        <div className="mt-8 grid grid-cols-2 gap-3">
           {all.map((c, i) => choice(c.id, c.label, all.length % 2 === 1 && i === all.length - 1))}
         </div>
         {ask.other && otherOpen && (
@@ -318,7 +335,7 @@ export function HeardAbout() {
               <StatefulButton
                 type="submit"
                 state={button.state}
-                className="h-11 shrink-0 rounded-xl bg-btn-ink px-5 text-sm font-semibold text-white transition hover:bg-btn-ink-hover"
+                className="h-11 shrink-0 rounded-xl bg-ink px-5 text-sm font-semibold text-onink transition hover:bg-deep"
               >
                 {w.send}
               </StatefulButton>
@@ -338,6 +355,7 @@ export function HeardAbout() {
         >
           {w.skip}
         </button>
+        </div>
       </div>
       <style>{`@keyframes dkPop{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}.dk-pop{animation:dkPop .25s ease-out}@media (prefers-reduced-motion: reduce){.dk-pop{animation:none}}`}</style>
     </div>

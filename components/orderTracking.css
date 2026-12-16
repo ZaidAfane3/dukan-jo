@@ -12,7 +12,7 @@
 .bt-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .bt-title { margin: 0; font-size: 19px; line-height: 28px; font-weight: 700; }
 .bt-sub { margin: 2px 0 0; font-size: 13px; line-height: 20px; color: #6A5C78; }
-.bt-eta { margin: 0; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 14px; line-height: 22px; font-weight: 700; color: #1B6E37; }
+.bt-eta { margin: 0; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 14px; line-height: 22px; font-weight: 700; color: rgb(var(--success)); }
 .bt-eta svg { flex: none; width: 16px; height: 16px; }
 
 /* The road. --bt-p is how far the scooter has gone: 0 at the stall, 1 at the house. */

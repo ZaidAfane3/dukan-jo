@@ -10,6 +10,7 @@ import { REMINDER_MAX, cleanReminder, parseList, type Reminder } from "./records
 import { cleanLine, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { usePageTitle } from "./pageTitle";
+import { EmptyState } from "./dash/EmptyState";
 
 
 const KEYS = { abandoned: "seen-reminders", repurchase: "seen-repurchase" };
@@ -391,6 +392,8 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
             {c.soonNote}
           </p>
 
+          {/* the search only once there are reminders to search (owner, 16 Dec 2026) */}
+          {list.length > 0 && (
           <label className="relative mb-3.5 block">
             <span className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2"><Icon2 name="search" size={20} /></span>
             <input
@@ -403,17 +406,13 @@ export function Reminders({ kind = "abandoned" }: { kind?: "abandoned" | "repurc
               className="h-11 w-full rounded-xl border border-control bg-card pe-3 ps-[42px] text-[13.5px] outline-none transition placeholder:text-muted/80 focus:border-primary focus:shadow-[0_0_0_3px_rgb(var(--primary)/.2)]"
             />
           </label>
+          )}
 
           {list.length === 0 ? (
             /* nothing saved yet: the page's icon, a line on what reminders do, and the (coming soon) button */
-            <div className="px-5 py-[46px] text-center">
-              <div className="mx-auto mb-3.5 grid h-12 w-12 place-items-center"><Icon2 name={kind === "repurchase" ? "back" : "bell"} size={48} /></div>
-              <b className="block text-base font-semibold">{c.emptyTitle}</b>
-              <p className={`mx-auto mt-1.5 max-w-[380px] text-[13px] leading-relaxed ${tone.muted}`}>{c.emptyHint}</p>
-              <div className="mt-4">{newButton}</div>
-            </div>
+            <EmptyState icon={<Icon2 name={kind === "repurchase" ? "back" : "bell"} size={48} />} title={c.emptyTitle} hint={c.emptyHint} action={newButton} />
           ) : shown.length === 0 ? (
-            <p className={`px-4 py-[38px] text-center text-[13px] ${tone.muted}`}>{c.noMatch}</p>
+            <EmptyState compact live icon={<Icon2 name={kind === "repurchase" ? "back" : "bell"} size={32} />} hint={c.noMatch} />
           ) : (
             <div className={`overflow-x-auto rounded-[18px] border ${tone.line}`}>
               <table className="w-full min-w-[680px] border-collapse text-[13px]">

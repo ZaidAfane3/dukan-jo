@@ -14,6 +14,8 @@ export const ORDER_LIMITS = {
   name: 80,
   address: 200,
   note: 300,
+  /* the customer's note for the courier («ملاحظات التوصيل»), a delivered order only */
+  deliveryNote: 200,
   email: 120,
   /* the most of one product (or one size) in a single order: its stock, never more than the most stock a product can
      have (stock() below), and the most different products */
@@ -216,16 +218,14 @@ export function sameDayPast(ship: Pick<DukkanShip, "price" | "cities" | "levels"
   return shipSpeeds(ship, offered, city, now, true).some((x) => x.level === "sameDay");
 }
 
-/** The delivery way a store's checkout goes by: the merchant's own choice. A store with no choice saved is one from before
-    a choice was asked for (the setup and the Delivery page always save one; a store can no longer open with neither a
-    choice nor pickup: readyToSell), and it delivered with Bastah Ship then; it still does, so it keeps taking orders
-    until he chooses. Turning pickup on does not take that away: his customers can then choose Bastah Ship's delivery or
-    pickup (the owner's decision), never pickup only. His dashboard and Diwan say it delivers with Bastah Ship by default
-    (ReadyToSell shipsByDefault, server/shops.ts SHIP_SQL). The public store (server/publicStore.ts), the order
-    (server/storeOrders.ts) and his own preview all ask this, so the checkout offers what the server accepts. */
-export const checkoutShipMode = (setup: { pickup?: boolean; shipping?: { mode?: "own" | "seen" | null } | null } | null | undefined): "own" | "seen" => {
+/** The delivery way a store's checkout goes by: the merchant's own choice, Bastah Ship or his own courier. Nothing is ever
+    chosen for him (owner, 16 Dec 2026: "make him choose himself the shipping, ours or his"): a store with no choice saved
+    offers no home delivery (null), only pickup when he allows it, and is not ready to sell without pickup (readyToSell
+    "delivery"). The public store (server/publicStore.ts), the order (server/storeOrders.ts) and his own preview all ask
+    this, so the checkout offers what the server accepts. */
+export const checkoutShipMode = (setup: { pickup?: boolean; shipping?: { mode?: "own" | "seen" | null } | null } | null | undefined): "own" | "seen" | null => {
   const mode = setup?.shipping?.mode;
-  return mode === "own" ? "own" : "seen";
+  return mode === "own" || mode === "seen" ? mode : null;
 };
 
 /** How the order can reach the customer at this store: delivery when storeDelivery offers it, pickup when he allows it.
@@ -311,14 +311,11 @@ export function readyToSell(setup: SellSetup, platform: { pays: readonly Payment
 }
 
 /** What a store that was live (its design saved once) still needs to take orders, from readyToSell's `missing`: setup
-    steps left don't stop it (only going live the first time needs them), and with no delivery choice saved it delivers
-    with Bastah Ship by default while Ship serves a city (checkoutShipMode, `shipDefault`). The same rule keeps a live
-    store selling (its pages, ReadyToSell liveMissing) and lets a paused one open again (app/api/store PUT). */
-export const liveMissing = (missing: SellNeed[], shipDefault: boolean): SellNeed[] =>
-  missing.filter((m) => m !== "setup" && !(shipDefault && m === "delivery"));
-
-/** A store with no delivery choice saved that delivers with Bastah Ship by default (Ship serves a city) */
-export const shipsByDefaultFor = (setup: SellSetup, shipCities: { en: readonly string[] }) => !setup?.shipping && shipCities.en.length > 0;
+    steps left don't stop it (only going live the first time needs them). A way for customers to get their orders always
+    counts: a store with no delivery choice and no pickup is not ready, nothing delivers for it by default (owner, 16 Dec
+    2026). The same rule keeps a live store selling (its pages, ReadyToSell) and lets a paused one open again
+    (app/api/store PUT). */
+export const liveMissing = (missing: SellNeed[]): SellNeed[] => missing.filter((m) => m !== "setup");
 
 /* ============================== catalog ============================== */
 
@@ -648,7 +645,9 @@ export type CheckoutField = "name" | "phone" | "email" | "city" | "address" | "n
 /* how the customer can be reached (owner, 15 Dec 2026): a Jordan mobile (`phone`, +962…) or an email (`email`), one of
    them at least; a delivered order always has the mobile (the courier calls him), its email optional. "" for the one he
    did not give. */
-export type CheckoutValue = { customer: string; phone: string; email: string; fulfil: Fulfil; city: string; address: string; note: string; pay: Payment };
+/* `note`: his note to the store; `deliveryNote`: his note for the courier (owner, 16 Dec 2026), only on an order that is
+   delivered to an address ("" otherwise) */
+export type CheckoutValue = { customer: string; phone: string; email: string; fulfil: Fulfil; city: string; address: string; note: string; deliveryNote: string; pay: Payment };
 
 /** Checks the checkout form. Returns the cleaned order details, or the fields that are wrong. A delivered order needs a
     Jordan mobile (`phone`), its email (`email`) optional. An order nobody delivers (pickup, or `ships: false`) needs one
@@ -686,10 +685,11 @@ export function checkCheckout(f: Record<string, unknown>, opts: { pickup?: boole
   const address = deliverable ? cleanText(f.address, ORDER_LIMITS.address).replace(/\s+/g, " ").trim() : "";
   if (deliverable && visible(address) < 3) errors.push("address");
   const note = cleanParagraph(f.note, ORDER_LIMITS.note).trim();
+  const deliveryNote = deliverable ? cleanParagraph(f.deliveryNote, ORDER_LIMITS.deliveryNote).trim() : "";
   const pay = (opts.pays ?? PAYMENTS).find((p) => p === f.pay);
   if (!pay) errors.push("pay");
   if (errors.length || !pay) return { ok: false, errors };
-  return { ok: true, value: { customer: name, phone: mobile ? `+962${mobile}` : "", email, fulfil, city, address, note, pay } };
+  return { ok: true, value: { customer: name, phone: mobile ? `+962${mobile}` : "", email, fulfil, city, address, note, deliveryNote, pay } };
 }
 
 /* ============================== newsletter ============================== */

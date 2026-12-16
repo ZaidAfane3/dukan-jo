@@ -13,6 +13,7 @@ import { categoryLink, categoryOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaItem } from "./MegaMenu";
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
+import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { fontFamily, headingFamily } from "./config";
 import { categoriesOf, inCategory, matchCategory, sampleProducts, storeDataReady, useStoreData, type StoreProduct } from "./useStoreData";
@@ -24,6 +25,7 @@ import { jordanNumber, shownMobile } from "../phone";
 import { latin } from "../digits";
 import { hasArabic } from "../safe";
 import { useSpots } from "./spotSignal";
+import { AccountButton, AccountView, accountTabOf, type AccountTab } from "./ShopperAccount";
 /* the report form loads after the page, only in the browser: a visitor sees the store first (the cart stays: the
    sections use it too) */
 const ReportStore = dynamic(() => import("./ReportStore").then((m) => m.ReportStore), { ssr: false });
@@ -70,6 +72,8 @@ function addressOf(v: View): string {
   u.searchParams.delete("page");
   u.searchParams.delete(CATEGORY_PARAM);
   u.searchParams.delete("q");
+  /* the shopper's account pages (?account=<tab>, ShopperAccount.tsx) give way to whatever opens */
+  u.searchParams.delete("account");
   u.hash = "";
   if (v.product !== null) u.searchParams.set("p", String(v.product));
   else if (v.page !== null) u.searchParams.set("page", String(v.page));
@@ -134,9 +138,14 @@ type Props = {
      whatever the page's language, with no language button. The public store (the server says) and the merchant's own
      preview of it (app/store); never the designer, which shows the language he writes in. */
   onlyArabic?: boolean;
+  /* The store's loading screen: the store itself, drawn from its design by this very code (its page colour, header, bands,
+     sections in their order and layout, the product or page the address opens), with every word, picture and icon shown as
+     a quiet block in the store's own colours (globals.css [data-sf-skeleton]). Nothing in it can be used, and it does
+     nothing a visitor's page does (no address changes, basket, visits or language choice). */
+  skeleton?: boolean;
 };
 
-export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCart = false, showMenu = false, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false }: Props) {
+export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCart = false, showMenu = false, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false, skeleton = false }: Props) {
   /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
   /* Diwan's mega menu switch off: dropdowns and links to categories are drawn as plain links (categoryLinks.ts; the public
      store gets its design that way from the server already) */
@@ -207,7 +216,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The public store only: the address follows the product or page open, and the basket is kept in the visitor's
      browser for this store (visitorBasket.ts). Both are taken back once the store's products are in (`settled`); until
      then the basket's count and total are not shown, so a kept basket never flashes as empty. */
-  const routed = (!!visitor || addressed) && !design;
+  const routed = (!!visitor || addressed) && !design && !skeleton;
   const basketStore = routed && visitor ? basketStorageKey(visitor.setup.slug) : "";
   const [settled, setSettled] = useState(!routed);
   /* the lines the kept basket lost when the page opened again (see readBasket), told in the cart */
@@ -325,8 +334,15 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     setOwnCat(c);
   };
   const productId = design ? (showProduct ? (products ?? data.products)[0]?.id ?? null : null) : ownProduct;
+  /* The shopper's account (components/storefront/ShopperAccount.tsx: one account across Bastah stores), shown in place of
+     the store's content at ?account=<tab>: the public store only. Anything else that opens (a product, a page, a
+     category, the home page) closes it. */
+  const [acct, setAcct] = useState<AccountTab | null>(null);
+  const acctNow = useRef(acct);
+  acctNow.current = acct;
   /* the public store: a new address for what opens (Back comes back here, to where he was on the page) */
   const moveTo = (v: View) => {
+    setAcct(null);
     if (!routed) return;
     try {
       const url = addressOf(v);
@@ -388,6 +404,32 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     moveTo({ product: null, page: null, cat });
     root.current?.scrollIntoView({ block: "start" });
   };
+  /* The shopper's account pages (the header's account icon and its menu): their own address, ?account=<tab>, so Back
+     and a reload come back to them */
+  const openAccount = (tab: AccountTab) => {
+    if (!routed || !visitor) return;
+    if (queryNow.current) endSearch(false);
+    setMenu(false);
+    setOwnProduct(null);
+    setPageId(null);
+    putCat(null);
+    setAcct(tab);
+    try {
+      const base = addressOf({ product: null, page: null });
+      const url = `${base}${base.includes("?") ? "&" : "?"}account=${tab}`;
+      if (url !== window.location.pathname + window.location.search) {
+        window.history.replaceState({ ...window.history.state, sfY: window.scrollY }, "", window.location.href);
+        window.history.pushState({ sfY: 0 }, "", url);
+      }
+    } catch {
+      /* the address stays as it is; the account still opens */
+    }
+    root.current?.scrollIntoView({ block: "start" });
+  };
+  const closeAccount = () => {
+    moveTo({ product: null, page: null });
+    root.current?.scrollIntoView({ block: "start" });
+  };
   /* the address of a product or a category, for its links (a new tab or a shared link opens it): only where the address
      follows the store. The public store's is worked out without the browser (the server draws the links too); the
      preview's keeps the rest of its own address (?theme=…). */
@@ -445,6 +487,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         /* the address stays as it is */
       }
     }
+    /* the shopper's account (?account=<tab>) on the store's home address */
+    if (visitor && product === null && page === null && !cat && !q) setAcct(accountTabOf(new URLSearchParams(window.location.search).get("account")));
     setSettled(true);
   }, [settled, saved, basketStore, data.products, data.pages, data.categories]); // eslint-disable-line react-hooks/exhaustive-deps
   /* the basket is kept on every change (an order placed empties it, so it is removed) */
@@ -524,6 +568,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       clearTimeout(searchTimers.current.leave);
       clearTimeout(searchTimers.current.url);
       const q = product === null && page === null && !cat ? v.q : "";
+      setAcct(product === null && page === null && !cat && !q ? accountTabOf(new URLSearchParams(window.location.search).get("account")) : null);
       queryNow.current = q;
       homeY.current = null;
       setQuery(q);
@@ -542,7 +587,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The public store only (never the merchant's preview, the designer or the tour): each page a visitor opens is counted
      for the merchant's visitor numbers (components/storeVisits.ts). Sent once per page: the same page drawn again is not
      a new one, and closing the cart is not either. */
-  const visitSlug = visitor && !design ? visitor.setup.slug : "";
+  const visitSlug = visitor && !design && !skeleton ? visitor.setup.slug : "";
   const counted = useRef("");
   useEffect(() => {
     /* counted once the address's product or page is open (a link to a product counts the product, not the home page) */
@@ -731,7 +776,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const sells = useMemo(() => sellsNow, [sellsKey]);
   /* the public store only: where its newsletter block sends a visitor's email (POST /api/public/store/<link>/newsletter),
      and on which of its pages he signed up */
-  const signSlug = visitor && !design ? visitor.setup.slug : "";
+  const signSlug = visitor && !design && !skeleton ? visitor.setup.slug : "";
   const signPage = ownProduct !== null ? null : ownPage;
   const signProduct = ownProduct !== null;
   const signupTo = useMemo(() => (signSlug ? { slug: signSlug, page: signPage, product: signProduct } : undefined), [signSlug, signPage, signProduct]);
@@ -770,8 +815,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     "--sf-syc": config.theme.spacing === "airy" ? "56px" : "28px",
     "--sf-sb": config.theme.spacing === "airy" ? "16px" : "40px",
     "--sf-sbc": config.theme.spacing === "airy" ? "8px" : "28px",
-    /* the room on each side of the content's column on a wide screen (0 on a phone, in the designer) */
-    "--sf-gut": `${Math.max(0, Math.floor((width - STORE_COLUMN) / 2))}px`,
+    /* the room on each side of the content's column on a wide screen (0 on a phone, in the designer): worked out by the
+       browser from the store's own width (the root is a size container, so 100cqw is its width), so the page's first HTML,
+       before its code runs, and the loading screen already reach the edges like the store will */
+    containerType: "inline-size",
+    "--sf-gut": `max(0px, calc((100cqw - ${STORE_COLUMN}px) / 2))`,
     background: config.theme.background,
     color: pageText,
     fontFamily: fontFamily[config.theme.font] || undefined,
@@ -817,6 +865,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         {lang === "ar" ? "EN" : "ع"}
       </button>
     ) : null;
+  /* The shopper's account icon (ShopperAccount.tsx): the public store only, drawn like the header's other buttons; a text
+     header (`word`) writes «حسابي» instead */
+  const accountButton = (className: string, style?: React.CSSProperties, word = false) =>
+    routed && visitor ? <AccountButton lang={lang} className={className} style={style} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : null;
   const tagline = config.identity.tagline?.[lang] || config.identity.tagline?.[lang === "ar" ? "en" : "ar"];
   /* the name shows beside the logo unless he switched it off; with no logo the name always shows */
   const nameShown = config.identity.showName !== false || !config.identity.showLogo;
@@ -991,6 +1043,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                   {icons.search}
                 </button>
               )}
+              {accountButton(iconBtn, onWhite)}
               {h.showCart && (
                 <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white ps-3 pe-3 text-sm font-bold ring-1 ring-black/[0.08] transition hover:ring-black/25" style={onWhite}>
                   <span className="relative">
@@ -1122,6 +1175,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const showSection = (to: string) => {
     const find = () => root.current?.querySelector(`[data-sf="${CSS.escape(to)}"]`);
     const scroll = () => find()?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    /* the shopper's account open: the home page first, then its part */
+    if (acctNow.current) {
+      moveTo({ product: null, page: null });
+      setTimeout(scroll, 60);
+      return;
+    }
     /* a block of the open page itself (a page button that leads further down the same page, or the footer): the page
        stays open and scrolls to it. Only a block the page does not have takes him back to the home page. */
     if (pageId !== null && productId === null && find()) return scroll();
@@ -1217,6 +1276,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           {icons.search}
         </button>
       )}
+      {accountButton(pillIcon, onWhite)}
     </>
   );
   /* The round basket button of the Lamma-style header: the merchant's color, or Bastah's Lavender with a Dark bag when he
@@ -1250,6 +1310,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           <span aria-hidden className="opacity-50">·</span>
         </>
       )}
+      {routed && visitor && (
+        <>
+          {accountButton(wordBtn, undefined, true)}
+          <span aria-hidden className="opacity-50">·</span>
+        </>
+      )}
       {/* the saved (wishlist) button: only once a saved list exists (HAS_SAVED_LIST in config.ts) */}
       {HAS_SAVED_LIST && config.nav.showSaved !== false && (
         <>
@@ -1268,6 +1334,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           {icons.search}
         </button>
       )}
+      {accountButton(plain)}
       {HAS_SAVED_LIST && config.nav.showSaved !== false && <button type="button" aria-label={c.like} className={plain}>{icons.heart}</button>}
       {h.showCart && (
         <button type="button" onClick={openCart} aria-label={`${c.cart}: ${cart.count}`} className={plain}>
@@ -1283,12 +1350,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const firstShown = config.sections.find((s) => s.visible)?.id;
 
   return (
-    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-hidden text-[var(--sf-text)]" style={vars}>
+    <StoreToneContext.Provider value={true}>
+    <div ref={root} dir={lang === "ar" ? "rtl" : "ltr"} className="store-preview relative isolate overflow-hidden text-[var(--sf-text)]" style={vars} {...(skeleton ? { "data-sf-skeleton": "", inert: true, "aria-busy": true } : {})}>
       {/* the public store's tab says what is open: the product or the page, then the store (the home page: the store) */}
       {routed && visitor && settled && <StoreTabTitle title={[shownProduct?.name ?? (pageId !== null ? shownPage?.title : shownCat ?? ""), data.name].map((x) => x?.trim()).filter(Boolean).join(" · ") || data.name} />}
       {/* The page background: behind the banners, products and everything else */}
       {bgUrl && (
-        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+        <div aria-hidden data-sf-backdrop className="pointer-events-none absolute inset-0 -z-10">
           {bg.kind === "video" ? (
             <video src={bgUrl} autoPlay={!reduceMotion} muted loop playsInline preload="auto" className="h-full w-full object-cover" style={picFill(bg.pos)} />
           ) : (
@@ -1462,7 +1530,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       )}
       {!design && interactive && <CartPanel onDiscount={setCartOff} open={cartOpen} onClose={() => setCartOpen(false)} lang={lang} lines={cartLines} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto" }}>
-        {shownProduct ? (
+        {acct && routed && visitor ? (
+          <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
+        ) : shownProduct ? (
           <>
           {sampleProduct && (
             <p data-sample-product className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-center text-xs font-medium`} style={{ background: "color-mix(in srgb, var(--sf-primary) 10%, white)", color: "#1c1917" }}>
@@ -1595,6 +1665,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         </div>
       )}
     </div>
+    </StoreToneContext.Provider>
   );
 }
 

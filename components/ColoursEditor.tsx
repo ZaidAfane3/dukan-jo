@@ -4,7 +4,11 @@
    has its name (Arabic and English, one is enough), its swatch (a few usual colours or one of his own), optionally its own
    pictures, and its own stock: one quantity without sizes, or a quantity per size (a grid: a row per colour, a column per
    size, in the form's size order). The product's stock is all of them together (safeOrder.ts "colours"). Reorder with the
-   arrows, remove with ×, at most 12. */
+   arrows, remove with ×, at most 12.
+   Less to fill (owner, 16 Dec 2026): a usual colour (quick add, or a usual swatch picked for a colour not named yet) has
+   no name box, only its name as text in the dashboard's language; it still saves both its names. His own colour has ONE
+   name box, in the dashboard's language: what he types is that language's name, and the other language's name follows
+   it, unless that one already says something else (an older colour named in both). */
 
 import { useRef, useState } from "react";
 import type { Lang } from "./content";
@@ -34,6 +38,10 @@ export const COLOUR_PRESETS: { ar: string; en: string; hex: string }[] = [
   { ar: "بنفسجي", en: "Purple", hex: "#7b3fbf" },
 ];
 
+/** «إضافة سريعة»: only these six of them (owner, 16 Dec 2026); the swatch picker still offers them all */
+const QUICK_HEX = ["#2f9e44", "#2f6fdb", "#d62828", "#111111", "#ffffff", "#7b3fbf"];
+const QUICK_COLOURS = QUICK_HEX.map((h) => COLOUR_PRESETS.find((x) => x.hex === h)!);
+
 /** A new colour's id: a few small letters and digits (safeOrder colourIdOf), never one the product already has */
 export function newColourId(taken: { id: string }[]): string {
   for (;;) {
@@ -43,7 +51,7 @@ export function newColourId(taken: { id: string }[]): string {
 }
 
 export const colourWords: Record<Lang, {
-  title: string; on: string; onHint: string; pics: string; picsHint: string; quick: string; add: string; nameAr: string; nameEn: string;
+  title: string; on: string; onHint: string; pics: string; picsHint: string; quick: string; add: string; name: string;
   swatch: string; custom: string; qty: string; up: string; down: string; remove: string; grid: string; gridHint: string; total: string;
   addPic: string; picsOf: (n: string) => string; errNone: string; errName: string; errBusy: string; stockNote: string; unlimitedNote: string; unlimitedOff: string; colour: string; off: string;
 }> = {
@@ -55,8 +63,7 @@ export const colourWords: Record<Lang, {
     picsHint: "عند اختيار اللون تظهر صوره. اللون بلا صورة يعرض صور المنتج.",
     quick: "إضافة سريعة:",
     add: "+ لون آخر",
-    nameAr: "الاسم بالعربية",
-    nameEn: "الاسم بالإنجليزية",
+    name: "اسم اللون",
     swatch: "اختر اللون",
     custom: "لون آخر",
     qty: "الكمية",
@@ -69,7 +76,7 @@ export const colourWords: Record<Lang, {
     addPic: "إضافة صورة",
     picsOf: (n) => `صور اللون ${n}`,
     errNone: "أضف لونًا واحدًا على الأقل، أو أوقف «ألوان المنتج».",
-    errName: "اكتب اسمًا لكل لون (بالعربية أو بالإنجليزية).",
+    errName: "اكتب اسمًا لكل لون.",
     errBusy: "انتظر حتى تكتمل صور الألوان.",
     stockNote: "تُحدَّد كمية كل لون في «ألوان المنتج».",
     unlimitedNote: "المخزون غير محدود، فلا كمية لكل لون.",
@@ -85,8 +92,7 @@ export const colourWords: Record<Lang, {
     picsHint: "Choosing a colour shows its pictures. A colour without a picture shows the product's.",
     quick: "Quick add:",
     add: "+ Another colour",
-    nameAr: "Name in Arabic",
-    nameEn: "Name in English",
+    name: "Colour name",
     swatch: "Choose the colour",
     custom: "Other colour",
     qty: "Quantity",
@@ -99,7 +105,7 @@ export const colourWords: Record<Lang, {
     addPic: "Add picture",
     picsOf: (n) => `Pictures of ${n}`,
     errNone: "Add at least one colour, or turn off “Product colours”.",
-    errName: "Give each colour a name (in Arabic or English).",
+    errName: "Give each colour a name.",
     errBusy: "Wait for the colour pictures to finish uploading.",
     stockNote: "Each colour's quantity is set in “Product colours”.",
     unlimitedNote: "Stock is unlimited, so colours have no quantity.",
@@ -108,6 +114,9 @@ export const colourWords: Record<Lang, {
     off: "Colours are turned off in Bastah's settings for now.",
   },
 };
+
+/** The usual colour a colour is (its two names and its swatch exactly one of COLOUR_PRESETS'), or undefined: his own */
+export const presetOf = (c: { ar: string; en: string; hex: string }) => COLOUR_PRESETS.find((x) => x.ar === c.ar.trim() && x.en === c.en.trim() && x.hex === c.hex.toLowerCase());
 
 const digits = (v: string) => latin(v).replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "").slice(0, 6);
 const count = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
@@ -140,6 +149,16 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
   latest.current = colours;
   const edit = (id: string, patch: Partial<ColourDraft>) => onChange(colours.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const named = (c: ColourDraft) => (lang === "ar" ? c.ar || c.en : c.en || c.ar) || w.colour;
+  const other: Lang = lang === "ar" ? "en" : "ar";
+  /* his own colour's one name box: the dashboard's language's name (empty: the other one's, so an old colour named only in
+     the other language shows its name). Typing sets this language's name; the other one follows while it is empty or
+     the same text (or the box was showing it), and is kept when it already says something else. */
+  const typeName = (c: ColourDraft, v: string) => {
+    const mine = c[lang];
+    const twin = c[other];
+    const follows = !mine.trim() || !twin.trim() || twin === mine;
+    edit(c.id, follows ? { ar: v, en: v } : { [lang]: v });
+  };
   const add = (preset?: { ar: string; en: string; hex: string }) => {
     if (colours.length >= COLOUR_MAX.count) return;
     const c: ColourDraft = { id: newColourId(colours), ar: preset?.ar ?? "", en: preset?.en ?? "", hex: preset?.hex ?? "#888888", qty: "", cells: sizes.map(() => ""), images: [] };
@@ -185,7 +204,7 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
       {/* the usual colours: one press adds one with its name (one already added is tinted and can't be pressed again) */}
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <span className="me-1 text-xs text-dk-muted">{w.quick}</span>
-        {COLOUR_PRESETS.map((x) => {
+        {QUICK_COLOURS.map((x) => {
           const used = has(x.hex);
           const name = lang === "ar" ? x.ar : x.en;
           return (
@@ -206,7 +225,9 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
 
       {colours.length > 0 && (
         <div className="mt-3.5 grid gap-3">
-          {colours.map((c, i) => (
+          {colours.map((c, i) => {
+            const preset = presetOf(c);
+            return (
             <div key={c.id} data-colour-row={c.id} className="animate-[ppin_.3s_cubic-bezier(.22,1,.36,1)] rounded-2xl border border-dk-line p-3">
               <div className="flex flex-wrap items-center gap-2">
                 {/* the swatch: opens the usual colours and his own colour */}
@@ -232,8 +253,9 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
                             aria-pressed={c.hex === x.hex}
                             title={lang === "ar" ? x.ar : x.en}
                             onClick={() => {
-                              /* a colour with no name yet takes the usual colour's names */
-                              edit(c.id, { hex: x.hex, ...(c.ar.trim() || c.en.trim() ? {} : { ar: x.ar, en: x.en }) });
+                              /* a usual colour, or his own with no name yet, becomes this usual colour (both its names);
+                                 his own named colour only takes the swatch */
+                              edit(c.id, { hex: x.hex, ...(presetOf(c) || !(c.ar.trim() || c.en.trim()) ? { ar: x.ar, en: x.en } : {}) });
                               setPicker(null);
                             }}
                             className={`h-7 w-7 rounded-full border ${c.hex === x.hex ? "border-2 border-fg" : "border-control"}`}
@@ -248,12 +270,16 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
                     </div>
                   )}
                 </div>
-                <input data-first={c.ar || c.en ? undefined : ""} value={c.ar} onChange={(e) => edit(c.id, { ar: e.target.value })} maxLength={COLOUR_MAX.name} placeholder={w.nameAr} aria-label={`${w.nameAr} (${i + 1})`} dir="rtl" className="pp-field h-10 min-w-[110px] flex-1" />
-                <input value={c.en} onChange={(e) => edit(c.id, { en: e.target.value })} maxLength={COLOUR_MAX.name} placeholder={w.nameEn} aria-label={`${w.nameEn} (${i + 1})`} dir="ltr" className="pp-field h-10 min-w-[110px] flex-1" />
+                {/* a usual colour: its name as text; his own: one name box in the dashboard's language */}
+                {preset ? (
+                  <span className="block h-10 min-w-[110px] flex-1 truncate px-3 text-sm font-semibold leading-10 text-dk-ink">{lang === "ar" ? preset.ar : preset.en}</span>
+                ) : (
+                  <input data-first="" value={c[lang] || c[other]} onChange={(e) => typeName(c, e.target.value)} maxLength={COLOUR_MAX.name} placeholder={w.name} aria-label={`${w.name} (${i + 1})`} dir={lang === "ar" ? "rtl" : "ltr"} className="pp-field h-10 min-w-[110px] flex-1" />
+                )}
                 {/* without sizes: its own quantity (none while the stock is unlimited) */}
                 {!sized && !unlimited && (
-                  <span className="relative block w-[110px]">
-                    <input data-first={c.ar || c.en ? "" : undefined} value={c.qty} onChange={(e) => edit(c.id, { qty: digits(e.target.value) })} inputMode="numeric" dir="ltr" placeholder={w.qty} aria-label={`${w.qty}: ${named(c)}`} className="pp-field h-10 text-start" />
+                  <span className="relative block w-[150px]">
+                    <input data-first={preset ? "" : undefined} value={c.qty} onChange={(e) => edit(c.id, { qty: digits(e.target.value) })} inputMode="numeric" dir="ltr" placeholder={w.qty} aria-label={`${w.qty}: ${named(c)}`} className="pp-field h-10 pe-16 text-start" />
                     {(c.ar.trim() || c.en.trim()) && !(Number(c.qty) > 0) && <em className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full bg-[#fbe6e4] px-[7px] py-1 text-[10.5px] font-semibold not-italic leading-none text-[#c0362c]">{lang === "ar" ? "نفد" : "Sold out"}</em>}
                   </span>
                 )}
@@ -297,7 +323,8 @@ export function ColoursEditor({ lang, colours, onChange, sizes, sized, unlimited
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

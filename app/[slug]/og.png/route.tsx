@@ -113,9 +113,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   ]);
   const shown = pics.filter((x): x is string => !!x);
   const price = product ? salePrice(money(product.price), product.sale) ?? money(product.price) : null;
-  const initial = Array.from(name.trim())[0] ?? "د";
+  /* a blank name can't happen (it falls back to the link name); if it ever did, Bastah's «ب» */
+  const initial = Array.from(name.trim())[0] ?? "ب";
 
-  const bg = `linear-gradient(135deg, ${shade(color, 0.42)} 0%, ${shade(color, 0.2)} 55%, #120c08 100%)`;
+  /* ends in Bastah's Dark #1F0433 (a hex: the drawing engine can't read CSS variables) */
+  const bg = `linear-gradient(135deg, ${shade(color, 0.42)} 0%, ${shade(color, 0.2)} 55%, #1f0433 100%)`;
   const tilt = [-8, 5, -2];
   const spot = [
     { left: 40, top: 110 },

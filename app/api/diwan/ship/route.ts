@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /* Diwan > Bastah Ship: the setting as saved (platform_settings 'dukkan_ship', the same row Platform settings used to
    edit; it is still saved with PUT /api/diwan/settings, which checks it and writes the activity log), how many stores
-   deliver with it (shops SHIP_SQL: chosen, or live with no choice saved; a count only), how many of them pick up from each city on the list now and
+   deliver with it (shops SHIP_SQL: the ones that chose it; a count only), how many of them pick up from each city on the list now and
    from cities taken off it since (their saved pickup city is kept as the merchant saved it, in English or Arabic; the
    merchant is told to choose another one), and the last price changes from the activity log. */
 export const GET = staffRoute("settings", async (req, me) => {

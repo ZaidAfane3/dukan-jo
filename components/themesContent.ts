@@ -4,7 +4,7 @@ export const themeWords = {
   en: {
     store: {
       title: "Theme store",
-      /* the page head's big title; its last words are in the orange script style */
+      /* the page head's big title; its last words are in the purple script style */
       head: ["Ready designs that ", "become yours"],
       sub: "Ready-made designs for your store. Buy one, use it, then make it yours in the store designer.",
       featured: "Featured",
@@ -41,7 +41,7 @@ export const themeWords = {
     },
     mine: {
       title: "My themes",
-      /* the page head's big title; its last words are in the orange script style */
+      /* the page head's big title; its last words are in the purple script style */
       head: ["Your ", "saved themes"],
       sub: "The themes you bought. Use one to make it your store design.",
       emptyTitle: "Want more designs?",

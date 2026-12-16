@@ -1,7 +1,7 @@
 /* The gliding pill (components/dash/PillGroup.tsx): one pill glides to the chosen option on a spring, options shrink to .96
    while pressed, labels brighten on hover. Mock-up wip/pill-nav.js, based on easyui Pill Navigation (MIT, Copyright (c)
    2026 Suraj Maurya, licenses/pill-navigation-LICENSE.txt). The looks are the mock-up's own groups: .tabs (soft track,
-   white pill, html:130-132), .mp-chip (soft chips, espresso pill, mps.js:624-626) and .chip (outlined chips, html:133-136).
+   white pill, html:130-132), .mp-chip (soft chips, Dark pill, mps.js:624-626) and .chip (outlined chips, html:133-136).
    Light only. */
 .dk-pill { position: relative; isolation: isolate; align-items: center; -webkit-user-select: none; user-select: none; }
 .dk-pill-it { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: none; cursor: pointer; white-space: nowrap; transition: color 150ms cubic-bezier(.4, 0, .2, 1); }
@@ -24,7 +24,7 @@
 .dk-pill--tabs .dk-pill-it:not(.is-on):not(:disabled):hover, .dk-pill--segment .dk-pill-it:not(.is-on):not(:disabled):hover { color: rgb(var(--dk-ink)); }
 .dk-pill--tabs .dk-pill-ind, .dk-pill--segment .dk-pill-ind { background: #fff; box-shadow: 0 1px 2px rgb(var(--dark) / .1); }
 
-/* chips: each chip keeps its own face on a layer under the pill; the chosen one's face fades as the espresso pill
+/* chips: each chip keeps its own face on a layer under the pill; the chosen one's face fades as the Dark pill
    arrives (pill-nav.js "pn-chips") */
 .dk-pill--chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .dk-pill--chips .dk-pill-it { padding: 7px 14px; border-radius: 999px; font: 600 12.5px/1.3 var(--font-sans), system-ui, sans-serif; color: rgb(var(--dk-ink-2)); transition: color 320ms cubic-bezier(.22, 1, .36, 1); }
@@ -33,7 +33,7 @@
 .dk-pill--chips .dk-pill-it.is-on { color: #fff; }
 .dk-pill--chips .dk-pill-it.is-on::before { opacity: 0; }
 .dk-pill--chips .dk-pill-ind { background: rgb(var(--dk-ink)); }
-/* the outlined chips (html .chips .chip): white with a line, the line turns orange on hover */
+/* the outlined chips (html .chips .chip): white with a line, the line turns Lavender on hover */
 .dk-pill--chips.dk-pill--outline .dk-pill-it { padding: 5px 12px; font-weight: 500; }
 .dk-pill--chips.dk-pill--outline .dk-pill-it::before { background: #fff; border: 1px solid rgb(var(--dk-line)); }
 .dk-pill--chips.dk-pill--outline .dk-pill-it:not(.is-on):not(:disabled):hover::before { background: #fff; border-color: rgb(var(--primary)); }

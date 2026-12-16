@@ -217,7 +217,7 @@ export function CopyStatus({ state, copied, failed }: { state: CopyState; copied
   );
 }
 
-/* The two looks. Big: the dashboard's outlined button (border, no fill, the pale orange on hover). Icon: a small square
+/* The two looks. Big: the dashboard's outlined button (border, no fill, the Lavender wash on hover). Icon: a small square
    that only shows the glyph, with a larger invisible touch area on phones so it is easy to tap. */
 const FRAME = {
   big: "h-11 rounded-xl border border-fg/20 px-5 text-sm font-semibold text-fg hover:bg-soft",

@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, type CSSProperties, type ReactNode } from "react";
 import { pictureProps, PIC_SIZES } from "../picture";
 import { legibleOn } from "./footerColors";
 
@@ -9,20 +9,13 @@ import { legibleOn } from "./footerColors";
    a soft wash in the product's own color, two faint circles and a bag in the middle (a third of the box). It fills whatever
    box it is put in, so the size and the corners come from that box. The tile carries its own ground, so it reads the
    same on a light page and on a dark one, and the bag's color is checked against that ground.
-   Its colors are Bastah's warm tones only (owner, 14 Dec: orange mixed with cream, espresso and peach, none of the old
-   mint/teal): a product's hue picks one of the six tones below, so the same product keeps the same tone everywhere. The
-   flat look (the playful stores, Lamma's pop cards) keeps its colorful pastels. */
+   On the merchant's pages it is Bastah's Lavender (owner's purple rebrand, 16 Dec 2026; the old warm orange tones are
+   gone); inside a store it takes the store's own colours (StoreToneContext below); a product's hue picks one of six
+   strengths, so the same product keeps the same shade everywhere. The flat look (the playful stores, Lamma's pop cards)
+   keeps its colorful pastels. */
 
-/* The six warm tones, each a sixth of the hue circle (0-59 orange, 60-119 cream, ...): the ground's gradient, the light
-   circle at the top, the deeper circle at the bottom, and the bag */
-const WARM = [
-  { from: "#fde3cc", to: "#f3a264", light: "#fff4ea", deep: "#e67726", ink: "#7a3a0e" }, // orange
-  { from: "#fbf7f0", to: "#eadcc8", light: "#ffffff", deep: "#d6bf9f", ink: "#5c4631" }, // cream
-  { from: "#fdebdd", to: "#f6c4a0", light: "#fff6ee", deep: "#f0964f", ink: "#6b3a1c" }, // peach
-  { from: "#4a3628", to: "#271b13", light: "#5c4433", deep: "#1b120c", ink: "#f6f1ec" }, // espresso
-  { from: "#f7e6cc", to: "#e2b47c", light: "#fff5e6", deep: "#c98a3e", ink: "#5a3a12" }, // caramel
-  { from: "#fadbcb", to: "#e2956f", light: "#fff1e9", deep: "#cc6b43", ink: "#6a2e14" }, // terracotta
-] as const;
+/* Bastah's own colours for the wash on the merchant's pages: the store wash's three colours, set to the brand */
+const BASTAH_TONES = { "--sf-primary": "rgb(var(--lavender))", "--sf-bg": "rgb(var(--card))", "--sf-text": "rgb(var(--dark))" } as CSSProperties;
 
 /** A hue that gives each warm tone, for the sample products and the cover's empty cards */
 export const WARM_HUE = { orange: 25, cream: 90, peach: 150, espresso: 210, caramel: 270, terracotta: 330 } as const;
@@ -44,13 +37,55 @@ const hslHex = (h: number, s: number, l: number): string => {
   return `#${f(0)}${f(8)}${f(4)}`;
 };
 
-export function NoPhoto({ hue = WARM_HUE.orange, flat = false, className = "", style, children }: { hue?: number; flat?: boolean; className?: string; style?: CSSProperties; children?: ReactNode }) {
+/* Inside a store (StorefrontTheme provides it), the placeholder takes the store's own colours instead of Bastah's warm tones:
+   the store colour (--sf-primary) washed into its page colour (--sf-bg), a little stronger for each of the six tones, so the
+   same product keeps the same shade and a store never shows another brand's colour in its cards. Stores are always light
+   (lightPage.ts), so the wash is light and the bag (the store colour mixed into its text colour) reads on it. The merchant's
+   own pages (outside a store) keep the warm tones. */
+export const StoreToneContext = createContext(false);
+const STORE_WASH = [
+  [6, 20],
+  [10, 26],
+  [4, 16],
+  [12, 30],
+  [8, 23],
+  [14, 34],
+] as const;
+const mixInBg = (pct: number) => `color-mix(in srgb, var(--sf-primary) ${pct}%, var(--sf-bg))`;
+/** The ground of a store's picture frame while its photo is on its way: the same store wash as the placeholder, without the
+    bag, so a photo that is still loading never looks like a product with no photo */
+const storeGround = (k: number) => `linear-gradient(145deg, ${mixInBg(STORE_WASH[k][0])}, ${mixInBg(STORE_WASH[k][1])})`;
+
+export function NoPhoto({ hue = WARM_HUE.orange, flat = false, className = "", style, children, loading = false }: { hue?: number; flat?: boolean; className?: string; style?: CSSProperties; children?: ReactNode; /* a photo is on its way: the ground only (inside a store), no bag */ loading?: boolean }) {
+  const inStore = useContext(StoreToneContext);
   const h = ((Math.round(hue) % 360) + 360) % 360;
+  /* the flat look keeps its pastels for a product with no photo; a photo still on its way is the store's wash in every look */
+  /* outside a store (the merchant's own pages) it is the same wash in Bastah's colours: Lavender into white, the bag in
+     Dark mixed with Lavender (owner's purple rebrand, 16 Dec 2026: no orange left) */
+  const bastah = !inStore && !flat;
+  if (bastah || (inStore && (!flat || loading))) {
+    const k = Math.floor(h / 60) % STORE_WASH.length;
+    return (
+      <div data-photo-frame className={`relative grid place-items-center overflow-hidden ${className}`} style={{ ...(bastah ? BASTAH_TONES : null), background: storeGround(k), ...style }}>
+        {!loading && (
+          <>
+            <span aria-hidden className="pointer-events-none absolute -end-[18%] -top-[18%] aspect-square w-[75%] rounded-full opacity-50" style={{ background: "color-mix(in srgb, var(--sf-bg) 55%, #ffffff)" }} />
+            <span aria-hidden className="pointer-events-none absolute -bottom-[25%] -start-[18%] aspect-square w-[85%] rounded-full opacity-30" style={{ background: mixInBg(STORE_WASH[k][1] + 24) }} />
+            <svg viewBox="0 0 24 24" className="relative h-1/3 w-1/3 drop-shadow-sm" fill="none" stroke="color-mix(in srgb, var(--sf-primary) 55%, var(--sf-text))" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M5 8h14l-1 12H6L5 8Z" />
+              <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+            </svg>
+          </>
+        )}
+        {children}
+      </div>
+    );
+  }
   /* flat (the playful stores): one soft color and a bigger, filled bag, no circles and no gradient */
   if (flat) {
     const ground = hslHex(h, 75, 86);
     return (
-      <div className={`relative grid place-items-center overflow-hidden ${className}`} style={{ background: ground, ...style }}>
+      <div data-photo-frame className={`relative grid place-items-center overflow-hidden ${className}`} style={{ background: ground, ...style }}>
         <svg viewBox="0 0 24 24" className="relative h-1/2 w-1/2" fill={hslHex(h, 70, 96)} stroke={legibleOn(hslHex(h, 40, 30), ground)} strokeWidth="0.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M5 8h14l-1 12H6L5 8Z" />
           <path d="M9 8V6a3 3 0 0 1 6 0v2" fill="none" />
@@ -59,20 +94,6 @@ export function NoPhoto({ hue = WARM_HUE.orange, flat = false, className = "", s
       </div>
     );
   }
-  const tone = WARM[Math.floor(h / 60) % WARM.length];
-  const ground = `linear-gradient(145deg, ${tone.from}, ${tone.to})`;
-  const ink = legibleOn(tone.ink, ground);
-  return (
-    <div className={`relative grid place-items-center overflow-hidden ${className}`} style={{ background: ground, ...style }}>
-      <span aria-hidden className="pointer-events-none absolute -end-[18%] -top-[18%] aspect-square w-[75%] rounded-full opacity-50" style={{ background: tone.light }} />
-      <span aria-hidden className="pointer-events-none absolute -bottom-[25%] -start-[18%] aspect-square w-[85%] rounded-full opacity-30" style={{ background: tone.deep }} />
-      <svg viewBox="0 0 24 24" className="relative h-1/3 w-1/3 drop-shadow-sm" fill="none" stroke={ink} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M5 8h14l-1 12H6L5 8Z" />
-        <path d="M9 8V6a3 3 0 0 1 6 0v2" />
-      </svg>
-      {children}
-    </div>
-  );
 }
 
 /** A product's photo over its placeholder: no photo (or one that fails to load) shows the placeholder, never an empty picture.
@@ -86,11 +107,20 @@ export function NoPhoto({ hue = WARM_HUE.orange, flat = false, className = "", s
 export function ProductPhoto({ src, hue, flat, alt = "", className = "", imgClassName = "", imgStyle, priority = false, sizes = PIC_SIZES.card }: { src?: string | null; hue?: number; flat?: boolean; alt?: string; className?: string; imgClassName?: string; imgStyle?: CSSProperties; priority?: boolean; sizes?: string }) {
   const url = typeof src === "string" ? src.trim() : "";
   const pic = url ? pictureProps(url, sizes) : null;
+  /* the photo that could not be loaded (it then shows the placeholder with its bag); one that failed before the page's code
+     ran is found when its element is reached */
+  const [failed, setFailed] = useState("");
+  const broken = useCallback((el: HTMLImageElement | null) => {
+    if (el && el.complete && el.naturalWidth === 0 && !!el.currentSrc) {
+      el.style.display = "none";
+      setFailed(url);
+    }
+  }, [url]);
   return (
-    <NoPhoto hue={hue} flat={flat} className={className}>
+    <NoPhoto hue={hue} flat={flat} className={className} loading={!!url && failed !== url}>
       {url && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img key={url} {...pic} alt={alt} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} className={`absolute inset-0 h-full w-full object-cover ${imgClassName}`} style={imgStyle} />
+        <img key={url} ref={broken} {...pic} alt={alt} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; setFailed(url); }} className={`absolute inset-0 h-full w-full object-cover ${imgClassName}`} style={imgStyle} />
       )}
     </NoPhoto>
   );

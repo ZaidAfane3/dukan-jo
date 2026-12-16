@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 const PAGE = 50;
 
-/* The stores that deliver with Bastah Ship (shops SHIP_SQL: chosen, or by default), newest first, 50 at a time, with the shop list's
+/* The stores that deliver with Bastah Ship (shops SHIP_SQL: the ones that chose it), newest first, 50 at a time, with the shop list's
    own search (store name or link; an owner's email or mobile only when typed in full). Each row: the store's name, its
    owner's name, link, pickup city, status, how many orders it has and how many of them Bastah Ship delivers (ship_orders; like the orders count, a card or CliQ test order
    from the merchant's preview is left out, so it is never more than the orders). Never an email, a phone or an address. The shops

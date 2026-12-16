@@ -57,6 +57,8 @@ export type SheetData = {
   discountNames?: string[];
   total: number;
   note?: string;
+  /* the customer's note for the courier, typed at checkout (a delivered order only): on the slip for whoever delivers it */
+  deliveryNote?: string;
   policy?: string;
   phone?: string;
   storeAddress?: string;
@@ -154,6 +156,7 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
     ...(discount ? { discount, ...(o.discountNames?.length ? { discountNames: o.discountNames } : {}) } : {}),
     total: o.total,
     note: o.note || undefined,
+    deliveryNote: (!pickup && o.deliveryNote) || undefined,
     policy: returnPolicy(L) || undefined,
     phone: facts.phone || undefined,
     storeAddress: facts.address || undefined,
@@ -162,7 +165,9 @@ export function orderSheet(o: Order & { ship?: unknown }, L: Lang): SheetData {
 
 /* ---------------- the sheet ---------------- */
 
-const DASH = "border-0 border-t-[1.5px] border-dashed border-[#c9c6be]";
+/* the sheet prints from this same page (window.print, app/globals.css "invoice-printing"), so its greys are the palette's
+   tokens: Line for the dashed rules, Silver for the light ones and the head row, Neutral for the totals, Muted for labels */
+const DASH = "border-0 border-t-[1.5px] border-dashed border-divider";
 
 /** The store as the invoice shows it: its name, its logo (already resolved, storefront/parts.tsx resolveLogo), its colour
     and its address for the QR code */
@@ -195,7 +200,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
   const qr = s.qr && store?.url ? qrMatrix(store.url) : null;
   const thanks = s.thanksText.trim() || w.thanks;
   const h = "mb-[3px] underline decoration-1 underline-offset-[3px]";
-  const grey = "mb-[3px] font-semibold text-[#9a978f]";
+  const grey = "mb-[3px] font-semibold text-dk-muted";
 
   return (
     <div
@@ -245,7 +250,7 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
             {s.address && data.storeAddress && <p style={sub}>{w.storeAddress}: {data.storeAddress}</p>}
           </div>
         </div>
-        <hr className={`my-[14px] border-0 border-t-[1.5px] border-dashed border-[#e2dfd8]`} />
+        <hr className={`my-[14px] border-0 border-t-[1.5px] border-dashed border-silver`} />
 
         <div className="grid grid-cols-2 gap-4 max-[620px]:gap-2.5" style={sub}>
           <div>
@@ -261,14 +266,14 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-[1fr_46px_82px_82px] items-start gap-2 rounded-lg bg-[#f1efea] px-[10px] py-[7px] max-[620px]:grid-cols-[1fr_26px_62px_62px] max-[620px]:gap-1 max-[620px]:px-1" style={main}>
+        <div className="mt-4 grid grid-cols-[1fr_46px_82px_82px] items-start gap-2 rounded-lg bg-silver/70 px-[10px] py-[7px] max-[620px]:grid-cols-[1fr_26px_62px_62px] max-[620px]:gap-1 max-[620px]:px-1" style={main}>
           <span>{w.product}</span>
           <span className="text-center">{w.qty}</span>
           <span className="text-center">{w.price}</span>
           <span className="text-end">{w.sum}</span>
         </div>
         {data.items.map((it, i) => (
-          <div key={i} className="grid grid-cols-[1fr_46px_82px_82px] items-start gap-2 border-b border-dashed border-[#e2dfd8] px-[10px] py-[7px] max-[620px]:grid-cols-[1fr_26px_62px_62px] max-[620px]:gap-1 max-[620px]:px-1" style={sub}>
+          <div key={i} className="grid grid-cols-[1fr_46px_82px_82px] items-start gap-2 border-b border-dashed border-silver px-[10px] py-[7px] max-[620px]:grid-cols-[1fr_26px_62px_62px] max-[620px]:gap-1 max-[620px]:px-1" style={sub}>
             <div className="flex min-w-0 items-start gap-[9px]">
               {s.image &&
                 (it.image ? (
@@ -289,8 +294,8 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
         ))}
 
         {s.summary && (
-          <div className="mt-[10px] border-y border-[#dcd9d2] [&>p+p]:border-t [&>p+p]:border-[#ecebe6]">
-            <p className="flex justify-between bg-[#f7f6f2] px-[10px] py-[6px]" style={sub}><span>{w.sub}</span><span dir="ltr">{money(data.subtotal)}</span></p>
+          <div className="mt-[10px] border-y border-divider [&>p+p]:border-t [&>p+p]:border-silver">
+            <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.sub}</span><span dir="ltr">{money(data.subtotal)}</span></p>
             <p className="flex justify-between px-[10px] py-[6px]" style={sub}><span>{w.ship}</span><span dir="ltr">+ {money(data.delivery)}</span></p>
             {/* the order's discount, a typed code's or an automatic one's, with their names (an order only; the total is
                 already after it), so the lines add up to the total */}
@@ -305,8 +310,8 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
                 <span dir="ltr">− {money(data.discount)}</span>
               </p>
             )}
-            {s.zeroTax && <p className="flex justify-between bg-[#f7f6f2] px-[10px] py-[6px]" style={sub}><span>{w.tax0}</span><span dir="ltr">{money(0)}</span></p>}
-            <p className="flex justify-between !border-t-[1.5px] !border-dashed !border-[#c9c6be] px-[10px] py-[6px] text-[13.5px]" style={main}><span>{w.grand}</span><span dir="ltr">{money(data.total)}</span></p>
+            {s.zeroTax && <p className="flex justify-between bg-[rgb(var(--neutral))] px-[10px] py-[6px]" style={sub}><span>{w.tax0}</span><span dir="ltr">{money(0)}</span></p>}
+            <p className="flex justify-between !border-t-[1.5px] !border-dashed !border-divider px-[10px] py-[6px] text-[13.5px]" style={main}><span>{w.grand}</span><span dir="ltr">{money(data.total)}</span></p>
           </div>
         )}
 
@@ -321,10 +326,20 @@ export function InvoiceSheet({ s, data, marks = true, store: given, className = 
             ) : (
               <div />
             )}
-            {s.notes && data.note && (
-              <div>
-                <p className={h} style={main}>{w.notes}</p>
-                <p className="whitespace-pre-line">{data.note}</p>
+            {s.notes && (data.note || data.deliveryNote) && (
+              <div className="grid gap-2">
+                {data.note && (
+                  <div>
+                    <p className={h} style={main}>{w.notes}</p>
+                    <p className="whitespace-pre-line">{data.note}</p>
+                  </div>
+                )}
+                {data.deliveryNote && (
+                  <div>
+                    <p className={h} style={main}>{w.deliveryNotes}</p>
+                    <p className="whitespace-pre-line">{data.deliveryNote}</p>
+                  </div>
+                )}
               </div>
             )}
           </div>

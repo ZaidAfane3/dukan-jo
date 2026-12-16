@@ -15,7 +15,7 @@
   --w-good: rgb(var(--success));
   --w-bad: #b93a2b;
   --w-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  /* two-tone icons (the icon rule): espresso line, one cream-orange shape */
+  /* two-tone icons (the icon rule): Dark line, one Lavender-tint shape */
   --w-stroke: rgb(var(--dark));
   --w-tint: rgb(var(--lavender-tint));
   /* the sales and commission card's own colours (owner's spec, 12 Dec) */
@@ -32,11 +32,11 @@
   --w-paid-ink: rgb(var(--success));
   --w-lt: #f6dcd7;
   --w-lt-ink: #b93a2b;
-  /* the main dark buttons («ادفع», «إرسال», «التالي»): the dashboard's one button espresso (globals.css --dk-btn-ink) */
+  /* the main dark buttons («ادفع», «إرسال», «التالي»): the dashboard's one button Dark (globals.css --dk-btn-ink) */
   --w-paybtn: rgb(var(--dk-btn-ink));
   --w-paybtn-hover: rgb(var(--dk-btn-ink-hover));
-  /* the mock-up's espresso ink (its --ink), for the dark rules, ticks and step numbers; its pale-orange chip and the
-     dark orange of small numbers (--brand-tint, --brand-ink); its beige hover and the soft spring of its switches */
+  /* the mock-up's Dark ink (its --ink), for the dark rules, ticks and step numbers; its Lavender-wash chip and the
+     purple of small numbers (--brand-tint, --brand-ink); its pale hover and the soft spring of its switches */
   --w-dark: rgb(var(--dark));
   --w-ink2: rgb(var(--royal));
   --w-chip: rgb(var(--lavender-wash));
@@ -99,9 +99,8 @@ html[lang="en"] .wl-title em { font-family: var(--font-lp-calli), Georgia, serif
 
 .wl-figs { display: grid; grid-template-columns: minmax(max-content, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: end; }
 .wl-fig { min-width: 0; }
-.wl-fl > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a narrow column cuts the label rather than pushing into the next one */
 .wl-fig + .wl-fig { border-inline-start: 1px solid var(--w-line); padding-inline-start: 32px; }
-.wl-fl { margin: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; /* one line, so the three figures line up (owner, 16 Dec 2026) */ font-size: 15px; line-height: 24px; color: var(--w-muted); }
+.wl-fl { margin: 0; display: flex; align-items: center; gap: 8px; min-height: 48px; /* room for two lines, so a long label is never cut and the three figures still line up (owner, 16 Dec 2026) */ font-size: 15px; line-height: 24px; color: var(--w-muted); }
 .wl-fic { flex: none; display: grid; width: 24px; height: 24px; }
 .wl-amt { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
 .wl-amt b { font-size: 30px; line-height: 36px; font-weight: 700; color: var(--w-ink); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
@@ -474,7 +473,7 @@ svg.wl-sic { width: 24px; }
 @keyframes wlObFade { from { opacity: 0; } to { opacity: 1; } }
 /* the steps on top (and the case's track), owner 14 Dec 2026: "make them bigger and let it have a line in the middle".
    A big numbered circle each, the name under it, joined by a line that fills in (a gentle sweep from the step before)
-   up to where he is. Done: espresso with a tick; now: brand orange with a soft ring; still to come: soft. */
+   up to where he is. Done: Dark with a tick; now: brand Lavender with a soft ring; still to come: soft. */
 .wl-ostepw { padding: 26px 24px 22px; }
 .wl-steps { --sz: 46px; --gap: 12px; display: grid; grid-template-columns: repeat(var(--k, 3), minmax(0, 1fr)); max-width: 880px; margin: 0 auto; padding: 0; list-style: none; }
 .wl-steps.sm { --sz: 36px; --gap: 8px; max-width: none; }

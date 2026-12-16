@@ -69,7 +69,7 @@ export function cleanBiList(v: unknown, maxItems: number, max: number): Bi[] | n
   return out.length ? out : null;
 }
 
-export const cleanColor = (v: unknown) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : "#1c1a17");
+export const cleanColor = (v: unknown) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : "#1f0433");
 
 /** A price in JOD, at most 3 decimals; null when it is not one */
 export function cleanPrice(v: unknown): number | null {

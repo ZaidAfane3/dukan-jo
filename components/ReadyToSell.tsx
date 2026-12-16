@@ -7,7 +7,7 @@ import type { PublicSettings } from "./diwan/platformSettings";
 import { shipCityLists, storePays, usePublicSettings, useSettingsChecked } from "./platformPublic";
 
 type PublicSettingsLike = Pick<PublicSettings, "payment_methods" | "dukkan_ship">;
-import { liveMissing, readyToSell, SETUP_STEPS, shipsByDefaultFor, type SellNeed } from "./safeOrder";
+import { liveMissing, readyToSell, SETUP_STEPS, type SellNeed } from "./safeOrder";
 import { loadSetup, type SavedSetup } from "./setup";
 import { useProofs } from "./proofStatus";
 import { cleanWhy, proofSent, sellWhy, type DeliveryWhy, type SellWhy } from "./sellWhy";
@@ -29,8 +29,6 @@ export const sellWords = {
     liveNotReady: "Your store is live, but customers can't complete an order:",
     livePay: "Your store is live: keep at least one way to pay.",
     liveDelivery: "Your store is live: keep a way for customers to get their orders (delivery or pickup).",
-    shipDefault: "You haven't chosen how you deliver yet, so your store's orders are delivered with Bastah Ship by default.",
-    shipDefaultCta: "Choose your delivery option",
     /* the setup steps left, by number and name (sellLines) */
     step: "Finish setup step {list}",
     steps: "Finish setup steps {list}",
@@ -68,8 +66,6 @@ export const sellWords = {
     liveNotReady: "متجرك منشور، لكن العملاء لا يستطيعون إتمام الطلب:",
     livePay: "متجرك منشور: أبقِ طريقة دفع واحدة على الأقل مفعّلة.",
     liveDelivery: "متجرك منشور: أبقِ طريقة يستلم بها العملاء طلباتهم (توصيل أو استلام).",
-    shipDefault: "لم تختر طريقة التوصيل بعد، لذلك تُوصَل طلبات متجرك بشحن بسطة تلقائيًا.",
-    shipDefaultCta: "اختر طريقة التوصيل",
     step: "أكمل خطوة الإعداد {list}",
     steps: "أكمل خطوات الإعداد {list}",
     why: {
@@ -143,11 +139,6 @@ export const sellPlatformOf = (s: PublicSettingsLike, cliqOpen?: boolean) => ({ 
 /** readyToSell for a setup (the saved one when left out) with Diwan's settings as this page has them */
 export const sellCheck = (s: PublicSettingsLike, setup: SavedSetup | null = loadSetup(), cliqOpen?: boolean) => readyToSell(setup, sellPlatformOf(s, cliqOpen));
 
-/** A store that never chose how it delivers (one from before a choice was asked for) delivers with Bastah Ship by default
-    while Bastah Ship serves a city (safeOrder checkoutShipMode): once live, his pages say so and ask him to choose,
-    rather than "customers can't complete an order" */
-export const shipsByDefault = (s: PublicSettingsLike, setup: SavedSetup | null | undefined) => shipsByDefaultFor(setup, shipCityLists(s));
-
 /** Whether customers can see the store now: its design was saved once and it is not under maintenance */
 export const storeLiveNow = () => storeIsLive() && !loadMaintenance().on;
 
@@ -196,23 +187,12 @@ export function useSellReady({ designSaving = false, proof = false }: { designSa
   const r = readyToSell(asked ?? null, sellPlatform);
   /* exactly what is missing (which steps, why delivery), for SellNeeds and the profile menu's switch */
   const why = sellWhy(asked ?? null, sellPlatform, r.missing, proofs.docs);
-  return { ...r, why, read: setup !== undefined && card.read, checked, shipDefault: setup !== undefined && shipsByDefault(platform, setup) };
+  return { ...r, why, read: setup !== undefined && card.read, checked };
 }
 
-/** What a live store is missing, with "delivery" left out when it delivers with Bastah Ship by default (shipsByDefault:
-    ShipDefaultNote says so instead), and "setup" left out (only going live needs it) */
+/** What a live store is missing: "setup" left out (only going live needs it). A way for customers to get their orders
+    always counts: nothing delivers for a store that never chose (owner, 16 Dec 2026) */
 export { liveMissing };
-
-/** A live store that delivers with Bastah Ship by default: says so, with a link to choose on Delivery options */
-export function ShipDefaultNote({ lang, className = "" }: { lang: Lang; className?: string }) {
-  const w = sellWords[lang];
-  return (
-    <p role="status" className={`rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900 ${className}`}>
-      {w.shipDefault}{" "}
-      <a href={SELL_LINKS.delivery} className="font-bold underline underline-offset-2">{w.shipDefaultCta}</a>
-    </p>
-  );
-}
 
 /** What is missing before the store can sell, each a link to where it is fixed */
 export function SellNeeds({ lang, missing, why, title, className = "" }: { lang: Lang; missing: SellNeed[]; why?: SellWhy; title?: string; className?: string }) {

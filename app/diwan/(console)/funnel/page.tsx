@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Select } from "@/components/diwan/shopBits";
 import { FunnelBars } from "@/components/diwan/overviewBits";
-import { Accent, card, Loaded, PageHead, useApi, useFmt, useT } from "@/components/diwan/ui";
+import { Accent, Empty, card, Loaded, PageHead, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { FunnelSkeleton } from "@/components/diwan/skeletons";
 
 /* how the period's new merchants heard about Bastah (app/api/diwan/funnel `heard`) */
@@ -51,7 +51,7 @@ export default function FunnelPage() {
       />
       <Loaded s={s} skeleton={<FunnelSkeleton />}>
         {(d) => {
-          if (!d.signed_up) return <p className={`${card} max-w-[760px] text-sm text-muted`}>{t("No stores signed up in this period.", "لم يسجّل أي متجر في هذه الفترة.")}</p>;
+          if (!d.signed_up) return <Empty title={t("No stores signed up in this period.", "لم يسجّل أي متجر في هذه الفترة.")} />;
           /* the same order as the bars: new accounts, added a product, finished setup, published, first order */
           const steps = [
             { n: d.signed_up, label: t("New accounts", "حسابات جديدة") },

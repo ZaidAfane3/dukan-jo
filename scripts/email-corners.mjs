@@ -2,9 +2,9 @@
    Bastah, and bottom left, the upper-right part of the D"; the «D» became Bastah's B mark on 16 Dec 2026).
    Run:  node scripts/email-corners.mjs
    It writes four PNGs to public/brand/, drawn at twice their size in the email (120px) so they stay sharp on phones:
-   - dukkan-email-corner-top.png: the B's bottom-left part (the foot of its spine and the lower bowl), as if a big B sat
+   - bastah-email-corner-top.png: the B's bottom-left part (the foot of its spine and the lower bowl), as if a big B sat
      just past the card's top-right corner and only that part reached in;
-   - dukkan-email-corner-bottom.png: the B's upper-right part (its top bowl), reaching into the card's bottom-left corner;
+   - bastah-email-corner-bottom.png: the B's upper-right part (its top bowl), reaching into the card's bottom-left corner;
    - and each one mirrored (-rtl), because an Arabic email reads right to left and its corners swap sides.
    They are PNGs, not SVG, because Gmail and Outlook don't show SVG. server/emailLayout.ts loads them from the site's own
    address, like the logo. The file names are kept from before so emails keep working.
@@ -62,10 +62,10 @@ function svgOf({ x0, y0, corner, mirror }) {
 /* top: the B's bottom-left part (x -1..59, y -45..15: the spine's long foot and most of the lower bowl);
    bottom: its upper-right part (x 22..82, y -73..-13: the top bowl and the lower bowl's start) */
 const PIECES = [
-  ["dukkan-email-corner-top.png", { x0: -1, y0: -45, corner: "top-right", mirror: false }],
-  ["dukkan-email-corner-top-rtl.png", { x0: -1, y0: -45, corner: "top-right", mirror: true }],
-  ["dukkan-email-corner-bottom.png", { x0: 22, y0: -73, corner: "bottom-left", mirror: false }],
-  ["dukkan-email-corner-bottom-rtl.png", { x0: 22, y0: -73, corner: "bottom-left", mirror: true }],
+  ["bastah-email-corner-top.png", { x0: -1, y0: -45, corner: "top-right", mirror: false }],
+  ["bastah-email-corner-top-rtl.png", { x0: -1, y0: -45, corner: "top-right", mirror: true }],
+  ["bastah-email-corner-bottom.png", { x0: 22, y0: -73, corner: "bottom-left", mirror: false }],
+  ["bastah-email-corner-bottom-rtl.png", { x0: 22, y0: -73, corner: "bottom-left", mirror: true }],
 ];
 
 for (const [file, piece] of PIECES) {

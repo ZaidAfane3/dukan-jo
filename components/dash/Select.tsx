@@ -2,7 +2,7 @@
 
 /* The dashboard's dropdown: the gooey menu (owner, 10 Dec 2026: every dropdown in the dashboard and Diwan, and the account
    menu at the top). A beige pill that drops a liquid panel, the two joined by an SVG "metaball" filter, rows sliding in one
-   after another, an orange dot on the chosen row, the chevron turning. Rebuilt in React from the redesign mock-up
+   after another, a Lavender dot on the chosen row, the chevron turning. Rebuilt in React from the redesign mock-up
    (redesign/wip/gooey.js), with the original's spring numbers.
 
    Based on easyui Gooey Menu (https://easyui.site/components/gooey-menu, src/components/ui/GooeyMenu.tsx) — MIT License,
@@ -79,7 +79,7 @@ export type GooeyItem = {
   icon?: React.ReactNode;
   onSelect: () => void;
   disabled?: boolean;
-  /** draws the orange dot */
+  /** draws the Lavender dot */
   selected?: boolean;
 };
 

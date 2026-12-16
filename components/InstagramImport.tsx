@@ -51,6 +51,7 @@ import { PostPic, ReviewCard, ReviewEditor, Tick } from "./InstagramReview";
 import { CONNECT_PATH, connectCopy, connectReturn, type ConnectReturn } from "./instagramConnect";
 import type { Lang } from "./content";
 import { checkProductStep } from "./setup";
+import { EmptyState } from "./dash/EmptyState";
 
 /* the posts sent in one import call: small enough that a call ends well within a minute, pictures and all */
 const IMPORT_BATCH = 5;
@@ -79,7 +80,7 @@ const copy = {
     title: "استيراد من إنستغرام",
     close: "إغلاق",
     heroTitle: "حوّل منشوراتك إلى منتجات",
-    intro: "السطر الأول من وصف المنشور يصبح اسم المنتج، والباقي وصفه، وصور المنشور صوره، والسعر إن كُتب بوضوح (مثل «15 دينار»).",
+    intro: "وصف المنشور كاملًا يصبح وصف المنتج، وسطره الأول اسم المنتج، وصور المنشور صوره، والسعر إن كُتب بوضوح (مثل «15 دينار»).",
     steps: [
       ["اربط حسابك", "سجّل الدخول عبر ميتا واختر حسابك."],
       ["اختر منشوراتك", "كل منشور تختاره يصبح منتجًا."],
@@ -90,6 +91,10 @@ const copy = {
     notReady: "ربط إنستغرام غير متاح الآن. حاول لاحقًا.",
     tokenLabel: "رمز الوصول (Access token)",
     tokenPh: "الصق الرمز هنا",
+    /* «ماعرفت كيف؟»: the how-to video (switching to a business account and linking), then a way to ask us (owner, 16 Dec 2026) */
+    howOpen: "ماعرفت كيف؟",
+    howTitle: "كيف تحوّل حسابك إلى حساب تجاري",
+    howContact: "تواصل معنا لو لسا ماعرفت",
     helpTitle: "كيف أحصل على الرمز؟",
     help: "يعمل مع حساب إنستغرام تجاري أو حساب صانع محتوى. للحصول على الرمز: افتح developers.facebook.com وأنشئ تطبيقًا بحالة الاستخدام «Manage messaging & content on Instagram»، ثم في إعداد الـAPI أضف حساب إنستغرام واضغط «Generate token». انسخ الرمز والصقه هنا.",
     connect: "ربط الحساب",
@@ -100,7 +105,7 @@ const copy = {
     loading: "جارٍ جلب منشوراتك…",
     none: "لا توجد منشورات في هذا الحساب.",
     newest: (n: number) => `تظهر أحدث ${arPostsAcc(n)} فقط.`,
-    hiddenNote: "تُضاف المنتجات مخفية عن متجرك وبكمية 100، حتى تراجع كلًّا منها وتضبط السعر والكمية وتُظهره.",
+    hiddenNote: "تُضاف المنتجات مخفية عن متجرك، حتى تراجع كلًّا منها وتضبط السعر والكمية وتُظهره.",
     picked: (n: number, of: number) => `اخترت ${n} من ${of}`,
     all: "اختيار الكل",
     clear: "إلغاء الكل",
@@ -115,7 +120,11 @@ const copy = {
     draftTitle: (n: number) => `أكمل المسودة — ${arProducts(n)}`,
     draftSub: "تعديلاتك محفوظة، تابع من حيث توقفت.",
     draftContinue: "متابعة",
-    draftDiscard: "تجاهل المسودة",
+    draftDiscard: "حذف المسودة",
+    /* asked first (owner, 16 Dec 2026) */
+    draftDeleteAsk: "حذف المسودة؟ ستُحذف كل المنتجات وتعديلاتك فيها، ولا يمكن التراجع.",
+    draftDeleteYes: "حذف",
+    cancel: "إلغاء",
     draftSaved: "حُفظت المسودة",
     draftFull: "تعذّر حفظ المسودة: مساحة التخزين في المتصفح ممتلئة.",
     reconnect: "اربط حسابك مجددًا لتستورد مسودتك.",
@@ -133,7 +142,11 @@ const copy = {
       gone: "بعض المنشورات لم تعد موجودة على إنستغرام.",
       "too-big": "قائمة منتجاتك كبيرة جدًا لإضافة المزيد.",
     } as Record<Fail, string>,
-    afterNote: "تجدها في قائمة المنتجات ضمن «المنتجات المخفية».",
+    /* «تجدها من ضمن المنتجات المخفية», the last words a link to that list (owner, 16 Dec 2026) */
+    afterNote: "تجدها من ضمن",
+    /* after an import: straight to the products made from Instagram (Products' «من إنستغرام» filter; owner, 16 Dec 2026) */
+    seeImported: "عرض المنتجات المستوردة",
+    afterLink: "المنتجات المخفية",
     again: "استيراد منشورات أخرى",
     backToDraft: "رجوع إلى المسودة",
     retry: "حاول مجددًا",
@@ -155,7 +168,7 @@ const copy = {
     title: "Import from Instagram",
     close: "Close",
     heroTitle: "Turn your posts into products",
-    intro: "A post's first caption line becomes the product's name, the rest its description, the post's pictures its pictures, and the price when it's written clearly (like \"15 JD\").",
+    intro: "A post's whole caption becomes the product's description, its first line the product's name, the post's pictures its pictures, and the price when it's written clearly (like \"15 JD\").",
     steps: [
       ["Connect your account", "Sign in with Meta and choose your account."],
       ["Pick your posts", "Every post you pick becomes a product."],
@@ -165,6 +178,9 @@ const copy = {
     notReady: "Connecting Instagram isn't available right now. Try again later.",
     tokenLabel: "Access token",
     tokenPh: "Paste the token here",
+    howOpen: "Not sure how?",
+    howTitle: "How to switch to a business account",
+    howContact: "Contact us if you're still stuck",
     helpTitle: "How do I get the token?",
     help: "Works with an Instagram business or creator account. To get the token: open developers.facebook.com and create an app with the use case \"Manage messaging & content on Instagram\", then in its API setup add your Instagram account and press \"Generate token\". Copy the token and paste it here.",
     connect: "Connect",
@@ -175,7 +191,7 @@ const copy = {
     loading: "Getting your posts…",
     none: "This account has no posts.",
     newest: (n: number) => `Only your newest ${n} posts are shown.`,
-    hiddenNote: "Products are added hidden from your store, with a stock of 100, until you check each one, set its price and stock, and show it.",
+    hiddenNote: "Products are added hidden from your store, until you check each one, set its price and stock, and show it.",
     picked: (n: number, of: number) => `${n} of ${of} selected`,
     all: "Select all",
     clear: "Clear all",
@@ -190,7 +206,10 @@ const copy = {
     draftTitle: (n: number) => `Continue your draft — ${enProducts(n)}`,
     draftSub: "Your changes are saved. Pick up where you left off.",
     draftContinue: "Continue",
-    draftDiscard: "Discard draft",
+    draftDiscard: "Delete draft",
+    draftDeleteAsk: "Delete the draft? All its products and your edits in it go, and this can't be undone.",
+    draftDeleteYes: "Delete",
+    cancel: "Cancel",
     draftSaved: "Draft saved",
     draftFull: "The draft couldn't be saved: this browser's storage is full.",
     reconnect: "Connect your account again to import your draft.",
@@ -208,7 +227,9 @@ const copy = {
       gone: "Some posts are no longer on Instagram.",
       "too-big": "Your product list is too big to add more.",
     } as Record<Fail, string>,
-    afterNote: "You'll find them in the product list under \"Hidden products\".",
+    afterNote: "You'll find them in",
+    seeImported: "See imported products",
+    afterLink: "Hidden products",
     again: "Import more posts",
     backToDraft: "Back to the draft",
     retry: "Try again",
@@ -347,7 +368,7 @@ const postsOf = (data: Record<string, any>): Post[] =>
 
 /** The Products page's button and its pop-up. `onImported`: the page reads its products again (they are on this
     browser by then). */
-export function InstagramImport({ lang, onImported }: { lang: Lang; onImported: () => void }) {
+export function InstagramImport({ lang, onImported, onShowHidden, onShowImported }: { lang: Lang; onImported: () => void; onShowHidden: () => void; onShowImported: () => void }) {
   const t = copy[lang];
   const [status, setStatus] = useState<Status | null>(null);
   const [open, setOpen] = useState(false);
@@ -387,12 +408,12 @@ export function InstagramImport({ lang, onImported }: { lang: Lang; onImported: 
         <InstagramIcon />
         {t.open}
       </button>
-      {open && <ImportBox lang={lang} status={status} setStatus={setStatus} back={back} onClose={() => { setOpen(false); setBack(null); }} onImported={onImported} />}
+      {open && <ImportBox lang={lang} status={status} setStatus={setStatus} back={back} onClose={() => { setOpen(false); setBack(null); }} onImported={onImported} onShowHidden={() => { setOpen(false); setBack(null); onShowHidden(); }} onShowImported={() => { setOpen(false); setBack(null); onShowImported(); }} />}
     </>
   );
 }
 
-function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lang: Lang; status: Status; setStatus: (s: Status) => void; back: ConnectReturn | null; onClose: () => void; onImported: () => void }) {
+function ImportBox({ lang, status, setStatus, back, onClose, onImported, onShowHidden, onShowImported }: { lang: Lang; status: Status; setStatus: (s: Status) => void; back: ConnectReturn | null; onClose: () => void; onImported: () => void; onShowHidden: () => void; onShowImported: () => void }) {
   const t = copy[lang];
   const cc = connectCopy[lang];
   /* Meta's sign-in came back without connecting: why (connected: the posts just load) */
@@ -556,7 +577,24 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lan
     setNeedConnect(false);
     setView("pick");
   };
+  /* «ماعرفت كيف؟»: the how-to video over the import window */
+  const [howShown, setHowShown] = useState(false);
+  const [howOn, setHowOn] = useState(false);
+  useEffect(() => {
+    if (!howShown) return setHowOn(false);
+    const f = requestAnimationFrame(() => setHowOn(true));
+    return () => cancelAnimationFrame(f);
+  }, [howShown]);
+  /* «حذف المسودة» asks first, in the Products page's own box (products.css .pp-ov), then deletes */
+  const [askDelete, setAskDelete] = useState(false);
+  const [askOn, setAskOn] = useState(false);
+  useEffect(() => {
+    if (!askDelete) return setAskOn(false);
+    const f = requestAnimationFrame(() => setAskOn(true));
+    return () => cancelAnimationFrame(f);
+  }, [askDelete]);
   const discardDraft = () => {
+    setAskDelete(false);
     updateItems(() => [], true);
     setChosen(new Set(open.map((p) => p.id)));
     setView("pick");
@@ -669,6 +707,8 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lan
   };
 
   const close = () => {
+    if (howShown) return setHowShown(false);
+    if (askDelete) return setAskDelete(false);
     if (editing) return setEditing(null);
     if (!busy.current) onClose();
   };
@@ -693,7 +733,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lan
         <small>{t.draftSub}</small>
       </div>
       <button type="button" onClick={() => { setSummary(null); setView("review"); }} className="ig-cta">{t.draftContinue}</button>
-      <button type="button" onClick={discardDraft} className="pp-link pp-danger">{t.draftDiscard}</button>
+      <button type="button" onClick={() => setAskDelete(true)} className="pp-link pp-danger">{t.draftDiscard}</button>
     </div>
   );
 
@@ -738,7 +778,11 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lan
       ) : (
         <button type="button" onClick={() => { setSummary(null); setView("pick"); }} className={ghost}>{t.again}</button>
       )}
-      <button type="button" onClick={close} className={ink}>{t.close}</button>
+      {summary.added > 0 ? (
+        <button type="button" onClick={onShowImported} className={ink}>{t.seeImported}</button>
+      ) : (
+        <button type="button" onClick={close} className={ink}>{t.close}</button>
+      )}
     </>
   ) : inReview ? (
     <>
@@ -749,7 +793,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lan
       {!progress && (
         <span className="ms-auto flex items-center gap-3 max-sm:ms-0">
           {storageFull ? <span className="text-xs font-semibold text-rose-700">{t.draftFull}</span> : savedTick > 0 && <span key={savedTick} className="ig-saved"><Tick size={13} /> {t.draftSaved}</span>}
-          <button type="button" onClick={discardDraft} className="pp-link pp-danger">{t.draftDiscard}</button>
+          <button type="button" onClick={() => setAskDelete(true)} className="pp-link pp-danger">{t.draftDiscard}</button>
         </span>
       )}
     </>
@@ -799,6 +843,9 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lan
                   <p className="text-xs">{t.notReady}</p>
                 </>
               )}
+              <button type="button" onClick={() => setHowShown(true)} className="mt-1 text-sm font-semibold text-primary underline underline-offset-2 hover:no-underline">
+                {t.howOpen}
+              </button>
             </div>
             {connectProblem && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{cc.errors[connectProblem]}</p>}
             <ol className="ig-steps">
@@ -825,7 +872,7 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lan
             {errorLine}
             {connectProblem && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{cc.errors[connectProblem]}</p>}
             {summary ? (
-              <Done lang={lang} s={summary} />
+              <Done lang={lang} s={summary} onShowHidden={onShowHidden} />
             ) : inReview ? (
               <>
                 <div className="flex flex-wrap items-end justify-between gap-2">
@@ -878,10 +925,10 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lan
                     </div>
                   )
                 ) : posts.length === 0 ? (
-                  <p className="py-10 text-center text-sm text-muted">{t.none}</p>
+                  <EmptyState compact icon="image" hint={t.none} />
                 ) : (
                   <>
-                    <p className="text-sm text-muted">{t.hiddenNote}{more ? ` ${t.newest(posts.length)}` : ""}</p>
+                    <p className="text-sm text-muted">{t.hiddenNote} <HiddenLink lang={lang} go={onShowHidden} />{more ? ` ${t.newest(posts.length)}` : ""}</p>
                     {open.length > 0 && (
                       <button type="button" onClick={() => setChosen(allOn ? new Set() : new Set(open.map((p) => p.id)))} className="text-sm font-semibold text-primary hover:underline">
                         {allOn ? t.clear : t.all}
@@ -932,13 +979,52 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lan
           if (id) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-card="${id}"]`)?.focus({ preventScroll: true }));
         }}
       />
+      {howShown && (
+        <div className={`pp-ov ${howOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setHowShown(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="ig-how-t" className="pp-askb !max-w-[440px]">
+            <p id="ig-how-t">{t.howTitle}</p>
+            {/* the owner's recorded how-to (Downloads/Dukkan-QA/instagram-switch-video), as a looping picture in this language */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- a fixed animated how-to from public/help */}
+            <img src={`/help/instagram-business-${lang}.webp`} alt="" className="mx-auto mt-3 block max-h-[62vh] w-auto rounded-2xl" />
+            <div className="pp-acts">
+              <button type="button" onClick={() => setHowShown(false)} className="pp-btn pp-btn--ghost">{t.close}</button>
+              <a href="/support" className="pp-btn pp-btn--ink">{t.howContact}</a>
+            </div>
+          </div>
+        </div>
+      )}
+      {askDelete && (
+        <div className={`pp-ov ${askOn ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setAskDelete(false)}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="ig-del-ask" className="pp-askb">
+            <p id="ig-del-ask">{t.draftDeleteAsk}</p>
+            <div className="pp-acts">
+              <button type="button" onClick={() => setAskDelete(false)} className="pp-btn pp-btn--ghost">{t.cancel}</button>
+              <button type="button" autoFocus onClick={discardDraft} className="pp-btn pp-dbtn">{t.draftDeleteYes}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </DashModal>
   );
 }
 
 /** The end of an import: the products landing in a pile, the count rising to what was added, then what was skipped or
     failed and why, and what stays in the draft */
-function Done({ lang, s }: { lang: Lang; s: Summary }) {
+/* «تجدها من ضمن المنتجات المخفية»: the link closes the import and shows the Products page's hidden list */
+function HiddenLink({ lang, go }: { lang: Lang; go: () => void }) {
+  const t = copy[lang];
+  return (
+    <>
+      {t.afterNote}{" "}
+      <button type="button" onClick={go} className="font-semibold text-primary underline underline-offset-2 hover:no-underline">
+        {t.afterLink}
+      </button>
+      .
+    </>
+  );
+}
+
+function Done({ lang, s, onShowHidden }: { lang: Lang; s: Summary; onShowHidden: () => void }) {
   const t = copy[lang];
   const fan = [-9, 7, -3, 11, -6];
   const n = s.landed.length;
@@ -960,7 +1046,7 @@ function Done({ lang, s }: { lang: Lang; s: Summary }) {
       {s.why.map((w) => <p key={w}>{t.why[w]}</p>)}
       {s.stopped && <p className="font-semibold text-rose-700">{t.errors[s.stopped] ?? t.errors.other}</p>}
       {s.left > 0 && <p className="font-semibold text-dk-brand-ink">{t.left(s.left)}</p>}
-      {s.added > 0 && <p>{t.hiddenNote} {t.afterNote}</p>}
+      {s.added > 0 && <p>{t.hiddenNote} <HiddenLink lang={lang} go={onShowHidden} /></p>}
     </div>
   );
 }

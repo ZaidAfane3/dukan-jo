@@ -23,6 +23,7 @@ import { OrderInvoice } from "./InvoiceSheet";
 import { Skeleton } from "./Skeleton";
 import { ConfirmMove, IC, Money, OrderPanel, Toasts, TwoTone, keyOf, piecesOf, placeOf, useToasts, type ConfirmAsk, type Row } from "./OrderBoard";
 import "./orders.css";
+import { EmptyState } from "./dash/EmptyState";
 
 const KEY = "seen-orders";
 type Setting = ArchiveSetting & { chosen?: number | null };
@@ -253,13 +254,13 @@ export function OrdersArchive() {
                   ))}
                 </div>
               ) : all.length ? (
-                <p className="py-6 text-center text-sm text-[var(--o-muted)]">{b.noResults}</p>
+                <EmptyState compact live icon={<TwoTone {...IC.archive} size={32} />} hint={b.noResults} className="mt-3" />
               ) : (
-                <div className="ob-cardbox ob-archempty">
-                  <TwoTone {...IC.archive} size={48} />
-                  <b>{b.archiveEmpty}</b>
-                  <small>{setting.hours > 0 ? b.archiveEmptyWait(b.archiveWhen(setting.hours).replace(/^بعد |^After /, "")) : b.archiveEmptyManual}</small>
-                </div>
+                <EmptyState
+                  icon={<TwoTone {...IC.archive} size={48} />}
+                  title={b.archiveEmpty}
+                  hint={setting.hours > 0 ? b.archiveEmptyWait(b.archiveWhen(setting.hours).replace(/^بعد |^After /, "")) : b.archiveEmptyManual}
+                />
               )}
               {next && !text && (
                 <div className="mt-4 text-center">

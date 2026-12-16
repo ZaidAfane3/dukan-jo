@@ -110,7 +110,7 @@ export default function ShopsPage() {
         r.status,
         `${r.setup_done}/6`,
         r.opened ? "yes" : "no",
-        r.ship_mode === "seen" ? "yes" : r.ship_mode === "" && r.published ? "yes (default, not chosen)" : "no",
+        r.ship_mode === "seen" ? "yes" : "no",
         r.product_count,
         r.store_orders,
         r.store_sales,
@@ -123,6 +123,9 @@ export default function ShopsPage() {
   };
 
   const all = t("All", "الكل");
+  /* no store has signed up at all (not "none match"): the chips, the search, the filters and the sort hide until there
+     is one (owner, 16 Dec 2026: nothing to filter, only the empty state) */
+  const nothingAtAll = !!s.data && s.data.total === 0 && !q && !typed && !Object.entries(filters).some(([k, v]) => k !== "sort" && v);
   return (
     <>
       <PageHead
@@ -148,6 +151,8 @@ export default function ShopsPage() {
           «مباشر / بانتظار الإثبات / قيد التجهيز / متوقف» mix publishing and setup, which waits for the owner's decision.
           They set the same status filter as the list in «التصفية». */}
       {/* PARITY: use <Pill> (the gliding pill, wip/pill-nav.js) once build-shared-2026-12-13 has it */}
+      {!nothingAtAll && (
+      <>
       <div role="group" aria-label={t("Status", "الحالة")} className="mb-3.5 flex flex-wrap gap-2">
         {[{ value: "", label: all }, ...statusOptions(t)].map((o) => (
           <button key={o.value || "all"} type="button" aria-pressed={filters.status === o.value} onClick={() => setFilter("status")(o.value)} className={chip(filters.status === o.value)}>
@@ -225,6 +230,8 @@ export default function ShopsPage() {
           ]}
         />
       </div>
+      </>
+      )}
 
       <Loaded s={s} skeleton={<ShopsSkeleton />}>
         {(d) => (
@@ -233,7 +240,7 @@ export default function ShopsPage() {
             <p className="mb-2 text-[12.5px] text-dk-muted">
               {f.count(d.total, ["store matches", "stores match"], { one: "متجر واحد مطابق", two: "متجران مطابقان", few: "متاجر مطابقة", many: "متجرًا مطابقًا" })}
             </p>
-            <div className={card}>
+            <div className={d.rows.length ? card : undefined}>
               {d.rows.length ? (
                 <StoresTable
                   rows={d.rows}

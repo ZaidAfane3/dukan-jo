@@ -1,17 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { usePrefs } from "@/components/Prefs";
 import { StorefrontTheme } from "@/components/storefront/StorefrontTheme";
 import { defaultConfig, type StorefrontConfig } from "@/components/storefront/config";
-import { StoreSkeleton } from "@/components/StoreSkeletons";
 import { loadConfig, loadTemplate, refreshTemplate, storeIsLive, TEMPLATE_EVENT } from "@/components/storefront/storage";
 import { defaultStoreName, loadSetup } from "@/components/setup";
 import { useCatalog } from "@/components/catalog";
 import { composeDesign, findTheme, loadThemeState, previewProducts } from "@/components/themes";
 import { safeStoredImage } from "@/components/safe";
-import type { StoreProduct } from "@/components/storefront/useStoreData";
+import { sampleProducts, type StoreProduct } from "@/components/storefront/useStoreData";
 import { loadMaintenance } from "@/components/maintenance";
 import { MaintenancePage } from "@/components/MaintenancePage";
 import { OpenStoreButton } from "@/components/StoreStatus";
@@ -32,7 +31,12 @@ const banner = {
    shows his store name and his tab icon (favicon).
    `preview` is the owner's own look at the store before it is launched: the same store, with
    a banner on top that is always there and leads back to the launch steps. */
-export function StorePreview({ preview = false }: { preview?: boolean }) {
+/* What the server read in the address (app/store/page.tsx): a ready theme to preview (?theme=<id>) or the original design
+   (?original=1). Those are known without this browser's storage, so the page's first HTML is already that store's own
+   loading screen. */
+export type PreviewAddress = { theme?: string; original?: boolean };
+
+export function StorePreview({ preview = false, address }: { preview?: boolean; address?: PreviewAddress }) {
   const { lang } = usePrefs();
   const b = banner[lang];
   const [config, setConfig] = useState<StorefrontConfig>(defaultConfig);
@@ -55,6 +59,13 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
      designs (original, starter, demo), which follow the page's language */
   const englishFeature = usePublicSettings().store_english.on;
   const arabicOnly = !demo && storeArabicOnly(config, englishFeature);
+  /* the loading screen's store, when the address names one the server knows (see PreviewAddress) */
+  const early = useMemo(() => {
+    const shown = findTheme(address?.theme);
+    if (shown) return { config: shown.build(lang, { samples: true }), products: previewProducts(lang, shown), store: { name: shown.demo?.name[lang] ?? shown.name[lang], color: shown.demo?.color ?? "" } };
+    if (address?.original) return { config: defaultConfig, products: sampleProducts(lang), store: undefined };
+    return null;
+  }, [address?.theme, address?.original, lang]);
   /* the starter template came from the server and differs from this browser's copy: a store without a design of its
      own (and the template preview) is drawn again with it (storage.ts TEMPLATE_EVENT) */
   const [templateRev, setTemplateRev] = useState(0);
@@ -78,7 +89,9 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
     return () => events.forEach((n) => window.removeEventListener(n, stop, true));
   }, []);
 
-  useEffect(() => {
+  /* before the first paint, so a page opened from another one never shows its loading screen at all (only the page's first
+     HTML, before its code has run, does) */
+  useLayoutEffect(() => {
     const q = new URLSearchParams(window.location.search);
     /* /store?original=1 is the original design exactly as we made it (it never changes);
        /store?starter=1 is the template the admin can edit (the original if there is none). Both use sample products. */
@@ -132,7 +145,18 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
     };
   }, [config.identity.favicon, preview, b.preview, lang]);
 
-  if (!ready) return <StoreSkeleton />;
+  /* The loading screen, until his design is read in this browser: the store the address names, drawn from its design by the
+     storefront's own code with its words and pictures held back (StorefrontTheme `skeleton`), when the server could tell
+     which (a ready theme, the original design); his own design lives in this browser only, so nothing is drawn for it
+     (no made-up store shape). The preview's bar is drawn as it will be, so nothing moves when the store comes. */
+  if (!ready) {
+    return (
+      <div role="status" aria-label="Loading" className="min-h-screen bg-white">
+        {preview && <PreviewBanner b={b} />}
+        {early && <StorefrontTheme skeleton config={early.config} products={early.products} store={early.store} />}
+      </div>
+    );
+  }
 
   if (soon) {
     /* the "coming soon" page his visitors get (app/[slug]/PublicStore.tsx), with his bar on top and "Open your store now" */
@@ -148,30 +172,7 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
   return (
     <div className="min-h-screen bg-white">
       {opened && <StoreOpenedGreeting />}
-      {preview && (
-        <div role="status" className="relative isolate overflow-hidden bg-brand-dark text-white">
-          <span aria-hidden className="absolute -end-10 -top-16 -z-10 h-52 w-52 rounded-full bg-white/[0.06]" />
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-4 px-5 py-5 sm:px-8">
-            {/* A small drawing of a page behind a barrier */}
-            <svg aria-hidden viewBox="0 0 120 80" className="h-16 w-24 shrink-0">
-              <rect x="22" y="6" width="76" height="52" rx="6" fill="#ffffff" fillOpacity="0.12" strokeWidth="2" className="stroke-brand-light" />
-              <rect x="30" y="16" width="34" height="5" rx="2.500" className="fill-brand-light" />
-              <rect x="30" y="28" width="58" height="4" rx="2" fill="#ffffff" fillOpacity="0.35" />
-              <rect x="30" y="38" width="46" height="4" rx="2" fill="#ffffff" fillOpacity="0.35" />
-              <rect x="6" y="46" width="62" height="12" rx="3" fill="#e5484d" />
-              <path d="M16 46l8 12M30 46l8 12M44 46l8 12M58 46l8 12" stroke="#ffffff" strokeWidth="4" />
-              <path d="M16 58v16M58 58v16" stroke="#ffffff" strokeOpacity="0.7" strokeWidth="3" />
-            </svg>
-            <div className="min-w-0 flex-1 basis-64">
-              <h1 className="text-lg font-extrabold sm:text-xl">{b.title}</h1>
-              <p className="mt-1 text-sm text-white/75">{b.body}</p>
-            </div>
-            <Link href="/onboarding" className="shrink-0 rounded-lg bg-brand-light px-6 py-3 text-sm font-bold text-brand-dark transition hover:bg-brand-pale">
-              {b.button}
-            </Link>
-          </div>
-        </div>
-      )}
+      {preview && <PreviewBanner b={b} />}
       {/* Like a real website, the store fills the browser; its content keeps a comfortable width in the middle
           (StorefrontTheme STORE_COLUMN) */}
       <div className="bg-white">
@@ -182,6 +183,45 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
           <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyArabic={arabicOnly} />
         )}
       </div>
+    </div>
+  );
+}
+
+/* The bar on top of his preview before launch: always there, leading back to the launch steps (drawn on his loading screen
+   too, so nothing moves when the store comes) */
+function PreviewBanner({ b }: { b: (typeof banner)["ar"] }) {
+  return (
+    <div role="status" className="relative isolate overflow-hidden bg-brand-dark text-white">
+      <span aria-hidden className="absolute -end-10 -top-16 -z-10 h-52 w-52 rounded-full bg-white/[0.06]" />
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-4 px-5 py-5 sm:px-8">
+        {/* A small drawing of a page behind a barrier */}
+        <svg aria-hidden viewBox="0 0 120 80" className="h-16 w-24 shrink-0">
+          <rect x="22" y="6" width="76" height="52" rx="6" fill="#ffffff" fillOpacity="0.12" strokeWidth="2" className="stroke-brand-light" />
+          <rect x="30" y="16" width="34" height="5" rx="2.500" className="fill-brand-light" />
+          <rect x="30" y="28" width="58" height="4" rx="2" fill="#ffffff" fillOpacity="0.35" />
+          <rect x="30" y="38" width="46" height="4" rx="2" fill="#ffffff" fillOpacity="0.35" />
+          <rect x="6" y="46" width="62" height="12" rx="3" fill="#e5484d" />
+          <path d="M16 46l8 12M30 46l8 12M44 46l8 12M58 46l8 12" stroke="#ffffff" strokeWidth="4" />
+          <path d="M16 58v16M58 58v16" stroke="#ffffff" strokeOpacity="0.7" strokeWidth="3" />
+        </svg>
+        <div className="min-w-0 flex-1 basis-64">
+          <h1 className="text-lg font-extrabold sm:text-xl">{b.title}</h1>
+          <p className="mt-1 text-sm text-white/75">{b.body}</p>
+        </div>
+        <Link href="/onboarding" className="shrink-0 rounded-lg bg-brand-light px-6 py-3 text-sm font-bold text-brand-dark transition hover:bg-brand-pale">
+          {b.button}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** The preview's loading screen before its page is in (app/preview/loading.tsx): its bar, and nothing in place of the store */
+export function StorePreviewLoading() {
+  const { lang } = usePrefs();
+  return (
+    <div role="status" aria-label="Loading" className="min-h-screen bg-white">
+      <PreviewBanner b={banner[lang]} />
     </div>
   );
 }

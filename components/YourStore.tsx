@@ -191,7 +191,7 @@ export function YourStorePage() {
               <span className="relative inline-block text-primary">
                 {t.highlight}
                 {/* a hand-drawn underline under the word */}
-                <svg aria-hidden viewBox="0 0 200 12" preserveAspectRatio="none" className="absolute -bottom-1 start-0 h-2.5 w-full text-brand/60 sm:h-3">
+                <svg aria-hidden viewBox="0 0 200 12" preserveAspectRatio="none" className="absolute -bottom-1 start-0 h-2.5 w-full text-primary/60 sm:h-3">
                   <path d="M2 9C40 3 90 2 198 6" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
                 </svg>
               </span>
@@ -554,8 +554,8 @@ function Answer({ result, slug, t, others, onPick, onAgain }: { result: Result; 
     );
   if (result === "available")
     return (
-      <div className="mt-5 rounded-2xl bg-emerald-500/10 p-4 sm:p-5">
-        <p className="flex items-start gap-2 font-bold text-emerald-700">{icon("m5 12 5 5 9-10", "")}{t.available}</p>
+      <div className="mt-5 rounded-2xl bg-success-tint p-4 sm:p-5">
+        <p className="flex items-start gap-2 font-bold text-success">{icon("m5 12 5 5 9-10", "")}{t.available}</p>
         <p dir="ltr" className="mt-2 text-start text-base font-bold [overflow-wrap:anywhere] sm:text-lg">{STORE_PREFIX}<wbr />{slug}</p>
         <p className="mt-2 text-sm text-muted">{t.availableSub}</p>
         <a href="/signup" className={`${cta} mt-4 inline-block`}>{t.useIt}</a>

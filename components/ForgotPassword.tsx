@@ -498,8 +498,9 @@ export function ForgotPassword({
                 {w.call} <span dir="ltr">{support.phone}</span>
               </a>
             )}
+            {/* WhatsApp's own green #25D366 (a third-party colour, owner 16 Dec 2026) with Dark words: 8.5:1, where white would be 2:1 */}
             {support.whatsapp && (
-              <a href={support.whatsapp} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700">
+              <a href={support.whatsapp} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-xl bg-[#25D366] px-4 text-sm font-semibold text-fg transition hover:brightness-95">
                 {w.whatsapp}
               </a>
             )}

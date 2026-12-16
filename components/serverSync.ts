@@ -101,6 +101,23 @@ export async function pullOnlineKeys(): Promise<void> {
    saves its older list over it. */
 const showAgain = (k: string) => window.dispatchEvent(new StorageEvent("storage", { key: k }));
 
+/* The keys an open page can take from the server while it stays open: the products and coupons (every page showing
+   them reads them again on showAgain, as after pullOnlineKeys) and the two numbers read only when one is given (the
+   highest product id, components/productIds.ts; the last order number, components/orderNumbers.ts). An Instagram
+   import changes only these on the server (server/instagram.ts: the products and the highest product id). */
+const LIVE_KEYS = new Set<string>([...ONLINE_KEYS, "seen-product-last-id", ORDER_NUMBER_KEY]);
+
+/** Takes the server's copy of the keys in `changed` (null: the server has none) into this browser while the page stays
+    open, nothing sent back, and the pages showing them read them again: only when each of them is one an open page takes
+    live (LIVE_KEYS). False otherwise: the page has to load again to show the rest (accounts.ts syncOnOpen). A key the
+    page changed meanwhile (no longer `was`) keeps that change, which goes with its own save, as in pullOnlineKeys. */
+export function takeLive(changed: Record<string, string | null>, was: Record<string, string | null | undefined>): boolean {
+  const keys = Object.keys(changed);
+  if (!keys.every((k) => LIVE_KEYS.has(k))) return false;
+  for (const k of keys) if (restoreAccountValue(k, changed[k], was[k] ?? null) && ONLINE_KEYS.includes(k)) showAgain(k);
+  return true;
+}
+
 /* Another tab of this browser changed them (its event names the key as stored, with the account in front): the pages
    here read them again too */
 let relaying = false;

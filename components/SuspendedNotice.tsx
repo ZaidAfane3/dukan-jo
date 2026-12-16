@@ -164,8 +164,9 @@ export function SuspendedNotice() {
                           {w.call} <span dir="ltr">{c.phone}</span>
                         </a>
                       )}
+                      {/* WhatsApp's own green #25D366 (a third-party colour, owner 16 Dec 2026) with Dark words: 8.5:1, where white would be 2:1 */}
                       {c.whatsapp && (
-                        <a href={c.whatsapp} target="_blank" rel="noopener noreferrer" className={`${button} bg-emerald-600 text-white hover:bg-emerald-700`}>
+                        <a href={c.whatsapp} target="_blank" rel="noopener noreferrer" className={`${button} bg-[#25D366] text-fg hover:brightness-95`}>
                           {icon.chat}
                           {w.whatsapp}
                         </a>

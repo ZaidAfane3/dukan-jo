@@ -12,7 +12,7 @@ import { ContactButton } from "@/components/diwan/Contact";
 import { ShopAndOwner } from "@/components/diwan/shopBits";
 import { area, Badge, Btn, card, field, Loaded, LoadProblem, refusedWords, SaveBtn, send, useApi, useFmt, useT } from "@/components/diwan/ui";
 import { StatefulButton, useSaveState } from "@/components/StatefulButton";
-import { ChatSkeleton } from "@/components/diwan/skeletons";
+import { ChatPaneSkeleton, ChatSkeleton } from "@/components/diwan/skeletons";
 import { BACKGROUND, toSignIn } from "@/components/diwan/signInAgain";
 import { ticketPicture } from "@/components/diwan/TicketBits";
 import { useTicketStream } from "@/components/ticketStream";
@@ -78,7 +78,7 @@ export function TicketChat({ area, number: given, embedded = false }: { area: "t
   /* a new view per ticket: the composer always opens in "Reply", never in the mode the last ticket was left in. Inside
      the split box the loading shape is the conversation's own grey (the list beside it already says it is loading). */
   return (
-    <Loaded s={s} skeleton={embedded ? <div aria-hidden className="min-h-[480px] flex-1 animate-pulse bg-dk-soft motion-reduce:animate-none" /> : <ChatSkeleton />} missing={missing}>
+    <Loaded s={s} skeleton={embedded ? <ChatPaneSkeleton /> : <ChatSkeleton />} missing={missing}>
       {(d) => <TicketView key={d.ticket.number} first={d} embedded={embedded} />}
     </Loaded>
   );

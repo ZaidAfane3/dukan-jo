@@ -37,7 +37,7 @@ import { STORE_ORDERS_SQL } from "./shops";
 
    Every email: Bastah's look (server/email.ts), in ONE language only (owner rule 2026-11-24): the merchant's
    (accounts.lang), Arabic while he never chose. Under it a line with a signed link to the page that pauses or stops
-   Bastah's marketing emails (/unsubscribe/dukkan; also the List-Unsubscribe header, a link only: no one-click POST). The
+   Bastah's marketing emails (/unsubscribe/bastah, formerly /unsubscribe/dukkan; also the List-Unsubscribe header, a link only: no one-click POST). The
    link signs the account and the email's language, so the page opens in that language. Owner decisions 2026-11-24: it
    is never one click. The page asks the merchant to type his account's email; only when it is the address of the
    account the link was made for can he pause them for MARKETING_PAUSE_DAYS (accounts.marketing_paused_until; they come
@@ -72,8 +72,9 @@ type Lang = "ar" | "en";
 const unsubSig = (accountId: string, lang: Lang) => blind(`dukkan-marketing-unsub:${accountId}:${lang}`).slice(0, 32);
 const TOKEN = /^(\d{1,18})-(ar|en)-([0-9a-f]{32})$/;
 const tokenOf = (accountId: string, lang: Lang) => `${accountId}-${lang}-${unsubSig(accountId, lang)}`;
-/** The page an email's "Stop these emails" opens (app/unsubscribe/dukkan) */
-const unsubPage = (token: string) => `https://${SITE_HOST}/unsubscribe/dukkan?t=${token}`;
+/** The page an email's "Stop these emails" opens (app/unsubscribe/bastah; app/unsubscribe/dukkan, the old address in emails
+    sent before the Bastah name, sends on to it) */
+const unsubPage = (token: string) => `https://${SITE_HOST}/unsubscribe/bastah?t=${token}`;
 
 /** The account a link names and the language of the email it was in, when its signature is right; else null */
 function readToken(t: unknown): { id: string; lang: Lang } | null {
@@ -200,9 +201,9 @@ export async function marketingUnsubscribe(t: unknown, typed: unknown, action: U
 const openSig = (campaignId: string, accountId: string) => blind(`dukkan-campaign-open:${campaignId}:${accountId}`).slice(0, 32);
 const OPEN_TOKEN = /^(\d{1,18})-(\d{1,18})-([0-9a-f]{32})$/;
 const openPixel = (campaignId: string, accountId: string) =>
-  `https://${SITE_HOST}/api/public/dukkan-open?t=${campaignId}-${accountId}-${openSig(campaignId, accountId)}`;
+  `https://${SITE_HOST}/api/public/bastah-open?t=${campaignId}-${accountId}-${openSig(campaignId, accountId)}`;
 
-/** Counts one open of a campaign email from its picture's token (app/api/public/dukkan-open). Nothing happens when the
+/** Counts one open of a campaign email from its picture's token (app/api/public/bastah-open, and the old dukkan-open). Nothing happens when the
     token is not a real one, the setting is off, the campaign does not count opens, or it was counted already. */
 export async function recordMerchantOpen(t: unknown): Promise<void> {
   const m = typeof t === "string" ? OPEN_TOKEN.exec(t) : null;

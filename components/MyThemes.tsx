@@ -151,7 +151,7 @@ export function MyThemes() {
   const openDesigner = () => {
     if (!openDesignerTab()) router.push(DESIGNER_PATH);
   };
-  /* marks a theme card for a moment (an orange glow) and brings it into view */
+  /* marks a theme card for a moment (a Lavender glow) and brings it into view */
   const glow = (id: string) => {
     setFresh(id);
     window.setTimeout(() => document.getElementById(`theme-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);

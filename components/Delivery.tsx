@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { brandName, content } from "./content";
 import { DashboardBar } from "./DashboardBar";
 import { isJordanMobile, savedMobile, typedAnyPhone } from "./phone";
-import { cleanLine, isPickupAddress, visibleLength } from "./safe";
+import { cleanLine, cleanLines, isPickupAddress, visibleLength } from "./safe";
 import { hasErrors, RequiredMark, RequiredNote, requiredNote } from "./Required";
 import { PaymentMethodIcon } from "./PaymentMethodIcon";
 import { inLang, KNOWN_CITIES, orderPays, ownCities, PAYMENTS, freeKeys, OWN_SPEED_LIMITS, sameDayPast, savedCities, savedFree, savedFreeOwn, savedOwnSpeeds, savedSpeeds, shipSpeeds, speedKey, type OwnSpeed, type Payment } from "./safeOrder";
@@ -20,10 +20,13 @@ import { approvedForPhone, hasUsableProof, MAX_PROOFS, ProofRows, proofsInPlay, 
 import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
-import { sellCheck, sellWords, shipsByDefault, storeLiveNow } from "./ReadyToSell";
+import { sellCheck, sellWords, storeLiveNow } from "./ReadyToSell";
 import { cliqForSell, cliqOffered, gateCliq, useWalletCard } from "./walletCard";
 import { sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
+import { moneyText } from "./moneyText";
+import { ScooterArt, StallArt, TickMark, VanArt, WarnMark } from "./deliveryOptionsArt";
+import "./deliveryOptions.css";
 
 /* The delivery options a merchant chose in setup. Until now there was no place to change them. With his own delivery
    partner he can also add or remove the partner's proof here, the same files as in the setup's shipping step: they go
@@ -36,8 +39,8 @@ const field =
 const bad = "!border-rose-500 focus:!ring-rose-500/25";
 
 const words = {
-  en: { title: "Delivery options", sub: "Change how your orders reach customers. Your choice here is what customers and your team see.", save: "Save changes", saved: "Saved", notSet: "Customers can't order delivery until you choose how you deliver.", fee: "Delivery fee per order (JOD)", feeHint: "What customers pay for delivery at checkout. Write 0 if delivery is free.", feeEmpty: "Enter the delivery fee. Write 0 if delivery is free.", feeBad: "Enter an amount from 0 to {max} JOD, with up to 3 decimals.", waiting: "Customers can't choose delivery with your own shipping yet: the Bastah team must first approve a proof for this partner (below). Until then your checkout offers pickup only, if you turn it on below.", newPartner: "An approval is for the partner it was sent for. If you change to another partner or their phone number, send a new proof: your own shipping waits until the Bastah team approves it." },
-  ar: { title: "خيارات التوصيل", sub: "غيّر طريقة وصول طلباتك إلى عملائك. ما تختاره هنا هو ما يراه عملاؤك وفريقك.", save: "حفظ التغييرات", saved: "تم الحفظ", notSet: "لا يستطيع العملاء طلب التوصيل حتى تختار طريقة التوصيل.", fee: "رسوم التوصيل لكل طلب (د.أ)", feeHint: "ما يدفعه العميل للتوصيل عند إتمام الطلب. اكتب 0 إن كان التوصيل مجانيًا.", feeEmpty: "اكتب رسوم التوصيل. اكتب 0 إن كان التوصيل مجانيًا.", feeBad: "اكتب مبلغًا من 0 إلى {max} د.أ، بثلاث خانات عشرية على الأكثر.", waiting: "لا يستطيع العملاء اختيار التوصيل بطريقة شحنك الخاصة بعد: يجب أن يوافق فريق بسطة أولًا على إثبات لهذه الجهة (في الأسفل). حتى ذلك الحين يعرض متجرك عند الطلب الاستلام من المتجر فقط، إن فعّلته في الأسفل.", newPartner: "الموافقة تخص الجهة التي أُرسل الإثبات لها. إن غيّرت جهة التوصيل أو رقم هاتفها فأرسل إثباتًا جديدًا: يبقى شحنك الخاص متوقفًا حتى يوافق عليه فريق بسطة." },
+  en: { title: "Delivery options", sub: "Change how your orders reach customers. Your choice here is what customers and your team see.", save: "Save changes", saved: "Saved", notSet: "Customers can't order delivery until you choose how you deliver.", fee: "Delivery fee per order (JOD)", feeHint: "What customers pay for delivery at checkout. Write 0 if delivery is free.", feeEmpty: "Enter the delivery fee. Write 0 if delivery is free.", feeBad: "Enter an amount from 0 to {max} JOD, with up to 3 decimals.", waiting: "Customers can't choose delivery with your own shipping yet: the Bastah team must first approve a proof for this partner (below). Until then your checkout offers pickup only, if you turn it on below.", newPartner: "An approval is for the partner it was sent for. If you change to another partner or their phone number, send a new proof: your own shipping waits until the Bastah team approves it.", courierNote: "Notes for the courier", courierNotePh: "e.g. use the side door, call before arriving", courierNoteHint: "Bastah Ship's courier sees this each time he picks up your orders. Optional." },
+  ar: { title: "خيارات التوصيل", sub: "غيّر طريقة وصول طلباتك إلى عملائك. ما تختاره هنا هو ما يراه عملاؤك وفريقك.", save: "حفظ التغييرات", saved: "تم الحفظ", notSet: "لا يستطيع العملاء طلب التوصيل حتى تختار طريقة التوصيل.", fee: "رسوم التوصيل لكل طلب (د.أ)", feeHint: "ما يدفعه العميل للتوصيل عند إتمام الطلب. اكتب 0 إن كان التوصيل مجانيًا.", feeEmpty: "اكتب رسوم التوصيل. اكتب 0 إن كان التوصيل مجانيًا.", feeBad: "اكتب مبلغًا من 0 إلى {max} د.أ، بثلاث خانات عشرية على الأكثر.", waiting: "لا يستطيع العملاء اختيار التوصيل بطريقة شحنك الخاصة بعد: يجب أن يوافق فريق بسطة أولًا على إثبات لهذه الجهة (في الأسفل). حتى ذلك الحين يعرض متجرك عند الطلب الاستلام من المتجر فقط، إن فعّلته في الأسفل.", newPartner: "الموافقة تخص الجهة التي أُرسل الإثبات لها. إن غيّرت جهة التوصيل أو رقم هاتفها فأرسل إثباتًا جديدًا: يبقى شحنك الخاص متوقفًا حتى يوافق عليه فريق بسطة.", courierNote: "ملاحظات لمندوب التوصيل", courierNotePh: "مثلًا: الباب الجانبي، اتصل قبل الوصول", courierNoteHint: "يراها مندوب شحن بسطة في كل مرة يستلم فيها طلباتك. اختياري." },
 };
 
 
@@ -45,7 +48,7 @@ type Mode = "own" | "seen";
 type Saved = Pick<SavedSetup, "pickup" | "shipping">;
 
 /* the undo note at the bottom (UndoToast.tsx): the one thing a save changed, or "saved" when it changed several */
-const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pickupOn: string; pickupOff: string; fee: (n: number) => string; city: (c: string) => string; partner: (n: string) => string; cities: string; speeds: string; free: string }> = {
+const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pickupOn: string; pickupOff: string; fee: (n: number) => string; city: (c: string) => string; partner: (n: string) => string; cities: string; speeds: string; free: string; courierNote: string }> = {
   en: {
     saved: "Delivery options saved",
     mode: (m) => `Delivery changed to: ${m}`,
@@ -57,6 +60,7 @@ const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pick
     cities: "Delivery cities changed",
     speeds: "Delivery speeds changed",
     free: "Free delivery speeds changed",
+    courierNote: "Notes for the courier changed",
   },
   ar: {
     saved: "حُفظت خيارات التوصيل",
@@ -69,6 +73,7 @@ const undoWords: Record<Lang, { saved: string; mode: (m: string) => string; pick
     cities: "تغيّرت مدن التوصيل",
     speeds: "تغيّرت سرعات التوصيل",
     free: "تغيّرت السرعات التي يشملها التوصيل المجاني",
+    courierNote: "تغيّرت ملاحظات مندوب التوصيل",
   },
 };
 const allCities = { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities };
@@ -87,6 +92,7 @@ function savedLabel(a: Saved, b: Saved): (l: Lang) => string {
     if (savedSpeeds(x.speeds).join() !== savedSpeeds(y.speeds).join()) changes.push((l) => undoWords[l].speeds);
     if (JSON.stringify(savedOwnSpeeds(x.options)) !== JSON.stringify(savedOwnSpeeds(y.options))) changes.push((l) => undoWords[l].speeds);
     if (JSON.stringify(x.free) !== JSON.stringify(y.free)) changes.push((l) => undoWords[l].free);
+    if ((x.courierNote ?? "") !== (y.courierNote ?? "")) changes.push((l) => undoWords[l].courierNote);
   }
   return changes.length === 1 ? changes[0] : (l) => undoWords[l].saved;
 }
@@ -109,6 +115,8 @@ export function Delivery() {
   const [pickup, setPickup] = useState(false);
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
+  /* with Bastah Ship: his standing note for its courier at pickup (optional) */
+  const [courierNote, setCourierNote] = useState("");
   const [kind, setKind] = useState(0);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -150,6 +158,7 @@ export function Delivery() {
       setMode(v.shipping.mode);
       setCity(inLang(v.shipping.city, { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang));
       setAddress(v.shipping.address);
+      setCourierNote(v.shipping.courierNote ?? "");
       setSpeeds(savedSpeeds(v.shipping.speeds));
       /* (his own courier's free list holds his options' ids, not Bastah Ship's speeds) */
       setFree(v.shipping.mode === "seen" ? savedFree(v.shipping.free) : undefined);
@@ -192,7 +201,7 @@ export function Delivery() {
       if (!city || !shipServes(platform, city)) next.city = s.errCity;
       if (!isPickupAddress(address)) next.address = s.errAddress;
       /* a city Diwan renamed since he chose it is saved under its name now (what the picker shows) */
-      shipping = { mode: "seen", kind: 0, name: s.seenName, phone: "", city: shipCityShown(platform, city, lang) || city, address: cleanLine(address, 120), ...(speeds.length ? { speeds } : {}), ...(free ? { free } : {}) };
+      shipping = { mode: "seen", kind: 0, name: s.seenName, phone: "", city: shipCityShown(platform, city, lang) || city, address: cleanLine(address, 120), ...(speeds.length ? { speeds } : {}), ...(free ? { free } : {}), ...(cleanLines(courierNote, ACCOUNT_LIMITS.courierNote).trim() ? { courierNote: cleanLines(courierNote, ACCOUNT_LIMITS.courierNote).trim() } : {}) };
     } else if (mode === "own") {
       if (visibleLength(name) < 2) next.name = s.errName;
       if (!isJordanMobile(phone)) next.phone = s.phoneInvalid;
@@ -259,7 +268,36 @@ export function Delivery() {
     void saving.run(async () => (await sendNow()) === "ok");
   };
 
-  const radio = (on: boolean) => `flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition ${on ? "border-primary bg-primary/5" : "border-fg/15 hover:border-primary/60"}`;
+  /* the owner's delivery options design (deliveryOptions.css, deliveryOptionsArt.tsx, 16 Dec 2026), its script ported:
+     `is-on` on the chosen card and on the pickup row when ticked; the entrance (cards rise, the van and the scooter drive
+     in, the pickup row follows) once when the page opens; `is-picked` nudges the vehicle of a card just chosen and bumps
+     the stall when pickup is ticked. With reduce motion nothing moves (and the CSS stops every animation). */
+  const [play, setPlay] = useState(" is-waiting");
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return setPlay("");
+    setPlay(" is-playing");
+    const t = window.setTimeout(() => setPlay(""), 1700);
+    return () => window.clearTimeout(t);
+  }, []);
+  const ownCard = useRef<HTMLLabelElement>(null);
+  const seenCard = useRef<HTMLLabelElement>(null);
+  const pickupRow = useRef<HTMLLabelElement>(null);
+  const [picked, setPicked] = useState<{ el: "own" | "seen" | "pickup"; n: number } | null>(null);
+  /* after React drew the new `is-on` (its class change takes an old is-picked away, as the script does), the class is
+     taken off and put back so the move plays again each time */
+  useEffect(() => {
+    const el = picked && { own: ownCard, seen: seenCard, pickup: pickupRow }[picked.el].current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.classList.remove("is-picked");
+    void el.getBoundingClientRect();
+    el.classList.add("is-picked");
+  }, [picked]);
+  const pick = (v: Mode) => {
+    setMode(v);
+    setPicked((x) => ({ el: v, n: (x?.n ?? 0) + 1 }));
+  };
+  /* Bastah Ship's price with its number set large: «<b>3</b> د.أ لكل طلب», "JOD <b>3</b> per order"; free: the word alone */
+  const priceNum = moneyText(platform.dukkan_ship.price);
 
   return (
     <div className="dash min-h-screen bg-page">
@@ -267,50 +305,62 @@ export function Delivery() {
       <main data-lang-fade className="mx-auto max-w-[1720px] space-y-5 px-5 py-8 md:px-10">
         {/* beside the form, with Bastah Ship chosen: how his customers pick a delivery speed at checkout */}
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,42rem)_minmax(0,26rem)]">
-        <form onSubmit={save} noValidate className={`${card} max-w-2xl space-y-6 p-5 sm:p-7`}>
-          <div>
-            <h1 className="text-lg font-extrabold">{w.title}</h1>
-            <p className="mt-1 text-sm text-muted">{w.sub}</p>
-            {/* no choice saved: a live store delivers with Bastah Ship by default until he chooses (ReadyToSell shipsByDefault) */}
-            {ready && !setup?.shipping && <p className="mt-3 rounded-xl bg-amber-500/15 px-4 py-2.5 text-sm font-medium text-amber-900">{storeLiveNow() && checked && shipsByDefault(platform, setup) ? sellWords[lang].shipDefault : w.notSet}</p>}
-            {mode && hasErrors(errors) && <div className="mt-3"><RequiredNote text={requiredNote[lang]} show /></div>}
-          </div>
-
-          <fieldset className="space-y-3">
-            <legend className="mb-3 text-sm font-bold">{s.modeTitle}</legend>
-            {s.modes.map((m, i) => {
-              const value: Mode = i === 0 ? "own" : "seen";
-              return (
-                <label key={m.title} className={radio(mode === value)}>
-                  <input type="radio" name="mode" checked={mode === value} onChange={() => setMode(value)} className="mt-1 h-5 w-5 accent-[rgb(var(--primary))]" />
-                  <span>
-                    <span className="block text-sm font-bold">{m.title}</span>
-                    <span className="mt-0.5 block text-xs text-muted">{m.desc}</span>
-                    {value === "seen" && (
-                      <>
-                        <span className="mt-1.5 block text-xs font-semibold text-primary">
-                          {s.price}{!s.free && ` ${s.perOrder}`}
-                        </span>
-                        {/* the short line and the points Bastah's staff write in Diwan (Ship: "What merchants read"), in the
-                            page's language; left out when they are empty. Spans, since a label may only hold inline content */}
-                        {seenNote && <span className="mt-1 block text-xs text-muted">{seenNote}</span>}
-                        {seenPoints.length > 0 && (
-                          <span role="list" className="mt-2 block space-y-1">
-                            {seenPoints.map((p) => (
-                              <span key={p} role="listitem" className="flex items-start gap-2 text-xs font-medium">
-                                <span aria-hidden className="mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full bg-ink text-[9px] text-onink">✓</span>
-                                <span className="min-w-0">{p}</span>
-                              </span>
-                            ))}
-                          </span>
-                        )}
-                      </>
+        <form onSubmit={save} noValidate className={`${card} flex max-w-2xl flex-col gap-5 p-5 sm:p-7`}>
+          {/* the owner's form (.do): the heading, the warning and the two picture cards. The fields each choice asks
+              for sit outside the .do blocks (its CSS hides every input inside one: the real radios and checkbox) */}
+          {/* has-method: a choice is saved, so the warning is not shown (the page's own rule: it goes once he saved one) */}
+          <div className={`do${ready && setup?.shipping ? " has-method" : ""}${play}`}>
+            <h1 className="do-title">{w.title}</h1>
+            <p className="do-sub">{w.sub}</p>
+            {/* no choice saved: nothing is chosen for him and nothing delivers by default (owner, 16 Dec 2026): he picks
+                Bastah Ship or his own courier below, neither one pre-selected */}
+            {ready && !setup?.shipping && <p className="do-warn" role="status"><WarnMark />{w.notSet}</p>}
+            {mode && hasErrors(errors) && <RequiredNote text={requiredNote[lang]} show />}
+            <fieldset className="do-methods">
+              <legend>{s.modeTitle}</legend>
+              <div className="do-cards">
+                <label ref={ownCard} className={`do-card${mode === "own" ? " is-on" : ""}`} style={{ "--do-k": 0 } as React.CSSProperties}>
+                  <span className="do-pic">
+                    <VanArt />
+                  </span>
+                  <span className="do-body">
+                    <span className="do-row">
+                      <input type="radio" name="mode" value="own" checked={mode === "own"} onChange={() => pick("own")} />
+                      <span className="do-radio"></span>
+                      <span className="do-text"><strong>{s.modes[0].title}</strong><span>{s.modes[0].desc}</span></span>
+                    </span>
+                  </span>
+                </label>
+                <label ref={seenCard} className={`do-card${mode === "seen" ? " is-on" : ""}`} style={{ "--do-k": 1 } as React.CSSProperties}>
+                  <span className="do-pic">
+                    <ScooterArt />
+                  </span>
+                  <span className="do-body">
+                    <span className="do-row">
+                      <input type="radio" name="mode" value="seen" checked={mode === "seen"} onChange={() => pick("seen")} />
+                      <span className="do-radio"></span>
+                      <span className="do-text"><strong>{s.modes[1].title}</strong><span>{s.modes[1].desc}</span></span>
+                    </span>
+                    {/* the price Bastah's staff set in Diwan, and the short line and the points they write there (Ship:
+                        "What merchants read"), in the page's language; the line and the points left out when empty */}
+                    <span className="do-more">
+                      <span className="do-price">
+                        {s.free ? <b>{s.price}</b> : lang === "ar" ? <><b>{priceNum}</b> د.أ {s.perOrder}</> : <>JOD <b>{priceNum}</b> {s.perOrder}</>}
+                      </span>
+                      {seenNote && <span className="do-note">{seenNote}</span>}
+                    </span>
+                    {seenPoints.length > 0 && (
+                      <ul className="do-feats">
+                        {seenPoints.map((p) => (
+                          <li key={p}><TickMark />{p}</li>
+                        ))}
+                      </ul>
                     )}
                   </span>
                 </label>
-              );
-            })}
-          </fieldset>
+              </div>
+            </fieldset>
+          </div>
 
           {mode === "seen" && (
             <div className="space-y-4">
@@ -330,6 +380,13 @@ export function Delivery() {
                 <label htmlFor="d-address" className="mb-2 block text-sm font-semibold">{s.addressLabel}<RequiredMark /></label>
                 <input id="d-address" aria-required aria-invalid={!!errors.address} value={address} onChange={(e) => { setAddress(e.target.value); setErrors((x) => ({ ...x, address: undefined })); }} placeholder={s.addressPh} maxLength={120} className={`${field} h-11 ${errors.address ? bad : ""}`} />
                 {errors.address && <p className="mt-1.5 text-xs text-rose-600">{errors.address}</p>}
+              </div>
+              {/* his standing note for Bastah Ship's courier at pickup (owner, 16 Dec 2026): shown to Bastah Ship on each
+                  of his pickups (Diwan > Bastah Ship's orders); optional */}
+              <div>
+                <label htmlFor="d-courier-note" className="mb-2 block text-sm font-semibold">{w.courierNote}</label>
+                <textarea id="d-courier-note" value={courierNote} onChange={(e) => setCourierNote(e.target.value)} rows={2} maxLength={ACCOUNT_LIMITS.courierNote} placeholder={w.courierNotePh} className={`${field} h-auto resize-none py-2.5`} />
+                <p className="mt-1.5 text-xs text-muted">{w.courierNoteHint}</p>
               </div>
               <SpeedPicker lang={lang} platform={platform} value={speeds} onChange={setSpeeds} />
               <FreeSpeeds lang={lang} platform={platform} offered={speeds} value={free} onChange={setFree} />
@@ -402,17 +459,24 @@ export function Delivery() {
             </div>
           )}
 
-          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-fg/15 p-4 transition hover:border-primary/60">
-            <input type="checkbox" checked={pickup} onChange={(e) => { setPickup(e.target.checked); setLiveBlock(false); }} className="mt-1 h-5 w-5 accent-[rgb(var(--primary))]" />
-            <span>
-              <span className="block text-sm font-bold">{s.pickupLabel}</span>
-              <span className="mt-0.5 block text-xs text-muted">{s.pickupHint}</span>
-            </span>
-          </label>
-
-          {liveBlock && <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700">{sellWords[lang].liveDelivery}</p>}
-          <div className="flex items-center gap-3">
-            <StatefulButton type="submit" state={saving.state} successText={w.saved} className="h-11 rounded-xl bg-ink px-6 text-sm font-semibold text-onink transition hover:bg-deep">{w.save}</StatefulButton>
+          {/* the owner's pickup row with its small stall, the warning and Save: a .do block of its own, after the fields */}
+          <div className={`do${play}`}>
+            <label ref={pickupRow} className={`do-pickup${pickup ? " is-on" : ""}`}>
+              <input
+                type="checkbox"
+                checked={pickup}
+                onChange={(e) => {
+                  setPickup(e.target.checked);
+                  setLiveBlock(false);
+                  if (e.target.checked) setPicked((x) => ({ el: "pickup", n: (x?.n ?? 0) + 1 }));
+                }}
+              />
+              <span className="do-box"><TickMark /></span>
+              <span className="do-text"><strong>{s.pickupLabel}</strong><span>{s.pickupHint}</span></span>
+              <StallArt />
+            </label>
+            {liveBlock && <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-700">{sellWords[lang].liveDelivery}</p>}
+            <StatefulButton type="submit" state={saving.state} successText={w.saved} className="do-save">{w.save}</StatefulButton>
           </div>
         </form>
         {mode === "seen" && <div className="xl:sticky xl:top-24"><CheckoutPreview lang={lang} platform={platform} value={speeds} /></div>}
