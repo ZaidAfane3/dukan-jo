@@ -1885,9 +1885,12 @@ export function Onboarding() {
 
   useEffect(() => {
     if (!restored) return;
+    /* the English description is written in the designer only (Store identity): kept as it is */
+    const descriptionEn = loadSetup()?.descriptionEn;
     saveSetup({
       name: store.name,
       description: store.description,
+      ...(descriptionEn ? { descriptionEn } : {}),
       color: store.color,
       phone: store.phone,
       ...(store.whatsapp !== null ? { whatsapp: store.whatsapp } : {}),

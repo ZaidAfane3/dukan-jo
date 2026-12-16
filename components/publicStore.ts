@@ -9,7 +9,9 @@ import type { OwnSpeed } from "./safeOrder";
     delivers. Never the courier's phone, the pickup address, the setup steps or anything about the account. */
 export type PublicSetup = {
   name: string;
+  /* the store's description in Arabic, and in English (left out: none; setup.ts SavedSetup) */
   description: string;
+  descriptionEn?: string;
   color: string;
   /* the store's contact phone, shown in the store's footer ("" for none) */
   phone: string;

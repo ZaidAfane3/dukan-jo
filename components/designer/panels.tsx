@@ -39,7 +39,8 @@ import { load as loadInfoPages } from "../InfoPages";
 import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "../storefront/lightPage";
 
-export type Identity = { name: string; description: string; color: string; phone: string };
+/* `description` the Arabic one, `descriptionEn` the English one (setup.ts SavedSetup): each language its own box */
+export type Identity = { name: string; description: string; descriptionEn: string; color: string; phone: string };
 export type Draft = { config: StorefrontConfig; identity: Identity };
 export type Update = (fn: (d: Draft) => Draft) => void;
 export type Focus = { id: string; field?: string; n: number } | null;
@@ -3509,6 +3510,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   const setId = (patch: Partial<StorefrontConfig["identity"]>) => setCfg((c) => ({ ...c, identity: { ...c.identity, ...patch } }));
   /* the store's own details (its name, description and color, kept with the store, not the design) */
   const setStore = (patch: Partial<Draft["identity"]>) => update((d) => ({ ...d, identity: { ...d.identity, ...patch } }));
+  /* the description of the language the designer is in */
+  const descNow = (lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? "";
   /* where the name sits: the header (the page's background), or in the pill style a pill of the text color; and the footer */
   const textNow = useContext(TextColorNow);
   const storeColor = useContext(StoreColorNow);
@@ -3570,10 +3573,12 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
           <ColorChip lang={lang} label={pt.taglineColor} value={id.taglineColor} auto={cfg.theme.accent || pageNow.primary} onChange={(taglineColor) => setId({ taglineColor })} onReset={() => setId({ taglineColor: undefined })} on={cfg.theme.background} />
         </div>
       </Part>
-      <Part lang={lang} label={t.identity.description} preview={draft.identity.description} spot="footer:about">
-        <textarea value={draft.identity.description} onChange={(e) => setStore({ description: e.target.value })} placeholder={t.identity.descriptionPh} rows={4} maxLength={200} className={`${input} resize-none py-3`} />
-        <CharCount value={draft.identity.description} max={200} />
-        <RudeNote lang={lang} text={draft.identity.description} />
+      {/* one box per language, like the small line under the name: the English designer writes the English description and
+          the Arabic one the Arabic, so writing one never replaces the other (setup.ts SavedSetup descriptionEn) */}
+      <Part lang={lang} label={t.identity.description} preview={descNow} spot="footer:about">
+        <textarea value={descNow} onChange={(e) => setStore(lang === "en" ? { descriptionEn: e.target.value } : { description: e.target.value })} placeholder={t.identity.descriptionPh} rows={4} maxLength={200} className={`${input} resize-none py-3`} />
+        <CharCount value={descNow} max={200} />
+        <RudeNote lang={lang} text={descNow} />
       </Part>
       <Part lang={lang} label={t.identity.favicon} hint={t.identity.faviconHint}>
         <FaviconChoice lang={lang} draft={draft} update={update} />
