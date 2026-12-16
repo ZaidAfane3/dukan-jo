@@ -5878,8 +5878,8 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
         {items.map((w, i) => (
           <li key={i} className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <input value={w[lang] ?? ""} onChange={(e) => set({ items: items.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) })} placeholder={lx.ribbonWord} aria-label={lx.ribbonWord} maxLength={40} className={`${input} h-10`} />
-              <CharCount value={w[lang] ?? ""} max={40} />
+              <input value={w[lang] ?? ""} onChange={(e) => set({ items: items.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) })} placeholder={lx.ribbonWord} aria-label={lx.ribbonWord} maxLength={120} className={`${input} h-10`} />
+              <CharCount value={w[lang] ?? ""} max={120} />
               <RudeNote lang={lang} text={w[lang]} />
             </div>
             <button type="button" className={`${roundBtnSm} mt-1.5 hover:!text-rose-600`} onClick={() => set({ items: items.filter((_, j) => j !== i) })} aria-label={lx.ribbonRemove} title={lx.ribbonRemove}>{ic.trash}</button>
