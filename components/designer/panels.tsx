@@ -39,7 +39,8 @@ import { load as loadInfoPages } from "../InfoPages";
 import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "../storefront/lightPage";
 
-export type Identity = { name: string; description: string; color: string; phone: string };
+/* `description` the Arabic one, `descriptionEn` the English one (setup.ts SavedSetup): each language its own box */
+export type Identity = { name: string; description: string; descriptionEn: string; color: string; phone: string };
 export type Draft = { config: StorefrontConfig; identity: Identity };
 export type Update = (fn: (d: Draft) => Draft) => void;
 export type Focus = { id: string; field?: string; n: number } | null;
@@ -77,7 +78,8 @@ const ic = {
     text: <svg {...icon}><path d="M5 6h14M5 11h14M5 16h9" /></svg>,
     reviews: <svg {...icon}><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-1-2V6Z" /><path d="m9 10 1.500 1.500L14 8" /></svg>,
     slides: <svg {...icon}><rect x="3" y="6" width="18" height="12" rx="2.500" /><path d="m3 15 5-4 4 3 3-2 6 4M8.500 9.500h.01" /></svg>,
-    tiles: <svg {...icon}><rect x="3" y="4" width="5" height="16" rx="1.500" /><rect x="9.500" y="4" width="5" height="16" rx="1.500" /><rect x="16" y="4" width="5" height="16" rx="1.500" /></svg>,
+    /* three pictures side by side, each with its little hill: not the perks' three plain bars */
+    tiles: <svg {...icon}><rect x="3" y="4" width="5" height="16" rx="1.500" /><rect x="9.500" y="4" width="5" height="16" rx="1.500" /><rect x="16" y="4" width="5" height="16" rx="1.500" /><path d="m3.500 17 2-2.500 2 2.500M10 17l2-2.500 2 2.500M16.500 17l2-2.500 2 2.500" /></svg>,
     banners: <svg {...icon}><rect x="3" y="4" width="18" height="16" rx="2.500" /><path d="M7 14h6M7 10h9" /></svg>,
     chips: <svg {...icon}><rect x="3" y="6" width="8" height="5" rx="2.500" /><rect x="13" y="6" width="8" height="5" rx="2.500" /><rect x="7" y="13" width="10" height="5" rx="2.500" /></svg>,
     newsletter: <svg {...icon}><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m3.500 7 8.500 6 8.500-6" /></svg>,
@@ -94,12 +96,12 @@ const cartT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<Ca
   en: {
     title: "Cart design",
     hint: "How the cart and checkout look when a customer opens them. It uses your colors and fonts.",
-    kinds: { drawer: ["Side panel", "Soft cards, two steps"], editorial: ["Bastah Founders", "Sharp, small capitals"], luxe: ["Misk", "Full page, summary beside items"], pop: ["Lamma", "Bold lines, hard shadow"] },
+    kinds: { drawer: ["Side panel", "Soft cards, two steps"], editorial: ["Bastah Founders", "Sharp, small capitals"], luxe: ["Misk", "Large window, summary beside the products"], pop: ["Lamma", "Bold lines, hard shadow"] },
   },
   ar: {
     title: "تصميم السلة",
     hint: "شكل السلة وإتمام الطلب عندما يفتحها العميل. تستخدم ألوانك وخطوطك.",
-    kinds: { drawer: ["لوحة جانبية", "بطاقات ناعمة وخطوتان"], editorial: ["مؤسسو بسطة", "حادة وبأحرف صغيرة"], luxe: ["مِسك", "صفحة كاملة، الملخص بجانب المنتجات"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
+    kinds: { drawer: ["لوحة جانبية", "بطاقات ناعمة وخطوتان"], editorial: ["مؤسسو بسطة", "حادة وبأحرف صغيرة"], luxe: ["مِسك", "نافذة كبيرة، الملخص بجانب المنتجات"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
   },
 };
 
@@ -264,14 +266,14 @@ const popT = {
     wContact: "Title of the contact column",
     wFollow: "Title of the social media column",
     wLicenses: "Title of the licenses column",
-    dCustom: "Sidebar-only links: you add them below",
+    dCustom: "Side-menu-only links: you add them below",
     dOpen: "Rename it and choose what it shows",
     dName: "Heading in the sidebar",
     dIncludes: { categories: "Categories it shows", pages: "Pages it shows", links: "Header links it shows", custom: "Links it shows" },
     dEmpty: "Nothing here yet.",
     dEmptyLinks: "No header links yet. Add them in Navigation links.",
     menuLinkAdd: "Add a sidebar link",
-    menuLinksTitle: "Sidebar-only links",
+    menuLinksTitle: "Side-menu-only links",
     menuLinksHint: "Choose what else the sidebar has and where each link goes: a page of the store or a part of the page. Each one has its own switch.",
     tabsTitle: "Your own footer links",
     tabsHint: "Add links like Contact us or Shipping. Each one leads where you choose and has its own switch. Use the arrows (or drag by the handle) to change its place.",
@@ -313,11 +315,11 @@ const popT = {
     drawerHint: "Turn each group on or off, and drag a group up or down to change its order.",
     dCategories: "Product categories: from your products",
     dPages: "Store pages: from Pages",
-    dLinks: "The header's links: set in Navigation links",
+    dLinks: "Header links: set in Navigation links",
     buttonLeads: "Where this button leads",
     button2Leads: "Where the second button leads",
     titleFont: "Title font",
-    productsCard: "Products card",
+    productsCard: "Product cards",
     titleFontTheme: "The theme's font", fontArOnly: "Writes Arabic only: English text shows in Readex", subFont: "Subtitle font", fromTheme: "Comes with the {t} theme you bought",
     addButton: "Add another button",
     secondButton: "Second button",
@@ -357,7 +359,7 @@ const popT = {
     navSidebarOff: "The sidebar is hidden, so customers see no way to move around. Show it in Sidebar settings, or add links below.",
     navNoLinks: "No link is ready yet, so customers see none in the header. Add a link below, write its name and choose where it leads.",
     navActive: "Chosen link color",
-    navCart: "Basket button color",
+    navCart: "Cart button color",
     footerStyle: "Footer style",
     footerFull: "Full (tinted, in columns)",
     footerSimple: "Simple (no tint, in a row)",
@@ -543,7 +545,7 @@ const popT = {
     dCustom: "روابط القائمة الجانبية فقط: تضيفها في الأسفل",
     dOpen: "إعادة التسمية واختيار ما يظهر",
     dName: "العنوان في القائمة الجانبية",
-    dIncludes: { categories: "التصنيفات التي تظهر فيها", pages: "الصفحات التي تظهر فيها", links: "روابط الهيدر التي تظهر فيها", custom: "الروابط التي تظهر فيها" },
+    dIncludes: { categories: "التصنيفات التي تظهر فيها", pages: "الصفحات التي تظهر فيها", links: "روابط رأس الصفحة التي تظهر فيها", custom: "الروابط التي تظهر فيها" },
     dEmpty: "لا يوجد شيء بعد.",
     dEmptyLinks: "لا روابط في الهيدر بعد. أضفها من «روابط التنقل».",
     menuLinkAdd: "إضافة رابط في القائمة الجانبية",
@@ -589,7 +591,7 @@ const popT = {
     drawerHint: "فعّل أو ألغِ كل مجموعة، واسحب المجموعة لأعلى أو أسفل لتغير ترتيبها.",
     dCategories: "أقسام المنتجات: من منتجاتك",
     dPages: "صفحات المتجر: من «الصفحات»",
-    dLinks: "روابط الهيدر: تُضبط في «روابط التنقل»",
+    dLinks: "روابط رأس الصفحة: تُضبط في «روابط التنقل»",
     buttonLeads: "إلى أين يذهب هذا الزر",
     button2Leads: "إلى أين يذهب الزر الثاني",
     titleFont: "خط العنوان",
@@ -1162,7 +1164,7 @@ function Part({ lang, label, hint, more, field, also, force = false, error, icon
       <div data-part-flat>
         <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg/80">
           {icon}
-          <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{must ? label.slice(0, -2) : label}</span>
+          <span className="min-w-0 leading-snug [overflow-wrap:anywhere] [unicode-bidi:plaintext]">{must ? label.slice(0, -2) : label}</span>
           {must && <span className="ms-1 text-rose-600">*</span>}
           <ThemeMark lang={lang} theme={fromTheme} />
         </p>
@@ -1183,7 +1185,7 @@ function Part({ lang, label, hint, more, field, also, force = false, error, icon
     <button type="button" onClick={() => { if (open) { hide(); onClose?.(); return; } setAimed(true); show(); onOpen?.(); }} aria-expanded={open} className={`flex items-center justify-between gap-2 text-start ${before || after ? "min-w-0 flex-1" : "w-full"}`}>
       <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg/80">
         {icon}
-        <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{must ? label.slice(0, -2) : label}</span>
+        <span className="min-w-0 leading-snug [overflow-wrap:anywhere] [unicode-bidi:plaintext]">{must ? label.slice(0, -2) : label}</span>
         {must && <span className="ms-1 text-rose-600">*</span>}
         <ThemeMark lang={lang} theme={fromTheme} />
       </span>
@@ -1353,7 +1355,8 @@ const cuttable = (url: string) => url.startsWith("data:image/jpeg");
 /** A block's name in the designer's lists: its kind, numbered when the page has more than one of that kind ("Promo banners 2") */
 function blockName(s: SectionConfig, all: SectionConfig[], lang: Lang): string {
   const same = all.filter((x) => x.type === s.type);
-  return same.length > 1 ? `${dc[lang].elements[s.type]} ${same.indexOf(s) + 1}` : dc[lang].elements[s.type];
+  /* the number is held to the name's last word (a no-break space), so it never drops onto a line of its own */
+  return same.length > 1 ? `${dc[lang].elements[s.type]}\u00a0${same.indexOf(s) + 1}` : dc[lang].elements[s.type];
 }
 /** The block's own words that tell it apart: its title, or its first picture's title (empty when it has none) */
 function blockTitle(s: SectionConfig, lang: Lang): string {
@@ -3509,6 +3512,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   const setId = (patch: Partial<StorefrontConfig["identity"]>) => setCfg((c) => ({ ...c, identity: { ...c.identity, ...patch } }));
   /* the store's own details (its name, description and color, kept with the store, not the design) */
   const setStore = (patch: Partial<Draft["identity"]>) => update((d) => ({ ...d, identity: { ...d.identity, ...patch } }));
+  /* the description of the language the designer is in */
+  const descNow = (lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? "";
   /* where the name sits: the header (the page's background), or in the pill style a pill of the text color; and the footer */
   const textNow = useContext(TextColorNow);
   const storeColor = useContext(StoreColorNow);
@@ -3570,10 +3575,12 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
           <ColorChip lang={lang} label={pt.taglineColor} value={id.taglineColor} auto={cfg.theme.accent || pageNow.primary} onChange={(taglineColor) => setId({ taglineColor })} onReset={() => setId({ taglineColor: undefined })} on={cfg.theme.background} />
         </div>
       </Part>
-      <Part lang={lang} label={t.identity.description} preview={draft.identity.description} spot="footer:about">
-        <textarea value={draft.identity.description} onChange={(e) => setStore({ description: e.target.value })} placeholder={t.identity.descriptionPh} rows={4} maxLength={200} className={`${input} resize-none py-3`} />
-        <CharCount value={draft.identity.description} max={200} />
-        <RudeNote lang={lang} text={draft.identity.description} />
+      {/* one box per language, like the small line under the name: the English designer writes the English description and
+          the Arabic one the Arabic, so writing one never replaces the other (setup.ts SavedSetup descriptionEn) */}
+      <Part lang={lang} label={t.identity.description} preview={descNow} spot="footer:about">
+        <textarea value={descNow} onChange={(e) => setStore(lang === "en" ? { descriptionEn: e.target.value } : { description: e.target.value })} placeholder={t.identity.descriptionPh} rows={4} maxLength={200} className={`${input} resize-none py-3`} />
+        <CharCount value={descNow} max={200} />
+        <RudeNote lang={lang} text={descNow} />
       </Part>
       <Part lang={lang} label={t.identity.favicon} hint={t.identity.faviconHint}>
         <FaviconChoice lang={lang} draft={draft} update={update} />
@@ -5297,7 +5304,8 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
         >
           <ItemCard
             lang={lang}
-            name={names[it.kind].split(": ")[0]}
+            /* the heading customers see in the side menu (his own, else the usual one); where it comes from is said inside */
+            name={it.title?.[lang]?.trim() || drawerHeading(it.kind, lang)}
             empty={drawerHeading(it.kind, lang)}
             extra={
               <span aria-hidden title={t.actions.drag} onMouseDown={() => setHandle(i)} onMouseUp={() => setHandle(null)} className="-ms-1 grid h-7 w-6 shrink-0 cursor-grab place-items-center text-muted/70 active:cursor-grabbing">
@@ -5310,7 +5318,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
                 <input value={it.title?.[lang] ?? ""} onChange={(e) => set(items.map((x, j) => (j === i ? { ...x, title: { ...(x.title ?? { en: "", ar: "" }), [lang]: e.target.value } } : x)))} placeholder={`${listB[lang].examplePrefix} ${drawerHeading(it.kind, lang)}`} maxLength={40} className={`${input} h-10`} />
                 <CharCount value={it.title?.[lang] ?? ""} max={40} />
                 <RudeNote lang={lang} text={it.title?.[lang]} />
-                <span className="mt-1 block text-[11px] text-muted">{names[it.kind].split(": ")[1]}</span>
+                <span className="mt-1 block text-[11px] text-muted">{names[it.kind]}</span>
               </Field>
               <div>
                 <p className="mb-1.5 text-xs font-semibold text-fg/80">{pp.dIncludes[it.kind]}</p>

@@ -263,10 +263,11 @@ const emptyHint: Record<string, { en: string; ar: string }> = {
     while the line keeps the page's side and alignment. Never his HTML: "<b>" shows as typed. */
 export const Say = ({ children }: { children: React.ReactNode }) => (blank(children) ? <>{children}</> : <bdi>{children}</bdi>);
 
-/** A text he writes in both languages, as every block shows it: the visitor's language, else the other one (only spaces
-    count as empty). Drawn through Say, whose <bdi> keeps Arabic right-to-left inside an English page and the other way. */
-export const inLang = (b: { en?: string; ar?: string } | undefined, lang: Lang): string =>
-  b?.[lang]?.trim() ? b[lang] ?? "" : b?.[lang === "ar" ? "en" : "ar"]?.trim() ? b[lang === "ar" ? "en" : "ar"] ?? "" : "";
+/** A text he writes in both languages, as every block shows it: the visitor's language only. An empty one (only spaces
+    count as empty) shows nothing, never the other language's words: a title he cleared is gone, and an Arabic store never
+    shows the English sample words (owner, 17 Dec 2026). Drawn through Say, whose <bdi> keeps Arabic right-to-left inside an
+    English page and the other way. */
+export const inLang = (b: Partial<Record<Lang, string>> | undefined, lang: Lang): string => (b?.[lang]?.trim() ? b[lang] ?? "" : "");
 
 /** In the designer, a part of the store that can be clicked to edit it. Elsewhere it is just its children.
     In the designer an emptied text keeps its place with a faint hint in its own font and size; the store itself shows nothing. */
@@ -1086,10 +1087,9 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   }
   if (pickup && !p.noShip) perks.push({ icon: icons.pin, t: w.pickup, d: w.pickupD });
   const promises = sections?.find((x): x is Extract<SectionConfig, { type: "perks" }> => x.type === "perks" && x.visible)?.settings.items ?? [];
-  const other = ctx.lang === "ar" ? "en" : "ar";
   const perkIcon = { truck: icons.truck, shield: icons.shield, returns: icons.returns, gift: icons.gift, clock: icons.clock, chat: icons.chat };
   for (const x of promises.slice(0, 4)) {
-    const t = x.title[ctx.lang] || x.title[other];
+    const t = inLang(x.title, ctx.lang);
     if (isBlank(t)) continue;
     /* the payment and delivery promises follow what the store offers (see perkLineWith) */
     const d = perkLine(x, ctx.lang);
@@ -1801,8 +1801,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
      a tilted photo and a round sticker). Without photos the collage shows flat colored shapes. */
   if (s.layout === "pop") {
     const l = ctx.lang;
-    const other = l === "ar" ? "en" : "ar";
-    const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, l);
     const ink = "var(--sf-text)";
     const pc = s.popColors ?? {};
     const accentC = pc.accent || "#f2457f";
@@ -1811,7 +1810,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const eyebrow = pick(s.eyebrow);
     const sticker = pick(s.sticker);
     const accentWords = pick(s.accentWord).split(/\s+/).filter(Boolean);
-    const words = (s.title[l] || s.title[other] || "").split(/\s+/).filter(Boolean);
+    const words = inLang(s.title, l).split(/\s+/).filter(Boolean);
     const open = (field: string) => (ctx.design ? (e: React.MouseEvent) => { e.stopPropagation(); ctx.design!.select(id, field); } : undefined);
     const btn = "inline-flex items-center border-2 px-8 py-3.5 font-bold transition hover:-translate-y-0.5";
     return (
@@ -1835,7 +1834,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
               </FitTitle>
             </Pick>
             <Pick ctx={ctx} id={id} field="subtitle" block>
-              <p data-sub className="max-w-md whitespace-pre-line font-medium leading-[1.7]" style={{ fontSize: sz("subtitle", 20), color: colorOn("subtitle", pageBg) , ...tx(s.styles?.subtitle) }}><Say>{s.subtitle[l] || s.subtitle[other]}</Say></p>
+              <p data-sub className="max-w-md whitespace-pre-line font-medium leading-[1.7]" style={{ fontSize: sz("subtitle", 20), color: colorOn("subtitle", pageBg) , ...tx(s.styles?.subtitle) }}><Say>{inLang(s.subtitle, l)}</Say></p>
             </Pick>
             <div className={`flex flex-wrap items-center gap-3 ${ctx.compact ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">
@@ -1878,8 +1877,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
      in three thin rings with a small price tag over its edge */
   if (s.layout === "orbit") {
     const l = ctx.lang;
-    const other = l === "ar" ? "en" : "ar";
-    const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, l);
     const pc = s.popColors ?? {};
     const gold = pc.accent || "var(--sf-primary)";
     /* the accent as a color, and as words on the page: kept where it reads there, else the page text's rule picks one */
@@ -1891,7 +1889,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const kicker = pick(s.eyebrow);
     const label = pick(s.size);
     const accentWords = pick(s.accentWord).split(/\s+/).filter(Boolean);
-    const lines = (s.title[l] || s.title[other] || "").split("\n");
+    const lines = inLang(s.title, l).split("\n");
     const open = (field: string) => (ctx.design ? (e: React.MouseEvent) => { e.stopPropagation(); ctx.design!.select(id, field); } : undefined);
     const btn = "inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90";
     return (
@@ -1918,7 +1916,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
               </FitTitle>
             </Pick>
             <Pick ctx={ctx} id={id} field="subtitle" block>
-              <p data-sub className="max-w-[420px] whitespace-pre-line font-light" style={{ fontSize: sz("subtitle", 18), lineHeight: 2, color: colorOn("subtitle", pageBg) || "color-mix(in srgb, var(--sf-text) 80%, var(--sf-bg))" , ...tx(s.styles?.subtitle) }}><Say>{s.subtitle[l] || s.subtitle[other]}</Say></p>
+              <p data-sub className="max-w-[420px] whitespace-pre-line font-light" style={{ fontSize: sz("subtitle", 18), lineHeight: 2, color: colorOn("subtitle", pageBg) || "color-mix(in srgb, var(--sf-text) 80%, var(--sf-bg))" , ...tx(s.styles?.subtitle) }}><Say>{inLang(s.subtitle, l)}</Say></p>
             </Pick>
             <div className={`flex flex-wrap items-center gap-4 ${ctx.compact ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">
@@ -1959,8 +1957,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
      background color), and can hold an eyebrow, a price with its size, and a second button. */
   if (s.layout === "split") {
     const l = ctx.lang;
-    const other = l === "ar" ? "en" : "ar";
-    const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, l);
     const panel = s.panelColor || (bgs[0].kind === "color" ? bgs[0].color || primary : primary);
     const light = onColor(panel) !== "#ffffff";
     const photoFirst = (s.photoSide ?? "start") === "start";
@@ -2032,10 +2029,8 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   /* what the words sit on now: the picture's color ("" for a picture, which has its own dark fade) */
   const slideBg = current.kind === "image" && current.image ? "" : current.color || primary;
   /* the words of the picture that shows now, or the cover's main words where it has none */
-  /* in the visitor's language first (the picture's own, then the cover's), else the other language's (a cover written only
-     in Arabic still shows its words and button in English) */
-  const own = (b: { en: string; ar: string } | undefined, main: { en: string; ar: string }) =>
-    b?.[ctx.lang]?.trim() ? b[ctx.lang] : main[ctx.lang]?.trim() ? main[ctx.lang] : inLang(b, ctx.lang) || inLang(main, ctx.lang);
+  /* in the visitor's language (the picture's own, then the cover's); none: no words, never the other language's */
+  const own = (b: { en: string; ar: string } | undefined, main: { en: string; ar: string }) => inLang(b, ctx.lang) || inLang(main, ctx.lang);
   const slideLink = current.link?.trim() || link1;
   const words = { title: own(current.title, s.title), subtitle: own(current.subtitle, s.subtitle), button: slideLink ? (own(current.button, s.button) || "").trim() : "", link: slideLink };
   const changes = bgs.some((b) => inLang(b.title, ctx.lang).trim() || inLang(b.subtitle, ctx.lang).trim() || inLang(b.button, ctx.lang).trim());
@@ -2052,7 +2047,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   const full = !!s.fullWidth;
   const l = ctx.lang;
   /* the small line above the title (empty: none); letter-spaced, but only lightly for Arabic so its letters stay joined */
-  const eyebrow = s.eyebrow?.[l]?.trim() || s.eyebrow?.[l === "ar" ? "en" : "ar"]?.trim() || "";
+  const eyebrow = inLang(s.eyebrow, l).trim();
   return (
     <section className={full ? "" : ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>
       <div
@@ -2226,14 +2221,13 @@ type PerkItem = { icon?: string; title?: Partial<Record<Lang, string>>; desc: Pa
     or a delivery promise from a store that does not deliver) */
 const perkLineWith = (sells: Sells) => (p: PerkItem, lang: Lang): string | null => {
   if (!sells.delivers && (p.icon === "truck" || DELIVERY_WORDS.test(`${p.title?.en ?? ""} ${p.title?.ar ?? ""}`))) return null;
-  const shown = p.desc[lang] || p.desc[lang === "ar" ? "en" : "ar"] || "";
+  const shown = inLang(p.desc, lang);
   if (!STOCK_PAY_LINES.has(shown.trim().toLowerCase())) return shown;
   return sells.pays.length ? payLine(sells.pays, lang) : null;
 };
 /** The ribbon's words in `lang`: one promising delivery is left out by a store that does not deliver */
 const ribbonWords = (items: Partial<Record<Lang, string>>[], lang: Lang, sells: Sells): string[] => {
-  const other: Lang = lang === "ar" ? "en" : "ar";
-  return items.filter((x) => sells.delivers || !DELIVERY_WORDS.test(`${x.en ?? ""} ${x.ar ?? ""}`)).map((x) => x[lang] || x[other] || "").filter(Boolean);
+  return items.filter((x) => sells.delivers || !DELIVERY_WORDS.test(`${x.en ?? ""} ${x.ar ?? ""}`)).map((x) => inLang(x, lang)).filter(Boolean);
 };
 /* The cover line the default design starts with promises delivery across Jordan; a store that does not deliver shows it
    without that promise (a line the merchant wrote himself stays his own words) */
@@ -2286,9 +2280,9 @@ function Perks({ s, ctx }: { s: Extract<SectionConfig, { type: "perks" }>["setti
               )}
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-bold">{p.title[ctx.lang] || p.title[ctx.lang === "ar" ? "en" : "ar"]}</span>
+              <span className="block text-sm font-bold">{inLang(p.title, ctx.lang)}</span>
               {/* quieter than the title, but never under 4.5:1 on the card */}
-              <span className="block text-xs" style={{ color: dimOn(perkInk, perkBg, 65) }}>{p.desc[ctx.lang] || p.desc[ctx.lang === "ar" ? "en" : "ar"]}</span>
+              <span className="block text-xs" style={{ color: dimOn(perkInk, perkBg, 65) }}>{inLang(p.desc, ctx.lang)}</span>
             </span>
           </div>
         ))}
@@ -2304,14 +2298,14 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
     if (!ctx.design) return null;
     return (
       <section className={section(ctx.compact)}>
-        <Heading title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]} ctx={ctx} moreHole />
+        <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} moreHole />
         <DesignEmpty ctx={ctx} hint={ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته" : "Pick products for this section in its settings"} />
       </section>
     );
   }
   const inner = (
     <>
-      <Heading title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]} ctx={ctx} more link={s.link || undefined} />
+      <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} more link={s.link || undefined} />
       <Grid items={items} ctx={ctx} columns={s.columns} />
     </>
   );
@@ -2334,8 +2328,7 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
 function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
   const list = (s.items ?? []).filter((x) => x.image);
-  const other = ctx.lang === "ar" ? "en" : "ar";
-  const title = s.title?.[ctx.lang] || s.title?.[other] || "";
+  const title = inLang(s.title, ctx.lang);
   const editorial = s.style === "editorial";
   if (!list.length) {
     /* Only the merchant, in the designer, sees where the pictures will go */
@@ -2360,7 +2353,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
         {title && <Heading title={title} ctx={ctx} />}
         <div className={`grid ${dense ? "gap-x-3 gap-y-6" : ctx.compact ? "gap-x-6 gap-y-8" : "gap-8"}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {list.map((x, n) => {
-            const label = x.label?.[ctx.lang] || x.label?.[other] || "";
+            const label = inLang(x.label, ctx.lang);
             const body = (
               <div className={`group flex flex-col items-center ${dense ? "px-1" : "px-3"}`}>
                 <div className="aspect-square w-full overflow-hidden rounded-full" style={{ outline: `1px solid ${ringColor}`, outlineOffset: dense ? 4 : 8 }}>
@@ -2381,7 +2374,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
       {title && <Heading title={title} ctx={ctx} more={editorial} />}
       <div className={`grid ${dense ? "gap-3" : editorial ? "gap-5" : "gap-4"}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {list.map((x, n) => {
-          const label = x.label?.[ctx.lang] || x.label?.[other] || "";
+          const label = inLang(x.label, ctx.lang);
           const dark = x.chip === "dark";
           const body = (
             <div className={`group relative overflow-hidden bg-black/5 ${editorial ? `rounded-[4px] ${ctx.compact ? "h-[200px]" : "h-[260px]"}` : "aspect-[4/5] rounded-[var(--sf-r)]"}`}>
@@ -2418,7 +2411,6 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
 function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
   const list = s.items ?? [];
-  const other = ctx.lang === "ar" ? "en" : "ar";
   if (!list.length) {
     if (!ctx.design) return null;
     return (
@@ -2444,7 +2436,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
     <section className={section(ctx.compact)}>
       <div className="grid gap-5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {list.map((b, n) => {
-          const pickText = (v?: { en: string; ar: string }) => v?.[ctx.lang] || v?.[other] || "";
+          const pickText = (v?: { en: string; ar: string }) => inLang(v, ctx.lang);
           const title = pickText(b.title);
           const text = pickText(b.text);
           /* words with nowhere to go: no button (customers and the preview alike; the designer says so on the banner) */
@@ -2746,7 +2738,7 @@ function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["s
     if (!ctx.design) return null;
     return (
       <section className={section(ctx.compact)}>
-        <Heading title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]} ctx={ctx} />
+        <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} />
         <DesignEmpty ctx={ctx} quote hint={ctx.lang === "ar" ? "أضف آراء عملائك من إعدادات هذا القسم" : "Add your customers' reviews in this section's settings"} />
       </section>
     );
@@ -2762,7 +2754,7 @@ function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["s
   return (
     <section className={section(ctx.compact)}>
       <Heading
-        title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]}
+        title={inLang(s.title, ctx.lang)}
         ctx={ctx}
         right={shown.length > (ctx.compact ? 1 : 3) && (
           <div className="flex gap-2">
@@ -2804,9 +2796,8 @@ function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["s
 
 /** A free-text block: a title and a few paragraphs the merchant writes himself. */
 function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "text" }>["settings"]; ctx: Ctx }) {
-  const other = ctx.lang === "ar" ? "en" : "ar";
-  const title = s.title[ctx.lang] || s.title[other];
-  const body = s.body[ctx.lang] || s.body[other];
+  const title = inLang(s.title, ctx.lang);
+  const body = inLang(s.body, ctx.lang);
   /* with no words at all the store skips it; the designer keeps both places, each with its faint hint, so it can still be clicked */
   const empty = !title?.trim() && !body?.trim();
   if (empty && !ctx.design) return null;
@@ -2816,7 +2807,7 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
   const col = (k: "title" | "body" | "eyebrow" | "button") => s.colors?.[k] || undefined;
   /* The statement: a small Latin line, a big title, a line of text, a button and a row of short promises, all in the middle */
   if (s.style === "statement") {
-    const pick = (b?: { en: string; ar: string }) => b?.[ctx.lang] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, ctx.lang);
     const eyebrow = pick(s.eyebrow);
     /* words with nowhere to go: no button (customers and the preview alike; the designer says so on the button) */
     const button = s.link?.trim() ? pick(s.button) : "";
@@ -3077,7 +3068,6 @@ export function CategoryPage({ name, items, ctx, onBack }: { name: string; items
 /* ---------------- Notes ribbon: a dark strip of short words ---------------- */
 
 function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["settings"]; ctx: Ctx }) {
-  const other = ctx.lang === "ar" ? "en" : "ar";
   const words = ribbonWords(s.items ?? [], ctx.lang, ctx.sells);
   if (!words.length) {
     if (!ctx.design) return null;
@@ -3114,10 +3104,9 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
   const [dragI, setDragI] = useState<number | null>(null);
   const [off, setOff] = useState({ x: 0, y: 0 });
   const canDrag = !!ctx.design?.reorderChips;
-  const other = ctx.lang === "ar" ? "en" : "ar";
   /* a chip shows with words and somewhere to go (customers and the preview alike; the designer says so on the chip); `at`
      is its place in his list, so dragging one in the preview moves the right one */
-  const items = (s.items ?? []).map((x, at) => ({ ...x, at })).filter((x) => (x.label[ctx.lang] || x.label[other] || "").trim() && x.link?.trim());
+  const items = (s.items ?? []).map((x, at) => ({ ...x, at })).filter((x) => inLang(x.label, ctx.lang).trim() && x.link?.trim());
   if (!items.length) {
     if (!ctx.design) return null;
     return (
@@ -3228,7 +3217,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
             /* the chip's words (and border) in the page text color where it reads on the chip's color, else the rule picks one */
             style={{ borderRadius: "var(--sf-pill)", background: x.color, ...surfaceInk(ctx, x.color || ctx.config.theme.background), ...(stopsOf(x.color || ctx.config.theme.background).length ? { borderColor: inkFor(ctx, x.color || ctx.config.theme.background) } : {}), transform: dragI === i ? `translate(${off.x}px, ${off.y}px) rotate(${tilt[i % tilt.length]}deg) scale(1.06)` : `rotate(${tilt[i % tilt.length]}deg)`, zIndex: dragI === i ? 30 : undefined, boxShadow: dragI === i ? "0 10px 24px rgba(0,0,0,0.25)" : undefined, position: dragI === i ? "relative" : undefined }}
           >
-            <Say>{x.label[ctx.lang] || x.label[other]}</Say>
+            <Say>{inLang(x.label, ctx.lang)}</Say>
           </a>
         ))}
       </div>
@@ -3247,6 +3236,9 @@ const SIGNUP_TIMEOUT = 15_000;
 const signupWords = {
   en: {
     sending: "Sending…",
+    /* the button and the box when he emptied their words: Bastah's own, in the visitor's language */
+    button: "Subscribe",
+    placeholder: "Your email",
     error: "We couldn't sign you up. Check your connection and try again.",
     slow: "Too many tries. Wait a few minutes and try again.",
     closed: "This store isn't taking sign-ups right now.",
@@ -3255,6 +3247,8 @@ const signupWords = {
   },
   ar: {
     sending: "جارٍ الإرسال…",
+    button: "اشترك",
+    placeholder: "بريدك الإلكتروني",
     error: "تعذّر تسجيل اشتراكك. تأكّد من اتصالك وحاول مرة أخرى.",
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
     closed: "هذا المتجر لا يستقبل اشتراكات حاليًا.",
@@ -3279,8 +3273,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   const spots = useSpots();
   const popEdited = !!ctx.design && s.after === "popup" && spots.some((x) => x.key === `sec:${id}:popup`);
   const l = ctx.lang;
-  const other = l === "ar" ? "en" : "ar";
-  const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+  const pick = (b?: { en: string; ar: string }) => inLang(b, l);
   const pp = s.popup;
   const popTitle = pick(pp?.title) || (l === "ar" ? "شكرًا لانضمامك!" : "You are in!");
   const popText = pick(pp?.text) || pick(s.thanks);
@@ -3393,13 +3386,13 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
               }}
               maxLength={120}
               aria-invalid={bad}
-              placeholder={pick(s.placeholder)}
-              aria-label={pick(s.placeholder)}
+              placeholder={pick(s.placeholder) || signupWords[l].placeholder}
+              aria-label={pick(s.placeholder) || signupWords[l].placeholder}
               className="h-12 min-w-0 flex-1 rounded-full bg-white px-5 text-sm text-[#1c1a17] outline-none placeholder:text-[#1c1a17]/50"
             />
             {/* the button text is dark or white, whichever reads on his button color (a gradient is judged by its first color) */}
             <button type="submit" disabled={sending} aria-busy={sending} className="h-12 shrink-0 rounded-full px-6 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0" style={{ background: s.buttonColor, color: textOn(s.buttonColor) }}>
-              {sending ? signupWords[l].sending : <Say>{pick(s.button)}</Say>}
+              {sending ? signupWords[l].sending : <Say>{pick(s.button) || signupWords[l].button}</Say>}
             </button>
             {bad && <p role="alert" className="w-full text-xs font-semibold">{l === "ar" ? "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com" : "Enter a valid email, like name@example.com"}</p>}
             {note && note !== "preview" && note !== "already" && <p role="alert" className="w-full text-xs font-semibold">{signupWords[l][note]}</p>}
@@ -3525,8 +3518,7 @@ function discountItems(s: Settings<"discounts">, data: PartData, all = false): S
     perk about paying shows only with a way to pay on, one about delivery only when it delivers). */
 export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells): boolean {
   if (!sec.visible) return true;
-  const other: Lang = lang === "ar" ? "en" : "ar";
-  const said = (x?: Partial<Record<Lang, string>>) => !!(x?.[lang] || x?.[other] || "").trim();
+  const said = (x?: Partial<Record<Lang, string>>) => !!inLang(x, lang).trim();
   switch (sec.type) {
     case "perks": {
       const line = perkLineWith(sells);

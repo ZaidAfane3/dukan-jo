@@ -169,7 +169,7 @@ function keepDraft(d: Draft | null) {
 /* the store's name, description, colour and phone as the setup has them (the store name is only what he typed himself,
    in setup or here, never his own name from signup) */
 function setupIdentity(s: SavedSetup | null): Draft["identity"] {
-  return { name: s?.name ?? "", description: s?.description ?? "", color: s?.color ?? "#ae72ff", phone: shownMobile(s?.phone || (s?.whatsapp === undefined ? accountPhone() : "")) };
+  return { name: s?.name ?? "", description: s?.description ?? "", descriptionEn: s?.descriptionEn ?? "", color: s?.color ?? "#ae72ff", phone: shownMobile(s?.phone || (s?.whatsapp === undefined ? accountPhone() : "")) };
 }
 
 function initial(): Draft {
@@ -186,7 +186,7 @@ function initial(): Draft {
 /* A store not live yet: Store identity as its draft keeps it, with `base`, the setup's values it was kept against (see
    keepWork) */
 type KeptIdentity = Draft["identity"] & { base?: Draft["identity"] };
-const IDENTITY_FIELDS = ["name", "description", "color", "phone"] as const;
+const IDENTITY_FIELDS = ["name", "description", "descriptionEn", "color", "phone"] as const;
 
 /* Which Store identity fields the setup can take as they are: only what the designer's own Save accepts (firstProblem):
    a name of 2 letters or more, a colour that is a colour, a phone that is a Jordan number (or none), and the store still
@@ -195,6 +195,7 @@ function setupTakes(id: Draft["identity"], s: SavedSetup): Record<(typeof IDENTI
   return {
     name: visibleLength(id.name) >= 2,
     description: true,
+    descriptionEn: true,
     color: HEX.test(id.color),
     phone: okPhone(id.phone) && hasStoreContact(id.phone, s.whatsapp ?? ""),
   };
@@ -217,10 +218,11 @@ function keepWork(d: Draft): boolean {
     ...s,
     ...(id.name !== was.name && ok.name ? { name: id.name.trim() } : {}),
     ...(id.description !== was.description && ok.description ? { description: id.description.trim() } : {}),
+    ...((id.descriptionEn ?? "") !== was.descriptionEn && ok.descriptionEn ? { descriptionEn: (id.descriptionEn ?? "").trim() } : {}),
     ...(id.color !== was.color && ok.color ? { color: id.color } : {}),
     ...(id.phone !== was.phone && ok.phone ? { phone: savedPhone(id.phone) } : {}),
   };
-  if (next.name !== s.name || next.description !== s.description || next.color !== s.color || next.phone !== s.phone) saveSetup(next);
+  if (next.name !== s.name || next.description !== s.description || (next.descriptionEn ?? "") !== (s.descriptionEn ?? "") || next.color !== s.color || next.phone !== s.phone) saveSetup(next);
   try {
     const identity: KeptIdentity = { ...id, base: setupIdentity(next) };
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity }));
@@ -241,7 +243,7 @@ function identityFromDraft(kept: KeptIdentity | undefined, setup: Draft["identit
 }
 
 /* Store identity without what the draft keeps beside it (`base`) */
-const plainIdentity = (k: KeptIdentity): Draft["identity"] => ({ name: k.name, description: k.description, color: k.color, phone: k.phone });
+const plainIdentity = (k: KeptIdentity): Draft["identity"] => ({ name: k.name, description: k.description, descriptionEn: k.descriptionEn ?? "", color: k.color, phone: k.phone });
 
 /* "Leave without saving": the draft goes back to the one he last saved. A store not live yet keeps the Store identity its
    draft has (with the setup values it was kept against, keepWork) rather than this page's copy, which has none */
@@ -669,6 +671,8 @@ export function Designer() {
   );
   /* the language reminder he dismissed: it stays hidden until a new text is changed in one language only */
   const [ignored, setIgnored] = useState({ en: 0, ar: 0 });
+  /* the "store is in Arabic only" note closed with Ignore: it takes the panel's room, so he can put it away until he comes back */
+  const [arabicOnlySeen, setArabicOnlySeen] = useState(false);
   const changedIn = useMemo(() => (draft && startTexts.current ? oneSided(startTexts.current, samples, draft.config) : { en: 0, ar: 0 }), [draft, samples]);
   /* texts written in both languages again lower what was dismissed, so the next one-sided change shows the reminder */
   useEffect(() => {
@@ -1148,6 +1152,7 @@ export function Designer() {
     const next: SavedSetup = {
       name: draft.identity.name.trim(),
       description: draft.identity.description.trim(),
+      ...((draft.identity.descriptionEn ?? "").trim() ? { descriptionEn: (draft.identity.descriptionEn ?? "").trim() } : {}),
       color: draft.identity.color,
       phone: savedPhone(draft.identity.phone),
       /* the footer's WhatsApp is now the one: setup follows it, so a number removed here does not come back from setup */
@@ -1709,12 +1714,13 @@ export function Designer() {
             {/* What saving does (the one Save button is in the top bar). On a phone or a tablet the round "Bug or idea?" button sits
                 at the end of this strip, so the words leave it room. */}
             <div className="shrink-0 border-t border-fg/10 p-3 max-lg:pe-14">
-              {arabicOnly && lang === "en" && !catalogTheme && !templateMode && (
+              {arabicOnly && lang === "en" && !arabicOnlySeen && !catalogTheme && !templateMode && (
                 /* English off: what he writes in English is not on his store; the Arabic is */
                 <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800">
                   <p>{TRANSLATE_WORDS.en.arabicOnly}</p>
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button type="button" onClick={() => setLang("ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS.en.go}</button>
+                    <button type="button" onClick={() => setArabicOnlySeen(true)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS.en.ignore}</button>
                   </div>
                 </div>
               )}
@@ -1755,7 +1761,7 @@ export function Designer() {
           config={draft.config}
           typing={typing}
           name={draft.identity.name}
-          description={draft.identity.description}
+          description={(lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? ""}
           color={colorOk}
           phone={draft.identity.phone}
           selected={selected}

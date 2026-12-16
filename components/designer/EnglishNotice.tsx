@@ -11,13 +11,13 @@ const WAIT_SECONDS = 4;
 const words = {
   ar: {
     title: "إضافة اللغة الإنجليزية",
-    body: "سيظهر زر اللغة في متجرك. عليك كتابة النصوص بالإنجليزية بنفسك ليكون متجرك مترجماً بشكل صحيح — لا نترجم تلقائياً.",
+    body: "سيظهر زر اللغة في متجرك. عليك كتابة النصوص بالإنجليزية بنفسك ليكون متجرك مترجماً بشكل صحيح، فنحن لا نترجم تلقائياً.",
     ok: "حسناً",
     close: "إغلاق",
   },
   en: {
     title: "Adding English",
-    body: "A language button will appear on your store. You need to write the English texts yourself so your store is translated properly — we don't translate automatically.",
+    body: "A language button will appear on your store. You need to write the English texts yourself so your store is translated properly: we don't translate automatically.",
     ok: "OK",
     close: "Close",
   },

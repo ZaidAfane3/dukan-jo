@@ -433,7 +433,7 @@ export function newTextSection(id: string): SectionConfig {
 
 /* A new product collection: the merchant names it and picks the products and how many show. */
 export function newCollection(id: string): SectionConfig {
-  return { id, type: "collection", visible: true, settings: { title: { en: "Pinned products", ar: "منتجات ثابتة" }, productIds: [], count: 4, columns: 4 } };
+  return { id, type: "collection", visible: true, settings: { title: { en: "Our picks for you", ar: "اختياراتنا لك" }, productIds: [], count: 4, columns: 4 } };
 }
 
 /* A new animated-pictures element starts empty: he adds his own pictures or GIFs. */

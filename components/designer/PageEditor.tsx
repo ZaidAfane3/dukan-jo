@@ -10,8 +10,8 @@ import { Field, input, Toggle } from "./controls";
    dashboard uses, and the preview shows the page as he writes it. */
 
 const words = {
-  en: { back: "Back to the home page", editing: "Editing the page", title: "Page title", content: "Text under the title (Optional)", published: "Published", footer: "Show the page link in the footer", delete: "Delete this page", ask: "Delete this page? This cannot be undone.", yes: "Yes, delete", cancel: "Cancel", demo: "Pages cannot be changed in the demo", missing: "This page was deleted", rich: "This page has formatting or follows Bastah's template, so its text is edited on the Info pages screen.", open: "Open in Info pages" },
-  ar: { back: "العودة إلى الصفحة الرئيسية", editing: "تعديل الصفحة", title: "عنوان الصفحة", content: "نص تحت العنوان (اختياري)", published: "منشورة", footer: "عرض رابط الصفحة في التذييل", delete: "حذف هذه الصفحة", ask: "هل تريد حذف هذه الصفحة؟ لا يمكن التراجع عن ذلك.", yes: "نعم، احذف", cancel: "إلغاء", demo: "لا يمكن تغيير الصفحات في النسخة التجريبية", missing: "تم حذف هذه الصفحة", rich: "لهذه الصفحة تنسيق أو نص من قالب بسطة، لذلك يُعدَّل نصها في الصفحات التعريفية.", open: "فتح في الصفحات التعريفية" },
+  en: { back: "Back to the home page", editing: "Editing the page", title: "Page title", noTitle: "Write a title: without one, English visitors don't see this page's link.", content: "Text under the title (Optional)", published: "Published", footer: "Show the page link in the footer", delete: "Delete this page", ask: "Delete this page? This cannot be undone.", yes: "Yes, delete", cancel: "Cancel", demo: "Pages cannot be changed in the demo", missing: "This page was deleted", rich: "This page has formatting or follows Bastah's template, so its text is edited on the Info pages screen.", open: "Open in Info pages" },
+  ar: { back: "العودة إلى الصفحة الرئيسية", editing: "تعديل الصفحة", title: "عنوان الصفحة", noTitle: "اكتب عنوانًا: بدونه لا يرى زوار المتجر بالعربية رابط هذه الصفحة.", content: "نص تحت العنوان (اختياري)", published: "منشورة", footer: "عرض رابط الصفحة في التذييل", delete: "حذف هذه الصفحة", ask: "هل تريد حذف هذه الصفحة؟ لا يمكن التراجع عن ذلك.", yes: "نعم، احذف", cancel: "إلغاء", demo: "لا يمكن تغيير الصفحات في النسخة التجريبية", missing: "تم حذف هذه الصفحة", rich: "لهذه الصفحة تنسيق أو نص من قالب بسطة، لذلك يُعدَّل نصها في الصفحات التعريفية.", open: "فتح في الصفحات التعريفية" },
 };
 
 export function PageEditor({ lang, id, onBack, onChanged }: { lang: Lang; id: number; onBack: () => void; onChanged: () => void }) {
@@ -68,6 +68,8 @@ export function PageEditor({ lang, id, onBack, onChanged }: { lang: Lang; id: nu
             <>
               <Field label={w.title}>
                 <input disabled={locked} value={page.title[lang]} onChange={(e) => save({ title: { ...page.title, [lang]: e.target.value } })} maxLength={60} className={`${input} h-11`} />
+                {/* a page with no title in this language has no link in the store in it (useStoreData), never the other language's */}
+                {!page.title[lang]?.trim() && <span className="mt-1 block text-xs font-semibold text-rose-600">{w.noTitle}</span>}
               </Field>
               <Field label={w.content}>
                 <textarea disabled={locked} value={page.content[lang]} onChange={(e) => save({ content: { ...page.content, [lang]: e.target.value } })} rows={12} maxLength={4000} className={`${input} resize-y py-3`} />
