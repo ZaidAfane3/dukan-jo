@@ -35,7 +35,7 @@ import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, PictureMover, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
-import { emptyForCustomers, sellsOf } from "../storefront/sections";
+import { emptyForCustomers, perkHiddenBy, sellsOf } from "../storefront/sections";
 import { usePublicSettings } from "../platformPublic";
 import { load as loadInfoPages, type InfoPage } from "../InfoPages";
 import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
@@ -1923,6 +1923,8 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
   /* the title's own size, color and font, for the sections whose title is the usual section heading */
   const titleLook = <TitleLookFields lang={lang} value={s.titleLook} onChange={(titleLook) => onChange({ ...s, titleLook })} />;
   const perksStoreColor = useContext(StoreColorNow);
+  /* what the store offers (a way to pay, delivery to a door): a perk promising what it doesn't is left out for customers */
+  const perksSells = sellsOf(usePublicSettings(), useStoreData(lang, useContext(PreviewProducts).sample));
   const shopNow = useContext(ShopNow);
   const page = useContext(PageLookNow);
   const pageText = useContext(TextColorNow);
@@ -2342,6 +2344,15 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
               empty={popT[lang].perkNew}
               icon={<span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-lg bg-primary/10 text-primary [&_svg]:h-4 [&_svg]:w-4">{p.icon === "image" && p.image ? <img src={p.image} alt="" className="h-full w-full object-cover" /> : storeIcons[p.icon as PerkIcon]}</span>}
               onRemove={() => onChange({ ...s, settings: { ...s.settings, items: items.filter((_, j) => j !== i) } })}
+              note={(() => {
+                /* the preview and the live store leave this perk out: said on its card, seen while it is closed too */
+                const why = perkHiddenBy(p, lang, perksSells);
+                if (!why) return null;
+                const words = why === "delivery"
+                  ? lang === "ar" ? "لا يراه العملاء: متجرك لا يوصّل الطلبات إلى البيت. فعّل التوصيل من «خيارات التوصيل» ليظهر." : "Customers don't see it: your store doesn't deliver to the door. Turn on delivery in “Delivery options” to show it."
+                  : lang === "ar" ? "لا يراه العملاء: لا توجد طريقة دفع مفعّلة في متجرك. فعّل طريقة دفع ليظهر." : "Customers don't see it: no way to pay is on in your store. Turn one on to show it.";
+                return <p className="text-xs font-semibold text-amber-800">{words}</p>;
+              })()}
             >
               {/* the words first, each with its name and an example; the icon under them */}
               <Field label={t.form.title}>

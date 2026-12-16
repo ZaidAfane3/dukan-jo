@@ -2305,6 +2305,13 @@ const perkLineWith = (sells: Sells) => (p: PerkItem, lang: Lang): string | null 
   if (!STOCK_PAY_LINES.has(shown.trim().toLowerCase())) return shown;
   return sells.pays.length ? payLine(sells.pays, lang) : null;
 };
+/** Why customers don't see this perk in `lang` (perkLineWith): "delivery" when it promises delivery from a store that does
+    not deliver to a door, "pay" when it promises ways to pay and none is on, null when they see it. The designer's perk
+    card says it, since the preview leaves it out like the live store (designer notes: a perk missing on the live store) */
+export function perkHiddenBy(p: PerkItem, lang: Lang, sells: Sells): "delivery" | "pay" | null {
+  if (perkLineWith(sells)(p, lang) !== null) return null;
+  return !sells.delivers && (p.icon === "truck" || DELIVERY_WORDS.test(`${p.title?.en ?? ""} ${p.title?.ar ?? ""}`)) ? "delivery" : "pay";
+}
 /** The ribbon's words in `lang`: one promising delivery is left out by a store that does not deliver */
 const ribbonWords = (items: Partial<Record<Lang, string>>[], lang: Lang, sells: Sells): string[] => {
   return items.filter((x) => sells.delivers || !DELIVERY_WORDS.test(`${x.en ?? ""} ${x.ar ?? ""}`)).map((x) => inLang(x, lang)).filter(Boolean);
