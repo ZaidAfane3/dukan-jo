@@ -2218,6 +2218,8 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
   const [small, setSmall] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof bg>) => update((d) => ({ ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, ...patch } } }));
+  const draftNow = useRef(bg);
+  draftNow.current = bg;
   /* a still picture is cropped right after it is chosen: the page shows the cut as he moves it, "Done" keeps it, Cancel puts
      back the background that was there before */
   const [pending, setPending] = useState<{ id: string; src: string } | null>(null);
@@ -2237,7 +2239,14 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     if (!blob) return;
     const r = await uploadImage(blob, "background", { redraw: false });
     if ("problem" in r) {
-      if (r.problem === "size" || r.problem === "type" || r.problem === "broken") setProblem(uploadProblemFor(r.problem, imageRules.background, lang));
+      if (r.problem === "size" || r.problem === "type" || r.problem === "broken") {
+        /* the browser took it but Bastah's server did not (a video built in a way the server can't check): it would never
+           reach the live store, so it is not kept here either. The designer shows what customers will see, and says why. */
+        const video = /^video\//.test(blob.type) || /\.(mp4|webm)$/i.test(draftNow.current.name);
+        setProblem(uploadProblemFor(video && r.problem === "type" ? "broken" : r.problem, imageRules.background, lang));
+        update((d) => (d.config.pageBackground.media === id ? { ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, kind: "none", media: "", name: "", size: 0 } } } : d));
+        void deleteMedia(id);
+      }
       return;
     }
     update((d) => (d.config.pageBackground.media === id ? { ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, media: r.url } } } : d));
