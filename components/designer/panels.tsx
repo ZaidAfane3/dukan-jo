@@ -4849,24 +4849,30 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
     [n[i], n[j]] = [n[j], n[i]];
     set({ slides: n });
   };
-  /* the picture just added is cropped in its own card; the slider shows each cut as he moves it */
-  const [crop, setCrop] = useState<Cropping | null>(null);
-  /* the section as it is now: a picture is read for a moment, and what he changed meanwhile (or another picture added)
-     must not be undone by the list as it was when he picked it */
+  /* the pictures just added (several can be picked at once) are cropped one after another, each in its own card; the
+     slider shows each cut as he moves it. By the picture's own name, so moving it keeps its card on it. */
+  const [queue, setQueue] = useState<{ key: string; src: string }[]>([]);
+  const cropping = queue[0];
+  /* the section as it is now: pictures are read for a moment, and what he changed meanwhile (or another picture added)
+     must not be undone by the list as it was when he picked them */
   const latest = useRef(s);
   latest.current = s;
-  const add = async (file: File | undefined) => {
-    if (!file) return;
-    const { url, note } = await readPicture(file, lang);
-    setBad(note);
-    if (!url) return;
+  const add = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const all = Array.from(files);
+    const fits = all.slice(0, Math.max(0, 8 - slides.length));
+    const read = await Promise.all(fits.map((f) => readPicture(f, lang)));
+    const ok = read.map((r) => r.url).filter((u): u is string => !!u);
     const now = latest.current;
     const list = now.settings.slides ?? [];
-    if (list.length >= 8) return setBad(picturesFullNote(lang, 8));
-    const next = { ...now, settings: { ...now.settings, slides: [...list, { image: url, link: "" }] } };
+    const added = ok.map((image) => ({ key: newKey(), image, link: "" })).slice(0, Math.max(0, 8 - list.length));
+    /* the first refusal, else that some did not fit, else the first warning: never dropped without a word */
+    setBad(read.find((r) => r.note?.tone === "error")?.note ?? (all.length > fits.length || ok.length > added.length ? picturesFullNote(lang, 8) : null) ?? read.find((r) => r.note)?.note ?? null);
+    if (!added.length) return;
+    const next = { ...now, settings: { ...now.settings, slides: [...list, ...added] } };
     latest.current = next;
     onChange(next);
-    if (cuttable(url)) setCrop({ i: list.length, src: url, before: null });
+    setQueue((q) => [...q, ...added.filter((x) => cuttable(x.image)).map((x) => ({ key: x.key, src: x.image }))]);
   };
   /* a picture has no words of its own: it is named by where it leads (a part of the page, a page, a web address) */
   const sections = useContext(LinkTargets);
@@ -4886,31 +4892,33 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
         <ItemList>
           {slides.map((x, i) => (
             <ItemCard
-              key={i}
+              key={x.key ?? i}
               lang={lang}
               name={leadsTo(x.link) || `${itemWords[lang].picture} ${i + 1}`}
               empty={itemWords[lang].newSlide}
               /* eslint-disable-next-line @next/next/no-img-element */
               icon={<img src={x.image} alt="" className="h-7 w-11 shrink-0 rounded-md object-cover ring-1 ring-black/10" />}
-              force={crop?.i === i}
-              onRemove={() => set({ slides: slides.filter((_, j) => j !== i) })}
+              force={!!cropping && cropping.key === x.key}
+              onRemove={() => {
+                setQueue((q) => q.filter((c) => c.key !== x.key));
+                set({ slides: slides.filter((_, j) => j !== i) });
+              }}
               removeLabel={t.removeSlide}
             >
-              {crop?.i === i && (
+              {cropping && cropping.key === x.key && (
                 <ImageCropper
                   lang={lang}
-                  src={crop.src}
+                  src={cropping.src}
                   shapes={["wide", "original"]}
                   out={1600}
                   type="image/jpeg"
                   onLive={(image) => edit(i, { image })}
                   onCancel={() => {
-                    setCrop(null);
-                    if (crop.before) edit(i, crop.before);
-                    else set({ slides: slides.filter((_, j) => j !== i) });
+                    setQueue((q) => q.slice(1));
+                    set({ slides: slides.filter((_, j) => j !== i) });
                   }}
                   onDone={(image) => {
-                    setCrop(null);
+                    setQueue((q) => q.slice(1));
                     edit(i, { image });
                   }}
                 />
@@ -4926,7 +4934,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
               <Field label={t.slideLink}>
                 <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.slideLink} />
               </Field>
-              {crop?.i !== i && (
+              {cropping?.key !== x.key && (
                 <Field label={itemWords[lang].place}>
                   <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.ratio === "standard" ? "2 / 1" : "3 / 1"} radius="10px" />
                 </Field>
@@ -4936,7 +4944,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
         </ItemList>
       )}
 
-      <AddLimited count={slides.length} max={8} label={t.addSlide} words={limitWords[lang].pictures} onPick={(el) => { const f = el.files?.[0]; el.value = ""; void add(f); }} />
+      <AddLimited count={slides.length} max={8} label={t.addSlide} words={limitWords[lang].pictures} multiple onPick={(el) => void add(el.files).then(() => { el.value = ""; })} />
       <PicNoteLine note={bad} />
       <p className="flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
@@ -4955,8 +4963,8 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
 
       {slides.length > 1 && (
         <div className="space-y-3 rounded-xl bg-soft/70 p-3">
-          <Toggle on={s.settings.autoplay ?? true} onChange={(autoplay) => set({ autoplay })} label={t.autoplay} />
-          <Blocked when={!(s.settings.autoplay ?? true)} why={why(lang, `غير متاح لأن «${t.autoplay}» مُطفأ.`, `Not available because “${t.autoplay}” is off.`)}>
+          <Toggle on={s.settings.autoplay ?? true} onChange={(autoplay) => set({ autoplay })} label={t.slidesAutoplay} />
+          <Blocked when={!(s.settings.autoplay ?? true)} why={why(lang, `غير متاح لأن «${t.slidesAutoplay}» مُطفأ.`, `Not available because “${t.slidesAutoplay}” is off.`)}>
             <Part lang={lang} label={t.every}>
               <SecondsPicker value={s.settings.seconds || 5} onChange={(n) => set({ seconds: n })} unit={t.seconds} />
             </Part>

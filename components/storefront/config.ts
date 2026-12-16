@@ -48,7 +48,7 @@ export type LogoConfig = { kind: "auto" | "letter" | "sample" | "image"; sample:
 export type HeroBg = { kind: "color" | "image"; color: string; image: string; /* where the picture sits in the banner */ pos?: PicPos; /* words of its own while it shows (empty: the cover's main words) */ title?: Bi; subtitle?: Bi; button?: Bi; link?: string };
 
 /* One picture (or GIF) of the animated-pictures element, with an optional link */
-export type Slide = { image: string; link: string; /* where the picture sits in its frame */ pos?: PicPos };
+export type Slide = { /* its own name, so its card stays open on it when the list is reordered */ key?: string; image: string; link: string; /* where the picture sits in its frame */ pos?: PicPos };
 
 /* One picture tile of the picture-tiles element: a picture, an optional name on it, and an optional link.
    `chip` is the color of the frosted label (editorial style). */
