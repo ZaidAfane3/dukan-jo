@@ -7,7 +7,7 @@ import { defaultConfig, drawerShows, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SA
 import { copy, currency, icons, ProductImage, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
-import { CategoryPage, emptyForCustomers, footerSignups, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
+import { CategoryPage, emptyForCustomers, footerSignups, welcomeSignup, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
 import { categoryLink, categoryOfLink, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
 import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
@@ -327,6 +327,26 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const cartTerms = config.cart?.terms
     ? { text: inLang(config.cart.termsText, lang), onOpen: termsPage && data.pages.some((pg) => pg.id === termsPage) ? () => { setCartOpen(false); setQuick(null); openPageS(termsPage); } : undefined }
     : undefined;
+  /* «نافذة ترحيب» / "Welcome pop-up" (a home page sign-up with newsletter.welcome): a few seconds into a shopper's first
+     visit to this store in this browser, once; not in the designer (it shows the block in its place, saying so) */
+  const welcomeOn = config.sections.some((x) => x.visible && x.type === "newsletter" && x.settings.welcome);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const welcomeKey = `bastah-welcome:${visitor?.setup.slug ?? "own"}`;
+  useEffect(() => {
+    if (design || !interactive || !welcomeOn) return;
+    try { if (localStorage.getItem(welcomeKey)) return; } catch { return; }
+    const t = setTimeout(() => {
+      setWelcomeOpen(true);
+      try { localStorage.setItem(welcomeKey, "1"); } catch { /* private browsing: it may show again */ }
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [design, interactive, welcomeOn, welcomeKey]);
+  useEffect(() => {
+    if (!welcomeOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setWelcomeOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [welcomeOpen]);
   const [addedBox, setAddedBox] = useState<{ p: StoreProduct; at: number } | null>(null);
   useEffect(() => {
     if (!addedBox) return;
@@ -1705,6 +1725,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             ? `تتسع سلتك لـ ${ORDER_LIMITS.lines} منتجًا مختلفًا كحد أقصى. أكمل هذا الطلب أولًا، ثم أضف المزيد في طلب جديد.`
             : `Your cart can hold up to ${ORDER_LIMITS.lines} different products. Place this order first, then add more in a new one.`}
         </p>
+      )}
+      {welcomeOpen && !design && welcomeOn && (
+        <div className="fixed inset-0 z-[75] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={lang === "ar" ? "نافذة ترحيب" : "Welcome"} onMouseDown={(e) => e.target === e.currentTarget && setWelcomeOpen(false)}>
+          <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[var(--sf-r2)] bg-[var(--sf-bg)] text-[var(--sf-text)] shadow-2xl">
+            <button type="button" autoFocus onClick={() => setWelcomeOpen(false)} aria-label={lang === "ar" ? "إغلاق" : "Close"} className="absolute end-2 top-2 z-10 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-xl text-[#1c1a17] shadow">×</button>
+            {welcomeSignup(config.sections, ctx)}
+          </div>
+        </div>
       )}
       {addedBox && !design && !cartOpen && (
         /* the small "Added to your cart" box (cart.after "box"), in the store's own colours and fonts, at the top on the

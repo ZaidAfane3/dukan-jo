@@ -242,7 +242,7 @@ const shapes: Shapes = {
   chips: { items: list(obj({ key: itemKey, label: bi(), color, link }, () => ({ label: E(), color: "", link: "" })), 24), align: oneOf("start", "center", "end"), tilt: bool, size: oneOf("sm", "md", "lg") },
   newsletter: {
     title: bi(), accentWord: bi(), text: para, button: bi(), placeholder: bi(), thanks: para, background: color, accent: color, buttonColor: color,
-    after: oneOf("message", "link", "popup"), link, inFooter: bool,
+    after: oneOf("message", "link", "popup"), link, inFooter: bool, welcome: bool,
     popup: obj({ title: bi(), text: para, button: bi(), background: color, accent: color, image: pic, imagePos: pos, textFont: heroFont }, () => ({ title: E(), text: E(), button: E(), background: "", accent: "" })),
   },
   contact: { title: bi(), text: para, button: bi(), thanks: para, phone: bool },

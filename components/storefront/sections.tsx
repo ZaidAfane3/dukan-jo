@@ -4021,15 +4021,34 @@ const sectionNames = {
     pictures of the later sections wait until they come near the screen (StorefrontTheme.tsx passes it) */
 export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the home page's sections: a sign-up he put inside the footer is drawn there (footerSignups), not here */ home = false) {
   if (!s.visible) return null;
-  if (home && s.type === "newsletter" && s.settings.inFooter) return null;
+  if (home && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome) return null;
+  /* a welcome pop-up (welcomeSignup) is not drawn in its place on the store; the designer shows it there, saying so */
+  if (home && s.type === "newsletter" && s.settings.welcome) {
+    if (!ctx.design) return null;
+    return (
+      <div key={s.id}>
+        <p className="mx-4 mt-4 rounded-lg border border-dashed border-sf-text/30 px-3 py-2 text-center text-xs font-semibold opacity-80">
+          {ctx.lang === "ar" ? "يراه العملاء نافذةً منبثقة بعد ثوانٍ من أول زيارة، لا في هذا المكان" : "Customers see this as a pop-up a few seconds into their first visit, not here"}
+        </p>
+        <SectionView s={s} ctx={ctx} first={first} />
+      </div>
+    );
+  }
   return <SectionView key={s.id} s={s} ctx={ctx} first={first} />;
+}
+
+/** «نافذة ترحيب» / "Welcome pop-up": the first home page sign-up he set to pop up (newsletter.welcome), drawn inside the
+    store's pop-up box (StorefrontTheme decides when: once per browser, a few seconds into the first visit) */
+export function welcomeSignup(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
+  const s = sections.find((x) => x.visible && x.type === "newsletter" && x.settings.welcome);
+  return s ? <SectionView key={s.id} s={s} ctx={ctx} first={false} /> : null;
 }
 
 /* whether the block is drawn inside the footer (a sign-up he put there): it takes the footer's colors */
 const InFooter = createContext(false);
 /** The sign-ups he put inside the footer (Newsletter «داخل تذييل الصفحة»), drawn at the top of the footer on every page */
 export function footerSignups(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
-  const list = sections.filter((s) => s.visible && s.type === "newsletter" && s.settings.inFooter);
+  const list = sections.filter((s) => s.visible && s.type === "newsletter" && s.settings.inFooter && !s.settings.welcome);
   if (!list.length) return null;
   return <InFooter.Provider value={true}>{list.map((s) => <SectionView key={s.id} s={s} ctx={ctx} first={false} />)}</InFooter.Provider>;
 }
