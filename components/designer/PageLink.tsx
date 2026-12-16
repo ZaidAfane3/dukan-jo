@@ -19,11 +19,14 @@ import { matchCategory, readProducts, storeCategories } from "../storefront/useS
 export const OpenPage = createContext<((id: number) => void) | null>(null);
 
 /** The parts of the page being designed (the list is given by the designer around the forms) */
-export const LinkTargets = createContext<{ id: string; name: string }[]>([]);
+/* hidden: customers don't see that part (hidden, or nothing in it yet): the list marks it, a button leading there goes nowhere */
+export const LinkTargets = createContext<{ id: string; name: string; hidden?: boolean }[]>([]);
 
 const words = {
   en: {
     nowhere: "None",
+    hiddenPart: "customers don't see it",
+    hiddenNote: "Customers don't see this part (it is hidden, or has nothing in it yet), so this leads nowhere for them. Fill or show it, or pick another place.",
     here: "A part of this page",
     pages: "A page of the store",
     web: "A web address",
@@ -52,6 +55,8 @@ const words = {
   },
   ar: {
     nowhere: "لا شيء",
+    hiddenPart: "لا يراه العملاء",
+    hiddenNote: "لا يرى العملاء هذا الجزء (مخفي أو فارغ بعد)، لذلك لا يؤدي إلى أي مكان عندهم. املأه أو أظهره، أو اختر مكانًا آخر.",
     here: "جزء من هذه الصفحة",
     pages: "صفحة من المتجر",
     web: "عنوان موقع",
@@ -168,7 +173,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
         {(sections.length > 0 || partGone) && (
           <optgroup label={w.here}>
             {sections.map((s) => (
-              <option key={s.id} value={`section:${s.id}`}>{s.name}</option>
+              <option key={s.id} value={`section:${s.id}`}>{s.hidden ? `${s.name} (${w.hiddenPart})` : s.name}</option>
             ))}
             {partGone && <option value="__partgone">{w.partGone}</option>}
           </optgroup>
@@ -207,6 +212,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
       {catGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.catGoneNote}</p>}
       {productGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.productGoneNote}</p>}
       {partGone && <p role="alert" className="text-xs font-semibold text-rose-600">{w.partGoneNote}</p>}
+      {isSection && sections.find((s) => s.id === value)?.hidden && <p role="status" className="text-xs font-semibold text-amber-800">{w.hiddenNote}</p>}
       {making && (
         <NewPageDialog
           lang={lang}

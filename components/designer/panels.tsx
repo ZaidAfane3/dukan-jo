@@ -18,6 +18,7 @@ import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, P
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
+import { putBack, sayRemoved } from "./removedToast";
 import { countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
 import { categoryOfLink, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
@@ -1104,6 +1105,9 @@ function MoreButton({ lang, value, onChange, onRemove, children }: { lang: Lang;
 
 /** Where the store's products are (its products part, see shopTarget): a hero button he never set leads there */
 const ShopNow = createContext("");
+/* changes one block of the page from what it is now (not from what a form last saw): Undo of a removed item puts it back
+   into the block as it is then */
+const PatchSection = createContext<(id: string, fn: (s: SectionConfig) => SectionConfig) => void>(() => {});
 
 /* A button (or link) with words and nowhere to go is not shown, to customers or in the preview: what its card and its
    destination say, and the note's look (it opens the place to choose a destination) */
@@ -1430,6 +1434,12 @@ function blockTitle(s: SectionConfig, lang: Lang): string {
   return own.toLowerCase() === dc[lang].elements[s.type].toLowerCase() ? "" : own;
 }
 
+/* the row of a block with nothing in it yet: customers don't see it until it has something (emptyForCustomers) */
+const emptyRow = {
+  en: { tag: "Empty: customers don't see it", why: "Nothing in this block yet, so the store leaves it out. Open it to fill it." },
+  ar: { tag: "فارغ: لا يراه العملاء", why: "لا شيء في هذا العنصر بعد، لذلك لا يظهر في المتجر. افتحه لتملأه." },
+};
+
 /* `shop`: the store's products part (see shopTarget), where a new block's buttons lead at first */
 function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig {
   if (type === "text") return newTextSection(newId("text"));
@@ -1511,6 +1521,22 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
 
   const setCfg = (fn: (c: StorefrontConfig) => StorefrontConfig) => update((d) => ({ ...d, config: fn(d.config) }));
   const setSections = (fn: (s: SectionConfig[]) => SectionConfig[]) => setCfg((c) => ({ ...c, sections: fn(c.sections) }));
+  /* a block customers don't see (hidden, or nothing in it yet: the same check as the store's, emptyForCustomers): its row
+     says so, and the link lists mark it (designer notes: empty blocks showed in the designer but not on the live store) */
+  const previewOf = useContext(PreviewProducts);
+  const stored = useStoreData(lang, previewOf.sample);
+  const partData = previewOf.products ? { products: previewOf.products, isDemo: false } : stored;
+  const sells = sellsOf(usePublicSettings(), stored);
+  const unseen = (x: SectionConfig) => !x.visible || emptyForCustomers(x, partData, lang, sells);
+  const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: unseen(x) }));
+  const patchSection = (id: string, fn: (s: SectionConfig) => SectionConfig) => setSections((all) => all.map((x) => (x.id === id ? fn(x) : x)));
+  /* a block deleted: «حُذف … / تراجع» puts it back where it was */
+  const removeSection = (sec: SectionConfig) => {
+    const at = cfg.sections.findIndex((x) => x.id === sec.id);
+    const name = blockName(sec, cfg.sections, lang);
+    setSections((all) => all.filter((x) => x.id !== sec.id));
+    sayRemoved(lang, name, () => setSections((all) => (all.some((x) => x.id === sec.id) ? all : putBack(all, at, sec))));
+  };
 
   const move = (i: number, dir: -1 | 1) =>
     setSections((s) => {
@@ -1539,7 +1565,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
 
   if (editing) {
     const s = cfg.sections.find((x) => x.id === editing);
-    if (s) return <LinkTargets.Provider value={cfg.sections.filter((x) => x.id !== s.id).map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><ShopNow.Provider value={shopTarget(cfg)}><ElementForm lang={lang} section={s} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { setSections((all) => all.filter((x) => x.id !== s.id)); setEditing(null); }} /></ShopNow.Provider></LinkTargets.Provider>;
+    if (s) return <LinkTargets.Provider value={targets(cfg.sections.filter((x) => x.id !== s.id))}><ShopNow.Provider value={shopTarget(cfg)}><PatchSection.Provider value={patchSection}><ElementForm lang={lang} section={s} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { removeSection(s); setEditing(null); }} /></PatchSection.Provider></ShopNow.Provider></LinkTargets.Provider>;
   }
 
   if (sub) {
@@ -1548,12 +1574,12 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
         <PartFocus.Provider value={{ field: focus?.id === "footer" ? focus.field : undefined, n: focus?.n ?? 0 }}>
         {sub === "nameLogo" && <NameLogoForm lang={lang} cfg={cfg} setCfg={setCfg} draft={draft} update={update} />}
         {/* the parts of the page a sidebar link can lead to (as the header's links): without them its picker offers none and a link to one is marked as leading outside */}
-        {sub === "sidebarSettings" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><SidebarSettingsForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
-        {sub === "navigation" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><NavigationForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
+        {sub === "sidebarSettings" && <LinkTargets.Provider value={[...targets(cfg.sections), { id: "footer", name: t.luxe.navFooter }]}><SidebarSettingsForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
+        {sub === "navigation" && <LinkTargets.Provider value={[...targets(cfg.sections), { id: "footer", name: t.luxe.navFooter }]}><NavigationForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "searchCart" && <SearchCartForm lang={lang} cfg={cfg} setCfg={setCfg} />}
         {sub === "headerLook" && <HeaderLookForm lang={lang} cfg={cfg} setCfg={setCfg} />}
-        {sub === "announcement" && <LinkTargets.Provider value={cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><AnnouncementForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
-        {sub === "footerSettings" && <LinkTargets.Provider value={cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><FooterForm lang={lang} draft={draft} update={update} ask={footAsk} /></LinkTargets.Provider>}
+        {sub === "announcement" && <LinkTargets.Provider value={targets(cfg.sections)}><AnnouncementForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
+        {sub === "footerSettings" && <LinkTargets.Provider value={targets(cfg.sections)}><FooterForm lang={lang} draft={draft} update={update} ask={footAsk} /></LinkTargets.Provider>}
         </PartFocus.Provider>
       </SubShell>
     );
@@ -1612,6 +1638,9 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
                   </span>
                   {!s.visible && <span className="shrink-0 text-muted">{ic.eyeOff}</span>}
                 </button>
+                {s.visible && unseen(s) && (
+                  <span title={emptyRow[lang].why} className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">{emptyRow[lang].tag}</span>
+                )}
                 <button type="button" className={roundBtnSm} disabled={i === 0} onClick={() => move(i, -1)} aria-label={t.actions.up} title={t.actions.up}>{ic.up}</button>
                 <button type="button" className={roundBtnSm} disabled={i === cfg.sections.length - 1} onClick={() => move(i, 1)} aria-label={t.actions.down} title={t.actions.down}>{ic.down}</button>
                 <button type="button" className={roundBtnSm} onClick={() => setMenuId(menuId === s.id ? null : s.id)} aria-expanded={menuId === s.id} aria-label={t.more} title={t.more}>{ic.more}</button>
@@ -1627,7 +1656,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
               )}
 
               {confirm === s.id && (
-                <DeleteAsk lang={lang} inRow name={blockName(s, cfg.sections, lang)} onYes={() => { setSections((all) => all.filter((x) => x.id !== s.id)); setConfirm(null); }} onNo={() => setConfirm(null)} />
+                <DeleteAsk lang={lang} inRow name={blockName(s, cfg.sections, lang)} onYes={() => { removeSection(s); setConfirm(null); }} onNo={() => setConfirm(null)} />
               )}
             </li>
           ))}
@@ -1905,7 +1934,15 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         </Part>
         {/* the round-photo layout came with a theme that was removed: it is offered only to a design that already uses it */}
         <Part lang={lang} label={t.form.heroLayout} hint={t.form.coverMove}>
-          <Seg lang={lang} value={s.settings.layout ?? "banner"} onChange={(layout) => set({ layout })} options={[{ key: "banner", label: t.form.layoutBanner }, { key: "split", label: t.form.layoutSplit }, { key: "pop", label: pp.layoutPop, theme: "lamma" }, ...(orbit ? [{ key: "orbit" as const, label: pp.layoutOrbit }] : [])]} />
+          <Seg lang={lang} value={s.settings.layout ?? "banner"} onChange={(layout) => {
+            /* a layout with its own photo starts with the cover pictures he already uploaded (designer notes: "Photo beside
+               text" asked for a picture again) */
+            const pics = (s.settings.backgrounds ?? []).filter((b) => b.kind === "image" && b.image);
+            const carry: Partial<typeof s.settings> = {};
+            if (layout !== "banner" && !s.settings.photo && pics[0]) Object.assign(carry, { photo: pics[0].image, photoPos: pics[0].pos });
+            if (layout === "pop" && !s.settings.photo2 && pics[1]) Object.assign(carry, { photo2: pics[1].image, photo2Pos: pics[1].pos });
+            set({ layout, ...carry });
+          }} options={[{ key: "banner", label: t.form.layoutBanner }, { key: "split", label: t.form.layoutSplit }, { key: "pop", label: pp.layoutPop, theme: "lamma" }, ...(orbit ? [{ key: "orbit" as const, label: pp.layoutOrbit }] : [])]} />
         </Part>
         {split && (
           <>
@@ -5159,6 +5196,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
   const lx = dc[lang].luxe;
   const items = s.settings.items ?? [];
   const set = (next: Banner[]) => onChange({ ...s, settings: { ...s.settings, items: next } });
+  const patch = useContext(PatchSection);
   /* the banner's display fonts, named as in the store's one font list */
   const fontName = (k: DisplayFont) => storeFonts.find((f) => f.key === k)?.name[lang] ?? k;
   const fonts: { key: DisplayFont; label: string }[] = [{ key: "default", label: lx.fontDefault }, { key: "ruqaa", label: fontName("ruqaa") }, { key: "lemonada", label: fontName("lemonada") }, { key: "amiri", label: fontName("amiri") }];
@@ -5183,7 +5221,10 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
           name={x.title?.[lang]?.trim() || x.title?.[lang === "ar" ? "en" : "ar"]}
           empty={`${listB[lang].bannerN} ${i + 1}`}
           icon={<span aria-hidden className="h-6 w-6 shrink-0 rounded-md ring-1 ring-black/10" style={{ background: x.variant === "card" ? x.bg || "#b9f3d0" : x.image ? `center / cover url(${x.image})` : "linear-gradient(135deg, #7a3ea1, #2f6fde)" }} />}
-          onRemove={() => set(items.filter((_, j) => j !== i))}
+          onRemove={() => {
+            set(items.filter((_, j) => j !== i));
+            sayRemoved(lang, x.title?.[lang]?.trim() || `${listB[lang].bannerN} ${i + 1}`, () => patch(s.id, (sec) => (sec.type === "banners" ? { ...sec, settings: { ...sec.settings, items: putBack(sec.settings.items ?? [], i, x) } } : sec)));
+          }}
           removeLabel={t.removeBanner}
           note={hasWords(x.button) && !x.link?.trim() ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{hiddenWords[lang]}</button> : undefined}
         >

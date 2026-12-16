@@ -1985,6 +1985,11 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const panel = s.panelColor || (bgs[0].kind === "color" ? bgs[0].color || primary : primary);
     const light = onColor(panel) !== "#ffffff";
     const photoFirst = (s.photoSide ?? "start") === "start";
+    /* no photo of its own: the first cover picture he uploaded (a cover switched to this layout before the designer
+       carried it over) */
+    const firstPic = bgs.find((b) => b.kind === "image" && b.image);
+    const photo = s.photo || firstPic?.image || "";
+    const photoPos = s.photo ? s.photoPos : firstPic?.pos;
     const full = !!s.fullWidth;
     const eyebrow = pick(s.eyebrow);
     const size = pick(s.size);
@@ -2000,9 +2005,9 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           style={{ background: panel, color: light ? "var(--sf-text)" : "#ffffff", ...surfaceInk(ctx, panel), ...(full && !ctx.compact ? bleed() : {}) }}
         >
           <div className={`relative overflow-hidden ${ctx.compact ? "aspect-[4/3]" : full ? "min-h-[720px]" : "min-h-[26rem]"} ${photoFirst ? "" : "md:order-2"}`}>
-            {s.photo ? (
+            {photo ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img {...imgLoad} {...pictureProps(s.photo, PIC_SIZES.half)} alt="" className="absolute inset-0 h-full w-full object-cover" style={picFill(s.photoPos)} />
+              <img {...imgLoad} {...pictureProps(photo, PIC_SIZES.half)} alt="" className="absolute inset-0 h-full w-full object-cover" style={picFill(photoPos)} />
             ) : (
               <span className="absolute inset-0 grid place-items-center bg-black/10 px-6 text-center text-sm font-semibold opacity-80">
                 {ctx.design ? (l === "ar" ? "أضف صورة الغلاف من القائمة الجانبية" : "Add the cover photo from the side panel") : ""}
