@@ -14,6 +14,17 @@ import type { StoreProduct } from "./useStoreData";
    list under the header, one row each; in the store's sidebar it is a group that opens in place (DrawerDropdown).
    Every colour, font and corner is the theme's own (--sf-*), so it looks the same as the rest of each store. */
 
+/* A link with no picture of its own that leads outside the store (an email, a phone, a website): a fitting sign in its
+   tile, not the first letter of its name, which read like a picture that failed to load */
+function linkMark(x: { link: { href?: string; target?: string } }): React.ReactNode | null {
+  const href = x.link.href ?? "";
+  const svg = (d: React.ReactNode) => <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{d}</svg>;
+  if (/^mailto:/i.test(href)) return svg(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>);
+  if (/^tel:/i.test(href)) return svg(<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />);
+  if (x.link.target === "_blank" || /^https?:/i.test(href)) return svg(<><path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4" /></>);
+  return null;
+}
+
 export type MegaItem = {
   key: string;
   title: string;
@@ -255,7 +266,7 @@ export function MegaMenu({ title, items, cards = [], viewAll, open, onOpen, onCl
                           {x.image || x.pic ? (
                             <ItemPic x={x} sizes="200px" className="h-full w-full transition duration-300 group-hover/mm:scale-105" />
                           ) : (
-                            <span aria-hidden className="grid h-full w-full place-items-center text-2xl font-bold opacity-40" style={{ fontFamily: "var(--sf-heading)" }}>{x.title.slice(0, 1)}</span>
+                            <span aria-hidden className="grid h-full w-full place-items-center text-2xl font-bold opacity-40" style={{ fontFamily: "var(--sf-heading)" }}>{linkMark(x) ?? x.title.slice(0, 1)}</span>
                           )}
                         </span>
                         <span className="mt-2 flex flex-col items-start gap-0.5">

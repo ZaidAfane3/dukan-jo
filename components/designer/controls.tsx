@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { latin } from "../digits";
 import { normalizeHex } from "../safe";
+import { usePrefs } from "../Prefs";
 
 /* Form controls used by the designer's panels. */
 
@@ -29,7 +30,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
  * A setting that does nothing with the other choices: it stays in its place, greyed out and not pressable, with the reason
  * (and what to change) under it. Settings are never hidden for this, so nobody wonders where one went.
  */
-export function Blocked({ when, why, children }: { when: boolean; why: string; children: React.ReactNode }) {
+export function Blocked({ when, why, fix, children }: { when: boolean; why: string; /* a button under the note that makes it work (sets what it needs) */ fix?: { label: string; run: () => void }; children: React.ReactNode }) {
   /* not reachable with the keyboard either (set on the element: this React does not know the attribute) */
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -43,7 +44,15 @@ export function Blocked({ when, why, children }: { when: boolean; why: string; c
       </div>
       <p className="mt-1 flex gap-1.5 text-[11px] leading-relaxed text-muted">
         <svg viewBox="0 0 24 24" className="mt-[3px] h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></svg>
-        <span>{why}</span>
+        <span>
+          {why}
+          {fix && (
+            <>
+              {" "}
+              <button type="button" onClick={fix.run} className="font-semibold text-primary hover:underline">{fix.label}</button>
+            </>
+          )}
+        </span>
       </p>
     </div>
   );
@@ -114,8 +123,13 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
   /* a code that was not a color (or not one this box takes) was taken back when he left the box: the note stays until he
      writes or picks again ("refused": a color this box does not take) */
   const [undone, setUndone] = useState<"" | "bad" | "refused">("");
-  /* a new color from outside (a swatch, undo) is shown; the same color he is typing ("#abc" for #aabbcc) keeps his letters */
-  useEffect(() => setTyped((t) => (normalizeHex(t) && normalizeHex(t) === normalizeHex(value) ? t : value)), [value]);
+  const { lang } = usePrefs();
+  /* a new color from outside (a swatch, undo) is shown, and a note about the code he wrote before goes with it; the same
+     color he is typing ("#abc" for #aabbcc) keeps his letters */
+  useEffect(() => {
+    setTyped((t) => (normalizeHex(t) && normalizeHex(t) === normalizeHex(value) ? t : value));
+    setUndone("");
+  }, [value]);
   const latest = useRef(value);
   latest.current = value;
   /* "#abc" and codes without "#" count too: the store gets the full code (#aabbcc) */
@@ -145,7 +159,7 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
         ))}
       </div>
       <label className="mt-3 flex items-center gap-3">
-        <span dir="ltr" className={`flex h-11 flex-1 items-center gap-3 rounded-xl border bg-card px-3 text-sm ${ok && !undone ? "border-control" : "border-rose-500"}`}>
+        <span dir="ltr" className={`flex h-11 flex-1 items-center gap-3 rounded-xl border bg-card px-3 text-sm ${ok ? "border-control" : "border-rose-500"}`}>
           <input
             type="color"
             value={good ?? normalizeHex(value) ?? "#000000"}
@@ -178,7 +192,16 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
           />
         </span>
       </label>
-      {(!ok || undone) && <p role="alert" className="mt-1.5 text-xs text-rose-600">{(refused || undone === "refused") && refuse ? refuse : bad}</p>}
+      {!ok ? (
+        <p role="alert" className="mt-1.5 text-xs text-rose-600">{refused && refuse ? refuse : bad}</p>
+      ) : undone ? (
+        /* what he wrote was taken back when he left the box: the color in it is right again, so no red, only what happened
+           (it goes as soon as he writes or picks again) */
+        <p role="status" className="mt-1.5 text-xs text-amber-700">
+          {undone === "refused" && refuse ? `${refuse} ` : ""}
+          {lang === "ar" ? "لم يُحفظ ما كتبته، فبقي اللون السابق." : "What you wrote was not used, so the color before it was kept."}
+        </p>
+      ) : null}
     </div>
   );
 }

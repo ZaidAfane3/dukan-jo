@@ -27,7 +27,7 @@ const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
 import { legibleOn } from "../storefront/footerColors";
 import { lightPage } from "../storefront/lightPage";
-import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage, PageLookNow, PreviewProducts, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, type Draft, type Focus, type OptionsScreen } from "./panels";
+import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage, PageLookNow, PreviewProducts, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, okSocial, type Draft, type Focus, type OptionsScreen } from "./panels";
 import { hasStoreContact, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
 import { usePublicSettings } from "../platformPublic";
@@ -35,8 +35,8 @@ import { loadMaintenance, MAINTENANCE_KEY, saveMaintenance } from "../maintenanc
 import { STORE_STATUS_EVENT } from "../StoreStatus";
 import type { Design } from "../storefront/sections";
 
-/* What can stop a save. The last four live in the footer's contact form. */
-type Problem = "name" | "color" | "background" | "text" | "email" | "whatsapp" | "phone" | "contact";
+/* What can stop a save. The last five live in the footer (its contact form, and its social accounts). */
+type Problem = "name" | "color" | "background" | "text" | "email" | "social" | "whatsapp" | "phone" | "contact";
 const footerProblem = { email: "email", whatsapp: "whatsapp", phone: "phone", contact: "phone" } as const;
 import { readProducts, saveProductFocus, type StoreProduct } from "../storefront/useStoreData";
 import type { SectionConfig, StorefrontConfig } from "../storefront/config";
@@ -1132,6 +1132,8 @@ export function Designer() {
     if (!templateMode) {
       const f = d.config.footer;
       if (!okEmail(f.email)) return { id: "email", tab: "pages" };
+      /* an account the footer can't show (it would be left out quietly while the panel counted it) */
+      if (Object.values(f.social).some((v) => !okSocial(v ?? ""))) return { id: "social", tab: "pages" };
       if (!okPhone(f.whatsapp)) return { id: "whatsapp", tab: "pages" };
       if (!okPhone(d.identity.phone)) return { id: "phone", tab: "pages" };
       if (!hasStoreContact(d.identity.phone, f.whatsapp)) return { id: "contact", tab: "pages" };
@@ -1141,6 +1143,14 @@ export function Designer() {
 
   /* Take him to the field: open its panel, scroll to it, put the cursor in it, and make it shake and glow. */
   const showProblem = (p: { id: Problem; tab: Tab }) => {
+    if (p.id === "social") {
+      /* the footer's social accounts open with the cursor in the first one written wrong */
+      const bad = Object.entries(draft.config.footer.social).find(([, v]) => !okSocial(v ?? ""))?.[0] ?? "instagram";
+      select("footer", `social-${bad}`);
+      setAttn({ ...p, n: Date.now() });
+      setTimeout(() => setAttn((a) => (a && a.id === p.id ? null : a)), 6000);
+      return;
+    }
     if (p.id === "email" || p.id === "whatsapp" || p.id === "phone" || p.id === "contact") {
       /* Open the footer's contact form with the cursor in the field */
       select("footer", footerProblem[p.id]);
@@ -1360,7 +1370,7 @@ export function Designer() {
   /* The red frame and the red dot go away as soon as the field they point at is fixed */
   const problemNow = firstProblem(draft);
   /* leaving with the name or a contact number missing: the work is kept as a draft, and the store does not go live with it */
-  const asDraft = (notReadyToOpen && !trying) || (!!problemNow && !templateMode && !trying && (problemNow.id === "name" || problemNow.id === "whatsapp" || problemNow.id === "phone" || problemNow.id === "contact" || problemNow.id === "email"));
+  const asDraft = (notReadyToOpen && !trying) || (!!problemNow && !templateMode && !trying && (problemNow.id === "name" || problemNow.id === "whatsapp" || problemNow.id === "phone" || problemNow.id === "contact" || problemNow.id === "email" || problemNow.id === "social"));
   const attnNow = attn && problemNow?.id === attn.id ? attn : null;
   /* The save button turns green and says "Saved" for a moment once the server has the save */
   const justSaved = !dirty && saving.state === "success";

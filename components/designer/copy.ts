@@ -11,6 +11,7 @@ export const dc = {
       background: "The page background color code is not valid",
       text: "The text color code is not valid",
       email: "The footer email is not valid",
+      social: "A social media account in the footer is not valid",
       whatsapp: "The WhatsApp number is not valid",
       phone: "The customer service number is not valid",
       contact: "Add a phone or WhatsApp number so customers can reach you",
@@ -35,7 +36,7 @@ export const dc = {
       spacing: "Space between sections", spaceNormal: "Normal", spaceAiry: "Airy",
       cardInfo: "Name and price", infoStack: "Stacked", infoRow: "Side by side", showNotes: "Description",
       texture: "Patterns", pattern: "Faint star pattern behind the page", patternTitle: "Pattern behind the page", patNone: "None", patStars: "Stars", patDots: "Dots", patLines: "Lines", patDiamonds: "Diamonds", patWaves: "Waves", watermark: "Big word behind the tiles (Optional)", watermarkPh: "",
-      navStyle: "Navigation style", navButton: "Bar under the header", navLinks: "Links inside the header", navLink: "Link name", navAdd: "Add a link", navRemove: "Remove this link", navHint: "Each link takes the visitor to a part of your page.", navTarget: "Goes to", navNone: "Nowhere", navFooter: "Contact (the footer)",
+      navStyle: "Navigation style", navButton: "Bar under the header", navLinks: "Links inside the header", navLink: "Link name", navAdd: "Add a link", navRemove: "Remove this link", navHint: "Each link takes the visitor where you choose.", navTarget: "Goes to", navNone: "Nowhere", navFooter: "Contact (the footer)",
       langOk: "Got it", langButton: "Language button in the store header", langHint: "Visitors can switch your store between Arabic and English. You must write your titles and texts in the new language yourself: switch the language at the top of this page and fill them in.", langMissing: "{n} texts have no Arabic version yet. Switch the language at the top and write them.",
       footerColors: "Footer colors", footerBg: "Background", footerText: "Text", footerAuto: "Automatic (tap to choose a color)", footerAutoBack: "Back to automatic",
     },
@@ -83,11 +84,11 @@ export const dc = {
     dashboard: "Back to dashboard",
     rail: { phoneSettings: "Settings", phonePreview: "Preview", phoneSwitch: "Show the settings or the preview", collapse: "Hide panel", expand: "Show panel", resize: "Drag to make the panel wider or narrower (double-click: back to its size)", pages: "Store pages", identity: "Store identity", options: "Design options", texts: "Store wording" },
     sectionsTitle: { header: "Page header", elements: "Page elements", footer: "Page footer" },
-    rows: { nameLogo: "Store identity", sidebarSettings: "Sidebar settings", navigation: "Navigation links", searchCart: "Search and cart", headerLook: "Header colors", announcement: "Announcement bar", footerSettings: "Footer settings", service: "Customer service channels", certificate: "Store licenses", social: "Social media accounts" },
+    rows: { nameLogo: "Store identity", sidebarSettings: "Sidebar settings", navigation: "Navigation links", searchCart: "Search and cart", headerLook: "Header look and logo place", announcement: "Announcement bar", footerSettings: "Footer settings", service: "Customer service channels", certificate: "Store licenses", social: "Social media accounts" },
     /* The footer's one screen: its parts open and close, several at a time */
     footBlocks: {
       hint: "Open a part to edit it. Inside each column, \"Edit what this column shows\" opens the part that fills it.",
-      layout: "Columns and style", links: "Footer links", look: "Colors and text sizes",
+      layout: "Columns and style", links: "Important links", look: "Colors and text sizes",
       count: "Links: {n}", accounts: "Accounts: {n}", off: "Hidden",
     },
     /* One editor for his own links, wherever they are (the menu, the footer links, a column of his own) */
@@ -163,7 +164,7 @@ export const dc = {
       },
       upload: "Upload your own picture", uploadHint: "PNG, JPG, WebP, GIF or SVG, up to 10 MB. You can also drop a file here.", changePicture: "Change the picture", uploadBad: "Use a PNG, JPG, WebP or SVG picture under 2 MB.", removeImage: "Remove picture",
     },
-    identity: { favicon: "Tab icon (favicon)", faviconHint: "The small icon in the browser tab and in bookmarks. A square picture of at least 32 × 32 works best.", tabPreview: "How the tab looks", logo: "Store logo", logoAuto: "My logo from store setup", logoLetter: "First letter", title: "Store identity", name: "Store name", nameHint: "Choose a name your customers will remember.", errName: "Enter at least 2 letters.", description: "Store description", descriptionPh: "A short description of your store. It shows at the bottom of the page.", color: "Store color", hex: "Color code", hexBad: "This is not a color code. Write one like #AE72FF or #abc.", phone: "Customer service number" },
+    identity: { favicon: "Browser tab icon", faviconHint: "The small icon in the browser tab and in bookmarks. A square picture of at least 32 × 32 works best.", tabPreview: "How the tab looks", logo: "Store logo", logoAuto: "My logo from store setup", logoLetter: "First letter", logoOwn: "My picture", title: "Store identity", name: "Store name", nameHint: "Choose a name your customers will remember.", errName: "Enter at least 2 letters.", description: "Store description", descriptionPh: "A short description of your store. It shows at the bottom of the page.", color: "Store color", hex: "Color code", hexBad: "This is not a color code. Write one like #AE72FF or #abc.", phone: "Customer service number" },
     pageBg: {
       title: "Website background",
       hint: "A picture, a GIF or a short looping video behind the whole page: behind the products, banners and everything else.",
@@ -203,6 +204,7 @@ export const dc = {
       background: "رمز لون خلفية الصفحة غير صحيح",
       text: "رمز لون النص غير صحيح",
       email: "البريد في أسفل الصفحة غير صحيح",
+      social: "حساب تواصل اجتماعي في أسفل الصفحة غير صحيح",
       whatsapp: "رقم واتساب غير صحيح",
       phone: "رقم خدمة العملاء غير صحيح",
       contact: "أضف رقم هاتف أو واتساب ليتواصل معك العملاء",
@@ -227,7 +229,7 @@ export const dc = {
       spacing: "المسافة بين الأقسام", spaceNormal: "عادية", spaceAiry: "واسعة",
       cardInfo: "الاسم والسعر", infoStack: "فوق بعض", infoRow: "جنبًا إلى جنب", showNotes: "الوصف",
       texture: "نقوشات", pattern: "نقش نجوم خافت خلف الصفحة", patternTitle: "نقش خلف الصفحة", patNone: "بدون", patStars: "نجوم", patDots: "نقاط", patLines: "خطوط", patDiamonds: "معينات", patWaves: "موجات", watermark: "كلمة كبيرة خلف معرض الصور (اختياري)", watermarkPh: "",
-      navStyle: "شكل التنقل", navButton: "شريط تحت رأس الصفحة", navLinks: "روابط داخل رأس الصفحة", navLink: "اسم الرابط", navAdd: "إضافة رابط", navRemove: "إزالة هذا الرابط", navHint: "كل رابط ينقل الزائر إلى جزء من صفحتك.", navTarget: "يذهب إلى", navNone: "لا شيء", navFooter: "التواصل (التذييل)",
+      navStyle: "شكل التنقل", navButton: "شريط تحت رأس الصفحة", navLinks: "روابط داخل رأس الصفحة", navLink: "اسم الرابط", navAdd: "إضافة رابط", navRemove: "إزالة هذا الرابط", navHint: "كل رابط يأخذ الزائر إلى المكان الذي تختاره.", navTarget: "يذهب إلى", navNone: "لا شيء", navFooter: "التواصل (التذييل)",
       langOk: "حسنًا", langButton: "زر اللغة في هيدر المتجر", langHint: "يستطيع الزوار تحويل متجرك بين العربية والإنجليزية. عليك كتابة عناوينك ونصوصك باللغة الجديدة بنفسك: بدّل اللغة من أعلى الصفحة واملأها.", langMissing: "{n} نصوص ليس لها نسخة بالإنجليزية بعد. بدّل اللغة من الأعلى واكتبها.",
       footerColors: "ألوان التذييل", footerBg: "الخلفية", footerText: "النص", footerAuto: "تلقائي (اضغط لاختيار لون)", footerAutoBack: "العودة إلى التلقائي",
     },
@@ -274,10 +276,10 @@ export const dc = {
     dashboard: "العودة للوحة التحكم",
     rail: { phoneSettings: "الإعدادات", phonePreview: "المعاينة", phoneSwitch: "اعرض الإعدادات أو المعاينة", collapse: "إخفاء القائمة الجانبية", expand: "إظهار القائمة الجانبية", resize: "اسحب لتوسيع اللوحة أو تضييقها (نقرتان: حجمها الأصلي)", pages: "صفحات المتجر", identity: "هوية المتجر", options: "خيارات التصميم", texts: "كلمات المتجر" },
     sectionsTitle: { header: "رأس الصفحة", elements: "عناصر الصفحة", footer: "تذييل الصفحة" },
-    rows: { nameLogo: "هوية المتجر", searchCart: "البحث والسلة", headerLook: "ألوان رأس الصفحة", sidebarSettings: "إعدادات القائمة الجانبية", navigation: "روابط التنقل", announcement: "الشريط الإعلاني", footerSettings: "إعدادات تذييل الصفحة", service: "قنوات خدمة العملاء", certificate: "رُخَص المتجر", social: "حسابات التواصل الاجتماعي" },
+    rows: { nameLogo: "هوية المتجر", searchCart: "البحث والسلة", headerLook: "شكل رأس الصفحة وموضع الشعار", sidebarSettings: "إعدادات القائمة الجانبية", navigation: "روابط التنقل", announcement: "الشريط الإعلاني", footerSettings: "إعدادات تذييل الصفحة", service: "قنوات خدمة العملاء", certificate: "رُخَص المتجر", social: "حسابات التواصل الاجتماعي" },
     footBlocks: {
       hint: "افتح أي جزء لتعديله. داخل كل عمود، يفتح «تعديل ما يعرضه هذا العمود» الجزء الذي يملؤه.",
-      layout: "الأعمدة والشكل", links: "روابط التذييل", look: "الألوان وأحجام النصوص",
+      layout: "الأعمدة والشكل", links: "روابط مهمة", look: "الألوان وأحجام النصوص",
       count: "الروابط: {n}", accounts: "الحسابات: {n}", off: "مخفي",
     },
     ownLinks: {
@@ -352,7 +354,7 @@ export const dc = {
       },
       upload: "ارفع صورتك الخاصة", uploadHint: "PNG أو JPG أو WebP أو GIF أو SVG، حتى 10 ميغابايت. ويمكنك أيضًا سحب الملف وإفلاته هنا.", changePicture: "تغيير الصورة", uploadBad: "استخدم صورة PNG أو JPG أو WebP أو SVG أقل من 2 ميغابايت.", removeImage: "إزالة الصورة",
     },
-    identity: { favicon: "أيقونة تبويب المتصفح (Favicon)", faviconHint: "الأيقونة الصغيرة التي تظهر في تبويب المتصفح وفي المفضلة. الأفضل صورة مربعة بمقاس 32 × 32 أو أكبر.", tabPreview: "شكل التبويب", logo: "شعار المتجر", logoAuto: "شعاري من إعداد المتجر", logoLetter: "الحرف الأول", title: "هوية المتجر", name: "اسم المتجر", nameHint: "اختر اسمًا يتذكره عملاؤك.", errName: "أدخل حرفين على الأقل.", description: "وصف المتجر", descriptionPh: "وصف قصير لمتجرك، يظهر في قاع الصفحة", color: "لون المتجر", hex: "رمز اللون", hexBad: "هذا ليس رمز لون. اكتبه مثل ‎#AE72FF أو ‎#abc.", phone: "رقم خدمة العملاء" },
+    identity: { favicon: "أيقونة المتجر في تبويب المتصفح", faviconHint: "الأيقونة الصغيرة التي تظهر في تبويب المتصفح وفي المفضلة. الأفضل صورة مربعة بمقاس 32 × 32 أو أكبر.", tabPreview: "شكل التبويب", logo: "شعار المتجر", logoAuto: "شعاري من إعداد المتجر", logoLetter: "الحرف الأول", logoOwn: "صورتي", title: "هوية المتجر", name: "اسم المتجر", nameHint: "اختر اسمًا يتذكره عملاؤك.", errName: "أدخل حرفين على الأقل.", description: "وصف المتجر", descriptionPh: "وصف قصير لمتجرك، يظهر في قاع الصفحة", color: "لون المتجر", hex: "رمز اللون", hexBad: "هذا ليس رمز لون. اكتبه مثل ‎#AE72FF أو ‎#abc.", phone: "رقم خدمة العملاء" },
     pageBg: {
       title: "خلفية الموقع",
       hint: "صورة أو GIF أو فيديو قصير متكرر خلف الصفحة كلها: خلف المنتجات والبنرات وكل شيء.",

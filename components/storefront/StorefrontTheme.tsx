@@ -201,10 +201,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const scrollNext = useRef<"results" | "top" | number | null>(null);
   const searchTimers = useRef<{ leave?: ReturnType<typeof setTimeout>; url?: ReturnType<typeof setTimeout> }>({});
   const [menu, setMenu] = useState(false);
-  /* the designer opens the sidebar while its settings are open, and closes it when he leaves them */
+  /* the designer opens the sidebar while its settings are open, and closes it when he leaves them, or turns its button off
+     (customers then have no way to open it) */
+  const menuButton = config.header.showMenu;
   useEffect(() => {
-    if (design) setMenu(showMenu);
-  }, [design, showMenu]);
+    if (design) setMenu(showMenu && menuButton);
+  }, [design, showMenu, menuButton]);
   /* Escape closes the open sidebar, as it does the cart and the search (not in the designer, which opens it itself) */
   useEffect(() => {
     if (!menu || design) return;
@@ -1170,7 +1172,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      link list says on such a link what it is missing. The preview draws an empty part as a dashed place, so there it asks
      whether the part would show anything to customers (emptyForCustomers, the same conditions the parts check). */
   /* every navigation style has links: in the header row (links, pill) or in a bar under it (sidebar button) */
-  const hiddenPart = (to: string) => (design ? config.sections.some((s) => s.id === to && emptyForCustomers(s, data, lang, sells)) : emptyParts.includes(to));
+  /* The live store asks the same question from its first drawing too, before the home page has been measured: a link to an
+     empty part never shows for a moment and then goes (the bar jumping) */
+  const hiddenPart = (to: string) => config.sections.some((s) => s.id === to && emptyForCustomers(s, data, lang, sells)) || (!design && emptyParts.includes(to));
   /* A dropdown's links (categoryLinks.ts, MegaMenu.tsx): every category of the store (its first product's picture and how many
      products it holds), or the links he picked; and its "View all": where he set it, else all the products */
   /* a link to a category or a product the store no longer has (renamed, deleted or hidden): the menus leave it out (a
@@ -1219,8 +1223,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const l = (raw ?? "").trim();
     if (!l) return false;
     const to = resolveLink(l, { pages: data.pages.map((p) => p.id), sections: [...config.sections.map((x) => x.id), "footer"] });
-    if (!to || to.kind === "url") return false;
-    if (design) return true;
+    if (!to) return false;
+    if (design || to.kind === "url") return true;
     return to.kind !== "dead" && !(to.kind === "section" && hiddenPart(l));
   };
   const navOwn = config.nav.links
@@ -1331,7 +1335,27 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const linksHeader = config.nav.style === "links";
   /* the pill of links, or the search in its place while it is open (nothing at all with no links and no search) */
   const pillMiddle = searchOpen && h.showSearch ? "search" : navLinks.length ? "links" : null;
-  const [navOn, setNavOn] = useState(0);
+  /* The link lit in the chosen color is the one for where the shopper is: the category or the page open, or the product's
+     own link; on the home page none, until he presses a link to one of its parts (it then stays lit while he is on the
+     home page). In the designer the same; only with his header settings open and no link for the page shown, the first
+     link is lit, so he sees the color he picks. */
+  const [navPicked, setNavPicked] = useState<number | null>(null);
+  const onHome = pageId === null && productId === null && !(design ? null : ownCat) && !acct;
+  /* leaving the home page forgets the part he went to */
+  useEffect(() => {
+    if (!onHome) setNavPicked(null);
+  }, [onHome]);
+  const navHere = navLinks.findIndex((l) => {
+    if (l.menu || l.hole) return false;
+    const cat = design ? null : ownCat;
+    if (cat) return !!l.cat && l.cat.trim().toLowerCase() === cat.trim().toLowerCase();
+    if (l.cat || !l.to) return false;
+    const r = resolveLink(l.to);
+    if (pageId !== null) return r?.kind === "page" && r.id === pageId;
+    if (productId !== null) return r?.kind === "product" && String(r.id) === String(productId);
+    return false;
+  });
+  const navOn = navHere >= 0 ? navHere : onHome && navPicked !== null ? navPicked : design && navSpotted ? 0 : -1;
   /* The pill header: the name in a dark pill, the links in a white pill (the chosen one colored), and a round basket button */
   const pillBrand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className="inline-flex min-w-0 max-w-full items-center gap-2.5 px-5 py-2 text-xl font-extrabold" style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
@@ -1365,7 +1389,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         <a
           key={i}
           href={navA(l).href}
-          onClick={(e) => { goTo(e, l.to, l.cat); setNavOn(i); }}
+          onClick={(e) => { goTo(e, l.to, l.cat); setNavPicked(!l.cat && l.to && resolveLink(l.to)?.kind === "section" ? i : null); }}
           className="whitespace-nowrap px-4 py-1.5 transition duration-200 hover:-translate-y-0.5 hover:scale-105 hover:bg-black/[0.07] active:scale-95"
           style={{ borderRadius: "var(--sf-pill)", ...(linkColor(l.color, "#ffffff") ? { color: l.color } : {}), ...(i === navOn ? { background: config.nav.activeColor || "#ff8fb1", color: onColor(config.nav.activeColor || "#ff8fb1") } : {}) }}
         >
@@ -1749,7 +1773,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             </div>
             {config.drawer.items.filter(drawerShows).map((it) => {
               /* sub: a dropdown of the header, a group that opens in place (MegaMenu.tsx DrawerDropdown) */
-              const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
+              const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; /* a web address, an email or a phone: opened by the browser itself (a web address in a new tab) */ out?: { target?: string; rel?: string }; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
                 it.kind === "categories"
                   ? data.categories.map((name) => ({ key: name, title: name, href: categoryHref(name), on: () => { setMenu(false); openCategory(name); } }))
                   : it.kind === "pages"
@@ -1757,7 +1781,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                     : it.kind === "custom"
                       ? (config.drawer.custom ?? [])
                           /* a label of only spaces counts as empty: not shown */
-                          /* the sidebar leads only inside the store: a web address, an email or a phone (an older or imported design) is not shown (the designer marks it) */
+                          /* like the header's links: a page of the store, a part of the page, a category, a product, or a web
+                             address, an email or a phone */
                           /* a link that leads nowhere is not shown, like the header's: no destination picked (anywhere), and for
                              customers a page the store no longer has or a part of the page that is not there or shows nothing
                              (the designer still lists those, and its panel marks them) */
@@ -1765,6 +1790,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                           .map((x) => ({
                             key: x.id,
                             title: inLang(x.label, lang).trim(),
+                            ...(!design && resolveLink(x.link)?.kind === "url" ? ((lp) => ({ href: lp.href, out: { target: "target" in lp ? lp.target : undefined, rel: "rel" in lp ? lp.rel : undefined } }))(linkProps(x.link, ctx)) : {}),
                             on: () => {
                               setMenu(false);
                               if (design || !x.link.trim()) return;
@@ -1789,6 +1815,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                           const style = { ...(config.theme.titleStyle === "pop" ? onWhite : {}), ...(linkColor(r.color, drawerLinkOn) ? { color: r.color } : {}) };
                           if (r.sub) return <DrawerDropdown title={r.title} items={r.sub.items} cards={r.sub.cards} viewAll={r.sub.viewAll} className={cls} style={style} onGo={() => setMenu(false)} />;
                           /* a category is a real link (its own address: a new tab opens it); the rest are buttons */
+                          if (r.out) return <a href={r.href} target={r.out.target} rel={r.out.rel} onClick={() => setMenu(false)} className={`block ${cls}`} style={style}><bdi>{r.title}</bdi></a>;
                           return r.href ? (
                             <a href={r.href} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0) return; e.preventDefault(); r.on(); }} className={`block ${cls}`} style={style}>
                               <bdi>{r.title}</bdi>
@@ -2190,18 +2217,21 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
         <span className="shrink-0 text-[var(--sf-primary)]">{icons.shield}</span>
       )}
       {certText && (
-        <span className="min-w-0">
+        <span className="min-w-[7rem] flex-1">
           {certText}
           {cert.number.trim() && <> <span dir="ltr">{cert.number}</span></>}
         </span>
       )}
     </>
   );
-  const certCls = simple ? "flex max-w-full items-center gap-2 text-xs font-semibold" : `inline-flex max-w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-xs font-semibold ring-1 ${fc.dark ? "bg-white/10 ring-white/15" : "bg-white ring-black/[0.08]"}`;
+  /* the badge's words follow «النصوص والروابط» / "Texts and links" (a little smaller, as at the first size: 12 px at 14); in a
+     narrow column they go under the logo instead of being squeezed into a thin strip beside it */
+  const certCls = simple ? "flex max-w-full flex-wrap items-center gap-2 font-semibold" : `inline-flex max-w-full flex-wrap items-center gap-3 rounded-2xl px-3.5 py-2.5 font-semibold ring-1 ${fc.dark ? "bg-white/10 ring-white/15" : "bg-white ring-black/[0.08]"}`;
+  const certSize = { fontSize: Math.round((sizeText * 6) / 7) };
   const certBadge = certUrl ? (
-    <a href={certUrl.href} {...(certUrl.blank ? { target: "_blank", rel: "noreferrer" } : {})} onClick={design ? (e) => { e.preventDefault(); edit("licenses")?.(e); } : undefined} className={`${certCls} ${hotShape} transition hover:-translate-y-0.5`} style={simple ? { color: dim(75) } : undefined}>{certBody}{certUrl.blank && newTab}</a>
+    <a href={certUrl.href} {...(certUrl.blank ? { target: "_blank", rel: "noreferrer" } : {})} onClick={design ? (e) => { e.preventDefault(); edit("licenses")?.(e); } : undefined} className={`${certCls} ${hotShape} transition hover:-translate-y-0.5`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody}{certUrl.blank && newTab}</a>
   ) : (
-    <div onClick={edit("licenses")} className={`${certCls} ${hotShape}`} style={simple ? { color: dim(75) } : undefined}>{certBody}</div>
+    <div onClick={edit("licenses")} className={`${certCls} ${hotShape}`} style={simple ? { ...certSize, color: dim(75) } : certSize}>{certBody}</div>
   );
 
   /* One column: its title and its content */
@@ -2287,7 +2317,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   return (
     <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
       {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
-      <div className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
+      <div className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
         {shown.map(column)}
       </div>
       {ring}

@@ -29,7 +29,8 @@ const words = {
     hiddenNote: "Customers don't see this part (it is hidden, or has nothing in it yet), so this leads nowhere for them. Fill or show it, or pick another place.",
     here: "A part of this page",
     pages: "A page of the store",
-    web: "A web address",
+    web: "Website, phone or email",
+    outside: "Outside the store",
     webPh: "shop.com",
     newPage: "+ Make a new page…",
     title: "New page",
@@ -59,7 +60,8 @@ const words = {
     hiddenNote: "لا يرى العملاء هذا الجزء (مخفي أو فارغ بعد)، لذلك لا يؤدي إلى أي مكان عندهم. املأه أو أظهره، أو اختر مكانًا آخر.",
     here: "جزء من هذه الصفحة",
     pages: "صفحة من المتجر",
-    web: "عنوان موقع",
+    web: "رابط موقع أو رقم أو إيميل",
+    outside: "رابط خارجي",
     webPh: "shop.com",
     newPage: "+ إنشاء صفحة جديدة…",
     title: "صفحة جديدة",
@@ -215,7 +217,11 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
           ))}
           <option value="__new">{w.newPage}</option>
         </optgroup>
-        {(web || kind === "web") && <option value="web">{w.web}</option>}
+        {(web || kind === "web") && (
+          <optgroup label={w.outside}>
+            <option value="web">{w.web}</option>
+          </optgroup>
+        )}
       </select>
       {isPage && openPage && (
         <button type="button" onClick={() => openPage(Number(value.slice(5)))} className="text-xs font-semibold text-primary hover:underline">{w.open}</button>

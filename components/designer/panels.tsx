@@ -359,7 +359,6 @@ const popT = {
     colAdd: "Add a column",
     colTitle: "Column title",
     colRemove: "Remove this column",
-    colDefault: "My column",
     wordsTitle: "Footer words",
     wordsHint: "Leave it empty to use the usual name.",
     wPages: "Title of the links column",
@@ -374,7 +373,7 @@ const popT = {
     dEmptyLinks: "No header links yet. Add them in Navigation links.",
     menuLinkAdd: "Add a sidebar link",
     menuLinksTitle: "Side-menu-only links",
-    menuLinksHint: "Choose what else the sidebar has and where each link goes: a page of the store or a part of the page. Each one has its own switch.",
+    menuLinksHint: "Choose what else the sidebar has and where each link goes: a page of the store, a part of the page or a web address. Each one has its own switch.",
     tabsTitle: "Your own footer links",
     tabsHint: "Add links like Contact us or Shipping. Each one leads where you choose and has its own switch. Use the arrows (or drag by the handle) to change its place.",
     tabLabel: "Link text",
@@ -637,7 +636,6 @@ const popT = {
     colAdd: "إضافة عمود",
     colTitle: "عنوان العمود",
     colRemove: "إزالة هذا العمود",
-    colDefault: "عمودي",
     wordsTitle: "كلمات التذييل",
     wordsHint: "اتركه فارغًا ليظهر الاسم المعتاد.",
     wPages: "عنوان عمود الروابط",
@@ -652,7 +650,7 @@ const popT = {
     dEmptyLinks: "لا روابط في الهيدر بعد. أضفها من «روابط التنقل».",
     menuLinkAdd: "إضافة رابط في القائمة الجانبية",
     menuLinksTitle: "روابط القائمة الجانبية فقط",
-    menuLinksHint: "اختر ماذا تضم القائمة الجانبية أيضًا وإلى أين يذهب كل رابط: صفحة من المتجر أو جزء من الصفحة. لكل واحد مفتاحه الخاص.",
+    menuLinksHint: "اختر ماذا تضم القائمة الجانبية أيضًا وإلى أين يذهب كل رابط: صفحة من المتجر أو جزء من الصفحة أو عنوان موقع. لكل واحد مفتاحه الخاص.",
     tabsTitle: "روابطك الخاصة في التذييل",
     tabsHint: "أضف روابط مثل تواصل معنا أو الشحن. كل رابط يذهب إلى ما تختاره وله مفتاحه الخاص. غيّر مكانه بالأسهم (أو اسحبه من مقبضه).",
     tabLabel: "نص الرابط",
@@ -1537,6 +1535,15 @@ function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig
 const footerBlockOf = (field: string): FootBlock =>
   ["phone", "whatsapp", "telegram", "email", "address"].includes(field) || field === "title-contact" ? "contact" : field.startsWith("social") || field === "title-social" ? "social" : field === "licenses" || field === "licenseNumber" || field === "title-licenses" ? "licenses" : field === "title-pages" ? "links" : "layout";
 
+/** A link with no name yet that is sent to a page of the store (one just made from its list too) takes the page's title,
+    each language its own (a title missing in one language leaves that name empty) */
+function pageNames(link: { en: string; ar: string }, to: string): { en?: string; ar?: string } {
+  const m = /^page:(\d+)$/.exec(to);
+  if (!m || link.en.trim() || link.ar.trim()) return {};
+  const page = loadInfoPages().find((p) => p.id === Number(m[1]));
+  return page ? { en: (page.title.en ?? "").trim().slice(0, 30), ar: (page.title.ar ?? "").trim().slice(0, 30) } : {};
+}
+
 /** Puts the cursor in a field of the side panel once it can take it (its part may still be sliding open) */
 function focusField(field: string) {
   let tries = 0;
@@ -2073,9 +2080,9 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         {/* the plain banner: where the words sit, how big it is and edge to edge. With another layout they stay, greyed out, saying why */}
         {(() => {
           const notBanner = split || pop || orbit;
-          const onlyBanner = why(lang, `غير متاح لأن «${t.form.heroLayout}» ليس «${t.form.layoutBanner}».`, `Not available because “${t.form.heroLayout}” isn't “${t.form.layoutBanner}”.`);
+          const onlyBanner = why(lang, `يعمل فقط مع «${t.form.layoutBanner}» (من «${t.form.heroLayout}»).`, `Works only with “${t.form.layoutBanner}” (in “${t.form.heroLayout}”).`);
           const bottomMid = s.settings.textPos === "bottom-center";
-          const cardsWhy = notBanner ? onlyBanner : bottomMid ? why(lang, `غير متاح لأن «${pp.heroTextPos}» هو «${pp.textPosBottomCenter}».`, `Not available because “${pp.heroTextPos}” is “${pp.textPosBottomCenter}”.`) : "";
+          const cardsWhy = notBanner ? onlyBanner : bottomMid ? why(lang, `لا يعمل مع «${pp.textPosBottomCenter}» (من «${pp.heroTextPos}»).`, `Doesn\'t work with “${pp.textPosBottomCenter}” (in “${pp.heroTextPos}”).`) : "";
           return (
             <>
               <Blocked when={notBanner} why={onlyBanner}>
@@ -2088,7 +2095,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
                   <CoverSize lang={lang} box={s.settings.box} tall={s.settings.height === "tall"} full={!!s.settings.fullWidth} onChange={(box) => set({ box })} />
                 </Part>
               </Blocked>
-              <Blocked when={pop || orbit} why={why(lang, `غير متاح لأن «${t.form.heroLayout}» هو «${pop ? pp.layoutPop : pp.layoutOrbit}».`, `Not available because “${t.form.heroLayout}” is “${pop ? pp.layoutPop : pp.layoutOrbit}”.`)}>
+              <Blocked when={pop || orbit} why={why(lang, `لا يعمل مع «${pop ? pp.layoutPop : pp.layoutOrbit}» (من «${t.form.heroLayout}»).`, `Doesn\'t work with “${pop ? pp.layoutPop : pp.layoutOrbit}” (in “${t.form.heroLayout}”).`)}>
                 <Toggle on={full} onChange={(fullWidth) => set({ fullWidth })} label={pp.heroFullWidth} />
               </Blocked>
               {/* the product cards show only on the plain banner with its words at the side (the same test as the storefront's Hero) */}
@@ -2100,7 +2107,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         })()}
         {/* the cards' own settings: under their switch (greyed out with it when it can't apply), greyed out while the switch is off */}
         {!split && !pop && !orbit && s.settings.textPos !== "bottom-center" && (
-          <Blocked when={!(s.settings.showCards ?? true)} why={why(lang, `غير متاح لأن «${t.form.showCards}» مُطفأ.`, `Not available because “${t.form.showCards}” is off.`)}>
+          <Blocked when={!(s.settings.showCards ?? true)} why={why(lang, `يعمل فقط عند تشغيل «${t.form.showCards}».`, `Works only when “${t.form.showCards}” is on.`)}>
             {/* everything about the product cards beside the words, in one place (how they sit and their frame were taken
                 out: he moves the cards himself in the preview) */}
             <Part lang={lang} label={pp.productsCard} field="cards">
@@ -2301,7 +2308,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             </Part>
           </>
         )}
-        <Blocked when={s.settings.style === "statement"} why={why(lang, `غير متاح لأن «${popT[lang].textStyle}» هو «${popT[lang].textStatement}».`, `Not available because “${popT[lang].textStyle}” is “${popT[lang].textStatement}”.`)}>
+        <Blocked when={s.settings.style === "statement"} why={why(lang, `لا يعمل مع «${popT[lang].textStatement}» (من «${popT[lang].textStyle}»).`, `Doesn\'t work with “${popT[lang].textStatement}” (in “${popT[lang].textStyle}”).`)}>
           <Toggle on={s.settings.tint} onChange={(tint) => set({ tint })} label={t.form.tint} />
         </Blocked>
         <Part lang={lang} label={t.form.samples} hint={t.form.samplesHint}>
@@ -2371,7 +2378,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             <Field label={popT[lang].perksBorder}>
               <Seg value={s.settings.border ?? "thin"} cols={3} onChange={(border) => onChange({ ...s, settings: { ...s.settings, border } })} options={[{ key: "none", label: popT[lang].borderNone }, { key: "thin", label: popT[lang].borderThin }, { key: "thick", label: popT[lang].borderThick }]} />
             </Field>
-            <Blocked when={s.settings.border === "none"} why={why(lang, `غير متاح لأن «${popT[lang].perksBorder}» هو «${popT[lang].borderNone}».`, `Not available because “${popT[lang].perksBorder}” is “${popT[lang].borderNone}”.`)}><ColorChip lang={lang} label={popT[lang].borderColor} value={s.settings.borderColor} auto={storeColor} onChange={(borderColor) => onChange({ ...s, settings: { ...s.settings, borderColor } })} onReset={() => onChange({ ...s, settings: { ...s.settings, borderColor: undefined } })} /></Blocked>
+            <Blocked when={s.settings.border === "none"} why={why(lang, `لا يعمل مع «${popT[lang].borderNone}» (من «${popT[lang].perksBorder}»).`, `Doesn\'t work with “${popT[lang].borderNone}” (in “${popT[lang].perksBorder}”).`)}><ColorChip lang={lang} label={popT[lang].borderColor} value={s.settings.borderColor} auto={storeColor} onChange={(borderColor) => onChange({ ...s, settings: { ...s.settings, borderColor } })} onReset={() => onChange({ ...s, settings: { ...s.settings, borderColor: undefined } })} /></Blocked>
           </div>
         </Part>
       </>
@@ -2747,7 +2754,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
       <Part lang={lang} label={lx.cardInfo}>
         <Seg value={draft.config.cards.info ?? "stack"} onChange={(info) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, info } } }))} cols={3} options={[{ key: "stack", label: lx.infoStack }, { key: "row", label: lx.infoRow }, { key: "center", label: popT[lang].infoCenter }]} />
       </Part>
-      <Blocked when={!(draft.config.cards.showAdd ?? true)} why={why(lang, `غير متاح لأن «${t.showAdd}» مُطفأ.`, `Not available because “${t.showAdd}” is off.`)}>
+      <Blocked when={!(draft.config.cards.showAdd ?? true)} why={why(lang, `يعمل فقط عند تشغيل «${t.showAdd}».`, `Works only when “${t.showAdd}” is on.`)}>
         <Part lang={lang} label={popT[lang].cardAdd}>
           <Seg value={draft.config.cards.add ?? "wide"} onChange={(add) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, add } } }))} options={[{ key: "wide", label: popT[lang].addWide }, { key: "plus", label: popT[lang].addPlus }]} />
         </Part>
@@ -2762,7 +2769,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
         )}
       </Part>
       <ColorChip lang={lang} label={popT[lang].priceColor} value={draft.config.cards.priceColor || undefined} on={[cardGround(draft.config.cards, draft.config.theme.background), draft.config.theme.background]} onChange={(priceColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor: "" } } }))} />
-      <Blocked when={!(draft.config.cards.showAdd ?? true) || draft.config.cards.add !== "plus"} why={!(draft.config.cards.showAdd ?? true) ? why(lang, `غير متاح لأن «${t.showAdd}» مُطفأ.`, `Not available because “${t.showAdd}” is off.`) : why(lang, `غير متاح لأن «${popT[lang].cardAdd}» ليس «${popT[lang].addPlus}».`, `Not available because “${popT[lang].cardAdd}” isn't “${popT[lang].addPlus}”.`)}><ColorChip lang={lang} label={popT[lang].addColor} value={draft.config.cards.addColor} auto="#1f0433" onChange={(addColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor: undefined } } }))} /></Blocked>
+      <Blocked when={!(draft.config.cards.showAdd ?? true) || draft.config.cards.add !== "plus"} why={!(draft.config.cards.showAdd ?? true) ? why(lang, `يعمل فقط عند تشغيل «${t.showAdd}».`, `Works only when “${t.showAdd}” is on.`) : why(lang, `يعمل فقط مع «${popT[lang].addPlus}» (من «${popT[lang].cardAdd}»).`, `Works only with “${popT[lang].addPlus}” (in “${popT[lang].cardAdd}”).`)}><ColorChip lang={lang} label={popT[lang].addColor} value={draft.config.cards.addColor} auto="#1f0433" onChange={(addColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor: undefined } } }))} /></Blocked>
       <Part lang={lang} label={t.cardImage}>
         <div className="grid grid-cols-3 gap-2">
           {(["portrait", "square", "wide"] as const).map((r) => (
@@ -2798,7 +2805,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
         <Seg lang={lang} value={th.titleStyle ?? "bold"} onChange={(titleStyle) => set({ titleStyle })} cols={2} options={[{ key: "bold", label: lx.titleBold }, { key: "light", label: lx.titleLight }, { key: "pop", label: popT[lang].titlePop, theme: "lamma" }, ...(th.titleStyle === "ornament" ? [{ key: "ornament" as const, label: popT[lang].titleOrnament }] : [])]} />
       </Part>
       {/* the ornament look always centers its titles */}
-      <Blocked when={th.titleStyle === "ornament"} why={why(lang, `غير متاح لأن «${lx.titleStyle}» هو «${popT[lang].titleOrnament}».`, `Not available because “${lx.titleStyle}” is “${popT[lang].titleOrnament}”.`)}>
+      <Blocked when={th.titleStyle === "ornament"} why={why(lang, `لا يعمل مع «${popT[lang].titleOrnament}» (من «${lx.titleStyle}»).`, `Doesn\'t work with “${popT[lang].titleOrnament}” (in “${lx.titleStyle}”).`)}>
         <Part lang={lang} label={lx.titleAlign}>
           <Seg value={th.titleAlign ?? "start"} onChange={(titleAlign) => set({ titleAlign })} options={[{ key: "start", label: lx.alignStart }, { key: "center", label: lx.alignCenter }]} />
         </Part>
@@ -3228,7 +3235,7 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
   /* While he crops, the store preview already shows the cut picture; Cancel puts back what was there (or nothing) */
   const canGoBack = before.current !== undefined || !!onRemove;
   const goBack = () => (before.current !== undefined ? onImage(before.current) : onRemove?.());
-  if (pending) return <div className="space-y-2"><PicNoteLine note={problem} /><ImageCropper lang={lang} scan={fresh} src={pending} shapes={shapes} out={size} onLive={onImage} onCancel={() => { setPending(""); if (canGoBack) goBack(); }} onDone={(url) => { setPending(""); onImage(url); }} /></div>;
+  if (pending) return <div className="space-y-2"><PicNoteLine note={problem} /><ImageCropper lang={lang} scan={fresh} src={pending} shapes={shapes} out={size} onLive={onImage} onCancel={() => { setPending(""); /* the picture was not taken: its warning goes with it */ setProblem(null); if (canGoBack) goBack(); }} onDone={(url) => { setPending(""); onImage(url); }} /></div>;
 
   return (
     <div>
@@ -3243,7 +3250,7 @@ function UploadBox({ lang, current, onImage, onRemove, size = 256, spec, words, 
         </button>
       )}
       {current && onRemove && (
-        <button type="button" onClick={onRemove} className="mt-2 text-xs font-semibold text-rose-600 hover:underline">
+        <button type="button" onClick={() => { setProblem(null); onRemove(); }} className="mt-2 text-xs font-semibold text-rose-600 hover:underline">
           {t.removeImage}
         </button>
       )}
@@ -3298,8 +3305,14 @@ function LogoChoice({ lang, draft, update }: { lang: Lang; draft: Draft; update:
   const color = HEXISH.test(draft.identity.color) ? draft.identity.color : "#ae72ff";
   return (
     <div className="space-y-3" style={{ ["--sf-primary" as string]: color, ["--sf-on" as string]: onColor(color) }}>
-      {/* with his own picture as the logo, the ready-made marks are hidden (removing the picture brings them back) */}
-      {logo.kind !== "image" && <div className="flex flex-wrap items-center gap-2">
+      {/* the ready-made marks stay beside his own picture: he can switch between them, and back to his picture (its own tile) */}
+      <div className="flex flex-wrap items-center gap-2">
+        {logo.image && (
+          <button type="button" onClick={() => set({ kind: "image" })} aria-pressed={logo.kind === "image"} title={t.identity.logoOwn} aria-label={t.identity.logoOwn} className={pick(logo.kind === "image")}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={logo.image} alt="" className="h-8 w-8 rounded-lg object-contain ring-1 ring-black/15" />
+          </button>
+        )}
         {/* "my logo from setup" only when setup has one: without it, it is the first letter, the same as the next tile */}
         {setupLogo && (
           <button type="button" onClick={() => set({ kind: "auto" })} aria-pressed={logo.kind === "auto"} title={t.identity.logoAuto} aria-label={t.identity.logoAuto} className={pick(logo.kind === "auto")}>
@@ -3316,7 +3329,7 @@ function LogoChoice({ lang, draft, update }: { lang: Lang; draft: Draft; update:
             </span>
           </button>
         ))}
-      </div>}
+      </div>
       <UploadBox lang={lang} current={logo.kind === "image" ? logo.image : undefined} onImage={(image) => set({ kind: "image", image })} onRemove={() => set({ kind: "auto", image: "" })} size={512} shapes={["square", "wide", "original"]} spec={t.form.sizes.logo} words={t.form.ups.logo} />
     </div>
   );
@@ -3636,7 +3649,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
       {list.length > 1 && (
         <div className="space-y-3 rounded-xl bg-soft/70 p-3">
           <Toggle on={settings.autoplay ?? true} onChange={(autoplay) => onChange({ ...settings, autoplay })} label={t.autoplay} />
-          <Blocked when={!(settings.autoplay ?? true)} why={why(lang, `غير متاح لأن «${t.autoplay}» مُطفأ.`, `Not available because “${t.autoplay}” is off.`)}>
+          <Blocked when={!(settings.autoplay ?? true)} why={why(lang, `يعمل فقط عند تشغيل «${t.autoplay}».`, `Works only when “${t.autoplay}” is on.`)}>
             <Field label={t.every}>
               <SecondsPicker value={settings.seconds || 5} onChange={(n) => onChange({ ...settings, seconds: n })} unit={t.seconds} />
             </Field>
@@ -3912,7 +3925,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
         <LinkPicker lang={lang} value={s.settings.link ?? ""} onChange={(link) => set({ link })} label={popT[lang].viewAllLeads} none={popT[lang].viewAllEvery} />
       </Part>
       <Toggle on={!!s.settings.background} onChange={(on) => set(on ? { background: "#f5f4f6", color: "#1f0433" } : { background: "", color: "" })} label={popT[lang].bandOn} />
-      <Blocked when={!s.settings.background} why={why(lang, `غير متاح لأن «${popT[lang].bandOn}» مُطفأ.`, `Not available because “${popT[lang].bandOn}” is off.`)}>
+      <Blocked when={!s.settings.background} why={why(lang, `يعمل فقط عند تشغيل «${popT[lang].bandOn}».`, `Works only when “${popT[lang].bandOn}” is on.`)}>
         <div className="space-y-2">
           <FillPicker lang={lang} label={popT[lang].bandBg} value={s.settings.background ?? ""} fallback="#f2eee6" onChange={(background) => set({ background })} />
           <ColorChip lang={lang} label={popT[lang].bandText} value={s.settings.color || undefined} onChange={(color) => set({ color })} />
@@ -4009,7 +4022,7 @@ function SidebarSettingsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: Storefron
         <Toggle on={cfg.header.showMenu} onChange={(v) => setCfg((c) => ({ ...c, header: { ...c.header, showMenu: v } }))} label={t.header.showMenu} />
         {!cfg.header.showMenu && <Tip text={t.header.tipMenu} />}
       </div>
-      <Blocked when={!cfg.header.showMenu} why={why(lang, `غير متاح لأن «${t.header.showMenu}» مُطفأ.`, `Not available because “${t.header.showMenu}” is off.`)}>
+      <Blocked when={!cfg.header.showMenu} why={why(lang, `يعمل فقط عند تشغيل «${t.header.showMenu}».`, `Works only when “${t.header.showMenu}” is on.`)}>
         <DrawerItemsForm lang={lang} cfg={cfg} setCfg={setCfg} />
       </Blocked>
     </>
@@ -4024,6 +4037,20 @@ export function ProductPicturePanel({ lang, name, image, value, onChange, onBack
       <p className="text-xs leading-relaxed text-muted">{t.luxe.picNote}</p>
       <FocusPicker image={image} value={value} onChange={onChange} disabled={blocked} onBlocked={onBlocked} labels={{ tall: t.options.imageKinds.portrait, square: t.options.imageKinds.square, wide: t.options.imageKinds.wide, center: t.luxe.picCenter , zoom: lang === "ar" ? "تكبير (قصّ أقرب)" : "Zoom (crop closer)" }} />
     </SubShell>
+  );
+}
+
+/** Where the logo and name sit in the header, named by the side he sees (in Arabic the start is the right); the theme's
+    own place until he picks one, and the header's buttons move to the free side. In Store identity and in the header's
+    look (where he looks for it first): the same setting in both. */
+function NamePlace({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
+  const pt = popT[lang];
+  const align = cfg.identity.align;
+  return (
+    <Part lang={lang} label={pt.namePlace}>
+      <Seg value={align} onChange={(a) => setCfg((c) => ({ ...c, identity: { ...c.identity, align: a } }))} cols={3} options={[{ key: "start", label: lang === "ar" ? pt.placeRight : pt.placeLeft }, { key: "center", label: pt.placeCenter }, { key: "end", label: lang === "ar" ? pt.placeLeft : pt.placeRight }]} />
+      {align !== "center" && <p className="mt-2 text-[11px] leading-relaxed text-muted">{pt.namePlaceOther}</p>}
+    </Part>
   );
 }
 
@@ -4059,22 +4086,17 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
       </label>
       {/* his own choice: a theme put on later keeps it (themes.ts keptShowLogo) */}
       <Toggle on={id.showLogo} onChange={(v) => setId({ showLogo: v, showLogoByHim: true })} label={t.header.showLogo} />
-      <Blocked when={!id.showLogo} why={why(lang, `غير متاح لأن «${t.header.showLogo}» مُطفأ.`, `Not available because “${t.header.showLogo}” is off.`)}>
+      <Blocked when={!id.showLogo} why={why(lang, `يعمل فقط عند تشغيل «${t.header.showLogo}».`, `Works only when “${t.header.showLogo}” is on.`)}>
         {/* with no logo the name always shows (the store has to be named somewhere), so the switch says ON then */}
         <Toggle on={id.showName !== false || !id.showLogo} onChange={(v) => setId({ showName: v })} label={pt.showName} />
       </Blocked>
-      <Blocked when={!id.showLogo} why={why(lang, `غير متاح لأن «${t.header.showLogo}» مُطفأ.`, `Not available because “${t.header.showLogo}” is off.`)}>
+      <Blocked when={!id.showLogo} why={why(lang, `يعمل فقط عند تشغيل «${t.header.showLogo}».`, `Works only when “${t.header.showLogo}” is on.`)}>
         <Part lang={lang} label={t.identity.logo}>
           <LogoChoice lang={lang} draft={draft} update={update} />
         </Part>
         <Stepper lang={lang} label={pt.logoSize} value={id.logoSize ?? 40} auto={id.logoSize === undefined} min={LOGO_SIZES[0]} max={LOGO_SIZES[1]} onChange={(logoSize) => setId({ logoSize })} onReset={() => setId({ logoSize: undefined })} />
       </Blocked>
-      {/* where the logo and name sit in the header, named by the side he sees (in Arabic the start is the right); the theme's
-          own place until he picks one, and the header's buttons move to the free side */}
-      <Part lang={lang} label={pt.namePlace}>
-        <Seg value={id.align} onChange={(align) => setId({ align })} cols={3} options={[{ key: "start", label: lang === "ar" ? pt.placeRight : pt.placeLeft }, { key: "center", label: pt.placeCenter }, { key: "end", label: lang === "ar" ? pt.placeLeft : pt.placeRight }]} />
-        {id.align !== "center" && <p className="mt-2 text-[11px] leading-relaxed text-muted">{pt.namePlaceOther}</p>}
-      </Part>
+      <NamePlace lang={lang} cfg={cfg} setCfg={setCfg} />
       <Part lang={lang} label={pt.nameFont}>
         <FontGrid lang={lang} value={id.nameFont} onChange={(nameFont) => setId({ nameFont, /* the size he sees stays: a font of its own used to double an automatic size (20 to 40) */ nameSize: id.nameSize ?? (!!id.nameFont === !!nameFont ? undefined : id.nameFont ? 40 : 20) })} first={pt.nameFontSame} />
       </Part>
@@ -4286,7 +4308,7 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
         )}
         {/* the place is a choice only in the sidebar-button header (in the others it sits with the buttons) */}
         {(
-          <Blocked when={!bar || nav.style !== "button"} why={!bar ? why(lang, `غير متاح لأن «${w.searchLook}» مُطفأ.`, `Not available because “${w.searchLook}” is off.`) : why(lang, `غير متاح لأن رأس الصفحة فيه روابط من «${dc[lang].rows.navigation}»، فتبقى خانة البحث بجانب السلة.`, `Not available because your header has links from “${dc[lang].rows.navigation}”, so the search box stays beside the cart.`)}>
+          <Blocked when={!bar || nav.style !== "button"} why={!bar ? why(lang, `يعمل فقط عند تشغيل «${w.searchLook}».`, `Works only when “${w.searchLook}” is on.`) : why(lang, `لا يعمل مع روابط داخل رأس الصفحة («${dc[lang].rows.navigation}»): تبقى خانة البحث بجانب السلة.`, `Doesn't work with links in the header (“${dc[lang].rows.navigation}”): the search box stays beside the cart.`)}>
           <Part lang={lang} label={w.place}>
             <Seg value={nav.searchPlace ?? "middle"} onChange={(searchPlace) => setNav({ searchPlace })} options={[{ key: "middle", label: centered ? w.byMenu : w.middle }, { key: "cart", label: w.byCart }]} />
           </Part>
@@ -4308,7 +4330,7 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
         </Part>
         {/* the heart (or the word "Saved") beside the basket: only the links header has one, and only once there is a
             saved list for it to open (HAS_SAVED_LIST in storefront/config.ts); until then the switch is not shown */}
-        {HAS_SAVED_LIST && <Blocked when={nav.style !== "links"} why={why(lang, `غير متاح لأن «${dc[lang].luxe.navStyle}» ليس «${dc[lang].luxe.navLinks}».`, `Not available because “${dc[lang].luxe.navStyle}” isn't “${dc[lang].luxe.navLinks}”.`)}>
+        {HAS_SAVED_LIST && <Blocked when={nav.style !== "links"} why={why(lang, `يعمل فقط مع «${dc[lang].luxe.navLinks}» (من «${dc[lang].luxe.navStyle}»).`, `Works only with “${dc[lang].luxe.navLinks}” (in “${dc[lang].luxe.navStyle}”).`)}>
           <Toggle on={nav.showSaved !== false} onChange={(showSaved) => setNav({ showSaved })} label={w.saved} />
         </Blocked>}
       </div>
@@ -4564,12 +4586,16 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
       {/* a style that would show nothing says why, instead of seeming to do nothing (outside the fold, so it shows while closed) */}
       {cfg.nav.style === "button" && !cfg.header.showMenu && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && (l.to?.trim() || l.menu)) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navSidebarOff}</p>}
       {cfg.nav.style !== "button" && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && (l.to?.trim() || l.menu)) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navNoLinks}</p>}
-      <Blocked when={cfg.nav.style !== "links" || cfg.identity.align !== "center"} why={cfg.nav.style !== "links" ? why(lang, `غير متاح لأن «${lx.navStyle}» ليس «${lx.navLinks}».`, `Not available because “${lx.navStyle}” isn't “${lx.navLinks}”.`) : why(lang, `غير متاح لأن «${popT[lang].namePlace}» ليس «${popT[lang].placeCenter}».`, `Not available because “${popT[lang].namePlace}” isn't “${popT[lang].placeCenter}”.`)}>
+      <Blocked
+        when={cfg.nav.style !== "links" || cfg.identity.align !== "center"}
+        why={why(lang, `يعمل فقط عندما تكون الروابط داخل رأس الصفحة («${lx.navLinks}») والاسم في المنتصف («${popT[lang].placeCenter}»).`, `Works only with the links in the header (“${lx.navLinks}”) and the name in the middle (“${popT[lang].placeCenter}”).`)}
+        fix={{ label: why(lang, "اضبطهما الآن", "Set both now"), run: () => setCfg((c) => ({ ...c, nav: { ...c.nav, style: "links" }, identity: { ...c.identity, align: "center" } })) }}
+      >
         <Part lang={lang} label={popT[lang].navPlace}>
           <Seg value={cfg.nav.place ?? "below"} onChange={(place) => setCfg((c) => ({ ...c, nav: { ...c.nav, place } }))} options={[{ key: "below", label: popT[lang].navBelow }, { key: "start", label: popT[lang].navStart }]} />
         </Part>
       </Blocked>
-      <Blocked when={cfg.nav.style !== "pill"} why={why(lang, `غير متاح لأن «${lx.navStyle}» ليس «${popT[lang].navPill}».`, `Not available because “${lx.navStyle}” isn't “${popT[lang].navPill}”.`)}>
+      <Blocked when={cfg.nav.style !== "pill"} why={why(lang, `يعمل فقط مع «${popT[lang].navPill}» (من «${lx.navStyle}»).`, `Works only with “${popT[lang].navPill}” (in “${lx.navStyle}”).`)} fix={{ label: why(lang, `اختر «${popT[lang].navPill}»`, `Use “${popT[lang].navPill}”`), run: () => setCfg((c) => ({ ...c, nav: { ...c.nav, style: "pill" } })) }}>
         <div className="space-y-3">
           <ColorChip lang={lang} label={popT[lang].navActive} value={cfg.nav.activeColor} auto="#ff8fb1" onChange={(activeColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor: undefined } }))} />
           {/* the round basket button's color; "Automatic" is Bastah's brand colour (the store draws it in StorefrontTheme's pillCart) */}
@@ -4641,7 +4667,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                 {megaOn && <NavDropdownForm lang={lang} link={l} onChange={(menu) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => { if (j !== i) return x; const { menu: _was, ...rest } = x; void _was; return menu ? { ...rest, menu } : rest; }) } }))} />}
                 <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? (l.menu.kind === "links" ? megaWords[lang].viewAllHintLinks : megaWords[lang].viewAllHint) : undefined} force={added === i || (aim?.i === i && aim.to)}>
                   <div data-nav-to={i}>
-                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} />
+                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined, ...pageNames(x, to) } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} />
                   </div>
                 </Part>
                 {/* a link can stand out in a color of its own, like a red "Sale" */}
@@ -4662,8 +4688,13 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
   const set = (patch: Partial<StorefrontConfig["announcement"]>) => setCfg((c) => ({ ...c, announcement: { ...c.announcement, ...patch } }));
   const edit = (i: number, patch: Partial<StorefrontConfig["announcement"]["messages"][number]>) => set({ messages: a.messages.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
   const last = a.messages[a.messages.length - 1];
-  /* a message he has just added opens by itself */
+  /* a message he has just added opens by itself, and once its card has slid open the cursor waits in its words (as a new header link) */
   const [added, setAdded] = useState<number | null>(null);
+  useEffect(() => {
+    if (added === null) return;
+    const t = setTimeout(() => (document.querySelector(`[data-announce-text="${added}"]`) as HTMLInputElement | null)?.focus(), 260);
+    return () => clearTimeout(t);
+  }, [added]);
   const seg = (on: boolean) => `h-10 flex-1 rounded-lg text-sm font-semibold transition ${on ? "bg-ink text-onink" : "text-muted hover:bg-fg/5"}`;
   type Msg = StorefrontConfig["announcement"]["messages"][number];
   /* the bar color and the text color: of one message (fading), or of the whole bar (scrolling) */
@@ -4678,6 +4709,8 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
           {m.textColor && <button type="button" onClick={() => put({ textColor: "" })} className="text-xs font-semibold text-primary hover:underline">{t.auto}</button>}
         </div>
         <ColorPicker value={m.textColor || onColor(m.color)} onChange={(textColor) => put({ textColor })} label={t.textColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#1f0433", "#ffd166", "#dcc6ff", "#ffb4b4"]} />
+        {/* the words' color follows the bar's until he picks one: said, so a bar color that turns the words dark is no surprise */}
+        {!m.textColor && <p className="mt-1.5 text-[11px] leading-relaxed text-muted">{lang === "ar" ? "يتغيّر وحده مع لون الشريط ليبقى سهل القراءة. اختر لونًا لتثبيته." : "It changes by itself with the bar color so it stays easy to read. Pick a color to keep it."}</p>}
         <Bad show={!!m.textColor && !readsOn(m.textColor, m.color)} text={popT[lang].lowContrast} />
       </div>
     </>
@@ -4685,7 +4718,7 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
   return (
     <>
       <Toggle on={a.show} onChange={(show) => set({ show })} label={t.show} />
-      <Blocked when={!a.show} why={why(lang, `غير متاح لأن «${t.show}» مُطفأ.`, `Not available because “${t.show}” is off.`)}>
+      <Blocked when={!a.show} why={why(lang, `يعمل فقط عند تشغيل «${t.show}».`, `Works only when “${t.show}” is on.`)}>
       <div className="space-y-4">
 
       <Part lang={lang} label={t.motion}>
@@ -4696,14 +4729,14 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
         <p className="mt-1.5 text-xs text-muted">{a.motion === "ticker" ? t.tickerHint : t.fadeHint}</p>
       </Part>
 
-      <Blocked when={a.motion !== "fade" || a.messages.length < 2} why={a.motion !== "fade" ? why(lang, `غير متاح لأن «${t.motion}» ليس «${t.fade}».`, `Not available because “${t.motion}” isn't “${t.fade}”.`) : why(lang, "غير متاح لأن عندك رسالة واحدة فقط.", "Not available because you have only one message.")}>
+      <Blocked when={a.motion !== "fade" || a.messages.length < 2} why={a.motion !== "fade" ? why(lang, `يعمل فقط مع «${t.fade}» (من «${t.motion}»).`, `Works only with “${t.fade}” (in “${t.motion}”).`) : why(lang, "يعمل فقط مع رسالتين أو أكثر.", "Works only with two messages or more.")}>
         <Part lang={lang} label={t.every}>
           <SecondsPicker value={a.seconds} onChange={(seconds) => set({ seconds })} unit={t.sec} presets={[3, 4, 6, 8]} />
         </Part>
       </Blocked>
 
       {/* a scrolling bar: its speed, and one pair of colors for the whole bar (kept on every message, so fading keeps them too) */}
-      <Blocked when={a.motion !== "ticker"} why={why(lang, `غير متاح لأن «${t.motion}» ليس «${t.ticker}».`, `Not available because “${t.motion}” isn't “${t.ticker}”.`)}>
+      <Blocked when={a.motion !== "ticker"} why={why(lang, `يعمل فقط مع «${t.ticker}» (من «${t.motion}»).`, `Works only with “${t.ticker}” (in “${t.motion}”).`)}>
         <div className="space-y-4">
           <Part lang={lang} label={t.speed}>
             <Seg lang={lang} value={a.speed ?? "normal"} onChange={(speed) => set({ speed })} cols={3} options={[{ key: "slow", label: t.slow }, { key: "normal", label: t.normal }, { key: "fast", label: t.fast }]} />
@@ -4729,14 +4762,14 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
             removeLabel={t.remove}
           >
             <Field label={t.textLabel}>
-              <input value={m.text[lang]} onChange={(e) => edit(i, { text: { ...m.text, [lang]: e.target.value } })} aria-label={t.textLabel} placeholder={itemWords[lang].messagePh} maxLength={ANNOUNCE_TEXT_MAX} className={`${input} h-11`} />
+              <input data-announce-text={i} value={m.text[lang]} onChange={(e) => edit(i, { text: { ...m.text, [lang]: e.target.value } })} aria-label={t.textLabel} placeholder={itemWords[lang].messagePh} maxLength={ANNOUNCE_TEXT_MAX} className={`${input} h-11`} />
               <CharCount value={m.text[lang]} max={ANNOUNCE_TEXT_MAX} always />
               <RudeNote lang={lang} text={m.text[lang]} />
             </Field>
             <Field label={t.linkLabel} hint={t.linkHint}>
-              <LinkPicker lang={lang} value={m.link} onChange={(link) => edit(i, { link })} label={t.linkLabel} web={false} />
+              <LinkPicker lang={lang} value={m.link} onChange={(link) => edit(i, { link })} label={t.linkLabel} />
             </Field>
-            <Blocked when={a.motion === "ticker"} why={why(lang, `غير متاح لأن «${t.motion}» هو «${t.ticker}».`, `Not available because “${t.motion}” is “${t.ticker}”.`)}>
+            <Blocked when={a.motion === "ticker"} why={why(lang, `لا يعمل مع «${t.ticker}» (من «${t.motion}»).`, `Doesn\'t work with “${t.ticker}” (in “${t.motion}”).`)}>
               <div className="space-y-3">{msgColors(m, (patch) => edit(i, patch))}</div>
             </Blocked>
           </ItemCard>
@@ -4806,7 +4839,8 @@ const WEB = /^(https?:\/\/)?[^\s/?#.]+(\.[^\s/?#.]+)*\.[a-z؀-ۿ]{2,}(:\d+)?([/?
 /** The one check for every web address he types (the footer's links, the license link, the social pages): it must look like one and
     open as http or https, so javascript:, data: and the like are always wrong (safeUrl gives "" for them). */
 export const okWeb = (v: string) => !v.trim() || (WEB.test(v.trim()) && !!safeUrl(v.trim()));
-const okSocial = (v: string) => !v.trim() || /^@[\w.-]{1,60}$/.test(v.trim()) || okWeb(v);
+/** A social account: its page's address, or its name ("@shop", or "shop" with no dot), as the store reads it (StorefrontTheme resolveLink) */
+export const okSocial = (v: string) => !v.trim() || /^@[\w.-]{1,60}$/.test(v.trim()) || /^[\w-]{1,60}$/.test(v.trim()) || okWeb(v);
 export const okEmail = (v: string) => !v.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 /** A phone or WhatsApp number of the store: empty, or a Jordan mobile or landline (see jordanNumber) */
 export const okPhone = (v: string) => !v.trim() || isJordanNumber(v);
@@ -4905,11 +4939,12 @@ function FooterForm({ lang, draft, update, ask }: { lang: Lang; draft: Draft; up
       <Block id={`foot-${b}`} title={title} icon={ico} preview={preview} open={opened.includes(b)} onToggle={() => toggle(b)}>{body}</Block>
     </Fragment>
   );
-  const other = lang === "ar" ? "en" : "ar";
   const off = (kind: FooterColumn["kind"]) => !colOn(f, colOf(f, kind));
-  /* the links column lists the store pages shown in the footer, then his own links: the count says the same */
-  const ownLinks = (loadInfoPages() as { published: boolean; footer: boolean }[]).filter((p) => p.published && p.footer).length + (f.tabs ?? []).filter((x) => x.visible && (x.label[lang]?.trim() || x.label[other]?.trim())).length;
-  const socials = Object.values(f.social).filter((v) => v?.trim()).length;
+  /* the links column lists the store pages shown in the footer, then his own links: the count says the same (only links
+     the footer shows in this language: switched on, named in it, and leading somewhere) */
+  const ownLinks = (loadInfoPages() as { published: boolean; footer: boolean }[]).filter((p) => p.published && p.footer).length + (f.tabs ?? []).filter((x) => x.visible && x.label[lang]?.trim() && x.link?.trim()).length;
+  /* only the accounts the footer shows (one written wrong is not, and the save stops at it) */
+  const socials = Object.values(f.social).filter((v) => v?.trim() && okSocial(v)).length;
   const contact = [draft.identity.phone && `+962 ${draft.identity.phone}`, f.whatsapp, f.email].find((v) => v?.trim()) || undefined;
   return (
     <>
@@ -4969,6 +5004,7 @@ function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   const autoInk = legibleOn(cfg.theme.text, ground, cfg.theme.text);
   return (
     <>
+      <NamePlace lang={lang} cfg={cfg} setCfg={setCfg} />
       <Part lang={lang} label={w.bg} hint={w.bgHint} preview={hd.background ? hd.background : w.samePage} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: ground }} />}>
         <div className="space-y-3">
           <Seg value={hd.background ? "own" : "auto"} onChange={(k) => set({ background: k === "auto" ? "" : "#1f0433" })} options={[{ key: "auto", label: w.samePage }, { key: "own", label: pp.pickColor }]} />
@@ -5008,7 +5044,7 @@ function FooterLookForm({ lang, cfg, setCfg, storeColor }: { lang: Lang; cfg: St
             {f.background ? <FillPicker lang={lang} value={f.background} fallback={bgHex} onChange={(v) => set({ background: v })} label={t.luxe.footerBg} list={["#1f0433", "#3c1c54", "#ae72ff", "#f5f4f6", "#16120f", "#ffffff"]} /> : autoRow(auto.bg)}
           </div>
         </Part>
-        <Part lang={lang} label={t.luxe.footerText} preview={colorPreview(f.text)} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: drawn.text }} />}>
+        <Part lang={lang} label={t.luxe.footerText} preview={f.text && drawn.autoText ? pp.autoColor : colorPreview(f.text)} flag={f.text && drawn.autoText ? pp.lowContrast : undefined} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: drawn.text }} />}>
           <div className="space-y-3">
             <Seg value={f.text ? "own" : "auto"} onChange={(k) => set({ text: k === "auto" ? "" : hexOr(drawn.text, autoText) })} options={[{ key: "auto", label: pp.autoColor }, { key: "own", label: pp.pickColor }]} />
             {f.text ? <ColorPicker value={f.text} onChange={(v) => set({ text: v })} label={t.luxe.footerText} bad={t.identity.hexBad} list={["#ffffff", "#dcc6ff", "#1f0433", "#e9e1d3", "#c9a46a"]} /> : autoRow(autoText)}
@@ -5122,6 +5158,7 @@ function CertificateForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefron
       )}
       <Part lang={lang} label={t.number} field="licenseNumber" preview={c.number}>
         <input data-field="licenseNumber" dir="ltr" value={c.number} onChange={(e) => set({ number: latin(e.target.value).slice(0, 30) })} maxLength={30} className={`${input} h-11 text-start`} />
+        <CharCount value={c.number} max={30} />
       </Part>
       <Part lang={lang} label={t.logo}>
         <UploadBox lang={lang} current={c.logo || undefined} onImage={(logo) => set({ logo })} onRemove={() => set({ logo: "" })} size={256} shapes={["original", "square", "wide"]} spec={t.logoSpec} words={dc[lang].form.ups.license} />
@@ -5298,7 +5335,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
       {slides.length > 1 && (
         <div className="space-y-3 rounded-xl bg-soft/70 p-3">
           <Toggle on={s.settings.autoplay ?? true} onChange={(autoplay) => set({ autoplay })} label={t.slidesAutoplay} />
-          <Blocked when={!(s.settings.autoplay ?? true)} why={why(lang, `غير متاح لأن «${t.slidesAutoplay}» مُطفأ.`, `Not available because “${t.slidesAutoplay}” is off.`)}>
+          <Blocked when={!(s.settings.autoplay ?? true)} why={why(lang, `يعمل فقط عند تشغيل «${t.slidesAutoplay}».`, `Works only when “${t.slidesAutoplay}” is on.`)}>
             <Part lang={lang} label={t.every}>
               <SecondsPicker value={s.settings.seconds || 5} onChange={(n) => set({ seconds: n })} unit={t.seconds} />
             </Part>
@@ -5352,14 +5389,14 @@ const listB = {
     newTile: "New picture", tileName: "Name on the picture (Optional)", tileNamePh: "For example: Dresses", tilePic: "What shows in the frame",
     newBanner: "New banner", bannerN: "Banner", tileN: "Picture", bannerPic: "Banner picture", bannerEyebrowPh: "For example: SUMMER 2026", bannerTitlePh: "For example: New collection", bannerTextPh: "For example: Discover what is new in our store", bannerButtonPh: "For example: Shop now",
     newChip: "New button", chipPh: "For example: Summer sale",
-    newLink: "New link", linkPh: "For example: Contact us", colPh: "For example: Help",
+    newLink: "New link", linkPh: "For example: Contact us", colPh: "Write the column title (for example: Help)",
     examplePrefix: "For example:",
   },
   ar: {
     newTile: "صورة جديدة", tileName: "الاسم على الصورة (اختياري)", tileNamePh: "مثال: فساتين", tilePic: "ما يظهر في الإطار",
     newBanner: "بنر جديد", bannerN: "بنر", tileN: "صورة", bannerPic: "صورة البنر", bannerEyebrowPh: "مثال: صيف 2026", bannerTitlePh: "مثال: تشكيلة جديدة", bannerTextPh: "مثال: اكتشف الجديد في متجرنا", bannerButtonPh: "مثال: تسوّق الآن",
     newChip: "زر جديد", chipPh: "مثال: تخفيضات الصيف",
-    newLink: "رابط جديد", linkPh: "مثال: تواصل معنا", colPh: "مثال: المساعدة",
+    newLink: "رابط جديد", linkPh: "مثال: تواصل معنا", colPh: "اكتب عنوان العمود (مثال: المساعدة)",
     examplePrefix: "مثال:",
   },
 };
@@ -5496,7 +5533,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                   <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.style === "circles" ? "1 / 1" : s.settings.style === "editorial" ? "4 / 3" : "4 / 5"} radius={s.settings.style === "circles" ? "999px" : "12px"} />
                 </Field>
               )}
-              <Blocked when={s.settings.style !== "editorial"} why={why(lang, `غير متاح لأن «${lx.tilesStyle}» ليس «${lx.tilesEditorial}».`, `Not available because “${lx.tilesStyle}” isn't “${lx.tilesEditorial}”.`)}>
+              <Blocked when={s.settings.style !== "editorial"} why={why(lang, `يعمل فقط مع «${lx.tilesEditorial}» (من «${lx.tilesStyle}»).`, `Works only with “${lx.tilesEditorial}” (in “${lx.tilesStyle}”).`)} fix={{ label: why(lang, `اختر «${lx.tilesEditorial}»`, `Use “${lx.tilesEditorial}”`), run: () => set({ style: "editorial" }) }}>
                 <Field label={lx.tileChip}>
                   <Seg value={x.chip ?? "light"} onChange={(chip) => edit(i, { chip })} options={[{ key: "light", label: lx.chipLight }, { key: "dark", label: lx.chipDark }]} />
                 </Field>
@@ -5562,7 +5599,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
   return (
     <>
       <p className="text-xs leading-relaxed text-muted">{t.bannersHint}</p>
-      <Blocked when={!anyPhoto} why={why(lang, `غير متاح لأن لا يوجد بنر «${popT[lang].bannerVariant}» فيه «${popT[lang].variantPhoto}».`, `Not available because no banner has “${popT[lang].bannerVariant}” set to “${popT[lang].variantPhoto}”.`)}>
+      <Blocked when={!anyPhoto} why={why(lang, `يعمل فقط عندما يكون «${popT[lang].bannerVariant}» في بنر واحد على الأقل «${popT[lang].variantPhoto}».`, `Works only when at least one banner has “${popT[lang].bannerVariant}” set to “${popT[lang].variantPhoto}”.`)}>
       <Part lang={lang} label={lx.bannerHeight}>
         <Seg value={s.settings.height ?? "normal"} onChange={(height) => onChange({ ...s, settings: { ...s.settings, height } })} options={[{ key: "normal", label: lx.heightNormal }, { key: "tall", label: lx.heightTall }]} />
       </Part>
@@ -5653,7 +5690,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
             </Part>
             <Part lang={lang} label={t.bannerButton} flag={hasWords(x.button) && !x.link?.trim() ? hiddenWords[lang] : undefined} more={
               <>
-                <Blocked when={x.variant === "card"} why={why(lang, `غير متاح لأن «${popT[lang].bannerVariant}» ليس «${popT[lang].variantPhoto}».`, `Not available because “${popT[lang].bannerVariant}” isn't “${popT[lang].variantPhoto}”.`)}>
+                <Blocked when={x.variant === "card"} why={why(lang, `يعمل فقط مع «${popT[lang].variantPhoto}» (من «${popT[lang].bannerVariant}»).`, `Works only with “${popT[lang].variantPhoto}” (in “${popT[lang].bannerVariant}”).`)}>
                   <Field label={lx.bannerButtonStyle}>
                     <Seg value={x.buttonStyle ?? "filled"} onChange={(buttonStyle) => edit(i, { buttonStyle })} options={[{ key: "filled", label: lx.btnFilled }, { key: "outline", label: lx.btnOutline }]} />
                   </Field>
@@ -5666,12 +5703,12 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               <RudeNote lang={lang} text={x.button?.[lang]} />
               <Leads lang={lang} label={t.bannerLink} value={x.link} onChange={(link) => edit(i, { link })} words={x.button} />
             </Part>
-            <Blocked when={x.variant === "card"} why={why(lang, `غير متاح لأن «${popT[lang].bannerVariant}» ليس «${popT[lang].variantPhoto}».`, `Not available because “${popT[lang].bannerVariant}” isn't “${popT[lang].variantPhoto}”.`)}>
+            <Blocked when={x.variant === "card"} why={why(lang, `يعمل فقط مع «${popT[lang].variantPhoto}» (من «${popT[lang].bannerVariant}»).`, `Works only with “${popT[lang].variantPhoto}” (in “${popT[lang].bannerVariant}”).`)}>
               <div className="space-y-3">
                 <Part lang={lang} label={lx.bannerPanel}>
                   <Seg value={x.panel ?? "none"} cols={3} onChange={(panel) => edit(i, { panel })} options={[{ key: "none", label: lx.panelNone }, { key: "light", label: lx.panelLight }, { key: "dark", label: lx.panelDark }]} />
                 </Part>
-                <Blocked when={!(x.panel === "light" || x.panel === "dark")} why={why(lang, `غير متاح لأن «${lx.bannerPanel}» هو «${lx.panelNone}».`, `Not available because “${lx.bannerPanel}” is “${lx.panelNone}”.`)}>
+                <Blocked when={!(x.panel === "light" || x.panel === "dark")} why={why(lang, `لا يعمل مع «${lx.panelNone}» (من «${lx.bannerPanel}»).`, `Doesn\'t work with “${lx.panelNone}” (in “${lx.bannerPanel}”).`)}>
                   <div className="space-y-3">
                     <Part lang={lang} label={lx.bannerPanelColor}>
                       <ColorPicker value={x.panelColor || (x.panel === "dark" ? "#12100d" : "#fff5f8")} onChange={(panelColor) => edit(i, { panelColor })} label={lx.bannerPanelColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f3ecff", "#fff5f8", "#f4efe6", "#1f0433", "#12100d", "#ae72ff", "#b03a5b"]} />
@@ -5685,7 +5722,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
                   </div>
                 </Blocked>
                 {/* with no panel the words sit at the bottom of the picture, or in the middle */}
-                <Blocked when={(x.panel ?? "none") !== "none"} why={why(lang, `غير متاح لأن «${lx.bannerPanel}» ليس «${lx.panelNone}».`, `Not available because “${lx.bannerPanel}” isn't “${lx.panelNone}”.`)}>
+                <Blocked when={(x.panel ?? "none") !== "none"} why={why(lang, `يعمل فقط مع «${lx.panelNone}» (من «${lx.bannerPanel}»).`, `Works only with “${lx.panelNone}” (in “${lx.bannerPanel}”).`)}>
                   <Part lang={lang} label={popT[lang].heroTextPos}>
                     <Seg value={x.position === "center" ? "center" : "bottom-start"} onChange={(position) => edit(i, { position })} options={[{ key: "bottom-start", label: lx.posBottomStart }, { key: "center", label: popT[lang].bannerCenter }]} />
                   </Part>
@@ -5737,7 +5774,7 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
         <Seg lang={lang} value={s.settings.motion ?? "move"} onChange={(motion) => set({ motion })} options={[{ key: "move", label: lx.ribbonMove }, { key: "still", label: lx.ribbonStill }]} />
         <p className="mt-1.5 text-xs text-muted">{s.settings.motion === "still" ? lx.ribbonStillHint : lx.ribbonMoveHint}</p>
       </Part>
-      <Blocked when={s.settings.motion === "still"} why={why(lang, `غير متاح لأن «${lx.ribbonMotion}» ليست «${lx.ribbonMove}».`, `Not available because “${lx.ribbonMotion}” isn't “${lx.ribbonMove}”.`)}>
+      <Blocked when={s.settings.motion === "still"} why={why(lang, `يعمل فقط مع «${lx.ribbonMove}» (من «${lx.ribbonMotion}»).`, `Works only with “${lx.ribbonMove}” (in “${lx.ribbonMotion}”).`)}>
         <Part lang={lang} label={lx.ribbonSpeed}>
           <Seg lang={lang} value={s.settings.speed ?? "normal"} onChange={(speed) => set({ speed })} cols={3} options={[{ key: "slow", label: lx.ribbonSlow }, { key: "normal", label: lx.ribbonNormal }, { key: "fast", label: lx.ribbonFast }]} />
         </Part>
@@ -6019,6 +6056,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
             }
             end={<OnOff on={drawerShows(it)} onChange={(visible) => set(items.map((x, j) => (j === i ? { ...x, visible, byHim: true } : x)))} label={it.title?.[lang]?.trim() || drawerHeading(it.kind, lang)} />}
           >
+              <OrderRow lang={lang} i={i} n={items.length} move={move} />
               <Field label={pp.dName}>
                 <input value={it.title?.[lang] ?? ""} onChange={(e) => set(items.map((x, j) => (j === i ? { ...x, title: { ...(x.title ?? { en: "", ar: "" }), [lang]: e.target.value } } : x)))} placeholder={`${listB[lang].examplePrefix} ${drawerHeading(it.kind, lang)}`} maxLength={40} className={`${input} h-10`} />
                 <CharCount value={it.title?.[lang] ?? ""} max={40} />
@@ -6050,7 +6088,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
       ))}
       </ItemList>
       <div className="pt-3">
-        <OwnLinksForm lang={lang} tabs={cfg.drawer.custom ?? []} update={(fn) => setCfg((c) => ({ ...c, drawer: { ...c.drawer, custom: fn(c.drawer.custom ?? []) } }))} title={pp.menuLinksTitle} hint={pp.menuLinksHint} add={pp.menuLinkAdd} others={otherLinks(cfg, lang, "menu")} web={false} />
+        <OwnLinksForm lang={lang} tabs={cfg.drawer.custom ?? []} update={(fn) => setCfg((c) => ({ ...c, drawer: { ...c.drawer, custom: fn(c.drawer.custom ?? []) } }))} title={pp.menuLinksTitle} hint={pp.menuLinksHint} add={pp.menuLinkAdd} others={otherLinks(cfg, lang, "menu")} />
       </div>
     </div>
   );
@@ -6081,6 +6119,21 @@ function Grip({ lang, onDown }: { lang: Lang; onDown: () => void }) {
     <span aria-hidden title={dc[lang].actions.drag} onPointerDown={onDown} className="grid h-7 w-6 shrink-0 cursor-grab touch-none place-items-center text-muted/70 active:cursor-grabbing">
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><circle cx="9" cy="6" r="1.500" /><circle cx="15" cy="6" r="1.500" /><circle cx="9" cy="12" r="1.500" /><circle cx="15" cy="12" r="1.500" /><circle cx="9" cy="18" r="1.500" /><circle cx="15" cy="18" r="1.500" /></svg>
     </span>
+  );
+}
+
+/** "Order": move up / move down inside an item's card, as the cover backgrounds and banners have it: the way to reorder
+    without dragging (keyboard, finger) */
+function OrderRow({ lang, i, n, move }: { lang: Lang; i: number; n: number; move: (from: number, to: number) => void }) {
+  const a = dc[lang].actions;
+  if (n < 2) return null;
+  return (
+    <Field label={itemWords[lang].order}>
+      <div className="flex gap-2">
+        <button type="button" className={orderBtn} disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={a.up} title={a.up}>{ic.up}{a.up}</button>
+        <button type="button" className={orderBtn} disabled={i === n - 1} onClick={() => move(i, i + 1)} aria-label={a.down} title={a.down}>{ic.down}{a.down}</button>
+      </div>
+    </Field>
   );
 }
 
@@ -6336,6 +6389,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
               onRemove={col.kind === "custom" ? () => setAsking(col.id) : undefined}
               removeLabel={pp.colRemove}
             >
+            <OrderRow lang={lang} i={i} n={cols.length} move={move} />
             {/* links, contact, social and licenses: their words are filled in their own part of the screen (its title is at the top there) */}
             {sub && (
               <button type="button" onClick={() => go(sub)} className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-primary/40 bg-primary/5 text-sm font-semibold text-primary transition hover:bg-primary/10">
@@ -6401,7 +6455,7 @@ function FooterColumnsForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefr
         words={limitWords[lang].columns}
         onAdd={() => {
           const id = newId("col");
-          setCols((all) => [...all, { id, kind: "custom", visible: true, title: { en: popT.en.colDefault, ar: popT.ar.colDefault }, links: [] }]);
+          setCols((all) => [...all, { id, kind: "custom", visible: true, title: { en: "", ar: "" }, links: [] }]);
           setOpen(id);
         }}
       />

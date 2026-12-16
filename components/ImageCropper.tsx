@@ -175,8 +175,11 @@ export function ImageCropper({
   /* the frame itself, the same in both looks */
   const frame = (
     <div
-      className="relative mx-auto w-full max-w-[16rem] touch-none select-none overflow-hidden ring-2 ring-primary/50"
+      className="relative mx-auto touch-none select-none overflow-hidden ring-2 ring-primary/50"
       style={{
+        /* at most 16rem wide and 16rem tall: a thin, tall picture (60 × 1200) gets a narrow frame, never one thousands of
+           pixels long with its buttons far below */
+        width: `min(100%, 16rem, ${Math.max(ratio, 0.01) * 16}rem)`,
         aspectRatio: `${ratio}`,
         borderRadius: round ? "999px" : "10px",
         cursor: scanning ? "progress" : grab.current ? "grabbing" : "grab",
