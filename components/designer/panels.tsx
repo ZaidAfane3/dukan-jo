@@ -18,7 +18,6 @@ import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, P
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
-import { putBack, sayRemoved } from "./removedToast";
 import { countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
 import { categoryOfLink, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
@@ -1107,9 +1106,6 @@ function MoreButton({ lang, value, onChange, onRemove, children }: { lang: Lang;
 
 /** Where the store's products are (its products part, see shopTarget): a hero button he never set leads there */
 const ShopNow = createContext("");
-/* changes one block of the page from what it is now (not from what a form last saw): Undo of a removed item puts it back
-   into the block as it is then */
-const PatchSection = createContext<(id: string, fn: (s: SectionConfig) => SectionConfig) => void>(() => {});
 
 /* A button (or link) with words and nowhere to go is not shown, to customers or in the preview: what its card and its
    destination say, and the note's look (it opens the place to choose a destination) */
@@ -1536,14 +1532,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
   const sells = sellsOf(usePublicSettings(), stored);
   const unseen = (x: SectionConfig) => !x.visible || emptyForCustomers(x, partData, lang, sells);
   const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: unseen(x) }));
-  const patchSection = (id: string, fn: (s: SectionConfig) => SectionConfig) => setSections((all) => all.map((x) => (x.id === id ? fn(x) : x)));
-  /* a block deleted: «حُذف … / تراجع» puts it back where it was */
-  const removeSection = (sec: SectionConfig) => {
-    const at = cfg.sections.findIndex((x) => x.id === sec.id);
-    const name = blockName(sec, cfg.sections, lang);
-    setSections((all) => all.filter((x) => x.id !== sec.id));
-    sayRemoved(lang, name, () => setSections((all) => (all.some((x) => x.id === sec.id) ? all : putBack(all, at, sec))));
-  };
+  const removeSection = (sec: SectionConfig) => setSections((all) => all.filter((x) => x.id !== sec.id));
 
   const move = (i: number, dir: -1 | 1) =>
     setSections((s) => {
@@ -1572,7 +1561,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
 
   if (editing) {
     const s = cfg.sections.find((x) => x.id === editing);
-    if (s) return <LinkTargets.Provider value={targets(cfg.sections.filter((x) => x.id !== s.id))}><ShopNow.Provider value={shopTarget(cfg)}><PatchSection.Provider value={patchSection}><ElementForm lang={lang} section={s} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { removeSection(s); setEditing(null); }} /></PatchSection.Provider></ShopNow.Provider></LinkTargets.Provider>;
+    if (s) return <LinkTargets.Provider value={targets(cfg.sections.filter((x) => x.id !== s.id))}><ShopNow.Provider value={shopTarget(cfg)}><ElementForm lang={lang} section={s} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { removeSection(s); setEditing(null); }} /></ShopNow.Provider></LinkTargets.Provider>;
   }
 
   if (sub) {
@@ -1642,12 +1631,11 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
                   <span className="flex min-w-0 flex-col gap-0.5 py-0.5 leading-tight">
                     <span className="line-clamp-2 break-words" title={blockName(s, cfg.sections, lang)}>{blockName(s, cfg.sections, lang)}</span>
                     {blockTitle(s, lang) && <span className="line-clamp-2 break-words text-[11px] font-medium text-muted" title={blockTitle(s, lang)}>{blockTitle(s, lang)}</span>}
+                    {/* nothing in it yet: the store leaves it out (designer notes: empty blocks showed only in the designer) */}
+                    {s.visible && unseen(s) && <span title={emptyRow[lang].why} className="mt-0.5 w-fit rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">{emptyRow[lang].tag}</span>}
                   </span>
                   {!s.visible && <span className="shrink-0 text-muted">{ic.eyeOff}</span>}
                 </button>
-                {s.visible && unseen(s) && (
-                  <span title={emptyRow[lang].why} className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">{emptyRow[lang].tag}</span>
-                )}
                 <button type="button" className={roundBtnSm} disabled={i === 0} onClick={() => move(i, -1)} aria-label={t.actions.up} title={t.actions.up}>{ic.up}</button>
                 <button type="button" className={roundBtnSm} disabled={i === cfg.sections.length - 1} onClick={() => move(i, 1)} aria-label={t.actions.down} title={t.actions.down}>{ic.down}</button>
                 <button type="button" className={roundBtnSm} onClick={() => setMenuId(menuId === s.id ? null : s.id)} aria-expanded={menuId === s.id} aria-label={t.more} title={t.more}>{ic.more}</button>
@@ -5222,7 +5210,6 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
   const lx = dc[lang].luxe;
   const items = s.settings.items ?? [];
   const set = (next: Banner[]) => onChange({ ...s, settings: { ...s.settings, items: next } });
-  const patch = useContext(PatchSection);
   const shopNow = useContext(ShopNow);
   /* the banner's display fonts, named as in the store's one font list */
   const fontName = (k: DisplayFont) => storeFonts.find((f) => f.key === k)?.name[lang] ?? k;
@@ -5248,10 +5235,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
           name={x.title?.[lang]?.trim() || x.title?.[lang === "ar" ? "en" : "ar"]}
           empty={`${listB[lang].bannerN} ${i + 1}`}
           icon={<span aria-hidden className="h-6 w-6 shrink-0 rounded-md ring-1 ring-black/10" style={{ background: x.variant === "card" ? x.bg || "#b9f3d0" : x.image ? `center / cover url(${x.image})` : "linear-gradient(135deg, #7a3ea1, #2f6fde)" }} />}
-          onRemove={() => {
-            set(items.filter((_, j) => j !== i));
-            sayRemoved(lang, x.title?.[lang]?.trim() || `${listB[lang].bannerN} ${i + 1}`, () => patch(s.id, (sec) => (sec.type === "banners" ? { ...sec, settings: { ...sec.settings, items: putBack(sec.settings.items ?? [], i, x) } } : sec)));
-          }}
+          onRemove={() => set(items.filter((_, j) => j !== i))}
           removeLabel={t.removeBanner}
           note={hasWords(x.button) && !x.link?.trim() ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{hiddenWords[lang]}</button> : undefined}
         >
