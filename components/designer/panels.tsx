@@ -4656,6 +4656,8 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
           {m.textColor && <button type="button" onClick={() => put({ textColor: "" })} className="text-xs font-semibold text-primary hover:underline">{t.auto}</button>}
         </div>
         <ColorPicker value={m.textColor || onColor(m.color)} onChange={(textColor) => put({ textColor })} label={t.textColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#1f0433", "#ffd166", "#dcc6ff", "#ffb4b4"]} />
+        {/* the words' color follows the bar's until he picks one: said, so a bar color that turns the words dark is no surprise */}
+        {!m.textColor && <p className="mt-1.5 text-[11px] leading-relaxed text-muted">{lang === "ar" ? "يتغيّر وحده مع لون الشريط ليبقى سهل القراءة. اختر لونًا لتثبيته." : "It changes by itself with the bar color so it stays easy to read. Pick a color to keep it."}</p>}
         <Bad show={!!m.textColor && !readsOn(m.textColor, m.color)} text={popT[lang].lowContrast} />
       </div>
     </>
