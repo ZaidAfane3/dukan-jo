@@ -1340,7 +1340,7 @@ function LimitLine({ count, max, words, note }: { count: number; max: number; wo
 /** The add button of a list that can only hold so many: the count beside it ("3/5"), and at the limit the button stays, switched
     off, with the reason under it (instead of disappearing without a word). `onPick`: it chooses picture files instead (the big
     round upload look of the slides and the pictures rows); `compact`: a list inside a card. */
-function AddLimited({ count, max, label, words, onAdd, onPick, multiple, compact }: { count: number; max: number; label: string; words: LimitText; onAdd?: () => void; onPick?: (el: HTMLInputElement) => void; multiple?: boolean; compact?: boolean }) {
+function AddLimited({ count, max, label, words, onAdd, onPick, multiple, compact, filled }: { count: number; max: number; label: string; words: LimitText; onAdd?: () => void; onPick?: (el: HTMLInputElement) => void; multiple?: boolean; compact?: boolean; /* how many of them customers see (a review with no words isn't one): what the count line says */ filled?: number }) {
   const done = count >= max;
   const tone = done ? "cursor-not-allowed border-fg/20 text-muted" : "border-primary/50 bg-primary/5 text-primary hover:bg-primary/10";
   const look = onPick ? `flex w-full items-center gap-3 rounded-xl border-2 border-dashed px-4 py-3 text-start ${tone}` : `flex ${compact ? "h-10" : "h-11"} w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed ${tone}`;
@@ -1367,7 +1367,7 @@ function AddLimited({ count, max, label, words, onAdd, onPick, multiple, compact
           {inside}
         </button>
       )}
-      <LimitLine count={count} max={max} words={words} />
+      <LimitLine count={filled ?? count} max={max} words={words} note={done && (filled ?? count) < max ? words.full(max) : undefined} />
     </div>
   );
 }
@@ -1436,6 +1436,9 @@ function blockTitle(s: SectionConfig, lang: Lang): string {
   /* a title that only repeats the kind's name ("Customer reviews") tells nothing more */
   return own.toLowerCase() === dc[lang].elements[s.type].toLowerCase() ? "" : own;
 }
+
+/* a review with no words: the store leaves it out (sections.tsx Reviews) */
+const emptyReview = { en: "Customers don't see this review until you write it.", ar: "لا يرى العملاء هذا الرأي حتى تكتبه." };
 
 /* the row of a block with nothing in it yet: customers don't see it until it has something (emptyForCustomers) */
 const emptyRow = {
@@ -2111,6 +2114,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
               icon={<span aria-hidden className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-lavender-wash px-1.5 text-xs font-bold text-primary">★{r.stars}</span>}
               onRemove={() => onChange({ ...s, settings: { ...s.settings, items: items.filter((_, j) => j !== i) } })}
               removeLabel={t.form.removeReview}
+              note={!r.text.trim() ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{emptyReview[lang]}</button> : undefined}
             >
               <Field label={t.form.reviewName}>
                 <input value={r.name} onChange={(e) => setItem(i, { name: e.target.value })} placeholder={itemWords[lang].reviewNamePh} aria-label={t.form.reviewName} maxLength={40} className={`${input} h-10`} />
@@ -2136,7 +2140,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             </ItemCard>
           ))}
         </ItemList>
-        <AddLimited count={items.length} max={12} label={t.form.addReview} words={limitWords[lang].reviews} onAdd={() => onChange({ ...s, settings: { ...s.settings, items: [...items, { name: "", text: "", stars: 5 }] } })} />
+        <AddLimited count={items.length} filled={items.filter((r) => r.text.trim()).length} max={12} label={t.form.addReview} words={limitWords[lang].reviews} onAdd={() => onChange({ ...s, settings: { ...s.settings, items: [...items, { name: "", text: "", stars: 5 }] } })} />
       </>
     );
   } else if (s.type === "text") {
