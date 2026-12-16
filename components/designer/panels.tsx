@@ -35,12 +35,14 @@ import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, PictureMover, useStoreCategories, useStorePages } from "./PageLink";
 import { emptyForCustomers, sellsOf } from "../storefront/sections";
 import { usePublicSettings } from "../platformPublic";
-import { load as loadInfoPages } from "../InfoPages";
+import { load as loadInfoPages, type InfoPage } from "../InfoPages";
 import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "../storefront/lightPage";
 
 export type Identity = { name: string; description: string; color: string; phone: string };
-export type Draft = { config: StorefrontConfig; identity: Identity };
+/* `pages`: the store's pages as he changed them in the designer, not saved yet (none: the saved pages, unchanged). Saved
+   with the design by its Save button (Designer.tsx), never before. */
+export type Draft = { config: StorefrontConfig; identity: Identity; pages?: InfoPage[] };
 export type Update = (fn: (d: Draft) => Draft) => void;
 export type Focus = { id: string; field?: string; n: number } | null;
 
