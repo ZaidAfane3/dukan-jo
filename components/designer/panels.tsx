@@ -4886,7 +4886,6 @@ function FooterForm({ lang, draft, update, ask }: { lang: Lang; draft: Draft; up
       <Block id={`foot-${b}`} title={title} icon={ico} preview={preview} open={opened.includes(b)} onToggle={() => toggle(b)}>{body}</Block>
     </Fragment>
   );
-  const other = lang === "ar" ? "en" : "ar";
   const off = (kind: FooterColumn["kind"]) => !colOn(f, colOf(f, kind));
   /* the links column lists the store pages shown in the footer, then his own links: the count says the same (only links
      the footer shows in this language: switched on, named in it, and leading somewhere) */
