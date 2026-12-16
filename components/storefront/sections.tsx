@@ -2431,6 +2431,27 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
   const cols = Math.min(ctx.compact ? (want >= 8 ? 4 : want >= 5 ? 3 : 2) : want, list.length);
   /* many pictures in a row: tighter gaps and a smaller name */
   const dense = ctx.compact ? cols >= 3 : cols >= 6;
+  /* «شعارات» / "Logos": a row of brand or partner logos, each shown whole (never cut), all the same height, in the middle;
+     the name is only the logo's description for screen readers */
+  if (s.style === "logos") {
+    return (
+      <section className={section(ctx.compact)}>
+        {title && <Heading title={title} ctx={ctx} />}
+        <ul className={`flex flex-wrap items-center justify-center ${ctx.compact ? "gap-x-8 gap-y-6" : "gap-x-14 gap-y-8"}`}>
+          {list.map((x, n) => {
+            const label = inLang(x.label, ctx.lang);
+            /* eslint-disable-next-line @next/next/no-img-element */
+            const img = <img {...imgLoad} {...pictureProps(x.image, PIC_SIZES.small)} alt={label} className={`w-auto max-w-[180px] object-contain ${ctx.compact ? "h-10" : dense ? "h-12" : "h-16"}`} />;
+            return (
+              <li key={n}>
+                {x.link && !ctx.design ? <a {...linkProps(x.link, ctx, [x.label?.en, x.label?.ar])} className="block transition hover:opacity-75">{img}</a> : <div onClick={designOpen(x.link, ctx)}>{img}</div>}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  }
   /* Circles: round pictures, each in a thin ring of the store color, with the name under it */
   if (s.style === "circles") {
     return (

@@ -288,6 +288,8 @@ const popT = {
     colorGold: "Accent color (marked words, buttons)",
     colorTag: "Price tag color",
     tilesCircles: "Circles",
+    tilesLogos: "Brand logos",
+    tilesLogosHint: "Each logo shows whole, all the same height, in one centered row. The name is read out to blind visitors only.",
     viewAllLeads: "Where \"view all\" leads",
     viewAllEvery: "All products",
     bandOn: "A band of its own color across the page",
@@ -585,6 +587,8 @@ const popT = {
     colorGold: "لون التمييز (الكلمات المميّزة والأزرار)",
     colorTag: "لون بطاقة السعر",
     tilesCircles: "دوائر",
+    tilesLogos: "شعارات العلامات",
+    tilesLogosHint: "يظهر كل شعار كاملًا وبنفس الارتفاع في صف واحد في الوسط. الاسم يُقرأ للزوار المكفوفين فقط.",
     viewAllLeads: "إلى أين يذهب «عرض الكل»",
     viewAllEvery: "كل المنتجات",
     bandOn: "شريط بلون خاص على عرض الصفحة",
@@ -5592,7 +5596,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                   src={cropping.src}
                   /* one place picks the shape: «شكل المعرض» / "Tile style" (designer notes: the cropper asked for a shape too, and
                      the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture) */
-                  shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" ? ["original"] : ["tall"]}
+                  shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" || s.settings.style === "logos" ? ["original"] : ["tall"]}
                   out={900}
                   type="image/jpeg"
                   onLive={(image) => edit(i, { image })}
@@ -5615,6 +5619,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.tileLink} />
               </Field>
               {/* its own short text and button (all optional: empty shows nothing); the button needs the link above */}
+              <Blocked when={s.settings.style === "logos"} why={why(lang, `لا يعمل مع «${popT[lang].tilesLogos}» (من «${lx.tilesStyle}»).`, `Doesn\'t work with “${popT[lang].tilesLogos}” (in “${lx.tilesStyle}”).`)}>
               {(["text", "button"] as const).map((k) => {
                 const name = k === "text" ? popT[lang].slideLine : popT[lang].slideButton;
                 const max = k === "text" ? 120 : 40;
@@ -5627,12 +5632,13 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                   </Field>
                 );
               })}
+              </Blocked>
               {/* «صورة كبيرة»: two columns and two rows, so big and small pictures mix */}
-              <Blocked when={s.settings.style === "circles"} why={why(lang, `لا يعمل مع «${popT[lang].tilesCircles}» (من «${lx.tilesStyle}»).`, `Doesn\'t work with “${popT[lang].tilesCircles}” (in “${lx.tilesStyle}”).`)}>
+              <Blocked when={s.settings.style === "circles" || s.settings.style === "logos"} why={why(lang, `لا يعمل مع «${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}» (من «${lx.tilesStyle}»).`, `Doesn\'t work with “${s.settings.style === "logos" ? popT[lang].tilesLogos : popT[lang].tilesCircles}” (in “${lx.tilesStyle}”).`)}>
                 <Toggle on={!!x.big} onChange={(big) => edit(i, { big: big || undefined })} label={popT[lang].tileBig} />
               </Blocked>
               {/* drag the picture to choose which part shows in its frame (the circle, or the tall card) */}
-              {cropping?.key !== x.key && (
+              {cropping?.key !== x.key && s.settings.style !== "logos" && (
                 <Field label={listB[lang].tilePic}>
                   <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.style === "circles" ? "1 / 1" : s.settings.style === "editorial" ? "4 / 3" : "4 / 5"} radius={s.settings.style === "circles" ? "999px" : "12px"} />
                 </Field>
@@ -5655,7 +5661,8 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
       </p>
 
       <Part lang={lang} label={lx.tilesStyle}>
-        <Seg lang={lang} value={s.settings.style ?? "classic"} onChange={(style) => set({ style })} options={[{ key: "classic", label: lx.tilesClassic }, { key: "editorial", label: lx.tilesEditorial }, { key: "circles", label: popT[lang].tilesCircles }]} cols={3} />
+        <Seg lang={lang} value={s.settings.style ?? "classic"} onChange={(style) => set({ style })} options={[{ key: "classic", label: lx.tilesClassic }, { key: "editorial", label: lx.tilesEditorial }, { key: "circles", label: popT[lang].tilesCircles }, { key: "logos", label: popT[lang].tilesLogos }]} cols={2} />
+        {s.settings.style === "logos" && <p className="mt-2 text-xs leading-relaxed text-muted">{popT[lang].tilesLogosHint}</p>}
       </Part>
       {/* where the names sit on the classic tiles: on a dark fade (as before), on a small white label, or under the picture */}
       <Blocked when={(s.settings.style ?? "classic") !== "classic"} why={why(lang, `يعمل فقط مع «${lx.tilesClassic}» (من «${lx.tilesStyle}»).`, `Works only with “${lx.tilesClassic}” (in “${lx.tilesStyle}”).`)}>
