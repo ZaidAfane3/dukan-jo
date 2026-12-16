@@ -303,7 +303,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   /* in the designer the cart is drawn inside the preview: where he is looking (not at the top of the page), and it stays in
      view while he scrolls. Measured against the box the preview scrolls in; the preview may be shown smaller than it is. */
-  const [cartAt, setCartAt] = useState<{ top: number; height: number } | null>(null);
+  const [cartAt, setCartAt] = useState<{ top: number; height: number; left: number; width: number } | null>(null);
   useEffect(() => {
     const el = root.current;
     if (!design || !showCart || !el) return setCartAt(null);
@@ -312,17 +312,33 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const place = () => {
       const r = el.getBoundingClientRect();
       const k = r.width / el.offsetWidth || 1;
-      const view = box ? box.getBoundingClientRect() : { top: 0, height: window.innerHeight };
+      const view = box ? box.getBoundingClientRect() : { top: 0, height: window.innerHeight, left: 0, width: window.innerWidth };
       /* the whole height he can see, but never taller than the page itself */
       const height = Math.min(el.offsetHeight, Math.max(320, view.height / k));
       const top = Math.max(0, Math.min(el.offsetHeight - height, (view.top - r.top) / k));
-      setCartAt({ top, height });
+      /* and the width he can see: the store shown bigger than its box (at 100%) scrolls sideways, and the cart stays in
+         view. What is seen sideways is the part every box around the store that cuts what overflows leaves visible. */
+      let from = 0;
+      let to = window.innerWidth;
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        if (getComputedStyle(a).overflowX === "visible") continue;
+        const b = a.getBoundingClientRect();
+        from = Math.max(from, b.left);
+        to = Math.min(to, b.right);
+      }
+      const width = Math.min(el.offsetWidth, Math.max(320, (to - from) / k));
+      const left = Math.max(0, Math.min(el.offsetWidth - width, (from - r.left) / k));
+      setCartAt({ top, height, left, width });
     };
     place();
-    const on: EventTarget = box ?? window;
-    on.addEventListener("scroll", place, { passive: true });
+    /* any scroll around it (up and down, or sideways), caught on its way down */
+    const on: EventTarget = window;
+    on.addEventListener("scroll", place, { passive: true, capture: true });
     window.addEventListener("resize", place);
-    return () => { on.removeEventListener("scroll", place); window.removeEventListener("resize", place); };
+    /* the preview made bigger or smaller (its zoom sizes the boxes around the store): measured again */
+    const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    for (let a = el.parentElement; sized && a && a !== box; a = a.parentElement) sized.observe(a);
+    return () => { on.removeEventListener("scroll", place, { capture: true }); window.removeEventListener("resize", place); sized?.disconnect(); };
   }, [design, showCart]);
   const cartLines = Object.entries(qty).flatMap(([key, n]) => {
     /* "id~colour|size" (basketKeys.ts): split at the first bar only, so a size whose name has a bar ("S|M") stays whole
@@ -1554,7 +1570,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       {design && showCart && (
         /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added
            (sample products while the store has none, so the cart's design can be seen) */
-        <div className={`absolute inset-x-0 z-[60] ${cartAt ? "" : "top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height } : undefined}>
+        <div className={`absolute z-[60] ${cartAt ? "" : "inset-x-0 top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height, left: cartAt.left, width: cartAt.width } : undefined}>
           <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).filter((p) => p.quantity > 0).slice(0, 2).map((p) => ({ p, qty: 1 }))} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} />
         </div>
       )}
