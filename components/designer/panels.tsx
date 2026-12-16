@@ -36,7 +36,9 @@ import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
 import { LinkPicker, LinkTargets, PictureMover, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
 import { emptyForCustomers, sellsOf } from "../storefront/sections";
-import { usePublicSettings } from "../platformPublic";
+import { storePays, usePublicSettings } from "../platformPublic";
+import { storeArabicOnly } from "../storeEnglish";
+import { orderPays, savedPays } from "../safeOrder";
 import { load as loadInfoPages, type InfoPage } from "../InfoPages";
 import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "../storefront/lightPage";
@@ -5037,7 +5039,38 @@ function FooterLayoutForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefro
         <Seg value={style} onChange={(st) => setCfg((c) => ({ ...c, footer: { ...c.footer, style: st } }))} options={[{ key: "full", label: pp.footerFull }, { key: "simple", label: pp.footerSimple }]} />
       </Part>
       <FooterColumnsForm lang={lang} cfg={cfg} setCfg={setCfg} go={go} />
+      <FooterBottomForm lang={lang} cfg={cfg} setCfg={setCfg} />
     </>
+  );
+}
+
+/* The footer's bottom row: the marks of the ways to pay and a language button (footer.showPays, footer.showLanguage) */
+const footBottomT = {
+  ar: { title: "أسفل التذييل", pays: "إظهار طرق الدفع", paysHint: "تظهر فقط الطرق التي يقبلها متجرك الآن عند الدفع (مثل كليك والدفع عند الاستلام). البطاقة تظهر حين تصبح متاحة.", paysNone: "متجرك لا يقبل أي طريقة دفع الآن، فلن يظهر شيء للعملاء.", lang: "إظهار زر تغيير اللغة", langHint: "زر «English» / «العربية» بجانب طرق الدفع." },
+  en: { title: "Bottom of the footer", pays: "Show the ways to pay", paysHint: "Only the ways your store takes at checkout now show (like CliQ and Cash on delivery). Card shows once it is available.", paysNone: "Your store takes no way to pay right now, so customers see nothing here.", lang: "Show a language button", langHint: "An «English» / «العربية» button beside the ways to pay." },
+} as const;
+function FooterBottomForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
+  const w = footBottomT[lang];
+  const platform = usePublicSettings();
+  const englishOn = platform.store_english.on;
+  const arabicOnly = storeArabicOnly(cfg, englishOn);
+  const takes = orderPays(storePays(platform), savedPays(loadSetup()?.pays));
+  const set = (patch: Partial<StorefrontConfig["footer"]>) => setCfg((c) => ({ ...c, footer: { ...c.footer, ...patch } }));
+  return (
+    <Part lang={lang} label={w.title}>
+      <div className="space-y-4">
+        <div>
+          <Toggle on={!!cfg.footer.showPays} onChange={(showPays) => set({ showPays })} label={w.pays} />
+          <p className="mt-1.5 text-xs leading-relaxed text-muted">{takes.length ? w.paysHint : w.paysNone}</p>
+        </div>
+        <Blocked when={arabicOnly} why={why(lang, `يعمل فقط عند تشغيل «${englishT.ar.title}» في «${dc.ar.rows.nameLogo}».`, `Works only when “${englishT.en.title}” is on in “${dc.en.rows.nameLogo}”.`)}>
+          <div>
+            <Toggle on={!!cfg.footer.showLanguage} onChange={(showLanguage) => set({ showLanguage })} label={w.lang} />
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">{w.langHint}</p>
+          </div>
+        </Blocked>
+      </div>
+    </Part>
   );
 }
 

@@ -454,6 +454,10 @@ export type StorefrontConfig = {
     sizes?: { title?: number; text?: number; name?: number };
     /* The titles of the footer's columns. A title left empty shows the default word. */
     labels?: { pages: Bi; contact: Bi; follow: Bi; licenses: Bi };
+    /* In the footer's bottom row: the marks of the ways to pay the store takes now (its checkout's: never one that is only
+       "coming soon"), and a button that switches the store between Arabic and English (a store with English only). Off by default. */
+    showPays?: boolean;
+    showLanguage?: boolean;
     /* "simple": one row with the name, the links and the copyright line */
     style: "full" | "simple";
     /* Footer colors ("" means a soft tint of the store color) */

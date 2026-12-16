@@ -17,7 +17,8 @@ import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
 import { fontFamily, headingFamily, pageWords } from "./config";
 import { categoriesOf, inCategory, matchCategory, sampleProducts, storeDataReady, useStoreData, type StoreProduct } from "./useStoreData";
-import { cartQty, ORDER_LIMITS, productId, toFils } from "../safeOrder";
+import { cartQty, ORDER_LIMITS, productId, toFils, type Payment } from "../safeOrder";
+import { PaymentMethodIcon } from "../PaymentMethodIcon";
 import { CartPanel, type LostLine } from "./Cart";
 import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
@@ -924,6 +925,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      English for this visitor, and on the public store it is remembered for this store, so he finds it in his language
      when he comes back. A text he wrote in one language only shows in that language only (sections.tsx inLang). In
      the designer it shows where it goes, and a click picks the header as anywhere else. */
+  /* the footer's own language button (footer.showLanguage): a store with English only, like the header's */
+  const footLang = !!config.footer.showLanguage && !onlyArabic;
   const langStore = routed && visitor ? `dukkan-store-lang:${visitor.setup.slug.trim().toLowerCase()}` : "";
   const switchLang = (e: React.MouseEvent) => {
     if (design) return;
@@ -940,7 +943,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   const langPicked = useRef(false);
   useEffect(() => {
-    if (!langStore || !h.showLanguage || langPicked.current) return;
+    if (!langStore || !(h.showLanguage || footLang) || langPicked.current) return;
     langPicked.current = true;
     try {
       const kept = localStorage.getItem(langStore);
@@ -948,7 +951,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     } catch {
       /* storage turned off: the visitor's own language */
     }
-  }, [langStore, h.showLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [langStore, h.showLanguage, footLang]); // eslint-disable-line react-hooks/exhaustive-deps
   const langLabel = lang === "ar" ? "Switch to English" : "التبديل إلى العربية";
   const langButton = (className: string, style?: React.CSSProperties) =>
     h.showLanguage ? (
@@ -1760,7 +1763,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       </main>
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
-      <Footer signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+      <Footer pays={config.footer.showPays ? sells.pays : []} langSwitch={footLang ? <button type="button" onClick={switchLang} lang={lang === "ar" ? "en" : "ar"} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 font-semibold transition hover:opacity-70" style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}><svg aria-hidden viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></svg>{lang === "ar" ? "English" : "العربية"}</button> : null} signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {menu && (
         /* the sidebar opens from the side its button is on (the end, when the name and the menu button sit there) */
@@ -1994,6 +1997,12 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
   ), { onMouseEnter: () => setPaused(true), onMouseLeave: () => setPaused(false) });
 }
 
+/* the ways to pay as the footer's marks name them (the checkout's words, Cart.tsx) */
+const payWords: Record<"en" | "ar", Record<Payment, string>> = {
+  en: { cliq: "CliQ", cash: "Cash on delivery", card: "Card" },
+  ar: { cliq: "كليك", cash: "الدفع عند الاستلام", card: "بطاقة" },
+};
+
 const barNetworks: Network[] = ["instagram", "facebook", "x", "youtube", "snapchat", "tiktok"];
 
 /** Whether a link leads to a category or a product the store no longer has (renamed, deleted or hidden), or to a part
@@ -2063,7 +2072,7 @@ const telegramHref = (s: string) => {
   return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
 };
 
-function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onSection, toCategory, toProduct, reportSlug = "", signup }: { /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
+function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onSection, toCategory, toProduct, reportSlug = "", signup, pays = [], langSwitch = null }: { /* the ways to pay whose marks the bottom row shows (footer.showPays: the checkout's own, sellsOf) */ pays?: Payment[]; /* the button that switches the language (footer.showLanguage) */ langSwitch?: React.ReactNode; /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
@@ -2346,6 +2355,22 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   const bottom = (
     <div className={`flex flex-wrap items-center justify-between gap-2 border-t text-xs ${simple ? "border-sf-text/10" : fc.dark ? "border-white/10" : "border-black/[0.06]"} ${compact ? "px-4 py-4" : "px-8 py-5"}`} style={{ color: dim(55) }}>
       <span>© {new Date().getFullYear()} <bdi>{data.name}</bdi>. {c.rights}</span>
+      {(pays.length > 0 || langSwitch) && (
+        <span className="flex flex-wrap items-center gap-2">
+          {/* the marks of the ways to pay the store takes now, each named for screen readers (CliQ's logo says its name) */}
+          {pays.length > 0 && (
+            <ul className="flex flex-wrap items-center gap-1.5" aria-label={lang === "ar" ? "طرق الدفع" : "Ways to pay"}>
+              {pays.map((k) => (
+                <li key={k} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-2 text-[11px] font-semibold text-[#1f0433] ring-1 ring-black/[0.08]">
+                  <PaymentMethodIcon method={k === "cash" ? "cod" : k} size={18} />
+                  {k === "cliq" ? <span className="sr-only">{payWords[lang].cliq}</span> : <span>{payWords[lang][k]}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {langSwitch}
+        </span>
+      )}
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span>{c.made}</span>
         {reportSlug && <ReportStore slug={reportSlug} lang={lang} />}
