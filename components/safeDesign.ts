@@ -380,7 +380,7 @@ const top: Top = {
     text: messageText, link, color,
   }),
   cards: obj({
-    showName: bool, showCategory: bool, showPrice: bool, showOldPrice: bool, showBadge: bool, showStock: bool, showHeart: bool, showAdd: bool, openPage: bool, showNotes: bool,
+    showName: bool, showCategory: bool, showPrice: bool, showOldPrice: bool, showBadge: bool, showStock: bool, showHeart: bool, showAdd: bool, openPage: bool, showNotes: bool, hoverImage: bool, showBrand: bool, showColours: bool,
     image: oneOf("portrait", "square", "wide"), style: oneOf("shadow", "outline", "flat", "pop"), info: oneOf("stack", "row", "center"), add: oneOf("wide", "plus"), priceColor: color, addColor: color,
   }),
   cart: obj({ style: oneOf(...cartStyles) }),

@@ -2521,8 +2521,8 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       <div>
         <SampleSwitch lang={lang} />
         <p className="mb-2 text-sm font-semibold">{t.cards}</p>
-        {(["showName", "showCategory", "showPrice", "showOldPrice", "showBadge", "showStock", "showAdd"] as const).map((k) => (
-          <Toggle key={k} on={draft.config.cards[k]} onChange={(v) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, [k]: v } } }))} label={t[k]} />
+        {(["showName", "showBrand", "showCategory", "showColours", "showPrice", "showOldPrice", "showBadge", "showStock", "showAdd", "hoverImage"] as const).map((k) => (
+          <Toggle key={k} on={draft.config.cards[k] ?? k === "showColours"} onChange={(v) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, [k]: v } } }))} label={t[k]} />
         ))}
       </div>
       <Part lang={lang} label={lx.cardInfo}>
