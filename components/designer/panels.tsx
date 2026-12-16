@@ -1523,6 +1523,15 @@ function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig
 const footerBlockOf = (field: string): FootBlock =>
   ["phone", "whatsapp", "telegram", "email", "address"].includes(field) || field === "title-contact" ? "contact" : field.startsWith("social") || field === "title-social" ? "social" : field === "licenses" || field === "licenseNumber" || field === "title-licenses" ? "licenses" : field === "title-pages" ? "links" : "layout";
 
+/** A link with no name yet that is sent to a page of the store (one just made from its list too) takes the page's title,
+    each language its own (a title missing in one language leaves that name empty) */
+function pageNames(link: { en: string; ar: string }, to: string): { en?: string; ar?: string } {
+  const m = /^page:(\d+)$/.exec(to);
+  if (!m || link.en.trim() || link.ar.trim()) return {};
+  const page = loadInfoPages().find((p) => p.id === Number(m[1]));
+  return page ? { en: (page.title.en ?? "").trim().slice(0, 30), ar: (page.title.ar ?? "").trim().slice(0, 30) } : {};
+}
+
 /** Puts the cursor in a field of the side panel once it can take it (its part may still be sliding open) */
 function focusField(field: string) {
   let tries = 0;
@@ -4605,7 +4614,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                 {megaOn && <NavDropdownForm lang={lang} link={l} onChange={(menu) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => { if (j !== i) return x; const { menu: _was, ...rest } = x; void _was; return menu ? { ...rest, menu } : rest; }) } }))} />}
                 <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? (l.menu.kind === "links" ? megaWords[lang].viewAllHintLinks : megaWords[lang].viewAllHint) : undefined} force={added === i || (aim?.i === i && aim.to)}>
                   <div data-nav-to={i}>
-                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} />
+                    <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined, ...pageNames(x, to) } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} />
                   </div>
                 </Part>
                 {/* a link can stand out in a color of its own, like a red "Sale" */}
