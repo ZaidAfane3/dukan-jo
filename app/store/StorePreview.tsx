@@ -15,6 +15,7 @@ import type { StoreProduct } from "@/components/storefront/useStoreData";
 import { loadMaintenance } from "@/components/maintenance";
 import { MaintenancePage } from "@/components/MaintenancePage";
 import { OpenStoreButton } from "@/components/StoreStatus";
+import { Notice } from "@/components/StoreNotice";
 import { StoreOpenedGreeting } from "@/components/StoreOpenedPopup";
 import { demoActive } from "@/components/demoSandbox";
 
@@ -43,6 +44,9 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
   const [ready, setReady] = useState(false);
   /* the store paused for maintenance (dashboard): visitors get the "back soon" page, with his message */
   const [paused, setPaused] = useState<string | null>(null);
+  /* closed since its setup ended and never opened yet (maintenance.ts `ready`): visitors get "coming soon", not the
+     maintenance page (server/publicStore.ts) */
+  const [soon, setSoon] = useState(false);
   /* he opened his store here («افتح متجرك الآن»): the congratulations, if it is the first time (StoreOpenedPopup.tsx) */
   const [opened, setOpened] = useState(false);
   /* the starter template came from the server and differs from this browser's copy: a store without a design of its
@@ -94,9 +98,12 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
     setDemo(original || starter || q.get("demo") === "1");
     /* his own store, not a preview of it: paused, it shows the maintenance page instead. Only once it is live: visitors of
        a store that never went live see "coming soon" whether it is paused or not (server/publicStore.ts asks "published"
-       before "paused"), so the maintenance page would not be what they see. */
+       before "paused"), so the maintenance page would not be what they see. Closed since its setup ended and never
+       opened (`ready`), visitors get "coming soon" too, so that is the page he sees. */
     const m = loadMaintenance();
-    setPaused(!preview && !original && !starter && q.get("demo") !== "1" && !demoActive() && storeIsLive() && m.on ? "" : null);
+    const closed = !preview && !original && !starter && q.get("demo") !== "1" && !demoActive() && storeIsLive() && m.on;
+    setPaused(closed && !m.ready ? "" : null);
+    setSoon(closed && m.ready === true);
     setReady(true);
   }, [lang, preview, catalog, templateRev]);
 
@@ -120,6 +127,11 @@ export function StorePreview({ preview = false }: { preview?: boolean }) {
   }, [config.identity.favicon, preview, b.preview, lang]);
 
   if (!ready) return <StoreSkeleton />;
+
+  if (soon) {
+    /* the "coming soon" page his visitors get (app/[slug]/PublicStore.tsx), with his bar on top and "Open your store now" */
+    return <Notice kind="soon" lang={lang} name={loadSetup()?.name?.trim() || defaultStoreName(lang)} ownerAction={<OpenStoreButton lang={lang} onOpened={() => { setSoon(false); setOpened(true); }} />} />;
+  }
 
   if (paused !== null) {
     /* the visitors' page as they see it (no logo: Dukkan's maintenance mark), with his bar on top and "Open your store

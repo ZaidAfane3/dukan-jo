@@ -21,7 +21,7 @@ import { dropUndos, offerUndo, valueUndo } from "./undo";
 import type { Lang } from "./content";
 import { usePageTitle } from "./pageTitle";
 import { sellCheck, sellWords, shipsByDefault, storeLiveNow } from "./ReadyToSell";
-import { useWalletCard } from "./walletCard";
+import { cliqForSell, cliqOffered, gateCliq, useWalletCard } from "./walletCard";
 import { sendNow } from "./serverSync";
 import { StatefulButton, useSaveState } from "./StatefulButton";
 
@@ -457,10 +457,14 @@ export const payWords = {
 export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; id: string; value: Payment[]; onChange: (v: Payment[]) => void; error?: string }) {
   const t = payWords[lang];
   /* CliQ opens with the Silver Dukkan Card (or stays on for a store that had it before the cards): until then it is
-     greyed here, as the checkout and the server refuse it (server/commission.ts) */
+     greyed here, as the checkout and the server refuse it (server/commission.ts). It can be turned on only once the
+     card says it is open (walletCard.ts cliqOffered): not while the card is on its way, nor when it could not be read */
   const card = useWalletCard();
-  const on = storePays(usePublicSettings()).filter((p) => p !== "cliq" || card.open !== false);
+  const dukkanOn = storePays(usePublicSettings());
+  const on = dukkanOn.filter((p) => p !== "cliq" || cliqOffered(card));
   const lockedCliq = card.open === false;
+  /* CliQ greyed only until the card's answer is here: no "not available on Dukkan" under it, Dukkan has it on */
+  const waitingCliq = !lockedCliq && dukkanOn.includes("cliq");
   return (
     <fieldset aria-describedby={`${id}-note`}>
       <legend className="mb-1 text-sm font-semibold">{t.title}<RequiredMark /></legend>
@@ -476,7 +480,7 @@ export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; i
                 <span className="min-w-0">
                   {/* the CliQ logo already says "CliQ": in English the word is left to screen readers, not written twice */}
                   <span className={p === "cliq" && lang === "en" ? "sr-only" : "block text-sm font-semibold"}>{t.names[p]}</span>
-                  {!avail && (
+                  {!avail && !(p === "cliq" && waitingCliq) && (
                     <span className="mt-0.5 block text-xs text-muted">
                       {p === "cliq" && lockedCliq ? (
                         <a href="/wallet" className="underline underline-offset-2 hover:text-fg">
@@ -489,7 +493,7 @@ export function PaysPicker({ lang, id, value, onChange, error }: { lang: Lang; i
                   )}
                 </span>
               </span>
-              <input id={i === 0 ? id : undefined} type="checkbox" role="switch" checked={checked} disabled={!avail} onChange={(e) => onChange(PAYMENTS.filter((x) => (x === p ? e.target.checked : value.includes(x))))} className="peer sr-only" />
+              <input id={i === 0 ? id : undefined} type="checkbox" role="switch" checked={checked} disabled={!avail} onChange={(e) => onChange(PAYMENTS.filter((x) => (x === p ? e.target.checked : value.includes(x)) && !(x === "cliq" && lockedCliq)))} className="peer sr-only" />
               <span aria-hidden dir="ltr" className="relative h-6 w-11 shrink-0 rounded-full bg-fg/20 transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-checked:[&>span]:left-[22px]">
                 <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all" />
               </span>
@@ -512,14 +516,17 @@ function PaysCard() {
   const saving = useSaveState();
   /* the save was stopped: it would leave his live store without a way to pay */
   const [liveBlock, setLiveBlock] = useState(false);
-  const live = orderPays(storePays(platform), pays);
+  /* CliQ counts only once his Dukkan Card opens it, as on the server (walletCard.ts) */
+  const card = useWalletCard();
+  const cliqOpen = cliqForSell(card);
+  const live = gateCliq(orderPays(storePays(platform), pays), cliqOpen);
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     const cur = loadSetup();
     const base: SavedSetup = cur ?? { name: "", description: "", color: "#e67726", phone: "", slug: "", done: Array.from({ length: 6 }, () => false), product: null, shipping: null };
     /* a live store keeps at least one way to pay that is on (the server holds a save to the same rule: app/api/store PUT
        "not-ready"); one Diwan already left without any can still save */
-    if (storeLiveNow() && sellCheck(platform, { ...base, pays }).missing.includes("pay") && !sellCheck(platform, base).missing.includes("pay")) {
+    if (storeLiveNow() && sellCheck(platform, { ...base, pays }, cliqOpen).missing.includes("pay") && !sellCheck(platform, base, cliqOpen).missing.includes("pay")) {
       setLiveBlock(true);
       return;
     }

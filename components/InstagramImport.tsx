@@ -242,6 +242,7 @@ function ImportBox({ lang, status, setStatus, onClose, onImported }: { lang: Lan
     if (!ok) return setProblem(problemOf(r));
     setToken("");
     setPosts(null);
+    setSummary(null);
     setStatus({ ...status, connected: true, username: String(r!.data.username ?? "") });
   };
 
@@ -276,6 +277,8 @@ function ImportBox({ lang, status, setStatus, onClose, onImported }: { lang: Lan
     const start = Date.now();
     const s: Summary = { added: 0, skipped: 0, failed: 0, why: [], stopped: null };
     const done = new Set<string>();
+    /* the saved token stopped working on the way (expired or taken back), or the account was unlinked meanwhile */
+    let lost: string | null = null;
     setProgress({ done: 0, total: ids.length });
     for (let i = 0; i < ids.length; i += IMPORT_BATCH) {
       const batch = ids.slice(i, i + IMPORT_BATCH);
@@ -301,7 +304,9 @@ function ImportBox({ lang, status, setStatus, onClose, onImported }: { lang: Lan
         const why = problemOf(r);
         /* Instagram no longer takes the token, or Diwan switched the import off: the rest can't go either */
         s.failed += ids.length - i;
-        s.stopped = why === "token" ? "expired" : why;
+        if (why === "token" || why === "not-connected") lost = why;
+        /* that one is said by the line above the token field (as load() does), not again in the summary */
+        s.stopped = lost ? null : why;
         setProgress({ done: ids.length, total: ids.length });
         break;
       }
@@ -321,6 +326,11 @@ function ImportBox({ lang, status, setStatus, onClose, onImported }: { lang: Lan
     }
     setSummary(s);
     setProgress(null);
+    /* as in load(): back to the token field, so he can paste a new one, with what got in before it stopped above it */
+    if (lost) {
+      setStatus({ ...status, connected: false, username: undefined });
+      setProblem(lost === "token" ? "expired" : null);
+    }
     busy.current = false;
   };
 
@@ -330,6 +340,16 @@ function ImportBox({ lang, status, setStatus, onClose, onImported }: { lang: Lan
   const fmt = merchantMoney;
   const cur = productsCopy[lang].currency;
   const picked = open.filter((p) => chosen.has(p.id)).length;
+  /* what an import did; shown above the token field too when the token stopped working on the way */
+  const summaryBox = (summary: Summary) => (
+    <div className="space-y-2 rounded-2xl bg-soft px-5 py-4" role="status">
+      <p className="font-bold">{t.doneTitle}</p>
+      <p className="text-sm">{t.summary(summary)}</p>
+      {summary.why.map((w) => <p key={w} className="text-sm text-muted">{t.why[w]}</p>)}
+      {summary.stopped && <p className="text-sm text-rose-700">{t.errors[summary.stopped] ?? t.errors.other}</p>}
+      {summary.added > 0 && <p className="text-sm text-muted">{t.hiddenNote} {t.afterNote}</p>}
+    </div>
+  );
   const errorLine = problem && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{t.errors[problem] ?? t.errors.other}</p>;
 
   const footer = !status.connected ? (
@@ -361,6 +381,7 @@ function ImportBox({ lang, status, setStatus, onClose, onImported }: { lang: Lan
       <div className="space-y-4">
         {!status.connected ? (
           <>
+            {summary && summaryBox(summary)}
             <p className="text-sm text-muted">{t.intro}</p>
             <div>
               <label htmlFor="ig-token" className="mb-1 block text-sm font-semibold">{t.tokenLabel}</label>
@@ -394,13 +415,7 @@ function ImportBox({ lang, status, setStatus, onClose, onImported }: { lang: Lan
             </div>
             {errorLine}
             {summary ? (
-              <div className="space-y-2 rounded-2xl bg-soft px-5 py-4" role="status">
-                <p className="font-bold">{t.doneTitle}</p>
-                <p className="text-sm">{t.summary(summary)}</p>
-                {summary.why.map((w) => <p key={w} className="text-sm text-muted">{t.why[w]}</p>)}
-                {summary.stopped && <p className="text-sm text-rose-700">{t.errors[summary.stopped] ?? t.errors.other}</p>}
-                {summary.added > 0 && <p className="text-sm text-muted">{t.hiddenNote} {t.afterNote}</p>}
-              </div>
+              summaryBox(summary)
             ) : loading || posts === null ? (
               loading && <p className="py-10 text-center text-sm text-muted" aria-busy="true">{t.loading}</p>
             ) : posts.length === 0 ? (

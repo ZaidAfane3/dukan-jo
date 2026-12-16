@@ -177,7 +177,8 @@ export const DIWAN_SCHEMA = `
   CREATE INDEX IF NOT EXISTS ticket_pictures_message ON ticket_pictures (message_id) WHERE message_id IS NOT NULL;
   /* close_request (added 2026-12-15): the ticket is the merchant's request to close his account (Settings > Close
      account, app/api/account/close). One open at a time per account: a second is refused until staff resolve or close
-     the first (or the merchant closes it in Support). */
+     the first (or the merchant closes it in Support). An old request opened again while a newer one is open becomes an
+     ordinary ticket (server/closeRequest.ts), so a reply or Reopen on it is never refused by the index. */
   ALTER TABLE tickets ADD COLUMN IF NOT EXISTS close_request BOOLEAN NOT NULL DEFAULT false;
   CREATE UNIQUE INDEX IF NOT EXISTS tickets_one_close_request ON tickets (account_id) WHERE close_request AND status NOT IN ('resolved', 'closed');
 

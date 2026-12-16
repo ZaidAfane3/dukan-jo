@@ -57,10 +57,23 @@ const words = {
     sub: "Customers who added products and didn't finish. A reminder at the right time brings many of them back.",
     period: "Period",
     waiting: "Sales waiting in carts",
-    leftSome: "{n} carts your customers left, {k} never got a reminder.",
-    leftAll: "{n} carts your customers left, and every one got a reminder.",
+    /* the counts take their counted form (counted(): one, two, few, many); {k} in leftSome is leftK's form of the carts
+       never reminded */
+    leftSome: {
+      one: "1 cart your customers left, and it never got a reminder.",
+      two: "{n} carts your customers left, {k} never got a reminder.",
+      few: "{n} carts your customers left, {k} never got a reminder.",
+      many: "{n} carts your customers left, {k} never got a reminder.",
+    },
+    leftK: { one: "{n}", two: "{n}", few: "{n}", many: "{n}" },
+    leftAll: {
+      one: "1 cart your customers left, and it got a reminder.",
+      two: "{n} carts your customers left, and both got a reminder.",
+      few: "{n} carts your customers left, and every one got a reminder.",
+      many: "{n} carts your customers left, and every one got a reminder.",
+    },
     leftNone: "No carts left in this period.",
-    remindAll: "Remind all {n} now",
+    remindAll: { one: "Remind 1 cart now", two: "Remind both now", few: "Remind all {n} now", many: "Remind all {n} now" },
     allDone: "Every cart got a reminder",
     auto: "Automatic reminders",
     ringLabel: "{p}% of carts came back",
@@ -83,13 +96,13 @@ const words = {
     remind: "Remind",
     again: "Remind again",
     reminded: "Reminded",
-    remindedN: "Reminded ×{n}",
+    remindedN: { one: "Reminded ×{n}", two: "Reminded ×{n}", few: "Reminded ×{n}", many: "Reminded ×{n}" },
     sentTitle: "Reminder sent",
     sentLine: "{name} · an email in your store's name",
-    allTitle: "{n} reminders sent",
+    allTitle: { one: "1 reminder sent", two: "{n} reminders sent", few: "{n} reminders sent", many: "{n} reminders sent" },
     allLine: "Each customer got an email in your store's name",
     /* «remind all» goes on in the background (one email every second or so): said when it starts, or is still going */
-    allStarted: "Sending {n} reminders",
+    allStarted: { one: "Sending 1 reminder", two: "Sending {n} reminders", few: "Sending {n} reminders", many: "Sending {n} reminders" },
     allGoing: "One by one, in your store's name. The list updates as they go.",
     allRunning: "Reminders are already being sent",
     empty: "No abandoned carts",
@@ -101,18 +114,29 @@ const words = {
     more: "Show more",
     moreLoading: "Loading…",
     moreFail: "More carts couldn't load. Check your connection and try again.",
-    showing: "Showing {n} of {m} carts. Search and filters look at the carts shown.",
+    /* counted by {m}, the period's carts */
+    showing: {
+      one: "Showing {n} of 1 cart. Search and filters look at the carts shown.",
+      two: "Showing {n} of {m} carts. Search and filters look at the carts shown.",
+      few: "Showing {n} of {m} carts. Search and filters look at the carts shown.",
+      many: "Showing {n} of {m} carts. Search and filters look at the carts shown.",
+    },
     recovered: "Recovered: order #{n}",
     sending: "Sending…",
     whatsapp: "WhatsApp: coming soon",
     whatsappTip: "This customer left only a mobile number. Reminders by WhatsApp are coming soon.",
     maxed: "3 reminders sent",
     maxedTip: "A cart gets at most 3 reminders.",
-    waitMin: "Again in {n} min",
-    waitHours: "Again in {n} h",
+    waitMin: { one: "Again in {n} min", two: "Again in {n} min", few: "Again in {n} min", many: "Again in {n} min" },
+    waitHours: { one: "Again in {n} h", two: "Again in {n} h", few: "Again in {n} h", many: "Again in {n} h" },
     waitTip: "One reminder a day per cart, once the customer has left it for an hour.",
     stub: "Email isn't set up on this server: the reminder was written to the server's console instead, nothing was sent.",
-    missed: "{n} couldn't be reminded: {why}",
+    missed: {
+      one: "1 cart couldn't be reminded: {why}",
+      two: "{n} carts couldn't be reminded: {why}",
+      few: "{n} carts couldn't be reminded: {why}",
+      many: "{n} carts couldn't be reminded: {why}",
+    },
     why: {
       "no-sender": "Email isn't set up yet, so the reminder couldn't be sent.",
       failed: "The email couldn't be sent. Try again later.",
@@ -136,10 +160,21 @@ const words = {
     sub: "عملاء أضافوا منتجات ولم يكملوا الطلب. تذكير في الوقت المناسب يعيد كثيرًا منهم.",
     period: "الفترة",
     waiting: "مبيعات تنتظر في السلات",
-    leftSome: "{n} سلات تركها عملاؤك، {k} منها لم يصلها أي تذكير.",
-    leftAll: "{n} سلات تركها عملاؤك، وكلها وصلها تذكير.",
+    leftSome: {
+      one: "سلة واحدة تركها عملاؤك، ولم يصلها أي تذكير.",
+      two: "سلتان تركهما عملاؤك، {k} منهما لم يصلها أي تذكير.",
+      few: "{n} سلات تركها عملاؤك، {k} منها لم يصلها أي تذكير.",
+      many: "{n} سلة تركها عملاؤك، {k} منها لم يصلها أي تذكير.",
+    },
+    leftK: { one: "واحدة", two: "اثنتان", few: "{n}", many: "{n}" },
+    leftAll: {
+      one: "سلة واحدة تركها عملاؤك، ووصلها تذكير.",
+      two: "سلتان تركهما عملاؤك، وكلتاهما وصلها تذكير.",
+      few: "{n} سلات تركها عملاؤك، وكلها وصلها تذكير.",
+      many: "{n} سلة تركها عملاؤك، وكلها وصلها تذكير.",
+    },
     leftNone: "لا سلات متروكة في هذه الفترة.",
-    remindAll: "ذكّر الـ{n} الآن",
+    remindAll: { one: "ذكّر السلة الآن", two: "ذكّر السلتين الآن", few: "ذكّر الـ{n} الآن", many: "ذكّر الـ{n} الآن" },
     allDone: "كل السلات وصلها تذكير",
     auto: "التذكيرات التلقائية",
     ringLabel: "عادت {p}% من السلات",
@@ -162,12 +197,12 @@ const words = {
     remind: "ذكّر",
     again: "ذكّر مرة أخرى",
     reminded: "ذُكِّر",
-    remindedN: "ذُكِّر {n} مرات",
+    remindedN: { one: "ذُكِّر مرة", two: "ذُكِّر مرتين", few: "ذُكِّر {n} مرات", many: "ذُكِّر {n} مرة" },
     sentTitle: "أُرسل التذكير",
     sentLine: "{name} · بريد إلكتروني باسم متجرك",
-    allTitle: "أُرسلت {n} تذكيرات",
+    allTitle: { one: "أُرسل تذكير واحد", two: "أُرسل تذكيران", few: "أُرسلت {n} تذكيرات", many: "أُرسل {n} تذكيرًا" },
     allLine: "وصل كل عميل بريد باسم متجرك",
-    allStarted: "جارٍ إرسال {n} تذكيرات",
+    allStarted: { one: "جارٍ إرسال تذكير واحد", two: "جارٍ إرسال تذكيرين", few: "جارٍ إرسال {n} تذكيرات", many: "جارٍ إرسال {n} تذكيرًا" },
     allGoing: "واحدًا تلو الآخر باسم متجرك، والقائمة تتحدّث أثناء الإرسال.",
     allRunning: "التذكيرات قيد الإرسال الآن",
     empty: "لا توجد سلات متروكة",
@@ -178,18 +213,28 @@ const words = {
     more: "عرض المزيد",
     moreLoading: "جارٍ التحميل…",
     moreFail: "تعذّر تحميل المزيد من السلات. تحقّق من اتصالك وحاول مجددًا.",
-    showing: "يظهر {n} من {m} سلة. البحث والتصفية يشملان السلات الظاهرة.",
+    showing: {
+      one: "يظهر {n} من سلة واحدة. البحث والتصفية يشملان السلات الظاهرة.",
+      two: "يظهر {n} من سلتين. البحث والتصفية يشملان السلات الظاهرة.",
+      few: "يظهر {n} من {m} سلات. البحث والتصفية يشملان السلات الظاهرة.",
+      many: "يظهر {n} من {m} سلة. البحث والتصفية يشملان السلات الظاهرة.",
+    },
     recovered: "استُردت: الطلب رقم {n}",
     sending: "جارٍ الإرسال…",
     whatsapp: "واتساب: قريبًا",
     whatsappTip: "ترك هذا العميل رقم جواله فقط. التذكير عبر واتساب قريبًا.",
     maxed: "أُرسلت 3 تذكيرات",
     maxedTip: "تحصل السلة على 3 تذكيرات كحد أقصى.",
-    waitMin: "مجددًا بعد {n} دقيقة",
-    waitHours: "مجددًا بعد {n} ساعة",
+    waitMin: { one: "مجددًا بعد دقيقة", two: "مجددًا بعد دقيقتين", few: "مجددًا بعد {n} دقائق", many: "مجددًا بعد {n} دقيقة" },
+    waitHours: { one: "مجددًا بعد ساعة", two: "مجددًا بعد ساعتين", few: "مجددًا بعد {n} ساعات", many: "مجددًا بعد {n} ساعة" },
     waitTip: "تذكير واحد في اليوم لكل سلة، بعد أن يتركها العميل ساعة.",
     stub: "البريد غير مفعّل على هذا الخادم: كُتب التذكير في سجل الخادم بدلًا من إرساله، ولم يُرسل شيء.",
-    missed: "تعذّر تذكير {n}: {why}",
+    missed: {
+      one: "تعذّر تذكير سلة واحدة: {why}",
+      two: "تعذّر تذكير سلتين: {why}",
+      few: "تعذّر تذكير {n} سلات: {why}",
+      many: "تعذّر تذكير {n} سلة: {why}",
+    },
     why: {
       "no-sender": "لم يُفعّل إرسال البريد بعد، فلم يُرسل التذكير.",
       failed: "تعذّر إرسال البريد. حاول لاحقًا.",
@@ -274,6 +319,15 @@ function TT({ d, tint, size = 20, fill }: { d: string; tint: string; size?: numb
 /** An amount as the mock-up writes it: two decimals, thousands with commas, Latin digits */
 const money = (n: number) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ""));
+/* which counted form a number takes, as Arabic counts (components/notifications.ts remindAllText): 1, 2, 3 to 10, and
+   11 and up (by the last two digits: 103 is "few"). English uses "one" for 1 and the same words for the rest */
+type Form = "one" | "two" | "few" | "many";
+const formOf = (n: number): Form => {
+  const rest = n % 100;
+  return n === 1 ? "one" : n === 2 ? "two" : rest >= 3 && rest <= 10 ? "few" : "many";
+};
+/** A count in its counted form (the page's words), {n} filled with it, and any other {name} from `v` */
+const counted = (w: Record<Form, string>, n: number, v: Record<string, string | number> = {}) => fill(w[formOf(n)], { n, ...v });
 /* a cart's heat: left today, this week, or longer ago (by its last change) */
 const heatOf = (hours: number): Heat => (hours <= 24 ? "hot" : hours <= 24 * 7 ? "warm" : "cold");
 
@@ -441,19 +495,19 @@ export function AbandonedCarts() {
   const ago = (h: number) => {
     if (h < 24) {
       const n = Math.max(1, Math.floor(h));
-      return ar ? (n <= 1 ? "قبل ساعة" : n === 2 ? "قبل ساعتين" : `قبل ${n}${n <= 10 ? " ساعات" : " ساعة"}`) : n <= 1 ? "1 hour ago" : `${n} hours ago`;
+      return ar ? (n <= 1 ? "قبل ساعة" : n === 2 ? "قبل ساعتين" : `قبل ${n}${formOf(n) === "few" ? " ساعات" : " ساعة"}`) : n <= 1 ? "1 hour ago" : `${n} hours ago`;
     }
     const d = Math.round(h / 24);
-    return ar ? (d === 1 ? "أمس" : d === 2 ? "قبل يومين" : `قبل ${d}${d <= 10 ? " أيام" : " يومًا"}`) : d === 1 ? "Yesterday" : `${d} days ago`;
+    return ar ? (d === 1 ? "أمس" : d === 2 ? "قبل يومين" : `قبل ${d}${formOf(d) === "few" ? " أيام" : " يومًا"}`) : d === 1 ? "Yesterday" : `${d} days ago`;
   };
-  const pieces = (n: number) => (ar ? (n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : `${n} منتجات`) : `${n} ${n === 1 ? "product" : "products"}`);
+  const pieces = (n: number) => (ar ? (n === 1 ? "منتج واحد" : n === 2 ? "منتجان" : `${n} ${formOf(n) === "few" ? "منتجات" : "منتجًا"}`) : `${n} ${n === 1 ? "product" : "products"}`);
   /* the first product's name, and how many more ("" when it is the only one). Apart, so the name (typed by the merchant,
      in either language) is isolated from the words around it and never swaps places with them */
   const firstOf = (c: Cart): [string, string] => {
     const names = c.lines.length ? c.lines.map((x) => x.name) : c.products;
     const o = names.length - 1;
     if (o <= 0) return [names[0] ?? "", ""];
-    return [names[0], ar ? (o === 1 ? " ومنتج آخر" : o === 2 ? " ومنتجان آخران" : ` و${o} منتجات أخرى`) : ` + ${o} more`];
+    return [names[0], ar ? (o === 1 ? " ومنتج آخر" : o === 2 ? " ومنتجان آخران" : formOf(o) === "few" ? ` و${o} منتجات أخرى` : ` و${o} منتجًا آخر`) : ` + ${o} more`];
   };
   const nameOf = (c: Cart) => c.name || c.contact;
 
@@ -529,7 +583,7 @@ export function AbandonedCarts() {
       const ids = all.filter((c) => !c.reminders).map((c) => c.id);
       setSampleSent((s) => ({ ...s, ...Object.fromEntries(ids.map((id) => [id, (s[id] ?? 0) + 1])) }));
       setStill(true);
-      return say(fill(t.allTitle, { n: ids.length }), t.allLine);
+      return say(counted(t.allTitle, ids.length), t.allLine);
     }
     setSendingAll(true);
     const res = await merchantCall("/api/abandoned-carts/remind-all", "POST", { range });
@@ -538,7 +592,7 @@ export function AbandonedCarts() {
       setStill(true);
       /* sendingAll stays on: the watch below follows it to its end */
       if (res.data.result === "running") return say(t.allRunning, t.allGoing, 4000);
-      return say(fill(t.allStarted, { n: Number(run.queued) || 0 }), t.allGoing, 5000);
+      return say(counted(t.allStarted, Number(run.queued) || 0), t.allGoing, 5000);
     }
     setSendingAll(false);
     say(t.why[res ? String(res.data.result ?? "") : "offline"] ?? t.why.offline, undefined, 4000);
@@ -550,10 +604,10 @@ export function AbandonedCarts() {
     const why = t.why[String(run.why ?? "")] ?? t.why.failed;
     if (run.stub === true) return say(t.stub, undefined, 6000);
     /* nothing sent and nothing missed: it found no cart left to remind */
-    if (!sent) return say(missed ? fill(t.missed, { n: missed, why }) : t.allDone, undefined, 5000);
+    if (!sent) return say(missed ? counted(t.missed, missed, { why }) : t.allDone, undefined, 5000);
     /* the bell's line ("A reminder was sent to 12 carts") is worded when drawn, in the bell's language: notifications.ts */
     pushNotification("remindAllSent", { n: String(sent) });
-    return say(fill(t.allTitle, { n: sent }), missed ? fill(t.missed, { n: missed, why }) : t.allLine, missed ? 6000 : 3200);
+    return say(counted(t.allTitle, sent), missed ? counted(t.missed, missed, { why }) : t.allLine, missed ? 6000 : 3200);
   };
   const sayRunRef = useRef(sayRun);
   useEffect(() => {
@@ -602,7 +656,7 @@ export function AbandonedCarts() {
     if (c.reminders >= 3) return { label: t.maxed, tip: t.maxedTip, can: false };
     if (c.canRemind) return { label, can: !sendingAll };
     const min = c.nextAt && now ? Math.max(1, Math.ceil((new Date(c.nextAt).getTime() - now) / 60_000)) : 1;
-    return { label: min < 60 ? fill(t.waitMin, { n: min }) : fill(t.waitHours, { n: Math.ceil(min / 60) }), tip: t.waitTip, can: false };
+    return { label: min < 60 ? counted(t.waitMin, min) : counted(t.waitHours, Math.ceil(min / 60)), tip: t.waitTip, can: false };
   };
 
   /* Download the carts shown, as the mock-up names its columns and the file */
@@ -628,7 +682,11 @@ export function AbandonedCarts() {
   const R = 46;
   const L = 2 * Math.PI * R;
   const firstLoad = !tour && (!live || (loading && carts === null));
-  const leftLine = top.open ? fill(top.notReminded ? t.leftSome : t.leftAll, { n: top.open, k: top.notReminded }) : t.leftNone;
+  const leftLine = top.open
+    ? top.notReminded
+      ? counted(t.leftSome, top.open, { k: counted(t.leftK, top.notReminded) })
+      : counted(t.leftAll, top.open)
+    : t.leftNone;
   const filters: Filter[] = ["all", "hot", "not", "sent"];
 
   return (
@@ -689,7 +747,7 @@ export function AbandonedCarts() {
                     top.remindable > 0 && (
                       <button type="button" className="cz-hb cz-all" onClick={() => void remindAll()} disabled={sendingAll} aria-busy={sendingAll}>
                         <Ico d={P.send} size={16} />
-                        {sendingAll ? t.sending : fill(t.remindAll, { n: top.remindable })}
+                        {sendingAll ? t.sending : counted(t.remindAll, top.remindable)}
                       </button>
                     )
                   ) : (
@@ -824,7 +882,7 @@ export function AbandonedCarts() {
                           {c.reminders > 0 && (
                             <span className="cz-sent">
                               <Ico d={P.check} size={14} />
-                              {c.reminders > 1 ? fill(t.remindedN, { n: c.reminders }) : t.reminded}
+                              {c.reminders > 1 ? counted(t.remindedN, c.reminders) : t.reminded}
                             </span>
                           )}
                           {c.recovered ? (
@@ -850,7 +908,7 @@ export function AbandonedCarts() {
               {/* more carts than one page: how many are shown, and the next page */}
               {!tour && carts && next && (
                 <div className="mt-4 flex flex-col items-center gap-2 text-center">
-                  <p className="text-xs text-muted" aria-live="polite">{fill(t.showing, { n: carts.length, m: Math.max(stats.count, carts.length) })}</p>
+                  <p className="text-xs text-muted" aria-live="polite">{counted(t.showing, Math.max(stats.count, carts.length), { n: carts.length, m: Math.max(stats.count, carts.length) })}</p>
                   <button type="button" onClick={() => void loadMore()} disabled={moreLoading} className="cz-exp">
                     {moreLoading ? t.moreLoading : t.more}
                   </button>

@@ -24,6 +24,19 @@ function MaintenanceMark() {
   );
 }
 
+/** The slim bar on top when the merchant looks at the page his visitors get instead of his store (this page, or the
+    "coming soon" notice of a store never opened yet, StoreNotice.tsx Notice): it says so, with a way back to the
+    dashboard */
+export function OwnerBar({ lang }: { lang: Lang }) {
+  const w = words[lang];
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-brand-dark px-4 py-2.5 text-center text-sm text-white">
+      <span>{w.owner}</span>
+      <Link href="/dashboard" className="rounded-lg bg-brand-light px-3 py-1 text-xs font-bold text-brand-dark transition hover:bg-brand-pale">{w.back}</Link>
+    </div>
+  );
+}
+
 /** What visitors see while the store is not live: Dukkan's own "under maintenance" page, with a maintenance mark (never
     the store's logo), "We'll be back soon", the merchant's message when he wrote one, and the store's name as plain
     small text, in the visitor's language. Below it "Open your store now": to Dukkan's sign-up for visitors.
@@ -34,12 +47,7 @@ export function MaintenancePage({ lang, name, message, owner = false, ownerActio
   const w = words[lang];
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-page text-fg">
-      {owner && (
-        <div role="status" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-brand-dark px-4 py-2.5 text-center text-sm text-white">
-          <span>{w.owner}</span>
-          <Link href="/dashboard" className="rounded-lg bg-brand-light px-3 py-1 text-xs font-bold text-brand-dark transition hover:bg-brand-pale">{w.back}</Link>
-        </div>
-      )}
+      {owner && <OwnerBar lang={lang} />}
       <main className="grid flex-1 place-items-center px-5 py-16">
         <div className="w-full max-w-md text-center">
           <MaintenanceMark />

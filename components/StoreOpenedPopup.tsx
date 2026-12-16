@@ -18,6 +18,7 @@ import { ShareMenu } from "./ShareMenu";
 import { storeAddress, storeUrl } from "./siteAddress";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { storeIsLive } from "./storefront/storage";
+import { cliqOffered, useWalletCard } from "./walletCard";
 import "./storeOpened.css";
 
 /* The congratulations his store gets once, the first time it is open to customers after every setup step is done (owner,
@@ -149,8 +150,10 @@ export function StoreOpenedGreeting() {
 export function StoreOpenedPopup({ lang, slug, name, href, chosen, onClose }: Shown & { lang: Lang; onClose: () => void }) {
   const w = words[lang];
   const url = storeUrl(slug);
-  /* the ways his customers can pay now: the ones he chose that Dukkan has on (as his checkout offers them) */
-  const pays = orderPays(storePays(usePublicSettings()), chosen) as StorePay[];
+  /* the ways his customers can pay now: the ones he chose that Dukkan has on (as his checkout offers them), CliQ only once
+     his Dukkan Card opens it (walletCard.ts cliqOffered), as the server gates it */
+  const card = useWalletCard();
+  const pays = orderPays(storePays(usePublicSettings()), chosen).filter((p) => p !== "cliq" || cliqOffered(card)) as StorePay[];
   /* the tab's one pop-up place (MerchantPopup.tsx): Dukkan's pop-ups wait until this one is closed */
   useEffect(() => {
     const took = !popupSlot.open;

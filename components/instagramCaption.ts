@@ -23,12 +23,15 @@ const AMOUNT = String.raw`(\d{1,7}(?:[.,]\d{1,3})?)`;
 /* Jordan's dinar as people write it: JD, JOD, J.D, دينار (أردني), دنانير, د.أ */
 const CURRENCY = String.raw`(?:(?<![A-Za-z])(?:JOD|JD|J\.D\.?)(?![A-Za-z])|دنانير|دينار(?:${H}أردني)?|د\.?[^\S\r\n]?أ(?![\p{L}]))`;
 const PRICE_WORD = String.raw`(?:(?<![A-Za-z])price(?![A-Za-z])|السعر|سعره|سعرها|بسعر)`;
-/* the ways a price is written: the amount before the currency, after it, or after the word "price" / «السعر» */
-const PRICE_PATTERNS = [
-  new RegExp(`${AMOUNT}${H}${CURRENCY}`, "giu"),
-  new RegExp(`${CURRENCY}${H}[:：]?${H}${AMOUNT}`, "giu"),
-  new RegExp(`${PRICE_WORD}${H}[:：\\-–]?${H}${AMOUNT}`, "giu"),
-];
+/* the ways a price is written, in one pattern read once from left to right: after the word "price" / «السعر» (with
+   the currency after it, if any), the amount before the currency, or after it. One pass, so a currency word belongs to
+   one amount only: in "35 JD 50ml" or «فستان 25 دينار 3 ألوان» the JD / «دينار» is 35's / 25's, and the 50 / 3 after it
+   is no second price. The amount is in group 1, 2 or 3 (priceAmount). */
+const PRICE = new RegExp(
+  `${PRICE_WORD}${H}[:：\\-–]?${H}${AMOUNT}(?:${H}${CURRENCY})?|${AMOUNT}${H}${CURRENCY}|${CURRENCY}${H}[:：]?${H}${AMOUNT}`,
+  "giu",
+);
+const priceAmount = (m: RegExpMatchArray) => m[1] ?? m[2] ?? m[3] ?? "";
 /* in a name, what is left around a price taken out of it (marked PRICE_MARK): the word that leads to it ("Price:",
    «السعر», «بسعر», «بـ», "for", "at") and the «فقط» / "only" after it, so «عطر بسعر 20 دينار فقط» is «عطر» */
 const PRICE_MARK = "\u0000";
@@ -55,12 +58,9 @@ const plain = (s: string) => latin(s);
 export function captionPrice(caption: string): number | null {
   const text = plain(caption);
   const found = new Set<number>();
-  for (const re of PRICE_PATTERNS) {
-    re.lastIndex = 0;
-    for (const m of text.matchAll(re)) {
-      const n = amountOf(m[1]);
-      if (n !== null && n > 0) found.add(n);
-    }
+  for (const m of text.matchAll(PRICE)) {
+    const n = amountOf(priceAmount(m));
+    if (n !== null && n > 0) found.add(n);
   }
   return found.size === 1 ? [...found][0] : null;
 }
@@ -71,7 +71,7 @@ export function captionPrice(caption: string): number | null {
 function nameOf(line: string, price: boolean): string {
   let t = plain(line).replace(HASHTAG, "$1").replace(EMOJI, " ");
   if (price) {
-    for (const re of PRICE_PATTERNS) t = t.replace(re, PRICE_MARK);
+    t = t.replace(PRICE, PRICE_MARK);
     t = t.replace(PRICE_AROUND, " ");
   }
   t = t.replace(/\s+/g, " ").replace(/^[\s\-–—|:：•·*.,،/]+|[\s\-–—|:：•·*,،/]+$/gu, "");

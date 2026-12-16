@@ -1,5 +1,6 @@
 import { answer, readJson, tooManyFor } from "@/server/auth";
 import { onceByKey } from "@/server/onceKey";
+import { YIELD_CLOSE_REQUEST } from "@/server/closeRequest";
 import { ticketChanged } from "@/server/ticketEvents";
 import { addMessage, checkPictures, inTransaction, merchantRoute, merchantStatus, pictureRoom, pictureRoomAnswer, ticketNumber } from "@/server/tickets";
 import { cleanLines, visibleLength } from "@/components/safe";
@@ -8,7 +9,8 @@ import { ACCOUNT_LIMITS } from "@/components/safeAccount";
 export const dynamic = "force-dynamic";
 
 /** The merchant answers on one of his tickets: { message, pictures[] }. The ticket waits for Dukkan again (a solved or
-    closed ticket opens again). */
+    closed ticket opens again; an old account-closing request opened so while a newer one is open becomes an ordinary
+    ticket: server/closeRequest.ts). */
 export const POST = merchantRoute(async (req, me, ctx) => {
   const number = ticketNumber(ctx.params.number);
   if (!number) return answer({ result: "none" }, 404);
@@ -27,7 +29,7 @@ export const POST = merchantRoute(async (req, me, ctx) => {
       const room = await pictureRoom(c, me.id, pictures);
       if (room !== "ok") return { room };
       const { rows } = await c.query(
-        `UPDATE tickets SET status = 'waiting_dukkan', updated_at = now() WHERE number = $1 AND account_id = $2 RETURNING id, status`,
+        `UPDATE tickets SET status = 'waiting_dukkan', ${YIELD_CLOSE_REQUEST}, updated_at = now() WHERE number = $1 AND account_id = $2 RETURNING id, status`,
         [number, me.id],
       );
       if (!rows[0]) return null;

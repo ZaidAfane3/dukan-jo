@@ -2,6 +2,7 @@ import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
 import { notify } from "@/server/notify";
 import { audit, staffRoute } from "@/server/staff";
+import { YIELD_CLOSE_REQUEST } from "@/server/closeRequest";
 import { ticketChanged } from "@/server/ticketEvents";
 import { addMessage, inTransaction, PRIORITIES, STATUSES, staffList, ticketNumber, type DbStatus } from "@/server/tickets";
 
@@ -64,7 +65,9 @@ export const GET = staffRoute("tickets", async (req, staff, ctx) => {
 });
 
 /** Changes a ticket's status, priority or assignee: { status?, priority?, assignee?: staff id | null }. Each change is a
-    line in the conversation (solved or closed is shown to the merchant and sent to his bell) and in the activity log. */
+    line in the conversation (solved or closed is shown to the merchant and sent to his bell) and in the activity log. An
+    old account-closing request moved back to an open status while a newer one is open becomes an ordinary ticket
+    (server/closeRequest.ts). */
 export const PATCH = staffRoute("tickets", async (req, staff, ctx) => {
   const number = ticketNumber(ctx.params.number);
   const body = await readJson(req, 2000);
@@ -94,8 +97,9 @@ export const PATCH = staffRoute("tickets", async (req, staff, ctx) => {
     const was = t.assignee_id ? String(t.assignee_id) : "";
     if (assignee !== undefined && assignee !== was) changes.assignee = { from: was || null, to: assignee || null };
     if (!Object.keys(changes).length) return { t, changes };
+    const reopens = !!changes.status && status !== "resolved" && status !== "closed";
     await c.query(
-      `UPDATE tickets SET status = COALESCE($2, status), priority = COALESCE($3, priority),
+      `UPDATE tickets SET status = COALESCE($2, status), priority = COALESCE($3, priority),${reopens ? ` ${YIELD_CLOSE_REQUEST},` : ""}
               assignee_id = CASE WHEN $4::boolean THEN $5::bigint ELSE assignee_id END, updated_at = now()
         WHERE id = $1`,
       [t.id, changes.status ? status : null, changes.priority ? priority : null, !!changes.assignee, assignee || null],

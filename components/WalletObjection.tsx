@@ -44,6 +44,10 @@ type T = (ar: string, en: string) => string;
 type Step = 1 | 2 | 3;
 type Pick = { reason: ObjectionReason | ""; claimed: string };
 
+/** The most orders one objection disputes: the server's limit (app/api/wallet/objection/route.ts ORDERS_MAX), so a pick
+    past it is stopped here, with tooMany's words, instead of refused on sending */
+const ORDERS_MAX = 100;
+
 const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join("");
 const HOUR = 3_600_000;
 
@@ -185,8 +189,13 @@ export function ObjectionPage() {
   const flagged = lines.filter((x) => picks.has(x.n));
   const flaggedAmount = flagged.reduce((n, x) => n + x.fee, 0);
   const flaggable = (x: TapeLine) => !x.objected && x.fee > 0;
+  /* «you can object to at most 100 orders in one objection» (the page's limit, or the one the server answered) */
+  const tooMany = (max: number) =>
+    `${t("يمكنك الاعتراض على ", "You can object to at most ")}${ordersText(max, lang)}${t(" كحد أقصى في الاعتراض الواحد.", " in one objection.")}`;
 
   const toggle = (n: number, on: boolean) => {
+    /* one more past the limit: not picked, and he is told why */
+    if (on && !picks.has(n) && picks.size >= ORDERS_MAX) return setError(tooMany(ORDERS_MAX));
     setError("");
     setPicks((m) => {
       const next = new Map(m);
@@ -269,6 +278,13 @@ export function ObjectionPage() {
           `${t("لم تعد هذه الطلبات عليها عمولة (أُرجعت أو لم تعد مُسلَّمة)، فأزلناها من اعتراضك: ", "These orders no longer carry commission (refunded or no longer delivered), so we took them out of your objection: ")}${nums}`,
         );
         void load();
+        return;
+      }
+      /* more orders than one objection takes (the server's limit, if it ever differs from the page's): back to picking */
+      if (why === "too-many-orders") {
+        setConfirming(false);
+        setStep(2);
+        setError(tooMany(Number(r?.data?.max) || ORDERS_MAX));
         return;
       }
       setError(

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { brandName } from "./content";
 import { MaintenanceArt } from "./MaintenanceArt";
+import { OwnerBar } from "./MaintenancePage";
 import { usePrefs } from "./Prefs";
 import { isStoreAddress } from "./safe";
 import { usePageTitle } from "./pageTitle";
@@ -24,14 +25,17 @@ const notices = {
   },
 };
 
-/* A short, polite page in place of a store that can't be shown: suspended by Dukkan, or not open yet */
-export function Notice({ kind, name, lang }: { kind: keyof typeof notices; name?: string; lang: "en" | "ar" }) {
+/* A short, polite page in place of a store that can't be shown: suspended by Dukkan, or not open yet.
+   `ownerAction`: the merchant looks at his own store not opened yet (app/store/StorePreview.tsx): the same page his
+   visitors get, with the owner's bar on top (MaintenancePage.tsx OwnerBar) and this (his "Open your store now") under it */
+export function Notice({ kind, name, lang, ownerAction }: { kind: keyof typeof notices; name?: string; lang: "en" | "ar"; ownerAction?: ReactNode }) {
   const w = notices[kind][lang];
   /* the tab says what happened in the visitor's language ("This store is unavailable · Dukkan"), like the missing and
      moved pages; a store not open yet keeps its own name there */
   usePageTitle(name?.trim() || `${w.title} · ${brandName(lang)}`);
   return (
     <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex min-h-screen flex-col bg-[#f6f5f2] text-brand-ink">
+      {ownerAction && <OwnerBar lang={lang} />}
       <main className="grid flex-1 place-items-center px-5 py-16">
         <div className="w-full max-w-md text-center">
           {name?.trim() && <p className="text-lg font-extrabold"><bdi>{name}</bdi></p>}
@@ -39,6 +43,7 @@ export function Notice({ kind, name, lang }: { kind: keyof typeof notices; name?
           {kind === "soon" && <MaintenanceArt className="mt-6" />}
           <h1 className="mt-6 text-3xl font-extrabold tracking-tight sm:text-4xl">{w.title}</h1>
           <p className="mx-auto mt-3 max-w-sm leading-relaxed text-brand-ink/70">{w.body}</p>
+          {ownerAction}
         </div>
       </main>
       <footer className="pb-8 text-center text-xs text-brand-ink/60">
