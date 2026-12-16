@@ -2123,7 +2123,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       <PartFlat.Provider value={true}>
         <ProductsPageNote lang={lang} kind={s.type} />
         {s.type === "featured" && (
-          <ProductChecklist lang={lang} ids={s.settings.productIds ?? []} onChange={(productIds) => onChange({ ...s, settings: { ...s.settings, productIds } })} hint={t.form.featuredHint} empty={t.form.featuredEmpty} />
+          <ProductChecklist lang={lang} ids={s.settings.productIds ?? []} onChange={(productIds) => onChange({ ...s, settings: { ...s.settings, productIds } })} hint={t.form.featuredHint} empty={t.form.featuredEmpty} shows={{ n: s.settings.count, label: t.form.count }} />
         )}
         {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } } as SectionConfig), t.form.title, false, "title", titleLook)}
         <Part lang={lang} label={t.form.count}>
@@ -3766,7 +3766,7 @@ function ProductsPageNote({ lang, kind }: { lang: Lang; kind: "discounts" | "fea
   );
 }
 
-function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: Lang; ids: number[]; onChange: (ids: number[]) => void; hint?: string; empty?: string; title?: string }) {
+function ProductChecklist({ lang, ids, onChange, hint, empty, title, shows }: { lang: Lang; ids: number[]; onChange: (ids: number[]) => void; hint?: string; empty?: string; title?: string; /* how many the block shows (its number of products, and that setting's name): fewer than he picked is said */ shows?: { n: number; label: string } }) {
   const t = dc[lang].form;
   const a = dc[lang].actions;
   const [q, setQ] = useState("");
@@ -3817,7 +3817,14 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: L
             <p className="mt-2 text-xs font-semibold text-primary">
               {live.length} {t.collectionPicked}
             </p>
-            <ul className="mt-2 max-h-64 divide-y divide-fg/10 overflow-y-auto rounded-xl border border-fg/10">
+            {/* fewer shown than picked: the last ones wait, said (designer notes: they disappeared without a word) */}
+            {shows && shows.n < live.length && (
+              <p role="status" className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">
+                {lang === "ar" ? `يظهر أول ${shows.n} فقط من ${arCount(live.length, "منتجات", "منتجًا")} اخترتها. زِد «${shows.label}» لتظهر كلها.` : `Only the first ${shows.n} of the ${live.length} products you picked show. Raise “${shows.label}” to show them all.`}
+              </p>
+            )}
+            {q.trim() && shown.length === 0 && <p className="mt-2 rounded-xl bg-soft px-3 py-3 text-xs text-muted">{lang === "ar" ? `لا توجد منتجات تطابق «${q.trim()}».` : `No products match “${q.trim()}”.`}</p>}
+            <ul className={`mt-2 max-h-64 divide-y divide-fg/10 overflow-y-auto rounded-xl border border-fg/10 ${q.trim() && shown.length === 0 ? "hidden" : ""}`}>
               {shown.map((p) => {
                 const order = live.indexOf(p.id);
                 return (
@@ -3922,7 +3929,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
       </Part>
       <ProductRowsFields lang={lang} value={s.settings} base={s.settings.columns} onChange={(patch) => set(patch as Partial<CollectionEl["settings"]>)} />
 
-      <ProductChecklist lang={lang} ids={ids} onChange={(productIds) => set({ productIds })} />
+      <ProductChecklist lang={lang} ids={ids} onChange={(productIds) => set({ productIds })} shows={{ n: s.settings.count, label: t.collectionLimit }} />
     </>
   );
 }
