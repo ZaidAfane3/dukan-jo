@@ -9,7 +9,7 @@ import { LEVEL_NAMES, SHIP_LEVELS, type ShipLevel } from "../diwan/platformSetti
 import { CountUp, hourWords, SpeedArt, SpeedChoice } from "../ShipSpeed";
 import { jordanMobile } from "../phone";
 import { checkCheckout, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
-import { cleanCoupon, discountType, parseList, type Coupon, type CouponRefusal } from "../records";
+import { cleanCoupon, COUPON_CODE, discountType, parseList, type Coupon, type CouponRefusal } from "../records";
 import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
 import { phoneDigits } from "../records";
@@ -491,6 +491,27 @@ function keepAttempt(slug: string, v: { key: string; fp: string } | null, prev: 
   }
 }
 
+/* The code he applied, kept in this tab for the visit (one per store) like the rest of the cart, so a reload doesn't
+   forget it. It is only a reminder: on the next page it is checked by the server again (applyRemoteCoupon), as if
+   typed, and its minimum against the basket. */
+const couponStore = (slug: string) => `dukkan-coupon:${slug.trim().toLowerCase()}`;
+function keptCoupon(slug: string): string {
+  try {
+    const v = sessionStorage.getItem(couponStore(slug)) ?? "";
+    return COUPON_CODE.test(v) ? v : "";
+  } catch {
+    return "";
+  }
+}
+function keepCoupon(slug: string, code: string) {
+  try {
+    if (code) sessionStorage.setItem(couponStore(slug), code);
+    else sessionStorage.removeItem(couponStore(slug));
+  } catch {
+    /* storage turned off: the code holds until the page is left */
+  }
+}
+
 /* `pickup`: the merchant lets customers collect the order, so checkout offers it and then asks no city or address */
 /* `orderTo`: the public store (app/[slug]) at this link name. The order is sent to Bastah's server
    (POST /api/public/store/<link>/orders), which prices it again from the store's saved products (the stock is taken once it is confirmed) and
@@ -593,6 +614,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       if (d) setForm((f) => ({ ...f, ...d }));
       /* he gave only his email last time: the email stays his choice */
       if (d && !d.phone?.trim() && d.email?.trim()) setContact("email");
+      /* the code he applied before the reload, checked again */
+      const code = keptCoupon(orderTo);
+      if (code) {
+        setCouponText(code);
+        void applyRemoteCoupon(code, true);
+      }
       return;
     }
     /* an order was on its way when the page was left: its details come back as they were sent, so sending it again
@@ -753,6 +780,19 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const [couponText, setCouponText] = useState("");
   const [coupon, setCoupon] = useState("");
   const [couponErr, setCouponErr] = useState<CouponRefusal | null>(null);
+  /* the public store: the code taken is kept for the visit (keptCoupon); removed, used by an order, or refused when it
+     was checked again after a reload, it goes */
+  const keptCode = useRef("");
+  useEffect(() => {
+    if (!orderTo) return;
+    if (coupon) {
+      keepCoupon(orderTo, coupon);
+      keptCode.current = coupon;
+    } else if (keptCode.current || couponErr) {
+      keepCoupon(orderTo, "");
+      keptCode.current = "";
+    }
+  }, [orderTo, coupon, couponErr]);
 
   /* each amount on its own, as on the product cards (parts.tsx money): a whole one whole ("22"), any other with two
      decimals ("18.50"), whatever the amounts next to it */
