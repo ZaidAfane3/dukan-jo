@@ -1209,7 +1209,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           type="button"
           disabled={needSize}
           onClick={() => ctx.buyNow?.(p, count, size ?? undefined, chosen?.id)}
-          className={`inline-flex w-full items-center justify-center gap-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] disabled:cursor-not-allowed disabled:opacity-50 ${s.now}`}
+          className={`inline-flex w-full items-center justify-center gap-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-35 ${s.now}`}
         >
           {buyNow[ctx.lang].trim() || w.buyNow}
         </button>
@@ -3547,7 +3547,7 @@ const contactWords = {
     needName: "Write your name.", needWay: "Write your email or your phone, so the store can reply.", badEmail: "Enter a valid email, like name@example.com",
     badPhone: "Enter a valid phone number.", needMessage: "Write your message.", sending: "Sending…",
     error: "Your message couldn't be sent. Check your connection and try again.", slow: "Too many messages. Wait a few minutes and try again.",
-    closed: "This store isn't taking messages right now.", preview: "This is a preview, so nothing was sent. Messages from your live store come to your notifications and your email.",
+    closed: "This store isn't taking messages right now.", preview: "Preview only: on your live store, this message would come to your notifications and your email.",
     another: "Send another message",
   },
   ar: {
@@ -3556,7 +3556,7 @@ const contactWords = {
     needName: "اكتب اسمك.", needWay: "اكتب بريدك أو هاتفك ليرد عليك المتجر.", badEmail: "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com",
     badPhone: "اكتب رقم هاتف صحيحًا.", needMessage: "اكتب رسالتك.", sending: "جارٍ الإرسال…",
     error: "تعذّر إرسال رسالتك. تأكّد من اتصالك وحاول مرة أخرى.", slow: "رسائل كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
-    closed: "هذا المتجر لا يستقبل رسائل حاليًا.", preview: "هذه معاينة، لذلك لم يُرسل شيء. الرسائل من متجرك المنشور تصلك في الإشعارات وعلى بريدك.",
+    closed: "هذا المتجر لا يستقبل رسائل حاليًا.", preview: "معاينة فقط: في متجرك المنشور تصلك هذه الرسالة في الإشعارات وعلى بريدك.",
     another: "أرسل رسالة أخرى",
   },
 };

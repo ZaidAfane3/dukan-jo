@@ -2737,7 +2737,9 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       </Part>
       <div data-section="productPage">
       {/* opens by itself when the page menu shows the product page */}
-      <Part lang={lang} force={attn === "productPage"} label={productPageT[lang].title} hint={productPageT[lang].hint} onOpen={() => product?.(true)} onClose={() => product?.(false)}>
+      <Part lang={lang} force={attn === "productPage"} label={productPageT[lang].title} onOpen={() => product?.(true)} onClose={() => product?.(false)}>
+        {/* the looks' hint above the looks, so it doesn't read as the "Buy it now" switch's under them */}
+        <p className="mb-2 text-xs text-muted">{productPageT[lang].hint}</p>
         <div className="grid grid-cols-2 gap-2">
           {productPageStyles.map((r) => (
             <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: r } } }))} aria-pressed={(draft.config.productPage?.style ?? "classic") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.productPage?.style ?? "classic") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
