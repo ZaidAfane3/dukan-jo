@@ -16,6 +16,7 @@ import { storeArabicOnly } from "../storeEnglish";
 import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
 import { StorefrontTheme } from "../storefront/StorefrontTheme";
 import { DesignerSkeleton } from "../StoreSkeletons";
+import { DESIGN_NOW, DESIGN_NOW_PARAM, type DesignNow } from "../storefront/designNow";
 import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady } from "../storefront/storage";
 import { defaultConfig, dropPageLinks, headingFamily, type PicEdit, type SectionMove } from "../storefront/config";
 import { Canvas } from "./Canvas";
@@ -790,6 +791,19 @@ export function Designer() {
     if (dirty && draft && !readOnly && keepWork(draft)) setSaved(JSON.stringify(draft));
   }), [dirty, draft, readOnly]);
 
+  /* The Preview button's tab (app/store/StorePreview.tsx, /preview?draft=1) shows the design as it is here now, his
+     unsaved changes too (owner's rule: Preview shows what he sees in the designer; nothing goes live before Save): that
+     tab reads it from this window, which opened it, once as it opens. Nothing is saved or sent for it. */
+  const designNow = useRef<DesignNow | null>(null);
+  useEffect(() => {
+    const host = window as Window & { [DESIGN_NOW]?: () => DesignNow | null };
+    const read = () => designNow.current;
+    host[DESIGN_NOW] = read;
+    return () => {
+      if (host[DESIGN_NOW] === read) delete host[DESIGN_NOW];
+    };
+  }, []);
+
   /* Closing the tab or reloading with unsaved changes asks first. */
   useEffect(() => {
     if (!dirty) return;
@@ -1367,6 +1381,13 @@ export function Designer() {
   const canSave = notReadyToOpen ? dirty : dirty || (live && !isOpen);
 
   const colorOk = HEX.test(draft.identity.color) ? draft.identity.color : undefined;
+  /* what the Preview tab shows: the design as it is here now, saved or not (see showNowInPreview) */
+  designNow.current = {
+    config: draft.config,
+    store: { name: draft.identity.name, description: (lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? "", color: colorOk, phone: draft.identity.phone },
+    ...(draft.pages ? { pages: draft.pages } : {}),
+    sample,
+  };
   const railBtn = (key: Tab, label: string, ic: React.ReactNode) => (
     <button
       type="button"
@@ -1754,7 +1775,17 @@ export function Designer() {
             Changing it keeps the changes not saved yet. (On a phone it is in the "more" menu.) */}
         <span className="hidden shrink-0 sm:block"><LangSwitch /></span>
 
-        <a href="/preview" target="_blank" rel="noreferrer" aria-label={t.previewBtn} className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-fg/15 px-2.5 text-sm font-semibold transition hover:bg-soft sm:px-3">
+        <a
+          href="/preview"
+          target="_blank"
+          rel="noreferrer"
+          /* opened by this page, so the preview can read the design as it is here now (unsaved changes too); a blocked
+             window, or a middle click, opens the saved store as before */
+          onClick={(e) => {
+            if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            if (window.open(`/preview?${DESIGN_NOW_PARAM}=1`, "_blank")) e.preventDefault();
+          }}
+          aria-label={t.previewBtn} className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-fg/15 px-2.5 text-sm font-semibold transition hover:bg-soft sm:px-3">
           {railIcons.eye}
           <span className="hidden sm:inline lg:hidden xl:inline">{t.previewBtn}</span>
         </a>

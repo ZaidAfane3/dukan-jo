@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "@/components/Prefs";
 import { StorefrontTheme } from "@/components/storefront/StorefrontTheme";
 import { defaultConfig, type StorefrontConfig } from "@/components/storefront/config";
@@ -19,10 +19,17 @@ import { StoreOpenedGreeting } from "@/components/StoreOpenedPopup";
 import { demoActive } from "@/components/demoSandbox";
 import { usePublicSettings } from "@/components/platformPublic";
 import { storeArabicOnly } from "@/components/storeEnglish";
+import { designFromOpener, type DesignNow } from "@/components/storefront/designNow";
+import { setDesignerPages } from "@/components/InfoPages";
 
 const banner = {
   en: { title: "Your store is under construction", body: "All you have to do is finish the launch steps today to start your journey with Bastah.", button: "Finish the launch steps", preview: "Preview" },
   ar: { title: "متجرك حاليًا قيد الإنشاء", body: "كل ما عليك هو إتمام خطوات التدشين اليوم لبدء رحلتك في التجارة مع بسطة.", button: "استكمل خطوات التدشين", preview: "معاينة" },
+};
+/* the line over a preview opened from the designer: what it shows is not on the store yet */
+const nowWords = {
+  en: "A preview of your design as it is in the designer, unsaved changes included. Your customers see them once you press Save changes.",
+  ar: "معاينة لتصميمك كما هو في المصمم، مع التعديلات غير المحفوظة. يراها زبائنك بعد أن تضغط «حفظ التغييرات».",
 };
 
 /* The merchant's store as visitors see it: his saved design with the products he has added. Like the public store, the
@@ -53,6 +60,12 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   /* closed since its setup ended and never opened yet (maintenance.ts `ready`): visitors get "coming soon", not the
      maintenance page (server/publicStore.ts) */
   const [soon, setSoon] = useState(false);
+  /* opened by the designer's Preview button: the design as it is there now, unsaved changes too (designNow.ts), read once
+     as the page opens (undefined: not read yet) */
+  const fromDesigner = useRef<DesignNow | null | undefined>(undefined);
+  const [now, setNow] = useState<DesignNow | null>(null);
+  /* the store is live: "under construction" is no longer true, so its bar goes */
+  const [live, setLive] = useState(false);
   /* he opened his store here («افتح متجرك الآن»): the congratulations, if it is the first time (StoreOpenedPopup.tsx) */
   const [opened, setOpened] = useState(false);
   /* his own store with English off (Diwan's store_english on): Arabic only, as his customers see it; never the sample
@@ -109,6 +122,23 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
     if (saved) {
       setConfig(composeDesign(loadConfig(), saved.look));
       setShowcase({});
+      setReady(true);
+      return;
+    }
+    if (fromDesigner.current === undefined) fromDesigner.current = preview ? designFromOpener() : null;
+    const drawn = fromDesigner.current;
+    setLive(storeIsLive());
+    if (drawn) {
+      /* his pages as the designer has them (never saved from here: this tab writes nothing) */
+      if (drawn.pages) {
+        const pages = drawn.pages;
+        setDesignerPages(() => pages, () => {});
+      }
+      setConfig(drawn.config);
+      setNow(drawn);
+      setDemo(drawn.sample);
+      setPaused(null);
+      setSoon(false);
       setReady(true);
       return;
     }
@@ -172,7 +202,12 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
   return (
     <div className="min-h-screen bg-white">
       {opened && <StoreOpenedGreeting />}
-      {preview && <PreviewBanner b={b} />}
+      {preview && !live && <PreviewBanner b={b} />}
+      {now && (
+        <p role="status" className="bg-brand-dark px-5 py-2.5 text-center text-sm font-semibold text-white">
+          {nowWords[lang]}
+        </p>
+      )}
       {/* Like a real website, the store fills the browser; its content keeps a comfortable width in the middle
           (StorefrontTheme STORE_COLUMN) */}
       <div className="bg-white">
@@ -180,7 +215,7 @@ export function StorePreview({ preview = false, address }: { preview?: boolean; 
           <StorefrontTheme addressed config={config} products={showcase.products} store={showcase.name ? { name: showcase.name, color: showcase.color } : undefined} />
         ) : (
           /* his store in Arabic only (English off) shows here as his customers see it (components/storeEnglish.ts) */
-          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyArabic={arabicOnly} />
+          <StorefrontTheme addressed config={config} owner={!demo} sample={demo} onlyArabic={arabicOnly} store={now?.store} />
         )}
       </div>
     </div>
