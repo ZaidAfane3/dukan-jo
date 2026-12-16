@@ -88,6 +88,8 @@ function mp4BoxesFew(b: Uint8Array, top: Box[]): boolean {
 
 /* what may stand at the top of an MP4 or QuickTime file */
 const MP4_TOP = new Set(["ftyp", "moov", "mdat", "free", "skip", "wide", "uuid", "meta", "moof", "mfra", "sidx", "styp", "pdin", "prft", "emsg", "ssix", "udta", "junk"]);
+/* any other top-level box: a plain name (letters and digits); never a second ftyp or moov, which are counted below */
+const MP4_OTHER = /^[a-z][a-z0-9]{3}$/i;
 /* an HEIC or AVIF photo starts like an MP4; its brand tells them apart */
 const STILL_BRANDS = /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1|avif|avis)$/;
 
@@ -96,7 +98,9 @@ function mp4Boxes(b: Uint8Array): { top: Box[]; moov: Box; moovKids: Box[] } | n
   if (!top || top[0]?.type !== "ftyp") return null;
   const ftyp = top[0];
   if (ftyp.end - ftyp.start < 16 || ftyp.end - ftyp.start > 1024 || STILL_BRANDS.test(ascii(b, ftyp.body, 4))) return null;
-  if (top.some((x) => !MP4_TOP.has(x.type)) || !mp4BoxesFew(b, top)) return null;
+  /* a box of its own that some recorders add at the top (Windows' screen recorder writes "beam") is allowed when its name
+     is a plain four-letter one, as players skip what they don't know; stripMp4 blanks it, so nothing inside is kept */
+  if (top.some((x) => !MP4_TOP.has(x.type) && !MP4_OTHER.test(x.type)) || !mp4BoxesFew(b, top)) return null;
   const moovs = top.filter((x) => x.type === "moov");
   if (moovs.length !== 1 || !top.some((x) => x.type === "mdat" || x.type === "moof")) return null;
   const moov = moovs[0];
@@ -227,7 +231,8 @@ function stripMp4(src: Uint8Array): Uint8Array | null {
   /* a fragmented video (moof) keeps its samples' places in each fragment, not in the track's tables: its metadata
      tracks can't be found byte for byte, so they stay (phones and cameras don't write fragmented files) */
   const fragmented = parsed.top.some((x) => x.type === "moof");
-  for (const x of parsed.top) if (MP4_HIDDEN.has(x.type)) blank(x);
+  /* the hidden boxes, and any top-level box a player has no use for (a recorder's own, see mp4Boxes) */
+  for (const x of parsed.top) if (MP4_HIDDEN.has(x.type) || !MP4_TOP.has(x.type)) blank(x);
   for (const x of parsed.moovKids) {
     if (x.type === "udta" || x.type === "meta") blank(x);
     if (x.type !== "trak") continue;

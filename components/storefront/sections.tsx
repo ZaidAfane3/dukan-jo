@@ -2430,6 +2430,13 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
 
 /* ---------------- Promo banners: text and a button laid over a picture ---------------- */
 
+/* A banner title's size: the size he chose, made smaller only when the banner is too narrow for it (two or three side by
+   side, or a phone), so words are never cut at the edge or broken in the middle. `share` is how much of the banner's width
+   one big letter may take (cqi: the banner is a size container); a long title gets a little smaller still, so its lines stay
+   inside the banner's height too (60 letters at the full size rose over the banner's top). */
+const fitTitle = (px: number, share: number, title = "") => `min(${px}px, ${+(share * Math.min(1, Math.sqrt(24 / Math.max(1, title.length)))).toFixed(2)}cqi)`;
+const titleWrap: React.CSSProperties = { overflowWrap: "normal", wordBreak: "normal", hyphens: "manual" };
+
 function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
   const list = s.items ?? [];
@@ -2473,7 +2480,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
             // eslint-disable-next-line @next/next/no-img-element
             <img {...imgLoad} {...pictureProps(b.image, bannerSizes)} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" style={picStyle(b.pos)} />
           );
-          const shell = `relative isolate overflow-hidden rounded-[var(--sf-r)] ${sizeClass}`;
+          const shell = `relative isolate overflow-hidden rounded-[var(--sf-r)] [container-type:inline-size] ${sizeClass}`;
           /* no picture (or he removed his): the default Bastah look, in the store's own color, whatever theme is on */
           const plain = ctx.data.color || "#ae72ff";
           /* it fades into the Lavender tint #dcc6ff (it was the pale orange #fbd9bf, before that mint); bannerSurface in footerColors.ts mirrors this */
@@ -2500,7 +2507,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
             const pillStyle = { background: dark, color: b.accent ? onBtn(b.accent) : hex(ink) ? onColor(ink) : "#ffffff" };
             const pill = "mt-5 inline-flex w-fit items-center rounded-full px-5 py-2 text-sm font-bold transition hover:-translate-y-0.5";
             return (
-              <div key={n} className={`relative flex items-center justify-between gap-4 overflow-hidden ${ctx.compact ? "min-h-[220px] p-5" : "min-h-[300px] p-8"}`} style={{ background: cardBg, color: ink, ...surfaceInk(ctx, cardBg), border: `2px solid ${ink}`, borderRadius: "var(--sf-r2)", gridColumn: cardMode && !ctx.compact && list.length % 2 === 1 && n === list.length - 1 ? "1 / -1" : undefined }}>
+              <div key={n} className={`relative flex items-center justify-between gap-4 overflow-hidden [container-type:inline-size] ${ctx.compact ? "min-h-[220px] p-5" : "min-h-[300px] p-8"}`} style={{ background: cardBg, color: ink, ...surfaceInk(ctx, cardBg), border: `2px solid ${ink}`, borderRadius: "var(--sf-r2)", gridColumn: cardMode && !ctx.compact && list.length % 2 === 1 && n === list.length - 1 ? "1 / -1" : undefined }}>
                 {(() => {
                   const pics = [b.image, ...(b.images ?? [])].filter((x, k) => (k === 0 ? true : !!x));
                   /* Three or more pictures on a wide screen: some at the left end, the text in the middle, the rest at the right end */
@@ -2514,7 +2521,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                           <Say>{eyebrow}</Say>
                         </p>
                       )}
-                      {title && <h3 className="mt-1 font-extrabold leading-none" style={{ fontFamily: b.font && b.font !== "default" ? displayFamily[b.font] : "var(--sf-heading)", color: ownC(b.titleColor) || ink, fontSize: scaled(b.titleSize ?? 64, ctx.compact) , ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
+                      {title && <h3 className="mt-1 font-extrabold leading-none" style={{ fontFamily: b.font && b.font !== "default" ? displayFamily[b.font] : "var(--sf-heading)", color: ownC(b.titleColor) || ink, fontSize: fitTitle(scaled(b.titleSize ?? 64, ctx.compact), 9, title), ...titleWrap, ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
                       {text && <p className="mt-2 leading-relaxed" style={{ color: ownC(b.textColor) || ink, fontSize: b.textSize ?? 15, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                       {button &&
                         (go ? (
@@ -2594,7 +2601,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                 >
                   {eyebrow && <p className="text-xs tracking-wide" style={{ fontFamily: small, color: ownC(b.eyebrowColor) || (b.accent && !ownC(b.accent) ? "inherit" : accentWords), fontSize: b.textSize ? Math.round(b.textSize * 0.8) : b.textFont && b.textFont !== "default" ? 20 : undefined , ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
                   {title && (
-                    <h3 className="mt-1 leading-tight" style={{ fontFamily: family, fontWeight: 700, color: ownC(b.titleColor) || "inherit", fontSize: scaled(b.titleSize ?? 84, ctx.compact) , ...tx(b.styles?.title) }}>
+                    <h3 className="mt-1 leading-tight" style={{ fontFamily: family, fontWeight: 700, color: ownC(b.titleColor) || "inherit", fontSize: fitTitle(scaled(b.titleSize ?? 84, ctx.compact), 10, title), ...titleWrap, ...tx(b.styles?.title) }}>
                       <Say>{title}</Say>
                     </h3>
                   )}
@@ -2625,8 +2632,9 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
               {photo}
               <span aria-hidden className={`absolute inset-0 -z-10 ${middle ? "bg-black/40" : "bg-gradient-to-t from-black/65 via-black/15 to-transparent"}`} />
               <div className={`flex h-full flex-col p-6 ${middle ? "items-center justify-center text-center" : "justify-end"}`} style={{ color: words }}>
-                {middle && eyebrow && <p className={`mb-2 font-bold drop-shadow ${/[؀-ۿ]/.test(eyebrow) ? "" : "uppercase tracking-[0.18em]"}`} style={{ color: ownC(b.eyebrowColor) || "inherit", fontSize: b.eyebrowSize ? scaled(b.eyebrowSize, ctx.compact) : 13, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
-                {title && <h3 className="font-extrabold leading-tight drop-shadow" style={{ fontFamily: displayFamily[b.font ?? "default"], color: ownC(b.titleColor) || "inherit", fontSize: scaled(b.titleSize ?? 84, ctx.compact) , ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
+                {/* the small line above the title, in every text place (it showed only in the middle before) */}
+                {eyebrow && <p className={`mb-2 font-bold drop-shadow ${/[؀-ۿ]/.test(eyebrow) ? "" : "uppercase tracking-[0.18em]"}`} style={{ color: ownC(b.eyebrowColor) || "inherit", fontSize: b.eyebrowSize ? scaled(b.eyebrowSize, ctx.compact) : 13, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
+                {title && <h3 className="font-extrabold leading-tight drop-shadow" style={{ fontFamily: displayFamily[b.font ?? "default"], color: ownC(b.titleColor) || "inherit", fontSize: fitTitle(scaled(b.titleSize ?? 84, ctx.compact), 13, title), ...titleWrap, ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
                 {text && <p className={`mt-1.5 max-w-[85%] text-sm leading-relaxed opacity-90 ${middle ? "drop-shadow" : ""}`}><Say>{text}</Say></p>}
                 {button &&
                   (go ? (
@@ -3089,8 +3097,19 @@ export function CategoryPage({ name, items, ctx, onBack }: { name: string; items
 
 /* ---------------- Notes ribbon: a dark strip of short words ---------------- */
 
+/* The words strip: the words slide across in one line, over and over (stopping while the mouse is over it), the way the add
+   list promises; or they stand still, wrapping onto more lines if needed. Its size is his (big words for a bold band). */
+const RIBBON_SIZE = 18;
 function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["settings"]; ctx: Ctx }) {
   const words = ribbonWords(s.items ?? [], ctx.lang, ctx.sells);
+  const [still, setStill] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const on = () => setStill(q.matches);
+    on();
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
   if (!words.length) {
     if (!ctx.design) return null;
     return (
@@ -3101,10 +3120,45 @@ function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["set
       </section>
     );
   }
+  const own = s.size ?? RIBBON_SIZE;
+  /* a phone shows big words a little smaller, like the other big titles */
+  const size = ctx.compact ? (own > 24 ? Math.round(own * 0.6) : Math.max(13, own - 3)) : own;
+  const pad = ctx.compact ? "px-4 py-3" : size > 40 ? "px-8 py-7" : "px-8 py-5";
+  const moving = s.motion !== "still" && !still;
+  /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
+  const color = legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background));
+  const look: React.CSSProperties = { fontFamily: "var(--sf-heading)", fontSize: size, lineHeight: 1.25 };
+  if (moving) {
+    const chars = words.reduce((n, w) => n + w.length + 3, 0);
+    const pace = { slow: 1.6, normal: 1, fast: 0.6 }[s.speed ?? "normal"];
+    /* enough copies to fill a wide screen; each half is the same, so sliding by half starts over without a jump. Big words
+       take longer, so they pass at the same pace as small ones */
+    const reps = Math.max(2, Math.ceil(60 / Math.max(1, chars)));
+    const half = (k: string) => (
+      /* each half reads in the store's direction (word 1 then word 2 from the right in Arabic); the halves sit side by side */
+      <div key={k} dir={ctx.lang === "ar" ? "rtl" : "ltr"} className="flex shrink-0 items-center" aria-hidden={k !== "a"}>
+        {Array.from({ length: reps }, (_, r) => words.map((w, i) => (
+          <span key={`${r}-${i}`} className="flex items-center whitespace-nowrap">
+            <span className="px-[0.75em]"><Say>{w}</Say></span>
+            <span aria-hidden className="opacity-50">✦</span>
+          </span>
+        )))}
+      </div>
+    );
+    return (
+      <section style={{ ...bleed(), background: s.background, color }}>
+        <div dir="ltr" className={`dk-ticker overflow-hidden tracking-[0.06em] ${ctx.compact ? "py-3" : size > 40 ? "py-7" : "py-5"}`} style={look}>
+          <div className={`dk-marquee flex w-max ${ctx.lang === "ar" ? "dk-marquee-rev" : ""}`} style={{ "--dk-d": `${Math.round(Math.max(14, chars * reps * 0.45 * Math.max(1, size / RIBBON_SIZE)) * pace)}s` } as React.CSSProperties}>
+            {half("a")}
+            {half("b")}
+          </div>
+        </div>
+      </section>
+    );
+  }
   return (
-    /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
-    <section style={{ ...bleed(), background: s.background, color: legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background)) }}>
-      <div className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 tracking-[0.06em] ${ctx.compact ? "px-4 py-3 text-[15px]" : "px-8 py-5 text-[18px]"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+    <section style={{ ...bleed(), background: s.background, color }}>
+      <div className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 tracking-[0.06em] ${pad}`} style={look}>
         {words.map((w, i) => (
           <Fragment key={i}>
             {i > 0 && <span aria-hidden className="opacity-50">✦</span>}
@@ -3193,6 +3247,8 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
             onClick={(e) => go(e, x.link, x.label)}
             ref={(el) => { refs.current[i] = el; }}
             onDragStart={(e) => e.preventDefault()}
+            /* dragged to another place in its row, never moved freely (that left it lying on top of another button) */
+            data-reorder=""
             onPointerDown={(e) => {
               if (!canDrag || e.button !== 0) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -3641,7 +3697,7 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
     }
   })();
   return (
-    <Movers id={s.id} moves={s.moves} pics={s.pics} subFont={s.subFont} design={ctx.design} lang={ctx.lang} flat={s.type === "hero"}>
+    <Movers id={s.id} moves={s.type === "chips" ? rowMoves(s.moves) : s.moves} pics={s.pics} subFont={s.subFont} design={ctx.design} lang={ctx.lang} flat={s.type === "hero"}>
       <Selectable id={s.id} name={sectionNames[ctx.lang][s.type]} ctx={ctx}>
         <FirstSection.Provider value={first}>
           <SectionTitleLook.Provider value={s.titleLook}>
@@ -3658,6 +3714,14 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
     </Movers>
   );
 });
+
+/** The colored buttons keep to their row: a free move saved for one of them before (it left that button on top of another,
+    also on the live store) is left out, so the row lines up again. */
+function rowMoves(moves?: SectionMoves): SectionMoves | undefined {
+  if (!moves) return moves;
+  const kept = Object.fromEntries(Object.entries(moves).filter(([k]) => !k.startsWith("btn:"))) as SectionMoves;
+  return Object.keys(kept).length ? kept : undefined;
+}
 
 /* What can be moved, by kind: a picture made of several pieces that moves as one (marked data-move, like the hero's
    cards), one card of such a group (data-move-item, once he has gone into the group), titles, lines of text, pictures
@@ -3797,7 +3861,7 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
     }
     const hit = (isIn ? target.closest("[data-move-item]") : group ?? target.closest(MOVE_ALL)) as HTMLElement | null;
     /* the colored buttons of a row are dragged to another place in their row instead */
-    if (!hit || !el.contains(hit) || hit.closest("[draggable=true]")) return;
+    if (!hit || !el.contains(hit) || hit.closest("[draggable=true], [data-reorder]")) return;
     const key = moveKey(el, hit);
     const t = key && moveTarget(el, key);
     if (!key || !t) return;

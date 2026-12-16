@@ -238,7 +238,7 @@ const shapes: Shapes = {
     }, () => ({ image: "", title: E(), text: E(), button: E(), link: "" })), 12),
     height: oneOf("normal", "tall"),
   },
-  ribbon: { items: list((v) => bi()(v ?? "", 0), 40), background: color, color },
+  ribbon: { items: list((v) => bi()(v ?? "", 0), 40), background: color, color, motion: oneOf("move", "still"), speed: oneOf("slow", "normal", "fast"), size: num(12, 120, true) },
   chips: { items: list(obj({ key: itemKey, label: bi(), color, link }, () => ({ label: E(), color: "", link: "" })), 24), align: oneOf("start", "center", "end"), tilt: bool, size: oneOf("sm", "md", "lg") },
   newsletter: {
     title: bi(), accentWord: bi(), text: para, button: bi(), placeholder: bi(), thanks: para, background: color, accent: color, buttonColor: color,

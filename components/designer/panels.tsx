@@ -13,7 +13,7 @@ import { patterns } from "../storefront/patterns";
 import { FocusPicker, type Focus as PicFocus } from "../FocusPicker";
 import { pickedNote, pickPicture, readPicture, type PicNote } from "./image";
 import { ImageCropper, type CropShape } from "../ImageCropper";
-import { checkImage, cleanFileName, hasStoreContact, imageRules, PICTURE_ACCEPT, safeUrl, smallPictureNote, uploadProblemFor, visibleLength } from "../safe";
+import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, PICTURE_ACCEPT, safeUrl, smallPictureNote, uploadProblemFor, visibleLength } from "../safe";
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
@@ -25,7 +25,7 @@ import { DitherPicture } from "../DitherUpload";
 import { onServer } from "../merchantApi";
 import { showSlide } from "../storefront/slideSignal";
 import { useSpotWhile, type Spot } from "../storefront/spotSignal";
-import { Blocked, ColorPicker, Field, input, SecondsPicker, Toggle } from "./controls";
+import { Blocked, ColorPicker, Field, input, NumberBox, SecondsPicker, Toggle } from "./controls";
 
 /* the reason a setting is greyed out (see Blocked), in his language */
 const why = (lang: Lang, ar: string, en: string) => (lang === "ar" ? ar : en);
@@ -777,6 +777,33 @@ export const StoreColorNow = createContext("#ae72ff");
 /** The page's background and the store color the cover falls back to, so a color box can say when its color vanishes there */
 export const PageLookNow = createContext({ bg: "#ffffff", primary: "#ae72ff", text: "#1f0433", title: "#1f0433", accent: "#ae72ff" });
 
+/** A color code to type, in a color box: a full code is used at once; leaving the box with a wrong one shows the color again */
+function HexBox({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <input
+      value={typed ?? value}
+      onChange={(e) => {
+        const v = `#${e.target.value.replace(/\s/g, "").replace(/^#+/, "")}`.slice(0, 7);
+        setTyped(v);
+        /* only a whole code (#abc or #aabbcc) changes the color while typing */
+        if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)) {
+          const full = normalizeHex(v);
+          if (full && full !== value.toLowerCase()) onChange(full);
+        }
+      }}
+      onBlur={() => setTyped(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLInputElement).blur();
+      }}
+      spellCheck={false}
+      maxLength={7}
+      aria-label={label}
+      className="w-[4.5rem] bg-transparent text-xs font-bold uppercase tabular-nums outline-none"
+    />
+  );
+}
+
 /** The color of one text: a swatch that opens the color picker and shows the color it has now.
     `auto` is the color the preview draws when nothing is chosen (white on a banner); without it, the store's text color.
     `on` is what the text sits on (one background, or each of the cover's): a chosen color that vanishes there is warned about,
@@ -794,12 +821,13 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
       <div className="flex items-center gap-2" dir="ltr">
         {/* a chosen color can go back to the automatic one */}
         {value && onReset && <button type="button" onClick={onReset} className="me-1 text-xs font-semibold text-primary hover:underline">{w.colorReset}</button>}
-        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-fg/15 px-2 py-1 transition hover:bg-soft">
+        <span className="flex items-center gap-2 rounded-lg border border-fg/15 px-2 py-1 transition focus-within:border-primary hover:bg-soft">
           <input type="color" value={/^#[0-9a-f]{6}$/i.test(shown) ? shown : "#1f0433"} onChange={(e) => onChange(e.target.value)} aria-label={label} className="h-6 w-6 cursor-pointer rounded-full border-0 bg-transparent p-0" />
-          <span className="min-w-[4.5rem] text-xs font-bold uppercase tabular-nums">{shown}</span>
+          {/* the code can be typed too ("#abc", "abc"); a wrong one goes back to the color it has when he leaves the box */}
+          <HexBox value={shown} onChange={onChange} label={label} />
           {/* nothing chosen yet: the color comes by itself */}
           {!value && <span className="text-[10px] font-semibold text-muted">{w.colorAuto}</span>}
-        </label>
+        </span>
       </div>
     </div>
     <Bad show={vanishes} text={w.lowContrast} />
@@ -819,18 +847,28 @@ function CoverSize({ lang, box, tall, full, onChange }: { lang: Lang; box?: Cove
   const h = box?.height ?? (tall ? 720 : 300);
   const linked = !box?.unlinked;
   const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.round(Math.min(hi, Math.max(lo, v)));
-  const setW = (v: number) => onChange({ ...box, width: clamp(v, COVER.w), height: linked ? clamp((h * v) / w, COVER.h) : h });
-  const setH = (v: number) => onChange({ ...box, height: clamp(v, COVER.h), width: linked ? clamp((w * v) / h, COVER.w) : w });
+  /* the shape when he started typing in a box: each number typed is scaled from it, so passing through "45" on the way to
+     "450" never bends the shape (a width or height stopped at its end would otherwise change it for good) */
+  const start = useRef<{ w: number; h: number } | null>(null);
+  const setW = (v: number) => { const b = start.current ?? { w, h }; onChange({ ...box, width: clamp(v, COVER.w), height: linked ? clamp((b.h * v) / b.w, COVER.h) : h }); };
+  const setH = (v: number) => { const b = start.current ?? { w, h }; onChange({ ...box, height: clamp(v, COVER.h), width: linked ? clamp((b.w * v) / b.h, COVER.w) : w }); };
   const row = (label: string, value: number, range: readonly [number, number], set: (v: number) => void, off = false) => (
     <div className={off ? "opacity-50" : ""}>
       <div className="mb-1.5 flex items-center justify-between gap-2 text-sm font-semibold">
         <span>{label}</span>
         <span dir="ltr" className="flex items-center gap-1 text-xs text-muted">
-          <input type="number" min={range[0]} max={range[1]} value={value} disabled={off} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= range[0]) set(v); }} aria-label={label} className="h-8 w-20 rounded-lg border border-control bg-transparent px-2 text-end text-sm text-fg outline-none focus:border-primary" />
+          {off ? (
+            <span className="inline-flex h-8 w-20 items-center justify-end rounded-lg border border-control px-2 text-sm text-fg">{value}</span>
+          ) : (
+            <span onBlur={() => (start.current = null)} className="contents">
+              <NumberBox value={value} min={range[0]} max={range[1]} onChange={set} onFocus={() => (start.current = { w, h })} label={label} className="h-8 w-20 rounded-lg border border-control bg-transparent px-2 text-end text-sm text-fg outline-none focus:border-primary" />
+            </span>
+          )}
           px
         </span>
       </div>
       <input type="range" min={range[0]} max={range[1]} step={10} value={value} disabled={off} onChange={(e) => set(Number(e.target.value))} aria-label={label} className="h-1.5 w-full cursor-pointer accent-[rgb(var(--primary))]" />
+      <p dir="ltr" className="mt-1 text-end text-[11px] text-muted">{range[0]}–{range[1]} px</p>
     </div>
   );
   return (
@@ -920,13 +958,6 @@ function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 
   };
   /* the keyboard (Enter or Space) still steps once */
   const key = (d: number) => (e: React.MouseEvent) => { if (e.detail === 0) go(d); };
-  /* what he is typing; the size changes when he leaves the box or presses Enter, and an empty box goes back to the usual size */
-  const [typed, setTyped] = useState<string | null>(null);
-  const done = () => {
-    if (typed !== null && typed.trim() === "") onReset();
-    else if (typed !== null && !Number.isNaN(Number(typed))) put(clamp(Number(typed)));
-    setTyped(null);
-  };
   const btn = "grid h-9 touch-manipulation select-none place-items-center rounded-lg border border-fg/15 text-base font-bold transition hover:bg-soft disabled:opacity-30 disabled:hover:bg-transparent";
   /* two rows, so every size control lines up the same: its name (and the reset link) above, then − size + across the whole width */
   return (
@@ -938,20 +969,15 @@ function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 
       <div className="grid grid-cols-[2.25rem_1fr_2.25rem] items-center gap-1.5" dir="ltr">
         <button type="button" className={btn} disabled={value <= min} onPointerDown={hold(-1)} onPointerLeave={stop} onClick={key(-1)} onContextMenu={(e) => e.preventDefault()} aria-label={lx.sizeSmaller} title={lx.sizeSmaller}>−</button>
         <label className="flex h-9 items-center rounded-lg border border-control px-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
-          <input
-            type="number"
-            inputMode="numeric"
+          {/* typed sizes (Arabic digits too) show at once when in range; an empty box goes back to the usual size */}
+          <NumberBox
+            value={value}
             min={min}
             max={max}
-            value={typed ?? value}
-            onChange={(e) => setTyped(e.target.value)}
-            onBlur={done}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-              if (e.key === "Escape") setTyped(null);
-            }}
-            aria-label={label}
-            className="w-full min-w-0 bg-transparent text-center text-sm font-bold tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            onChange={put}
+            onBlank={onReset}
+            label={label}
+            className="w-full min-w-0 bg-transparent text-center text-sm font-bold tabular-nums outline-none"
           />
           <span className="text-xs text-muted">px</span>
         </label>
@@ -2236,6 +2262,8 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
   const [small, setSmall] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof bg>) => update((d) => ({ ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, ...patch } } }));
+  const draftNow = useRef(bg);
+  draftNow.current = bg;
   /* a still picture is cropped right after it is chosen: the page shows the cut as he moves it, "Done" keeps it, Cancel puts
      back the background that was there before */
   const [pending, setPending] = useState<{ id: string; src: string } | null>(null);
@@ -2255,7 +2283,14 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     if (!blob) return;
     const r = await uploadImage(blob, "background", { redraw: false });
     if ("problem" in r) {
-      if (r.problem === "size" || r.problem === "type" || r.problem === "broken") setProblem(uploadProblemFor(r.problem, imageRules.background, lang));
+      if (r.problem === "size" || r.problem === "type" || r.problem === "broken") {
+        /* the browser took it but Bastah's server did not (a video built in a way the server can't check): it would never
+           reach the live store, so it is not kept here either. The designer shows what customers will see, and says why. */
+        const video = /^video\//.test(blob.type) || /\.(mp4|webm)$/i.test(draftNow.current.name);
+        setProblem(uploadProblemFor(video && r.problem === "type" ? "broken" : r.problem, imageRules.background, lang));
+        update((d) => (d.config.pageBackground.media === id ? { ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, kind: "none", media: "", name: "", size: 0 } } } : d));
+        void deleteMedia(id);
+      }
       return;
     }
     update((d) => (d.config.pageBackground.media === id ? { ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, media: r.url } } } : d));
@@ -3051,8 +3086,8 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
           <div key={i} onClickCapture={() => showSlide(id, i)} onFocusCapture={() => showSlide(id, i)}>
           <ItemCard
             lang={lang}
-            name={b.title?.[lang]?.trim() || (b.kind === "image" ? t.bgPicture : b.color ? t.bgColor : t.bgStoreColor)}
-            empty={t.bgPicture}
+            name={b.title?.[lang]?.trim() || `${b.kind === "image" ? t.bgPictureN : b.color ? t.bgColor : t.bgStoreColor} ${i + 1}`}
+            empty={`${t.bgPictureN} ${i + 1}`}
             icon={
               <span
                 aria-hidden
@@ -3316,11 +3351,20 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: L
     const next = [...live];
     [next[i], next[j]] = [next[j], next[i]];
     onChange(next);
+    setRows(layout(next));
   };
+  /* the rows keep their places while he ticks: picked ones first, in their order, as the list stood when it opened (or after
+     he moved one with the arrows). Re-sorting on every tick moved the row under the mouse, so the next click hit another. */
+  const layout = (picked: number[]) => [...picked, ...list.filter((p) => !picked.includes(p.id)).map((p) => p.id)];
+  const [rows, setRows] = useState<number[] | null>(null);
+  useEffect(() => {
+    if (products) setRows(layout(ids.filter((id) => products.some((p) => p.id === id))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
   /* only once his products are read, so a slow first read never calls them deleted */
   const gone = products ? ids.length - live.length : 0;
   const match = (p: { name: string; category: string }) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()) || p.category.toLowerCase().includes(q.trim().toLowerCase());
-  const shown = [...live.map((id) => list.find((p) => p.id === id)!), ...list.filter((p) => !ids.includes(p.id))].filter(match);
+  const shown = (rows ?? layout(live)).map((id) => list.find((p) => p.id === id)).filter((p): p is (typeof list)[number] => !!p).filter(match);
   const orderBtnXs = "grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-fg/15 text-muted transition hover:bg-soft hover:text-fg disabled:opacity-30 [&_svg]:h-3.5 [&_svg]:w-3.5";
   return (
       <div>
@@ -3579,7 +3623,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
       {/* his own choice: a theme put on later keeps it (themes.ts keptShowLogo) */}
       <Toggle on={id.showLogo} onChange={(v) => setId({ showLogo: v, showLogoByHim: true })} label={t.header.showLogo} />
       <Blocked when={!id.showLogo} why={why(lang, `غير متاح لأن «${t.header.showLogo}» مُطفأ.`, `Not available because “${t.header.showLogo}” is off.`)}>
-        <Toggle on={id.showName !== false} onChange={(v) => setId({ showName: v })} label={pt.showName} />
+        {/* with no logo the name always shows (the store has to be named somewhere), so the switch says ON then */}
+        <Toggle on={id.showName !== false || !id.showLogo} onChange={(v) => setId({ showName: v })} label={pt.showName} />
       </Blocked>
       <Blocked when={!id.showLogo} why={why(lang, `غير متاح لأن «${t.header.showLogo}» مُطفأ.`, `Not available because “${t.header.showLogo}” is off.`)}>
         <Part lang={lang} label={t.identity.logo}>
@@ -3594,7 +3639,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
         {id.align !== "center" && <p className="mt-2 text-[11px] leading-relaxed text-muted">{pt.namePlaceOther}</p>}
       </Part>
       <Part lang={lang} label={pt.nameFont}>
-        <FontGrid lang={lang} value={id.nameFont} onChange={(nameFont) => setId({ nameFont })} first={pt.nameFontSame} />
+        <FontGrid lang={lang} value={id.nameFont} onChange={(nameFont) => setId({ nameFont, /* the size he sees stays: a font of its own used to double an automatic size (20 to 40) */ nameSize: id.nameSize ?? (!!id.nameFont === !!nameFont ? undefined : id.nameFont ? 40 : 20) })} first={pt.nameFontSame} />
       </Part>
       <div>
         <ColorChip lang={lang} label={pt.nameColor} value={id.nameColor} onChange={(nameColor) => setId({ nameColor })} onReset={() => setId({ nameColor: undefined })} />
@@ -4860,14 +4905,14 @@ type BannersEl = Extract<SectionConfig, { type: "banners" }>;
 const listB = {
   en: {
     newTile: "New picture", tileName: "Name on the picture (Optional)", tileNamePh: "For example: Dresses", tilePic: "What shows in the frame",
-    newBanner: "New banner", bannerPic: "Banner picture", bannerEyebrowPh: "For example: SUMMER 2026", bannerTitlePh: "For example: New collection", bannerTextPh: "For example: Discover what is new in our store", bannerButtonPh: "For example: Shop now",
+    newBanner: "New banner", bannerN: "Banner", tileN: "Picture", bannerPic: "Banner picture", bannerEyebrowPh: "For example: SUMMER 2026", bannerTitlePh: "For example: New collection", bannerTextPh: "For example: Discover what is new in our store", bannerButtonPh: "For example: Shop now",
     newChip: "New button", chipPh: "For example: Summer sale",
     newLink: "New link", linkPh: "For example: Contact us", colPh: "For example: Help",
     examplePrefix: "For example:",
   },
   ar: {
     newTile: "صورة جديدة", tileName: "الاسم على الصورة (اختياري)", tileNamePh: "مثال: فساتين", tilePic: "ما يظهر في الإطار",
-    newBanner: "بنر جديد", bannerPic: "صورة البنر", bannerEyebrowPh: "مثال: صيف 2026", bannerTitlePh: "مثال: تشكيلة جديدة", bannerTextPh: "مثال: اكتشف الجديد في متجرنا", bannerButtonPh: "مثال: تسوّق الآن",
+    newBanner: "بنر جديد", bannerN: "بنر", tileN: "صورة", bannerPic: "صورة البنر", bannerEyebrowPh: "مثال: صيف 2026", bannerTitlePh: "مثال: تشكيلة جديدة", bannerTextPh: "مثال: اكتشف الجديد في متجرنا", bannerButtonPh: "مثال: تسوّق الآن",
     newChip: "زر جديد", chipPh: "مثال: تخفيضات الصيف",
     newLink: "رابط جديد", linkPh: "مثال: تواصل معنا", colPh: "مثال: المساعدة",
     examplePrefix: "مثال:",
@@ -4960,7 +5005,8 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
               key={x.key ?? i}
               lang={lang}
               name={x.label?.[lang]?.trim() || x.label?.[lang === "ar" ? "en" : "ar"]}
-              empty={listB[lang].newTile}
+              /* with no name of their own, numbered ("Picture 2"), so many look different in the list */
+              empty={`${listB[lang].tileN} ${i + 1}`}
               /* eslint-disable-next-line @next/next/no-img-element */
               icon={<img src={x.image} alt="" className="h-8 w-7 shrink-0 rounded-md object-cover ring-1 ring-black/10" />}
               extra={<StackArrows lang={lang} first={i === 0} last={i === items.length - 1} onMove={(d) => move(i, d)} />}
@@ -5071,7 +5117,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
           key={i}
           lang={lang}
           name={x.title?.[lang]?.trim() || x.title?.[lang === "ar" ? "en" : "ar"]}
-          empty={listB[lang].newBanner}
+          empty={`${listB[lang].bannerN} ${i + 1}`}
           icon={<span aria-hidden className="h-6 w-6 shrink-0 rounded-md ring-1 ring-black/10" style={{ background: x.variant === "card" ? x.bg || "#b9f3d0" : x.image ? `center / cover url(${x.image})` : "linear-gradient(135deg, #7a3ea1, #2f6fde)" }} />}
           onRemove={() => set(items.filter((_, j) => j !== i))}
           removeLabel={t.removeBanner}
@@ -5141,7 +5187,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
             <Part lang={lang} label={lx.bannerEyebrow} more={
               <>
                 <StyleBar lang={lang} value={x.styles?.eyebrow} onChange={(v) => edit(i, { styles: { ...(x.styles ?? {}), eyebrow: v } })} boldNow />
-                {x.variant === "card" && <Stepper lang={lang} label={popT[lang].eyebrowSize} value={x.eyebrowSize ?? 24} auto={x.eyebrowSize === undefined} min={12} max={60} onChange={(eyebrowSize) => edit(i, { eyebrowSize })} onReset={() => edit(i, { eyebrowSize: undefined })} />}
+                {(x.variant === "card" || (x.panel !== "light" && x.panel !== "dark")) && <Stepper lang={lang} label={popT[lang].eyebrowSize} value={x.eyebrowSize ?? (x.variant === "card" ? 24 : 13)} auto={x.eyebrowSize === undefined} min={10} max={60} onChange={(eyebrowSize) => edit(i, { eyebrowSize })} onReset={() => edit(i, { eyebrowSize: undefined })} />}
                 <ColorChip lang={lang} label={lx.bannerEyebrowColor} value={x.eyebrowColor} onChange={(eyebrowColor) => edit(i, { eyebrowColor })} onReset={() => edit(i, { eyebrowColor: undefined })} on={bannerSurface(x, page.primary, storeColor)} />
               </>
             }>
@@ -5222,8 +5268,8 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
         {items.map((w, i) => (
           <li key={i} className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <input value={w[lang] ?? ""} onChange={(e) => set({ items: items.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) })} placeholder={lx.ribbonWord} aria-label={lx.ribbonWord} maxLength={24} className={`${input} h-10`} />
-              <CharCount value={w[lang] ?? ""} max={24} />
+              <input value={w[lang] ?? ""} onChange={(e) => set({ items: items.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) })} placeholder={lx.ribbonWord} aria-label={lx.ribbonWord} maxLength={40} className={`${input} h-10`} />
+              <CharCount value={w[lang] ?? ""} max={40} />
               <RudeNote lang={lang} text={w[lang]} />
             </div>
             <button type="button" className={`${roundBtnSm} mt-1.5 hover:!text-rose-600`} onClick={() => set({ items: items.filter((_, j) => j !== i) })} aria-label={lx.ribbonRemove} title={lx.ribbonRemove}>{ic.trash}</button>
@@ -5231,6 +5277,16 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
         ))}
       </ol>
       <AddLimited count={items.length} max={12} label={lx.ribbonAdd} words={limitWords[lang].words} onAdd={() => set({ items: [...items, { en: "", ar: "" }] })} />
+      <Part lang={lang} label={lx.ribbonMotion}>
+        <Seg lang={lang} value={s.settings.motion ?? "move"} onChange={(motion) => set({ motion })} options={[{ key: "move", label: lx.ribbonMove }, { key: "still", label: lx.ribbonStill }]} />
+        <p className="mt-1.5 text-xs text-muted">{s.settings.motion === "still" ? lx.ribbonStillHint : lx.ribbonMoveHint}</p>
+      </Part>
+      <Blocked when={s.settings.motion === "still"} why={why(lang, `غير متاح لأن «${lx.ribbonMotion}» ليست «${lx.ribbonMove}».`, `Not available because “${lx.ribbonMotion}” isn't “${lx.ribbonMove}”.`)}>
+        <Part lang={lang} label={lx.ribbonSpeed}>
+          <Seg lang={lang} value={s.settings.speed ?? "normal"} onChange={(speed) => set({ speed })} cols={3} options={[{ key: "slow", label: lx.ribbonSlow }, { key: "normal", label: lx.ribbonNormal }, { key: "fast", label: lx.ribbonFast }]} />
+        </Part>
+      </Blocked>
+      <Stepper lang={lang} label={lx.ribbonSize} value={s.settings.size ?? 18} auto={s.settings.size === undefined} min={12} max={120} onChange={(size) => set({ size })} onReset={() => set({ size: undefined })} />
       <Part lang={lang} label={lx.ribbonBg}>
         <FillPicker lang={lang} value={s.settings.background} fallback="#1f0433" onChange={(background) => set({ background })} label={lx.ribbonBg} list={["#1f0433", "#3c1c54", "#ae72ff", "#16120f", "#ffffff"]} />
       </Part>
