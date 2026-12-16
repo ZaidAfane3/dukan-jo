@@ -149,7 +149,31 @@ const TASKS = 6; /* the store design task is the last one of the setup list */
    clears it. A design the server did not keep because the store was not ready to sell is kept here too (serverSync.ts
    keepRefusedDesign), without the store's name and contact: those come from the setup, as when the designer opens. */
 const DRAFT_KEY = "seen-design-draft";
-function loadDraft(): (Omit<Draft, "identity"> & { identity?: Draft["identity"] }) | null {
+/* the page of the store the preview shows, for this tab only (sessionStorage): an info page's id, or the product,
+   category or cart page; neither is the home page */
+const VIEW_KEY = "seen-design-view";
+type KeptView = { page: number | null; view: "product" | "category" | "cart" | null };
+function readView(): KeptView | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null") as Partial<KeptView> | null;
+    if (!v || typeof v !== "object") return null;
+    return {
+      page: typeof v.page === "number" && Number.isFinite(v.page) ? v.page : null,
+      view: v.view === "product" || v.view === "category" || v.view === "cart" ? v.view : null,
+    };
+  } catch {
+    return null;
+  }
+}
+function keepView(v: KeptView) {
+  try {
+    if (v.page === null && v.view === null) sessionStorage.removeItem(VIEW_KEY);
+    else sessionStorage.setItem(VIEW_KEY, JSON.stringify(v));
+  } catch {
+    /* storage blocked: the designer opens on the home page */
+  }
+}
+function loadDraft():(Omit<Draft, "identity"> & { identity?: Draft["identity"] }) | null {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
     return d && typeof d === "object" && d.config && typeof d.config === "object" && (d.identity === undefined || (d.identity && typeof d.identity === "object")) ? d : null;
@@ -422,6 +446,23 @@ export function Designer() {
   useEffect(() => {
     if (openedPage !== null && !loadPages().some((p) => p.id === openedPage)) setOpenedPage(null);
   }, [openedPage, pagesVersion]);
+  /* The page shown in the preview is kept for this tab (VIEW_KEY), so the designer opens on it again after a reload or
+     after signing in again (accounts.ts sends a signed-out tab to sign in and back here), never back on the home page */
+  const viewRead = useRef(false);
+  useEffect(() => {
+    if (viewRead.current) return;
+    viewRead.current = true;
+    const v = readView();
+    if (!v) return;
+    if (typeof v.page === "number") setOpenedPage(v.page);
+    else if (v.view === "product") setProductView(true);
+    else if (v.view === "category") setCategoryView(true);
+    else if (v.view === "cart") setCartView(true);
+  }, []);
+  useEffect(() => {
+    if (!viewRead.current) return;
+    keepView({ page: openedPage, view: productView ? "product" : categoryView ? "category" : cartView ? "cart" : null });
+  }, [openedPage, productView, categoryView, cartView]);
   const [moreMenu, setMoreMenu] = useState(false);
   /* A "are you sure?" asked in the page (never the browser's own window): what it asks, the button that goes on, and what
      that does. Cancel has the focus first. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { usePrefs } from "./Prefs";
 import { SIGNED_OUT_ELSEWHERE, SIGNED_OUT_NOTE } from "./accounts";
@@ -62,6 +63,14 @@ export function SaveNotice() {
   const [reason, setReason] = useState<{ missing: unknown; why: unknown } | null>(null);
   /* changes that could not reach the server yet: said until they have gone (serverSync.ts SAVE_WAITING) */
   const [waiting, setWaiting] = useState(false);
+
+  /* "You were signed out" belongs to the sign-in page: once he signed in and left it (the page he was on opens again
+     without loading the whole site, so this stays mounted), it goes */
+  const pathname = usePathname() ?? "";
+  useEffect(() => {
+    if (pathname.startsWith("/signup")) return;
+    setWhy((w) => (w === "signed-out" || w === "signed-out-elsewhere" ? null : w));
+  }, [pathname]);
 
   useEffect(() => {
     /* this tab was sent to sign in because its session ended (accounts.ts): said once, here */

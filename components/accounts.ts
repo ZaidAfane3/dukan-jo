@@ -425,6 +425,9 @@ function leaveForSignIn(elsewhere = false) {
      account's sign-in is left alone: that sign-in forgets this one (forgetOtherAccounts). */
   const mine = signedInAs() ?? profileEmail();
   if (mine && (mark === null || mark === mine)) {
+    /* the pages keep their unsaved work first, as before a hand-over (oneTab.ts): the designer's goes in as its draft,
+       which waits in the outbox with the rest (kept below) and opens again, still unsaved, after signing in here */
+    keepUnsavedWork();
     /* none: this tab still goes by the account until it has left, so a ticket being written as its page closes is kept
        as the account's draft, never left for nobody; but its pages keep none of the store's data any more (a list saved
        again as it closes, read from the copy just emptied, would be sent over the server's: demoSandbox.ts freezeAccount) */
