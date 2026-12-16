@@ -349,10 +349,10 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   commission: { rateBp: 250, payHours: 72, graceDays: 7, silver: 5, gold: 75, black: 100 },
   /* SAMPLE account details, not a real account: staff write the real ones in Diwan before launch */
   commission_payee: {
-    cliqAlias: "DUKKAN",
-    cliqName: "DUKAN LLC",
+    cliqAlias: "BASTAH",
+    cliqName: "BASTAH LLC",
     bank: { en: "Arab Bank", ar: "البنك العربي" },
-    accountName: "DUKAN LLC",
+    accountName: "BASTAH LLC",
     iban: "JO00 0000 0000 0000 0000 0000 0000 00",
   },
   /* SAMPLE default: the editor as the mock-up has it, every part on; staff can switch each off */
