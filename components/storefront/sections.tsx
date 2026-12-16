@@ -162,9 +162,17 @@ export function linkCategory(labels: (string | undefined)[] | undefined, link: s
   /* a link to a category he picked ("cat:Women", categoryLinks.ts): that category, while the store still has it */
   const named = categoryOfLink(l);
   if (named !== null) return ctx.design || !ctx.openCategory ? null : matchCategory(named, ctx.data.categories);
-  if (!labels || !l || ctx.design || !ctx.openCategory || pageOf(l) !== null || outsideLink(l) !== null) return null;
+  if (ctx.design || !ctx.openCategory) return null;
+  return nameOpensCategory(labels, l, ctx.data.categories);
+}
+/** The rule above for a link to a part of the page (or a product) whose words name one of `categories`: that category, which
+    the live store opens instead. The designer says it beside the link, so its setting never says one thing while the store
+    does another (designer notes: tiles set to "Product grid" opened the category page). */
+export function nameOpensCategory(labels: (string | undefined)[] | undefined, link: string | undefined, categories: string[]): string | null {
+  const l = (link ?? "").trim();
+  if (!labels || !l || categoryOfLink(l) !== null || pageOf(l) !== null || outsideLink(l) !== null) return null;
   for (const x of labels) {
-    const c = matchCategory(x, ctx.data.categories);
+    const c = matchCategory(x, categories);
     if (c) return c;
   }
   return null;
