@@ -7,17 +7,18 @@ import { brandName } from "../content";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
-import { NewPageDialog, OpenPage, pageLinksNote, useStorePages } from "./PageLink";
+import { NewPageDialog, OpenPage, pageLinksNote } from "./PageLink";
 import { load as loadPages, loadSaved as loadSavedPages, savePages, saveSavedPages, setDesignerPages, type InfoPage } from "../InfoPages";
 import { sanitizePages } from "../safeDesign";
 import { LangSwitch, usePrefs } from "../Prefs";
 import { oneSided, startingWords, textsNow, TRANSLATE_WORDS } from "./translations";
 import { storeArabicOnly } from "../storeEnglish";
 import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
-import { StorefrontTheme } from "../storefront/StorefrontTheme";
+import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
+import { dismissToast, toast, ToastHost } from "../dash/Toast";
 import { DesignerSkeleton } from "../StoreSkeletons";
 import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady } from "../storefront/storage";
-import { defaultConfig, dropPageLinks, headingFamily, type PicEdit, type SectionMove } from "../storefront/config";
+import { defaultConfig, dropPageLinks, headingFamily, type BlockPage, type PicEdit, type SectionMove } from "../storefront/config";
 import { Canvas } from "./Canvas";
 import { HEX, input } from "./controls";
 import { dc } from "./copy";
@@ -26,7 +27,7 @@ const PageEditor = dynamic(() => import("./PageEditor").then((m) => m.PageEditor
 const BugReport = dynamic(() => import("./BugReport").then((m) => m.BugReport), { ssr: false });
 import { legibleOn } from "../storefront/footerColors";
 import { lightPage } from "../storefront/lightPage";
-import { OptionsPanel, PageLookNow, PreviewProducts, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, type Draft, type Focus, type OptionsScreen } from "./panels";
+import { OptionsPanel, StorePagePanel, storePageList, storePageT, type StorePage, PageLookNow, PreviewProducts, SampleProducts, StoreColorNow, UsingTheme, TextColorNow, PagesPanel, ProductPicturePanel, TextsPanel, okEmail, okPhone, type Draft, type Focus, type OptionsScreen } from "./panels";
 import { hasStoreContact, visibleLength } from "../safe";
 import { SellNeeds, useSellReady } from "../ReadyToSell";
 import { usePublicSettings } from "../platformPublic";
@@ -38,7 +39,7 @@ import type { Design } from "../storefront/sections";
 type Problem = "name" | "color" | "background" | "text" | "email" | "whatsapp" | "phone" | "contact";
 const footerProblem = { email: "email", whatsapp: "whatsapp", phone: "phone", contact: "phone" } as const;
 import { readProducts, saveProductFocus, type StoreProduct } from "../storefront/useStoreData";
-import type { StorefrontConfig } from "../storefront/config";
+import type { SectionConfig, StorefrontConfig } from "../storefront/config";
 import type { Lang } from "../content";
 import { shownMobile } from "../phone";
 import { savedPhone } from "../safeAccount";
@@ -387,19 +388,26 @@ export function Designer() {
   /* The page of the store open in the preview and in the side panel (null: the home page) */
   const [openedPage, setOpenedPage] = useState<number | null>(null);
   const [pagesVersion, setPagesVersion] = useState(0);
-  /* The product page is open in the preview (the page of the first product) */
-  const [productView, setProductView] = useState(false);
-  /* the category page in the preview (its filters and sorting are set in Store look) */
-  const [categoryView, setCategoryView] = useState(false);
-  /* The preview shows the store with its cart open (the cart design is seen there) */
-  const [cartView, setCartView] = useState(false);
+  /* One of the store's other pages open in the preview and in the side panel (the page menu): the product page (the first
+     product's), the cart and its checkout steps, a category, the search results, the page not found (null: none) */
+  const [sysView, setSysView] = useState<StorePage | null>(null);
+  const productView = sysView === "product";
+  /* the product whose page the preview shows (null: the newest); only on screen, never saved */
+  const [previewProduct, setPreviewProduct] = useState<number | null>(null);
+  const cartView = sysView === "cart" || sysView === "checkout" || sysView === "thanks";
+  /* the page whose own blocks are being edited (the search with no results shares the search results' blocks) */
+  const blockPage: BlockPage | null = sysView === "product" || sysView === "category" || sysView === "search" ? sysView : sysView === "searchNone" ? "search" : null;
   /* the sidebar settings are open: the store shows its sidebar open, to see the changes live */
   const [menuView, setMenuView] = useState(false);
   const onSub = useCallback((sub: string | null) => setMenuView(sub === "sidebarSettings"), []);
-  const showCartPage = useCallback(() => { setOpenedPage(null); setProductView(false); setCategoryView(false); setCartView(true); }, []);
+  const showCartPage = useCallback(() => { setOpenedPage(null); setSysView((v) => (v === "cart" || v === "checkout" || v === "thanks" ? v : "cart")); }, []);
   /* The page asked about in the trash question of the page menu */
   const [delAsk, setDelAsk] = useState<number | null>(null);
-  const storePages = useStorePages(lang, pagesVersion);
+  /* his pages, the ones he turned off too (marked hidden): the one he is editing stays open when he turns it off */
+  const storePages = useMemo(() => {
+    const other = lang === "ar" ? "en" : "ar";
+    return loadPages().map((p) => ({ id: p.id, title: p.title[lang] || p.title[other], hidden: !p.published }));
+  }, [lang, pagesVersion]);
   /* The page open in the designer, with its elements */
   const draftPages = draft?.pages;
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -417,7 +425,7 @@ export function Designer() {
   useEffect(() => {
     setEditingRaw(null);
     setPagePanel(true);
-  }, [openedPage]);
+  }, [openedPage, sysView]);
   /* If the page open in the designer is gone (deleted from the menu or from the dashboard), go back to the home page */
   useEffect(() => {
     if (openedPage !== null && !loadPages().some((p) => p.id === openedPage)) setOpenedPage(null);
@@ -842,7 +850,7 @@ export function Designer() {
   /* The panel opens an element it has just added: the preview selects it and scrolls down to it */
   const setEditingView = (id: string | null) => {
     setEditing(id);
-    if (id && draft && !(pageRec ? pageRec.sections ?? [] : draft.config.sections).some((s) => s.id === id)) setReveal({ id, n: Date.now() });
+    if (id && draft && !(pageRec ? pageRec.sections ?? [] : blockPage ? draft.config.pageBlocks?.[blockPage] ?? [] : draft.config.sections).some((s) => s.id === id)) setReveal({ id, n: Date.now() });
   };
 
   /* Clicking a part of the store in the preview opens its settings in the panel. */
@@ -973,6 +981,29 @@ export function Designer() {
     draftRef.current = next;
     setTyping(typed && changed.every((c) => c.leaf === "text"));
     setDraft(next);
+    /* a block or a banner taken away: said, with a way back (while nothing changed since) */
+    const gone = removedOf(cur.config, next.config);
+    if (gone) {
+      const w = gone === "banner" ? (lang === "ar" ? "أُزيل البنر" : "Banner removed") : lang === "ar" ? "أُزيل العنصر" : "Block removed";
+      toast({
+        key: "designer-removed",
+        title: w,
+        tone: "info",
+        action: (
+          <button
+            type="button"
+            onClick={() => {
+              dismissToast("designer-removed");
+              if (draftRef.current === next) travel(false);
+              else toast({ key: "designer-removed", title: lang === "ar" ? "تعذّر التراجع: تغيّر التصميم منذ ذلك الحين." : "Can't undo: the design changed since.", tone: "warn" });
+            }}
+            className="rounded-md px-2 py-1 text-sm font-bold text-primary hover:bg-primary/10"
+          >
+            {lang === "ar" ? "تراجع" : "Undo"}
+          </button>
+        ),
+      });
+    }
   };
 
   /* The pages written into the draft (InfoPages.tsx savePages while the designer is open). The same pages as saved: none
@@ -1009,45 +1040,36 @@ export function Designer() {
   const moveBit = (sectionId: string, key: string, at: SectionMove | null) =>
     update((dr) => ({
       ...dr,
-      config: {
-        ...dr.config,
-        sections: dr.config.sections.map((sec) => {
+      config: mapBlocks(dr.config, (sec) => {
           if (sec.id !== sectionId) return sec;
           const moves = { ...(sec.moves ?? {}) };
           if (at === null) delete moves[key];
           else moves[key] = at;
           return { ...sec, moves: Object.keys(moves).length ? moves : undefined };
         }),
-      },
     }));
   /* a picture edited inside its frame in the preview (null: back as it was) */
   const editPic = (sectionId: string, key: string, at: PicEdit | null) =>
     update((dr) => ({
       ...dr,
-      config: {
-        ...dr.config,
-        sections: dr.config.sections.map((sec) => {
+      config: mapBlocks(dr.config, (sec) => {
           if (sec.id !== sectionId) return sec;
           const pics = { ...(sec.pics ?? {}) };
           if (at === null) delete pics[key];
           else pics[key] = at;
           return { ...sec, pics: Object.keys(pics).length ? pics : undefined };
         }),
-      },
     }));
   const reorderChips = (sectionId: string, from: number, to: number) =>
     update((dr) => ({
       ...dr,
-      config: {
-        ...dr.config,
-        sections: dr.config.sections.map((sec) => {
+      config: mapBlocks(dr.config, (sec) => {
           if (sec.id !== sectionId || sec.type !== "chips" || to < 0 || to >= sec.settings.items.length) return sec;
           const items = [...sec.settings.items];
           const [x] = items.splice(from, 1);
           items.splice(to, 0, x);
           return { ...sec, settings: { ...sec.settings, items } };
         }),
-      },
     }));
   /* The chosen point is kept with the product (sample products of a theme try-out live only on screen) */
   const setPicFocus = (f: { x: number; y: number }) => {
@@ -1057,8 +1079,16 @@ export function Designer() {
     else saveProductFocus(pic.id, f);
   };
   /* Designing a page: its elements are edited with the same panel as the home page's, and saved with the page */
-  const viewDraft: Draft = pageRec ? { ...draft, config: { ...draft.config, sections: pageRec.sections ?? [] } } : draft;
+  /* The product, category and search pages: their own blocks, edited with the same panel and kept in the design (they wait
+     for Save like the home page's) */
+  const viewDraft: Draft = pageRec ? { ...draft, config: { ...draft.config, sections: pageRec.sections ?? [] } } : blockPage ? { ...draft, config: { ...draft.config, sections: draft.config.pageBlocks?.[blockPage] ?? [] } } : draft;
   const viewUpdate = (fn: (d: Draft) => Draft) => {
+    if (!pageRec && blockPage) {
+      return update((d) => {
+        const next = fn({ ...d, config: { ...d.config, sections: d.config.pageBlocks?.[blockPage] ?? [] } });
+        return { ...d, config: { ...d.config, pageBlocks: { ...d.config.pageBlocks, [blockPage]: next.config.sections } } };
+      });
+    }
     if (!pageRec) return update(fn);
     if (readOnly) {
       setFlash("demo");
@@ -1069,6 +1099,21 @@ export function Designer() {
     savePages(loadPages().map((p) => (p.id === pageRec.id ? { ...p, sections: next.config.sections } : p)));
     window.dispatchEvent(new Event("storage"));
     setPagesVersion((v) => v + 1);
+  };
+  /* The page menu (and the design options' Product page and Cart rows): the home page (null) or one of the store's other
+     pages, in the preview with its own settings beside it */
+  const openStore = (v: StorePage | null) => {
+    setPagesMenu(false);
+    setOpenedPage(null);
+    setSysView(v);
+    setPic(null);
+    setEditing(null);
+    if (v) {
+      setPanelOpen(true);
+      setPagePanel(true);
+      setTab("pages");
+      scrollPanel("top");
+    }
   };
   const blockedNote = () => {
     setFlash("demo");
@@ -1296,7 +1341,7 @@ export function Designer() {
 
   saveRef.current = save;
   /* What a click in the preview does. The preview keeps one set of these (see Preview), and they always call the latest ones. */
-  acts.current = { select, selectProduct, moveBit, editPic, reorderChips, openPage: (id) => { setOpenedPage(id); setProductView(false); setCategoryView(false); setCartView(false); if (id !== null) setPanelOpen(true); }, sampleProducts: setSample };
+  acts.current = { select, selectProduct, moveBit, editPic, reorderChips, openPage: (id) => { setOpenedPage(id); setSysView(null); if (id !== null) setPanelOpen(true); }, sampleProducts: setSample };
   /* the preview with sample products: offered while the store has no products of its own (a theme try-out and his own copy of a
      theme already show the theme's sample products, the starter template always shows them); it is only on screen, never saved */
   /* what the preview's products are, for the link list (it tells a link to a part customers see empty) */
@@ -1332,6 +1377,8 @@ export function Designer() {
       onClick={() => {
         setTab(key);
         setOptionsAsk(null);
+        /* on a page of the store, Design options and Store wording open their own panels; Page elements is the page's */
+        setPagePanel(key === "pages");
         setPanelOpen(true);
         setEditing(null);
         setSelected(null);
@@ -1394,37 +1441,33 @@ export function Designer() {
         {/* On a phone the page being edited sits at the end of the second row, with room for its name */}
         <div className="relative ms-auto min-w-0 shrink-0 lg:ms-0 lg:shrink">
           <button type="button" onClick={() => { setPagesMenu((o) => !o); setMoreMenu(false); }} aria-expanded={pagesMenu} className={`${pill} flex max-w-full items-center gap-2 whitespace-nowrap`}>
-            <span className="min-w-0 max-w-[8rem] truncate sm:max-w-[14rem] lg:max-w-[10rem] xl:max-w-none">{openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : productView ? t.pages[1] : categoryView ? t.pages[2] : cartView ? t.cartPage : t.pages[0]}</span>
+            <span className="min-w-0 max-w-[8rem] truncate sm:max-w-[14rem] lg:max-w-[10rem] xl:max-w-none">{openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : sysView ? storePageT[lang][sysView][0] : t.pages[0]}</span>
             <span className={`transition-transform ${pagesMenu ? "rotate-180" : ""}`}>{railIcons.chevron}</span>
           </button>
           {pagesMenu && (
-            <ul className="absolute end-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-2xl bg-card p-1.5 shadow-2xl ring-1 ring-fg/10 lg:end-auto lg:start-0">
-              {t.pages.slice(0, 3).map((p, i) => (
-                <li key={p}>
-                  <button
-                    type="button"
-                    disabled={i > 2}
-                    onClick={() => {
-                      setPagesMenu(false); setOpenedPage(null); setProductView(i === 1); setCategoryView(i === 2); setCartView(false);
-                      /* the product page and the category page: their settings (in Store look) open beside them */
-                      if (i === 1 || i === 2) { setPic(null); setPanelOpen(true); setPagePanel(false); setTab("options"); scrollPanel(i === 1 ? "productPage" : "categoryPage"); }
-                    }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-medium transition ${(i === 0 && openedPage === null && !productView && !categoryView && !cartView) || (i === 1 && productView) || (i === 2 && categoryView) ? "bg-primary/15 font-bold text-primary" : i <= 2 ? "font-bold hover:bg-soft" : "text-muted/70"}`}
-                  >
-                    {p}
-                    {i > 2 && <span className="text-[10px] font-semibold">{t.soon}</span>}
-                  </button>
-                </li>
-              ))}
+            <ul className="absolute end-0 top-full z-40 mt-2 max-h-[min(70vh,34rem)] w-60 overflow-y-auto rounded-2xl bg-card p-1.5 shadow-2xl ring-1 ring-fg/10 lg:end-auto lg:start-0">
               <li>
                 <button
                   type="button"
-                  onClick={() => { setPagesMenu(false); setOpenedPage(null); setProductView(false); setCategoryView(false); setCartView(true); }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-bold transition ${cartView ? "bg-primary/15 text-primary" : "hover:bg-soft"}`}
+                  onClick={() => openStore(null)}
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-bold transition ${openedPage === null && !sysView ? "bg-primary/15 text-primary" : "hover:bg-soft"}`}
                 >
-                  {t.cartPage}
+                  {t.pages[0]}
                 </button>
               </li>
+              {/* the store's other pages: each opens in the preview with its own settings beside it */}
+              {storePageList.map((v) => (
+                <li key={v}>
+                  <button
+                    type="button"
+                    onClick={() => openStore(v)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-start text-sm font-semibold transition ${sysView === v ? "bg-primary/15 font-bold text-primary" : "hover:bg-soft"}`}
+                  >
+                    {storePageT[lang][v][0]}
+                  </button>
+                </li>
+              ))}
+              {storePages.length > 0 && <li aria-hidden className="mx-3 mt-1 border-t border-fg/10 pb-1 pt-2 text-[11px] font-bold text-muted">{lang === "ar" ? "صفحاتك" : "Your pages"}</li>}
               {storePages.map((p) => (
                 <li key={p.id}>
                   {delAsk === p.id ? (
@@ -1435,8 +1478,9 @@ export function Designer() {
                     </div>
                   ) : (
                     <div className={`flex items-center rounded-xl transition hover:bg-soft ${openedPage === p.id ? "bg-primary/15" : ""}`}>
-                      <button type="button" onClick={() => { setPagesMenu(false); setOpenedPage(p.id); setProductView(false); setCategoryView(false); setCartView(false); setPanelOpen(true); }} className={`min-w-0 flex-1 truncate px-3 py-2.5 text-start text-sm font-medium ${openedPage === p.id ? "font-bold text-primary" : ""}`}>
+                      <button type="button" onClick={() => { setPagesMenu(false); setOpenedPage(p.id); setSysView(null); setPanelOpen(true); }} className={`min-w-0 flex-1 truncate px-3 py-2.5 text-start text-sm font-medium ${openedPage === p.id ? "font-bold text-primary" : ""}`}>
                         {p.title}
+                        {p.hidden && <span className="ms-1.5 text-[10px] font-semibold text-muted">{lang === "ar" ? "(مخفية)" : "(hidden)"}</span>}
                       </button>
                       <button type="button" disabled={readOnly} onClick={() => setDelAsk(p.id)} aria-label={lang === "ar" ? "حذف الصفحة" : "Delete the page"} title={lang === "ar" ? "حذف الصفحة" : "Delete the page"} className="me-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-30">
                         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
@@ -1452,7 +1496,7 @@ export function Designer() {
               </li>
             </ul>
           )}
-          {makingPage && <NewPageDialog lang={lang} onClose={() => setMakingPage(false)} onCreated={(id) => { setMakingPage(false); setPagesVersion((v) => v + 1); setOpenedPage(id); setProductView(false); setCategoryView(false); setCartView(false); setPanelOpen(true); }} />}
+          {makingPage && <NewPageDialog lang={lang} onClose={() => setMakingPage(false)} onCreated={(id) => { setMakingPage(false); setPagesVersion((v) => v + 1); setOpenedPage(id); setSysView(null); setPanelOpen(true); }} />}
         </div>
         </div>
 
@@ -1762,7 +1806,7 @@ export function Designer() {
           <StoreColorNow.Provider value={/^#[0-9a-f]{6}$/i.test(draft.identity.color) ? draft.identity.color : "#ae72ff"}>
           <SampleProducts.Provider value={sampleChoice}>
           <PreviewProducts.Provider value={previewOfLinks}>
-          <OpenPage.Provider value={(id) => { setOpenedPage(id); setProductView(false); setCategoryView(false); setCartView(false); setPanelOpen(true); }}>
+          <OpenPage.Provider value={(id) => { setOpenedPage(id); setSysView(null); setPanelOpen(true); }}>
           {/* --sf-heading: the store's titles font, so the font pickers' "like the titles" choice writes in it */}
           <aside ref={panelAside} className={`relative flex min-h-0 flex-1 flex-col bg-card ${phoneStore ? "max-lg:hidden" : ""} lg:w-[var(--panel-w)] lg:flex-none lg:shrink-0 lg:border-e lg:border-fg/10`} style={{ "--sf-heading": headingFamily(draft.config.theme), "--panel-w": `${panelW}px` } as React.CSSProperties}>
             {/* its edge: drag (or arrow keys) to make the panel wider or narrower, double-click for its usual size. The
@@ -1794,13 +1838,16 @@ export function Designer() {
               {!pic && openedPage !== null && pagePanel && (
                 <>
                   {editing === null && <PageEditor lang={lang} id={openedPage} version={pagesVersion} links={linksTo(openedPage)} onBack={() => setOpenedPage(null)} onChanged={() => setPagesVersion((v) => v + 1)} onDelete={() => removePage(openedPage)} />}
-                  <PagesPanel lang={lang} draft={viewDraft} update={viewUpdate} editing={editing} setEditing={setEditingView} focus={focus} onlyElements />
+                  <PagesPanel lang={lang} draft={viewDraft} update={viewUpdate} editing={editing} setEditing={setEditingView} focus={focus} onlyElements emptyNote={pageRec && (pageRec.rich?.[lang] || pageRec.content[lang]?.trim()) ? (lang === "ar" ? { title: "لا توجد عناصر إضافية بعد", text: "يرى عملاؤك عنوان الصفحة ونصها. أضف عنصرًا ليظهر تحت نص الصفحة." } : { title: "No extra blocks yet", text: "Customers see the page's title and text. Add a block to show it under the page text." }) : undefined} />
                 </>
               )}
               {pic && <ProductPicturePanel lang={lang} name={pic.name} image={pic.image} value={pic.focus} onChange={setPicFocus} onBack={() => setPic(null)} blocked={readOnly} onBlocked={blockedNote} />}
-              {!pic && (openedPage === null || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingView} focus={focus} onSub={onSub} />}
-              {!pic && (openedPage === null || !pagePanel) && tab === "texts" && <TextsPanel lang={lang} draft={draft} update={update} />}
-              {!pic && (openedPage === null || !pagePanel) && tab === "options" && <OptionsPanel key={optionsAsk?.n ?? 0} lang={lang} draft={draft} update={update} attn={attnNow?.id ?? (productView ? "productPage" : categoryView ? "categoryPage" : undefined)} ask={optionsAsk?.screen} cart={{ on: cartView, show: (on) => (on ? showCartPage() : setCartView(false)) }} product={(on) => { if (on) { setOpenedPage(null); setCartView(false); setCategoryView(false); } setProductView(on); }} category={(on) => { if (on) { setOpenedPage(null); setCartView(false); setProductView(false); } setCategoryView(on); }} />}
+              {!pic && openedPage === null && sysView && pagePanel && (
+                <StorePagePanel lang={lang} page={sysView} draft={draft} update={update} preview={sysView === "product" ? { id: previewProduct, set: setPreviewProduct, list: (tryProducts ?? readProducts()).map((p) => ({ id: p.id, name: p.name })) } : undefined} blocks={blockPage ? { draft: viewDraft, update: viewUpdate, editing, setEditing: setEditingView, focus } : undefined} onOptions={() => { setPagePanel(false); setTab("options"); setOptionsAsk(null); scrollPanel("top"); }} />
+              )}
+              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingView} focus={focus} onSub={onSub} />}
+              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "texts" && <TextsPanel lang={lang} draft={draft} update={update} />}
+              {!pic && ((openedPage === null && !sysView) || !pagePanel) && tab === "options" && <OptionsPanel key={optionsAsk?.n ?? 0} lang={lang} draft={draft} update={update} attn={attnNow?.id} ask={optionsAsk?.screen} openStorePage={openStore} />}
             </div>
             {/* What saving does (the one Save button is in the top bar). On a phone or a tablet the round "Bug or idea?" button sits
                 at the end of this strip, so the words leave it room. */}
@@ -1860,8 +1907,10 @@ export function Designer() {
           products={tryProducts}
           showPage={openedPage}
           showProduct={productView}
-          showCategory={categoryView}
+          showProductId={previewProduct}
           showCart={cartView}
+          showView={sysView === "category" || sysView === "search" || sysView === "searchNone" || sysView === "notFound" ? sysView : null}
+          cartStep={sysView === "checkout" ? "details" : sysView === "thanks" ? "done" : "cart"}
           showMenu={menuView && tab === "pages"}
           openCart={showCartPage}
           acts={acts}
@@ -1869,13 +1918,15 @@ export function Designer() {
         </div>
       </div>
 
+      {/* the designer's notes (a block removed, with Undo) in the shared toast stack */}
+      <ToastHost />
       {/* "Bug or idea?": a report or an idea with pictures, sent as a support ticket with its kind and where he was */}
       <BugReport
         lang={lang}
         lift={phone && panelOpen && !phoneStore}
         where={[
           activeTheme || t.themeName,
-          openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : productView ? t.pages[1] : categoryView ? t.pages[2] : cartView ? t.cartPage : t.pages[0],
+          openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : sysView ? storePageT[lang][sysView][0] : t.pages[0],
           (() => { const sec = draft.config.sections.find((x) => x.id === (editing ?? selected)); return sec ? t.elements[sec.type] : ""; })(),
         ].filter(Boolean).join(" · ")}
       />
@@ -1926,6 +1977,28 @@ export function Designer() {
   );
 }
 
+/* every list of blocks of the design: the home page's and the other pages' own (a move or a picture edited in the preview
+   belongs to whichever holds that block) */
+const mapBlocks = (c: StorefrontConfig, fn: (s: SectionConfig) => SectionConfig): StorefrontConfig => ({
+  ...c,
+  sections: c.sections.map(fn),
+  ...(c.pageBlocks ? { pageBlocks: Object.fromEntries(Object.entries(c.pageBlocks).map(([k, v]) => [k, v?.map(fn)])) as StorefrontConfig["pageBlocks"] } : {}),
+});
+
+/* what a change took away, if anything: one whole block (of any page's list) with the others kept, or one banner of a
+   banners block (a new theme or a page swapped for another is not "removed") */
+function removedOf(a: StorefrontConfig, b: StorefrontConfig): "block" | "banner" | null {
+  const all = (c: StorefrontConfig) => [c.sections, ...Object.values(c.pageBlocks ?? {}).map((x) => x ?? [])].flat();
+  const was = all(a);
+  const now = all(b);
+  const ids = new Set(was.map((x) => x.id));
+  if (!now.every((x) => ids.has(x.id))) return null;
+  if (now.length === was.length - 1) return "block";
+  if (now.length !== was.length) return null;
+  const count = (l: SectionConfig[]) => l.reduce((n, x) => n + (x.type === "banners" ? x.settings.items.length : 0), 0);
+  return count(now) === count(was) - 1 ? "banner" : null;
+}
+
 type Acts = Required<Omit<Design, "selected">>;
 
 /**
@@ -1933,7 +2006,7 @@ type Acts = Required<Omit<Design, "selected">>;
  * (a menu, a message, a panel opening). While a text is being typed it follows a moment later: when typing pauses, and at
  * least every quarter of a second, so the side panel keeps up with the keys.
  */
-const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showCategory, showCart, showMenu, openCart, acts }: {
+const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, openCart, acts }: {
   lang: Lang;
   reveal: { id: string; n: number } | null;
   frameOn: string | null;
@@ -1948,8 +2021,10 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
   products?: StoreProduct[];
   showPage: number | null;
   showProduct: boolean;
-  showCategory: boolean;
+  showProductId: number | null;
   showCart: boolean;
+  showView: DesignView | null;
+  cartStep: "cart" | "details" | "done";
   showMenu: boolean;
   openCart: () => void;
   acts: React.MutableRefObject<Acts>;
@@ -1977,8 +2052,8 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
   );
   const closeCart = useCallback(() => acts.current.openPage(null), [acts]);
   const store = useMemo(
-    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showCategory={showCategory} showCart={showCart} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} />,
-    [now, sample, products, showPage, showProduct, showCategory, showCart, showMenu, closeCart, openCart, design],
+    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showProductId={showProductId} showCart={showCart} showView={showView} cartStep={cartStep} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} />,
+    [now, sample, products, showPage, showProduct, showProductId, showCart, showView, cartStep, showMenu, closeCart, openCart, design],
   );
   return (
     <Canvas lang={lang} reveal={reveal} frameOn={frameOn}>

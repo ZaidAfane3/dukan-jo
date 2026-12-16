@@ -2,6 +2,41 @@
    Plain JSON only: the designer edits this object, the storefront renders it. */
 
 export type Bi = { en: string; ar: string };
+/** The store's other pages that have blocks of their own (see StorefrontConfig.pageBlocks) */
+export const blockPages = ["product", "category", "search"] as const;
+export type BlockPage = (typeof blockPages)[number];
+/** Words the store uses in small places, each in both languages (an empty one: the store's own wording). The keys after
+    noProducts belong to the store's other pages: the category page, the search results, the page not found and the
+    thank-you step of the checkout. */
+export const textKeys = ["search", "viewAll", "allFilter", "noProducts", "back", "catEmpty", "searchNone", "notFound", "notFoundText", "doneTitle", "doneText", "addToCart", "checkout"] as const;
+/** The parts of the product page and of the cart a merchant can switch off: the "Ask about this product" button, the
+    delivery and payment boxes, "You may also like"; the cart's suggestions and its coupon box */
+export const productPageParts = ["ask", "perks", "also"] as const;
+export type ProductPagePart = (typeof productPageParts)[number];
+export const cartParts = ["suggest", "coupon"] as const;
+export type CartPart = (typeof cartParts)[number];
+export type TextKey = (typeof textKeys)[number];
+export type StoreTexts = Record<TextKey, Bi>;
+/** The store's own wording for the words of its other pages (what an empty text of the merchant shows). doneText has none:
+    his message under the order number shows only when he wrote one. */
+export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "searchNone" | "notFound" | "notFoundText" | "doneTitle", string>> = {
+  en: {
+    back: "Back to the store",
+    catEmpty: "There are no products in this category right now.",
+    searchNone: "No products match your search",
+    notFound: "This page isn't available",
+    notFoundText: "The link may be old, or the page was removed. Browse the store to find what you're looking for.",
+    doneTitle: "Thank you, your order is in",
+  },
+  ar: {
+    back: "العودة إلى المتجر",
+    catEmpty: "لا توجد منتجات في هذا التصنيف حاليًا.",
+    searchNone: "لا توجد منتجات تطابق بحثك",
+    notFound: "هذه الصفحة غير متاحة",
+    notFoundText: "ربما الرابط قديم، أو أُزيلت الصفحة. تصفّح المتجر لتجد ما تبحث عنه.",
+    doneTitle: "شكرًا لك، وصلنا طلبك",
+  },
+};
 
 /* The filters a shopper can use on a category page and the search results, and the ways to sort them (filters.ts) */
 export const FILTER_KEYS = ["price", "stock", "size", "colour", "category"] as const;
@@ -44,8 +79,9 @@ export type MarkKey = "shop" | "bag" | "star" | "heart" | "leaf" | "bolt";
 /* "auto" uses the logo from the store setup, or the first letter when there is none */
 export type LogoConfig = { kind: "auto" | "letter" | "sample" | "image"; sample: MarkKey; image: string };
 
-/* One background of the hero banner: a color ("" means the store color) or a picture kept in this browser */
-export type HeroBg = { kind: "color" | "image"; color: string; image: string; /* where the picture sits in the banner */ pos?: PicPos; /* words of its own while it shows (empty: the cover's main words) */ title?: Bi; subtitle?: Bi; button?: Bi; link?: string };
+/* One background of the hero banner: a color ("" means the store color), a picture kept in this browser, or a video
+   (`video`: a YouTube or Vimeo link, played by itself, muted, on a loop: storefront/video.ts) */
+export type HeroBg = { kind: "color" | "image" | "video"; color: string; image: string; video?: string; /* where the picture sits in the banner */ pos?: PicPos; /* words of its own while it shows (empty: the cover's main words) */ title?: Bi; subtitle?: Bi; button?: Bi; link?: string };
 
 /* One picture (or GIF) of the animated-pictures element, with an optional link */
 export type Slide = { /* its own name, so its card stays open on it when the list is reordered */ key?: string; image: string; link: string; /* where the picture sits in its frame */ pos?: PicPos };
@@ -178,6 +214,14 @@ export type SectionConfig = (
   | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; count: number; columns: RowColumns; /* where "view all" leads ("": every product of the store) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } & ProductRows }
   | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[] } }
   | { id: string; type: "text"; visible: boolean; settings: { title: Bi; body: Bi; align: "start" | "center"; tint: boolean; /* "statement": a centered block with a small line above, a big title, a button and a row of short promises */ style?: "plain" | "statement"; eyebrow?: Bi; button?: Bi; link?: string; trust?: Bi[]; /* text sizes in pixels and colors of their own (empty: the theme's) */ sizes?: { title?: number; body?: number; eyebrow?: number; button?: number }; colors?: { title?: string; body?: string; eyebrow?: string; button?: string }; styles?: { title?: TextStyle; body?: TextStyle; eyebrow?: TextStyle } } }
+  /* «فيديو» / "Video": a YouTube or Vimeo video from its link (components/storefront/video.ts). quiet: it plays by itself,
+     muted and on a loop, with no controls (like a moving picture); otherwise the visitor presses play. ratio: wide 16:9,
+     standard 4:3, tall 9:16 (a phone video). Words above it are optional (empty: none). */
+  | { id: string; type: "video"; visible: boolean; settings: { title: Bi; text: Bi; link: string; quiet: boolean; ratio: "wide" | "standard" | "tall" } }
+  /* «نموذج تواصل» / "Contact form": a visitor writes his name, how to reach him and a message; on the public store it goes
+     to the merchant's bell and email (POST /api/public/store/<link>/contact, server/storeContact.ts). phone: ask for a
+     phone number too (default yes). An empty text shows the store's own words in the page's language. */
+  | { id: string; type: "contact"; visible: boolean; settings: { title: Bi; text: Bi; button: Bi; thanks: Bi; phone?: boolean } }
   | { id: string; type: "products"; visible: boolean; settings: ProductRows & { title: Bi; columns: RowColumns; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] } }
 ) & { /* «خلفية القسم» / "Section background": a color or gradient of its own behind the whole block, edge to edge, its words
      turned to colors that read on it (none: the page shows through, as before) */ bg?: string; moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
@@ -366,14 +410,20 @@ export type StorefrontConfig = {
     addColor?: string;
   };
   /* How the basket looks (see Cart.tsx). A design saved before it was kept has none: the side panel. */
-  cart?: { style: CartStyle };
+  cart?: { style: CartStyle; /* the parts of the cart he switched off (none: all show) */ off?: CartPart[] };
   /* How the page of a product looks (see ProductPage in sections.tsx). A design saved before it was kept has none: the classic page. */
-  productPage?: { style: ProductPageStyle };
+  /* buyNow: a «اشترِ الآن» / "Buy it now" button under the add button (off unless he turns it on), with his own words
+     for it (empty: the store's own "Buy it now"); off: the parts of the product page he switched off (none: all show) */
+  productPage?: { style: ProductPageStyle; buyNow?: boolean; buyNowText?: Bi; off?: ProductPagePart[] };
+  /* The blocks of the store's other pages, each list its own (the home page's are `sections`): shown under the product on
+     a product page, under the products of a category page, and under the results of a search. Built in the designer
+     like the home page's blocks. A design saved before has none. */
+  pageBlocks?: Partial<Record<BlockPage, SectionConfig[]>>;
   /* The category page and the search results: shoppers' filters (which ones show) and sorting, each on or off (filters.ts).
      A design saved before it was kept has none: both on, every filter shown. */
   categoryPage?: CategoryPageConfig;
   /* Words the store uses in small places. An empty text falls back to the built-in wording. */
-  texts: { search: Bi; viewAll: Bi; allFilter: Bi; noProducts: Bi };
+  texts: StoreTexts;
   footer: {
     showLogo: boolean;
     showLinks: boolean;
@@ -461,7 +511,7 @@ export const defaultConfig: StorefrontConfig = {
   cart: { style: "drawer" },
   productPage: { style: "classic" },
   categoryPage: { filters: true, sort: true, show: [...FILTER_KEYS] },
-  texts: { search: { ...none }, viewAll: { ...none }, allFilter: { ...none }, noProducts: { ...none } },
+  texts: Object.fromEntries(textKeys.map((k) => [k, { ...none }])) as StoreTexts,
   footer: {
     showLogo: true,
     showLinks: true,
@@ -666,6 +716,28 @@ export function newNewsletter(id: string): SectionConfig {
   };
 }
 
+/* A new video block: no link yet (the designer asks for one), plays when pressed, wide */
+export function newVideo(id: string): SectionConfig {
+  return { id, type: "video", visible: true, settings: { title: { en: "", ar: "" }, text: { en: "", ar: "" }, link: "", quiet: false, ratio: "wide" } };
+}
+
+/* A new contact form: a title, a line of text, and the fields a visitor fills (name, email, phone, message) */
+export function newContact(id: string): SectionConfig {
+  const bi = (en: string, ar: string): Bi => ({ en, ar });
+  return {
+    id,
+    type: "contact",
+    visible: true,
+    settings: {
+      title: bi("Contact us", "تواصل معنا"),
+      text: bi("Send us a message and we'll get back to you soon.", "أرسل لنا رسالة وسنرد عليك قريبًا."),
+      button: bi("Send", "إرسال"),
+      thanks: bi("Thank you! Your message was sent.", "شكرًا! وصلتنا رسالتك."),
+      phone: true,
+    },
+  };
+}
+
 /* ---------------- Links to pages the store does not have ---------------- */
 
 /* A ready theme's sample pages (9100 to 9399) are not in a merchant's store */
@@ -740,6 +812,7 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
     drawer: { ...cfg.drawer, custom: cfg.drawer.custom?.map((x) => ({ ...x, link: fix(x.link, [x.label?.en, x.label?.ar]) })) },
     announcement: walk(cfg.announcement) as StorefrontConfig["announcement"],
     sections: walk(cfg.sections) as SectionConfig[],
+    ...(cfg.pageBlocks ? { pageBlocks: walk(cfg.pageBlocks) as StorefrontConfig["pageBlocks"] } : {}),
   };
   if (!cfg.drawer.custom) delete next.drawer.custom;
   return changed ? next : cfg;
