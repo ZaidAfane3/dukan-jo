@@ -97,6 +97,22 @@ export function keepUnsavedWork() {
   });
 }
 
+/* True while the pages keep their unsaved work after this tab found its place taken (keepWorkHere): those writes still go
+   into the account's outbox, so they are not lost, and are sent by the tab that holds the place, or by this one once
+   "Use here" loads it again (accounts.ts syncOnOpen keeps the outbox's keys over the server's copy) */
+let keeping = false;
+/* Another tab took this tab's place without asking it (this tab's timers were slowed in the background, so its lease ran
+   out): its unsaved work is kept now, as in a hand-over (QA: licence fields typed in the designer were gone after "Use
+   here" brought it back) */
+function keepWorkHere() {
+  keeping = true;
+  try {
+    keepUnsavedWork();
+  } finally {
+    keeping = false;
+  }
+}
+
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /* this page's id, worked out once per page load */
@@ -213,11 +229,13 @@ export const tabTaking = () => taking;
 gateSaves(() => {
   /* a preview beside the dashboard never sends the account's saves: that stays the dashboard tab's job */
   if (typeof window !== "undefined" && previewPage()) return false;
+  if (keeping) return true;
   if (tabState() === "inactive") return false;
   if (state !== "active" || handing) return true;
   const l = readLease();
   if (l && l.id !== myId && (!l.left || l.took)) {
     becomeInactive();
+    queueMicrotask(keepWorkHere);
     return false;
   }
   if (!l || l.id !== myId || Date.now() - l.at >= RENEW_MS) writeLease({ id: myId, at: Date.now() });
@@ -257,6 +275,7 @@ function renew() {
   if (state !== "active" || handing) return;
   const l = readLease();
   if (l && l.id !== myId && (!l.left || l.took)) {
+    keepWorkHere();
     void flushSaves();
     becomeInactive();
     return;
