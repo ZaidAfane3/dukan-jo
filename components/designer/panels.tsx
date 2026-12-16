@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, defaultConfig, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, defaultConfig, NAV_MENU_LINKS_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -1953,13 +1953,14 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } } as SectionConfig), t.form.title, false, "title", titleLook)}
         <Part lang={lang} label={t.form.count}>
           <div className="flex gap-2">
-            {[2, 3, 4, 6, 8].map((n) => (
+            {[2, 4, 6, 8, 12, 18, 24].map((n) => (
               <button key={n} type="button" onClick={() => onChange({ ...s, settings: { ...s.settings, count: n } } as SectionConfig)} aria-pressed={s.settings.count === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.count === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
                 {n}
               </button>
             ))}
           </div>
         </Part>
+        <ProductRowsFields lang={lang} value={s.settings} onChange={(patch) => onChange({ ...s, settings: { ...s.settings, ...patch } } as SectionConfig)} />
       </PartFlat.Provider>
     );
   } else if (s.type === "products") {
@@ -1967,17 +1968,9 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       <>
         {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } }), t.form.title, false, "title", titleLook)}
         <GridProducts lang={lang} s={s} onChange={onChange} />
-        <Part lang={lang} label={t.form.columns}>
-          <div className="flex gap-2">
-            {([2, 3, 4] as const).map((n) => (
-              <button key={n} type="button" onClick={() => onChange({ ...s, settings: { ...s.settings, columns: n } })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
-                {n}
-              </button>
-            ))}
-          </div>
-        </Part>
+        <ProductRowsFields lang={lang} value={s.settings} base={s.settings.columns} onChange={(patch) => onChange({ ...s, settings: { ...s.settings, ...patch } } as SectionConfig)} />
         <Part lang={lang} label={t.luxe.limit}>
-          <Seg value={String(s.settings.limit ?? 0)} cols={4} onChange={(v) => onChange({ ...s, settings: { ...s.settings, limit: Number(v) } })} options={[0, 4, 8, 12].map((n) => ({ key: String(n), label: n === 0 ? t.luxe.limitAll : String(n) }))} />
+          <Seg value={String(s.settings.limit ?? 0)} cols={3} onChange={(v) => onChange({ ...s, settings: { ...s.settings, limit: Number(v) } })} options={[0, 4, 8, 12, 18, 24].map((n) => ({ key: String(n), label: n === 0 ? t.luxe.limitAll : String(n) }))} />
         </Part>
       </>
     );
@@ -3375,6 +3368,44 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: L
   );
 }
 
+/* «عدد المنتجات في الصف»: the products a row of a product block holds on a computer and on a phone, and one sliding row or
+   as many rows as they need. Shared by the product grid, the featured products, the deals and the pinned products. */
+const rowsT = {
+  ar: { computer: "على الكمبيوتر", phone: "على الجوال", arrange: "طريقة العرض", slide: "صف واحد يتحرك", rows: "صفوف تحت بعضها", slideHint: "المنتجات الزائدة عن الصف تظهر بالسحب أو بالأسهم.", rowsHint: "كل المنتجات تظهر في صفوف تحت بعضها." },
+  en: { computer: "On a computer", phone: "On a phone", arrange: "How they sit", slide: "One sliding row", rows: "Rows under each other", slideHint: "Products that don't fit in the row show with a swipe or the arrows.", rowsHint: "Every product shows, in rows under each other." },
+} as const;
+function ProductRowsFields({ lang, value, base = 4, onChange }: { lang: Lang; value: ProductRows; /* the block's own number when he chose none */ base?: number; onChange: (patch: ProductRows) => void }) {
+  const w = rowsT[lang];
+  const pick = (on: boolean) => `h-10 flex-1 rounded-xl border text-sm font-semibold transition ${on ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`;
+  const cols = value.columns ?? base;
+  const phone = value.phoneColumns ?? 2;
+  const arrange = value.arrange ?? "slide";
+  return (
+    <Part lang={lang} label={dc[lang].form.columns} preview={`${cols} · ${phone}`}>
+      <div className="space-y-4">
+        <Field label={w.computer}>
+          <div className="flex gap-2">
+            {([2, 3, 4, 5, 6] as const).map((n) => (
+              <button key={n} type="button" onClick={() => onChange({ columns: n })} aria-pressed={cols === n} className={pick(cols === n)}>{n}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label={w.phone}>
+          <div className="flex gap-2">
+            {([1, 2, 3] as const).map((n) => (
+              <button key={n} type="button" onClick={() => onChange({ phoneColumns: n })} aria-pressed={phone === n} className={pick(phone === n)}>{n}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label={w.arrange}>
+          <Seg value={arrange} onChange={(a) => onChange({ arrange: a })} options={[{ key: "slide", label: w.slide }, { key: "rows", label: w.rows }]} />
+          <p className="mt-2 text-xs leading-relaxed text-muted">{arrange === "rows" ? w.rowsHint : w.slideHint}</p>
+        </Field>
+      </div>
+    </Part>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /*  Pinned products: pick which products show, name it, set the count  */
 /* ------------------------------------------------------------------ */
@@ -3408,15 +3439,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
           ))}
         </div>
       </Part>
-      <Part lang={lang} label={t.columns}>
-        <div className="flex gap-2">
-          {([2, 3, 4] as const).map((n) => (
-            <button key={n} type="button" onClick={() => set({ columns: n })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
-              {n}
-            </button>
-          ))}
-        </div>
-      </Part>
+      <ProductRowsFields lang={lang} value={s.settings} base={s.settings.columns} onChange={(patch) => set(patch as Partial<CollectionEl["settings"]>)} />
 
       <ProductChecklist lang={lang} ids={ids} onChange={(productIds) => set({ productIds })} />
     </>

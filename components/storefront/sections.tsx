@@ -9,7 +9,7 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type ProductRows, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
@@ -1563,15 +1563,18 @@ const cardRows = (count: number, cols: number, gap: number): { className: string
   };
 };
 
-/* Products in one row of `columns`; more than fit slide sideways. The arrows are in the section's title line (the end of it: the left in
+/** How many cards a row of a product block holds: his number for a computer (none: the block's own) and for a phone (none: 2) */
+const rowCols = (ctx: Pick<Ctx, "compact">, look: ProductRows | undefined, columns: number) => (ctx.compact ? look?.phoneColumns ?? 2 : look?.columns ?? columns);
+
+/* Products in one row of `columns`; more than fit slide sideways (or, when he chose rows, in as many rows as they need). The arrows are in the section's title line (the end of it: the left in
    Arabic) when the section gives its own `rail`, otherwise they sit just above the row. */
-function Grid({ items, ctx, columns, rail }: { items: StoreProduct[]; ctx: Ctx; columns: number; rail?: ReturnType<typeof useRail> }) {
-  const cols = ctx.compact ? 2 : columns;
+function Grid({ items, ctx, columns, rail, look }: { items: StoreProduct[]; ctx: Ctx; columns: number; rail?: ReturnType<typeof useRail>; /* his choice of products per row (computer and phone) and of one sliding row or many rows */ look?: ProductRows }) {
+  const cols = rowCols(ctx, look, columns);
   const gap = ctx.compact ? 12 : 20;
   const own = useRail(items.length, cols, ctx);
   const r = rail ?? own;
 
-  if (items.length <= cols) {
+  if (items.length <= cols || look?.arrange === "rows") {
     /* fewer products than the row holds (one or two deals): centered like every short row (cardRows) */
     return (
       <div {...cardRows(items.length, cols, gap)}>
@@ -2312,7 +2315,7 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
   const inner = (
     <>
       <Heading title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]} ctx={ctx} more link={s.link || undefined} />
-      <Grid items={items} ctx={ctx} columns={s.columns} />
+      <Grid items={items} ctx={ctx} columns={s.columns} look={s} />
     </>
   );
   /* A band of its own color across the whole width: its text, titles and buttons take the band's text color */
@@ -2901,7 +2904,7 @@ function Featured({ s, ctx }: { s: Extract<SectionConfig, { type: "featured" }>[
   return (
     <section className={section(ctx.compact)}>
       <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} more={more || !!ctx.design} onMore={() => setAll(true)} />
-      <Grid items={items} ctx={ctx} columns={4} />
+      <Grid items={items} ctx={ctx} columns={4} look={s} />
     </section>
   );
 }
@@ -2931,7 +2934,7 @@ function Discounts({ s, ctx }: { s: Extract<SectionConfig, { type: "discounts" }
       <div className="rounded-[var(--sf-r)] p-5" style={{ background: "color-mix(in srgb, var(--sf-primary) 8%, var(--sf-bg))" }}>
         <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} more={more || !!ctx.design} onMore={() => setAll(true)} />
         <CardBehind.Provider value={dealsBox(ctx)}>
-          <Grid items={items} ctx={ctx} columns={4} />
+          <Grid items={items} ctx={ctx} columns={4} look={s} />
         </CardBehind.Provider>
       </div>
     </section>
@@ -2954,7 +2957,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   const all = chosen?.length ? chosen : ctx.data.products;
   /* He chose how many products the section holds; they sit in one row that slides when there are more than fit */
   const items = s.limit ? all.slice(0, s.limit) : all;
-  const cols = ctx.compact ? 2 : s.columns;
+  const cols = rowCols(ctx, s, s.columns);
   const railCtl = useRail(items.length, cols, ctx);
   /* in the designer only: why the grid shows something else than his choice */
   const note = !ctx.design || !narrowed || !ctx.data.products.length ? "" : ctx.data.isDemo
@@ -2965,7 +2968,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
 
   return (
     <section className={section(ctx.compact)}>
-      <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} right={items.length > cols ? railCtl.arrows : null} />
+      <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} right={items.length > cols && s.arrange !== "rows" ? railCtl.arrows : null} />
       {note && (
         <p className="mb-4 rounded-xl border-2 border-dashed px-4 py-3 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]" style={{ borderColor: "color-mix(in srgb, var(--sf-primary) 35%, transparent)" }}>
           {note}
@@ -2973,7 +2976,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
       )}
 
       {items.length ? (
-        <Grid items={items} ctx={ctx} columns={s.columns} rail={railCtl} />
+        <Grid items={items} ctx={ctx} columns={s.columns} rail={railCtl} look={s} />
       ) : (
         <div className="grid place-items-center py-16 text-center">
           <span className="grid h-24 w-24 place-items-center rounded-full" style={onTint(ctx, 9)}>
