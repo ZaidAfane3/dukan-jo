@@ -265,14 +265,14 @@ const popT = {
     wContact: "Title of the contact column",
     wFollow: "Title of the social media column",
     wLicenses: "Title of the licenses column",
-    dCustom: "Sidebar-only links: you add them below",
+    dCustom: "Side-menu-only links: you add them below",
     dOpen: "Rename it and choose what it shows",
     dName: "Heading in the sidebar",
     dIncludes: { categories: "Categories it shows", pages: "Pages it shows", links: "Header links it shows", custom: "Links it shows" },
     dEmpty: "Nothing here yet.",
     dEmptyLinks: "No header links yet. Add them in Navigation links.",
     menuLinkAdd: "Add a sidebar link",
-    menuLinksTitle: "Sidebar-only links",
+    menuLinksTitle: "Side-menu-only links",
     menuLinksHint: "Choose what else the sidebar has and where each link goes: a page of the store or a part of the page. Each one has its own switch.",
     tabsTitle: "Your own footer links",
     tabsHint: "Add links like Contact us or Shipping. Each one leads where you choose and has its own switch. Use the arrows (or drag by the handle) to change its place.",
@@ -314,7 +314,7 @@ const popT = {
     drawerHint: "Turn each group on or off, and drag a group up or down to change its order.",
     dCategories: "Product categories: from your products",
     dPages: "Store pages: from Pages",
-    dLinks: "The header's links: set in Navigation links",
+    dLinks: "Header links: set in Navigation links",
     buttonLeads: "Where this button leads",
     button2Leads: "Where the second button leads",
     titleFont: "Title font",
@@ -544,7 +544,7 @@ const popT = {
     dCustom: "روابط القائمة الجانبية فقط: تضيفها في الأسفل",
     dOpen: "إعادة التسمية واختيار ما يظهر",
     dName: "العنوان في القائمة الجانبية",
-    dIncludes: { categories: "التصنيفات التي تظهر فيها", pages: "الصفحات التي تظهر فيها", links: "روابط الهيدر التي تظهر فيها", custom: "الروابط التي تظهر فيها" },
+    dIncludes: { categories: "التصنيفات التي تظهر فيها", pages: "الصفحات التي تظهر فيها", links: "روابط رأس الصفحة التي تظهر فيها", custom: "الروابط التي تظهر فيها" },
     dEmpty: "لا يوجد شيء بعد.",
     dEmptyLinks: "لا روابط في الهيدر بعد. أضفها من «روابط التنقل».",
     menuLinkAdd: "إضافة رابط في القائمة الجانبية",
@@ -590,7 +590,7 @@ const popT = {
     drawerHint: "فعّل أو ألغِ كل مجموعة، واسحب المجموعة لأعلى أو أسفل لتغير ترتيبها.",
     dCategories: "أقسام المنتجات: من منتجاتك",
     dPages: "صفحات المتجر: من «الصفحات»",
-    dLinks: "روابط الهيدر: تُضبط في «روابط التنقل»",
+    dLinks: "روابط رأس الصفحة: تُضبط في «روابط التنقل»",
     buttonLeads: "إلى أين يذهب هذا الزر",
     button2Leads: "إلى أين يذهب الزر الثاني",
     titleFont: "خط العنوان",
@@ -5303,7 +5303,8 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
         >
           <ItemCard
             lang={lang}
-            name={names[it.kind].split(": ")[0]}
+            /* the heading customers see in the side menu (his own, else the usual one); where it comes from is said inside */
+            name={it.title?.[lang]?.trim() || drawerHeading(it.kind, lang)}
             empty={drawerHeading(it.kind, lang)}
             extra={
               <span aria-hidden title={t.actions.drag} onMouseDown={() => setHandle(i)} onMouseUp={() => setHandle(null)} className="-ms-1 grid h-7 w-6 shrink-0 cursor-grab place-items-center text-muted/70 active:cursor-grabbing">
@@ -5316,7 +5317,7 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
                 <input value={it.title?.[lang] ?? ""} onChange={(e) => set(items.map((x, j) => (j === i ? { ...x, title: { ...(x.title ?? { en: "", ar: "" }), [lang]: e.target.value } } : x)))} placeholder={`${listB[lang].examplePrefix} ${drawerHeading(it.kind, lang)}`} maxLength={40} className={`${input} h-10`} />
                 <CharCount value={it.title?.[lang] ?? ""} max={40} />
                 <RudeNote lang={lang} text={it.title?.[lang]} />
-                <span className="mt-1 block text-[11px] text-muted">{names[it.kind].split(": ")[1]}</span>
+                <span className="mt-1 block text-[11px] text-muted">{names[it.kind]}</span>
               </Field>
               <div>
                 <p className="mb-1.5 text-xs font-semibold text-fg/80">{pp.dIncludes[it.kind]}</p>
