@@ -3298,11 +3298,20 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: L
     const next = [...live];
     [next[i], next[j]] = [next[j], next[i]];
     onChange(next);
+    setRows(layout(next));
   };
+  /* the rows keep their places while he ticks: picked ones first, in their order, as the list stood when it opened (or after
+     he moved one with the arrows). Re-sorting on every tick moved the row under the mouse, so the next click hit another. */
+  const layout = (picked: number[]) => [...picked, ...list.filter((p) => !picked.includes(p.id)).map((p) => p.id)];
+  const [rows, setRows] = useState<number[] | null>(null);
+  useEffect(() => {
+    if (products) setRows(layout(ids.filter((id) => products.some((p) => p.id === id))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
   /* only once his products are read, so a slow first read never calls them deleted */
   const gone = products ? ids.length - live.length : 0;
   const match = (p: { name: string; category: string }) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()) || p.category.toLowerCase().includes(q.trim().toLowerCase());
-  const shown = [...live.map((id) => list.find((p) => p.id === id)!), ...list.filter((p) => !ids.includes(p.id))].filter(match);
+  const shown = (rows ?? layout(live)).map((id) => list.find((p) => p.id === id)).filter((p): p is (typeof list)[number] => !!p).filter(match);
   const orderBtnXs = "grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-fg/15 text-muted transition hover:bg-soft hover:text-fg disabled:opacity-30 [&_svg]:h-3.5 [&_svg]:w-3.5";
   return (
       <div>
