@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
@@ -9,6 +9,7 @@ import { pagesForShow, starterLegalPages, type PublicSettings } from "../diwan/p
 import type { RichBi, RichDoc } from "../richDoc";
 import type { PublicStoreOpen } from "../publicStore";
 import { useVisitorStore } from "./visitorStore";
+import { useProofs } from "../proofStatus";
 import type { SectionConfig } from "./config";
 import { checkoutShipMode, COLOUR_MAX, isUnlimited, money, productColours, productId, productShips, productSizes, salePrice, sellableStock, withColourTotals, type ColourStock, type OwnSpeed, type Payment, type SizeStock } from "../safeOrder";
 import { cleanLine, cleanLines, safeStoredImage } from "../safe";
@@ -79,6 +80,7 @@ export type StoreData = {
   /* Every published page of the store, with its text: buttons can lead to any of them, and the footer shows the ones that asked to be there */
   /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
   pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[] }[];
+  hiddenPages?: StoreData["pages"];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
   pickup: boolean;
   /* With his own courier: his delivery fee per order (0 is free, his choice), or "ask" when he never set one (the
@@ -228,17 +230,19 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     const ps = publicSettings();
     return pagesForShow(loadPages() as ShowPage[], ps.store_legal_templates, ps.info_pages);
   };
-  const allPages = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
+  const everyPage = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300);
+  const allPages = everyPage.filter((p) => p.published);
   /* A page's title and text in the language shown only: his page with no title in this language has no link in the footer,
      and an emptied text shows nothing, never the other language's words (owner, 17 Dec 2026). A policy Bastah writes for
      him (Diwan's templates, `auto`) still shows the other language where Bastah wrote only one. */
   const say = (p: ShowPage, b: Partial<Bi> | undefined) => b?.[lang]?.trim() || (p.auto === true ? b?.[other]?.trim() || "" : "");
   const pages = allPages.filter((p) => p.footer && say(p, p.title)).map((p) => ({ id: p.id, title: say(p, p.title) }));
-  const pageList = allPages.map((p) => {
+  const pageOf = (p: ShowPage) => {
     /* the formatted text of the language shown (a Bastah policy: else of the other one when this one has no text at all) */
     const rich = p.content?.[lang] ? p.rich?.[lang] : p.auto === true ? p.rich?.[lang] ?? p.rich?.[other] : p.rich?.[lang];
     return { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [] };
-  });
+  };
+  const pageList = allPages.map(pageOf);
 
   return {
     name: setup?.name?.trim() || defaultStoreName(lang),
@@ -258,6 +262,8 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     categories: storeCategories(products, lang),
     links: pages,
     pages: pageList,
+    /* the merchant's own pages he turned off (never a visitor's): the designer still shows one he is editing */
+    hiddenPages: visitor ? [] : everyPage.filter((p) => !p.published).map(pageOf),
     pickup: setup?.pickup === true,
     /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {
@@ -312,7 +318,12 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [lang, sample, visitor, legal, coloursOn]);
-  return data;
+  /* His own courier is offered on the live store only once Bastah approved its proof (server/publicStore.ts): his own
+     preview (the designer, the dashboard's view of the store) goes by the same rule, so it never promises a delivery
+     the live store hides. Until the server answered, it shows what is saved. */
+  const proofs = useProofs(!visitor);
+  const courierWaits = !visitor && proofs.read && proofs.state !== "approved";
+  return useMemo(() => (courierWaits && data.shipMode === "own" ? { ...data, shipMode: null } : data), [data, courierWaits]);
 }
 
 /** The merchant's real products (not deleted), for pickers in the designer. */

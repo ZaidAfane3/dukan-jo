@@ -14,7 +14,7 @@ import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, type App
 import { loadDiscounts } from "../freeDeliveryStore";
 import { phoneDigits } from "../records";
 import { nextOrderNumber } from "../orderNumbers";
-import type { CartStyle } from "./config";
+import type { CartPart, CartStyle } from "./config";
 import { basketMost, currency, freeWord, icons, moneyIn, mostWords, priceOf, ProductImage } from "./parts";
 import { categoriesOf, type StoreProduct } from "./useStoreData";
 import { lineStock } from "./basketKeys";
@@ -33,6 +33,9 @@ import { CopyGlyph, CopyStatus, useCopyFeedback } from "../CopyButton";
 const words = {
   en: {
     title: "Your cart",
+    /* «اشترِ الآن» / "Buy it now" from a product page: the checkout of that product alone, the basket kept as it is */
+    quickTitle: "Buy it now",
+    quickKept: "Your cart is kept as it is.",
     /* the panel's title once the order is placed (until it closes; it opens on the cart again) */
     headPlaced: "Order placed",
     close: "Close",
@@ -182,6 +185,8 @@ const words = {
   },
   ar: {
     title: "سلتك",
+    quickTitle: "اشترِ الآن",
+    quickKept: "سلتك تبقى كما هي.",
     headPlaced: "تم الطلب",
     close: "إغلاق",
     empty: "سلتك فارغة",
@@ -464,7 +469,8 @@ function keepAttempt(slug: string, v: { key: string; fp: string } | null, prev: 
    `chosenPays`: the ways to pay he chose (left out: every way Bastah has on; safeOrder orderPays) */
 /* `shipSpeeds`: with Bastah Ship, the faster speeds he offers (left out: standard only; safeOrder shipSpeeds) */
 /* `ownOptions`: with his own courier, his own delivery options as saved (safeOrder ownSpeeds) */
-export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, shipSpeeds: offeredSpeeds, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, orderTo, notice, onNoticeSeen, onDiscount, autoDiscounts }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[] }) {
+export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, shipSpeeds: offeredSpeeds, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", orderTo, notice, onNoticeSeen, onDiscount, autoDiscounts, quick = false }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
+     details, and the basket (kept on the server for reminders too) is left as it is */ quick?: boolean }) {
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
   const refreshStore = useVisitorRefresh();
@@ -588,7 +594,17 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderTo]);
-  const [step, setStep] = useState<"cart" | "details" | "done">("cart");
+  const [step, setStep] = useState<"cart" | "details" | "done">(contained && showStep ? showStep : "cart");
+  /* the designer's page menu picks the step shown */
+  useEffect(() => {
+    if (contained && showStep) setStep(showStep);
+  }, [contained, showStep]);
+  /* "Buy it now" opens straight on the details; the basket opens on the basket again (a thank-you waits to be seen) */
+  useEffect(() => {
+    if (contained && showStep) return;
+    setStep((x) => (x === "done" ? x : quick ? "details" : "cart"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quick]);
   const [form, setForm] = useState({ name: "", phone: "", email: "", city: "", address: "", note: "", deliveryNote: "" });
   /* how the store reaches him (owner, 15 Dec 2026): his phone or his email. A delivered order always needs the phone
      (the courier calls him), and so does every order while Diwan has email-only checkout off (email_checkout); then the
@@ -665,7 +681,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const sent = phoneMust ? form : contact === "phone" ? { ...form, email: "" } : { ...form, phone: "" };
   /* the public store: the basket is kept on the server too once he typed a valid email or mobile, so the store can
      remind him of it if he leaves (visitorCart.ts); not while an order is on its way or just placed */
-  const serverCart = useServerCart(orderTo, lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}), ...(l.colour ? { colour: l.colour } : {}) })), sent, lang, sending || step === "done");
+  const serverCart = useServerCart(orderTo, lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}), ...(l.colour ? { colour: l.colour } : {}) })), sent, lang, sending || step === "done" || quick);
   const [payPicked, setPay] = useState<Pay>("cliq");
   /* a way to pay switched off in Diwan while the page is open is never kept: the first one still on is chosen */
   const pay: Pay | null = pays.includes(payPicked) ? payPicked : pays[0] ?? null;
@@ -835,8 +851,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     attemptKey.current = null;
     previousKey.current = [];
     keepAttempt(orderTo ?? "", null);
-    /* the order ended this basket's cart on the server: the next basket is a new one */
-    serverCart.restart();
+    /* the order ended this basket's cart on the server: the next basket is a new one ("Buy it now" leaves the basket's) */
+    if (!quick) serverCart.restart();
     setTermsFix(null);
     setStep("done");
     setChanged(false);
@@ -894,7 +910,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           /* `cart`: the key of the basket kept on the server (visitorCart.ts), so the order marks it recovered, and
              `cartLink`: the reminder's link it was brought back with, so the cart that link names is recovered too; `lang`:
              the language he shops in, which his order emails come in (server/orderNotices.ts) */
-          body: JSON.stringify({ ...order, expect: shown, attempt: attemptKey.current?.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo ? { cart: cartKey(orderTo), ...(cartLinkOf(orderTo) ? { cartLink: cartLinkOf(orderTo) } : {}) } : {}), lang }),
+          body: JSON.stringify({ ...order, expect: shown, attempt: attemptKey.current?.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo && !quick ? { cart: cartKey(orderTo), ...(cartLinkOf(orderTo) ? { cartLink: cartLinkOf(orderTo) } : {}) } : {}), lang }),
           signal: stop.signal,
         });
         status = r.status;
@@ -1256,7 +1272,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     );
   };
 
-  const suggest = suggestions.length > 0 && (
+  const suggest = suggestions.length > 0 && !hide.includes("suggest") && (
     <div>
       <p className={s.sTitle} style={luxe ? heading : undefined}>{w.suggest}</p>
       <div className="grid grid-cols-3 gap-2.5">
@@ -1299,7 +1315,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           it is said here from the basket on, so he knows before filling in his details */}
       {(cantOrder || (sendErr && step === "details")) && <p role="alert" className="mb-2 text-center text-xs font-semibold text-rose-600">{cantOrder ? cantOrderText : sendErr}</p>}
       <button type="button" onClick={next} disabled={sending || blocked} aria-disabled={sending || blocked} aria-busy={sending} className={`${s.cta} ${blocked ? "disabled:cursor-not-allowed disabled:opacity-40 disabled:saturate-0" : "disabled:cursor-wait disabled:opacity-70"}`} style={s.ctaStyle}>
-        <span>{step === "cart" ? w.checkout : sending ? w.placing : `${w.place} – ${amount(total)}`}</span>
+        <span>{step === "cart" ? checkoutWord || w.checkout : sending ? w.placing : `${w.place} – ${amount(total)}`}</span>
         {sending ? <span aria-hidden className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" /> : <span aria-hidden>{icons.arrow}</span>}
       </button>
       {sending && slowSend && <p role="status" className="mt-2 text-center text-xs opacity-70">{w.stillPlacing}</p>}
@@ -1308,7 +1324,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
 
   /* A code refused now, or a code taken earlier that no longer fits the basket */
   const couponMsg = couponErr ? w.refused[couponErr] : couponFail ? w.couponFail : cp && !cp.ok ? w.refused[cp.why] : "";
-  const couponBox = (
+  const couponBox = hide.includes("coupon") ? null : (
     <div>
       {cp?.ok ? (
         <div className={`flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold ${s.couponOn}`}>
@@ -1384,6 +1400,23 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <h3 className={s.formTitle} style={luxe ? heading : undefined}>{w.details}</h3>
         <p className="text-[11px] opacity-60">{w.required.split("*")[0]}<span className="text-rose-600">*</span>{w.required.split("*")[1]}</p>
       </div>
+      {/* "Buy it now": what is being bought (the luxe look lists it in its summary), and that the basket stays */}
+      {quick && (
+        <div className="space-y-2 border-b border-sf-text/10 pb-3">
+          {!luxe && (
+            <ul className="space-y-2">
+              {lines.map(({ p, qty, size, colour }) => (
+                <li key={`${p.id}|${size ?? ""}|${colour ?? ""}`} className="flex items-center gap-2.5 text-sm">
+                  <ProductImage p={p} className="h-11 w-11 shrink-0 rounded-[var(--sf-ri,8px)]" sizes={PIC_SIZES.small} />
+                  <span dir="auto" className="min-w-0 flex-1 truncate ltr:text-left rtl:text-right"><bdi>{p.name}</bdi>{size ? <span className="opacity-60"> · <bdi>{size}</bdi></span> : null} <span className="opacity-60">× {qty}</span></span>
+                  <span dir="auto" className="shrink-0 font-semibold">{itemAmount(qty * priceAt(p))}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs opacity-60">{w.quickKept}</p>
+        </div>
+      )}
       <div className={luxe ? "grid gap-3 sm:grid-cols-2" : "space-y-3"}>
         {detail("name", w.name, true)}
       </div>
@@ -1541,31 +1574,35 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* The thank-you (owner, 15 Dec 2026: rebuilt in the redesign's language, the public store and the merchant's preview
      alike): a tick that draws itself, the order number as a chip that copies, how the store will reach him, the way he
      pays with its next step, and the order under one summary, with a button back to the store in its own style */
-  const doneView = placed ? (
+  /* the designer's thank-you page: a sample order made of the lines shown (never sent anywhere) */
+  const placedNow = placed ?? (contained && showStep === "done" ? { number: 1024, items: lines.map((l) => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: priceAt(l.p) }) as PricedLine), subtotal, discount: 0, coupon: null, delivery: 0, fulfil: "pickup" as Fulfil, feeOpen: false, review: false, total: subtotal, speed: null as ShipLevel | null, speedName: "", speedTime: "", phone: "0790000000", email: "", pay: "cash" as Pay, ships: false } : null);
+  const doneView = placedNow ? (
     <div className="py-6" style={iconColours}>
       <div className="text-center">
         <SuccessMark />
-        <h3 className={s.stateTitle} style={heading}>{w.placedTitle}</h3>
-        <OrderChip number={placed.number} words={w} />
-        {placed.review && <p className="mx-auto mt-2 max-w-xs text-xs font-semibold opacity-70">{w.placedReview}</p>}
+        <h3 className={s.stateTitle} style={heading}>{doneWords?.title || w.placedTitle}</h3>
+        <OrderChip number={placedNow.number} words={w} />
+        {placedNow.review && <p className="mx-auto mt-2 max-w-xs text-xs font-semibold opacity-70">{w.placedReview}</p>}
+        {/* the merchant's own words for his customers (the designer's thank-you page) */}
+        {doneWords?.text && <p dir="auto" className="mx-auto mt-3 max-w-sm whitespace-pre-line text-sm leading-relaxed opacity-80 [overflow-wrap:anywhere]">{doneWords.text}</p>}
       </div>
       <div className="mt-5 space-y-2.5">
         {/* how the store will reach him: the phone and/or the email he gave */}
-        {(placed.phone || placed.email) && (
+        {(placedNow.phone || placedNow.email) && (
           <div className="rounded-[var(--sf-ri,12px)] border border-sf-text/10 p-3 text-start">
             <p className="text-xs opacity-60">{w.placedContact}</p>
-            {placed.phone && <p className="mt-1.5 flex items-center gap-2 text-sm font-bold">{phoneGlyph}<bdi dir="ltr">{placed.phone}</bdi></p>}
-            {placed.email && <p className="mt-1.5 flex min-w-0 items-center gap-2 text-sm font-bold">{mailGlyph}<bdi dir="ltr" className="min-w-0 truncate">{placed.email}</bdi></p>}
+            {placedNow.phone && <p className="mt-1.5 flex items-center gap-2 text-sm font-bold">{phoneGlyph}<bdi dir="ltr">{placedNow.phone}</bdi></p>}
+            {placedNow.email && <p className="mt-1.5 flex min-w-0 items-center gap-2 text-sm font-bold">{mailGlyph}<bdi dir="ltr" className="min-w-0 truncate">{placedNow.email}</bdi></p>}
           </div>
         )}
         {/* the way he pays, its mark, and its next step */}
-        {placed.pay && (
+        {placedNow.pay && (
           <div className="flex items-start gap-3 rounded-[var(--sf-ri,12px)] bg-sf-primary/[0.08] p-3 text-start">
-            <PaymentMethodIcon method={placed.pay === "cash" ? "cod" : placed.pay} size={24} className="mt-0.5" />
+            <PaymentMethodIcon method={placedNow.pay === "cash" ? "cod" : placedNow.pay} size={24} className="mt-0.5" />
             <div className="min-w-0">
               {/* the name once (CliQ: its logo says it, so only a screen reader hears it) */}
-              {placed.pay === "cliq" ? <p className="sr-only">{w.pay}: {payName(placed.pay)}</p> : <p className="text-sm font-bold">{payName(placed.pay)}</p>}
-              {payNext(placed.pay, placed.fulfil) && <p dir="auto" className="mt-0.5 text-xs leading-relaxed opacity-75">{payNext(placed.pay, placed.fulfil)}</p>}
+              {placedNow.pay === "cliq" ? <p className="sr-only">{w.pay}: {payName(placedNow.pay)}</p> : <p className="text-sm font-bold">{payName(placedNow.pay)}</p>}
+              {payNext(placedNow.pay, placedNow.fulfil) && <p dir="auto" className="mt-0.5 text-xs leading-relaxed opacity-75">{payNext(placedNow.pay, placedNow.fulfil)}</p>}
             </div>
           </div>
         )}
@@ -1573,7 +1610,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <div className="rounded-[var(--sf-ri,12px)] bg-sf-text/[0.04] p-4 text-start">
           <p className="text-sm font-bold">{w.summary}</p>
           <ul className="mt-2 space-y-1.5 text-sm">
-            {placed.items.map((it) => (
+            {placedNow.items.map((it) => (
               <li key={lineId(it)} className="flex justify-between gap-3">
                 <span className="min-w-0">
                   <bdi>{it.name}</bdi>
@@ -1587,27 +1624,27 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
             ))}
           </ul>
           <div className="mt-3 space-y-1.5 border-t border-sf-text/10 pt-3 text-sm">
-            <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(placed.subtotal)}</span></p>
-            {placed.discount > 0 && (
-              <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount}{placed.coupon && <> <span dir="ltr" className="font-bold">{placed.coupon}</span></>}</span><span dir="auto">−{amount(placed.discount)}</span></p>
+            <p className="flex justify-between gap-3"><span className="opacity-70">{w.subtotal}</span><span dir="auto">{amount(placedNow.subtotal)}</span></p>
+            {placedNow.discount > 0 && (
+              <p className="flex justify-between gap-3 text-emerald-700"><span>{w.discount}{placedNow.coupon && <> <span dir="ltr" className="font-bold">{placedNow.coupon}</span></>}</span><span dir="auto">−{amount(placedNow.discount)}</span></p>
             )}
-            {placed.fulfil === "delivery" && placed.ships && (placed.feeOpen ? (
+            {placedNow.fulfil === "delivery" && placedNow.ships && (placedNow.feeOpen ? (
               <p className="flex justify-between gap-3"><span className="opacity-70">{w.deliveryFee}</span><span>{w.feeByStore}</span></p>
             ) : (
-              <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}{placed.speed && placed.speed !== "standard" && <> · <bdi>{placed.speedName}</bdi></>}</span><span dir="auto">{placed.delivery === 0 ? w.free : amount(placed.delivery)}</span></p>
+              <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}{placedNow.speed && placedNow.speed !== "standard" && <> · <bdi>{placedNow.speedName}</bdi></>}</span><span dir="auto">{placedNow.delivery === 0 ? w.free : amount(placedNow.delivery)}</span></p>
             ))}
-            {placed.fulfil === "pickup" && placed.ships && <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span>{w.pickupLine}</span></p>}
+            {placedNow.fulfil === "pickup" && placedNow.ships && <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}</span><span>{w.pickupLine}</span></p>}
             {/* the speed it goes at and how long it takes */}
-            {placed.fulfil === "delivery" && placed.ships && placed.speed && placed.speed !== "standard" && (
-              <p className="flex items-center gap-1.5 text-xs font-semibold opacity-80"><SpeedArt level={placed.speed} width={30} store /><span><bdi>{placed.speedName}</bdi>{placed.speedTime && <> · <bdi>{placed.speedTime}</bdi></>}</span></p>
+            {placedNow.fulfil === "delivery" && placedNow.ships && placedNow.speed && placedNow.speed !== "standard" && (
+              <p className="flex items-center gap-1.5 text-xs font-semibold opacity-80"><SpeedArt level={placedNow.speed} width={30} store /><span><bdi>{placedNow.speedName}</bdi>{placedNow.speedTime && <> · <bdi>{placedNow.speedTime}</bdi></>}</span></p>
             )}
           </div>
-          <p className="mt-3 flex justify-between gap-3 border-t border-sf-text/10 pt-3 text-sm font-bold"><span>{placed.feeOpen ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(placed.total)}</span></p>
+          <p className="mt-3 flex justify-between gap-3 border-t border-sf-text/10 pt-3 text-sm font-bold"><span>{placedNow.feeOpen ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(placedNow.total)}</span></p>
         </div>
       </div>
       <button type="button" onClick={onClose} className={`${s.cta} mt-5`} style={s.ctaStyle}>{w.done}</button>
     </div>
-  ) : centered(check, w.doneTitle, w.doneText.replace("{id}", String(doneId)), w.done, pay === "cliq" ? cliqOr("cliq") : undefined);
+  ) : centered(check, doneWords?.title || w.doneTitle, w.doneText.replace("{id}", String(doneId)), w.done, pay === "cliq" ? cliqOr("cliq") : undefined);
   const emptyView = centered(icons.bag, w.empty, w.emptyHint, w.keepShopping);
   /* every product he had sold out (or went) while he shopped, or since he left the page: said, never just "empty" */
   const soldOutView = (
@@ -1622,17 +1659,18 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     </div>
   );
 
-  const back = (
+  const title = (
+    <h2 className={s.title} style={heading}>
+      {step === "done" ? w.headPlaced : quick ? w.quickTitle : w.title}
+      {step === "cart" && count > 0 && <span className={s.count} style={s.countStyle}>{count}</span>}
+    </h2>
+  );
+  /* "Buy it now" has no basket step to go back to: its title stays */
+  const back = quick ? title : (
     <button type="button" onClick={() => setStep("cart")} className={s.back}>
       <span className="rotate-180">{icons.arrow}</span>
       {w.back}
     </button>
-  );
-  const title = (
-    <h2 className={s.title} style={heading}>
-      {step === "done" ? w.headPlaced : w.title}
-      {step === "cart" && count > 0 && <span className={s.count} style={s.countStyle}>{count}</span>}
-    </h2>
   );
   const closeBtn = (
     <button type="button" onClick={onClose} aria-label={w.close} className={s.close}>
@@ -1640,7 +1678,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     </button>
   );
   /* the side panel shows where he is: the basket, then his details */
-  const steps = look === "drawer" && step !== "done" && lines.length > 0 && (
+  const steps = look === "drawer" && step !== "done" && lines.length > 0 && !quick && (
     <div className="flex gap-1.5 px-4 pb-3 text-[11px] font-bold">
       {(["cart", "details"] as const).map((k, i) => (
         <div key={k} className="flex-1">
@@ -1659,7 +1697,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-label={step === "done" ? w.headPlaced : w.title}
+        aria-label={step === "done" ? w.headPlaced : quick ? w.quickTitle : w.title}
         tabIndex={-1}
         /* on a computer everything in it is drawn a little smaller, as at 90% (owner, 15 Dec 2026: "zoom out a bit"), only
            here, never the page; on a phone it stays as it is, so its taps and words keep their size */

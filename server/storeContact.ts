@@ -1,0 +1,56 @@
+import { cleanLine, cleanLines } from "@/components/safe";
+import { visitorEmail } from "@/components/safeOrder";
+import { db } from "./db";
+import { notify } from "./notify";
+import { findShop, isOpen } from "./storeOrders";
+
+/* «نموذج تواصل» / "Contact form": a visitor's message from a store's contact block (POST /api/public/store/<link>/contact,
+   components/storefront/sections.tsx Contact). It goes to the store's merchant only: a notice in his bell (kind
+   contactMessage, its free text sealed like every notice's: server/notify.ts) and, from there, an email to the owner with
+   the visitor's details so he can reply. Nothing else is kept: there is no inbox of messages yet (a decision for the owner).
+
+   Spam: a hidden field people never fill ("website") and a form sent less than 3 seconds after it showed are answered
+   "ok" and dropped, so a script learns nothing; the route limits how many come from one visitor and to one store. */
+
+export const CONTACT_LIMITS = { name: 80, email: 120, phone: 24, message: 1500 } as const;
+/* faster than this from showing the form to sending it is a script (ms) */
+const HUMAN_MS = 3000;
+
+export type ContactResult =
+  | { status: 200; body: { result: "ok" }; kept: boolean }
+  | { status: 400; body: { result: "invalid"; fields: string[] }; kept: false }
+  | { status: 404; body: { result: "none" }; kept: false }
+  | { status: 409; body: { result: "closed" }; kept: false };
+
+const phoneOf = (v: unknown): string => {
+  const t = cleanLine(v, CONTACT_LIMITS.phone);
+  if (!t) return "";
+  const digits = t.match(/\d/g)?.length ?? 0;
+  return /^\+?[\d\s\-()]+$/.test(t) && digits >= 7 && digits <= 15 ? t : "!";
+};
+
+export async function contactMessage(slug: unknown, body: Record<string, unknown>): Promise<ContactResult> {
+  const name = cleanLine(body.name, CONTACT_LIMITS.name);
+  const emailIn = typeof body.email === "string" ? body.email.trim() : "";
+  const email = emailIn ? visitorEmail(emailIn.slice(0, CONTACT_LIMITS.email)) : "";
+  const phone = phoneOf(body.phone);
+  const message = cleanLines(body.message, CONTACT_LIMITS.message);
+  const bad: string[] = [];
+  if (!name) bad.push("name");
+  if (emailIn && !email) bad.push("email");
+  if (phone === "!") bad.push("phone");
+  if (!emailIn && !phone) bad.push("way");
+  if (!message) bad.push("message");
+  if (bad.length) return { status: 400, body: { result: "invalid", fields: bad }, kept: false };
+  const shop = await findShop(await db(), slug);
+  if (!shop) return { status: 404, body: { result: "none" }, kept: false };
+  if (!isOpen(shop)) return { status: 409, body: { result: "closed" }, kept: false };
+  /* a script: answered as sent, nothing kept */
+  const took = Number(body.took);
+  if ((typeof body.website === "string" && body.website.trim()) || !Number.isFinite(took) || took < HUMAN_MS) return { status: 200, body: { result: "ok" }, kept: false };
+  /* the notice's sealed free-text keys (server/crypto.ts PRIVATE_PARAMS: name, subject, note) carry the visitor's name, how
+     to reach him and his message, so nothing private is stored plain */
+  const contact = [email, phone].filter(Boolean).join(" · ");
+  await notify(shop.account_id, "contactMessage", { name, subject: contact, note: message });
+  return { status: 200, body: { result: "ok" }, kept: true };
+}

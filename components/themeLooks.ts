@@ -34,7 +34,8 @@ export function withLookOf(cur: Partial<StorefrontConfig>, base: Partial<Storefr
       sections: b.sections,
       cards: b.cards,
       cart: b.cart ?? c.cart,
-      productPage: b.productPage ?? c.productPage,
+      /* the look's product page style; his "Buy it now" button and its words stay his */
+      productPage: b.productPage ? { ...c.productPage, style: b.productPage.style } : c.productPage,
       /* the base's category title and rows (none: the plain ones), his own filters and sorting */
       categoryPage: withCategoryLook(c.categoryPage, categoryLook(base.categoryPage) ?? {}),
       nav: { ...b.nav, links: c.nav?.links?.length ? c.nav.links : b.nav?.links ?? [] },
