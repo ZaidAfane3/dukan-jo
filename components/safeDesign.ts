@@ -358,7 +358,7 @@ const navMenu: Spec = (v) => {
     const kids = list(sub, NAV_MENU_SUB_MAX)(x.links, 0) as unknown[] | undefined;
     return { ...t, ...(image ? { image } : {}), ...(kids && kids.length ? { links: kids } : {}) };
   }, NAV_MENU_LINKS_MAX)(v.links, 0);
-  const hide = list(text(CATEGORY_LINK_MAX), 200)(v.hide, 0);
+  const hide = (list(text(CATEGORY_LINK_MAX), 200)(v.hide, 0) as string[] | undefined)?.filter((x) => typeof x === "string" && x.trim());
   const cards = list((x, i) => {
     if (!isObj(x)) return undefined;
     const t = obj({ id, image: pic, label: bi(NAV_MENU_NAME_MAX), link })(x, i) as Obj;
