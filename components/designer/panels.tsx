@@ -4888,8 +4888,9 @@ function FooterForm({ lang, draft, update, ask }: { lang: Lang; draft: Draft; up
   );
   const other = lang === "ar" ? "en" : "ar";
   const off = (kind: FooterColumn["kind"]) => !colOn(f, colOf(f, kind));
-  /* the links column lists the store pages shown in the footer, then his own links: the count says the same */
-  const ownLinks = (loadInfoPages() as { published: boolean; footer: boolean }[]).filter((p) => p.published && p.footer).length + (f.tabs ?? []).filter((x) => x.visible && (x.label[lang]?.trim() || x.label[other]?.trim())).length;
+  /* the links column lists the store pages shown in the footer, then his own links: the count says the same (only links
+     the footer shows in this language: switched on, named in it, and leading somewhere) */
+  const ownLinks = (loadInfoPages() as { published: boolean; footer: boolean }[]).filter((p) => p.published && p.footer).length + (f.tabs ?? []).filter((x) => x.visible && x.label[lang]?.trim() && x.link?.trim()).length;
   /* only the accounts the footer shows (one written wrong is not, and the save stops at it) */
   const socials = Object.values(f.social).filter((v) => v?.trim() && okSocial(v)).length;
   const contact = [draft.identity.phone && `+962 ${draft.identity.phone}`, f.whatsapp, f.email].find((v) => v?.trim()) || undefined;

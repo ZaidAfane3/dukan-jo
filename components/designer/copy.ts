@@ -88,7 +88,7 @@ export const dc = {
     /* The footer's one screen: its parts open and close, several at a time */
     footBlocks: {
       hint: "Open a part to edit it. Inside each column, \"Edit what this column shows\" opens the part that fills it.",
-      layout: "Columns and style", links: "Footer links", look: "Colors and text sizes",
+      layout: "Columns and style", links: "Important links", look: "Colors and text sizes",
       count: "Links: {n}", accounts: "Accounts: {n}", off: "Hidden",
     },
     /* One editor for his own links, wherever they are (the menu, the footer links, a column of his own) */
@@ -279,7 +279,7 @@ export const dc = {
     rows: { nameLogo: "هوية المتجر", searchCart: "البحث والسلة", headerLook: "شكل رأس الصفحة وموضع الشعار", sidebarSettings: "إعدادات القائمة الجانبية", navigation: "روابط التنقل", announcement: "الشريط الإعلاني", footerSettings: "إعدادات تذييل الصفحة", service: "قنوات خدمة العملاء", certificate: "رُخَص المتجر", social: "حسابات التواصل الاجتماعي" },
     footBlocks: {
       hint: "افتح أي جزء لتعديله. داخل كل عمود، يفتح «تعديل ما يعرضه هذا العمود» الجزء الذي يملؤه.",
-      layout: "الأعمدة والشكل", links: "روابط التذييل", look: "الألوان وأحجام النصوص",
+      layout: "الأعمدة والشكل", links: "روابط مهمة", look: "الألوان وأحجام النصوص",
       count: "الروابط: {n}", accounts: "الحسابات: {n}", off: "مخفي",
     },
     ownLinks: {
