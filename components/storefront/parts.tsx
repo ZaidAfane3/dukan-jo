@@ -235,9 +235,11 @@ export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-l
   if (logo.kind === "image" && logo.image) {
     if (size)
       return (
-        <span className={base.replace(" shadow-sm", "")} style={{ height: size, maxWidth: size * 4 }}>
+        /* a flex box with the picture's height given in pixels: in the grid box a picture's own width/height attributes and
+           its percentage height drew it 4 times too big (a 40 px logo came out 160 × 160, over the header's buttons) */
+        <span className={`flex shrink-0 items-center overflow-hidden ${cls}`} style={{ height: size, maxWidth: size * 4 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img {...pictureProps(logo.image, `${Math.min(1600, size * 8)}px`)} alt="" className="h-full w-auto max-w-full object-contain" />
+          <img {...pictureProps(logo.image, `${Math.min(1600, size * 8)}px`)} alt="" className="block object-contain" style={{ height: size, width: "auto", maxWidth: size * 4 }} />
         </span>
       );
     return (

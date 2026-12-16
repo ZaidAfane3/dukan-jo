@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "../content";
 import { accountPhone, defaultStoreName, loadSetup } from "../setup";
 import { load as loadPages, pagesScope, starterPages } from "../InfoPages";
@@ -80,6 +80,7 @@ export type StoreData = {
   /* Every published page of the store, with its text: buttons can lead to any of them, and the footer shows the ones that asked to be there */
   /* rich: the page's formatted text in this language (richDoc.ts), shown instead of the plain content when there */
   pages: { id: number; title: string; content: string; rich?: RichDoc; sections: SectionConfig[] }[];
+  hiddenPages?: StoreData["pages"];
   /* The merchant lets customers collect orders themselves (set on the delivery page) */
   pickup: boolean;
   /* With his own courier: his delivery fee per order (0 is free, his choice), or "ask" when he never set one (the
@@ -208,12 +209,7 @@ export { OTHER_CATEGORY, categoriesOf, inCategory, matchCategory, withOtherCateg
 
 /* `visitor`: the public store (app/[slug]), built from what the server sent instead of this browser's storage. Its
    name and phone then never fall back to the signed-in account's own (that would be the visitor's account). */
-/* `courierHeld`: his own courier's proof is not approved yet (proofStatus.ts), so the server sends visitors no delivery
-   choice (server/publicStore.ts shipping null): his own preview (the designer, "See what visitors see") goes by the same
-   rule, so it shows no delivery promise the live store hides (the cover's delivery line, the delivery perk and word, the
-   product page's delivery box) */
-function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"], courierHeld = false): StoreData {
-  const ownShip = courierHeld ? undefined : loadSetup()?.shipping;
+function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"]): StoreData {
   const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; descriptionEn?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
@@ -234,17 +230,19 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     const ps = publicSettings();
     return pagesForShow(loadPages() as ShowPage[], ps.store_legal_templates, ps.info_pages);
   };
-  const allPages = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => p.published && (pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300));
+  const everyPage = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300);
+  const allPages = everyPage.filter((p) => p.published);
   /* A page's title and text in the language shown only: his page with no title in this language has no link in the footer,
      and an emptied text shows nothing, never the other language's words (owner, 17 Dec 2026). A policy Bastah writes for
      him (Diwan's templates, `auto`) still shows the other language where Bastah wrote only one. */
   const say = (p: ShowPage, b: Partial<Bi> | undefined) => b?.[lang]?.trim() || (p.auto === true ? b?.[other]?.trim() || "" : "");
   const pages = allPages.filter((p) => p.footer && say(p, p.title)).map((p) => ({ id: p.id, title: say(p, p.title) }));
-  const pageList = allPages.map((p) => {
+  const pageOf = (p: ShowPage) => {
     /* the formatted text of the language shown (a Bastah policy: else of the other one when this one has no text at all) */
     const rich = p.content?.[lang] ? p.rich?.[lang] : p.auto === true ? p.rich?.[lang] ?? p.rich?.[other] : p.rich?.[lang];
     return { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [] };
-  });
+  };
+  const pageList = allPages.map(pageOf);
 
   return {
     name: setup?.name?.trim() || defaultStoreName(lang),
@@ -264,18 +262,20 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
     categories: storeCategories(products, lang),
     links: pages,
     pages: pageList,
+    /* the merchant's own pages he turned off (never a visitor's): the designer still shows one he is editing */
+    hiddenPages: visitor ? [] : everyPage.filter((p) => !p.published).map(pageOf),
     pickup: setup?.pickup === true,
     /* read through the setup's own checks (a fee that is not a valid amount is dropped: the store confirms it) */
     ownFee: (() => {
-      const ship = visitor ? visitor.setup.shipping : ownShip;
+      const ship = visitor ? visitor.setup.shipping : loadSetup()?.shipping;
       return ship?.mode === "own" ? ship.fee ?? "ask" : null;
     })(),
-    ownCities: (visitor ? visitor.setup.shipping : ownShip)?.cities,
-    shipSpeeds: (visitor ? visitor.setup.shipping : ownShip)?.speeds,
-    freeSpeeds: (visitor ? visitor.setup.shipping : ownShip)?.free,
-    ownOptions: (visitor ? visitor.setup.shipping : ownShip)?.options,
+    ownCities: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.cities,
+    shipSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.speeds,
+    freeSpeeds: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.free,
+    ownOptions: (visitor ? visitor.setup.shipping : loadSetup()?.shipping)?.options,
     /* his own preview goes by the same rule as its checkout: no choice saved, no home delivery (checkoutShipMode) */
-    shipMode: visitor ? visitor.setup.shipping?.mode ?? null : courierHeld ? null : checkoutShipMode(loadSetup()),
+    shipMode: visitor ? visitor.setup.shipping?.mode ?? null : checkoutShipMode(loadSetup()),
     ...(() => {
       const pays = visitor ? visitor.setup.pays : loadSetup()?.pays;
       return pays ? { pays } : {};
@@ -297,10 +297,6 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
   const legal = visitor && !visitor.pages ? platform.store_legal_templates : undefined;
   /* Diwan's product colours switch: his own preview is built again when it changes (build reads it) */
   const coloursOn = platform.product_colours?.on !== false;
-  /* his own courier waits for Bastah's approval of its proof: his own preview offers no delivery, as the live store
-     (only once the server answered: until then, and in the tour, it is shown as saved) */
-  const proofs = useProofs(!visitor);
-  const courierHeld = !visitor && proofs.read && proofs.state !== "approved" && loadSetup()?.shipping?.mode === "own";
   /* The public store has its data at once, from what the server sent: the server draws the store's products in the
      page's first HTML, and the browser's first drawing is the same, so a visitor sees the products before the page's
      code has even run. Everywhere else it is read from this browser's storage once the page is in the browser. */
@@ -316,13 +312,18 @@ export function useStoreData(lang: Lang, sample = false): StoreData {
       return;
     }
     built.current = null;
-    setData(build(lang, sample, null, undefined, courierHeld));
+    setData(build(lang, sample));
     /* Other tabs (the dashboard) can change the data while the storefront is open. */
-    const onStorage = () => setData(build(lang, sample, null, undefined, courierHeld));
+    const onStorage = () => setData(build(lang, sample));
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [lang, sample, visitor, legal, coloursOn, courierHeld]);
-  return data;
+  }, [lang, sample, visitor, legal, coloursOn]);
+  /* His own courier is offered on the live store only once Bastah approved its proof (server/publicStore.ts): his own
+     preview (the designer, the dashboard's view of the store) goes by the same rule, so it never promises a delivery
+     the live store hides. Until the server answered, it shows what is saved. */
+  const proofs = useProofs(!visitor);
+  const courierWaits = !visitor && proofs.read && proofs.state !== "approved";
+  return useMemo(() => (courierWaits && data.shipMode === "own" ? { ...data, shipMode: null } : data), [data, courierWaits]);
 }
 
 /** The merchant's real products (not deleted), for pickers in the designer. */

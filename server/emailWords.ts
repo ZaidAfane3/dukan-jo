@@ -1017,3 +1017,19 @@ export function announcementEmail(lang: EmailLang, p: { title: string; body: str
     button: { label: ar ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") },
   };
 }
+
+/** A visitor sent a message from the store's contact form (server/storeContact.ts): who, how to reply, and the message */
+export const contactMessageEmail = (lang: EmailLang, p: { name: string; email?: string; phone?: string; message: string }): EmailWords => {
+  const name = line(p.name, 80);
+  /* the message as the visitor wrote it, a paragraph per line (the layout escapes it) */
+  const message = String(p.message ?? "").slice(0, 2000);
+  const button = { label: lang === "ar" ? "افتح بسطة" : "Open Bastah", url: link("/dashboard") };
+  const details = [
+    { label: lang === "ar" ? "الاسم" : "Name", value: String(p.name ?? "").slice(0, 80) },
+    ...(p.email ? [{ label: lang === "ar" ? "البريد" : "Email", value: p.email }] : []),
+    ...(p.phone ? [{ label: lang === "ar" ? "الهاتف" : "Phone", value: p.phone }] : []),
+  ];
+  return lang === "ar"
+    ? { subject: `رسالة جديدة من ${name}`, heading: "رسالة جديدة من نموذج التواصل", text: `أرسل لك ${name} رسالة من متجرك. للرد عليه استخدم بياناته أدناه.\n\n${message}`, details, button }
+    : { subject: `New message from ${name}`, heading: "New message from your contact form", text: `${name} sent you a message from your store. To reply, use their details below.\n\n${message}`, details, button };
+};

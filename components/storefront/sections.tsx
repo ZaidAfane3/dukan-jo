@@ -9,11 +9,12 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, heroTitleFamily, moveXY, type CategoryPageConfig, type HeroFont, type ProductRows, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { displayFamily, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryOfLink, productOfLink } from "./categoryLinks";
+import { videoEmbed, videoOf } from "./video";
 import { sizeOrder } from "../sizeOrder";
 import { searchCopy } from "./search";
 import { ShopTools } from "./ShopFilters";
@@ -54,6 +55,9 @@ export type Ctx = {
   off?: number;
   /* a product in sizes is added with its size, one in colours with its colour (its id); without it its page opens to choose it */
   setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void;
+  /* «اشترِ الآن» / "Buy it now": checks out this product alone (its size, colour and how many), the basket left as it is;
+     not in the designer */
+  buyNow?: (p: StoreProduct, n: number, size?: string, colour?: string) => void;
   /* Opens a page of the store (an info page the merchant wrote) in place of the home page */
   openPage?: (id: number) => void;
   /* Shows a part of the home page (from a page of the store, it goes back home first) */
@@ -641,7 +645,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
               type="button"
               disabled={out || p.price === null}
               onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, 1)}
-              aria-label={out ? c.soldOut : `${c.add}: ${p.name}`}
+              aria-label={out ? c.soldOut : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
               className="absolute bottom-2 end-1.5 grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--sf-text)] text-xl font-extrabold leading-none text-[var(--sf-text)] transition hover:scale-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               /* a dark button color gets a white + so it stays visible (mid tones keep the dark +, which reads better on them).
                  With no color chosen it is Bastah's Dark (so with a white +): the old mint default made every design look
@@ -679,7 +683,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
             type="button"
             disabled={out ? !ctx.openProduct : p.price === null}
             onClick={() => (out ? ctx.openProduct?.(p.id) : (ctx.interactive || ctx.design) && ctx.setQty(p, 1))}
-            aria-label={out ? (ctx.openProduct ? `${backWords[ctx.lang].button}: ${p.name}` : c.soldOut) : `${c.add}: ${p.name}`}
+            aria-label={out ? (ctx.openProduct ? `${backWords[ctx.lang].button}: ${p.name}` : c.soldOut) : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
             className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[min(var(--sf-r),12px)] border text-sm font-bold transition ${
               out && !ctx.openProduct
                 ? "cursor-not-allowed border-black/10 bg-black/[0.05] text-sf-text/40"
@@ -688,7 +692,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
                   : "border-sf-primary/50 text-[var(--sf-primarytext,var(--sf-primary))] hover:bg-[var(--sf-primary)] hover:text-[var(--sf-on)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             }`}
           >
-            {out ? (ctx.openProduct ? backWords[ctx.lang].button : c.soldOut) : p.colours?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر اللون" : "Choose a colour"}</> : p.sizes?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر المقاس" : "Choose a size"}</> : <>{icons.bag}{c.add}</>}
+            {out ? (ctx.openProduct ? backWords[ctx.lang].button : c.soldOut) : p.colours?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر اللون" : "Choose a colour"}</> : p.sizes?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر المقاس" : "Choose a size"}</> : <>{icons.bag}{(ownWords(ctx, "addToCart") || c.add)}</>}
           </button>
         ))}
       </div>
@@ -702,14 +706,14 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
 const pageWords = {
   en: {
     home: "Store", crumbs: "You are here", save: "You save", left: (n: number) => `Only ${n} left`, inStock: "In stock", always: "Always available", noPrice: "Price on request",
-    qty: "Quantity", size: "Size", sizeChart: "Size chart", pickSize: "Choose a size first", colour: "Colour", pickColour: "Choose a colour first", less: "Remove one", more: "Add one more", inCart: (n: number) => `In your cart: ${n}`, total: "Total", about: "About this product", details: "Details",
+    qty: "Quantity", size: "Size", sizeChart: "Size chart", pickSize: "Choose a size first", colour: "Colour", pickColour: "Choose a colour first", buyNow: "Buy it now", less: "Remove one", more: "Add one more", inCart: (n: number) => `In your cart: ${n}`, total: "Total", about: "About this product", details: "Details",
     category: "Category", brand: "Brand", availability: "Availability", notes: "Description",
     freeFrom: "Free delivery on orders above", freeLeft: "Add", freeLeftEnd: "more for free delivery", freeHere: "Your order gets free delivery", ask: "Ask about this product", askText: (n: string) => `Hello, I have a question about: ${n}`, more2: "Read more", less2: "Show less",
     pickup: "Pick it up yourself", pickupD: "Collect your order from the store", picture: (i: number, n: number) => `Picture ${i} of ${n}`, prev: "Previous picture", next: "Next picture", also: "You may also like",
   },
   ar: {
     home: "المتجر", crumbs: "أنت هنا", save: "توفّر", left: (n: number) => `بقي ${n} فقط`, inStock: "متوفر", always: "متوفر دائمًا", noPrice: "السعر عند الطلب",
-    qty: "الكمية", size: "المقاس", sizeChart: "جدول المقاسات", pickSize: "اختر المقاس أولًا", colour: "اللون", pickColour: "اختر اللون أولًا", less: "إنقاص", more: "زيادة", inCart: (n: number) => `في سلتك: ${n}`, total: "المجموع", about: "عن المنتج", details: "التفاصيل",
+    qty: "الكمية", size: "المقاس", sizeChart: "جدول المقاسات", pickSize: "اختر المقاس أولًا", colour: "اللون", pickColour: "اختر اللون أولًا", buyNow: "اشترِ الآن", less: "إنقاص", more: "زيادة", inCart: (n: number) => `في سلتك: ${n}`, total: "المجموع", about: "عن المنتج", details: "التفاصيل",
     category: "التصنيف", brand: "العلامة", availability: "التوفر", notes: "الوصف",
     freeFrom: "توصيل مجاني للطلبات فوق", freeLeft: "أضف", freeLeftEnd: "بعد للحصول على توصيل مجاني", freeHere: "طلبك يحصل على توصيل مجاني", ask: "اسأل عن هذا المنتج", askText: (n: string) => `مرحبًا، عندي سؤال عن: ${n}`, more2: "اقرأ المزيد", less2: "عرض أقل",
     pickup: "استلمه بنفسك", pickupD: "استلم طلبك من المتجر", picture: (i: number, n: number) => `الصورة ${i} من ${n}`, prev: "الصورة السابقة", next: "الصورة التالية", also: "قد يعجبك أيضًا",
@@ -739,6 +743,8 @@ type PageSkin = {
   step: string;
   buy: string;
   added: string;
+  /* «اشترِ الآن» / "Buy it now": an outlined button under the add button */
+  now: string;
   /* the perks and details */
   panel: string;
   chip: string;
@@ -762,6 +768,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-11 rounded-[var(--sf-pill)] text-xl hover:bg-sf-text/[0.07]",
     buy: "h-12 rounded-[var(--sf-pill)] bg-[var(--sf-primary)] px-6 text-[15px] font-bold text-[var(--sf-on)] shadow-[0_12px_28px_-14px_var(--sf-primary)] hover:-translate-y-0.5 hover:shadow-[0_18px_34px_-14px_var(--sf-primary)]",
     added: "h-12 rounded-[var(--sf-pill)] bg-sf-primary/10 px-5 text-sm font-bold",
+    now: "h-12 rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] px-6 text-[15px] font-bold hover:bg-sf-text/[0.06]",
     panel: "rounded-[var(--sf-r2)] bg-sf-text/[0.035] p-5 ring-1 ring-sf-text/[0.07]",
     chip: "rounded-[var(--sf-pill)] bg-sf-text/[0.06] px-3 py-1 text-sm font-semibold",
   },
@@ -782,6 +789,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-12 text-lg hover:bg-sf-text/[0.06]",
     buy: "h-14 rounded-[var(--sf-ri)] bg-[var(--sf-primary)] px-6 text-xs font-bold uppercase tracking-[0.24em] text-[var(--sf-on)] hover:opacity-85 rtl:tracking-normal",
     added: "h-14 rounded-[var(--sf-ri)] border border-sf-text/25 px-5 text-xs font-bold uppercase tracking-[0.18em] rtl:tracking-normal",
+    now: "h-14 rounded-[var(--sf-ri)] border border-[var(--sf-text)] px-6 text-xs font-bold uppercase tracking-[0.24em] hover:bg-sf-text/[0.06] rtl:tracking-normal",
     panel: "border-t border-sf-text/15",
     chip: "border border-sf-text/25 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] rounded-[var(--sf-ri)] rtl:tracking-normal rtl:text-xs",
   },
@@ -802,6 +810,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-11 rounded-[var(--sf-pill)] text-lg font-light hover:bg-sf-text/[0.05]",
     buy: "h-[52px] rounded-[var(--sf-pill)] bg-[var(--sf-primary)] px-8 text-[13px] font-semibold uppercase tracking-[0.22em] text-[var(--sf-on)] hover:opacity-90 rtl:tracking-normal",
     added: "h-[52px] rounded-[var(--sf-pill)] border border-[var(--sf-accent)] px-6 text-[13px] font-semibold tracking-[0.08em] rtl:tracking-normal",
+    now: "h-[52px] rounded-[var(--sf-pill)] border border-[var(--sf-text)] px-8 text-[13px] font-semibold uppercase tracking-[0.22em] hover:bg-sf-text/[0.06] rtl:tracking-normal",
     panel: "rounded-[var(--sf-ri)] border p-1.5",
     chip: "rounded-[var(--sf-pill)] border px-4 py-1.5 text-sm",
   },
@@ -822,6 +831,7 @@ const pageSkins: Record<ProductPageStyle, PageSkin> = {
     step: "w-12 rounded-[var(--sf-pill)] text-2xl font-extrabold hover:bg-sf-text/10",
     buy: "h-14 rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] bg-[var(--sf-primary)] px-6 text-base font-extrabold text-[var(--sf-on)] shadow-[4px_4px_0_var(--sf-text)] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--sf-text)] active:translate-y-0.5 active:shadow-[1px_1px_0_var(--sf-text)]",
     added: "h-14 rounded-[var(--sf-pill)] border-2 border-dashed border-[var(--sf-text)] px-5 text-sm font-extrabold",
+    now: "h-14 rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] bg-[var(--sf-bg)] px-6 text-base font-extrabold shadow-[4px_4px_0_var(--sf-text)] hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--sf-text)]",
     panel: "rounded-[var(--sf-r2)] border-2 border-[var(--sf-text)] p-4",
     chip: "rounded-[var(--sf-pill)] border-2 border-[var(--sf-text)] px-3 py-1 text-sm font-bold",
   },
@@ -1031,12 +1041,16 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
 /* The basket's entry for a product (its id, "id|size", "id~colour|size"): basketKeys.ts */
 export { basketKey } from "./basketKeys";
 
-export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask }: {
+export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask, buyNow, hide = [] }: {
   p: StoreProduct; ctx: Ctx; onBack: () => void; look?: ProductPageStyle; fd?: FreeDelivery; pickup?: boolean;
+  /* the parts of the page the merchant switched off in the designer */
+  hide?: ProductPagePart[];
   /* the store's sections: the promises of its perks section (delivery, returns...) show on the page too, in the merchant's own words */
   sections?: SectionConfig[];
   /* the store's WhatsApp chat: a button asks about this product there */
   ask?: string;
+  /* the «اشترِ الآن» / "Buy it now" button is on (productPage.buyNow), with his own words for it (empty: the store's) */
+  buyNow?: Bi;
 }) {
   const c = copy[ctx.lang];
   const w = pageWords[ctx.lang];
@@ -1081,6 +1095,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const amount = (n: number) => <bdi dir="ltr">{moneyIn(n, pl)} {currency(pl)}</bdi>;
   /* suggestions: the same category first, then featured products, then the rest */
   const others = suggestFor(ctx.data.products, [p], 4);
+
   /* the pictures shown: the colour chosen's own when it has some (the gallery starts again on its first), else the product's */
   const own = chosen?.images?.length ? chosen.images : null;
   const shownP: StoreProduct = own ? { ...p, image: own[0], images: own, focus: undefined } : p;
@@ -1207,8 +1222,20 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           className={`inline-flex min-w-[12rem] flex-1 items-center justify-center gap-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${s.buy}`}
         >
           {icons.bag}
-          {out ? c.soldOut : needColour ? w.pickColour : needSize ? w.pickSize : c.add}
+          {out ? c.soldOut : needColour ? w.pickColour : needSize ? w.pickSize : (ownWords(ctx, "addToCart") || c.add)}
           {!out && !needSize && p.price !== null && pick > 1 && <span className="opacity-80">– {amount(now * pick)}</span>}
+        </button>
+      )}
+      {/* «اشترِ الآن» / "Buy it now": straight to the checkout with this product alone (as many as chosen, or as in the
+          basket), the basket kept as it is. In the designer it shows but does nothing. */}
+      {buyNow && !out && p.price !== null && (
+        <button
+          type="button"
+          disabled={needSize}
+          onClick={() => ctx.buyNow?.(p, count, size ?? undefined, chosen?.id)}
+          className={`inline-flex w-full items-center justify-center gap-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-35 ${s.now}`}
+        >
+          {inLang(buyNow, ctx.lang) || w.buyNow}
         </button>
       )}
     </div>
@@ -1452,7 +1479,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
             {colourPicker && <div className="mt-6">{colourPicker}</div>}
             {sizePicker && <div className={colourPicker ? "mt-5" : "mt-6"}>{sizePicker}</div>}
             <div className="mt-6">{buy}</div>
-            {askHref && (
+            {askHref && !hide.includes("ask") && (
               <div className={`mt-3 ${luxe ? "text-center" : ""}`}>
                 <a href={askHref} target="_blank" rel="noreferrer" className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""}`}>
                   {icons.whatsapp}
@@ -1461,7 +1488,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
                 </a>
               </div>
             )}
-            {perkList && <div className={editorial ? "mt-6 border-t border-sf-text/15 pt-6" : "mt-6"}>{perkList}</div>}
+            {perkList && !hide.includes("perks") && <div className={editorial ? "mt-6 border-t border-sf-text/15 pt-6" : "mt-6"}>{perkList}</div>}
 
             {editorial ? (
               <div className="mt-8 border-t border-sf-text/15">
@@ -1489,7 +1516,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           </div>
         </div>
 
-        {others.length > 0 && (
+        {others.length > 0 && !hide.includes("also") && (
           <div className={`${ctx.compact ? "mt-12" : "mt-20"} ${editorial ? "border-t border-sf-text/15 pt-10" : ""}`}>
             <Heading title={w.also} ctx={ctx} />
             <Grid items={others} ctx={ctx} columns={4} />
@@ -2049,9 +2076,11 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   }
 
   const current = bgs[idx];
-  const heroOn = current.kind === "image" && current.image ? "#ffffff" : onColor(current.color || primary);
-  /* what the words sit on now: the picture's color ("" for a picture, which has its own dark fade) */
-  const slideBg = current.kind === "image" && current.image ? "" : current.color || primary;
+  /* a picture or a video that plays has its own dark fade: the words are white on it */
+  const pictured = (b: HeroBg) => (b.kind === "image" && !!b.image) || (b.kind === "video" && !!videoOf(b.video));
+  const heroOn = pictured(current) ? "#ffffff" : onColor(current.color || primary);
+  /* what the words sit on now: the picture's color ("" for a picture or video, which has its own dark fade) */
+  const slideBg = pictured(current) ? "" : current.color || primary;
   /* the words of the picture that shows now, or the cover's main words where it has none */
   /* in the visitor's language (the picture's own, then the cover's); none: no words, never the other language's */
   const own = (b: { en: string; ar: string } | undefined, main: { en: string; ar: string }) => inLang(b, ctx.lang) || inLang(main, ctx.lang);
@@ -2086,14 +2115,33 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
           <span
             key={i}
             aria-hidden
-            className={`absolute inset-0 -z-20 overflow-hidden transition-opacity duration-700 ${(b.kind === "image" && b.image) || b.color ? "" : "sf-hero-drift"}`}
+            className={`absolute inset-0 -z-20 overflow-hidden transition-opacity duration-700 ${pictured(b) || b.color ? "" : "sf-hero-drift"}`}
             style={{
               opacity: i === idx ? 1 : 0,
+              ...(b.kind === "video" ? { containerType: "size" } : {}),
               /* no color and no picture: the store color drifting slowly into Lavender and the pale Lavender tint and
                  back (globals.css sf-hero-drift; still for a visitor who asked for less motion) */
-              background: b.kind === "image" && b.image ? undefined : b.color ? b.color : `linear-gradient(120deg, ${slideColor(b.color)}, color-mix(in srgb, ${slideColor(b.color)} 72%, #ae72ff) 35%, color-mix(in srgb, ${slideColor(b.color)} 62%, #dcc6ff) 65%, ${slideColor(b.color)})`,
+              background: pictured(b) ? (b.kind === "video" ? "#000" : undefined) : b.color ? b.color : `linear-gradient(120deg, ${slideColor(b.color)}, color-mix(in srgb, ${slideColor(b.color)} 72%, #ae72ff) 35%, color-mix(in srgb, ${slideColor(b.color)} 62%, #dcc6ff) 65%, ${slideColor(b.color)})`,
             }}
           >
+            {b.kind === "video" && pictured(b) && (
+              <>
+                {/* the video fills the cover like a picture (cut at the sides or top and bottom), muted, on a loop, and takes
+                    no clicks or keys: it is a background */}
+                <iframe
+                  src={videoEmbed(videoOf(b.video)!, true)}
+                  title=""
+                  tabIndex={-1}
+                  loading={i === 0 ? "eager" : "lazy"}
+                  allow="autoplay; encrypted-media"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border-0"
+                  style={{ width: "max(100cqw, 177.78cqh)", height: "max(100cqh, 56.25cqw)" }}
+                />
+                {/* a moving picture changes under the words, so its fade is deeper than a still picture's */}
+                <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.4) 45%, rgb(0 0 0 / 0.2))" : "linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.38))" }} />
+              </>
+            )}
             {b.kind === "image" && b.image && (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -3027,6 +3075,10 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   );
 }
 
+/** The merchant's own words for a small place of the store, in the language shown ("" when he wrote none: the store's own
+    wording is used, never his words in the other language) */
+export const ownWords = (ctx: Ctx, k: TextKey) => ctx.config.texts[k]?.[ctx.lang]?.trim() ?? "";
+
 /* ---------------- Search results: in place of the home page while the customer searches ---------------- */
 
 /** What a search found, at the top of the store in place of its home page: a title with the search, how many products,
@@ -3034,6 +3086,8 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
 export function SearchResults({ query, items, ctx, onClear, tools }: { query: string; items: StoreProduct[]; ctx: Ctx; onClear: () => void; tools?: CategoryPageConfig }) {
   const t = searchCopy[ctx.lang];
   const q = query.trim();
+  /* nothing found: the merchant's own words (the designer's search page), else the store's */
+  const none = ownWords(ctx, "searchNone") || t.none(q);
   const clearBtn = "inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-primary)]";
   return (
     <section data-search-results aria-label={t.results(q)} className={section(ctx.compact)}>
@@ -3041,7 +3095,7 @@ export function SearchResults({ query, items, ctx, onClear, tools }: { query: st
       <div className="-mt-2 mb-5 flex flex-wrap items-center justify-between gap-3">
         {/* read out as he types: how many he found, or that nothing matches */}
         {/* with results, the count is the filters' line below («2 من 9» while they narrow them) */}
-        {items.length ? <span /> : <p role="status" className="sr-only">{t.none(q)}</p>}
+        {items.length ? <span /> : <p role="status" className="sr-only">{none}</p>}
         {items.length > 0 && (
           <button type="button" onClick={onClear} className={`${clearBtn} ring-1 ring-black/[0.12] hover:ring-black/30`}>
             {icons.close}
@@ -3066,7 +3120,7 @@ export function SearchResults({ query, items, ctx, onClear, tools }: { query: st
           <span className="grid h-24 w-24 place-items-center rounded-full" style={onTint(ctx, 9)}>
             <span className="scale-[1.8]">{icons.search}</span>
           </span>
-          <p aria-hidden className="mt-5 max-w-md text-base font-bold [overflow-wrap:anywhere]">{t.none(q)}</p>
+          <p aria-hidden className="mt-5 max-w-md text-base font-bold [overflow-wrap:anywhere]">{none}</p>
           <button type="button" onClick={onClear} className={`${clearBtn} mt-5 bg-[var(--sf-primary)] px-6 text-[var(--sf-on)] shadow-md hover:-translate-y-0.5`}>
             {t.clear}
           </button>
@@ -3090,7 +3144,7 @@ export function CategoryPage({ name, items, ctx, onBack, tools }: { name: string
     <section data-category-page aria-label={name} className={section(ctx.compact)}>
       <button type="button" onClick={onBack} className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
         <span className="rotate-180">{icons.arrow}</span>
-        {ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store"}
+        {ownWords(ctx, "back") || (ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store")}
       </button>
       {/* the page's own title: the one heading of the first level on it */}
       {/* its size and place as he set them (Category page in the designer), else the theme's; smaller on a phone */}
@@ -3111,7 +3165,7 @@ export function CategoryPage({ name, items, ctx, onBack, tools }: { name: string
           )}
         </ShopTools>
       ) : (
-        <p className="mb-6 text-sm font-semibold text-sf-text/65">{ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now."}</p>
+        <p className="mb-6 text-sm font-semibold text-sf-text/65">{ownWords(ctx, "catEmpty") || (ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now.")}</p>
       )}
     </section>
   );
@@ -3529,6 +3583,221 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   );
 }
 
+/* ---------------- Video: a YouTube or Vimeo video from its link ----------------
+   «فيديو» / "Video" (storefront/video.ts). It plays by itself, muted and on a loop (quiet), or when the visitor presses
+   play. A link the store can't play shows nothing to customers; the designer shows an empty frame that says so. In the
+   designer the player does not take the clicks, so the block can still be picked. */
+const videoWords = {
+  en: { none: "Paste a YouTube or Vimeo link in this element's settings", title: "Video" },
+  ar: { none: "الصق رابط فيديو من يوتيوب أو فيميو في إعدادات هذا العنصر", title: "فيديو" },
+};
+
+function VideoBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "video" }>["settings"]; ctx: Ctx }) {
+  const l = ctx.lang;
+  const v = videoOf(s.link);
+  /* his words in the page's language only (empty: none) */
+  const title = inLang(s.title, l).trim();
+  const text = inLang(s.text, l).trim();
+  if (!v && !ctx.design) return null;
+  const ratio = s.ratio === "tall" ? "9 / 16" : s.ratio === "standard" ? "4 / 3" : "16 / 9";
+  return (
+    <section className={section(ctx.compact)}>
+      {(title || (ctx.design && !text)) && (
+        <Pick ctx={ctx} id={id} field="title" block>
+          <h2 className="mb-2 text-center font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(30, ctx.compact) }}><Say>{title}</Say></h2>
+        </Pick>
+      )}
+      {text && (
+        <Pick ctx={ctx} id={id} field="text" block>
+          <p data-sub className="mx-auto mb-4 max-w-2xl whitespace-pre-line text-center text-sm opacity-75"><Say>{text}</Say></p>
+        </Pick>
+      )}
+      <div className={`relative mx-auto w-full overflow-hidden rounded-[var(--sf-r2)] bg-sf-text/[0.06] ${s.ratio === "tall" ? "max-w-sm" : ""}`} style={{ aspectRatio: ratio }}>
+        {v ? (
+          <iframe
+            key={`${v.site}:${v.id}:${s.quiet ? 1 : 0}`}
+            src={videoEmbed(v, !!s.quiet)}
+            title={title || videoWords[l].title}
+            loading="lazy"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            className={`absolute inset-0 h-full w-full border-0 ${ctx.design ? "pointer-events-none" : ""}`}
+          />
+        ) : (
+          <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm font-semibold opacity-60">
+            <span className="inline-flex flex-col items-center gap-2">
+              <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m10 9 5 3-5 3z" /></svg>
+              {videoWords[l].none}
+            </span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ---------------- Contact form: name, email or phone, and a message ----------------
+   «نموذج تواصل» / "Contact form". On the public store the message goes to Bastah's server for the merchant (POST
+   /api/public/store/<link>/contact, server/storeContact.ts): it lands in his bell and his email. A hidden field and the
+   time taken to fill it keep simple scripts out; the server limits how many come from one visitor and to one store.
+   In the merchant's preview and the tour it answers as it would and sends nothing. */
+
+/* the most a message may be (characters); the server keeps the same */
+export const CONTACT_MESSAGE_MAX = 1500;
+
+const contactWords = {
+  en: {
+    title: "Contact us", text: "", button: "Send", thanks: "Thank you! Your message was sent.",
+    name: "Your name", email: "Email", phone: "Phone (optional)", phoneOr: "Phone", message: "Your message",
+    needName: "Write your name.", needWay: "Write your email or your phone, so the store can reply.", badEmail: "Enter a valid email, like name@example.com",
+    badPhone: "Enter a valid phone number.", needMessage: "Write your message.", sending: "Sending…",
+    error: "Your message couldn't be sent. Check your connection and try again.", slow: "Too many messages. Wait a few minutes and try again.",
+    closed: "This store isn't taking messages right now.", preview: "Preview only: on your live store, this message would come to your notifications and your email.",
+    another: "Send another message",
+  },
+  ar: {
+    title: "تواصل معنا", text: "", button: "إرسال", thanks: "شكرًا! وصلتنا رسالتك.",
+    name: "اسمك", email: "البريد الإلكتروني", phone: "الهاتف (اختياري)", phoneOr: "الهاتف", message: "رسالتك",
+    needName: "اكتب اسمك.", needWay: "اكتب بريدك أو هاتفك ليرد عليك المتجر.", badEmail: "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com",
+    badPhone: "اكتب رقم هاتف صحيحًا.", needMessage: "اكتب رسالتك.", sending: "جارٍ الإرسال…",
+    error: "تعذّر إرسال رسالتك. تأكّد من اتصالك وحاول مرة أخرى.", slow: "رسائل كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
+    closed: "هذا المتجر لا يستقبل رسائل حاليًا.", preview: "معاينة فقط: في متجرك المنشور تصلك هذه الرسالة في الإشعارات وعلى بريدك.",
+    another: "أرسل رسالة أخرى",
+  },
+};
+
+/* a phone as it may be typed: digits, spaces, dashes, brackets and one + at the start; 7 to 15 digits */
+const phoneLike = (v: string) => /^\+?[\d\s\-()]{7,24}$/.test(v.trim()) && (v.match(/\d/g)?.length ?? 0) >= 7 && (v.match(/\d/g)?.length ?? 0) <= 15;
+
+function Contact({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "contact" }>["settings"]; ctx: Ctx }) {
+  const l = ctx.lang;
+  const w = contactWords[l];
+  /* his words in the page's language; empty: the store's own (never the other language's) */
+  const own = (b: Bi | undefined, def: string) => inLang(b, l) || def;
+  const askPhone = s.phone !== false;
+  const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" });
+  /* a field no person sees or fills: a script that fills every field is answered as if sent, and nothing goes */
+  const [trap, setTrap] = useState("");
+  const opened = useRef(0);
+  useEffect(() => { opened.current = Date.now(); }, []);
+  const [errs, setErrs] = useState<Partial<Record<"name" | "way" | "email" | "phone" | "message", string>>>({});
+  const [sending, setSending] = useState(false);
+  const [note, setNote] = useState<"" | "error" | "slow" | "closed" | "preview">("");
+  const [done, setDone] = useState(false);
+  const field = "w-full rounded-[min(var(--sf-r),12px)] border border-sf-text/25 bg-[var(--sf-bg)] px-4 text-sm text-[var(--sf-text)] outline-none transition placeholder:text-sf-text/45 focus:border-[var(--sf-text)] focus:ring-2 focus:ring-sf-text/15";
+  const label = "mb-1.5 block text-sm font-semibold";
+  const set = (k: keyof typeof form, v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrs((e) => ({ ...e, [k]: undefined, ...(k === "email" || k === "phone" ? { way: undefined } : {}) }));
+    if (note !== "preview") setNote("");
+  };
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (ctx.design || !ctx.interactive || sending) return;
+    const email = form.email.trim() ? visitorEmail(form.email) : "";
+    const phone = askPhone ? form.phone.trim() : "";
+    const bad: typeof errs = {};
+    if (!form.name.trim()) bad.name = w.needName;
+    if (form.email.trim() && !email) bad.email = w.badEmail;
+    if (phone && !phoneLike(phone)) bad.phone = w.badPhone;
+    if (!form.email.trim() && !phone) bad.way = w.needWay;
+    if (!form.message.trim()) bad.message = w.needMessage;
+    setErrs(bad);
+    setNote("");
+    if (Object.keys(bad).length) return;
+    const to = ctx.signupTo;
+    const finish = () => { setDone(true); setForm({ name: "", email: "", phone: "", message: "" }); };
+    if (!to) {
+      setNote("preview");
+      finish();
+      return;
+    }
+    setSending(true);
+    void fetch(`/api/public/store/${encodeURIComponent(to.slug)}/contact`, {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: timeoutSignal(SIGNUP_TIMEOUT),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: form.name.trim(), email, phone, message: form.message.trim(), lang: l, website: trap, took: Date.now() - opened.current, ...(to.page !== null ? { page: to.page } : {}) }),
+    })
+      .then(async (r) => {
+        const j = (await r.json().catch(() => null)) as { result?: string; fields?: string[] } | null;
+        if (r.ok && j?.result === "ok") return finish();
+        if (r.status === 400 && j?.result === "invalid") {
+          const f = j.fields ?? [];
+          return setErrs({ ...(f.includes("name") ? { name: w.needName } : {}), ...(f.includes("email") ? { email: w.badEmail } : {}), ...(f.includes("phone") ? { phone: w.badPhone } : {}), ...(f.includes("way") ? { way: w.needWay } : {}), ...(f.includes("message") ? { message: w.needMessage } : {}) });
+        }
+        setNote(r.status === 429 ? "slow" : r.status === 409 || r.status === 404 ? "closed" : "error");
+      })
+      .catch(() => setNote("error"))
+      .finally(() => setSending(false));
+  };
+  const title = own(s.title, w.title);
+  const text = own(s.text, w.text);
+  const err = (m?: string) => (m ? <p role="alert" className="mt-1 text-xs font-semibold text-rose-600">{m}</p> : null);
+  return (
+    <section className={section(ctx.compact)}>
+      <div className="mx-auto max-w-2xl">
+        <Pick ctx={ctx} id={id} field="title" block>
+          <h2 className="text-center font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(32, ctx.compact) }}><Say>{title}</Say></h2>
+        </Pick>
+        {(text || ctx.design) && (
+          <Pick ctx={ctx} id={id} field="text" block>
+            <p data-sub className="mx-auto mt-2 max-w-xl whitespace-pre-line text-center text-sm opacity-75"><Say>{text}</Say></p>
+          </Pick>
+        )}
+        {done ? (
+          <div role="status" className="mt-6 rounded-[var(--sf-r2)] bg-sf-text/[0.04] p-6 text-center ring-1 ring-sf-text/10">
+            <p className="font-bold"><Say>{own(s.thanks, w.thanks)}</Say></p>
+            {note === "preview" && <p className="mt-1 text-xs opacity-75">{w.preview}</p>}
+            <button type="button" onClick={() => { setDone(false); setNote(""); opened.current = Date.now(); }} className="mt-4 text-sm font-semibold underline underline-offset-4 hover:opacity-70">{w.another}</button>
+          </div>
+        ) : (
+          <form noValidate onSubmit={submit} className="mt-6 grid gap-4">
+            {/* the trap: out of sight and out of the tab order; people never fill it */}
+            <div aria-hidden className="sr-only">
+              <label>Website<input tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} name="website" /></label>
+            </div>
+            <div>
+              <label className={label} htmlFor={`${id}-name`}>{w.name}</label>
+              <input id={`${id}-name`} value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={80} autoComplete="name" aria-invalid={!!errs.name} className={`${field} h-12`} />
+              {err(errs.name)}
+            </div>
+            <div className={`grid gap-4 ${askPhone && !ctx.compact ? "grid-cols-2" : ""}`}>
+              <div>
+                <label className={label} htmlFor={`${id}-email`}>{w.email}</label>
+                <input id={`${id}-email`} type="email" dir="ltr" value={form.email} onChange={(e) => set("email", e.target.value)} maxLength={120} autoComplete="email" aria-invalid={!!errs.email || !!errs.way} className={`${field} h-12 rtl:text-right`} />
+                {err(errs.email)}
+              </div>
+              {askPhone && (
+                <div>
+                  <label className={label} htmlFor={`${id}-phone`}>{w.phoneOr}</label>
+                  <input id={`${id}-phone`} type="tel" dir="ltr" value={form.phone} onChange={(e) => set("phone", e.target.value)} maxLength={24} autoComplete="tel" aria-invalid={!!errs.phone || !!errs.way} className={`${field} h-12 rtl:text-right`} />
+                  {err(errs.phone)}
+                </div>
+              )}
+            </div>
+            {err(errs.way)}
+            <div>
+              <label className={label} htmlFor={`${id}-message`}>{w.message}</label>
+              <textarea id={`${id}-message`} value={form.message} onChange={(e) => set("message", e.target.value)} maxLength={CONTACT_MESSAGE_MAX} rows={5} aria-invalid={!!errs.message} className={`${field} resize-y py-3`} />
+              {err(errs.message)}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" disabled={sending} aria-busy={sending} className="inline-flex h-12 min-w-[9rem] items-center justify-center rounded-[var(--sf-pill)] bg-[var(--sf-primary)] px-8 text-sm font-bold text-[var(--sf-on)] transition hover:opacity-90 disabled:cursor-wait disabled:opacity-70">
+                {sending ? w.sending : <Say>{own(s.button, w.button)}</Say>}
+              </button>
+              {note && note !== "preview" && <p role="alert" className="text-xs font-semibold text-rose-600">{w[note]}</p>}
+            </div>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /** A whole section: a purple outline and its name appear on hover, and a click selects it. */
 function Selectable({ id, name, ctx, children }: { id: string; name: string; ctx: Ctx; children: React.ReactNode }) {
   if (!ctx.design) return <>{children}</>;
@@ -3654,8 +3923,8 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
 }
 
 const sectionNames = {
-  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Pinned products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words ribbon", chips: "Colored chips", newsletter: "Newsletter" },
-  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات ثابتة", slides: "صور متحركة", tiles: "معرض صور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية" },
+  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Pinned products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words ribbon", chips: "Colored chips", newsletter: "Newsletter", contact: "Contact form", video: "Video" },
+  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات ثابتة", slides: "صور متحركة", tiles: "معرض صور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو" },
 };
 
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
@@ -3710,6 +3979,10 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
         return <Chips id={s.id} s={s.settings} ctx={ctx} />;
       case "newsletter":
         return <Newsletter id={s.id} s={s.settings} ctx={ctx} />;
+      case "contact":
+        return <Contact id={s.id} s={s.settings} ctx={ctx} />;
+      case "video":
+        return <VideoBlock id={s.id} s={s.settings} ctx={ctx} />;
       case "collection":
         return <Collection s={s.settings} ctx={ctx} />;
       case "reviews":
