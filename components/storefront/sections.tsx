@@ -3182,6 +3182,8 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
             onClick={(e) => go(e, x.link, x.label)}
             ref={(el) => { refs.current[i] = el; }}
             onDragStart={(e) => e.preventDefault()}
+            /* dragged to another place in its row, never moved freely (that left it lying on top of another button) */
+            data-reorder=""
             onPointerDown={(e) => {
               if (!canDrag || e.button !== 0) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -3614,7 +3616,7 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
     }
   })();
   return (
-    <Movers id={s.id} moves={s.moves} pics={s.pics} subFont={s.subFont} design={ctx.design} lang={ctx.lang} flat={s.type === "hero"}>
+    <Movers id={s.id} moves={s.type === "chips" ? rowMoves(s.moves) : s.moves} pics={s.pics} subFont={s.subFont} design={ctx.design} lang={ctx.lang} flat={s.type === "hero"}>
       <Selectable id={s.id} name={sectionNames[ctx.lang][s.type]} ctx={ctx}>
         <FirstSection.Provider value={first}>
           <SectionTitleLook.Provider value={s.titleLook}>{inner}</SectionTitleLook.Provider>
@@ -3623,6 +3625,14 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
     </Movers>
   );
 });
+
+/** The colored buttons keep to their row: a free move saved for one of them before (it left that button on top of another,
+    also on the live store) is left out, so the row lines up again. */
+function rowMoves(moves?: SectionMoves): SectionMoves | undefined {
+  if (!moves) return moves;
+  const kept = Object.fromEntries(Object.entries(moves).filter(([k]) => !k.startsWith("btn:"))) as SectionMoves;
+  return Object.keys(kept).length ? kept : undefined;
+}
 
 /* What can be moved, by kind: a picture made of several pieces that moves as one (marked data-move, like the hero's
    cards), one card of such a group (data-move-item, once he has gone into the group), titles, lines of text, pictures
@@ -3762,7 +3772,7 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
     }
     const hit = (isIn ? target.closest("[data-move-item]") : group ?? target.closest(MOVE_ALL)) as HTMLElement | null;
     /* the colored buttons of a row are dragged to another place in their row instead */
-    if (!hit || !el.contains(hit) || hit.closest("[draggable=true]")) return;
+    if (!hit || !el.contains(hit) || hit.closest("[draggable=true], [data-reorder]")) return;
     const key = moveKey(el, hit);
     const t = key && moveTarget(el, key);
     if (!key || !t) return;
