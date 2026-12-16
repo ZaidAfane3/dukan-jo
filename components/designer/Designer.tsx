@@ -14,6 +14,7 @@ import { oneSided, startingWords, textsNow, TRANSLATE_WORDS } from "./translatio
 import { storeArabicOnly } from "../storeEnglish";
 import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
 import { StorefrontTheme, type DesignView } from "../storefront/StorefrontTheme";
+import { dismissToast, toast, ToastHost } from "../dash/Toast";
 import { DesignerSkeleton } from "../StoreSkeletons";
 import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady } from "../storefront/storage";
 import { defaultConfig, headingFamily, type BlockPage, type PicEdit, type SectionMove } from "../storefront/config";
@@ -924,6 +925,29 @@ export function Designer() {
     draftRef.current = next;
     setTyping(typed && changed.every((c) => c.leaf === "text"));
     setDraft(next);
+    /* a block or a banner taken away: said, with a way back (while nothing changed since) */
+    const gone = removedOf(cur.config, next.config);
+    if (gone) {
+      const w = gone === "banner" ? (lang === "ar" ? "أُزيل البنر" : "Banner removed") : lang === "ar" ? "أُزيل العنصر" : "Block removed";
+      toast({
+        key: "designer-removed",
+        title: w,
+        tone: "info",
+        action: (
+          <button
+            type="button"
+            onClick={() => {
+              dismissToast("designer-removed");
+              if (draftRef.current === next) travel(false);
+              else toast({ key: "designer-removed", title: lang === "ar" ? "تعذّر التراجع: تغيّر التصميم منذ ذلك الحين." : "Can't undo: the design changed since.", tone: "warn" });
+            }}
+            className="rounded-md px-2 py-1 text-sm font-bold text-primary hover:bg-primary/10"
+          >
+            {lang === "ar" ? "تراجع" : "Undo"}
+          </button>
+        ),
+      });
+    }
   };
 
   /* Clicking a product's picture opens its picture editor */
@@ -1799,6 +1823,8 @@ export function Designer() {
         </div>
       </div>
 
+      {/* the designer's notes (a block removed, with Undo) in the shared toast stack */}
+      <ToastHost />
       {/* "Bug or idea?": a report or an idea with pictures, sent as a support ticket with its kind and where he was */}
       <BugReport
         lang={lang}
@@ -1863,6 +1889,20 @@ const mapBlocks = (c: StorefrontConfig, fn: (s: SectionConfig) => SectionConfig)
   sections: c.sections.map(fn),
   ...(c.pageBlocks ? { pageBlocks: Object.fromEntries(Object.entries(c.pageBlocks).map(([k, v]) => [k, v?.map(fn)])) as StorefrontConfig["pageBlocks"] } : {}),
 });
+
+/* what a change took away, if anything: one whole block (of any page's list) with the others kept, or one banner of a
+   banners block (a new theme or a page swapped for another is not "removed") */
+function removedOf(a: StorefrontConfig, b: StorefrontConfig): "block" | "banner" | null {
+  const all = (c: StorefrontConfig) => [c.sections, ...Object.values(c.pageBlocks ?? {}).map((x) => x ?? [])].flat();
+  const was = all(a);
+  const now = all(b);
+  const ids = new Set(was.map((x) => x.id));
+  if (!now.every((x) => ids.has(x.id))) return null;
+  if (now.length === was.length - 1) return "block";
+  if (now.length !== was.length) return null;
+  const count = (l: SectionConfig[]) => l.reduce((n, x) => n + (x.type === "banners" ? x.settings.items.length : 0), 0);
+  return count(now) === count(was) - 1 ? "banner" : null;
+}
 
 type Acts = Required<Omit<Design, "selected">>;
 
