@@ -5109,6 +5109,7 @@ function CertificateForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefron
       )}
       <Part lang={lang} label={t.number} field="licenseNumber" preview={c.number}>
         <input data-field="licenseNumber" dir="ltr" value={c.number} onChange={(e) => set({ number: latin(e.target.value).slice(0, 30) })} maxLength={30} className={`${input} h-11 text-start`} />
+        <CharCount value={c.number} max={30} />
       </Part>
       <Part lang={lang} label={t.logo}>
         <UploadBox lang={lang} current={c.logo || undefined} onImage={(logo) => set({ logo })} onRemove={() => set({ logo: "" })} size={256} shapes={["original", "square", "wide"]} spec={t.logoSpec} words={dc[lang].form.ups.license} />
