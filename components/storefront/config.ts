@@ -51,6 +51,8 @@ export const ANNOUNCE_MESSAGES_MAX = 5;
 export const FREE_DELIVERY_AMOUNT = "{free}";
 /* The small line under the store name: the longest it can be (characters); the designer shows the count */
 export const TAGLINE_MAX = 40;
+/* The header logo's height (px): [smallest, biggest]; a phone draws it at 3/4 */
+export const LOGO_SIZES = [24, 120] as const;
 /* Is there a saved list (wishlist) shoppers can keep products in? Not yet: nothing saves a product and there is no page
    or panel that lists saved ones. So the links header's heart (or the word "Saved") beside the basket is not drawn,
    even when nav.showSaved is on (it is on by default), as a button that does nothing tells the shopper the store is
@@ -279,7 +281,7 @@ export type StorefrontConfig = {
   /* align: where the logo and name sit in the header. "start" is the side the language reads from (the right in Arabic, the left
      in English), "end" the other side; the header's buttons move to the side the name leaves free */
   /* showLogoByHim: "Show the store logo" was turned on or off by him in the designer, not left as a theme set it (themes.ts keptShowLogo) */
-  identity: { showLogo: boolean; showLogoByHim?: boolean; showName?: boolean; align: "start" | "center" | "end"; logo: LogoConfig; favicon: string; nameFont?: HeroFont; nameColor?: string; /* the store name's size in the header, in px (none: the theme's) */ nameSize?: number; tagline?: Bi; taglineFont?: HeroFont; taglineColor?: string };
+  identity: { showLogo: boolean; showLogoByHim?: boolean; showName?: boolean; align: "start" | "center" | "end"; logo: LogoConfig; favicon: string; nameFont?: HeroFont; nameColor?: string; /* the store name's size in the header, in px (none: the theme's) */ nameSize?: number; /* the logo's height in the header, in px (none: 40); a wide picture keeps its shape */ logoSize?: number; tagline?: Bi; taglineFont?: HeroFont; taglineColor?: string };
   sections: SectionConfig[];
   /* A picture, GIF or looping video behind the whole page. The file itself is kept in the browser's
      media storage under `media`. `veil` is how much of the page color covers it, so text stays readable. */
