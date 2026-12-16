@@ -29,7 +29,7 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
  * A setting that does nothing with the other choices: it stays in its place, greyed out and not pressable, with the reason
  * (and what to change) under it. Settings are never hidden for this, so nobody wonders where one went.
  */
-export function Blocked({ when, why, children }: { when: boolean; why: string; children: React.ReactNode }) {
+export function Blocked({ when, why, fix, children }: { when: boolean; why: string; /* a button under the note that makes it work (sets what it needs) */ fix?: { label: string; run: () => void }; children: React.ReactNode }) {
   /* not reachable with the keyboard either (set on the element: this React does not know the attribute) */
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -43,7 +43,15 @@ export function Blocked({ when, why, children }: { when: boolean; why: string; c
       </div>
       <p className="mt-1 flex gap-1.5 text-[11px] leading-relaxed text-muted">
         <svg viewBox="0 0 24 24" className="mt-[3px] h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></svg>
-        <span>{why}</span>
+        <span>
+          {why}
+          {fix && (
+            <>
+              {" "}
+              <button type="button" onClick={fix.run} className="font-semibold text-primary hover:underline">{fix.label}</button>
+            </>
+          )}
+        </span>
       </p>
     </div>
   );

@@ -1962,9 +1962,9 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         {/* the plain banner: where the words sit, how big it is and edge to edge. With another layout they stay, greyed out, saying why */}
         {(() => {
           const notBanner = split || pop || orbit;
-          const onlyBanner = why(lang, `غير متاح لأن «${t.form.heroLayout}» ليس «${t.form.layoutBanner}».`, `Not available because “${t.form.heroLayout}” isn't “${t.form.layoutBanner}”.`);
+          const onlyBanner = why(lang, `يعمل فقط مع «${t.form.layoutBanner}» (من «${t.form.heroLayout}»).`, `Works only with “${t.form.layoutBanner}” (in “${t.form.heroLayout}”).`);
           const bottomMid = s.settings.textPos === "bottom-center";
-          const cardsWhy = notBanner ? onlyBanner : bottomMid ? why(lang, `غير متاح لأن «${pp.heroTextPos}» هو «${pp.textPosBottomCenter}».`, `Not available because “${pp.heroTextPos}” is “${pp.textPosBottomCenter}”.`) : "";
+          const cardsWhy = notBanner ? onlyBanner : bottomMid ? why(lang, `لا يعمل مع «${pp.textPosBottomCenter}» (من «${pp.heroTextPos}»).`, `Doesn\'t work with “${pp.textPosBottomCenter}” (in “${pp.heroTextPos}”).`) : "";
           return (
             <>
               <Blocked when={notBanner} why={onlyBanner}>
@@ -1977,7 +1977,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
                   <CoverSize lang={lang} box={s.settings.box} tall={s.settings.height === "tall"} full={!!s.settings.fullWidth} onChange={(box) => set({ box })} />
                 </Part>
               </Blocked>
-              <Blocked when={pop || orbit} why={why(lang, `غير متاح لأن «${t.form.heroLayout}» هو «${pop ? pp.layoutPop : pp.layoutOrbit}».`, `Not available because “${t.form.heroLayout}” is “${pop ? pp.layoutPop : pp.layoutOrbit}”.`)}>
+              <Blocked when={pop || orbit} why={why(lang, `لا يعمل مع «${pop ? pp.layoutPop : pp.layoutOrbit}» (من «${t.form.heroLayout}»).`, `Doesn\'t work with “${pop ? pp.layoutPop : pp.layoutOrbit}” (in “${t.form.heroLayout}”).`)}>
                 <Toggle on={full} onChange={(fullWidth) => set({ fullWidth })} label={pp.heroFullWidth} />
               </Blocked>
               {/* the product cards show only on the plain banner with its words at the side (the same test as the storefront's Hero) */}
@@ -1989,7 +1989,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         })()}
         {/* the cards' own settings: under their switch (greyed out with it when it can't apply), greyed out while the switch is off */}
         {!split && !pop && !orbit && s.settings.textPos !== "bottom-center" && (
-          <Blocked when={!(s.settings.showCards ?? true)} why={why(lang, `غير متاح لأن «${t.form.showCards}» مُطفأ.`, `Not available because “${t.form.showCards}” is off.`)}>
+          <Blocked when={!(s.settings.showCards ?? true)} why={why(lang, `يعمل فقط عند تشغيل «${t.form.showCards}».`, `Works only when “${t.form.showCards}” is on.`)}>
             {/* everything about the product cards beside the words, in one place (how they sit and their frame were taken
                 out: he moves the cards himself in the preview) */}
             <Part lang={lang} label={pp.productsCard} field="cards">
@@ -2156,7 +2156,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             </Part>
           </>
         )}
-        <Blocked when={s.settings.style === "statement"} why={why(lang, `غير متاح لأن «${popT[lang].textStyle}» هو «${popT[lang].textStatement}».`, `Not available because “${popT[lang].textStyle}” is “${popT[lang].textStatement}”.`)}>
+        <Blocked when={s.settings.style === "statement"} why={why(lang, `لا يعمل مع «${popT[lang].textStatement}» (من «${popT[lang].textStyle}»).`, `Doesn\'t work with “${popT[lang].textStatement}” (in “${popT[lang].textStyle}”).`)}>
           <Toggle on={s.settings.tint} onChange={(tint) => set({ tint })} label={t.form.tint} />
         </Blocked>
         <Part lang={lang} label={t.form.samples} hint={t.form.samplesHint}>
@@ -2226,7 +2226,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             <Field label={popT[lang].perksBorder}>
               <Seg value={s.settings.border ?? "thin"} cols={3} onChange={(border) => onChange({ ...s, settings: { ...s.settings, border } })} options={[{ key: "none", label: popT[lang].borderNone }, { key: "thin", label: popT[lang].borderThin }, { key: "thick", label: popT[lang].borderThick }]} />
             </Field>
-            <Blocked when={s.settings.border === "none"} why={why(lang, `غير متاح لأن «${popT[lang].perksBorder}» هو «${popT[lang].borderNone}».`, `Not available because “${popT[lang].perksBorder}” is “${popT[lang].borderNone}”.`)}><ColorChip lang={lang} label={popT[lang].borderColor} value={s.settings.borderColor} auto={storeColor} onChange={(borderColor) => onChange({ ...s, settings: { ...s.settings, borderColor } })} onReset={() => onChange({ ...s, settings: { ...s.settings, borderColor: undefined } })} /></Blocked>
+            <Blocked when={s.settings.border === "none"} why={why(lang, `لا يعمل مع «${popT[lang].borderNone}» (من «${popT[lang].perksBorder}»).`, `Doesn\'t work with “${popT[lang].borderNone}” (in “${popT[lang].perksBorder}”).`)}><ColorChip lang={lang} label={popT[lang].borderColor} value={s.settings.borderColor} auto={storeColor} onChange={(borderColor) => onChange({ ...s, settings: { ...s.settings, borderColor } })} onReset={() => onChange({ ...s, settings: { ...s.settings, borderColor: undefined } })} /></Blocked>
           </div>
         </Part>
       </>
@@ -2601,7 +2601,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product, ca
       <Part lang={lang} label={lx.cardInfo}>
         <Seg value={draft.config.cards.info ?? "stack"} onChange={(info) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, info } } }))} cols={3} options={[{ key: "stack", label: lx.infoStack }, { key: "row", label: lx.infoRow }, { key: "center", label: popT[lang].infoCenter }]} />
       </Part>
-      <Blocked when={!(draft.config.cards.showAdd ?? true)} why={why(lang, `غير متاح لأن «${t.showAdd}» مُطفأ.`, `Not available because “${t.showAdd}” is off.`)}>
+      <Blocked when={!(draft.config.cards.showAdd ?? true)} why={why(lang, `يعمل فقط عند تشغيل «${t.showAdd}».`, `Works only when “${t.showAdd}” is on.`)}>
         <Part lang={lang} label={popT[lang].cardAdd}>
           <Seg value={draft.config.cards.add ?? "wide"} onChange={(add) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, add } } }))} options={[{ key: "wide", label: popT[lang].addWide }, { key: "plus", label: popT[lang].addPlus }]} />
         </Part>
@@ -2616,7 +2616,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product, ca
         )}
       </Part>
       <ColorChip lang={lang} label={popT[lang].priceColor} value={draft.config.cards.priceColor || undefined} on={[cardGround(draft.config.cards, draft.config.theme.background), draft.config.theme.background]} onChange={(priceColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, priceColor: "" } } }))} />
-      <Blocked when={!(draft.config.cards.showAdd ?? true) || draft.config.cards.add !== "plus"} why={!(draft.config.cards.showAdd ?? true) ? why(lang, `غير متاح لأن «${t.showAdd}» مُطفأ.`, `Not available because “${t.showAdd}” is off.`) : why(lang, `غير متاح لأن «${popT[lang].cardAdd}» ليس «${popT[lang].addPlus}».`, `Not available because “${popT[lang].cardAdd}” isn't “${popT[lang].addPlus}”.`)}><ColorChip lang={lang} label={popT[lang].addColor} value={draft.config.cards.addColor} auto="#1f0433" onChange={(addColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor: undefined } } }))} /></Blocked>
+      <Blocked when={!(draft.config.cards.showAdd ?? true) || draft.config.cards.add !== "plus"} why={!(draft.config.cards.showAdd ?? true) ? why(lang, `يعمل فقط عند تشغيل «${t.showAdd}».`, `Works only when “${t.showAdd}” is on.`) : why(lang, `يعمل فقط مع «${popT[lang].addPlus}» (من «${popT[lang].cardAdd}»).`, `Works only with “${popT[lang].addPlus}” (in “${popT[lang].cardAdd}”).`)}><ColorChip lang={lang} label={popT[lang].addColor} value={draft.config.cards.addColor} auto="#1f0433" onChange={(addColor) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor } } }))} onReset={() => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, addColor: undefined } } }))} /></Blocked>
       <Part lang={lang} label={t.cardImage}>
         <div className="grid grid-cols-3 gap-2">
           {(["portrait", "square", "wide"] as const).map((r) => (
@@ -2652,7 +2652,7 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product, ca
         <Seg lang={lang} value={th.titleStyle ?? "bold"} onChange={(titleStyle) => set({ titleStyle })} cols={2} options={[{ key: "bold", label: lx.titleBold }, { key: "light", label: lx.titleLight }, { key: "pop", label: popT[lang].titlePop, theme: "lamma" }, ...(th.titleStyle === "ornament" ? [{ key: "ornament" as const, label: popT[lang].titleOrnament }] : [])]} />
       </Part>
       {/* the ornament look always centers its titles */}
-      <Blocked when={th.titleStyle === "ornament"} why={why(lang, `غير متاح لأن «${lx.titleStyle}» هو «${popT[lang].titleOrnament}».`, `Not available because “${lx.titleStyle}” is “${popT[lang].titleOrnament}”.`)}>
+      <Blocked when={th.titleStyle === "ornament"} why={why(lang, `لا يعمل مع «${popT[lang].titleOrnament}» (من «${lx.titleStyle}»).`, `Doesn\'t work with “${popT[lang].titleOrnament}” (in “${lx.titleStyle}”).`)}>
         <Part lang={lang} label={lx.titleAlign}>
           <Seg value={th.titleAlign ?? "start"} onChange={(titleAlign) => set({ titleAlign })} options={[{ key: "start", label: lx.alignStart }, { key: "center", label: lx.alignCenter }]} />
         </Part>
@@ -3270,7 +3270,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
       {list.length > 1 && (
         <div className="space-y-3 rounded-xl bg-soft/70 p-3">
           <Toggle on={settings.autoplay ?? true} onChange={(autoplay) => onChange({ ...settings, autoplay })} label={t.autoplay} />
-          <Blocked when={!(settings.autoplay ?? true)} why={why(lang, `غير متاح لأن «${t.autoplay}» مُطفأ.`, `Not available because “${t.autoplay}” is off.`)}>
+          <Blocked when={!(settings.autoplay ?? true)} why={why(lang, `يعمل فقط عند تشغيل «${t.autoplay}».`, `Works only when “${t.autoplay}” is on.`)}>
             <Field label={t.every}>
               <SecondsPicker value={settings.seconds || 5} onChange={(n) => onChange({ ...settings, seconds: n })} unit={t.seconds} />
             </Field>
@@ -3539,7 +3539,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
         <LinkPicker lang={lang} value={s.settings.link ?? ""} onChange={(link) => set({ link })} label={popT[lang].viewAllLeads} />
       </Part>
       <Toggle on={!!s.settings.background} onChange={(on) => set(on ? { background: "#f5f4f6", color: "#1f0433" } : { background: "", color: "" })} label={popT[lang].bandOn} />
-      <Blocked when={!s.settings.background} why={why(lang, `غير متاح لأن «${popT[lang].bandOn}» مُطفأ.`, `Not available because “${popT[lang].bandOn}” is off.`)}>
+      <Blocked when={!s.settings.background} why={why(lang, `يعمل فقط عند تشغيل «${popT[lang].bandOn}».`, `Works only when “${popT[lang].bandOn}” is on.`)}>
         <div className="space-y-2">
           <FillPicker lang={lang} label={popT[lang].bandBg} value={s.settings.background ?? ""} fallback="#f2eee6" onChange={(background) => set({ background })} />
           <ColorChip lang={lang} label={popT[lang].bandText} value={s.settings.color || undefined} onChange={(color) => set({ color })} />
@@ -3636,7 +3636,7 @@ function SidebarSettingsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: Storefron
         <Toggle on={cfg.header.showMenu} onChange={(v) => setCfg((c) => ({ ...c, header: { ...c.header, showMenu: v } }))} label={t.header.showMenu} />
         {!cfg.header.showMenu && <Tip text={t.header.tipMenu} />}
       </div>
-      <Blocked when={!cfg.header.showMenu} why={why(lang, `غير متاح لأن «${t.header.showMenu}» مُطفأ.`, `Not available because “${t.header.showMenu}” is off.`)}>
+      <Blocked when={!cfg.header.showMenu} why={why(lang, `يعمل فقط عند تشغيل «${t.header.showMenu}».`, `Works only when “${t.header.showMenu}” is on.`)}>
         <DrawerItemsForm lang={lang} cfg={cfg} setCfg={setCfg} />
       </Blocked>
     </>
@@ -3686,11 +3686,11 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
       </label>
       {/* his own choice: a theme put on later keeps it (themes.ts keptShowLogo) */}
       <Toggle on={id.showLogo} onChange={(v) => setId({ showLogo: v, showLogoByHim: true })} label={t.header.showLogo} />
-      <Blocked when={!id.showLogo} why={why(lang, `غير متاح لأن «${t.header.showLogo}» مُطفأ.`, `Not available because “${t.header.showLogo}” is off.`)}>
+      <Blocked when={!id.showLogo} why={why(lang, `يعمل فقط عند تشغيل «${t.header.showLogo}».`, `Works only when “${t.header.showLogo}” is on.`)}>
         {/* with no logo the name always shows (the store has to be named somewhere), so the switch says ON then */}
         <Toggle on={id.showName !== false || !id.showLogo} onChange={(v) => setId({ showName: v })} label={pt.showName} />
       </Blocked>
-      <Blocked when={!id.showLogo} why={why(lang, `غير متاح لأن «${t.header.showLogo}» مُطفأ.`, `Not available because “${t.header.showLogo}” is off.`)}>
+      <Blocked when={!id.showLogo} why={why(lang, `يعمل فقط عند تشغيل «${t.header.showLogo}».`, `Works only when “${t.header.showLogo}” is on.`)}>
         <Part lang={lang} label={t.identity.logo}>
           <LogoChoice lang={lang} draft={draft} update={update} />
         </Part>
@@ -3913,7 +3913,7 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
         )}
         {/* the place is a choice only in the sidebar-button header (in the others it sits with the buttons) */}
         {(
-          <Blocked when={!bar || nav.style !== "button"} why={!bar ? why(lang, `غير متاح لأن «${w.searchLook}» مُطفأ.`, `Not available because “${w.searchLook}” is off.`) : why(lang, `غير متاح لأن رأس الصفحة فيه روابط من «${dc[lang].rows.navigation}»، فتبقى خانة البحث بجانب السلة.`, `Not available because your header has links from “${dc[lang].rows.navigation}”, so the search box stays beside the cart.`)}>
+          <Blocked when={!bar || nav.style !== "button"} why={!bar ? why(lang, `يعمل فقط عند تشغيل «${w.searchLook}».`, `Works only when “${w.searchLook}” is on.`) : why(lang, `لا يعمل مع روابط داخل رأس الصفحة («${dc[lang].rows.navigation}»): تبقى خانة البحث بجانب السلة.`, `Doesn't work with links in the header (“${dc[lang].rows.navigation}”): the search box stays beside the cart.`)}>
           <Part lang={lang} label={w.place}>
             <Seg value={nav.searchPlace ?? "middle"} onChange={(searchPlace) => setNav({ searchPlace })} options={[{ key: "middle", label: centered ? w.byMenu : w.middle }, { key: "cart", label: w.byCart }]} />
           </Part>
@@ -3935,7 +3935,7 @@ function SearchCartForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
         </Part>
         {/* the heart (or the word "Saved") beside the basket: only the links header has one, and only once there is a
             saved list for it to open (HAS_SAVED_LIST in storefront/config.ts); until then the switch is not shown */}
-        {HAS_SAVED_LIST && <Blocked when={nav.style !== "links"} why={why(lang, `غير متاح لأن «${dc[lang].luxe.navStyle}» ليس «${dc[lang].luxe.navLinks}».`, `Not available because “${dc[lang].luxe.navStyle}” isn't “${dc[lang].luxe.navLinks}”.`)}>
+        {HAS_SAVED_LIST && <Blocked when={nav.style !== "links"} why={why(lang, `يعمل فقط مع «${dc[lang].luxe.navLinks}» (من «${dc[lang].luxe.navStyle}»).`, `Works only with “${dc[lang].luxe.navLinks}” (in “${dc[lang].luxe.navStyle}”).`)}>
           <Toggle on={nav.showSaved !== false} onChange={(showSaved) => setNav({ showSaved })} label={w.saved} />
         </Blocked>}
       </div>
@@ -4191,12 +4191,16 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
       {/* a style that would show nothing says why, instead of seeming to do nothing (outside the fold, so it shows while closed) */}
       {cfg.nav.style === "button" && !cfg.header.showMenu && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && (l.to?.trim() || l.menu)) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navSidebarOff}</p>}
       {cfg.nav.style !== "button" && !cfg.nav.links.some((l) => (l.en.trim() || l.ar.trim()) && (l.to?.trim() || l.menu)) && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">{popT[lang].navNoLinks}</p>}
-      <Blocked when={cfg.nav.style !== "links" || cfg.identity.align !== "center"} why={cfg.nav.style !== "links" ? why(lang, `غير متاح لأن «${lx.navStyle}» ليس «${lx.navLinks}».`, `Not available because “${lx.navStyle}” isn't “${lx.navLinks}”.`) : why(lang, `غير متاح لأن «${popT[lang].namePlace}» ليس «${popT[lang].placeCenter}».`, `Not available because “${popT[lang].namePlace}” isn't “${popT[lang].placeCenter}”.`)}>
+      <Blocked
+        when={cfg.nav.style !== "links" || cfg.identity.align !== "center"}
+        why={why(lang, `يعمل فقط عندما تكون الروابط داخل رأس الصفحة («${lx.navLinks}») والاسم في المنتصف («${popT[lang].placeCenter}»).`, `Works only with the links in the header (“${lx.navLinks}”) and the name in the middle (“${popT[lang].placeCenter}”).`)}
+        fix={{ label: why(lang, "اضبطهما الآن", "Set both now"), run: () => setCfg((c) => ({ ...c, nav: { ...c.nav, style: "links" }, identity: { ...c.identity, align: "center" } })) }}
+      >
         <Part lang={lang} label={popT[lang].navPlace}>
           <Seg value={cfg.nav.place ?? "below"} onChange={(place) => setCfg((c) => ({ ...c, nav: { ...c.nav, place } }))} options={[{ key: "below", label: popT[lang].navBelow }, { key: "start", label: popT[lang].navStart }]} />
         </Part>
       </Blocked>
-      <Blocked when={cfg.nav.style !== "pill"} why={why(lang, `غير متاح لأن «${lx.navStyle}» ليس «${popT[lang].navPill}».`, `Not available because “${lx.navStyle}” isn't “${popT[lang].navPill}”.`)}>
+      <Blocked when={cfg.nav.style !== "pill"} why={why(lang, `يعمل فقط مع «${popT[lang].navPill}» (من «${lx.navStyle}»).`, `Works only with “${popT[lang].navPill}” (in “${lx.navStyle}”).`)} fix={{ label: why(lang, `اختر «${popT[lang].navPill}»`, `Use “${popT[lang].navPill}”`), run: () => setCfg((c) => ({ ...c, nav: { ...c.nav, style: "pill" } })) }}>
         <div className="space-y-3">
           <ColorChip lang={lang} label={popT[lang].navActive} value={cfg.nav.activeColor} auto="#ff8fb1" onChange={(activeColor) => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor } }))} onReset={() => setCfg((c) => ({ ...c, nav: { ...c.nav, activeColor: undefined } }))} />
           {/* the round basket button's color; "Automatic" is Bastah's brand colour (the store draws it in StorefrontTheme's pillCart) */}
@@ -4312,7 +4316,7 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
   return (
     <>
       <Toggle on={a.show} onChange={(show) => set({ show })} label={t.show} />
-      <Blocked when={!a.show} why={why(lang, `غير متاح لأن «${t.show}» مُطفأ.`, `Not available because “${t.show}” is off.`)}>
+      <Blocked when={!a.show} why={why(lang, `يعمل فقط عند تشغيل «${t.show}».`, `Works only when “${t.show}” is on.`)}>
       <div className="space-y-4">
 
       <Part lang={lang} label={t.motion}>
@@ -4323,14 +4327,14 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
         <p className="mt-1.5 text-xs text-muted">{a.motion === "ticker" ? t.tickerHint : t.fadeHint}</p>
       </Part>
 
-      <Blocked when={a.motion !== "fade" || a.messages.length < 2} why={a.motion !== "fade" ? why(lang, `غير متاح لأن «${t.motion}» ليس «${t.fade}».`, `Not available because “${t.motion}” isn't “${t.fade}”.`) : why(lang, "غير متاح لأن عندك رسالة واحدة فقط.", "Not available because you have only one message.")}>
+      <Blocked when={a.motion !== "fade" || a.messages.length < 2} why={a.motion !== "fade" ? why(lang, `يعمل فقط مع «${t.fade}» (من «${t.motion}»).`, `Works only with “${t.fade}” (in “${t.motion}”).`) : why(lang, "يعمل فقط مع رسالتين أو أكثر.", "Works only with two messages or more.")}>
         <Part lang={lang} label={t.every}>
           <SecondsPicker value={a.seconds} onChange={(seconds) => set({ seconds })} unit={t.sec} presets={[3, 4, 6, 8]} />
         </Part>
       </Blocked>
 
       {/* a scrolling bar: its speed, and one pair of colors for the whole bar (kept on every message, so fading keeps them too) */}
-      <Blocked when={a.motion !== "ticker"} why={why(lang, `غير متاح لأن «${t.motion}» ليس «${t.ticker}».`, `Not available because “${t.motion}” isn't “${t.ticker}”.`)}>
+      <Blocked when={a.motion !== "ticker"} why={why(lang, `يعمل فقط مع «${t.ticker}» (من «${t.motion}»).`, `Works only with “${t.ticker}” (in “${t.motion}”).`)}>
         <div className="space-y-4">
           <Part lang={lang} label={t.speed}>
             <Seg lang={lang} value={a.speed ?? "normal"} onChange={(speed) => set({ speed })} cols={3} options={[{ key: "slow", label: t.slow }, { key: "normal", label: t.normal }, { key: "fast", label: t.fast }]} />
@@ -4363,7 +4367,7 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
             <Field label={t.linkLabel} hint={t.linkHint}>
               <LinkPicker lang={lang} value={m.link} onChange={(link) => edit(i, { link })} label={t.linkLabel} />
             </Field>
-            <Blocked when={a.motion === "ticker"} why={why(lang, `غير متاح لأن «${t.motion}» هو «${t.ticker}».`, `Not available because “${t.motion}” is “${t.ticker}”.`)}>
+            <Blocked when={a.motion === "ticker"} why={why(lang, `لا يعمل مع «${t.ticker}» (من «${t.motion}»).`, `Doesn\'t work with “${t.ticker}” (in “${t.motion}”).`)}>
               <div className="space-y-3">{msgColors(m, (patch) => edit(i, patch))}</div>
             </Blocked>
           </ItemCard>
@@ -4917,7 +4921,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
       {slides.length > 1 && (
         <div className="space-y-3 rounded-xl bg-soft/70 p-3">
           <Toggle on={s.settings.autoplay ?? true} onChange={(autoplay) => set({ autoplay })} label={t.autoplay} />
-          <Blocked when={!(s.settings.autoplay ?? true)} why={why(lang, `غير متاح لأن «${t.autoplay}» مُطفأ.`, `Not available because “${t.autoplay}” is off.`)}>
+          <Blocked when={!(s.settings.autoplay ?? true)} why={why(lang, `يعمل فقط عند تشغيل «${t.autoplay}».`, `Works only when “${t.autoplay}” is on.`)}>
             <Part lang={lang} label={t.every}>
               <SecondsPicker value={s.settings.seconds || 5} onChange={(n) => set({ seconds: n })} unit={t.seconds} />
             </Part>
@@ -5111,7 +5115,7 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                   <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.style === "circles" ? "1 / 1" : s.settings.style === "editorial" ? "4 / 3" : "4 / 5"} radius={s.settings.style === "circles" ? "999px" : "12px"} />
                 </Field>
               )}
-              <Blocked when={s.settings.style !== "editorial"} why={why(lang, `غير متاح لأن «${lx.tilesStyle}» ليس «${lx.tilesEditorial}».`, `Not available because “${lx.tilesStyle}” isn't “${lx.tilesEditorial}”.`)}>
+              <Blocked when={s.settings.style !== "editorial"} why={why(lang, `يعمل فقط مع «${lx.tilesEditorial}» (من «${lx.tilesStyle}»).`, `Works only with “${lx.tilesEditorial}” (in “${lx.tilesStyle}”).`)} fix={{ label: why(lang, `اختر «${lx.tilesEditorial}»`, `Use “${lx.tilesEditorial}”`), run: () => set({ style: "editorial" }) }}>
                 <Field label={lx.tileChip}>
                   <Seg value={x.chip ?? "light"} onChange={(chip) => edit(i, { chip })} options={[{ key: "light", label: lx.chipLight }, { key: "dark", label: lx.chipDark }]} />
                 </Field>
@@ -5170,7 +5174,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
   return (
     <>
       <p className="text-xs leading-relaxed text-muted">{t.bannersHint}</p>
-      <Blocked when={!anyPhoto} why={why(lang, `غير متاح لأن لا يوجد بنر «${popT[lang].bannerVariant}» فيه «${popT[lang].variantPhoto}».`, `Not available because no banner has “${popT[lang].bannerVariant}” set to “${popT[lang].variantPhoto}”.`)}>
+      <Blocked when={!anyPhoto} why={why(lang, `يعمل فقط عندما يكون «${popT[lang].bannerVariant}» في بنر واحد على الأقل «${popT[lang].variantPhoto}».`, `Works only when at least one banner has “${popT[lang].bannerVariant}” set to “${popT[lang].variantPhoto}”.`)}>
       <Part lang={lang} label={lx.bannerHeight}>
         <Seg value={s.settings.height ?? "normal"} onChange={(height) => onChange({ ...s, settings: { ...s.settings, height } })} options={[{ key: "normal", label: lx.heightNormal }, { key: "tall", label: lx.heightTall }]} />
       </Part>
@@ -5261,7 +5265,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
             </Part>
             <Part lang={lang} label={t.bannerButton} flag={hasWords(x.button) && !x.link?.trim() ? hiddenWords[lang] : undefined} more={
               <>
-                <Blocked when={x.variant === "card"} why={why(lang, `غير متاح لأن «${popT[lang].bannerVariant}» ليس «${popT[lang].variantPhoto}».`, `Not available because “${popT[lang].bannerVariant}” isn't “${popT[lang].variantPhoto}”.`)}>
+                <Blocked when={x.variant === "card"} why={why(lang, `يعمل فقط مع «${popT[lang].variantPhoto}» (من «${popT[lang].bannerVariant}»).`, `Works only with “${popT[lang].variantPhoto}” (in “${popT[lang].bannerVariant}”).`)}>
                   <Field label={lx.bannerButtonStyle}>
                     <Seg value={x.buttonStyle ?? "filled"} onChange={(buttonStyle) => edit(i, { buttonStyle })} options={[{ key: "filled", label: lx.btnFilled }, { key: "outline", label: lx.btnOutline }]} />
                   </Field>
@@ -5274,12 +5278,12 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
               <RudeNote lang={lang} text={x.button?.[lang]} />
               <Leads lang={lang} label={t.bannerLink} value={x.link} onChange={(link) => edit(i, { link })} words={x.button} />
             </Part>
-            <Blocked when={x.variant === "card"} why={why(lang, `غير متاح لأن «${popT[lang].bannerVariant}» ليس «${popT[lang].variantPhoto}».`, `Not available because “${popT[lang].bannerVariant}” isn't “${popT[lang].variantPhoto}”.`)}>
+            <Blocked when={x.variant === "card"} why={why(lang, `يعمل فقط مع «${popT[lang].variantPhoto}» (من «${popT[lang].bannerVariant}»).`, `Works only with “${popT[lang].variantPhoto}” (in “${popT[lang].bannerVariant}”).`)}>
               <div className="space-y-3">
                 <Part lang={lang} label={lx.bannerPanel}>
                   <Seg value={x.panel ?? "none"} cols={3} onChange={(panel) => edit(i, { panel })} options={[{ key: "none", label: lx.panelNone }, { key: "light", label: lx.panelLight }, { key: "dark", label: lx.panelDark }]} />
                 </Part>
-                <Blocked when={!(x.panel === "light" || x.panel === "dark")} why={why(lang, `غير متاح لأن «${lx.bannerPanel}» هو «${lx.panelNone}».`, `Not available because “${lx.bannerPanel}” is “${lx.panelNone}”.`)}>
+                <Blocked when={!(x.panel === "light" || x.panel === "dark")} why={why(lang, `لا يعمل مع «${lx.panelNone}» (من «${lx.bannerPanel}»).`, `Doesn\'t work with “${lx.panelNone}” (in “${lx.bannerPanel}”).`)}>
                   <div className="space-y-3">
                     <Part lang={lang} label={lx.bannerPanelColor}>
                       <ColorPicker value={x.panelColor || (x.panel === "dark" ? "#12100d" : "#fff5f8")} onChange={(panelColor) => edit(i, { panelColor })} label={lx.bannerPanelColor} bad={dc[lang].identity.hexBad} list={["#ffffff", "#f3ecff", "#fff5f8", "#f4efe6", "#1f0433", "#12100d", "#ae72ff", "#b03a5b"]} />
@@ -5293,7 +5297,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
                   </div>
                 </Blocked>
                 {/* with no panel the words sit at the bottom of the picture, or in the middle */}
-                <Blocked when={(x.panel ?? "none") !== "none"} why={why(lang, `غير متاح لأن «${lx.bannerPanel}» ليس «${lx.panelNone}».`, `Not available because “${lx.bannerPanel}” isn't “${lx.panelNone}”.`)}>
+                <Blocked when={(x.panel ?? "none") !== "none"} why={why(lang, `يعمل فقط مع «${lx.panelNone}» (من «${lx.bannerPanel}»).`, `Works only with “${lx.panelNone}” (in “${lx.bannerPanel}”).`)}>
                   <Part lang={lang} label={popT[lang].heroTextPos}>
                     <Seg value={x.position === "center" ? "center" : "bottom-start"} onChange={(position) => edit(i, { position })} options={[{ key: "bottom-start", label: lx.posBottomStart }, { key: "center", label: popT[lang].bannerCenter }]} />
                   </Part>
@@ -5345,7 +5349,7 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
         <Seg lang={lang} value={s.settings.motion ?? "move"} onChange={(motion) => set({ motion })} options={[{ key: "move", label: lx.ribbonMove }, { key: "still", label: lx.ribbonStill }]} />
         <p className="mt-1.5 text-xs text-muted">{s.settings.motion === "still" ? lx.ribbonStillHint : lx.ribbonMoveHint}</p>
       </Part>
-      <Blocked when={s.settings.motion === "still"} why={why(lang, `غير متاح لأن «${lx.ribbonMotion}» ليست «${lx.ribbonMove}».`, `Not available because “${lx.ribbonMotion}” isn't “${lx.ribbonMove}”.`)}>
+      <Blocked when={s.settings.motion === "still"} why={why(lang, `يعمل فقط مع «${lx.ribbonMove}» (من «${lx.ribbonMotion}»).`, `Works only with “${lx.ribbonMove}” (in “${lx.ribbonMotion}”).`)}>
         <Part lang={lang} label={lx.ribbonSpeed}>
           <Seg lang={lang} value={s.settings.speed ?? "normal"} onChange={(speed) => set({ speed })} cols={3} options={[{ key: "slow", label: lx.ribbonSlow }, { key: "normal", label: lx.ribbonNormal }, { key: "fast", label: lx.ribbonFast }]} />
         </Part>
