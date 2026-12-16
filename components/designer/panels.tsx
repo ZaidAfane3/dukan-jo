@@ -4963,7 +4963,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
             <Part lang={lang} label={lx.bannerEyebrow} more={
               <>
                 <StyleBar lang={lang} value={x.styles?.eyebrow} onChange={(v) => edit(i, { styles: { ...(x.styles ?? {}), eyebrow: v } })} boldNow />
-                {x.variant === "card" && <Stepper lang={lang} label={popT[lang].eyebrowSize} value={x.eyebrowSize ?? 24} auto={x.eyebrowSize === undefined} min={12} max={60} onChange={(eyebrowSize) => edit(i, { eyebrowSize })} onReset={() => edit(i, { eyebrowSize: undefined })} />}
+                {(x.variant === "card" || (x.panel !== "light" && x.panel !== "dark")) && <Stepper lang={lang} label={popT[lang].eyebrowSize} value={x.eyebrowSize ?? (x.variant === "card" ? 24 : 13)} auto={x.eyebrowSize === undefined} min={10} max={60} onChange={(eyebrowSize) => edit(i, { eyebrowSize })} onReset={() => edit(i, { eyebrowSize: undefined })} />}
                 <ColorChip lang={lang} label={lx.bannerEyebrowColor} value={x.eyebrowColor} onChange={(eyebrowColor) => edit(i, { eyebrowColor })} onReset={() => edit(i, { eyebrowColor: undefined })} on={bannerSurface(x, page.primary, storeColor)} />
               </>
             }>
