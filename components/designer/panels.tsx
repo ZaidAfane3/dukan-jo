@@ -1503,8 +1503,8 @@ const emptyReview = { en: "Customers don't see this review until you write it.",
 
 /* the row of a block with nothing in it yet: customers don't see it until it has something (emptyForCustomers) */
 const emptyRow = {
-  en: { tag: "Empty: customers don't see it", why: "Nothing in this block yet, so the store leaves it out. Open it to fill it." },
-  ar: { tag: "فارغ: لا يراه العملاء", why: "لا شيء في هذا العنصر بعد، لذلك لا يظهر في المتجر. افتحه لتملأه." },
+  en: { hidden: "Hidden", tag: "Empty: customers don't see it", why: "Nothing in this block yet, so the store leaves it out. Open it to fill it." },
+  ar: { hidden: "مخفي", tag: "فارغ: لا يراه العملاء", why: "لا شيء في هذا العنصر بعد، لذلك لا يظهر في المتجر. افتحه لتملأه." },
 };
 
 /* `shop`: the store's products part (see shopTarget), where a new block's buttons lead at first */
@@ -1701,8 +1701,14 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
                     {/* nothing in it yet: the store leaves it out (designer notes: empty blocks showed only in the designer) */}
                     {s.visible && unseen(s) && <span title={emptyRow[lang].why} className="mt-0.5 w-fit rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">{emptyRow[lang].tag}</span>}
                   </span>
-                  {!s.visible && <span className="shrink-0 text-muted">{ic.eyeOff}</span>}
                 </button>
+                {/* hidden: said in words, and a press shows it again (designer notes: only a faint eye that couldn't be clicked) */}
+                {!s.visible && (
+                  <button type="button" onClick={() => setSections((all) => all.map((x) => (x.id === s.id ? ({ ...x, visible: true } as SectionConfig) : x)))} title={t.actions.show} aria-label={`${t.actions.show}: ${blockName(s, cfg.sections, lang)}`} className="flex shrink-0 items-center gap-1 rounded-full bg-fg/5 px-2 py-1 text-[10px] font-bold text-fg transition hover:bg-fg/10">
+                    {ic.eyeOff}
+                    {emptyRow[lang].hidden}
+                  </button>
+                )}
                 <button type="button" className={roundBtnSm} disabled={i === 0} onClick={() => move(i, -1)} aria-label={t.actions.up} title={t.actions.up}>{ic.up}</button>
                 <button type="button" className={roundBtnSm} disabled={i === cfg.sections.length - 1} onClick={() => move(i, 1)} aria-label={t.actions.down} title={t.actions.down}>{ic.down}</button>
                 <button type="button" className={roundBtnSm} onClick={() => setMenuId(menuId === s.id ? null : s.id)} aria-expanded={menuId === s.id} aria-label={t.more} title={t.more}>{ic.more}</button>
@@ -2405,7 +2411,8 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         ) : (
           <button type="button" onClick={() => setAsking(true)} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-rose-500/50 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">
             {ic.trash}
-            {t.actions.delete}
+            {/* the whole block, not one of its items (designer notes: a red «حذف» under «إزالة هذا البنر») */}
+            {lang === "ar" ? `حذف «${t.elements[s.type]}» كاملًا` : `Delete the whole “${t.elements[s.type]}” block`}
           </button>
         )}
       </div>

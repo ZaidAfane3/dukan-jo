@@ -153,15 +153,30 @@ export function LinkPicker({ lang, value, onChange, label, web = true, none }: {
   const partGone = !webMode && !isPage && !isSection && catName === null && productId === null && value.trim() !== "footer" && /^[\w-]{1,60}$/.test(value.trim());
   const kind = value === "" && !webMode ? "" : isPage ? value : isSection ? `section:${value}` : catName !== null ? (catNow ? categoryLink(catNow) : "__catgone") : productId !== null ? (productGone ? "__productgone" : productLink(productId)) : partGone ? "__partgone" : "web";
   const webBad = kind === "web" && !!value.trim() && !safeDesignLink(value);
+  /* the arrow keys move through the list: passing over "+ Make a new page…" stops there without opening its window, which
+     opens on Enter (or a click) only (designer notes: the keyboard got stuck on it, and "A web address" was out of reach) */
+  const byKeys = useRef(false);
+  const [atNew, setAtNew] = useState(false);
 
   return (
     <div className="space-y-2">
       <select
         aria-label={label}
-        value={kind}
+        value={atNew ? "__new" : kind}
+        onKeyDown={(e) => {
+          byKeys.current = /^(Arrow|Page|Home|End)/.test(e.key);
+          if (e.key === "Enter" && atNew) {
+            e.preventDefault();
+            setAtNew(false);
+            setMaking(true);
+          }
+        }}
+        onMouseDown={() => (byKeys.current = false)}
+        onBlur={() => setAtNew(false)}
         onChange={(e) => {
           const v = e.target.value;
-          if (v === "__new") return setMaking(true);
+          setAtNew(false);
+          if (v === "__new") return byKeys.current ? setAtNew(true) : setMaking(true);
           if (v === "__catgone" || v === "__productgone" || v === "__partgone") return;
           setWebMode(v === "web");
           if (v === "web") onChange(isPage || isSection || catName !== null || productId !== null || partGone ? "" : value);
