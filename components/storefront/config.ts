@@ -3,6 +3,15 @@
 
 export type Bi = { en: string; ar: string };
 
+/* The filters a shopper can use on a category page and the search results, and the ways to sort them (filters.ts) */
+export const FILTER_KEYS = ["price", "stock", "size", "colour", "category"] as const;
+export type FilterKey = (typeof FILTER_KEYS)[number];
+/* "store": the store's own order (his products list); "newest": the products added last first */
+export const SORT_KEYS = ["store", "newest", "priceUp", "priceDown"] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+/* What the merchant chose in the designer: filters on or off, sorting on or off, and which filters show */
+export type CategoryPageConfig = { filters?: boolean; sort?: boolean; show?: FilterKey[] };
+
 export type PerkIcon = "truck" | "shield" | "returns" | "gift" | "clock" | "chat";
 /* "image" means a picture the merchant uploaded (a small data URL kept in this browser) */
 /* A customer review the merchant enters himself: his customers' real words, in one language */
@@ -306,6 +315,9 @@ export type StorefrontConfig = {
   cart?: { style: CartStyle };
   /* How the page of a product looks (see ProductPage in sections.tsx). A design saved before it was kept has none: the classic page. */
   productPage?: { style: ProductPageStyle };
+  /* The category page and the search results: shoppers' filters (which ones show) and sorting, each on or off (filters.ts).
+     A design saved before it was kept has none: both on, every filter shown. */
+  categoryPage?: CategoryPageConfig;
   /* Words the store uses in small places. An empty text falls back to the built-in wording. */
   texts: { search: Bi; viewAll: Bi; allFilter: Bi; noProducts: Bi };
   footer: {
@@ -394,6 +406,7 @@ export const defaultConfig: StorefrontConfig = {
   cards: { showName: true, showCategory: true, showPrice: true, showOldPrice: true, showBadge: true, showStock: false, showHeart: true, showAdd: true, openPage: true, showNotes: false, image: "portrait", style: "shadow", info: "stack", add: "wide", priceColor: "" },
   cart: { style: "drawer" },
   productPage: { style: "classic" },
+  categoryPage: { filters: true, sort: true, show: [...FILTER_KEYS] },
   texts: { search: { ...none }, viewAll: { ...none }, allFilter: { ...none }, noProducts: { ...none } },
   footer: {
     showLogo: true,

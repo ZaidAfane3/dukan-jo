@@ -1,5 +1,6 @@
 import type { Lang } from "../content";
-import { categoriesOf, type StoreProduct } from "./useStoreData";
+import { categoriesOf } from "./categories";
+import type { StoreProduct } from "./useStoreData";
 
 /* The store's search: what a customer types is compared with each product's name, its categories, and the words the
    merchant wrote about it (description, notes line, brand), all folded the same way, so case, accents, Arabic hamza

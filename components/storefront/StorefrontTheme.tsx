@@ -119,6 +119,9 @@ type Props = {
   showPage?: number | null;
   /* Designer only: show the page of the first product (the "product page" of the page menu) */
   showProduct?: boolean;
+  /* Designer only: show the page of the store's first category (the "category page" of the page menu), with the
+     shoppers' filters and sorting as he sets them */
+  showCategory?: boolean;
   /* In the designer: the store with its cart open, so the cart design can be seen (closing it goes back to the home page) */
   showCart?: boolean;
   /* In the designer: the store with its sidebar open, while its settings are being edited, so every change shows live */
@@ -146,7 +149,7 @@ type Props = {
   skeleton?: boolean;
 };
 
-export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCart = false, showMenu = false, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false, skeleton = false }: Props) {
+export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCategory = false, showCart = false, showMenu = false, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false, skeleton = false }: Props) {
   /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
   /* Diwan's mega menu switch off: dropdowns and links to categories are drawn as plain links (categoryLinks.ts; the public
      store gets its design that way from the server already) */
@@ -610,7 +613,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const sampleProduct = useMemo(() => (design && showProduct && !(products ?? data.products).length ? sampleProducts(lang)[0] : undefined), [design, showProduct, products, data.products, lang]);
   const shownProduct = (productId !== null ? data.products.find((x) => x.id === productId) : undefined) ?? sampleProduct;
   /* the category open (never in the designer), in the store's own spelling, and its products */
-  const shownCat = !design && ownCat ? matchCategory(ownCat, data.categories) : null;
+  const shownCat = !design && ownCat ? matchCategory(ownCat, data.categories) : design && showCategory && !showProduct ? data.categories[0] ?? (lang === "ar" ? "التصنيف" : "Category") : null;
   const catItems = useMemo(() => (shownCat ? data.products.filter((p) => inCategory(p, shownCat)) : []), [shownCat, data.products]);
 
   /* The search. While the box holds words, the home page gives way to one block of results at the top of the store
@@ -1581,7 +1584,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             )}
           </>
         ) : shownCat && !searchQ ? (
-          <CategoryPage name={shownCat} items={catItems} ctx={ctx} onBack={closePage} />
+          <CategoryPage name={shownCat} items={catItems} ctx={ctx} onBack={closePage} tools={config.categoryPage} />
         ) : design && !config.sections.length ? (
           /* the home page with every block taken off: only the designer sees where blocks would go */
           <p className={`${compact ? "mx-4" : "mx-8"} my-10 rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 px-4 py-14 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]`}>
@@ -1589,7 +1592,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           </p>
         ) : (
           <>
-            {searchQ && <SearchResults query={searchQ} items={found} ctx={ctx} onClear={clearFromResults} />}
+            {searchQ && <SearchResults query={searchQ} items={found} ctx={ctx} onClear={clearFromResults} tools={config.categoryPage} />}
             {/* hidden, not taken away, while a search shows: its sliders and places are as he left them when it clears */}
             {/* the first section shown (most often the hero) loads its picture first: fetchPriority high (sections.tsx) */}
             <div style={{ display: searchQ ? "none" : "contents" }}>{config.sections.map((s) => renderSection(s, ctx, s.id === firstShown))}</div>

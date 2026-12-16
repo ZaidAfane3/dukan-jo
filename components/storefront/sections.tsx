@@ -9,13 +9,14 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { displayFamily, heroTitleFamily, moveXY, type CategoryPageConfig, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryOfLink } from "./categoryLinks";
 import { sizeOrder } from "../sizeOrder";
 import { productCount, searchCopy } from "./search";
+import { ShopTools } from "./ShopFilters";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
 import { onShowSlide } from "./slideSignal";
 import { PhotoViewer, viewerWords, zoomMark } from "./PhotoViewer";
@@ -3008,10 +3009,9 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
 
 /** What a search found, at the top of the store in place of its home page: a title with the search, how many products,
     every product found in a grid, and a way to clear it (the home page comes back as it was). */
-export function SearchResults({ query, items, ctx, onClear }: { query: string; items: StoreProduct[]; ctx: Ctx; onClear: () => void }) {
+export function SearchResults({ query, items, ctx, onClear, tools }: { query: string; items: StoreProduct[]; ctx: Ctx; onClear: () => void; tools?: CategoryPageConfig }) {
   const t = searchCopy[ctx.lang];
   const q = query.trim();
-  const cols = ctx.compact ? 2 : 4;
   const clearBtn = "inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-primary)]";
   return (
     <section data-search-results aria-label={t.results(q)} className={section(ctx.compact)}>
@@ -3027,12 +3027,17 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
         )}
       </div>
       {items.length ? (
-        /* one or two results sit in the middle of the row, like every short row of cards */
-        <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
-          {items.map((p) => (
-            <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
-          ))}
-        </div>
+        /* the same filters and sorting as a category page (ShopFilters.tsx); one or two results sit in the middle of the
+           row, like every short row of cards */
+        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} count={false}>
+          {(shown, n) => (
+            <div {...cardRows(shown.length, n, ctx.compact ? 12 : 20)}>
+              {shown.map((p) => (
+                <ProductCard key={p.id} p={p} ctx={ctx} cols={n} />
+              ))}
+            </div>
+          )}
+        </ShopTools>
       ) : (
         <div className="grid place-items-center py-14 text-center">
           <span className="grid h-24 w-24 place-items-center rounded-full" style={onTint(ctx, 9)}>
@@ -3049,9 +3054,9 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
 }
 
 /** A category of the store on its own page (its address: ?category=<name>): the way back to the store, the category's
-    name as the heading, how many products it has, and its products (every product in it, in the store's order). */
-export function CategoryPage({ name, items, ctx, onBack }: { name: string; items: StoreProduct[]; ctx: Ctx; onBack: () => void }) {
-  const cols = ctx.compact ? 2 : 4;
+    name as the heading, how many products it has, and its products (every product in it, in the store's order), with
+    the shopper's filters and sorting the merchant turned on (ShopFilters.tsx; `tools`: the design's categoryPage). */
+export function CategoryPage({ name, items, ctx, onBack, tools }: { name: string; items: StoreProduct[]; ctx: Ctx; onBack: () => void; tools?: CategoryPageConfig }) {
   return (
     <section data-category-page aria-label={name} className={section(ctx.compact)}>
       <button type="button" onClick={onBack} className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
@@ -3062,13 +3067,19 @@ export function CategoryPage({ name, items, ctx, onBack }: { name: string; items
       <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${ctx.compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
         <bdi>{name}</bdi>
       </h1>
-      <p className="mb-6 text-sm font-semibold text-sf-text/65">{items.length ? productCount(items.length, ctx.lang) : ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now."}</p>
-      {items.length > 0 && (
-        <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
-          {items.map((p) => (
-            <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
-          ))}
-        </div>
+      {items.length ? (
+        /* a new category (or language) starts with nothing picked */
+        <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools}>
+          {(shown, cols) => (
+            <div {...cardRows(shown.length, cols, ctx.compact ? 12 : 20)}>
+              {shown.map((p) => (
+                <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
+              ))}
+            </div>
+          )}
+        </ShopTools>
+      ) : (
+        <p className="mb-6 text-sm font-semibold text-sf-text/65">{ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now."}</p>
       )}
     </section>
   );
