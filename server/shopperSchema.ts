@@ -58,6 +58,7 @@ export const SHOPPER_SCHEMA = `
   CREATE INDEX IF NOT EXISTS shopper_promo_off_contact ON shopper_promo_off (contact_hash);
   CREATE INDEX IF NOT EXISTS shopper_promo_off_shopper ON shopper_promo_off (shopper_id);
   ALTER TABLE shopper_promo_off ADD COLUMN IF NOT EXISTS left_by TEXT;
+  ALTER TABLE shopper_promo_off ADD COLUMN IF NOT EXISTS from_profile BOOLEAN NOT NULL DEFAULT false;
   CREATE INDEX IF NOT EXISTS shopper_promo_off_left ON shopper_promo_off (left_by) WHERE shopper_id IS NULL AND left_by IS NOT NULL;
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS shopper_hash TEXT;
   CREATE INDEX IF NOT EXISTS store_orders_shopper ON store_orders (shopper_hash, created_at DESC) WHERE shopper_hash IS NOT NULL AND shopper_hash <> '';

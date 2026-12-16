@@ -126,7 +126,14 @@ function sameLines(stored: unknown, items: { id?: unknown; qty?: unknown; size?:
     the open cart of that key. email or phone left out (or null): the cart keeps the one it has (he is still typing
     it); sent empty or invalid: it is cleared. A cart already ended by an order is never changed again: "ended", and the
     browser starts a new key. */
-export async function saveStoreCart(slug: unknown, body: Record<string, unknown>): Promise<CartSaveResult> {
+/** `newCart`: taken before a cart is added for a new key (the route's cap per connection and store, so one visitor
+    can't fill a store's reminder day with made-up addresses); it gives a function that gives the try back when nothing
+    was added, or null when the cap is used up (the basket is then simply not kept: the shopper sees nothing) */
+export async function saveStoreCart(
+  slug: unknown,
+  body: Record<string, unknown>,
+  opts: { newCart?: () => (() => void) | null } = {},
+): Promise<CartSaveResult> {
   const key = typeof body.key === "string" && KEY.test(body.key) ? body.key : null;
   const lines = Array.isArray(body.lines) ? body.lines : null;
   if (!key || !lines || lines.length > ORDER_LIMITS.lines) return { status: 400, body: { result: "invalid" } };
@@ -151,7 +158,15 @@ export async function saveStoreCart(slug: unknown, body: Record<string, unknown>
   const kh = keyHash(id, key);
   purgeSometimes(pool);
   const drop = async () => {
-    await pool.query(`DELETE FROM store_carts WHERE account_id = $1 AND key_hash = $2 AND recovered_at IS NULL`, [id, kh]);
+    const own = await pool.query(`DELETE FROM store_carts WHERE account_id = $1 AND key_hash = $2 AND recovered_at IS NULL`, [id, kh]);
+    /* no cart of its own: the cart another device took over from this key (its saves go there, below) ends too, so
+       emptying the basket here stops its reminders as the email says */
+    if (!own.rowCount)
+      await pool.query(
+        `DELETE FROM store_carts WHERE id = (SELECT id FROM store_carts WHERE account_id = $1 AND recovered_at IS NULL AND ${MOVED_FROM} ORDER BY updated_at DESC, id DESC LIMIT 1)
+           AND NOT EXISTS (SELECT 1 FROM store_carts o WHERE o.account_id = $1 AND o.key_hash = $2)`,
+        [id, kh],
+      );
     return { status: 200 as const, body: { result: "ok" as const } };
   };
   /* both contacts cleared (one still being typed keeps what the cart has: checked after the save below) */
@@ -205,7 +220,9 @@ export async function saveStoreCart(slug: unknown, body: Record<string, unknown>
   if (changed.rows[0]?.bare) return drop();
   if (!changed.rowCount) {
     /* a new cart needs a contact given now, and the key no cart was taken over from (that one's order ended it) */
-    const added = email || phone
+    const giveBack = email || phone ? (opts.newCart ? opts.newCart() : () => {}) : null;
+    if (email || phone ? !giveBack : false) return { status: 200, body: { result: "ok" } };
+    const added = giveBack
       ? await pool.query(
           `INSERT INTO store_carts (account_id, key_hash, email, email_hash, phone, phone_hash, name, lang, items, subtotal, city)
              SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11
@@ -215,6 +232,7 @@ export async function saveStoreCart(slug: unknown, body: Record<string, unknown>
           values,
         )
       : null;
+    if (!added?.rowCount) giveBack?.();
     /* not kept because this key's cart was ended by an order (from another device, say; or the cart taken over from
        this key was): the browser starts a new key, else every later basket of this browser would be lost for as long
        as that cart is kept */

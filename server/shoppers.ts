@@ -124,7 +124,7 @@ async function adoptPromoOff(c: PoolClient, id: string, hash: string, phone: str
           AND NOT EXISTS (SELECT 1 FROM shopper_promo_off m WHERE m.shopper_id = $1 AND m.contact_hash = p.contact_hash)
         ORDER BY p.contact_hash, p.created_at
      ), taken AS (
-       UPDATE shopper_promo_off p SET shopper_id = $1, left_by = NULL FROM picked WHERE p.ctid = picked.row RETURNING 1
+       UPDATE shopper_promo_off p SET shopper_id = $1, left_by = NULL, from_profile = false FROM picked WHERE p.ctid = picked.row RETURNING 1
      )
      UPDATE shopper_accounts SET promo_off_at = COALESCE(promo_off_at, now()), updated_at = now()
       WHERE id = $1 AND promo_off_at IS NULL AND EXISTS (SELECT 1 FROM taken)`,
@@ -300,20 +300,31 @@ export async function saveShopperProfile(id: string, body: Record<string, unknow
   /* with promotional messages off, his new email is kept out of the campaigns too */
   if (email) {
     await pool.query(
-      `INSERT INTO shopper_promo_off (contact_hash, shopper_id) SELECT $2, id FROM shopper_accounts WHERE id = $1 AND promo_off_at IS NOT NULL
+      `INSERT INTO shopper_promo_off (contact_hash, shopper_id, from_profile) SELECT $2, id, true FROM shopper_accounts WHERE id = $1 AND promo_off_at IS NOT NULL
        ON CONFLICT DO NOTHING`,
       [id, promoKey("email", email)],
     );
   }
-  /* the email he replaced: off the list in his name, unless it is still the email of one of his orders (a typo or
-     someone else's address he corrected is no longer his contact) */
+  /* the email he replaced: off the list in his name when only a profile save put it there (from_profile) and it is not
+     the email of one of his orders (a typo or someone else's address he corrected is no longer his contact). A row an
+     order or an earlier account of his left (adoptPromoOff) stays: deleting an account never starts promotions again. */
   if (oldMail && oldMail !== visitorEmail(email)) {
     const oldKey = promoKey("email", oldMail);
     if (!(await contactsOf(pool, id, String(before.rows[0]?.phone_hash ?? ""))).includes(oldKey)) {
-      await pool.query(`DELETE FROM shopper_promo_off WHERE contact_hash = $1 AND shopper_id = $2`, [oldKey, id]);
+      await pool.query(`DELETE FROM shopper_promo_off WHERE contact_hash = $1 AND shopper_id = $2 AND from_profile`, [oldKey, id]);
     }
   }
   return { ok: true };
+}
+
+/* his «حسابي» email's key when it is on none of his orders (only the profile makes it his: replacing it takes it off the
+   "no" list, saveShopperProfile), else null */
+async function profileOnlyEmail(q: Pool | PoolClient, id: string, hash: string): Promise<string | null> {
+  const a = await q.query(`SELECT email FROM shopper_accounts WHERE id = $1`, [id]);
+  const mail = visitorEmail(a.rows[0]?.email);
+  if (!mail) return null;
+  const o = await q.query(`SELECT DISTINCT customer_email FROM store_orders WHERE shopper_hash = $1 AND customer_email IS NOT NULL LIMIT 500`, [hash]);
+  return o.rows.some((r) => visitorEmail(r.customer_email) === mail) ? null : promoKey("email", mail);
 }
 
 /* every mobile and email of his: his own mobile, his account's email and the emails of his orders */
@@ -353,9 +364,9 @@ export async function setShopperPromo(me: { id: string; hash: string }, on: bool
       const keys = await contactsOf(c, me.id, me.hash);
       if (keys.length)
         await c.query(
-          `INSERT INTO shopper_promo_off (contact_hash, shopper_id) SELECT k, $1 FROM unnest($2::text[]) AS k
+          `INSERT INTO shopper_promo_off (contact_hash, shopper_id, from_profile) SELECT k, $1, k = $3 FROM unnest($2::text[]) AS k
            ON CONFLICT DO NOTHING`,
-          [me.id, keys],
+          [me.id, keys, (await profileOnlyEmail(c, me.id, me.hash)) ?? ""],
         );
     }
     await c.query("COMMIT");

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable } from "@/server/auth";
+import { answer, reserveTry, sameOrigin, tooMany, readJsonOr, unreadable, visitorIp } from "@/server/auth";
 import { cartFromLink, saveStoreCart, type CartSaveResult } from "@/server/storeCarts";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +39,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     if (!back) return answer({ result: "slow-down" }, 429);
     let r: CartSaveResult | null = null;
     try {
-      r = await saveStoreCart(p.slug, body);
+      /* new carts per connection and store a day: a shopper starts a handful at most (a few devices, a basket emptied and
+         filled again); more is someone filling the store's reminder day with made-up addresses */
+      const shop = String(p.slug ?? "").toLowerCase().slice(0, 64);
+      r = await saveStoreCart(p.slug, body, { newCart: () => reserveTry(`store-cart-new:${shop}@visitor:${visitorIp(req)}`, 10, 24 * 60) });
       return answer(r.body, r.status);
     } finally {
       if (r?.status !== 200) back();

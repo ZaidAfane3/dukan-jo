@@ -786,9 +786,23 @@ export function Products() {
     if (hit.length) change(list.map((x) => (hit.includes(x.id) ? { ...x, hidden: !show } : x)), (l) => (show ? productsCopy[l].undoShown(hit.length) : productsCopy[l].undoHidden(hit.length)));
     setPicked((cur) => cur.filter((id) => !ids.includes(id)));
     /* the open one shows its new state (as restore does), unless he has unsaved changes there */
-    if (typeof editing === "number" && hit.includes(editing) && !dirty) {
-      const back = itemsNow.current.find((x) => x.id === editing);
-      if (back) openEdit(back);
+    if (typeof editing === "number" && hit.includes(editing)) {
+      if (!dirty) {
+        const back = itemsNow.current.find((x) => x.id === editing);
+        if (back) openEdit(back);
+      } else {
+        /* his unsaved changes stay, and the editor takes the new shown/hidden state too (as already saved), so his Save
+           doesn't put the old one back */
+        setDraft((d) => ({ ...d, hidden: !show }));
+        setClean((c) => {
+          try {
+            const s = JSON.parse(c) as [Draft, string[], { x: number; y: number }];
+            return JSON.stringify([{ ...s[0], hidden: !show }, s[1], s[2]]);
+          } catch {
+            return c;
+          }
+        });
+      }
     }
   };
 

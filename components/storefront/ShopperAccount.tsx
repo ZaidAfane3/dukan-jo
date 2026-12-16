@@ -220,7 +220,8 @@ let asking: Promise<void> | null = null;
 /** Asks the server again whether this browser is signed in (after signing in or out, or a page that found it signed out) */
 export function refreshShopper(): Promise<void> {
   asking ??= fetch("/api/shopper/me", { cache: "no-store", credentials: "same-origin", headers: { accept: "application/json" } })
-    .then((r) => r.json() as Promise<{ signedIn?: boolean; name?: unknown }>)
+    /* a busy or failing answer (429, 500) is no answer: the state stays as it was, as when offline */
+    .then((r) => (r.ok ? (r.json() as Promise<{ signedIn?: boolean; name?: unknown }>) : Promise.reject(new Error(String(r.status)))))
     .then((j) => setMe(j?.signedIn ? { status: "in", name: typeof j.name === "string" ? j.name : "" } : { status: "out", name: "" }))
     .catch(() => {
       if (me.status === "unknown") setMe({ status: "out", name: "" });

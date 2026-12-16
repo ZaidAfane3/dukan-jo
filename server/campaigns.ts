@@ -16,7 +16,7 @@ import { emailOn, sendEmail, sendEmailBatch, type Email } from "./email";
 import { campaignFoot, campaignTestSubject } from "./emailWords";
 import { resendTurn } from "./resendPace";
 import { readSetting } from "./settings";
-import { promoKey, promoOffAmong } from "./shoppers";
+import { promoKey, promoOffAmong, shopperReady } from "./shoppers";
 
 /* Marketing campaigns (Marketing > Campaigns; tables store_campaigns, store_campaign_recipients, store_unsubscribes in
    server/schema.ts; the rules of the texts and the audience in components/campaignRules.ts).
@@ -524,6 +524,9 @@ export type StartResult =
     same moment can't both pass the daily allowance. */
 export async function startCampaign(accountId: string, id: string): Promise<StartResult> {
   if (!/^\d{1,18}$/.test(id)) return { status: 404, body: { result: "none" } };
+  /* the shopper tables set up first (the first call after a start alters store_orders): inside the transaction below,
+     which reads store_orders before promoOffAmong, that setup would wait on it while it waits on the setup */
+  await shopperReady();
   const pool = await db();
   const c = await pool.connect();
   let started: CampaignRow | null = null;
