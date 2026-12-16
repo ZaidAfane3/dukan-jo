@@ -290,6 +290,9 @@ export async function saveShopperProfile(id: string, body: Record<string, unknow
   if (gender === null) fields.push("gender");
   if (fields.length) return { ok: false, fields };
   const pool = await db();
+  /* the email he had before, so a replaced one doesn't stay on the "no" list in his name (below) */
+  const before = await pool.query(`SELECT email, phone_hash FROM shopper_accounts WHERE id = $1`, [id]);
+  const oldMail = visitorEmail(before.rows[0]?.email);
   await pool.query(
     `UPDATE shopper_accounts SET first_name = $2, last_name = $3, email = $4, birthday = $5, gender = $6, profile_saved_at = now(), updated_at = now() WHERE id = $1`,
     [id, seal(firstName), lastName ? seal(lastName) : null, email ? seal(email) : null, birthday ? seal(birthday) : null, gender ? seal(gender) : null],
@@ -301,6 +304,14 @@ export async function saveShopperProfile(id: string, body: Record<string, unknow
        ON CONFLICT DO NOTHING`,
       [id, promoKey("email", email)],
     );
+  }
+  /* the email he replaced: off the list in his name, unless it is still the email of one of his orders (a typo or
+     someone else's address he corrected is no longer his contact) */
+  if (oldMail && oldMail !== visitorEmail(email)) {
+    const oldKey = promoKey("email", oldMail);
+    if (!(await contactsOf(pool, id, String(before.rows[0]?.phone_hash ?? ""))).includes(oldKey)) {
+      await pool.query(`DELETE FROM shopper_promo_off WHERE contact_hash = $1 AND shopper_id = $2`, [oldKey, id]);
+    }
   }
   return { ok: true };
 }

@@ -116,7 +116,8 @@ function savedList(key: string): unknown[] | null {
     back (their size no longer exists). */
 function moveLocalStock(order: Order, take: boolean, dry = false): { ok: true; items?: OrderItem[]; notBack: StockLine[] } | { ok: false; short: StockLine[] } {
   const items = order.items ?? [];
-  const lines = items.flatMap((it, at) => (it.id !== undefined ? [{ at, id: it.id, name: it.name, qty: it.qty, took: it.took ?? it.qty, ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: it.colour } : {}) }] : []));
+  /* a line with no colour keeps what each colour gave (stockTaken), so a cancel gives each colour back its own */
+  const lines = items.flatMap((it, at) => (it.id !== undefined ? [{ at, id: it.id, name: it.name, qty: it.qty, took: it.took ?? it.qty, ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: it.colour } : {}), ...(!it.colour && it.tookColours ? { tookColours: it.tookColours } : {}) }] : []));
   const told = (it: StockLine): StockLine => ({ name: it.name, qty: it.qty, ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: { ar: it.colour.ar, en: it.colour.en } } : {}) });
   const products = savedList("seen-products");
   let next: OrderItem[] | undefined;
@@ -124,13 +125,16 @@ function moveLocalStock(order: Order, take: boolean, dry = false): { ok: true; i
   try {
     if (products && lines.length) {
       if (take) {
-        const t = stockTaken(products, lines);
+        /* a new take records anew what each colour gives (none kept from an earlier take) */
+        const t = stockTaken(products, lines.map(({ tookColours: _was, ...it }) => it));
         if (t.short.length) return { ok: false, short: t.short.map(told) };
         if (dry) return { ok: true, notBack };
         localStorage.setItem("seen-products", JSON.stringify(takeStock(products, t.lines.map((it) => ({ ...it, qty: it.took })))));
         next = items.map((it, at) => {
           const x = t.lines.find((l) => l.at === at);
-          return x ? { ...it, took: x.took } : it;
+          if (!x) return it;
+          const { tookColours: _was, ...line } = it;
+          return { ...line, took: x.took, ...(x.tookColours ? { tookColours: x.tookColours } : {}) };
         });
       } else {
         if (dry) return { ok: true, notBack };

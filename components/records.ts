@@ -8,7 +8,7 @@ import { INVOICE_SEND_AT, STATUS_KEYS, defaultInvoice, type InvoiceSettings, typ
 import { latin } from "./digits";
 import { percentOf, roundFils } from "./moneyText";
 import { cleanCount, cleanDate, cleanLine, cleanLines, cleanMoney, isMediaUrl, safeColor, safeImage, visibleLength } from "./safe";
-import { COLOUR_MAX, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, soldOnline, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
+import { COLOUR_MAX, isKnownCity, isUnlimited, KNOWN_CITIES, kindHasSizes, lineColour, productColours, productKind, productSizes, soldOnline, tookColoursOf, visitorEmail, withColourTotals, type LineColour, type ProductKind, type SizeStock } from "./safeOrder";
 
 /* ============================== shared ============================== */
 
@@ -267,7 +267,7 @@ export function productCategories(x: { categories?: unknown; category?: unknown 
 
 /* ============================== orders ============================== */
 
-export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours): its id, names and swatch */ colour?: LineColour; /* how many pieces it took out of the stock (safeOrder stockTaken): a cancel gives back exactly that. Older orders have none (their qty) */ took?: number };
+export type OrderItem = { id?: number; name: string; qty: number; price: number; image?: string; /* the size chosen (clothing and shoes) */ size?: string; /* the colour chosen (a product in colours): its id, names and swatch */ colour?: LineColour; /* how many pieces it took out of the stock (safeOrder stockTaken): a cancel gives back exactly that. Older orders have none (their qty) */ took?: number; /* a line with no colour of a product in colours: what each colour gave (colour id -> pieces), so a cancel gives each its own */ tookColours?: Record<string, number> };
 
 export type Order = {
   id: number;
@@ -340,7 +340,9 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
     /* up to the most a line can have (safeOrder ORDER_LIMITS.qty: a product's whole stock) */
     const qty = count(i.qty, 1, MAX_COUNT, 1);
     const took = typeof i.took === "number" && Number.isSafeInteger(i.took) && i.took >= 0 ? Math.min(i.took, qty) : null;
-    return name && price !== null ? { ...(id ? { id } : {}), name, qty, price, ...(image ? { image } : {}), ...(size ? { size } : {}), ...(colour ? { colour } : {}), ...(took !== null ? { took } : {}) } : null;
+    /* what each colour gave a line with no colour (safeOrder stockTaken), cleaned as the server cleans it */
+    const from = colour ? null : tookColoursOf(i.tookColours);
+    return name && price !== null ? { ...(id ? { id } : {}), name, qty, price, ...(image ? { image } : {}), ...(size ? { size } : {}), ...(colour ? { colour } : {}), ...(took !== null ? { took } : {}), ...(from ? { tookColours: from } : {}) } : null;
   });
   return {
     id,

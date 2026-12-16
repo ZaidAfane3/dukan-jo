@@ -996,12 +996,16 @@ export function soldOnline(v: unknown): Record<string, number> {
     out of their stock, from the products as the server has them (`stored`). Every other part of his copy is kept. */
 export function mergeSoldOnline(incoming: unknown[], stored: unknown[]): unknown[] {
   const server = new Map<number, Record<string, number>>();
+  const storedById = new Map<number, Record<string, unknown>>();
   for (const s of stored) {
     if (!s || typeof s !== "object" || Array.isArray(s)) continue;
     const id = productId((s as Record<string, unknown>).id);
     const sold = soldOnline((s as Record<string, unknown>).soldOnline);
     /* every product the server has, also one with no online sales left (all of them cancelled since) */
-    if (id !== null) server.set(id, sold);
+    if (id !== null) {
+      server.set(id, sold);
+      storedById.set(id, s as Record<string, unknown>);
+    }
   }
   if (!server.size) return incoming;
   return incoming.map((raw) => {
@@ -1018,7 +1022,54 @@ export function mergeSoldOnline(incoming: unknown[], stored: unknown[]): unknown
     /* each key read against his copy of the product: a size named "Ring #2" is that size, not "Ring" in colour "2" */
     const diff = sizes.map((k) => ({ id, size: variantOf(p, k).size || undefined, colour: variantOf(p, k).colour || undefined, qty: (known[k] ?? 0) - (mine[k] ?? 0) })).filter((x) => x.qty !== 0);
     if (!diff.length) return p;
-    const { soldOnline: _was, ...moved } = takeStock([p], diff)[0] as Record<string, unknown>;
+    const { soldOnline: _was, ...moved } = takeSince(p, storedById.get(id as number), diff);
     return Object.keys(known).length ? { ...moved, soldOnline: known } : moved;
   });
+}
+
+/* What mergeSoldOnline does to one product of his copy: each count's change taken (or given back) with takeStock. The
+   one case it can't read from the counts alone: a product in colours given back pieces a line with no colour took (an
+   order placed while Diwan had colours off, cancelled since his copy). The cancel gave each colour back what it gave
+   (`tookColours`, on the order line, not in the count), so here each colour of that size gets back what the server's
+   copy has more of it than his (after the other counts' changes), up to the pieces given back; any left over (he raised
+   a colour himself, which hides its share) goes to the first colour he has less of than the server, else the first
+   colour, as for an older line. The changes are then taken in one go, in their order, as before: only where those
+   pieces go changes. Every other product, and every other change, is taken exactly as before. */
+function takeSince(p: Record<string, unknown>, stored: Record<string, unknown> | undefined, diff: { id: number | null; size?: string; colour?: string; qty: number }[]): Record<string, unknown> {
+  const sizes = productSizes(p);
+  const back = (x: (typeof diff)[number]) => !x.colour && x.qty < 0;
+  if (!stored || !productColours(p).length || (isUnlimited(p) && !sizes.length) || !diff.some(back)) return takeStock([p], diff)[0] as Record<string, unknown>;
+  /* the copy with every other change taken: what each colour has before the pieces come back */
+  let out = takeStock([p], diff.filter((x) => !back(x)))[0] as Record<string, unknown>;
+  const split = new Map<(typeof diff)[number], { id: number | null; size?: string; colour: string; qty: number }[]>();
+  /* the server's colours, when they hold its stock (with no limit and no sizes no sale moves them) */
+  const theirs = isUnlimited(stored) && !productSizes(stored).length ? [] : productColours(stored);
+  for (const x of diff.filter(back)) {
+    const z = sizes.length ? sizeOf(sizes, x.size) : undefined;
+    /* a size he no longer has: takeStock gives it nowhere either */
+    if (sizes.length && !z) continue;
+    const size = z?.name ?? "";
+    const cell = (c: ColourStock) => (c.sizes ? stock(cellOf(c.sizes, size)) : c.quantity);
+    const room = productColours(out).map((c) => {
+      const t = theirs.find((y) => y.id === c.id);
+      return { id: c.id, n: t ? cell(t) - cell(c) : 0 };
+    });
+    let rest = -x.qty;
+    const give = new Map<string, number>();
+    for (const r of room) {
+      const n = Math.min(rest, Math.max(0, r.n));
+      if (n > 0) give.set(r.id, n);
+      rest -= n;
+      if (rest <= 0) break;
+    }
+    if (rest > 0) {
+      const to = (room.find((r) => r.n < 0) ?? room[0]).id;
+      give.set(to, (give.get(to) ?? 0) + rest);
+    }
+    /* given back to each colour as its own line (takeStock: a line in a colour gives back to that colour only) */
+    const lines = Array.from(give, ([colour, n]) => ({ id: x.id, size: x.size, colour, qty: -n }));
+    split.set(x, lines);
+    out = takeStock([out], lines)[0] as Record<string, unknown>;
+  }
+  return takeStock([p], diff.flatMap((x) => split.get(x) ?? [x]))[0] as Record<string, unknown>;
 }

@@ -250,10 +250,12 @@ export function CartAutoReminders() {
   const save = async () => {
     if (!live || long.length) return;
     saving.start();
-    const r = await merchantCall("/api/abandoned-carts/auto", "PUT", v, accountHeader());
+    const sent = v;
+    const r = await merchantCall("/api/abandoned-carts/auto", "PUT", sent, accountHeader());
     if (r?.status === 200 && r.data.settings) {
       const s = r.data.settings as CartAuto;
-      setV(s);
+      /* what he changed while it was saving stays (and the page shows it unsaved); otherwise the saved settings show */
+      setV((cur) => (same(cur, sent) ? s : cur));
       setSaved(s);
       saving.finish(true);
       return;
