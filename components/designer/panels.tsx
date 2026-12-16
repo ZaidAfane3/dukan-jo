@@ -25,7 +25,7 @@ import { DitherPicture } from "../DitherUpload";
 import { onServer } from "../merchantApi";
 import { showSlide } from "../storefront/slideSignal";
 import { useSpotWhile, type Spot } from "../storefront/spotSignal";
-import { Blocked, ColorPicker, Field, input, SecondsPicker, Toggle } from "./controls";
+import { Blocked, ColorPicker, Field, input, NumberBox, SecondsPicker, Toggle } from "./controls";
 
 /* the reason a setting is greyed out (see Blocked), in his language */
 const why = (lang: Lang, ar: string, en: string) => (lang === "ar" ? ar : en);
@@ -813,18 +813,28 @@ function CoverSize({ lang, box, tall, full, onChange }: { lang: Lang; box?: Cove
   const h = box?.height ?? (tall ? 720 : 300);
   const linked = !box?.unlinked;
   const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.round(Math.min(hi, Math.max(lo, v)));
-  const setW = (v: number) => onChange({ ...box, width: clamp(v, COVER.w), height: linked ? clamp((h * v) / w, COVER.h) : h });
-  const setH = (v: number) => onChange({ ...box, height: clamp(v, COVER.h), width: linked ? clamp((w * v) / h, COVER.w) : w });
+  /* the shape when he started typing in a box: each number typed is scaled from it, so passing through "45" on the way to
+     "450" never bends the shape (a width or height stopped at its end would otherwise change it for good) */
+  const start = useRef<{ w: number; h: number } | null>(null);
+  const setW = (v: number) => { const b = start.current ?? { w, h }; onChange({ ...box, width: clamp(v, COVER.w), height: linked ? clamp((b.h * v) / b.w, COVER.h) : h }); };
+  const setH = (v: number) => { const b = start.current ?? { w, h }; onChange({ ...box, height: clamp(v, COVER.h), width: linked ? clamp((b.w * v) / b.h, COVER.w) : w }); };
   const row = (label: string, value: number, range: readonly [number, number], set: (v: number) => void, off = false) => (
     <div className={off ? "opacity-50" : ""}>
       <div className="mb-1.5 flex items-center justify-between gap-2 text-sm font-semibold">
         <span>{label}</span>
         <span dir="ltr" className="flex items-center gap-1 text-xs text-muted">
-          <input type="number" min={range[0]} max={range[1]} value={value} disabled={off} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= range[0]) set(v); }} aria-label={label} className="h-8 w-20 rounded-lg border border-control bg-transparent px-2 text-end text-sm text-fg outline-none focus:border-primary" />
+          {off ? (
+            <span className="inline-flex h-8 w-20 items-center justify-end rounded-lg border border-control px-2 text-sm text-fg">{value}</span>
+          ) : (
+            <span onBlur={() => (start.current = null)} className="contents">
+              <NumberBox value={value} min={range[0]} max={range[1]} onChange={set} onFocus={() => (start.current = { w, h })} label={label} className="h-8 w-20 rounded-lg border border-control bg-transparent px-2 text-end text-sm text-fg outline-none focus:border-primary" />
+            </span>
+          )}
           px
         </span>
       </div>
       <input type="range" min={range[0]} max={range[1]} step={10} value={value} disabled={off} onChange={(e) => set(Number(e.target.value))} aria-label={label} className="h-1.5 w-full cursor-pointer accent-[rgb(var(--primary))]" />
+      <p dir="ltr" className="mt-1 text-end text-[11px] text-muted">{range[0]}–{range[1]} px</p>
     </div>
   );
   return (
@@ -914,13 +924,6 @@ function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 
   };
   /* the keyboard (Enter or Space) still steps once */
   const key = (d: number) => (e: React.MouseEvent) => { if (e.detail === 0) go(d); };
-  /* what he is typing; the size changes when he leaves the box or presses Enter, and an empty box goes back to the usual size */
-  const [typed, setTyped] = useState<string | null>(null);
-  const done = () => {
-    if (typed !== null && typed.trim() === "") onReset();
-    else if (typed !== null && !Number.isNaN(Number(typed))) put(clamp(Number(typed)));
-    setTyped(null);
-  };
   const btn = "grid h-9 touch-manipulation select-none place-items-center rounded-lg border border-fg/15 text-base font-bold transition hover:bg-soft disabled:opacity-30 disabled:hover:bg-transparent";
   /* two rows, so every size control lines up the same: its name (and the reset link) above, then − size + across the whole width */
   return (
@@ -932,20 +935,15 @@ function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 
       <div className="grid grid-cols-[2.25rem_1fr_2.25rem] items-center gap-1.5" dir="ltr">
         <button type="button" className={btn} disabled={value <= min} onPointerDown={hold(-1)} onPointerLeave={stop} onClick={key(-1)} onContextMenu={(e) => e.preventDefault()} aria-label={lx.sizeSmaller} title={lx.sizeSmaller}>−</button>
         <label className="flex h-9 items-center rounded-lg border border-control px-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
-          <input
-            type="number"
-            inputMode="numeric"
+          {/* typed sizes (Arabic digits too) show at once when in range; an empty box goes back to the usual size */}
+          <NumberBox
+            value={value}
             min={min}
             max={max}
-            value={typed ?? value}
-            onChange={(e) => setTyped(e.target.value)}
-            onBlur={done}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-              if (e.key === "Escape") setTyped(null);
-            }}
-            aria-label={label}
-            className="w-full min-w-0 bg-transparent text-center text-sm font-bold tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            onChange={put}
+            onBlank={onReset}
+            label={label}
+            className="w-full min-w-0 bg-transparent text-center text-sm font-bold tabular-nums outline-none"
           />
           <span className="text-xs text-muted">px</span>
         </label>
