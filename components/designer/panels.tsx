@@ -5244,6 +5244,11 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
 
 type NewsEl = Extract<SectionConfig, { type: "newsletter" }>;
 
+/* The newsletter block inside the footer */
+const footSignT = {
+  ar: { on: "داخل تذييل الصفحة", hint: "يظهر صندوق الاشتراك أعلى تذييل الصفحة في كل صفحات المتجر، بدل مكانه في الصفحة الرئيسية.", footerColors: "ألوان التذييل" },
+  en: { on: "Inside the footer", hint: "The sign-up box shows at the top of the footer on every page of the store, instead of its place on the home page.", footerColors: "The footer's colors" },
+} as const;
 function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; onChange: (s: SectionConfig) => void; text: (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area?: boolean, field?: string, more?: React.ReactNode) => React.ReactNode }) {
   const pp = popT[lang];
   const set = (patch: Partial<NewsEl["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
@@ -5251,6 +5256,11 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
   return (
     <>
       <p className="text-xs leading-relaxed text-muted">{pp.nHint}</p>
+      {/* «داخل تذييل الصفحة»: the block moves to the top of the footer, in the footer's colors at first */}
+      <div>
+        <Toggle on={!!st.inFooter} onChange={(on) => set(on ? { inFooter: true, background: "" } : { inFooter: false, background: st.background || "#2b1b47" })} label={footSignT[lang].on} />
+        <p className="mt-1 text-xs leading-relaxed text-muted">{footSignT[lang].hint}</p>
+      </div>
       {text(st.title, (title) => set({ title }), pp.nTitle, false, "title")}
       {text(st.accentWord, (accentWord) => set({ accentWord }), pp.nAccent)}
       {text(st.text, (t) => set({ text: t }), pp.nText, false, "text", <SubFontField lang={lang} value={s.subFont} onChange={(subFont) => onChange({ ...s, subFont })} />)}
@@ -5258,7 +5268,10 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
       {text(st.placeholder, (placeholder) => set({ placeholder }), pp.nPlaceholder)}
       {text(st.thanks, (thanks) => set({ thanks }), pp.nThanks)}
       <Part lang={lang} label={pp.nBg}>
-        <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#16120f", "#ae72ff", "#1c1a17", "#ffffff"]} />
+        <div className="space-y-3">
+          {st.inFooter && <Seg value={st.background ? "own" : "footer"} onChange={(k) => set({ background: k === "footer" ? "" : "#2b1b47" })} options={[{ key: "footer", label: footSignT[lang].footerColors }, { key: "own", label: pp.pickColor }]} />}
+          {(!st.inFooter || !!st.background) && <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#16120f", "#ae72ff", "#1c1a17", "#ffffff"]} />}
+        </div>
       </Part>
       <Part lang={lang} label={pp.nAccentColor}>
         <ColorPicker value={st.accent} onChange={(accent) => set({ accent })} label={pp.nAccentColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#9eec98", "#c9b6ff", "#ffffff"]} />

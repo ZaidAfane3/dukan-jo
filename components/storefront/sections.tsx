@@ -3302,14 +3302,17 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   const at = accent ? title.indexOf(accent) : -1;
   /* its words: white or dark for his band color; with no band color they sit on the page, in the page's text color */
   const nlBg = s.background || ctx.config.theme.background;
-  const on = s.background ? (onColor(fillColors(s.background)[0] ?? s.background) === "#ffffff" ? "#ffffff" : "#1c1a17") : inkFor(ctx, nlBg);
+  /* inside the footer with no band color: the footer's own words and store color (it sets them readable on its background) */
+  const inFooter = useContext(InFooter);
+  const bare = inFooter && !s.background;
+  const on = s.background ? (onColor(fillColors(s.background)[0] ?? s.background) === "#ffffff" ? "#ffffff" : "#1c1a17") : bare ? "var(--sf-text)" : inkFor(ctx, nlBg);
   /* his accent where it reads on the band (or the page), else the words' color */
-  const accentInk = s.accent ? legibleOn(s.accent, nlBg, on) : undefined;
+  const accentInk = s.accent ? (bare ? "var(--sf-primary)" : legibleOn(s.accent, nlBg, on)) : undefined;
   /* the text on a button: white on a dark button color, dark otherwise (and when the color is not one we can read) */
   const textOn = (fill?: string) => (fill && /#[0-9a-f]{6}/i.test(fill) && onColor(fill) === "#ffffff" ? "#ffffff" : "#1c1a17");
   return (
-    <section className={`relative ${section(ctx.compact)}`}>
-      <div className={`flex gap-6 ${ctx.compact ? "flex-col p-6" : "items-center justify-between px-10 py-8"}`} style={{ background: s.background, color: on, borderRadius: "var(--sf-r2)" }}>
+    <section className={`relative ${inFooter ? (ctx.compact ? "px-4 pt-8" : "px-8 pt-10") : section(ctx.compact)}`}>
+      <div className={`flex gap-6 ${ctx.compact ? `flex-col ${bare ? "py-2" : "p-6"}` : `items-center justify-between ${bare ? "py-2" : "px-10 py-8"}`}`} style={{ background: s.background, color: on, borderRadius: "var(--sf-r2)" }}>
         <div className="min-w-0">
           <Pick ctx={ctx} id={id} field="title" block>
             <h2 className="font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(36, ctx.compact) }}>
@@ -3576,9 +3579,19 @@ const sectionNames = {
 
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
     pictures of the later sections wait until they come near the screen (StorefrontTheme.tsx passes it) */
-export function renderSection(s: SectionConfig, ctx: Ctx, first = false) {
+export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the home page's sections: a sign-up he put inside the footer is drawn there (footerSignups), not here */ home = false) {
   if (!s.visible) return null;
+  if (home && s.type === "newsletter" && s.settings.inFooter) return null;
   return <SectionView key={s.id} s={s} ctx={ctx} first={first} />;
+}
+
+/* whether the block is drawn inside the footer (a sign-up he put there): it takes the footer's colors */
+const InFooter = createContext(false);
+/** The sign-ups he put inside the footer (Newsletter «داخل تذييل الصفحة»), drawn at the top of the footer on every page */
+export function footerSignups(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
+  const list = sections.filter((s) => s.visible && s.type === "newsletter" && s.settings.inFooter);
+  if (!list.length) return null;
+  return <InFooter.Provider value={true}>{list.map((s) => <SectionView key={s.id} s={s} ctx={ctx} first={false} />)}</InFooter.Provider>;
 }
 
 /* whether the section being drawn is the first one shown on the page (renderSection) */
