@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, defaultConfig, drawerShows, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, defaultConfig, drawerShows, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -3816,27 +3816,64 @@ const megaWords = {
     type: "Link type", link: "Link", menu: "Dropdown menu", shows: "What it shows", all: "All categories", picked: "Links I pick",
     pictures: "Category pictures (the first product's picture)", counts: "Number of products", viewAll: "“View all” leads to",
     viewAllHint: "Nowhere chosen: all the products.", noCats: "Your products have no categories yet. Give your products categories and they show here by themselves.",
-    catsHint: (n: number) => (n === 1 ? "1 category shows, by itself: new ones are added as you add them to products." : `${n} categories show, by themselves: new ones are added as you add them to products.`),
+    catsHint: (n: number) => (n === 1 ? "1 category. New categories are added by themselves; untick one to leave it out." : `${n} categories. New categories are added by themselves; untick one to leave it out.`),
     childName: "Link name", childTo: "Where it goes", add: "+ Add a link", remove: "Remove this link", empty: "Hidden from customers: the dropdown has nothing in it yet.",
+    look: "How it opens", lookPanel: "Wide panel", lookList: "Small list",
+    linksHint: "Add links. To make a column with a heading, add links under a link: it becomes the heading.",
+    headingName: "Heading", headingTo: "Where the heading goes", headingPlain: "Nowhere chosen: the heading shows as plain words.",
+    subName: "Link name", addSub: "+ Add a link under it", ownPic: "Its picture (none: the category's or product's picture)",
+    linkPictures: "Pictures beside the links", cards: "Big pictures", cardsHint: "Up to 3 pictures beside the links, each with your own words and link.",
+    cardName: "Words under the picture", cardNoPic: "Hidden from customers until it has a picture.", addCard: "+ Add a picture", removeCard: "Remove this picture",
     gone: "Its category is no longer in the store (renamed or removed): the link shows all the products. Choose another category.",
   },
   ar: {
     type: "نوع الرابط", link: "رابط", menu: "قائمة منسدلة", shows: "ماذا تعرض", all: "كل التصنيفات", picked: "روابط أختارها",
     pictures: "صور التصنيفات (صورة أول منتج)", counts: "عدد المنتجات", viewAll: "زر «عرض الكل» يؤدي إلى",
     viewAllHint: "إن لم تختر وجهة: كل المنتجات.", noCats: "لا توجد تصنيفات لمنتجاتك بعد. أضف تصنيفات لمنتجاتك وستظهر هنا تلقائيًا.",
-    catsHint: (n: number) => (n === 1 ? "يظهر تصنيف واحد تلقائيًا، وتُضاف التصنيفات الجديدة حين تضيفها إلى المنتجات." : `تظهر ${n} تصنيفات تلقائيًا، وتُضاف التصنيفات الجديدة حين تضيفها إلى المنتجات.`),
+    catsHint: (n: number) => (n === 1 ? "تصنيف واحد. تُضاف التصنيفات الجديدة تلقائيًا، وأزل العلامة عن تصنيف لإخفائه." : `${n} تصنيفات. تُضاف التصنيفات الجديدة تلقائيًا، وأزل العلامة عن تصنيف لإخفائه.`),
     childName: "اسم الرابط", childTo: "وجهته", add: "+ إضافة رابط", remove: "حذف هذا الرابط", empty: "مخفي عن العملاء: لا شيء في القائمة المنسدلة بعد.",
+    look: "كيف تُفتح", lookPanel: "لوحة عريضة", lookList: "قائمة صغيرة",
+    linksHint: "أضف روابط. لعمل عمود بعنوان، أضف روابط تحت رابط فيصير عنوانها.",
+    headingName: "العنوان", headingTo: "وجهة العنوان", headingPlain: "لم تختر وجهة: يظهر العنوان كنص فقط.",
+    subName: "اسم الرابط", addSub: "+ إضافة رابط تحته", ownPic: "صورته (إن لم تخترها: صورة التصنيف أو المنتج)",
+    linkPictures: "صور بجانب الروابط", cards: "صور كبيرة", cardsHint: "حتى 3 صور بجانب الروابط، لكل صورة كلماتك ورابطك.",
+    cardName: "الكلمات تحت الصورة", cardNoPic: "مخفية عن العملاء حتى تختار لها صورة.", addCard: "+ إضافة صورة", removeCard: "حذف هذه الصورة",
     gone: "لم يعد تصنيفه في المتجر (تغيّر اسمه أو حُذف)، لذلك يعرض الرابط كل المنتجات. اختر تصنيفًا آخر.",
   },
 };
 
 /** A header link's dropdown: a plain link or a dropdown, and what the dropdown shows */
+const newMenuId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; onChange: (menu: NavMenu | undefined) => void }) {
   const w = megaWords[lang];
   const cats = useStoreCategories(lang);
   const m = link.menu;
   const kids = m?.links ?? [];
   const setKids = (links: NavMenuLink[]) => m && onChange({ ...m, links });
+  const editKid = (j: number, patch: Partial<NavMenuLink>) => setKids(kids.map((x, n) => (n === j ? { ...x, ...patch } : x)));
+  const moveKid = (j: number, d: -1 | 1) => {
+    const to = j + d;
+    if (to < 0 || to >= kids.length) return;
+    const next = [...kids];
+    [next[j], next[to]] = [next[to], next[j]];
+    setKids(next);
+  };
+  const cards = m?.cards ?? [];
+  const setCards = (list: NavMenuCard[]) => m && onChange({ ...m, cards: list });
+  /* the categories he left out of "All categories" (matched like the store matches them) */
+  const hidden = (c: string) => (m?.hide ?? []).some((h) => matchCategory(h, [c]));
+  const x = (onClick: () => void, label: string) => (
+    <button type="button" onClick={onClick} aria-label={label} title={label} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-rose-50 hover:text-rose-600">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden className="h-4 w-4"><path d="M6 6l12 12M18 6 6 18" /></svg>
+    </button>
+  );
+  const name = (value: string, set: (v: string) => void, label: string) => (
+    <div className="min-w-0 flex-1">
+      <input value={value} onChange={(e) => set(e.target.value)} placeholder={label} aria-label={label} maxLength={NAV_MENU_NAME_MAX} className={`${input} h-10 w-full`} />
+      <CharCount value={value} max={NAV_MENU_NAME_MAX} />
+      <RudeNote lang={lang} text={value} />
+    </div>
+  );
   return (
     <div className="space-y-3">
       <Field label={w.type}>
@@ -3844,33 +3881,95 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
       </Field>
       {m && (
         <>
+          <Field label={w.look}>
+            <Seg value={m.look ?? "panel"} onChange={(look) => onChange({ ...m, look })} options={[{ key: "panel", label: w.lookPanel }, { key: "list", label: w.lookList }]} />
+          </Field>
           <Field label={w.shows}>
             <div className="space-y-2.5">
               <Seg value={m.kind} onChange={(kind) => onChange({ ...m, kind })} options={[{ key: "categories", label: w.all }, { key: "links", label: w.picked }]} />
               {m.kind === "categories" ? (
                 <>
                   <p className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed ${cats.length ? "bg-soft text-muted" : "bg-amber-50 text-amber-800"}`}>{cats.length ? w.catsHint(cats.length) : w.noCats}</p>
+                  {/* which categories show (menu test #6): every one is ticked until he leaves it out; new ones show by themselves */}
+                  {cats.length > 0 && (
+                    <ul className="divide-y divide-fg/10 rounded-lg border border-fg/10">
+                      {cats.map((c) => (
+                        <li key={c}>
+                          <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm">
+                            <input type="checkbox" checked={!hidden(c)} onChange={(e) => onChange({ ...m, hide: e.target.checked ? (m.hide ?? []).filter((h) => !matchCategory(h, [c])) : [...(m.hide ?? []), c] })} className="h-4 w-4 accent-[rgb(var(--primary))]" />
+                            <span className={`min-w-0 truncate ${hidden(c) ? "text-muted line-through" : ""}`}>{c}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <Toggle on={m.pictures !== false} onChange={(pictures) => onChange({ ...m, pictures })} label={w.pictures} />
                   <Toggle on={!!m.counts} onChange={(counts) => onChange({ ...m, counts })} label={w.counts} />
                 </>
               ) : (
                 <div className="space-y-2.5">
-                  {kids.map((k, j) => (
-                    <div key={k.id} className="space-y-2 rounded-xl border border-fg/10 p-2.5">
-                      <div className="flex items-center gap-2">
-                        <input value={k.label[lang] ?? ""} onChange={(e) => setKids(kids.map((x, n) => (n === j ? { ...x, label: { ...x.label, [lang]: e.target.value } } : x)))} placeholder={w.childName} aria-label={w.childName} maxLength={40} className={`${input} h-10 flex-1`} />
-                        <button type="button" onClick={() => setKids(kids.filter((_, n) => n !== j))} aria-label={w.remove} title={w.remove} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-rose-50 hover:text-rose-600">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden className="h-4 w-4"><path d="M6 6l12 12M18 6 6 18" /></svg>
-                        </button>
+                  <p className="text-[11px] leading-relaxed text-muted">{w.linksHint}</p>
+                  {kids.map((k, j) => {
+                    const subs = k.links ?? [];
+                    const setSubs = (list: NavMenuSubLink[]) => editKid(j, { links: list.length ? list : undefined });
+                    return (
+                      <div key={k.id} className="space-y-2 rounded-xl border border-fg/10 p-2.5">
+                        <div className="flex items-start gap-2">
+                          <StackArrows lang={lang} first={j === 0} last={j === kids.length - 1} onMove={(d) => moveKid(j, d)} />
+                          {name(k.label[lang] ?? "", (v) => editKid(j, { label: { ...k.label, [lang]: v } }), subs.length ? w.headingName : w.childName)}
+                          {x(() => setKids(kids.filter((_, n) => n !== j)), w.remove)}
+                        </div>
+                        <LinkPicker lang={lang} value={k.link} onChange={(to) => editKid(j, { link: to })} label={subs.length ? w.headingTo : w.childTo} />
+                        {subs.length > 0 && !k.link.trim() && <p className="text-[11px] leading-relaxed text-muted">{w.headingPlain}</p>}
+                        {/* his own picture for the link (shown while "Pictures" is on) */}
+                        {m.pictures && (
+                          <Field label={w.ownPic}>
+                            <PhotoPicker lang={lang} value={k.image ?? ""} onChange={(image) => editKid(j, { image: image || undefined })} max={600} />
+                          </Field>
+                        )}
+                        {/* the links under it: it becomes the heading of a column (menu test #1) */}
+                        {subs.length > 0 && (
+                          <ul className="space-y-2 border-s-2 border-fg/10 ps-3">
+                            {subs.map((sub, n) => (
+                              <li key={sub.id} className="space-y-1.5">
+                                <div className="flex items-start gap-2">
+                                  {name(sub.label[lang] ?? "", (v) => setSubs(subs.map((y, q) => (q === n ? { ...y, label: { ...y.label, [lang]: v } } : y))), w.subName)}
+                                  {x(() => setSubs(subs.filter((_, q) => q !== n)), w.remove)}
+                                </div>
+                                <LinkPicker lang={lang} value={sub.link} onChange={(to) => setSubs(subs.map((y, q) => (q === n ? { ...y, link: to } : y)))} label={w.childTo} />
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {subs.length < NAV_MENU_SUB_MAX && (
+                          <button type="button" onClick={() => setSubs([...subs, { id: newMenuId("s"), label: { en: "", ar: "" }, link: "" }])} className="text-xs font-semibold text-primary hover:underline">{w.addSub}</button>
+                        )}
                       </div>
-                      <LinkPicker lang={lang} value={k.link} onChange={(to) => setKids(kids.map((x, n) => (n === j ? { ...x, link: to } : x)))} label={w.childTo} />
-                    </div>
-                  ))}
+                    );
+                  })}
                   {kids.length < NAV_MENU_LINKS_MAX && (
-                    <button type="button" onClick={() => setKids([...kids, { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, label: { en: "", ar: "" }, link: "" }])} className="text-sm font-semibold text-primary hover:underline">{w.add}</button>
+                    <button type="button" onClick={() => setKids([...kids, { id: newMenuId("m"), label: { en: "", ar: "" }, link: "" }])} className="text-sm font-semibold text-primary hover:underline">{w.add}</button>
                   )}
+                  <Toggle on={!!m.pictures} onChange={(pictures) => onChange({ ...m, pictures })} label={w.linkPictures} />
                 </div>
               )}
+            </div>
+          </Field>
+          {/* pictures beside the links, each with his own picture, words and link (menu test #2) */}
+          <Field label={w.cards} hint={w.cardsHint}>
+            <div className="space-y-2.5">
+              {cards.map((k, j) => (
+                <div key={k.id} className="space-y-2 rounded-xl border border-fg/10 p-2.5">
+                  <div className="flex items-start gap-2">
+                    {name(k.label[lang] ?? "", (v) => setCards(cards.map((y, q) => (q === j ? { ...y, label: { ...y.label, [lang]: v } } : y))), w.cardName)}
+                    {x(() => setCards(cards.filter((_, q) => q !== j)), w.removeCard)}
+                  </div>
+                  <PhotoPicker lang={lang} value={k.image} onChange={(image) => setCards(cards.map((y, q) => (q === j ? { ...y, image } : y)))} max={900} />
+                  {!k.image && <p className="text-[11px] font-semibold text-amber-700">{w.cardNoPic}</p>}
+                  <LinkPicker lang={lang} value={k.link} onChange={(to) => setCards(cards.map((y, q) => (q === j ? { ...y, link: to } : y)))} label={w.childTo} />
+                </div>
+              ))}
+              {cards.length < NAV_MENU_CARDS_MAX && <button type="button" onClick={() => setCards([...cards, { id: newMenuId("c"), image: "", label: { en: "", ar: "" }, link: "" }])} className="text-sm font-semibold text-primary hover:underline">{w.addCard}</button>}
             </div>
           </Field>
         </>
@@ -3880,8 +3979,13 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
 }
 
 /** Whether a dropdown has something to show customers (the store's rule: StorefrontTheme navOwn) */
-const dropdownFilled = (m: NavMenu, cats: string[], lang: Lang) =>
-  m.kind === "categories" ? cats.length > 0 : (m.links ?? []).some((x) => (x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim()) && x.link.trim());
+const dropdownFilled = (m: NavMenu, cats: string[], lang: Lang) => {
+  const named = (x: { label: { en: string; ar: string } }) => !!(x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim());
+  if ((m.cards ?? []).some((k) => k.image)) return true;
+  return m.kind === "categories"
+    ? cats.some((c) => !(m.hide ?? []).some((h) => matchCategory(h, [c])))
+    : (m.links ?? []).some((x) => named(x) && (x.links?.length ? x.links.some((k) => named(k) && k.link.trim()) : !!x.link.trim()));
+};
 
 function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const lx = dc[lang].luxe;
@@ -3991,8 +4095,8 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                 removeLabel={lx.navRemove}
               >
                 <Field label={lx.navLink}>
-                  <input data-nav-name={i} value={l[lang] ?? ""} onChange={(e) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) } }))} placeholder={itemWords[lang].linkTextPh} aria-label={lx.navLink} maxLength={20} className={`${input} h-10`} />
-                  <CharCount value={l[lang] ?? ""} max={20} />
+                  <input data-nav-name={i} value={l[lang] ?? ""} onChange={(e) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) } }))} placeholder={itemWords[lang].linkTextPh} aria-label={lx.navLink} maxLength={30} className={`${input} h-10`} />
+                  <CharCount value={l[lang] ?? ""} max={30} />
                   <RudeNote lang={lang} text={l[lang]} />
                 </Field>
                 {/* a dropdown instead of a plain link (while Diwan's switch is on) */}

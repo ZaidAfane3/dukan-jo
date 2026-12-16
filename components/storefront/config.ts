@@ -160,12 +160,26 @@ export const drawerShows = (it: DrawerItem): boolean => (it.kind === "links" && 
    leading somewhere. "categories": every category of the store, by itself (with the first product's picture and the
    number of products when he wants them); "links": the links he picked (categories, pages, parts of the page, web).
    Diwan's mega_menu switch off: the store shows it as a plain link (categoryLinks.ts withoutMegaMenu). */
-export type NavMenuLink = { id: string; label: Bi; link: string };
-export type NavMenu = { kind: "categories" | "links"; pictures?: boolean; counts?: boolean; links?: NavMenuLink[] };
+/* Two levels (owner 16 Dec 2026, menu test #1): a link with links under it (`links`) is the heading of a column, like
+   Shopify's "Towels" or "BY BENEFIT"; its own `link` (optional) makes the heading a link too. `image`: his own picture
+   for the link, shown when the dropdown shows pictures (none: the product's or the category's picture). */
+export type NavMenuSubLink = { id: string; label: Bi; link: string };
+export type NavMenuLink = NavMenuSubLink & { image?: string; links?: NavMenuSubLink[] };
+/* A picture beside the dropdown's links, with his own words and link ("NEW ARRIVALS", "SHOP ALL"): menu test #2 */
+export type NavMenuCard = { id: string; image: string; label: Bi; link: string };
+/* hide: the categories he left out of "All categories" (by name; menu test #6). cards: his pictures beside the links. */
+/* look: "list" is a small list under the link (Heal's OUR BRAND: menu test #7) instead of the full-width panel (default) */
+export type NavMenu = { kind: "categories" | "links"; pictures?: boolean; counts?: boolean; links?: NavMenuLink[]; hide?: string[]; cards?: NavMenuCard[]; look?: "panel" | "list" };
 /** One link of the header: its words, where it leads, its own color, and its dropdown when it is one */
 export type NavLink = Bi & { to?: string; color?: string; menu?: NavMenu };
 /** The most links one dropdown holds */
 export const NAV_MENU_LINKS_MAX = 12;
+/** The most links under one heading of a dropdown */
+export const NAV_MENU_SUB_MAX = 12;
+/** The most pictures beside a dropdown's links */
+export const NAV_MENU_CARDS_MAX = 3;
+/** The longest name of a dropdown's link */
+export const NAV_MENU_NAME_MAX = 40;
 
 /* A footer link of the merchant's own ("Contact us"): its words, where it leads (see linkProps), and whether it shows */
 export type FooterTab = { id: string; label: Bi; link: string; visible: boolean };
