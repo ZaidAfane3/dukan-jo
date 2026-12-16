@@ -17,6 +17,7 @@ import { categoryOfLink } from "./categoryLinks";
 import { sizeOrder } from "../sizeOrder";
 import { productCount, searchCopy } from "./search";
 import { ShopTools } from "./ShopFilters";
+import { categoryPageOf } from "./filters";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
 import { onShowSlide } from "./slideSignal";
 import { PhotoViewer, viewerWords, zoomMark } from "./PhotoViewer";
@@ -3031,7 +3032,7 @@ export function SearchResults({ query, items, ctx, onClear, tools }: { query: st
            row, like every short row of cards */
         <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} count={false}>
           {(shown, n) => (
-            <div {...cardRows(shown.length, n, ctx.compact ? 12 : 20)}>
+            <div {...shopRows(categoryPageOf(tools).rows, shown.length, n, ctx.compact ? 12 : 20)}>
               {shown.map((p) => (
                 <ProductCard key={p.id} p={p} ctx={ctx} cols={n} />
               ))}
@@ -3053,10 +3054,16 @@ export function SearchResults({ query, items, ctx, onClear, tools }: { query: st
   );
 }
 
+/* The products of a category page or of the search: a short row in the middle (cardRows), or from the start when the
+   merchant chose so (Category page in the designer) */
+const shopRows = (rows: "center" | "start", count: number, cols: number, gap: number) =>
+  rows === "start" ? { className: "grid", style: { gap, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } as React.CSSProperties } : cardRows(count, cols, gap);
+
 /** A category of the store on its own page (its address: ?category=<name>): the way back to the store, the category's
     name as the heading, how many products it has, and its products (every product in it, in the store's order), with
     the shopper's filters and sorting the merchant turned on (ShopFilters.tsx; `tools`: the design's categoryPage). */
 export function CategoryPage({ name, items, ctx, onBack, tools }: { name: string; items: StoreProduct[]; ctx: Ctx; onBack: () => void; tools?: CategoryPageConfig }) {
+  const cp = categoryPageOf(tools);
   return (
     <section data-category-page aria-label={name} className={section(ctx.compact)}>
       <button type="button" onClick={onBack} className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
@@ -3064,14 +3071,15 @@ export function CategoryPage({ name, items, ctx, onBack, tools }: { name: string
         {ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store"}
       </button>
       {/* the page's own title: the one heading of the first level on it */}
-      <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${ctx.compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+      {/* its size and place as he set them (Category page in the designer), else the theme's; smaller on a phone */}
+      <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${cp.titleSize ? "" : ctx.compact ? "text-3xl" : "text-5xl"} ${cp.titleAlign === "center" ? "text-center" : ""}`} style={{ fontFamily: "var(--sf-heading)", ...(cp.titleSize ? { fontSize: scaled(cp.titleSize, ctx.compact) } : {}) }}>
         <bdi>{name}</bdi>
       </h1>
       {items.length ? (
         /* a new category (or language) starts with nothing picked */
         <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools}>
           {(shown, cols) => (
-            <div {...cardRows(shown.length, cols, ctx.compact ? 12 : 20)}>
+            <div {...shopRows(cp.rows, shown.length, cols, ctx.compact ? 12 : 20)}>
               {shown.map((p) => (
                 <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
               ))}

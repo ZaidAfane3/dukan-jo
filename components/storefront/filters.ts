@@ -23,9 +23,13 @@ export { FILTER_KEYS, SORT_KEYS, type CategoryPageConfig, type FilterKey, type S
    - category: the product is in one of the categories chosen (a product can be in several).
    Within one filter the choices are "any of" (M or L); across filters "all of" (M and red and in stock). */
 
-/** What the merchant chose in the designer (none saved: filters and sorting on, every filter shown) */
-export function categoryPageOf(c: CategoryPageConfig | undefined): { filters: boolean; sort: boolean; show: FilterKey[] } {
+/** What the merchant chose in the designer (none saved: filters and sorting on, every filter shown, the theme's title at
+    the start, a short row in the middle) */
+export function categoryPageOf(c: CategoryPageConfig | undefined): { filters: boolean; sort: boolean; show: FilterKey[]; titleSize?: number; titleAlign: "start" | "center"; rows: "center" | "start" } {
   return {
+    ...(typeof c?.titleSize === "number" ? { titleSize: c.titleSize } : {}),
+    titleAlign: c?.titleAlign === "center" ? "center" : "start",
+    rows: c?.rows === "start" ? "start" : "center",
     filters: c?.filters !== false,
     sort: c?.sort !== false,
     show: Array.isArray(c?.show) ? FILTER_KEYS.filter((k) => c.show!.includes(k)) : [...FILTER_KEYS],

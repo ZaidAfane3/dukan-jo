@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, defaultConfig, FILTER_KEYS, type FilterKey, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
@@ -119,7 +119,7 @@ const productPageT: Record<"en" | "ar", { title: string; hint: string; kinds: Re
 };
 
 /* The category page's shopper tools (ShopFilters.tsx): filters and sorting, and which filters show */
-const categoryPageT: Record<"en" | "ar", { title: string; hint: string; filters: string; sort: string; which: string; keys: Record<FilterKey, string>; note: string }> = {
+const categoryPageT: Record<"en" | "ar", { title: string; hint: string; filters: string; sort: string; which: string; keys: Record<FilterKey, string>; note: string; titleSize: string; rows: string; rowsCenter: string; rowsStart: string }> = {
   en: {
     title: "Category page",
     hint: "What customers can do on a category page and in search results: filter the products and sort them.",
@@ -128,6 +128,10 @@ const categoryPageT: Record<"en" | "ar", { title: string; hint: string; filters:
     which: "Filters to show",
     keys: { price: "Price", stock: "In stock only", size: "Size", colour: "Colour", category: "Category" },
     note: "A filter only shows when it can narrow the products: sizes when products have sizes, colours when they have colours.",
+    titleSize: "Size of the category name",
+    rows: "When a row has only a few products",
+    rowsCenter: "In the middle",
+    rowsStart: "From the start",
   },
   ar: {
     title: "صفحة التصنيفات",
@@ -137,6 +141,10 @@ const categoryPageT: Record<"en" | "ar", { title: string; hint: string; filters:
     which: "خيارات التصفية الظاهرة",
     keys: { price: "السعر", stock: "المتوفر فقط", size: "المقاس", colour: "اللون", category: "التصنيف" },
     note: "يظهر خيار التصفية فقط عندما يفيد: المقاس عندما يكون للمنتجات مقاسات، واللون عندما يكون لها ألوان.",
+    titleSize: "حجم اسم التصنيف",
+    rows: "عندما يحوي الصف منتجات قليلة",
+    rowsCenter: "في المنتصف",
+    rowsStart: "من البداية",
   },
 };
 
@@ -2687,6 +2695,14 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product, ca
                 </div>
               )}
               <Toggle on={cp.sort} onChange={(sort) => setCp({ sort })} label={w.sort} />
+              {/* the category's name: as big as he wants (a huge title like some themes have), and where it sits */}
+              <div className="space-y-3 pt-3">
+                <Stepper lang={lang} label={w.titleSize} value={cp.titleSize ?? 48} auto={cp.titleSize === undefined} min={CATEGORY_TITLE.min} max={CATEGORY_TITLE.max} onChange={(titleSize) => setCp({ titleSize })} onReset={() => setCp({ titleSize: undefined })} />
+                <p className="text-sm font-medium">{dc[lang].luxe.titleAlign}</p>
+                <Seg value={cp.titleAlign} onChange={(titleAlign) => setCp({ titleAlign })} options={[{ key: "start", label: dc[lang].luxe.alignStart }, { key: "center", label: dc[lang].luxe.alignCenter }]} />
+                <p className="text-sm font-medium">{w.rows}</p>
+                <Seg value={cp.rows} onChange={(rows) => setCp({ rows })} options={[{ key: "center", label: w.rowsCenter }, { key: "start", label: w.rowsStart }]} />
+              </div>
             </div>
           );
         })()}

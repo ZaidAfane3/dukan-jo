@@ -10,7 +10,11 @@ export type FilterKey = (typeof FILTER_KEYS)[number];
 export const SORT_KEYS = ["store", "newest", "priceUp", "priceDown"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 /* What the merchant chose in the designer: filters on or off, sorting on or off, and which filters show */
-export type CategoryPageConfig = { filters?: boolean; sort?: boolean; show?: FilterKey[] };
+/* titleSize: the category's title in px (none: the theme's), titleAlign: where it sits, rows: where a row with fewer
+   products than it holds sits (none: in the middle, like every short row of cards; "start": from the start, like a list) */
+export type CategoryPageConfig = { filters?: boolean; sort?: boolean; show?: FilterKey[]; titleSize?: number; titleAlign?: "start" | "center"; rows?: "center" | "start" };
+/* the sizes the category page's title can have, in px (on a phone it shrinks, like every big title) */
+export const CATEGORY_TITLE = { min: 20, max: 140 };
 
 export type PerkIcon = "truck" | "shield" | "returns" | "gift" | "clock" | "chat";
 /* "image" means a picture the merchant uploaded (a small data URL kept in this browser) */
