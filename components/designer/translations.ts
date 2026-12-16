@@ -1,4 +1,4 @@
-import { defaultConfig, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, type Bi } from "../storefront/config";
+import { defaultConfig, newBanners, newChips, newCollection, newContact, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, type Bi } from "../storefront/config";
 import { loadTemplate } from "../storefront/storage";
 import { findTheme } from "../themes";
 import type { Lang } from "../Prefs";
@@ -62,7 +62,7 @@ export const textsNow = (config: unknown) => new Map(Array.from(storeTexts(confi
  *  of every new block, and of any other design given (`more`) */
 export function startingWords(themeIds: (string | null | undefined)[], more: unknown[] = []): Samples {
   const configs: unknown[] = [defaultConfig, loadTemplate(), ...more];
-  configs.push({ sections: [newTextSection("x"), newCollection("x"), newSlides("x"), newTiles("x"), newBanners("x"), newRibbon("x"), newChips("x"), newNewsletter("x")] });
+  configs.push({ sections: [newTextSection("x"), newCollection("x"), newSlides("x"), newTiles("x"), newBanners("x"), newRibbon("x"), newChips("x"), newNewsletter("x"), newContact("x")] });
   for (const id of themeIds.filter((x, i) => themeIds.indexOf(x) === i)) {
     const t = id ? findTheme(id) : null;
     if (!t) continue;

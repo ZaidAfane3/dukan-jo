@@ -33,6 +33,9 @@ import { CopyGlyph, CopyStatus, useCopyFeedback } from "../CopyButton";
 const words = {
   en: {
     title: "Your cart",
+    /* «اشترِ الآن» / "Buy it now" from a product page: the checkout of that product alone, the basket kept as it is */
+    quickTitle: "Buy it now",
+    quickKept: "Your cart is kept as it is.",
     /* the panel's title once the order is placed (until it closes; it opens on the cart again) */
     headPlaced: "Order placed",
     close: "Close",
@@ -182,6 +185,8 @@ const words = {
   },
   ar: {
     title: "سلتك",
+    quickTitle: "اشترِ الآن",
+    quickKept: "سلتك تبقى كما هي.",
     headPlaced: "تم الطلب",
     close: "إغلاق",
     empty: "سلتك فارغة",
@@ -464,7 +469,8 @@ function keepAttempt(slug: string, v: { key: string; fp: string } | null, prev: 
    `chosenPays`: the ways to pay he chose (left out: every way Bastah has on; safeOrder orderPays) */
 /* `shipSpeeds`: with Bastah Ship, the faster speeds he offers (left out: standard only; safeOrder shipSpeeds) */
 /* `ownOptions`: with his own courier, his own delivery options as saved (safeOrder ownSpeeds) */
-export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, shipSpeeds: offeredSpeeds, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", orderTo, notice, onNoticeSeen, onDiscount, autoDiscounts }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[] }) {
+export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, shipSpeeds: offeredSpeeds, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", orderTo, notice, onNoticeSeen, onDiscount, autoDiscounts, quick = false }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
+     details, and the basket (kept on the server for reminders too) is left as it is */ quick?: boolean }) {
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
   const refreshStore = useVisitorRefresh();
@@ -593,6 +599,12 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   useEffect(() => {
     if (contained && showStep) setStep(showStep);
   }, [contained, showStep]);
+  /* "Buy it now" opens straight on the details; the basket opens on the basket again (a thank-you waits to be seen) */
+  useEffect(() => {
+    if (contained && showStep) return;
+    setStep((x) => (x === "done" ? x : quick ? "details" : "cart"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quick]);
   const [form, setForm] = useState({ name: "", phone: "", email: "", city: "", address: "", note: "", deliveryNote: "" });
   /* how the store reaches him (owner, 15 Dec 2026): his phone or his email. A delivered order always needs the phone
      (the courier calls him), and so does every order while Diwan has email-only checkout off (email_checkout); then the
@@ -669,7 +681,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const sent = phoneMust ? form : contact === "phone" ? { ...form, email: "" } : { ...form, phone: "" };
   /* the public store: the basket is kept on the server too once he typed a valid email or mobile, so the store can
      remind him of it if he leaves (visitorCart.ts); not while an order is on its way or just placed */
-  const serverCart = useServerCart(orderTo, lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}), ...(l.colour ? { colour: l.colour } : {}) })), sent, lang, sending || step === "done");
+  const serverCart = useServerCart(orderTo, lines.map((l) => ({ id: l.p.id, qty: l.qty, ...(l.size ? { size: l.size } : {}), ...(l.colour ? { colour: l.colour } : {}) })), sent, lang, sending || step === "done" || quick);
   const [payPicked, setPay] = useState<Pay>("cliq");
   /* a way to pay switched off in Diwan while the page is open is never kept: the first one still on is chosen */
   const pay: Pay | null = pays.includes(payPicked) ? payPicked : pays[0] ?? null;
@@ -839,8 +851,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     attemptKey.current = null;
     previousKey.current = [];
     keepAttempt(orderTo ?? "", null);
-    /* the order ended this basket's cart on the server: the next basket is a new one */
-    serverCart.restart();
+    /* the order ended this basket's cart on the server: the next basket is a new one ("Buy it now" leaves the basket's) */
+    if (!quick) serverCart.restart();
     setTermsFix(null);
     setStep("done");
     setChanged(false);
@@ -898,7 +910,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           /* `cart`: the key of the basket kept on the server (visitorCart.ts), so the order marks it recovered, and
              `cartLink`: the reminder's link it was brought back with, so the cart that link names is recovered too; `lang`:
              the language he shops in, which his order emails come in (server/orderNotices.ts) */
-          body: JSON.stringify({ ...order, expect: shown, attempt: attemptKey.current?.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo ? { cart: cartKey(orderTo), ...(cartLinkOf(orderTo) ? { cartLink: cartLinkOf(orderTo) } : {}) } : {}), lang }),
+          body: JSON.stringify({ ...order, expect: shown, attempt: attemptKey.current?.key, ...(prev.length ? { previous: prev } : {}), ...(orderTo && !quick ? { cart: cartKey(orderTo), ...(cartLinkOf(orderTo) ? { cartLink: cartLinkOf(orderTo) } : {}) } : {}), lang }),
           signal: stop.signal,
         });
         status = r.status;
@@ -1388,6 +1400,23 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         <h3 className={s.formTitle} style={luxe ? heading : undefined}>{w.details}</h3>
         <p className="text-[11px] opacity-60">{w.required.split("*")[0]}<span className="text-rose-600">*</span>{w.required.split("*")[1]}</p>
       </div>
+      {/* "Buy it now": what is being bought (the luxe look lists it in its summary), and that the basket stays */}
+      {quick && (
+        <div className="space-y-2 border-b border-sf-text/10 pb-3">
+          {!luxe && (
+            <ul className="space-y-2">
+              {lines.map(({ p, qty, size, colour }) => (
+                <li key={`${p.id}|${size ?? ""}|${colour ?? ""}`} className="flex items-center gap-2.5 text-sm">
+                  <ProductImage p={p} className="h-11 w-11 shrink-0 rounded-[var(--sf-ri,8px)]" sizes={PIC_SIZES.small} />
+                  <span dir="auto" className="min-w-0 flex-1 truncate ltr:text-left rtl:text-right"><bdi>{p.name}</bdi>{size ? <span className="opacity-60"> · <bdi>{size}</bdi></span> : null} <span className="opacity-60">× {qty}</span></span>
+                  <span dir="auto" className="shrink-0 font-semibold">{itemAmount(qty * priceAt(p))}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-xs opacity-60">{w.quickKept}</p>
+        </div>
+      )}
       <div className={luxe ? "grid gap-3 sm:grid-cols-2" : "space-y-3"}>
         {detail("name", w.name, true)}
       </div>
@@ -1630,17 +1659,18 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     </div>
   );
 
-  const back = (
+  const title = (
+    <h2 className={s.title} style={heading}>
+      {step === "done" ? w.headPlaced : quick ? w.quickTitle : w.title}
+      {step === "cart" && count > 0 && <span className={s.count} style={s.countStyle}>{count}</span>}
+    </h2>
+  );
+  /* "Buy it now" has no basket step to go back to: its title stays */
+  const back = quick ? title : (
     <button type="button" onClick={() => setStep("cart")} className={s.back}>
       <span className="rotate-180">{icons.arrow}</span>
       {w.back}
     </button>
-  );
-  const title = (
-    <h2 className={s.title} style={heading}>
-      {step === "done" ? w.headPlaced : w.title}
-      {step === "cart" && count > 0 && <span className={s.count} style={s.countStyle}>{count}</span>}
-    </h2>
   );
   const closeBtn = (
     <button type="button" onClick={onClose} aria-label={w.close} className={s.close}>
@@ -1648,7 +1678,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     </button>
   );
   /* the side panel shows where he is: the basket, then his details */
-  const steps = look === "drawer" && step !== "done" && lines.length > 0 && (
+  const steps = look === "drawer" && step !== "done" && lines.length > 0 && !quick && (
     <div className="flex gap-1.5 px-4 pb-3 text-[11px] font-bold">
       {(["cart", "details"] as const).map((k, i) => (
         <div key={k} className="flex-1">
@@ -1667,7 +1697,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
         ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-label={step === "done" ? w.headPlaced : w.title}
+        aria-label={step === "done" ? w.headPlaced : quick ? w.quickTitle : w.title}
         tabIndex={-1}
         /* on a computer everything in it is drawn a little smaller, as at 90% (owner, 15 Dec 2026: "zoom out a bit"), only
            here, never the page; on a phone it stays as it is, so its taps and words keep their size */

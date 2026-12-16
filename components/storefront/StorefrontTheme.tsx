@@ -294,6 +294,27 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   }, []);
   /* The basket panel: the cart button opens it (not in the designer, where a click edits the header) */
   const [cartOpen, setCartOpen] = useState(false);
+  /* «اشترِ الآن» / "Buy it now" (product page, productPage.buyNow): the one product (its size and colour) and how many,
+     checked out on its own in the same panel; the basket is not touched. null: the panel is the basket. */
+  const [quick, setQuick] = useState<Record<string, number> | null>(null);
+  const buyNow = useCallback((p: StoreProduct, n: number, size?: string, colour?: string) => {
+    if ((p.sizes?.length && !size) || (p.colours?.length && !colour) || n <= 0) return;
+    const v = cartQty(n, lineStock(p, size, colour));
+    if (v <= 0) return;
+    setQuick({ [basketKey(p.id, size, p.colours?.length ? colour : undefined)]: v });
+    setCartOpen(true);
+  }, []);
+  /* the quantity changed in its checkout (the server cut it to the stock) */
+  const setQuickQty = useCallback((p: StoreProduct, n: number, size?: string, colour?: string) => {
+    const key = basketKey(p.id, size, p.colours?.length ? colour : undefined);
+    setQuick((m) => {
+      const next = { ...(m ?? {}) };
+      const v = cartQty(n, lineStock(p, size, colour));
+      if (v <= 0) delete next[key];
+      else next[key] = v;
+      return next;
+    });
+  }, []);
   const openCart = (e?: React.MouseEvent) => {
     /* in the designer the cart button shows the cart page of the designer (instead of picking the header) */
     if (design) {
@@ -344,13 +365,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     for (let a = el.parentElement; sized && a && a !== box; a = a.parentElement) sized.observe(a);
     return () => { on.removeEventListener("scroll", place, { capture: true }); window.removeEventListener("resize", place); sized?.disconnect(); };
   }, [design, showCart]);
-  const cartLines = Object.entries(qty).flatMap(([key, n]) => {
+  const linesOf = (m: Record<string, number>) => Object.entries(m).flatMap(([key, n]) => {
     /* "id~colour|size" (basketKeys.ts): split at the first bar only, so a size whose name has a bar ("S|M") stays whole
        (visitorBasket.ts reads it the same way) */
     const { id, size, colour } = basketParts(key);
     const p = data.products.find((x) => String(x.id) === id);
     return p && n > 0 ? [{ p, qty: n, ...(size ? { size } : {}), ...(colour ? { colour } : {}) }] : [];
   });
+  const cartLines = linesOf(qty);
   /* every entry of the basket (each size of a product counts on its own) */
   const cartSum = cartLines.reduce((k, l) => ({ count: k.count + l.qty, total: k.total + l.qty * priceOf(l.p) }), { count: 0, total: 0 });
   /* the total kept to the fils, as the cart and the server work it out (the free delivery offer is tested on it) */
@@ -841,8 +863,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      products after it, as the cart and the server do (freeDeliveryFor) */
   const [cartOff, setCartOff] = useState(0);
   const ctx: Ctx = useMemo(
-    () => ({ lang, compact, data: goods, config: look, shop, design, owner, visitor: !!visitor, signupTo, interactive, qty, off: cartOff, setQty, openPage: openPageS, openProduct: openProductS, openCategory: design ? undefined : openCategoryS, hrefs: hrefs ?? undefined, showSection: showSectionS, sells }),
-    [lang, compact, goods, look, shop, design, owner, visitor, signupTo, interactive, qty, cartOff, setQty, openPageS, openProductS, openCategoryS, hrefs, showSectionS, sells],
+    () => ({ lang, compact, data: goods, config: look, shop, design, owner, visitor: !!visitor, signupTo, interactive, qty, off: cartOff, setQty, buyNow: design ? undefined : buyNow, openPage: openPageS, openProduct: openProductS, openCategory: design ? undefined : openCategoryS, hrefs: hrefs ?? undefined, showSection: showSectionS, sells }),
+    [lang, compact, goods, look, shop, design, owner, visitor, signupTo, interactive, qty, cartOff, setQty, buyNow, openPageS, openProductS, openCategoryS, hrefs, showSectionS, sells],
   );
 
   /* his text and title colors, unless they vanish on his background (the same color, or too close): then automatic ones that read */
@@ -1631,7 +1653,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             : `Your cart can hold up to ${ORDER_LIMITS.lines} different products. Place this order first, then add more in a new one.`}
         </p>
       )}
-      {!design && interactive && <CartPanel onDiscount={setCartOff} open={cartOpen} onClose={() => setCartOpen(false)} lang={lang} lines={cartLines} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick({}) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto" }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
@@ -1646,7 +1668,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               <a href="/products" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="font-bold underline underline-offset-2" style={{ color: "color-mix(in srgb, var(--sf-primary) 50%, #111)" }}>{lang === "ar" ? "أضف منتجًا" : "Add a product"}</a>
             </p>
           )}
-          <ProductPage p={shownProduct} ctx={ctx} onBack={closePage} look={config.productPage?.style} hide={config.productPage?.off} fd={fd} pickup={data.pickup} sections={config.sections} ask={whatsappHref(config.footer.whatsapp?.trim() || data.whatsapp)} />
+          <ProductPage p={shownProduct} ctx={ctx} onBack={closePage} look={config.productPage?.style} hide={config.productPage?.off} buyNow={config.productPage?.buyNow ? config.productPage.buyNowText ?? { en: "", ar: "" } : undefined} fd={fd} pickup={data.pickup} sections={config.sections} ask={whatsappHref(config.footer.whatsapp?.trim() || data.whatsapp)} />
           {/* the product page's own blocks (the designer's product page), under the product */}
           {(config.pageBlocks?.product ?? []).map((s) => renderSection(s, ctx))}
           </>

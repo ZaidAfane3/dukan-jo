@@ -79,8 +79,9 @@ export type MarkKey = "shop" | "bag" | "star" | "heart" | "leaf" | "bolt";
 /* "auto" uses the logo from the store setup, or the first letter when there is none */
 export type LogoConfig = { kind: "auto" | "letter" | "sample" | "image"; sample: MarkKey; image: string };
 
-/* One background of the hero banner: a color ("" means the store color) or a picture kept in this browser */
-export type HeroBg = { kind: "color" | "image"; color: string; image: string; /* where the picture sits in the banner */ pos?: PicPos; /* words of its own while it shows (empty: the cover's main words) */ title?: Bi; subtitle?: Bi; button?: Bi; link?: string };
+/* One background of the hero banner: a color ("" means the store color), a picture kept in this browser, or a video
+   (`video`: a YouTube or Vimeo link, played by itself, muted, on a loop: storefront/video.ts) */
+export type HeroBg = { kind: "color" | "image" | "video"; color: string; image: string; video?: string; /* where the picture sits in the banner */ pos?: PicPos; /* words of its own while it shows (empty: the cover's main words) */ title?: Bi; subtitle?: Bi; button?: Bi; link?: string };
 
 /* One picture (or GIF) of the animated-pictures element, with an optional link */
 export type Slide = { image: string; link: string; /* where the picture sits in its frame */ pos?: PicPos };
@@ -213,6 +214,14 @@ export type SectionConfig = (
   | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; count: number; columns: RowColumns; /* where "view all" leads ("" shows it without a link) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } & ProductRows }
   | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[] } }
   | { id: string; type: "text"; visible: boolean; settings: { title: Bi; body: Bi; align: "start" | "center"; tint: boolean; /* "statement": a centered block with a small line above, a big title, a button and a row of short promises */ style?: "plain" | "statement"; eyebrow?: Bi; button?: Bi; link?: string; trust?: Bi[]; /* text sizes in pixels and colors of their own (empty: the theme's) */ sizes?: { title?: number; body?: number; eyebrow?: number; button?: number }; colors?: { title?: string; body?: string; eyebrow?: string; button?: string }; styles?: { title?: TextStyle; body?: TextStyle; eyebrow?: TextStyle } } }
+  /* «فيديو» / "Video": a YouTube or Vimeo video from its link (components/storefront/video.ts). quiet: it plays by itself,
+     muted and on a loop, with no controls (like a moving picture); otherwise the visitor presses play. ratio: wide 16:9,
+     standard 4:3, tall 9:16 (a phone video). Words above it are optional (empty: none). */
+  | { id: string; type: "video"; visible: boolean; settings: { title: Bi; text: Bi; link: string; quiet: boolean; ratio: "wide" | "standard" | "tall" } }
+  /* «نموذج تواصل» / "Contact form": a visitor writes his name, how to reach him and a message; on the public store it goes
+     to the merchant's bell and email (POST /api/public/store/<link>/contact, server/storeContact.ts). phone: ask for a
+     phone number too (default yes). An empty text shows the store's own words in the page's language. */
+  | { id: string; type: "contact"; visible: boolean; settings: { title: Bi; text: Bi; button: Bi; thanks: Bi; phone?: boolean } }
   | { id: string; type: "products"; visible: boolean; settings: ProductRows & { title: Bi; columns: RowColumns; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] } }
 ) & { /* «خلفية القسم» / "Section background": a color or gradient of its own behind the whole block, edge to edge, its words
      turned to colors that read on it (none: the page shows through, as before) */ bg?: string; moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
@@ -403,7 +412,9 @@ export type StorefrontConfig = {
   /* How the basket looks (see Cart.tsx). A design saved before it was kept has none: the side panel. */
   cart?: { style: CartStyle; /* the parts of the cart he switched off (none: all show) */ off?: CartPart[] };
   /* How the page of a product looks (see ProductPage in sections.tsx). A design saved before it was kept has none: the classic page. */
-  productPage?: { style: ProductPageStyle; /* the parts of the product page he switched off (none: all show) */ off?: ProductPagePart[] };
+  /* buyNow: a «اشترِ الآن» / "Buy it now" button under the add button (off unless he turns it on), with his own words
+     for it (empty: the store's own "Buy it now"); off: the parts of the product page he switched off (none: all show) */
+  productPage?: { style: ProductPageStyle; buyNow?: boolean; buyNowText?: Bi; off?: ProductPagePart[] };
   /* The blocks of the store's other pages, each list its own (the home page's are `sections`): shown under the product on
      a product page, under the products of a category page, and under the results of a search. Built in the designer
      like the home page's blocks. A design saved before has none. */
@@ -675,6 +686,28 @@ export function newNewsletter(id: string): SectionConfig {
       background: "#2b1b47",
       accent: "#ffe36e",
       buttonColor: "#ffe36e",
+    },
+  };
+}
+
+/* A new video block: no link yet (the designer asks for one), plays when pressed, wide */
+export function newVideo(id: string): SectionConfig {
+  return { id, type: "video", visible: true, settings: { title: { en: "", ar: "" }, text: { en: "", ar: "" }, link: "", quiet: false, ratio: "wide" } };
+}
+
+/* A new contact form: a title, a line of text, and the fields a visitor fills (name, email, phone, message) */
+export function newContact(id: string): SectionConfig {
+  const bi = (en: string, ar: string): Bi => ({ en, ar });
+  return {
+    id,
+    type: "contact",
+    visible: true,
+    settings: {
+      title: bi("Contact us", "تواصل معنا"),
+      text: bi("Send us a message and we'll get back to you soon.", "أرسل لنا رسالة وسنرد عليك قريبًا."),
+      button: bi("Send", "إرسال"),
+      thanks: bi("Thank you! Your message was sent.", "شكرًا! وصلتنا رسالتك."),
+      phone: true,
     },
   };
 }

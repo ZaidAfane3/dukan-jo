@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
@@ -30,6 +30,7 @@ import { Blocked, ColorPicker, Field, input, NumberBox, SecondsPicker, Toggle } 
 
 /* the reason a setting is greyed out (see Blocked), in his language */
 const why = (lang: Lang, ar: string, en: string) => (lang === "ar" ? ar : en);
+import { videoOf } from "../storefront/video";
 import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
@@ -86,6 +87,8 @@ const ic = {
     banners: <svg {...icon}><rect x="3" y="4" width="18" height="16" rx="2.500" /><path d="M7 14h6M7 10h9" /></svg>,
     chips: <svg {...icon}><rect x="3" y="6" width="8" height="5" rx="2.500" /><rect x="13" y="6" width="8" height="5" rx="2.500" /><rect x="7" y="13" width="10" height="5" rx="2.500" /></svg>,
     newsletter: <svg {...icon}><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m3.500 7 8.500 6 8.500-6" /></svg>,
+    video: <svg {...icon}><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m10 9 5 3-5 3z" /></svg>,
+    contact: <svg {...icon}><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" /><path d="M7 9h10M7 12.500h6" /></svg>,
     ribbon: <svg {...icon}><rect x="2.500" y="8" width="19" height="8" rx="1.500" /><path d="M7 12h.01M12 12h.01M17 12h.01" /></svg>,
     collection: <svg {...icon}><path d="M12 17v5M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6Z" /></svg>,
     products: <svg {...icon}><rect x="4" y="4" width="7" height="7" rx="1.500" /><rect x="13" y="4" width="7" height="7" rx="1.500" /><rect x="4" y="13" width="7" height="7" rx="1.500" /><rect x="13" y="13" width="7" height="7" rx="1.500" /></svg>,
@@ -108,16 +111,78 @@ const cartT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<Ca
   },
 };
 
+/* a video behind the main cover's words (HeroBackgrounds) */
+const heroVideoT = {
+  en: { name: "Video", add: "Add a video", link: "Video link (YouTube or Vimeo)", hint: "It plays by itself behind your words, muted and on repeat. Upload it to YouTube or Vimeo, then paste its link.", bad: "This isn't a YouTube or Vimeo video link. Copy the link from the video's page." },
+  ar: { name: "فيديو", add: "إضافة فيديو", link: "رابط الفيديو (يوتيوب أو فيميو)", hint: "يعمل وحده خلف كلامك، بلا صوت وبتكرار. ارفعه على يوتيوب أو فيميو، ثم الصق رابطه.", bad: "هذا ليس رابط فيديو من يوتيوب أو فيميو. انسخ الرابط من صفحة الفيديو." },
+};
+
+/* «فيديو» / "Video": its settings' words */
+const videoT = {
+  en: {
+    hint: "Upload your video to YouTube or Vimeo, then paste its link here. It plays inside your store.",
+    link: "Video link",
+    linkHint: "A YouTube link (also Shorts) or a Vimeo link.",
+    bad: "This isn't a YouTube or Vimeo video link. Copy the link from the video's page.",
+    play: "How it plays",
+    press: "When the customer presses play (with sound)",
+    quiet: "By itself, muted and on repeat (no controls)",
+    ratio: "Shape",
+    wide: "Wide 16:9",
+    standard: "Classic 4:3",
+    tall: "Tall 9:16",
+    text: "Text under the title (optional)",
+  },
+  ar: {
+    hint: "ارفع الفيديو على يوتيوب أو فيميو، ثم الصق رابطه هنا. يعمل داخل متجرك.",
+    link: "رابط الفيديو",
+    linkHint: "رابط من يوتيوب (والشورتس أيضًا) أو من فيميو.",
+    bad: "هذا ليس رابط فيديو من يوتيوب أو فيميو. انسخ الرابط من صفحة الفيديو.",
+    play: "طريقة التشغيل",
+    press: "عندما يضغط العميل تشغيل (مع الصوت)",
+    quiet: "وحده، بلا صوت وبتكرار (بلا أزرار)",
+    ratio: "الشكل",
+    wide: "عريض 16:9",
+    standard: "كلاسيكي 4:3",
+    tall: "طولي 9:16",
+    text: "النص تحت العنوان (اختياري)",
+  },
+};
+
+/* «نموذج تواصل» / "Contact form": its settings' words */
+const contactT = {
+  en: {
+    hint: "Customers write their name, email or phone, and a message. Each message comes to your notifications (the bell) and your email, with their details so you can reply.",
+    text: "Text under the title",
+    phone: "Ask for a phone number too",
+    thanks: "Message after sending",
+  },
+  ar: {
+    hint: "يكتب العميل اسمه وبريده أو هاتفه ورسالته. تصلك كل رسالة في الإشعارات (الجرس) وعلى بريدك، مع بياناته لترد عليه.",
+    text: "النص تحت العنوان",
+    phone: "اطلب رقم الهاتف أيضًا",
+    thanks: "الرسالة بعد الإرسال",
+  },
+};
+
 /* The looks of the product page (see ProductPage in sections.tsx): a name and a short line for each */
-const productPageT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<ProductPageStyle, [string, string]> }> = {
+const productPageT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<ProductPageStyle, [string, string]>; buyNow: string; buyNowHint: string; buyNowText: string; buyNowDefault: string }> = {
   en: {
     title: "Product page design",
     hint: "How a product's own page looks when a customer opens it. It uses your colors and fonts.",
+    buyNow: "\"Buy it now\" button",
+    buyNowHint: "A second button under \"Add to cart\" that takes the customer straight to checkout with this product only. Their cart stays as it is.",
+    buyNowText: "Button words",
+    buyNowDefault: "Buy it now",
     kinds: { classic: ["Classic", "Soft panels, clean and modern"], editorial: ["Bastah Founders", "Tall photo, small capitals"], luxe: ["Misk", "Framed photo, centered, airy"], pop: ["Lamma", "Bold lines, hard shadow"] },
   },
   ar: {
     title: "تصميم صفحة المنتج",
     hint: "شكل صفحة المنتج عندما يفتحها العميل. تستخدم ألوانك وخطوطك.",
+    buyNow: "زر «اشترِ الآن»",
+    buyNowHint: "زر ثانٍ تحت «أضف إلى السلة» يأخذ العميل مباشرة لإتمام الطلب بهذا المنتج وحده. تبقى سلته كما هي.",
+    buyNowText: "كلمات الزر",
+    buyNowDefault: "اشترِ الآن",
     kinds: { classic: ["كلاسيكي", "لوحات ناعمة، نظيف وعصري"], editorial: ["مؤسسو بسطة", "صورة طويلة وخطوط رفيعة"], luxe: ["مِسك", "صورة بإطار، في المنتصف، واسع"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
   },
 };
@@ -1440,6 +1505,8 @@ function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig
   if (type === "ribbon") return newRibbon(newId("ribbon"));
   if (type === "chips") return newChips(newId("chips"), shop);
   if (type === "newsletter") return newNewsletter(newId("newsletter"));
+  if (type === "contact") return newContact(newId("contact"));
+  if (type === "video") return newVideo(newId("video"));
   const base = defaultConfig.sections.find((s) => s.type === type);
   const copy = base ? (JSON.parse(JSON.stringify(base)) as SectionConfig) : (null as never);
   copy.id = newId(type);
@@ -1687,6 +1754,8 @@ const blockInfo: Record<SectionType, { en: string; ar: string; words: string }> 
   banners: { en: "Big promo pictures with a title and a button", ar: "صور ترويجية كبيرة بعنوان وزر", words: "promo banner ad advertisement campaign بنر بانر إعلان ترويج حملة" },
   ribbon: { en: "A dark strip of short words that scroll", ar: "شريط داكن بكلمات قصيرة متحركة", words: "marquee ticker strip band words scrolling شريط كلمات متحرك نوتات" },
   chips: { en: "Colored quick buttons for your categories", ar: "أزرار سريعة ملوّنة لأقسامك", words: "buttons tags pills categories quick links أزرار وسوم أقسام روابط سريعة" },
+  video: { en: "A YouTube or Vimeo video, from its link", ar: "فيديو من يوتيوب أو فيميو، من رابطه", words: "video youtube vimeo movie clip film reel play فيديو يوتيوب فيميو مقطع فلم تشغيل ريلز" },
+  contact: { en: "A form customers fill to send you a message", ar: "نموذج يملؤه العملاء ليرسلوا لك رسالة", words: "contact form message enquiry inquiry question email us get in touch تواصل اتصل نموذج رسالة استفسار سؤال راسلنا" },
   newsletter: { en: "An email box so customers can subscribe", ar: "خانة بريد ليشترك العملاء", words: "newsletter subscribe email signup mailing list نشرة اشتراك بريد إيميل قائمة بريدية" },
 };
 
@@ -1713,6 +1782,8 @@ function BlockSketch({ type }: { type: SectionType }) {
     banners: <><rect x="4" y="8" width="35" height="32" rx="4" className={mid} /><rect x="41" y="8" width="35" height="32" rx="4" className="fill-current opacity-25" /><rect x="8" y="26" width="18" height="3" rx="1.5" className={accent} /><rect x="8" y="32" width="11" height="4" rx="2" className={accent} /><rect x="45" y="26" width="18" height="3" rx="1.5" className={accent} /><rect x="45" y="32" width="11" height="4" rx="2" className={accent} /></>,
     ribbon: <><rect x="0" y="16" width="80" height="16" className="fill-fg/80" />{[6, 30, 54].map((x) => <rect key={x} x={x} y="22" width="16" height="4" rx="2" className="fill-lavender" />)}{[25, 49].map((x) => <circle key={x} cx={x} cy="24" r="1.5" className="fill-lavender opacity-70" />)}</>,
     chips: <>{[[4, 14, "fill-pink-300"], [26, 18, "fill-violet-300"], [48, 12, "fill-amber-300"], [16, 16, "fill-emerald-300"], [38, 20, "fill-sky-300"]].map(([x, w, c], i) => <rect key={i} x={x as number} y={i < 3 ? 12 : 27} width={(w as number) + 6} height="10" rx="5" className={c as string} />)}</>,
+    video: <><rect x="8" y="6" width="64" height="36" rx="5" className="fill-current opacity-20" /><path d="M35 16 48 24 35 32Z" className={accent} /></>,
+    contact: <><rect x="20" y="4" width="40" height="4" rx="2" className={accent} /><rect x="14" y="12" width="25" height="7" rx="2" className="fill-current opacity-20" /><rect x="41" y="12" width="25" height="7" rx="2" className="fill-current opacity-20" /><rect x="14" y="22" width="52" height="12" rx="2" className="fill-current opacity-20" /><rect x="14" y="37" width="18" height="7" rx="3.5" className={accent} /></>,
     newsletter: <><rect x="4" y="6" width="72" height="36" rx="5" className="fill-current opacity-20" /><rect x="22" y="12" width="36" height="4" rx="2" className={accent} /><rect x="14" y="24" width="36" height="9" rx="4.5" className="fill-card" /><rect x="52" y="24" width="14" height="9" rx="4.5" className={accent} /></>,
   };
   return <svg viewBox="0 0 80 48" className="h-full w-full rtl:-scale-x-100" aria-hidden>{shapes[type]}</svg>;
@@ -1839,7 +1910,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
        and the button is dark on white; the pop and orbit layouts use the page's text, titles and accent; the split one the
        panel's own text */
     const first = s.settings.backgrounds?.[0];
-    const onBanner = first?.kind === "image" && first.image ? "#ffffff" : onColor(first?.color || page.primary);
+    const onBanner = (first?.kind === "image" && first.image) || (first?.kind === "video" && videoOf(first.video)) ? "#ffffff" : onColor(first?.color || page.primary);
     const splitPanel = s.settings.panelColor || (first?.kind === "color" ? first.color || page.primary : page.primary);
     const splitLight = onColor(splitPanel) !== "#ffffff";
     const autoColor = (key: HeroKey): string => {
@@ -1856,7 +1927,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     /* what each text sits on (as the store draws it), so a chosen color that vanishes there is warned about: the page in the pop
        and orbit layouts, the text panel in the split one, every colored picture of the cover (a photo has its own dark fade) */
     const bgsNow = s.settings.backgrounds?.length ? s.settings.backgrounds : [{ kind: "color" as const, color: "", image: "" }];
-    const slideBgs = bgsNow.filter((b) => !(b.kind === "image" && b.image)).map((b) => b.color || page.primary);
+    const slideBgs = bgsNow.filter((b) => !(b.kind === "image" && b.image) && !(b.kind === "video" && videoOf(b.video))).map((b) => b.color || page.primary);
     const panelBg = s.settings.panelColor || (bgsNow[0].kind === "color" ? bgsNow[0].color || page.primary : page.primary);
     const second = !!s.settings.button2?.[lang]?.trim();
     const sitsOn = (key: HeroKey): string[] =>
@@ -2051,6 +2122,39 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     body = <ChipsForm lang={lang} s={s} onChange={onChange} />;
   } else if (s.type === "newsletter") {
     body = <NewsletterForm lang={lang} s={s} onChange={onChange} text={text} />;
+  } else if (s.type === "video") {
+    const set = (patch: Partial<Extract<SectionConfig, { type: "video" }>["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+    const vw = videoT[lang];
+    const link = s.settings.link ?? "";
+    body = (
+      <>
+        <p className="text-xs leading-relaxed text-muted">{vw.hint}</p>
+        <Field label={vw.link} error={link.trim() && !videoOf(link) ? vw.bad : undefined} hint={vw.linkHint}>
+          <input value={link} onChange={(e) => set({ link: e.target.value })} placeholder="https://www.youtube.com/watch?v=…" dir="ltr" inputMode="url" maxLength={300} className={`${input} h-11`} />
+        </Field>
+        <Part lang={lang} label={vw.play}>
+          <Seg value={s.settings.quiet ? "quiet" : "press"} cols={1} onChange={(v) => set({ quiet: v === "quiet" })} options={[{ key: "press", label: vw.press }, { key: "quiet", label: vw.quiet }]} />
+        </Part>
+        <Part lang={lang} label={vw.ratio}>
+          <Seg value={s.settings.ratio ?? "wide"} cols={3} onChange={(ratio) => set({ ratio })} options={[{ key: "wide", label: vw.wide }, { key: "standard", label: vw.standard }, { key: "tall", label: vw.tall }]} />
+        </Part>
+        {text(s.settings.title, (title) => set({ title }), t.form.title, false, "title", titleLook)}
+        {text(s.settings.text, (v) => set({ text: v }), vw.text, true, "text")}
+      </>
+    );
+  } else if (s.type === "contact") {
+    const set = (patch: Partial<Extract<SectionConfig, { type: "contact" }>["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+    const cw = contactT[lang];
+    body = (
+      <>
+        <p className="text-xs leading-relaxed text-muted">{cw.hint}</p>
+        {text(s.settings.title, (title) => set({ title }), t.form.title, false, "title", titleLook)}
+        {text(s.settings.text, (v) => set({ text: v }), cw.text, true, "text")}
+        <Toggle on={s.settings.phone !== false} onChange={(phone) => set({ phone })} label={cw.phone} />
+        {text(s.settings.button, (button) => set({ button }), t.form.button)}
+        {text(s.settings.thanks, (thanks) => set({ thanks }), cw.thanks, true)}
+      </>
+    );
   } else if (s.type === "collection") {
     body = <CollectionForm lang={lang} s={s} onChange={onChange} text={text} />;
   } else if (s.type === "reviews") {
@@ -2939,7 +3043,7 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
   /* the parts of the product page and of the cart he can switch off */
   const productOff = draft.config.productPage?.off ?? [];
   const cartOff = draft.config.cart?.off ?? [];
-  const setProductOff = (part: ProductPagePart, on: boolean) => update((d) => { const was = d.config.productPage?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; return { ...d, config: { ...d.config, productPage: { style: d.config.productPage?.style ?? "classic", ...(off.length ? { off } : {}) } } }; });
+  const setProductOff = (part: ProductPagePart, on: boolean) => update((d) => { const was = d.config.productPage?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; const { off: _was, ...rest } = d.config.productPage ?? { style: "classic" as const }; void _was; return { ...d, config: { ...d.config, productPage: { ...rest, style: rest.style ?? "classic", ...(off.length ? { off } : {}) } } }; });
   const setCartOff = (part: CartPart, on: boolean) => update((d) => { const was = d.config.cart?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; return { ...d, config: { ...d.config, cart: { style: d.config.cart?.style ?? "drawer", ...(off.length ? { off } : {}) } } }; });
   return (
     <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">
@@ -2959,7 +3063,9 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
         </Field>
       )}
       {page === "product" && (
-        <Part lang={lang} label={productPageT[lang].title} hint={productPageT[lang].hint}>
+        <Part lang={lang} label={productPageT[lang].title}>
+          {/* the looks' hint above the looks, so it doesn't read as the "Buy it now" switch's under them */}
+          <p className="mb-2 text-xs text-muted">{productPageT[lang].hint}</p>
           <div className="grid grid-cols-2 gap-2">
             {productPageStyles.map((r) => (
               <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: r } } }))} aria-pressed={(draft.config.productPage?.style ?? "classic") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.productPage?.style ?? "classic") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
@@ -2967,6 +3073,24 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
                 <span className="text-[11px] font-normal text-muted">{productPageT[lang].kinds[r][1]}</span>
               </button>
             ))}
+          </div>
+          {/* «اشترِ الآن» / "Buy it now": a second button that checks out this product alone, the basket kept */}
+          <div className="mt-4 space-y-2 border-t border-fg/10 pt-3">
+            <Toggle on={!!draft.config.productPage?.buyNow} onChange={(buyNow) => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", buyNow } } }))} label={productPageT[lang].buyNow} />
+            <p className="text-xs text-muted">{productPageT[lang].buyNowHint}</p>
+            {draft.config.productPage?.buyNow && (
+              <Field label={productPageT[lang].buyNowText}>
+                <input
+                  value={draft.config.productPage?.buyNowText?.[lang] ?? ""}
+                  onChange={(e) => { const v = e.target.value; update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", buyNowText: { en: "", ar: "", ...d.config.productPage?.buyNowText, [lang]: v } } } })); }}
+                  placeholder={productPageT[lang].buyNowDefault}
+                  maxLength={40}
+                  className={`${input} h-11`}
+                />
+                <CharCount value={draft.config.productPage?.buyNowText?.[lang] ?? ""} max={40} />
+                <RudeNote lang={lang} text={draft.config.productPage?.buyNowText?.[lang] ?? ""} />
+              </Field>
+            )}
           </div>
         </Part>
       )}
@@ -3306,6 +3430,8 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
   const photos = list.filter((b) => b.kind === "image").length;
   /* the picture just chosen is cropped in its own card; the cover shows each cut as he moves it */
   const [crop, setCrop] = useState<Cropping | null>(null);
+  /* a video just added opens at once, ready for its link */
+  const [newVideo, setNewVideo] = useState<number | null>(null);
 
   /* the cover as it is now: a picture is read for a moment, and what he changed meanwhile must stay (see SlidesForm) */
   const latest = useRef(settings);
@@ -3337,16 +3463,18 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
           <div key={i} onClickCapture={() => showSlide(id, i)} onFocusCapture={() => showSlide(id, i)}>
           <ItemCard
             lang={lang}
-            name={b.title?.[lang]?.trim() || `${b.kind === "image" ? t.bgPictureN : b.color ? t.bgColor : t.bgStoreColor} ${i + 1}`}
+            name={b.title?.[lang]?.trim() || `${b.kind === "image" ? t.bgPictureN : b.kind === "video" ? heroVideoT[lang].name : b.color ? t.bgColor : t.bgStoreColor} ${i + 1}`}
             empty={`${t.bgPictureN} ${i + 1}`}
             icon={
               <span
                 aria-hidden
                 className="h-7 w-11 shrink-0 rounded-md ring-1 ring-black/10"
-                style={{ background: b.kind === "image" && b.image ? `center / cover url(${b.image})` : b.color || `linear-gradient(120deg, ${draftColor}, color-mix(in srgb, ${draftColor} 62%, #dcc6ff))` }}
-              />
+                style={{ background: b.kind === "image" && b.image ? `center / cover url(${b.image})` : b.kind === "video" ? "rgb(31 4 51)" : b.color || `linear-gradient(120deg, ${draftColor}, color-mix(in srgb, ${draftColor} 62%, #dcc6ff))` }}
+              >
+                {b.kind === "video" && <svg viewBox="0 0 44 28" className="h-full w-full" aria-hidden><path d="M18 9l9 5-9 5z" fill="#fff" /></svg>}
+              </span>
             }
-            force={crop?.i === i}
+            force={crop?.i === i || newVideo === i}
             onRemove={list.length > 1 ? () => set(list.filter((_, j) => j !== i)) : undefined}
             removeLabel={t.removeBg}
           >
@@ -3358,7 +3486,11 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
                 </div>
               </Field>
             )}
-            {b.kind === "color" ? (
+            {b.kind === "video" ? (
+              <Field label={heroVideoT[lang].link} error={(b.video ?? "").trim() && !videoOf(b.video) ? heroVideoT[lang].bad : undefined} hint={heroVideoT[lang].hint}>
+                <input value={b.video ?? ""} onChange={(e) => edit(i, { video: e.target.value })} placeholder="https://www.youtube.com/watch?v=…" dir="ltr" inputMode="url" maxLength={300} className={`${input} h-11`} />
+              </Field>
+            ) : b.kind === "color" ? (
               <Field label={t.bgColor}>
                 <div className="space-y-2">
                   <FillPicker lang={lang} value={b.color} fallback={draftColor} onChange={(color) => edit(i, { color })} label={t.bgColor} list={bgSwatches} />
@@ -3431,6 +3563,11 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
           <button type="button" disabled={list.length >= 6} onClick={() => { set([...list, { kind: "color", color: nextColor(list), image: "" }]); showSlide(id, list.length); }} className="flex items-center gap-2 rounded-xl border border-dashed border-primary/60 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5 disabled:cursor-not-allowed disabled:border-fg/20 disabled:text-muted disabled:hover:bg-transparent">
             {ic.plus}
             {t.addColor}
+          </button>
+          {/* a YouTube or Vimeo video behind the cover's words */}
+          <button type="button" disabled={list.length >= 6} onClick={() => { set([...list, { kind: "video", color: "", image: "", video: "" }]); setNewVideo(list.length); showSlide(id, list.length); }} className="flex items-center gap-2 rounded-xl border border-dashed border-primary/60 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5 disabled:cursor-not-allowed disabled:border-fg/20 disabled:text-muted disabled:hover:bg-transparent">
+            {ic.plus}
+            {heroVideoT[lang].add}
           </button>
           {list.length < 6 && photos < 4 ? (
             <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-primary/60 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5 focus-within:ring-2 focus-within:ring-primary/40">
