@@ -1837,10 +1837,21 @@ function Picker({ lang, onClose, onPick }: { lang: Lang; onClose: () => void; on
   }, [onClose]);
   /* every word he types must be found in the block's names (both languages), its line or its other words */
   const words = searchable(q).split(/\s+/).filter(Boolean);
-  const types = (Object.keys(t.elements) as SectionType[]).filter((k) => {
-    const hay = searchable([dc.en.elements[k], dc.ar.elements[k], blockInfo[k].en, blockInfo[k].ar, blockInfo[k].words].join(" "));
-    return words.every((w) => hay.includes(w));
-  });
+  /* the blocks whose own name has the words come first, then those whose line has them, then the rest ("Promo" gives
+     Promo banners before Deals, whose other words say promo too; designer notes: the first one found was the wrong part) */
+  const rank = (k: SectionType) => {
+    const name = searchable(`${dc.en.elements[k]} ${dc.ar.elements[k]}`);
+    if (words.every((w) => name.includes(w))) return 0;
+    return words.every((w) => searchable(`${name} ${blockInfo[k].en} ${blockInfo[k].ar}`).includes(w)) ? 1 : 2;
+  };
+  const types = (Object.keys(t.elements) as SectionType[])
+    .filter((k) => {
+      const hay = searchable([dc.en.elements[k], dc.ar.elements[k], blockInfo[k].en, blockInfo[k].ar, blockInfo[k].words].join(" "));
+      return words.every((w) => hay.includes(w));
+    })
+    .map((k, i) => ({ k, i, r: words.length ? rank(k) : 0 }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.k);
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-3 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={t.picker.title} className="dash flex max-h-[min(44rem,92vh)] w-full max-w-2xl flex-col rounded-3xl bg-card p-4 text-fg shadow-2xl ring-1 ring-fg/10 sm:p-6">
