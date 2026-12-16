@@ -469,7 +469,7 @@ function keepAttempt(slug: string, v: { key: string; fp: string } | null, prev: 
    `chosenPays`: the ways to pay he chose (left out: every way Bastah has on; safeOrder orderPays) */
 /* `shipSpeeds`: with Bastah Ship, the faster speeds he offers (left out: standard only; safeOrder shipSpeeds) */
 /* `ownOptions`: with his own courier, his own delivery options as saved (safeOrder ownSpeeds) */
-export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, shipSpeeds: offeredSpeeds, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", orderTo, notice, onNoticeSeen, onDiscount, autoDiscounts, quick = false }: { open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
+export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fdIn, priceLanguage, onCleared, pickup: pickupSaved = false, ownFee = null, ownCities, shipMode, shipSpeeds: offeredSpeeds, freeSpeeds, ownOptions, chosenPays, look = "drawer", contained = false, showStep, doneWords, hide = [], checkoutWord = "", orderTo, notice, onNoticeSeen, onDiscount, autoDiscounts, quick = false, terms }: { /* «أوافق على الشروط» / "I agree to the terms" (designer: cart, cart.terms): a tick box the customer must tick before placing the order, with the store's words ("": the store's own) and a way to open the page it names */ terms?: { text: string; onOpen?: () => void }; open: boolean; onClose: () => void; lang: Lang; lines: Line[]; products: StoreProduct[]; setQty: (p: StoreProduct, n: number, size?: string, colour?: string) => void; fd: FreeDelivery; priceLanguage: Lang; onCleared: () => void; pickup?: boolean; ownFee?: number | "ask" | null; /* his own courier's cities as saved (none: all) */ ownCities?: string[]; shipMode: "own" | "seen" | null; chosenPays?: Payment[]; look?: CartStyle; /* drawn inside its box (the designer's preview) instead of over the window */ contained?: boolean; /* the designer's page menu: the step of the checkout to show (the thank-you with a sample order) */ showStep?: "cart" | "details" | "done"; /* the merchant's own thank-you title and message ("": the store's own words) */ doneWords?: { title: string; text: string }; /* the parts he switched off in the designer (suggestions, coupon box) */ hide?: CartPart[]; /* his own words for the Checkout button ("": the store's) */ checkoutWord?: string; orderTo?: string; /* lines a kept basket lost when the page opened again (visitorBasket.ts), and told once he has seen them */ notice?: LostLine[]; onNoticeSeen?: () => void; /* told the coupon's discount, so the store's free-delivery bar counts it as the cart does */ onDiscount?: (n: number) => void; /* the public store: its automatic discounts as the server sent them (server/storeOrders.ts publicDiscounts) */ autoDiscounts?: unknown[]; shipSpeeds?: string[]; /* with Bastah Ship: the faster speeds his free delivery covers as saved (left out: Diwan's default) */ freeSpeeds?: string[]; ownOptions?: OwnSpeed[]; /* «اشترِ الآن» / "Buy it now": `lines` are the one product bought now (not the basket), the panel opens on the
      details, and the basket (kept on the server for reminders too) is left as it is */ quick?: boolean }) {
   const w = words[lang];
   /* the public store: after an order (or a "changed" answer) the store's products are read again, so what just sold out shows as sold out */
@@ -521,6 +521,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     return () => window.clearTimeout(id);
   }, [sending]);
   const [sendErr, setSendErr] = useState("");
+  const [agreed, setAgreed] = useState(false);
   /* (the receipt's lines as the server worked them out: the subtotal, the coupon's discount and the delivery, so they add
      up to the total; `feeOpen`: his own courier with no fee set, the store confirms it) */
   const [placed, setPlaced] = useState<{ number: number; items: PricedLine[]; subtotal: number; discount: number; coupon: string | null; delivery: number; fulfil: Fulfil; feeOpen: boolean; review: boolean; total: number; /* the speed it goes at (none: standard, or nothing to choose), its name and how long it takes; his own courier's option is drawn as express */ speed: ShipLevel | null; speedName: string; speedTime: string; phone: string; email: string; pay: Pay | null; /* something in it is delivered (no delivery line otherwise) */ ships: boolean } | null>(null);
@@ -1101,6 +1102,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     /* a press never does nothing: whatever stops the order is said next to the button or under its field */
     setSendErr("");
     if (noDelivery) return setSendErr(w.noDelivery);
+    if (terms && !agreed) return setSendErr(lang === "ar" ? "حدّد مربع الموافقة على الشروط لإرسال طلبك." : "Tick the box to agree to the terms before placing your order.");
     if (!pays.length) return setSendErr(w.noPay);
     const checked = checkCheckout({ ...sent, contact, pay, fulfil }, { pickup, delivery: canDeliver, pays, cities, ships, emailOnly: platform.email_checkout.on });
     const bad = new Set<CheckoutField>(checked.ok ? [] : checked.errors);
@@ -1313,6 +1315,20 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     <>
       {/* why the order can't go or was not sent (no way to pay, connection, too many, store closed); with no way to pay
           it is said here from the basket on, so he knows before filling in his details */}
+      {terms && step === "details" && (
+        <div className="mb-3 flex items-start gap-2 text-sm">
+          <input id="co-terms" type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); if (e.target.checked) setSendErr(""); }} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--sf-primary)]" />
+          <label htmlFor="co-terms" className="leading-snug">
+            {terms.text || (lang === "ar" ? "أوافق على شروط المتجر وسياساته" : "I agree to the store's terms and policies")}
+            {terms.onOpen && (
+              <>
+                {" "}
+                <button type="button" onClick={terms.onOpen} className="font-semibold underline underline-offset-2">{lang === "ar" ? "(اقرأها)" : "(read them)"}</button>
+              </>
+            )}
+          </label>
+        </div>
+      )}
       {(cantOrder || (sendErr && step === "details")) && <p role="alert" className="mb-2 text-center text-xs font-semibold text-rose-600">{cantOrder ? cantOrderText : sendErr}</p>}
       <button type="button" onClick={next} disabled={sending || blocked} aria-disabled={sending || blocked} aria-busy={sending} className={`${s.cta} ${blocked ? "disabled:cursor-not-allowed disabled:opacity-40 disabled:saturate-0" : "disabled:cursor-wait disabled:opacity-70"}`} style={s.ctaStyle}>
         <span>{step === "cart" ? checkoutWord || w.checkout : sending ? w.placing : `${w.place} – ${amount(total)}`}</span>

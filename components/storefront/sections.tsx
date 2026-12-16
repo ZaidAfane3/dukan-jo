@@ -1044,8 +1044,37 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
 /* The basket's entry for a product (its id, "id|size", "id~colour|size"): basketKeys.ts */
 export { basketKey } from "./basketKeys";
 
-export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask, buyNow, hide = [] }: {
+/* «مشاركة» / "Share" (product page; the merchant can switch it off in the designer): the phone's own share sheet where
+   there is one, otherwise the page's address is copied and it says so for a moment. Not in the designer (nothing to share). */
+function ShareButton({ name, ctx, className = "" }: { name: string; ctx: Ctx; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const ar = ctx.lang === "ar";
+  const share = async () => {
+    if (ctx.design || !ctx.interactive) return;
+    const url = window.location.href;
+    if (typeof navigator.share === "function") {
+      try { await navigator.share({ title: name, url }); } catch { /* he closed the sheet */ }
+      return;
+    }
+    try { await navigator.clipboard.writeText(url); setCopied(true); } catch { /* no clipboard: nothing to say */ }
+  };
+  return (
+    <button type="button" onClick={share} className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${className}`}>
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></svg>
+      <span aria-live="polite">{copied ? (ar ? "تم نسخ الرابط" : "Link copied") : ar ? "مشاركة" : "Share"}</span>
+    </button>
+  );
+}
+
+export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask, buyNow, hide = [], few }: {
   p: StoreProduct; ctx: Ctx; onBack: () => void; look?: ProductPageStyle; fd?: FreeDelivery; pickup?: boolean;
+  /* «بقي N فقط» / "Only N left" at this many or fewer (productPage.few; none: 5; 0: never) */
+  few?: number;
   /* the parts of the page the merchant switched off in the designer */
   hide?: ProductPagePart[];
   /* the store's sections: the promises of its perks section (delivery, returns...) show on the page too, in the merchant's own words */
@@ -1074,7 +1103,9 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const sizeLeft = chosen ? (!sized || size ? lineStock(p, size, chosen.id) : chosen.quantity) : sized && size ? p.sizes?.find((z) => z.name === size)?.quantity ?? 0 : p.quantity;
   const out = chosen || (sized && size) ? sizeLeft <= 0 : p.quantity <= 0;
   const unlimited = !sized && (!!p.unlimited || p.quantity >= UNLIMITED_STOCK);
-  const low = !out && !unlimited && sizeLeft <= 5;
+  /* «بقي N فقط» / "Only N left": at his number or fewer (productPage.few; none: 5; 0: never), from the stock he keeps */
+  const fewAt = few ?? 5;
+  const low = !out && !unlimited && fewAt > 0 && sizeLeft <= fewAt;
   /* a colour that has none left (of the size chosen): its swatch is crossed out */
   const colourGone = (c: StoreColour) => (sized ? (size ? (c.sizes?.[size] ?? 0) : c.quantity) <= 0 : !unlimited && c.quantity <= 0);
   const inBasket = (sized && !size) || (coloured && !chosen) ? 0 : ctx.qty[basketKey(p.id, size, chosen?.id)] ?? 0;
@@ -1482,13 +1513,16 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
             {colourPicker && <div className="mt-6">{colourPicker}</div>}
             {sizePicker && <div className={colourPicker ? "mt-5" : "mt-6"}>{sizePicker}</div>}
             <div className="mt-6">{buy}</div>
-            {askHref && !hide.includes("ask") && (
-              <div className={`mt-3 ${luxe ? "text-center" : ""}`}>
-                <a href={askHref} target="_blank" rel="noreferrer" className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""}`}>
-                  {icons.whatsapp}
-                  {w.ask}
-                  <span className="sr-only">({copy[ctx.lang].newTab})</span>
-                </a>
+            {((askHref && !hide.includes("ask")) || !hide.includes("share")) && (
+              <div className={`mt-3 flex flex-wrap items-center gap-x-6 ${luxe ? "justify-center" : ""}`}>
+                {askHref && !hide.includes("ask") && (
+                  <a href={askHref} target="_blank" rel="noreferrer" className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""}`}>
+                    {icons.whatsapp}
+                    {w.ask}
+                    <span className="sr-only">({copy[ctx.lang].newTab})</span>
+                  </a>
+                )}
+                {!hide.includes("share") && <ShareButton name={p.name} ctx={ctx} className={editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""} />}
               </div>
             )}
             {perkList && !hide.includes("perks") && <div className={editorial ? "mt-6 border-t border-sf-text/15 pt-6" : "mt-6"}>{perkList}</div>}

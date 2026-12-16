@@ -11,9 +11,12 @@ export type BlockPage = (typeof blockPages)[number];
 export const textKeys = ["search", "viewAll", "allFilter", "noProducts", "back", "catEmpty", "searchNone", "notFound", "notFoundText", "doneTitle", "doneText", "addToCart", "checkout"] as const;
 /** The parts of the product page and of the cart a merchant can switch off: the "Ask about this product" button, the
     delivery and payment boxes, "You may also like"; the cart's suggestions and its coupon box */
-export const productPageParts = ["ask", "perks", "also"] as const;
+export const productPageParts = ["ask", "perks", "also", "share"] as const;
 export type ProductPagePart = (typeof productPageParts)[number];
 export const cartParts = ["suggest", "coupon"] as const;
+/** What happens when a shopper presses "Add to cart" (StorefrontConfig.cart.after) */
+export const cartAfters = ["box", "open", "stay"] as const;
+export type CartAfter = (typeof cartAfters)[number];
 export type CartPart = (typeof cartParts)[number];
 export type TextKey = (typeof textKeys)[number];
 export type StoreTexts = Record<TextKey, Bi>;
@@ -410,11 +413,17 @@ export type StorefrontConfig = {
     addColor?: string;
   };
   /* How the basket looks (see Cart.tsx). A design saved before it was kept has none: the side panel. */
-  cart?: { style: CartStyle; /* the parts of the cart he switched off (none: all show) */ off?: CartPart[] };
+  /* after: what happens when a shopper presses "Add to cart" ("box": a small "Added to your cart" box with "View cart",
+     the default; "open": the cart opens; "stay": only the button changes, as before). terms: a tick box «أوافق على
+     الشروط» the shopper must tick before placing the order (off unless he turns it on), with his own words (empty: the
+     store's own) and the page of his it opens (an info page id; none: no link) */
+  cart?: { style: CartStyle; /* the parts of the cart he switched off (none: all show) */ off?: CartPart[]; after?: CartAfter; terms?: boolean; termsText?: Bi; termsPage?: number };
   /* How the page of a product looks (see ProductPage in sections.tsx). A design saved before it was kept has none: the classic page. */
   /* buyNow: a «اشترِ الآن» / "Buy it now" button under the add button (off unless he turns it on), with his own words
      for it (empty: the store's own "Buy it now"); off: the parts of the product page he switched off (none: all show) */
-  productPage?: { style: ProductPageStyle; buyNow?: boolean; buyNowText?: Bi; off?: ProductPagePart[] };
+  /* few: «بقي N فقط» / "Only N left" under the price when the product (its chosen size or colour) has this many or fewer
+     in stock (none: 5, as before it could be set; 0: never said). It comes from the stock he keeps, nothing invented. */
+  productPage?: { style: ProductPageStyle; buyNow?: boolean; buyNowText?: Bi; off?: ProductPagePart[]; few?: number };
   /* The blocks of the store's other pages, each list its own (the home page's are `sections`): shown under the product on
      a product page, under the products of a category page, and under the results of a search. Built in the designer
      like the home page's blocks. A design saved before has none. */

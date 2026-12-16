@@ -74,7 +74,7 @@ function merge(s: Partial<StorefrontConfig>): StorefrontConfig {
     announcement: mergeAnnouncement(s.announcement),
     pageBackground: { ...defaultConfig.pageBackground, ...s.pageBackground },
     cards: { ...defaultConfig.cards, ...s.cards },
-    cart: { style: s.cart?.style ?? defaultConfig.cart?.style ?? "drawer", ...(Array.isArray(s.cart?.off) && s.cart.off.length ? { off: s.cart.off } : {}) },
+    cart: (({ off, ...rest }) => ({ ...rest, style: s.cart?.style ?? defaultConfig.cart?.style ?? "drawer", ...(Array.isArray(off) && off.length ? { off } : {}) }))(s.cart ?? ({} as NonNullable<typeof s.cart>)),
     productPage: (({ off, ...rest }) => ({ ...rest, style: s.productPage?.style ?? defaultConfig.productPage?.style ?? "classic", ...(Array.isArray(off) && off.length ? { off } : {}) }))(s.productPage ?? ({} as NonNullable<typeof s.productPage>)),
     /* the shoppers' filters and sorting (filters.ts); none saved: the default, both on with every filter */
     categoryPage: { ...defaultConfig.categoryPage, ...s.categoryPage },

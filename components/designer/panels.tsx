@@ -2981,7 +2981,7 @@ const pageWordKeys: Partial<Record<StorePage, TextKey[]>> = {
   thanks: ["doneTitle", "doneText"],
   notFound: ["notFound", "notFoundText", "back"],
 };
-const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" | "blocks" | "noBlocks" | "noBlocksText" | "doneTextHint" | "backHint" | "shows" | "addHint" | ProductPagePart | CartPart, string> & Partial<Record<TextKey, string>>> = {
+const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" | "blocks" | "noBlocks" | "noBlocksText" | "doneTextHint" | "backHint" | "shows" | "addHint" | "few" | "fewHint" | "fewAt" | "after" | "afterBox" | "afterOpen" | "afterStay" | "afterHint" | "terms" | "termsHint" | "termsText" | "termsDefault" | "termsPage" | "termsNone" | ProductPagePart | CartPart, string> & Partial<Record<TextKey, string>>> = {
   en: {
     title: "This page's words",
     empty: "Leave a box empty to use your store's own words.",
@@ -2996,6 +2996,21 @@ const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" |
     addToCart: "'Add to cart' button",
     checkout: "'Checkout' button",
     shows: "What this page shows",
+    share: "'Share' button",
+    few: "Say «Only a few left» when stock is low",
+    fewHint: "Shows «Only 3 left» under the price when this many or fewer are in stock. It uses the stock you keep on each product.",
+    fewAt: "Say it at this many or fewer",
+    after: "After «Add to cart»",
+    afterBox: "A small «Added to your cart» box",
+    afterOpen: "The cart opens",
+    afterStay: "Only the button changes",
+    afterHint: "When a customer adds a product from a product card or its page.",
+    terms: "«I agree to the terms» box",
+    termsHint: "Customers must tick it before they place the order.",
+    termsText: "Its words",
+    termsDefault: "I agree to the store's terms and policies",
+    termsPage: "Page it opens (optional)",
+    termsNone: "No link",
     ask: "'Ask about this product' button",
     perks: "Delivery and payment boxes",
     also: "'You may also like'",
@@ -3023,6 +3038,21 @@ const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" |
     addToCart: "زر «أضف إلى السلة»",
     checkout: "زر «إتمام الطلب»",
     shows: "ما تعرضه هذه الصفحة",
+    share: "زر «مشاركة»",
+    few: "عرض «بقيت كمية قليلة» عند قلة المخزون",
+    fewHint: "تظهر «بقي 3 فقط» تحت السعر عندما يكون في المخزون هذا العدد أو أقل. تعتمد على المخزون الذي تحفظه لكل منتج.",
+    fewAt: "تظهر عند هذا العدد أو أقل",
+    after: "بعد «أضف إلى السلة»",
+    afterBox: "مربع صغير «أُضيف إلى سلتك»",
+    afterOpen: "تُفتح السلة",
+    afterStay: "يتغير الزر فقط",
+    afterHint: "عندما يضيف العميل منتجًا من بطاقته أو من صفحته.",
+    terms: "مربع «أوافق على الشروط»",
+    termsHint: "على العميل أن يحدده قبل إرسال الطلب.",
+    termsText: "كلماته",
+    termsDefault: "أوافق على شروط المتجر وسياساته",
+    termsPage: "الصفحة التي يفتحها (اختياري)",
+    termsNone: "بلا رابط",
     ask: "زر «اسأل عن هذا المنتج»",
     perks: "مربعات التوصيل والدفع",
     also: "«قد يعجبك أيضًا»",
@@ -3092,6 +3122,8 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
   const productOff = draft.config.productPage?.off ?? [];
   const cartOff = draft.config.cart?.off ?? [];
   const setProductOff = (part: ProductPagePart, on: boolean) => update((d) => { const was = d.config.productPage?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; const { off: _was, ...rest } = d.config.productPage ?? { style: "classic" as const }; void _was; return { ...d, config: { ...d.config, productPage: { ...rest, style: rest.style ?? "classic", ...(off.length ? { off } : {}) } } }; });
+  const setCart = (patch: Partial<NonNullable<StorefrontConfig["cart"]>>) => update((d) => ({ ...d, config: { ...d.config, cart: { ...d.config.cart, style: d.config.cart?.style ?? "drawer", ...patch } } }));
+  const setProductPage = (patch: Partial<NonNullable<StorefrontConfig["productPage"]>>) => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", ...patch } } }));
   const setCartOff = (part: CartPart, on: boolean) => update((d) => { const was = d.config.cart?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; return { ...d, config: { ...d.config, cart: { style: d.config.cart?.style ?? "drawer", ...(off.length ? { off } : {}) } } }; });
   return (
     <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">
@@ -3160,7 +3192,47 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
           {page === "product"
             ? productPageParts.map((part) => <Toggle key={part} on={!productOff.includes(part)} onChange={(on) => setProductOff(part, on)} label={w[part]} />)
             : cartParts.map((part) => <Toggle key={part} on={!cartOff.includes(part)} onChange={(on) => setCartOff(part, on)} label={w[part]} />)}
+          {page === "product" && (
+            /* «بقي N فقط» / "Only N left": from the stock he keeps, said at his number or fewer (productPage.few) */
+            <div className="mt-2 space-y-2 border-t border-fg/10 pt-3">
+              <Toggle on={draft.config.productPage?.few !== 0} onChange={(on) => setProductPage({ few: on ? 5 : 0 })} label={w.few} />
+              <p className="text-xs text-muted">{w.fewHint}</p>
+              {draft.config.productPage?.few !== 0 && (
+                <Field label={w.fewAt}>
+                  <input type="number" inputMode="numeric" min={1} max={50} value={draft.config.productPage?.few ?? 5} onChange={(e) => { const n = Math.round(Number(latin(e.target.value))); if (n >= 1 && n <= 50) setProductPage({ few: n }); }} dir="ltr" className={`${input} h-11 w-28`} />
+                </Field>
+              )}
+            </div>
+          )}
+          {page === "cart" && (
+            <div className="mt-2 space-y-2 border-t border-fg/10 pt-3">
+              {/* «أوافق على الشروط» / "I agree to the terms": a tick box the customer must tick before placing the order */}
+              <Toggle on={!!draft.config.cart?.terms} onChange={(terms) => setCart({ terms })} label={w.terms} />
+              <p className="text-xs text-muted">{w.termsHint}</p>
+              {draft.config.cart?.terms && (
+                <>
+                  <Field label={w.termsText}>
+                    <input value={draft.config.cart?.termsText?.[lang] ?? ""} onChange={(e) => { const v = e.target.value; update((d) => ({ ...d, config: { ...d.config, cart: { ...d.config.cart, style: d.config.cart?.style ?? "drawer", termsText: { en: "", ar: "", ...d.config.cart?.termsText, [lang]: v } } } })); }} placeholder={w.termsDefault} maxLength={200} className={`${input} h-11`} />
+                    <CharCount value={draft.config.cart?.termsText?.[lang] ?? ""} max={200} />
+                  </Field>
+                  <Field label={w.termsPage}>
+                    <select value={draft.config.cart?.termsPage ?? ""} onChange={(e) => setCart({ termsPage: e.target.value ? Number(e.target.value) : undefined })} className={`${input} h-11`}>
+                      <option value="">{w.termsNone}</option>
+                      {(draft.pages ?? loadInfoPages()).filter((pg) => pg.published).map((pg) => (
+                        <option key={pg.id} value={pg.id}>{pg.title[lang] || pg.title[lang === "ar" ? "en" : "ar"]}</option>
+                      ))}
+                    </select>
+                  </Field>
+                </>
+              )}
+            </div>
+          )}
         </div>
+      )}
+      {page === "cart" && (
+        <Part lang={lang} label={w.after} hint={w.afterHint}>
+          <Seg value={draft.config.cart?.after ?? "box"} cols={1} onChange={(after) => setCart({ after })} options={[{ key: "box", label: w.afterBox }, { key: "open", label: w.afterOpen }, { key: "stay", label: w.afterStay }]} />
+        </Part>
       )}
       {keys.length > 0 && (
         <div className="space-y-4">
