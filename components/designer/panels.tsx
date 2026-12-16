@@ -3128,6 +3128,8 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
   const photos = list.filter((b) => b.kind === "image").length;
   /* the picture just chosen is cropped in its own card; the cover shows each cut as he moves it */
   const [crop, setCrop] = useState<Cropping | null>(null);
+  /* a video just added opens at once, ready for its link */
+  const [newVideo, setNewVideo] = useState<number | null>(null);
 
   /* the cover as it is now: a picture is read for a moment, and what he changed meanwhile must stay (see SlidesForm) */
   const latest = useRef(settings);
@@ -3170,7 +3172,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
                 {b.kind === "video" && <svg viewBox="0 0 44 28" className="h-full w-full" aria-hidden><path d="M18 9l9 5-9 5z" fill="#fff" /></svg>}
               </span>
             }
-            force={crop?.i === i}
+            force={crop?.i === i || newVideo === i}
             onRemove={list.length > 1 ? () => set(list.filter((_, j) => j !== i)) : undefined}
             removeLabel={t.removeBg}
           >
@@ -3261,7 +3263,7 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
             {t.addColor}
           </button>
           {/* a YouTube or Vimeo video behind the cover's words */}
-          <button type="button" disabled={list.length >= 6} onClick={() => { set([...list, { kind: "video", color: "", image: "", video: "" }]); showSlide(id, list.length); }} className="flex items-center gap-2 rounded-xl border border-dashed border-primary/60 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5 disabled:cursor-not-allowed disabled:border-fg/20 disabled:text-muted disabled:hover:bg-transparent">
+          <button type="button" disabled={list.length >= 6} onClick={() => { set([...list, { kind: "video", color: "", image: "", video: "" }]); setNewVideo(list.length); showSlide(id, list.length); }} className="flex items-center gap-2 rounded-xl border border-dashed border-primary/60 px-4 py-2.5 text-sm font-semibold text-primary transition hover:bg-primary/5 disabled:cursor-not-allowed disabled:border-fg/20 disabled:text-muted disabled:hover:bg-transparent">
             {ic.plus}
             {heroVideoT[lang].add}
           </button>
