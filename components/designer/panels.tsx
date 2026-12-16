@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, defaultConfig, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newContact, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, defaultConfig, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -29,6 +29,7 @@ import { Blocked, ColorPicker, Field, input, SecondsPicker, Toggle } from "./con
 
 /* the reason a setting is greyed out (see Blocked), in his language */
 const why = (lang: Lang, ar: string, en: string) => (lang === "ar" ? ar : en);
+import { videoOf } from "../storefront/video";
 import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
@@ -81,6 +82,7 @@ const ic = {
     banners: <svg {...icon}><rect x="3" y="4" width="18" height="16" rx="2.500" /><path d="M7 14h6M7 10h9" /></svg>,
     chips: <svg {...icon}><rect x="3" y="6" width="8" height="5" rx="2.500" /><rect x="13" y="6" width="8" height="5" rx="2.500" /><rect x="7" y="13" width="10" height="5" rx="2.500" /></svg>,
     newsletter: <svg {...icon}><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m3.500 7 8.500 6 8.500-6" /></svg>,
+    video: <svg {...icon}><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m10 9 5 3-5 3z" /></svg>,
     contact: <svg {...icon}><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" /><path d="M7 9h10M7 12.500h6" /></svg>,
     ribbon: <svg {...icon}><rect x="2.500" y="8" width="19" height="8" rx="1.500" /><path d="M7 12h.01M12 12h.01M17 12h.01" /></svg>,
     collection: <svg {...icon}><path d="M12 17v5M8 3h8l-1 6 3 3v2H6v-2l3-3-1-6Z" /></svg>,
@@ -101,6 +103,38 @@ const cartT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<Ca
     title: "تصميم السلة",
     hint: "شكل السلة وإتمام الطلب عندما يفتحها العميل. تستخدم ألوانك وخطوطك.",
     kinds: { drawer: ["لوحة جانبية", "بطاقات ناعمة وخطوتان"], editorial: ["مؤسسو بسطة", "حادة وبأحرف صغيرة"], luxe: ["مِسك", "صفحة كاملة، الملخص بجانب المنتجات"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
+  },
+};
+
+/* «فيديو» / "Video": its settings' words */
+const videoT = {
+  en: {
+    hint: "Upload your video to YouTube or Vimeo, then paste its link here. It plays inside your store.",
+    link: "Video link",
+    linkHint: "A YouTube link (also Shorts) or a Vimeo link.",
+    bad: "This isn't a YouTube or Vimeo video link. Copy the link from the video's page.",
+    play: "How it plays",
+    press: "When the customer presses play (with sound)",
+    quiet: "By itself, muted and on repeat (no controls)",
+    ratio: "Shape",
+    wide: "Wide 16:9",
+    standard: "Classic 4:3",
+    tall: "Tall 9:16",
+    text: "Text under the title (optional)",
+  },
+  ar: {
+    hint: "ارفع الفيديو على يوتيوب أو فيميو، ثم الصق رابطه هنا. يعمل داخل متجرك.",
+    link: "رابط الفيديو",
+    linkHint: "رابط من يوتيوب (والشورتس أيضًا) أو من فيميو.",
+    bad: "هذا ليس رابط فيديو من يوتيوب أو فيميو. انسخ الرابط من صفحة الفيديو.",
+    play: "طريقة التشغيل",
+    press: "عندما يضغط العميل تشغيل (مع الصوت)",
+    quiet: "وحده، بلا صوت وبتكرار (بلا أزرار)",
+    ratio: "الشكل",
+    wide: "عريض 16:9",
+    standard: "كلاسيكي 4:3",
+    tall: "طولي 9:16",
+    text: "النص تحت العنوان (اختياري)",
   },
 };
 
@@ -1402,6 +1436,7 @@ function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig
   if (type === "chips") return newChips(newId("chips"), shop);
   if (type === "newsletter") return newNewsletter(newId("newsletter"));
   if (type === "contact") return newContact(newId("contact"));
+  if (type === "video") return newVideo(newId("video"));
   const base = defaultConfig.sections.find((s) => s.type === type);
   const copy = base ? (JSON.parse(JSON.stringify(base)) as SectionConfig) : (null as never);
   copy.id = newId(type);
@@ -1646,6 +1681,7 @@ const blockInfo: Record<SectionType, { en: string; ar: string; words: string }> 
   banners: { en: "Big promo pictures with a title and a button", ar: "صور ترويجية كبيرة بعنوان وزر", words: "promo banner ad advertisement campaign بنر بانر إعلان ترويج حملة" },
   ribbon: { en: "A dark strip of short words that scroll", ar: "شريط داكن بكلمات قصيرة متحركة", words: "marquee ticker strip band words scrolling شريط كلمات متحرك نوتات" },
   chips: { en: "Colored quick buttons for your categories", ar: "أزرار سريعة ملوّنة لأقسامك", words: "buttons tags pills categories quick links أزرار وسوم أقسام روابط سريعة" },
+  video: { en: "A YouTube or Vimeo video, from its link", ar: "فيديو من يوتيوب أو فيميو، من رابطه", words: "video youtube vimeo movie clip film reel play فيديو يوتيوب فيميو مقطع فلم تشغيل ريلز" },
   contact: { en: "A form customers fill to send you a message", ar: "نموذج يملؤه العملاء ليرسلوا لك رسالة", words: "contact form message enquiry inquiry question email us get in touch تواصل اتصل نموذج رسالة استفسار سؤال راسلنا" },
   newsletter: { en: "An email box so customers can subscribe", ar: "خانة بريد ليشترك العملاء", words: "newsletter subscribe email signup mailing list نشرة اشتراك بريد إيميل قائمة بريدية" },
 };
@@ -1673,6 +1709,7 @@ function BlockSketch({ type }: { type: SectionType }) {
     banners: <><rect x="4" y="8" width="35" height="32" rx="4" className={mid} /><rect x="41" y="8" width="35" height="32" rx="4" className="fill-current opacity-25" /><rect x="8" y="26" width="18" height="3" rx="1.5" className={accent} /><rect x="8" y="32" width="11" height="4" rx="2" className={accent} /><rect x="45" y="26" width="18" height="3" rx="1.5" className={accent} /><rect x="45" y="32" width="11" height="4" rx="2" className={accent} /></>,
     ribbon: <><rect x="0" y="16" width="80" height="16" className="fill-fg/80" />{[6, 30, 54].map((x) => <rect key={x} x={x} y="22" width="16" height="4" rx="2" className="fill-lavender" />)}{[25, 49].map((x) => <circle key={x} cx={x} cy="24" r="1.5" className="fill-lavender opacity-70" />)}</>,
     chips: <>{[[4, 14, "fill-pink-300"], [26, 18, "fill-violet-300"], [48, 12, "fill-amber-300"], [16, 16, "fill-emerald-300"], [38, 20, "fill-sky-300"]].map(([x, w, c], i) => <rect key={i} x={x as number} y={i < 3 ? 12 : 27} width={(w as number) + 6} height="10" rx="5" className={c as string} />)}</>,
+    video: <><rect x="8" y="6" width="64" height="36" rx="5" className="fill-current opacity-20" /><path d="M35 16 48 24 35 32Z" className={accent} /></>,
     contact: <><rect x="20" y="4" width="40" height="4" rx="2" className={accent} /><rect x="14" y="12" width="25" height="7" rx="2" className="fill-current opacity-20" /><rect x="41" y="12" width="25" height="7" rx="2" className="fill-current opacity-20" /><rect x="14" y="22" width="52" height="12" rx="2" className="fill-current opacity-20" /><rect x="14" y="37" width="18" height="7" rx="3.5" className={accent} /></>,
     newsletter: <><rect x="4" y="6" width="72" height="36" rx="5" className="fill-current opacity-20" /><rect x="22" y="12" width="36" height="4" rx="2" className={accent} /><rect x="14" y="24" width="36" height="9" rx="4.5" className="fill-card" /><rect x="52" y="24" width="14" height="9" rx="4.5" className={accent} /></>,
   };
@@ -2014,6 +2051,26 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     body = <ChipsForm lang={lang} s={s} onChange={onChange} />;
   } else if (s.type === "newsletter") {
     body = <NewsletterForm lang={lang} s={s} onChange={onChange} text={text} />;
+  } else if (s.type === "video") {
+    const set = (patch: Partial<Extract<SectionConfig, { type: "video" }>["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
+    const vw = videoT[lang];
+    const link = s.settings.link ?? "";
+    body = (
+      <>
+        <p className="text-xs leading-relaxed text-muted">{vw.hint}</p>
+        <Field label={vw.link} error={link.trim() && !videoOf(link) ? vw.bad : undefined} hint={vw.linkHint}>
+          <input value={link} onChange={(e) => set({ link: e.target.value })} placeholder="https://www.youtube.com/watch?v=…" dir="ltr" inputMode="url" maxLength={300} className={`${input} h-11`} />
+        </Field>
+        <Part lang={lang} label={vw.play}>
+          <Seg value={s.settings.quiet ? "quiet" : "press"} cols={1} onChange={(v) => set({ quiet: v === "quiet" })} options={[{ key: "press", label: vw.press }, { key: "quiet", label: vw.quiet }]} />
+        </Part>
+        <Part lang={lang} label={vw.ratio}>
+          <Seg value={s.settings.ratio ?? "wide"} cols={3} onChange={(ratio) => set({ ratio })} options={[{ key: "wide", label: vw.wide }, { key: "standard", label: vw.standard }, { key: "tall", label: vw.tall }]} />
+        </Part>
+        {text(s.settings.title, (title) => set({ title }), t.form.title, false, "title", titleLook)}
+        {text(s.settings.text, (v) => set({ text: v }), vw.text, true, "text")}
+      </>
+    );
   } else if (s.type === "contact") {
     const set = (patch: Partial<Extract<SectionConfig, { type: "contact" }>["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
     const cw = contactT[lang];

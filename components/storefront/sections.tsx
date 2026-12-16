@@ -14,6 +14,7 @@ import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostW
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
 import { categoryOfLink } from "./categoryLinks";
+import { videoEmbed, videoOf } from "./video";
 import { sizeOrder } from "../sizeOrder";
 import { productCount, searchCopy } from "./search";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
@@ -3456,6 +3457,60 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   );
 }
 
+/* ---------------- Video: a YouTube or Vimeo video from its link ----------------
+   «فيديو» / "Video" (storefront/video.ts). It plays by itself, muted and on a loop (quiet), or when the visitor presses
+   play. A link the store can't play shows nothing to customers; the designer shows an empty frame that says so. In the
+   designer the player does not take the clicks, so the block can still be picked. */
+const videoWords = {
+  en: { none: "Paste a YouTube or Vimeo link in this element's settings", title: "Video" },
+  ar: { none: "الصق رابط فيديو من يوتيوب أو فيميو في إعدادات هذا العنصر", title: "فيديو" },
+};
+
+function VideoBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "video" }>["settings"]; ctx: Ctx }) {
+  const l = ctx.lang;
+  const v = videoOf(s.link);
+  /* his words in the page's language only (empty: none) */
+  const title = s.title?.[l]?.trim() ?? "";
+  const text = s.text?.[l]?.trim() ?? "";
+  if (!v && !ctx.design) return null;
+  const ratio = s.ratio === "tall" ? "9 / 16" : s.ratio === "standard" ? "4 / 3" : "16 / 9";
+  return (
+    <section className={section(ctx.compact)}>
+      {(title || (ctx.design && !text)) && (
+        <Pick ctx={ctx} id={id} field="title" block>
+          <h2 className="mb-2 text-center font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(30, ctx.compact) }}><Say>{title}</Say></h2>
+        </Pick>
+      )}
+      {text && (
+        <Pick ctx={ctx} id={id} field="text" block>
+          <p data-sub className="mx-auto mb-4 max-w-2xl whitespace-pre-line text-center text-sm opacity-75"><Say>{text}</Say></p>
+        </Pick>
+      )}
+      <div className={`relative mx-auto w-full overflow-hidden rounded-[var(--sf-r2)] bg-sf-text/[0.06] ${s.ratio === "tall" ? "max-w-sm" : ""}`} style={{ aspectRatio: ratio }}>
+        {v ? (
+          <iframe
+            key={`${v.site}:${v.id}:${s.quiet ? 1 : 0}`}
+            src={videoEmbed(v, !!s.quiet)}
+            title={title || videoWords[l].title}
+            loading="lazy"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            className={`absolute inset-0 h-full w-full border-0 ${ctx.design ? "pointer-events-none" : ""}`}
+          />
+        ) : (
+          <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm font-semibold opacity-60">
+            <span className="inline-flex flex-col items-center gap-2">
+              <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m10 9 5 3-5 3z" /></svg>
+              {videoWords[l].none}
+            </span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /* ---------------- Contact form: name, email or phone, and a message ----------------
    «نموذج تواصل» / "Contact form". On the public store the message goes to Bastah's server for the merchant (POST
    /api/public/store/<link>/contact, server/storeContact.ts): it lands in his bell and his email. A hidden field and the
@@ -3743,8 +3798,8 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
 }
 
 const sectionNames = {
-  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Pinned products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words ribbon", chips: "Colored chips", newsletter: "Newsletter", contact: "Contact form" },
-  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات ثابتة", slides: "صور متحركة", tiles: "معرض صور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل" },
+  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Pinned products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words ribbon", chips: "Colored chips", newsletter: "Newsletter", contact: "Contact form", video: "Video" },
+  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات ثابتة", slides: "صور متحركة", tiles: "معرض صور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو" },
 };
 
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
@@ -3791,6 +3846,8 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
         return <Newsletter id={s.id} s={s.settings} ctx={ctx} />;
       case "contact":
         return <Contact id={s.id} s={s.settings} ctx={ctx} />;
+      case "video":
+        return <VideoBlock id={s.id} s={s.settings} ctx={ctx} />;
       case "collection":
         return <Collection s={s.settings} ctx={ctx} />;
       case "reviews":
