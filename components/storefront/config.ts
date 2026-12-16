@@ -442,6 +442,9 @@ export type StorefrontConfig = {
     showLinks: boolean;
     showContact: boolean;
     showSocial: boolean;
+    /* «زر العودة للأعلى» / "Back to top button": a small round arrow at the bottom corner of every page once the shopper
+       has scrolled down, that takes him back to the top (none: off) */
+    backToTop?: boolean;
     /* the merchant's own links, shown with the pages of the store */
     tabs?: FooterTab[];
     /* the columns of the footer, in their order (see footerColumns) */

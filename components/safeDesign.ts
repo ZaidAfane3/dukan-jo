@@ -414,7 +414,7 @@ const top: Top = {
   /* shoppers' filters and sorting on the category page (storefront/filters.ts) */
   categoryPage: obj({ filters: bool, sort: bool, show: list(oneOf(...FILTER_KEYS), FILTER_KEYS.length), titleSize: num(CATEGORY_TITLE.min, CATEGORY_TITLE.max, true), titleAlign: oneOf("start", "center"), rows: oneOf("center", "start") }),
   footer: obj({
-    showLogo: bool, showLinks: bool, showContact: bool, showSocial: bool, tabs: list(tab, 30), columns: list(column, 12),
+    showLogo: bool, showLinks: bool, showContact: bool, showSocial: bool, backToTop: bool, tabs: list(tab, 30), columns: list(column, 12),
     /* an older save may have bigger sizes: they come down to FOOTER_SIZES */
     sizes: obj({ title: num(...FOOTER_SIZES.title), text: num(...FOOTER_SIZES.text), name: num(...FOOTER_SIZES.name) }),
     labels: obj({ pages: bi(80), contact: bi(80), follow: bi(80), licenses: bi(80) }, () => ({ pages: E(), contact: E(), follow: E(), licenses: E() })),

@@ -1806,6 +1806,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
       <Footer signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
+      {config.footer.backToTop && <BackToTop lang={lang} design={!!design} />}
+
       {menu && (
         /* the sidebar opens from the side its button is on (the end, when the name and the menu button sit there) */
         <div className={`absolute inset-0 z-30 flex ${nameEnd ? "justify-end" : ""}`} role="dialog" aria-modal="true" aria-label={c.menu}>
@@ -2397,4 +2399,37 @@ function NotFoundView({ lang, compact, config, onBack }: { lang: "en" | "ar"; co
 function StoreTabTitle({ title }: { title: string }) {
   usePageTitle(title);
   return null;
+}
+
+/* «زر العودة للأعلى» / "Back to top" (footer.backToTop): a round arrow that stays at the bottom corner on the end side
+   while the page scrolls (sticky at the very end of the store, so it takes no room), shown once the shopper has scrolled
+   down a screen; in the designer it always shows where it will be, and pressing it does nothing there */
+function BackToTop({ lang, design }: { lang: "ar" | "en"; design: boolean }) {
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    if (design) return;
+    const on = () => setDown(window.scrollY > 600);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, [design]);
+  const label = lang === "ar" ? "العودة إلى الأعلى" : "Back to top";
+  return (
+    <div className="pointer-events-none sticky bottom-0 z-40 h-0">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!design) window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        }}
+        aria-label={label}
+        title={label}
+        tabIndex={design || down ? 0 : -1}
+        aria-hidden={!design && !down}
+        className={`absolute bottom-4 end-4 grid h-11 w-11 place-items-center rounded-full border border-black/10 bg-[var(--sf-bg)] text-[var(--sf-text)] shadow-lg transition-opacity hover:opacity-90 ${design || down ? "pointer-events-auto opacity-100" : "opacity-0"}`}
+      >
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+      </button>
+    </div>
+  );
 }
