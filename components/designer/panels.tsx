@@ -3070,8 +3070,8 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
           <div key={i} onClickCapture={() => showSlide(id, i)} onFocusCapture={() => showSlide(id, i)}>
           <ItemCard
             lang={lang}
-            name={b.title?.[lang]?.trim() || (b.kind === "image" ? t.bgPicture : b.color ? t.bgColor : t.bgStoreColor)}
-            empty={t.bgPicture}
+            name={b.title?.[lang]?.trim() || `${b.kind === "image" ? t.bgPictureN : b.color ? t.bgColor : t.bgStoreColor} ${i + 1}`}
+            empty={`${t.bgPictureN} ${i + 1}`}
             icon={
               <span
                 aria-hidden
@@ -4719,14 +4719,14 @@ type BannersEl = Extract<SectionConfig, { type: "banners" }>;
 const listB = {
   en: {
     newTile: "New picture", tileName: "Name on the picture (Optional)", tileNamePh: "For example: Dresses", tilePic: "What shows in the frame",
-    newBanner: "New banner", bannerPic: "Banner picture", bannerEyebrowPh: "For example: SUMMER 2026", bannerTitlePh: "For example: New collection", bannerTextPh: "For example: Discover what is new in our store", bannerButtonPh: "For example: Shop now",
+    newBanner: "New banner", bannerN: "Banner", tileN: "Picture", bannerPic: "Banner picture", bannerEyebrowPh: "For example: SUMMER 2026", bannerTitlePh: "For example: New collection", bannerTextPh: "For example: Discover what is new in our store", bannerButtonPh: "For example: Shop now",
     newChip: "New button", chipPh: "For example: Summer sale",
     newLink: "New link", linkPh: "For example: Contact us", colPh: "For example: Help",
     examplePrefix: "For example:",
   },
   ar: {
     newTile: "صورة جديدة", tileName: "الاسم على الصورة (اختياري)", tileNamePh: "مثال: فساتين", tilePic: "ما يظهر في الإطار",
-    newBanner: "بنر جديد", bannerPic: "صورة البنر", bannerEyebrowPh: "مثال: صيف 2026", bannerTitlePh: "مثال: تشكيلة جديدة", bannerTextPh: "مثال: اكتشف الجديد في متجرنا", bannerButtonPh: "مثال: تسوّق الآن",
+    newBanner: "بنر جديد", bannerN: "بنر", tileN: "صورة", bannerPic: "صورة البنر", bannerEyebrowPh: "مثال: صيف 2026", bannerTitlePh: "مثال: تشكيلة جديدة", bannerTextPh: "مثال: اكتشف الجديد في متجرنا", bannerButtonPh: "مثال: تسوّق الآن",
     newChip: "زر جديد", chipPh: "مثال: تخفيضات الصيف",
     newLink: "رابط جديد", linkPh: "مثال: تواصل معنا", colPh: "مثال: المساعدة",
     examplePrefix: "مثال:",
@@ -4819,7 +4819,8 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
               key={x.key ?? i}
               lang={lang}
               name={x.label?.[lang]?.trim() || x.label?.[lang === "ar" ? "en" : "ar"]}
-              empty={listB[lang].newTile}
+              /* with no name of their own, numbered ("Picture 2"), so many look different in the list */
+              empty={`${listB[lang].tileN} ${i + 1}`}
               /* eslint-disable-next-line @next/next/no-img-element */
               icon={<img src={x.image} alt="" className="h-8 w-7 shrink-0 rounded-md object-cover ring-1 ring-black/10" />}
               extra={<StackArrows lang={lang} first={i === 0} last={i === items.length - 1} onMove={(d) => move(i, d)} />}
@@ -4930,7 +4931,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
           key={i}
           lang={lang}
           name={x.title?.[lang]?.trim() || x.title?.[lang === "ar" ? "en" : "ar"]}
-          empty={listB[lang].newBanner}
+          empty={`${listB[lang].bannerN} ${i + 1}`}
           icon={<span aria-hidden className="h-6 w-6 shrink-0 rounded-md ring-1 ring-black/10" style={{ background: x.variant === "card" ? x.bg || "#b9f3d0" : x.image ? `center / cover url(${x.image})` : "linear-gradient(135deg, #7a3ea1, #2f6fde)" }} />}
           onRemove={() => set(items.filter((_, j) => j !== i))}
           removeLabel={t.removeBanner}
