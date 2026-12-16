@@ -18,7 +18,8 @@ import { usePageTitle } from "./pageTitle";
 import { onServer } from "./merchantApi";
 import { loadSetup } from "./setup";
 import { storeUrl } from "./siteAddress";
-import { storeIsLive } from "./storefront/storage";
+import { loadConfig, storeIsLive } from "./storefront/storage";
+import { designLinksTo } from "./storefront/categoryLinks";
 import { plainToRich, richLength, richOf, richPlain, RICH_MAX, type RichBi, type RichDoc } from "./richDoc";
 import { docHtml, fillEditor, readEditor, readPastedHtml } from "./richText";
 import { EmptyState } from "./dash/EmptyState";
@@ -135,6 +136,8 @@ const copy = {
     cancel: "Cancel",
     delete: "Delete page",
     deleteAsk: "Delete this page? This cannot be undone.",
+    /* the links of his store design that lead to the page (menu test #5) */
+    linksHere: (names: string[], count: number) => `Your store design links to this page${names.length ? `: ${names.map((x) => `“${x}”`).join(", ")}` : count === 1 ? " (1 link)" : ` (${count} links)`}. After deleting it, change ${count === 1 ? "that link" : "those links"} in the store designer.`,
     deleteYes: "Yes, delete",
     errTitle: "Enter the page title",
     errContent: "Write some content for the page",
@@ -216,6 +219,7 @@ const copy = {
     cancel: "إلغاء",
     delete: "حذف الصفحة",
     deleteAsk: "هل تريد حذف هذه الصفحة؟ لا يمكن التراجع عن ذلك.",
+    linksHere: (names: string[], count: number) => `تصميم متجرك فيه روابط إلى هذه الصفحة${names.length ? `: ${names.map((x) => `«${x}»`).join("، ")}` : count === 1 ? " (رابط واحد)" : ` (${count} روابط)`}. بعد حذفها غيّر ${count === 1 ? "هذا الرابط" : "هذه الروابط"} من مصمم المتجر.`,
     deleteYes: "نعم، احذف",
     errTitle: "أدخل عنوان الصفحة",
     errContent: "اكتب محتوى للصفحة",
@@ -1206,6 +1210,16 @@ function Editor({
                   (asking ? (
                     <motion.div key="ask" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="mt-1.5 flex basis-full flex-wrap items-center gap-2 text-[12.5px] text-[#c0362c]">
                       <span>{c.deleteAsk}</span>
+                      {(() => {
+                        /* the links of his store design that lead here: he is told before it goes */
+                        let uses = { names: [] as string[], count: 0 };
+                        try {
+                          uses = designLinksTo(loadConfig(), (l) => l.trim() === `page:${draft.id}`, lang);
+                        } catch {
+                          /* no design kept in this browser */
+                        }
+                        return uses.count ? <span className="basis-full rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] font-semibold text-amber-800">{c.linksHere(uses.names, uses.count)}</span> : null;
+                      })()}
                       <button type="button" onClick={remove} className="h-8 rounded-full bg-[#c0362c] px-3 text-xs font-semibold text-white">{c.deleteYes}</button>
                       <button type="button" autoFocus onClick={() => setAsking(false)} className="h-8 rounded-full border border-dk-line px-3 text-xs font-semibold text-fg">{c.cancel}</button>
                     </motion.div>
