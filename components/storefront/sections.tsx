@@ -2097,7 +2097,11 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   const changes = bgs.some((b) => inLang(b.title, ctx.lang).trim() || inLang(b.subtitle, ctx.lang).trim() || inLang(b.button, ctx.lang).trim());
   const slideColor = (c: string) => c || primary;
   /* where the words sit (the middle by default, or at the bottom), how tall the cover is, and whether it reaches the page edges */
-  const pos = s.textPos ?? "center";
+  /* a picture can put the words in a spot of its own (none: the cover's spot) */
+  const pos = current.textPos ?? s.textPos ?? "center";
+  /* «تظليل الصور» / "Darken the pictures": off, a picture or video shows as it is, with no dark fade over it (the words keep
+     the colors he gave them; white by default) */
+  const shade = s.shade ?? true;
   const low = pos !== "center";
   const mid = pos === "bottom-center";
   /* a cover of normal height is only as tall as its words, so words "at the bottom" get some room to sink into (see min-h below) */
@@ -2147,7 +2151,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
                   style={{ width: "max(100cqw, 177.78cqh)", height: "max(100cqh, 56.25cqw)" }}
                 />
                 {/* a moving picture changes under the words, so its fade is deeper than a still picture's */}
-                <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.4) 45%, rgb(0 0 0 / 0.2))" : "linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.38))" }} />
+                {shade && <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.4) 45%, rgb(0 0 0 / 0.2))" : "linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.38))" }} />}
               </>
             )}
             {b.kind === "image" && b.image && (
@@ -2155,13 +2159,14 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img {...(i === 0 ? imgLoad : LATER_IMG)} {...pictureProps(b.image, PIC_SIZES.full)} alt="" className="h-full w-full object-cover" style={picFill(b.pos)} />
                 {/* a dark fade keeps the words readable; it is deepest on the side where the words sit */}
-                <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0.05))" : "linear-gradient(to top, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2))" }} />
+                {shade && <span className="absolute inset-0" style={{ background: low ? "linear-gradient(to top, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0.05))" : "linear-gradient(to top, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.2))" }} />}
               </>
             )}
           </span>
         ))}
         {/* the two soft circles belong to the usual cover; a tall, edge-to-edge or bottom-text cover stays clean */}
-        {!tall && !full && !low && (
+        {/* «دوائر خفيفة» / "Soft circles": he can take them off (default on) */}
+        {!tall && !full && !low && (s.orbs ?? true) && (
           <>
             <span aria-hidden className="sf-orb-a absolute -end-16 -top-20 -z-10 h-72 w-72 rounded-full bg-white/10" />
             <span aria-hidden className="sf-orb-b absolute -bottom-24 start-1/3 -z-10 h-64 w-64 rounded-full bg-white/10" />

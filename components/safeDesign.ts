@@ -206,7 +206,7 @@ const column: Spec = (v, i) => {
 type SettingsOf<T extends SectionType> = Extract<SectionConfig, { type: T }>["settings"];
 type Shapes = { [T in SectionType]: { [K in keyof Required<SettingsOf<T>>]: Spec } };
 
-const heroBg = obj({ kind: oneOf("color", "image", "video"), color, image: pic, video: text(300), pos, title: bi(), subtitle: para, button: bi(), link }, () => ({ kind: "color", color: "", image: "" }));
+const heroBg = obj({ kind: oneOf("color", "image", "video"), color, image: pic, video: text(300), pos, title: bi(), subtitle: para, button: bi(), link, textPos: oneOf("center", "bottom-start", "bottom-center") }, () => ({ kind: "color", color: "", image: "" }));
 const sizesOf = (...keys: string[]) => obj(Object.fromEntries(keys.map((k) => [k, size])));
 const colorsOf = (...keys: string[]) => obj(Object.fromEntries(keys.map((k) => [k, color])));
 const stylesOf = (...keys: string[]) => obj(Object.fromEntries(keys.map((k) => [k, textStyle])));
@@ -217,7 +217,7 @@ const shapes: Shapes = {
     layout: oneOf("banner", "split", "pop", "orbit"), photo: pic, photoSide: oneOf("start", "end"), photo2: pic, link, link2: link,
     photoPos: pos, photo2Pos: pos, sticker: bi(), accentWord: bi(), popColors: colorsOf("accent", "blob", "sticker"), eyebrow: bi(),
     price: text(60), size: bi(), button2: bi(), panelColor: color, fullWidth: bool, textPos: oneOf("center", "bottom-start", "bottom-center"),
-    height: oneOf("normal", "tall"), box: obj({ width: num(320, 1600, true), height: num(160, 900, true), unlinked: bool }), titleFont: heroFont, cardIds: list(productId, 24),
+    height: oneOf("normal", "tall"), shade: bool, orbs: bool, box: obj({ width: num(320, 1600, true), height: num(160, 900, true), unlinked: bool }), titleFont: heroFont, cardIds: list(productId, 24),
     cardLook: obj({ arrange: oneOf("fan", "row", "single"), frame: oneOf("card", "bare"), shape: oneOf("portrait", "square", "round"), showName: bool }),
     styles: stylesOf("title", "subtitle", "eyebrow"),
     colors: colorsOf("title", "subtitle", "eyebrow", "price", "detail", "button"),

@@ -494,6 +494,11 @@ const popT = {
     sizeUnlinked: "Separate: each one changes on its own",
     sizeAuto: "Back to the automatic size",
     heroFullWidth: "Full page width",
+    heroShade: "Darken the pictures",
+    heroShadeHint: "Off: pictures and videos show as they are. Pick a text color that reads on them.",
+    heroOrbs: "Soft circles",
+    slidePos: "Text position for this one",
+    slidePosSame: "Like the cover",
     bannerCenter: "In the middle",
     sampleMarks: { shop: "Shop sign", bag: "Shopping bag", star: "Star", heart: "Heart", leaf: "Leaf", bolt: "Lightning" },
   },
@@ -770,6 +775,11 @@ const popT = {
     sizeUnlinked: "منفصلان: يتغير كل واحد وحده",
     sizeAuto: "الرجوع إلى المقاس التلقائي",
     heroFullWidth: "بعرض الصفحة كاملًا",
+    heroShade: "تظليل الصور",
+    heroShadeHint: "عند الإيقاف تظهر الصور والفيديو كما هي. اختر لونًا للنص يُقرأ عليها.",
+    heroOrbs: "دوائر خفيفة",
+    slidePos: "مكان النص لهذه",
+    slidePosSame: "مثل الغلاف",
     bannerCenter: "في الوسط",
     sampleMarks: { shop: "واجهة متجر", bag: "حقيبة تسوّق", star: "نجمة", heart: "قلب", leaf: "ورقة شجر", bolt: "برق" },
   },
@@ -2097,6 +2107,17 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
               </Blocked>
               <Blocked when={pop || orbit} why={why(lang, `لا يعمل مع «${pop ? pp.layoutPop : pp.layoutOrbit}» (من «${t.form.heroLayout}»).`, `Doesn\'t work with “${pop ? pp.layoutPop : pp.layoutOrbit}” (in “${t.form.heroLayout}”).`)}>
                 <Toggle on={full} onChange={(fullWidth) => set({ fullWidth })} label={pp.heroFullWidth} />
+              </Blocked>
+              {/* the dark fade over the pictures, and the two soft circles of the usual cover (only a normal-height cover with
+                  its words at the side, not edge to edge: the same test as the storefront's Hero) */}
+              <Blocked when={notBanner} why={onlyBanner}>
+                <div>
+                  <Toggle on={s.settings.shade ?? true} onChange={(shade) => set({ shade })} label={pp.heroShade} />
+                  {!(s.settings.shade ?? true) && <p className="mt-1 text-xs leading-relaxed text-muted">{pp.heroShadeHint}</p>}
+                </div>
+              </Blocked>
+              <Blocked when={notBanner || s.settings.height === "tall" || full || (s.settings.textPos ?? "center") !== "center"} why={notBanner ? onlyBanner : why(lang, `يعمل فقط مع غلاف بارتفاع عادي، ليس بعرض الصفحة، والنص «${pp.textPosCenter}».`, `Works only on a normal-height cover, not full page width, with the text at “${pp.textPosCenter}”.`)}>
+                <Toggle on={s.settings.orbs ?? true} onChange={(orbs) => set({ orbs })} label={pp.heroOrbs} />
               </Blocked>
               {/* the product cards show only on the plain banner with its words at the side (the same test as the storefront's Hero) */}
               <Blocked when={notBanner || bottomMid} why={cardsWhy}>
@@ -3604,6 +3625,10 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
                     );
                   })}
                   <Leads lang={lang} label={popT[lang].slideLeads} value={b.link ?? ""} onChange={(link) => edit(i, { link })} warn={false} />
+                  {/* where the words sit while this one shows (none: the cover's own spot) */}
+                  <Field label={popT[lang].slidePos}>
+                    <Seg value={b.textPos ?? "same"} cols={2} onChange={(v) => edit(i, { textPos: v === "same" ? undefined : v })} options={[{ key: "same", label: popT[lang].slidePosSame }, { key: "center", label: popT[lang].textPosCenter }, { key: "bottom-start", label: popT[lang].textPosBottomStart }, { key: "bottom-center", label: popT[lang].textPosBottomCenter }]} />
+                  </Field>
                 </div>
               </Part>
             )}
