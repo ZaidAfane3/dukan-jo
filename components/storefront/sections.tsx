@@ -3626,6 +3626,51 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   );
 }
 
+/* ---------------- Rows that open and close: questions and answers, a product's details ----------------
+   «صفوف تُفتح وتُغلق» / "Rows that open and close". Each row is a heading the shopper presses to open its text (a real
+   <details>, so it works with the keyboard and screen readers). Only the visitor's language: a row shows when its heading
+   and its text are both written in it. In the designer a row he has not finished shows faded with a note. */
+const faqWords = {
+  en: { row: "Write a heading and its text in this element's settings", hidden: "Customers don't see this row until it has a heading and a text" },
+  ar: { row: "اكتب عنوانًا ونصه في إعدادات هذا العنصر", hidden: "لا يرى العملاء هذا الصف حتى يكون له عنوان ونص" },
+};
+
+function FaqBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "faq" }>["settings"]; ctx: Ctx }) {
+  const l = ctx.lang;
+  const title = inLang(s.title, l);
+  const rows = (s.items ?? []).map((r) => ({ q: inLang(r.q, l), a: inLang(r.a, l) }));
+  const shown = ctx.design ? rows : rows.filter((r) => r.q && r.a);
+  if (!shown.length) return null;
+  return (
+    <section className={section(ctx.compact)}>
+      <div className="mx-auto max-w-3xl">
+        {title && (
+          <Pick ctx={ctx} id={id} field="title" block>
+            <h2 className="mb-4 text-center font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(30, ctx.compact) }}><Say>{title}</Say></h2>
+          </Pick>
+        )}
+        <div className="border-t border-sf-text/15">
+          {shown.map((r, i) => {
+            const done = !!(r.q && r.a);
+            return (
+              <details key={i} open={(s.firstOpen && i === 0) || undefined} className={`group border-b border-sf-text/15 ${done ? "" : "opacity-50"}`}>
+                <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-4 py-3 text-start font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] [&::-webkit-details-marker]:hidden">
+                  <span><Say>{r.q || faqWords[l].row}</Say></span>
+                  <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 transition-transform group-open:rotate-45 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+                </summary>
+                <div className="whitespace-pre-line pb-4 text-sm leading-relaxed opacity-80">
+                  <Say>{r.a || faqWords[l].row}</Say>
+                  {!done && ctx.design && <p className="mt-2 text-xs font-semibold">{faqWords[l].hidden}</p>}
+                </div>
+              </details>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ---------------- Video: a YouTube or Vimeo video from its link ----------------
    «فيديو» / "Video" (storefront/video.ts). It plays by itself, muted and on a loop (quiet), or when the visitor presses
    play. A link the store can't play shows nothing to customers; the designer shows an empty frame that says so. In the
@@ -3959,6 +4004,8 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
       return ribbonWords(sec.settings.items ?? [], lang, sells).length === 0;
     case "chips":
       return !(sec.settings.items ?? []).some((x) => said(x.label) && !!x.link?.trim());
+    case "faq":
+      return !(sec.settings.items ?? []).some((r) => said(r.q) && said(r.a));
     default:
       /* the cover, the product grid and the newsletter always show */
       return false;
@@ -3966,8 +4013,8 @@ export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang
 }
 
 const sectionNames = {
-  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Pinned products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words ribbon", chips: "Colored chips", newsletter: "Newsletter", contact: "Contact form", video: "Video" },
-  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات ثابتة", slides: "صور متحركة", tiles: "معرض صور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو" },
+  en: { hero: "Main cover", perks: "Store perks", featured: "Featured products", discounts: "Deals", products: "Product grid", text: "Free text", reviews: "Customer reviews", collection: "Pinned products", slides: "Animated pictures", tiles: "Picture tiles", banners: "Promo banners", ribbon: "Words ribbon", chips: "Colored chips", newsletter: "Newsletter", contact: "Contact form", video: "Video", faq: "Rows that open and close" },
+  ar: { hero: "الغلاف الرئيسي", perks: "مزايا المتجر", featured: "منتجات مميزة", discounts: "التخفيضات", products: "شبكة المنتجات", text: "نص حر", reviews: "آراء العملاء", collection: "منتجات ثابتة", slides: "صور متحركة", tiles: "معرض صور", banners: "بنرات ترويجية", ribbon: "شريط الكلمات", chips: "أزرار ملوّنة", newsletter: "النشرة البريدية", contact: "نموذج تواصل", video: "فيديو", faq: "صفوف تُفتح وتُغلق" },
 };
 
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
@@ -4026,6 +4073,8 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
         return <Contact id={s.id} s={s.settings} ctx={ctx} />;
       case "video":
         return <VideoBlock id={s.id} s={s.settings} ctx={ctx} />;
+      case "faq":
+        return <FaqBlock id={s.id} s={s.settings} ctx={ctx} />;
       case "collection":
         return <Collection s={s.settings} ctx={ctx} />;
       case "reviews":

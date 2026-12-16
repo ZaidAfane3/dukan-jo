@@ -225,6 +225,10 @@ export type SectionConfig = (
      to the merchant's bell and email (POST /api/public/store/<link>/contact, server/storeContact.ts). phone: ask for a
      phone number too (default yes). An empty text shows the store's own words in the page's language. */
   | { id: string; type: "contact"; visible: boolean; settings: { title: Bi; text: Bi; button: Bi; thanks: Bi; phone?: boolean } }
+  /* «صفوف تُفتح وتُغلق» / "Rows that open and close": a title and rows, each a heading the shopper presses to open its
+     text (questions and answers, or a product page's details, care and delivery). A row shows only when both its heading
+     and its text are written in the visitor's language. firstOpen: the first row starts open. */
+  | { id: string; type: "faq"; visible: boolean; settings: { title: Bi; items: FaqRow[]; firstOpen?: boolean } }
   | { id: string; type: "products"; visible: boolean; settings: ProductRows & { title: Bi; columns: RowColumns; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] } }
 ) & { /* «خلفية القسم» / "Section background": a color or gradient of its own behind the whole block, edge to edge, its words
      turned to colors that read on it (none: the page shows through, as before) */ bg?: string; moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
@@ -723,6 +727,15 @@ export function newNewsletter(id: string): SectionConfig {
       buttonColor: "#ffe36e",
     },
   };
+}
+
+/** One row of «صفوف تُفتح وتُغلق» / "Rows that open and close": its heading and the text it opens to */
+export type FaqRow = { q: Bi; a: Bi };
+export const FAQ_ROWS_MAX = 30;
+/* A new block of rows that open and close: no title, one row whose heading he writes over and whose text is empty (an
+   empty row is not shown to customers, and the designer says so), so nothing it says is promised before he writes it */
+export function newFaq(id: string): SectionConfig {
+  return { id, type: "faq", visible: true, settings: { title: { en: "", ar: "" }, items: [{ q: { en: "", ar: "" }, a: { en: "", ar: "" } }], firstOpen: false } };
 }
 
 /* A new video block: no link yet (the designer asks for one), plays when pressed, wide */
