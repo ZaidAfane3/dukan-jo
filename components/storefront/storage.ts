@@ -76,6 +76,8 @@ function merge(s: Partial<StorefrontConfig>): StorefrontConfig {
     cards: { ...defaultConfig.cards, ...s.cards },
     cart: { style: s.cart?.style ?? defaultConfig.cart?.style ?? "drawer" },
     productPage: { style: s.productPage?.style ?? defaultConfig.productPage?.style ?? "classic" },
+    /* the shoppers' filters and sorting (filters.ts); none saved: the default, both on with every filter */
+    categoryPage: { ...defaultConfig.categoryPage, ...s.categoryPage },
     texts: { ...defaultConfig.texts, ...s.texts },
     /* a page he emptied on purpose stays empty (the designer asks before saving one); only a design with no list at all gets the starter blocks */
     sections: Array.isArray(s.sections) ? s.sections.map(upgrade) : defaultConfig.sections,

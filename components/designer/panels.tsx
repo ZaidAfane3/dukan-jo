@@ -3,7 +3,8 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, defaultConfig, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -118,6 +119,36 @@ const productPageT: Record<"en" | "ar", { title: string; hint: string; kinds: Re
     title: "تصميم صفحة المنتج",
     hint: "شكل صفحة المنتج عندما يفتحها العميل. تستخدم ألوانك وخطوطك.",
     kinds: { classic: ["كلاسيكي", "لوحات ناعمة، نظيف وعصري"], editorial: ["مؤسسو بسطة", "صورة طويلة وخطوط رفيعة"], luxe: ["مِسك", "صورة بإطار، في المنتصف، واسع"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
+  },
+};
+
+/* The category page's shopper tools (ShopFilters.tsx): filters and sorting, and which filters show */
+const categoryPageT: Record<"en" | "ar", { title: string; hint: string; filters: string; sort: string; which: string; keys: Record<FilterKey, string>; note: string; titleSize: string; rows: string; rowsCenter: string; rowsStart: string }> = {
+  en: {
+    title: "Category page",
+    hint: "What customers can do on a category page and in search results: filter the products and sort them.",
+    filters: "Show filters",
+    sort: "Show sorting (newest, price)",
+    which: "Filters to show",
+    keys: { price: "Price", stock: "In stock only", size: "Size", colour: "Colour", category: "Category" },
+    note: "A filter only shows when it can narrow the products: sizes when products have sizes, colours when they have colours.",
+    titleSize: "Size of the category name",
+    rows: "When a row has only a few products",
+    rowsCenter: "In the middle",
+    rowsStart: "From the start",
+  },
+  ar: {
+    title: "صفحة التصنيفات",
+    hint: "ما يستطيع العملاء فعله في صفحة التصنيف ونتائج البحث: تصفية المنتجات وترتيبها.",
+    filters: "إظهار التصفية",
+    sort: "إظهار الترتيب (الأحدث، السعر)",
+    which: "خيارات التصفية الظاهرة",
+    keys: { price: "السعر", stock: "المتوفر فقط", size: "المقاس", colour: "اللون", category: "التصنيف" },
+    note: "يظهر خيار التصفية فقط عندما يفيد: المقاس عندما يكون للمنتجات مقاسات، واللون عندما يكون لها ألوان.",
+    titleSize: "حجم اسم التصنيف",
+    rows: "عندما يحوي الصف منتجات قليلة",
+    rowsCenter: "في المنتصف",
+    rowsStart: "من البداية",
   },
 };
 
@@ -2538,7 +2569,7 @@ function DiscountSample({ lang, color, store, text }: { lang: Lang; color?: stri
   );
 }
 
-export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: { lang: Lang; draft: Draft; update: Update; attn?: string | null; /* the preview shows the cart open (on), and a way to open or close it there */ cart?: { on: boolean; show: (on: boolean) => void }; /* the same for the product page */ product?: (on: boolean) => void; /* a screen something asked for: Store identity (a click on the logo or name in the preview, a save problem) or Product card (a click on a card) */ ask?: OptionsScreen | null }) {
+export function OptionsPanel({ lang, draft, update, attn, ask, cart, product, category }: { lang: Lang; draft: Draft; update: Update; attn?: string | null; /* the preview shows the cart open (on), and a way to open or close it there */ cart?: { on: boolean; show: (on: boolean) => void }; /* the same for the product page */ product?: (on: boolean) => void; /* and for the category page */ category?: (on: boolean) => void; /* a screen something asked for: Store identity (a click on the logo or name in the preview, a save problem) or Product card (a click on a card) */ ask?: OptionsScreen | null }) {
   const t = dc[lang].options;
   const th = draft.config.theme;
   const lx = dc[lang].luxe;
@@ -2693,6 +2724,39 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
             </button>
           ))}
         </div>
+      </Part>
+      </div>
+      <div data-section="categoryPage">
+      {/* opens by itself when the page menu shows the category page, and shows it in the preview while open */}
+      <Part lang={lang} force={attn === "categoryPage"} label={categoryPageT[lang].title} hint={categoryPageT[lang].hint} onOpen={() => category?.(true)} onClose={() => category?.(false)}>
+        {(() => {
+          const cp = categoryPageOf(draft.config.categoryPage);
+          const setCp = (patch: Partial<typeof cp>) => update((d) => ({ ...d, config: { ...d.config, categoryPage: { ...categoryPageOf(d.config.categoryPage), ...patch } } }));
+          const w = categoryPageT[lang];
+          return (
+            <div className="space-y-2">
+              <Toggle on={cp.filters} onChange={(filters) => setCp({ filters })} label={w.filters} />
+              {cp.filters && (
+                <div className="ms-3 space-y-1 border-s-2 border-fg/10 ps-3">
+                  <p className="pb-1 text-xs font-semibold text-muted">{w.which}</p>
+                  {FILTER_KEYS.map((k) => (
+                    <Toggle key={k} on={cp.show.includes(k)} onChange={(on) => setCp({ show: FILTER_KEYS.filter((x) => (x === k ? on : cp.show.includes(x))) })} label={w.keys[k]} />
+                  ))}
+                  <p className="pt-1 text-xs text-muted">{w.note}</p>
+                </div>
+              )}
+              <Toggle on={cp.sort} onChange={(sort) => setCp({ sort })} label={w.sort} />
+              {/* the category's name: as big as he wants (a huge title like some themes have), and where it sits */}
+              <div className="space-y-3 pt-3">
+                <Stepper lang={lang} label={w.titleSize} value={cp.titleSize ?? 48} auto={cp.titleSize === undefined} min={CATEGORY_TITLE.min} max={CATEGORY_TITLE.max} onChange={(titleSize) => setCp({ titleSize })} onReset={() => setCp({ titleSize: undefined })} />
+                <p className="text-sm font-medium">{dc[lang].luxe.titleAlign}</p>
+                <Seg value={cp.titleAlign} onChange={(titleAlign) => setCp({ titleAlign })} options={[{ key: "start", label: dc[lang].luxe.alignStart }, { key: "center", label: dc[lang].luxe.alignCenter }]} />
+                <p className="text-sm font-medium">{w.rows}</p>
+                <Seg value={cp.rows} onChange={(rows) => setCp({ rows })} options={[{ key: "center", label: w.rowsCenter }, { key: "start", label: w.rowsStart }]} />
+              </div>
+            </div>
+          );
+        })()}
       </Part>
       </div>
       <Part lang={lang} label={popT[lang].pricesTitle}>

@@ -3,6 +3,33 @@
 
 export type Bi = { en: string; ar: string };
 
+/* The filters a shopper can use on a category page and the search results, and the ways to sort them (filters.ts) */
+export const FILTER_KEYS = ["price", "stock", "size", "colour", "category"] as const;
+export type FilterKey = (typeof FILTER_KEYS)[number];
+/* "store": the store's own order (his products list); "newest": the products added last first */
+export const SORT_KEYS = ["store", "newest", "priceUp", "priceDown"] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+/* What the merchant chose in the designer: filters on or off, sorting on or off, and which filters show */
+/* titleSize: the category's title in px (none: the theme's), titleAlign: where it sits, rows: where a row with fewer
+   products than it holds sits (none: in the middle, like every short row of cards; "start": from the start, like a list) */
+export type CategoryPageConfig = { filters?: boolean; sort?: boolean; show?: FilterKey[]; titleSize?: number; titleAlign?: "start" | "center"; rows?: "center" | "start" };
+/* The parts of the category page that are its look (a theme brings them, like its product page design): the title and
+   the short rows. Filters and sorting are the store's own choice: a theme never turns them on or off. */
+export type CategoryLook = Pick<CategoryPageConfig, "titleSize" | "titleAlign" | "rows">;
+export function categoryLook(c: CategoryPageConfig | undefined): CategoryLook | undefined {
+  if (!c) return undefined;
+  return { ...(c.titleSize !== undefined ? { titleSize: c.titleSize } : {}), ...(c.titleAlign ? { titleAlign: c.titleAlign } : {}), ...(c.rows ? { rows: c.rows } : {}) };
+}
+/** The store's category page with a theme's look on it (none: the store's own, as it was). The look replaces his title
+    and rows choices whole, so a theme with the theme's own title size never keeps his old size. */
+export function withCategoryLook(cur: CategoryPageConfig | undefined, look: CategoryLook | undefined): CategoryPageConfig | undefined {
+  if (!look) return cur;
+  const { titleSize: _s, titleAlign: _a, rows: _r, ...own } = cur ?? {};
+  return { ...own, ...categoryLook(look) };
+}
+/* the sizes the category page's title can have, in px (on a phone it shrinks, like every big title) */
+export const CATEGORY_TITLE = { min: 20, max: 140 };
+
 export type PerkIcon = "truck" | "shield" | "returns" | "gift" | "clock" | "chat";
 /* "image" means a picture the merchant uploaded (a small data URL kept in this browser) */
 /* A customer review the merchant enters himself: his customers' real words, in one language */
@@ -342,6 +369,9 @@ export type StorefrontConfig = {
   cart?: { style: CartStyle };
   /* How the page of a product looks (see ProductPage in sections.tsx). A design saved before it was kept has none: the classic page. */
   productPage?: { style: ProductPageStyle };
+  /* The category page and the search results: shoppers' filters (which ones show) and sorting, each on or off (filters.ts).
+     A design saved before it was kept has none: both on, every filter shown. */
+  categoryPage?: CategoryPageConfig;
   /* Words the store uses in small places. An empty text falls back to the built-in wording. */
   texts: { search: Bi; viewAll: Bi; allFilter: Bi; noProducts: Bi };
   footer: {
@@ -430,6 +460,7 @@ export const defaultConfig: StorefrontConfig = {
   cards: { showName: true, showCategory: true, showPrice: true, showOldPrice: true, showBadge: true, showStock: false, showHeart: true, showAdd: true, openPage: true, showNotes: false, image: "portrait", style: "shadow", info: "stack", add: "wide", priceColor: "" },
   cart: { style: "drawer" },
   productPage: { style: "classic" },
+  categoryPage: { filters: true, sort: true, show: [...FILTER_KEYS] },
   texts: { search: { ...none }, viewAll: { ...none }, allFilter: { ...none }, noProducts: { ...none } },
   footer: {
     showLogo: true,

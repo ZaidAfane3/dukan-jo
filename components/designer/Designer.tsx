@@ -389,12 +389,14 @@ export function Designer() {
   const [pagesVersion, setPagesVersion] = useState(0);
   /* The product page is open in the preview (the page of the first product) */
   const [productView, setProductView] = useState(false);
+  /* the category page in the preview (its filters and sorting are set in Store look) */
+  const [categoryView, setCategoryView] = useState(false);
   /* The preview shows the store with its cart open (the cart design is seen there) */
   const [cartView, setCartView] = useState(false);
   /* the sidebar settings are open: the store shows its sidebar open, to see the changes live */
   const [menuView, setMenuView] = useState(false);
   const onSub = useCallback((sub: string | null) => setMenuView(sub === "sidebarSettings"), []);
-  const showCartPage = useCallback(() => { setOpenedPage(null); setProductView(false); setCartView(true); }, []);
+  const showCartPage = useCallback(() => { setOpenedPage(null); setProductView(false); setCategoryView(false); setCartView(true); }, []);
   /* The page asked about in the trash question of the page menu */
   const [delAsk, setDelAsk] = useState<number | null>(null);
   const storePages = useStorePages(lang, pagesVersion);
@@ -535,7 +537,7 @@ export function Designer() {
   /* The side panel is one scrolling area for every tab. When a click in the preview opens a panel, it must start where that click
      belongs (the top, or the product card settings), not wherever the last panel was scrolled to. */
   const panelBox = useRef<HTMLDivElement>(null);
-  const scrollPanel = (to: "top" | "cards" | "productPage") =>
+  const scrollPanel = (to: "top" | "cards" | "productPage" | "categoryPage") =>
     setTimeout(() => {
       const box = panelBox.current;
       if (!box) return;
@@ -1294,7 +1296,7 @@ export function Designer() {
 
   saveRef.current = save;
   /* What a click in the preview does. The preview keeps one set of these (see Preview), and they always call the latest ones. */
-  acts.current = { select, selectProduct, moveBit, editPic, reorderChips, openPage: (id) => { setOpenedPage(id); setProductView(false); setCartView(false); if (id !== null) setPanelOpen(true); }, sampleProducts: setSample };
+  acts.current = { select, selectProduct, moveBit, editPic, reorderChips, openPage: (id) => { setOpenedPage(id); setProductView(false); setCategoryView(false); setCartView(false); if (id !== null) setPanelOpen(true); }, sampleProducts: setSample };
   /* the preview with sample products: offered while the store has no products of its own (a theme try-out and his own copy of a
      theme already show the theme's sample products, the starter template always shows them); it is only on screen, never saved */
   /* what the preview's products are, for the link list (it tells a link to a part customers see empty) */
@@ -1392,32 +1394,32 @@ export function Designer() {
         {/* On a phone the page being edited sits at the end of the second row, with room for its name */}
         <div className="relative ms-auto min-w-0 shrink-0 lg:ms-0 lg:shrink">
           <button type="button" onClick={() => { setPagesMenu((o) => !o); setMoreMenu(false); }} aria-expanded={pagesMenu} className={`${pill} flex max-w-full items-center gap-2 whitespace-nowrap`}>
-            <span className="min-w-0 max-w-[8rem] truncate sm:max-w-[14rem] lg:max-w-[10rem] xl:max-w-none">{openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : productView ? t.pages[1] : cartView ? t.cartPage : t.pages[0]}</span>
+            <span className="min-w-0 max-w-[8rem] truncate sm:max-w-[14rem] lg:max-w-[10rem] xl:max-w-none">{openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : productView ? t.pages[1] : categoryView ? t.pages[2] : cartView ? t.cartPage : t.pages[0]}</span>
             <span className={`transition-transform ${pagesMenu ? "rotate-180" : ""}`}>{railIcons.chevron}</span>
           </button>
           {pagesMenu && (
             <ul className="absolute end-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-2xl bg-card p-1.5 shadow-2xl ring-1 ring-fg/10 lg:end-auto lg:start-0">
-              {t.pages.slice(0, 2).map((p, i) => (
+              {t.pages.slice(0, 3).map((p, i) => (
                 <li key={p}>
                   <button
                     type="button"
-                    disabled={i > 1}
+                    disabled={i > 2}
                     onClick={() => {
-                      setPagesMenu(false); setOpenedPage(null); setProductView(i === 1); setCartView(false);
-                      /* the product page: its settings (in Store look) open beside it */
-                      if (i === 1) { setPic(null); setPanelOpen(true); setPagePanel(false); setTab("options"); scrollPanel("productPage"); }
+                      setPagesMenu(false); setOpenedPage(null); setProductView(i === 1); setCategoryView(i === 2); setCartView(false);
+                      /* the product page and the category page: their settings (in Store look) open beside them */
+                      if (i === 1 || i === 2) { setPic(null); setPanelOpen(true); setPagePanel(false); setTab("options"); scrollPanel(i === 1 ? "productPage" : "categoryPage"); }
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-medium transition ${(i === 0 && openedPage === null && !productView && !cartView) || (i === 1 && productView) ? "bg-primary/15 font-bold text-primary" : i <= 1 ? "font-bold hover:bg-soft" : "text-muted/70"}`}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-medium transition ${(i === 0 && openedPage === null && !productView && !categoryView && !cartView) || (i === 1 && productView) || (i === 2 && categoryView) ? "bg-primary/15 font-bold text-primary" : i <= 2 ? "font-bold hover:bg-soft" : "text-muted/70"}`}
                   >
                     {p}
-                    {i > 1 && <span className="text-[10px] font-semibold">{t.soon}</span>}
+                    {i > 2 && <span className="text-[10px] font-semibold">{t.soon}</span>}
                   </button>
                 </li>
               ))}
               <li>
                 <button
                   type="button"
-                  onClick={() => { setPagesMenu(false); setOpenedPage(null); setProductView(false); setCartView(true); }}
+                  onClick={() => { setPagesMenu(false); setOpenedPage(null); setProductView(false); setCategoryView(false); setCartView(true); }}
                   className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-bold transition ${cartView ? "bg-primary/15 text-primary" : "hover:bg-soft"}`}
                 >
                   {t.cartPage}
@@ -1433,7 +1435,7 @@ export function Designer() {
                     </div>
                   ) : (
                     <div className={`flex items-center rounded-xl transition hover:bg-soft ${openedPage === p.id ? "bg-primary/15" : ""}`}>
-                      <button type="button" onClick={() => { setPagesMenu(false); setOpenedPage(p.id); setProductView(false); setCartView(false); setPanelOpen(true); }} className={`min-w-0 flex-1 truncate px-3 py-2.5 text-start text-sm font-medium ${openedPage === p.id ? "font-bold text-primary" : ""}`}>
+                      <button type="button" onClick={() => { setPagesMenu(false); setOpenedPage(p.id); setProductView(false); setCategoryView(false); setCartView(false); setPanelOpen(true); }} className={`min-w-0 flex-1 truncate px-3 py-2.5 text-start text-sm font-medium ${openedPage === p.id ? "font-bold text-primary" : ""}`}>
                         {p.title}
                       </button>
                       <button type="button" disabled={readOnly} onClick={() => setDelAsk(p.id)} aria-label={lang === "ar" ? "حذف الصفحة" : "Delete the page"} title={lang === "ar" ? "حذف الصفحة" : "Delete the page"} className="me-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-30">
@@ -1450,7 +1452,7 @@ export function Designer() {
               </li>
             </ul>
           )}
-          {makingPage && <NewPageDialog lang={lang} onClose={() => setMakingPage(false)} onCreated={(id) => { setMakingPage(false); setPagesVersion((v) => v + 1); setOpenedPage(id); setProductView(false); setCartView(false); setPanelOpen(true); }} />}
+          {makingPage && <NewPageDialog lang={lang} onClose={() => setMakingPage(false)} onCreated={(id) => { setMakingPage(false); setPagesVersion((v) => v + 1); setOpenedPage(id); setProductView(false); setCategoryView(false); setCartView(false); setPanelOpen(true); }} />}
         </div>
         </div>
 
@@ -1760,7 +1762,7 @@ export function Designer() {
           <StoreColorNow.Provider value={/^#[0-9a-f]{6}$/i.test(draft.identity.color) ? draft.identity.color : "#ae72ff"}>
           <SampleProducts.Provider value={sampleChoice}>
           <PreviewProducts.Provider value={previewOfLinks}>
-          <OpenPage.Provider value={(id) => { setOpenedPage(id); setProductView(false); setCartView(false); setPanelOpen(true); }}>
+          <OpenPage.Provider value={(id) => { setOpenedPage(id); setProductView(false); setCategoryView(false); setCartView(false); setPanelOpen(true); }}>
           {/* --sf-heading: the store's titles font, so the font pickers' "like the titles" choice writes in it */}
           <aside ref={panelAside} className={`relative flex min-h-0 flex-1 flex-col bg-card ${phoneStore ? "max-lg:hidden" : ""} lg:w-[var(--panel-w)] lg:flex-none lg:shrink-0 lg:border-e lg:border-fg/10`} style={{ "--sf-heading": headingFamily(draft.config.theme), "--panel-w": `${panelW}px` } as React.CSSProperties}>
             {/* its edge: drag (or arrow keys) to make the panel wider or narrower, double-click for its usual size. The
@@ -1798,7 +1800,7 @@ export function Designer() {
               {pic && <ProductPicturePanel lang={lang} name={pic.name} image={pic.image} value={pic.focus} onChange={setPicFocus} onBack={() => setPic(null)} blocked={readOnly} onBlocked={blockedNote} />}
               {!pic && (openedPage === null || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingView} focus={focus} onSub={onSub} />}
               {!pic && (openedPage === null || !pagePanel) && tab === "texts" && <TextsPanel lang={lang} draft={draft} update={update} />}
-              {!pic && (openedPage === null || !pagePanel) && tab === "options" && <OptionsPanel key={optionsAsk?.n ?? 0} lang={lang} draft={draft} update={update} attn={attnNow?.id ?? (productView ? "productPage" : undefined)} ask={optionsAsk?.screen} cart={{ on: cartView, show: (on) => (on ? showCartPage() : setCartView(false)) }} product={(on) => { if (on) { setOpenedPage(null); setCartView(false); } setProductView(on); }} />}
+              {!pic && (openedPage === null || !pagePanel) && tab === "options" && <OptionsPanel key={optionsAsk?.n ?? 0} lang={lang} draft={draft} update={update} attn={attnNow?.id ?? (productView ? "productPage" : categoryView ? "categoryPage" : undefined)} ask={optionsAsk?.screen} cart={{ on: cartView, show: (on) => (on ? showCartPage() : setCartView(false)) }} product={(on) => { if (on) { setOpenedPage(null); setCartView(false); setCategoryView(false); } setProductView(on); }} category={(on) => { if (on) { setOpenedPage(null); setCartView(false); setProductView(false); } setCategoryView(on); }} />}
             </div>
             {/* What saving does (the one Save button is in the top bar). On a phone or a tablet the round "Bug or idea?" button sits
                 at the end of this strip, so the words leave it room. */}
@@ -1858,6 +1860,7 @@ export function Designer() {
           products={tryProducts}
           showPage={openedPage}
           showProduct={productView}
+          showCategory={categoryView}
           showCart={cartView}
           showMenu={menuView && tab === "pages"}
           openCart={showCartPage}
@@ -1872,7 +1875,7 @@ export function Designer() {
         lift={phone && panelOpen && !phoneStore}
         where={[
           activeTheme || t.themeName,
-          openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : productView ? t.pages[1] : cartView ? t.cartPage : t.pages[0],
+          openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : productView ? t.pages[1] : categoryView ? t.pages[2] : cartView ? t.cartPage : t.pages[0],
           (() => { const sec = draft.config.sections.find((x) => x.id === (editing ?? selected)); return sec ? t.elements[sec.type] : ""; })(),
         ].filter(Boolean).join(" · ")}
       />
@@ -1930,7 +1933,7 @@ type Acts = Required<Omit<Design, "selected">>;
  * (a menu, a message, a panel opening). While a text is being typed it follows a moment later: when typing pauses, and at
  * least every quarter of a second, so the side panel keeps up with the keys.
  */
-const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showCart, showMenu, openCart, acts }: {
+const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showCategory, showCart, showMenu, openCart, acts }: {
   lang: Lang;
   reveal: { id: string; n: number } | null;
   frameOn: string | null;
@@ -1945,6 +1948,7 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
   products?: StoreProduct[];
   showPage: number | null;
   showProduct: boolean;
+  showCategory: boolean;
   showCart: boolean;
   showMenu: boolean;
   openCart: () => void;
@@ -1973,8 +1977,8 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
   );
   const closeCart = useCallback(() => acts.current.openPage(null), [acts]);
   const store = useMemo(
-    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showCart={showCart} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} />,
-    [now, sample, products, showPage, showProduct, showCart, showMenu, closeCart, openCart, design],
+    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showCategory={showCategory} showCart={showCart} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} />,
+    [now, sample, products, showPage, showProduct, showCategory, showCart, showMenu, closeCart, openCart, design],
   );
   return (
     <Canvas lang={lang} reveal={reveal} frameOn={frameOn}>
