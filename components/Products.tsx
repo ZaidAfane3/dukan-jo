@@ -32,7 +32,7 @@ import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { categoryOfLink, designLinksTo, productOfLink } from "./storefront/categoryLinks";
 import { matchCategory, storeCategories } from "./storefront/categories";
 import { loadConfig } from "./storefront/storage";
-import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind } from "./safeOrder";
+import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, sizeName, sizeTwice, unitPrice, type ProductKind } from "./safeOrder";
 import type { Lang } from "./content";
 import { dropUndos, listUndo, offerUndo } from "./undo";
 import { usePageTitle } from "./pageTitle";
@@ -449,8 +449,9 @@ export function Products() {
     const by = [
       (a: Product, b: Product) => b.created - a.created,
       (a: Product, b: Product) => a.name.localeCompare(b.name, lang),
-      (a: Product, b: Product) => (a.price ?? Infinity) - (b.price ?? Infinity),
-      (a: Product, b: Product) => (b.price ?? -1) - (a.price ?? -1),
+      /* by the price customers pay: the sale price when there is a valid one (the store's filters count it the same way) */
+      (a: Product, b: Product) => (unitPrice(a) ?? Infinity) - (unitPrice(b) ?? Infinity),
+      (a: Product, b: Product) => (unitPrice(b) ?? -1) - (unitPrice(a) ?? -1),
     ][sort];
     return [...list].sort(by);
     // eslint-disable-next-line react-hooks/exhaustive-deps
