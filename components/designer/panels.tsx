@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
@@ -233,7 +233,7 @@ const popT = {
     chipsHint: "Small colored buttons, a little tilted. Under each button, choose from the list where it goes: a part of this page, another page of your store, or a web address.",
     chipLabel: "Button text",
     chipColor: "Button color",
-    chipLink: "Link (Optional)",
+    chipLink: "Where it leads",
     chipRemove: "Remove this button",
     chipAdd: "Add a button",
     layoutOrbit: "Round photo",
@@ -280,6 +280,7 @@ const popT = {
     colorTag: "Price tag color",
     tilesCircles: "Circles",
     viewAllLeads: "Where \"view all\" leads",
+    viewAllEvery: "All products",
     bandOn: "A band of its own color across the page",
     bandBg: "Band color",
     bandText: "Band text color",
@@ -511,7 +512,7 @@ const popT = {
     chipsHint: "أزرار صغيرة ملوّنة ومائلة قليلًا. تحت كل زر اختر من القائمة إلى أين يذهب: جزء من هذه الصفحة، أو صفحة أخرى من متجرك، أو عنوان موقع.",
     chipLabel: "نص الزر",
     chipColor: "لون الزر",
-    chipLink: "الرابط (اختياري)",
+    chipLink: "إلى أين يذهب",
     chipRemove: "إزالة هذا الزر",
     chipAdd: "إضافة زر",
     layoutOrbit: "صورة دائرية",
@@ -558,6 +559,7 @@ const popT = {
     colorTag: "لون بطاقة السعر",
     tilesCircles: "دوائر",
     viewAllLeads: "إلى أين يذهب «عرض الكل»",
+    viewAllEvery: "كل المنتجات",
     bandOn: "شريط بلون خاص على عرض الصفحة",
     bandBg: "لون الشريط",
     bandText: "لون النص في الشريط",
@@ -1103,9 +1105,10 @@ const menuBtn = "flex items-center gap-1.5 rounded-md border border-fg/15 px-2.5
 const roundBtn = "grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-fg/10 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent";
 
 /** The small editor of one text: right, center or left, bold and italic. Pressing the chosen alignment again goes back to the theme's. */
-function StyleBar({ lang, value, onChange, boldNow }: { lang: Lang; value?: TextStyle; onChange: (v: TextStyle) => void; /* whether the text is bold in the theme */ boldNow: boolean }) {
+function StyleBar({ lang, value, onChange, boldNow, alignNow }: { lang: Lang; value?: TextStyle; onChange: (v: TextStyle) => void; /* whether the text is bold in the theme */ boldNow: boolean; /* where the text sits while none is chosen (the theme's), shown as the chosen one (designer notes: none looked chosen) */ alignNow?: "left" | "center" | "right" }) {
   const w = popT[lang];
   const v = value ?? {};
+  const align = v.align ?? alignNow;
   const bold = v.bold ?? boldNow;
   const btn = (on: boolean) => `grid h-9 w-9 place-items-center rounded-lg border text-sm transition ${on ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`;
   const lines = (a: "left" | "center" | "right") => (
@@ -1119,7 +1122,7 @@ function StyleBar({ lang, value, onChange, boldNow }: { lang: Lang; value?: Text
       {/* dir="ltr" so the left button is on the left and the right one on the right, in both languages */}
       <div dir="ltr" className="flex flex-wrap items-center gap-1.5">
         {(["left", "center", "right"] as const).map((a) => (
-          <button key={a} type="button" onClick={() => onChange({ ...v, align: v.align === a ? undefined : a })} aria-pressed={v.align === a} aria-label={a === "left" ? w.alignLeft : a === "center" ? w.alignCenter : w.alignRight} title={a === "left" ? w.alignLeft : a === "center" ? w.alignCenter : w.alignRight} className={btn(v.align === a)}>
+          <button key={a} type="button" onClick={() => onChange({ ...v, align: v.align === a ? undefined : a })} aria-pressed={align === a} aria-label={a === "left" ? w.alignLeft : a === "center" ? w.alignCenter : w.alignRight} title={a === "left" ? w.alignLeft : a === "center" ? w.alignCenter : w.alignRight} className={btn(align === a)}>
             {lines(a)}
           </button>
         ))}
@@ -1172,7 +1175,8 @@ const ShopNow = createContext("");
 
 /* A button (or link) with words and nowhere to go is not shown, to customers or in the preview: what its card and its
    destination say, and the note's look (it opens the place to choose a destination) */
-const hiddenWords = { en: "Hidden from customers: choose where it goes.", ar: "مخفي عن العملاء: اختر وجهته." };
+/* a button with words and nowhere to go: the store leaves the button out (the rest of the block stays) */
+const hiddenWords = { en: "The button stays hidden from customers until you choose where it goes.", ar: "الزر مخفي عن العملاء حتى تختار إلى أين يأخذهم." };
 const hasWords = (b?: { en?: string; ar?: string }) => !!(b?.en?.trim() || b?.ar?.trim());
 const flagCls = "flex w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-amber-800 transition hover:bg-amber-100";
 /* the note on a closed item card: opens the card, then the part inside it that the note points at */
@@ -1398,7 +1402,7 @@ function LimitLine({ count, max, words, note }: { count: number; max: number; wo
 /** The add button of a list that can only hold so many: the count beside it ("3/5"), and at the limit the button stays, switched
     off, with the reason under it (instead of disappearing without a word). `onPick`: it chooses picture files instead (the big
     round upload look of the slides and the pictures rows); `compact`: a list inside a card. */
-function AddLimited({ count, max, label, words, onAdd, onPick, multiple, compact }: { count: number; max: number; label: string; words: LimitText; onAdd?: () => void; onPick?: (el: HTMLInputElement) => void; multiple?: boolean; compact?: boolean }) {
+function AddLimited({ count, max, label, words, onAdd, onPick, multiple, compact, filled }: { count: number; max: number; label: string; words: LimitText; onAdd?: () => void; onPick?: (el: HTMLInputElement) => void; multiple?: boolean; compact?: boolean; /* how many of them customers see (a review with no words isn't one): what the count line says */ filled?: number }) {
   const done = count >= max;
   const tone = done ? "cursor-not-allowed border-fg/20 text-muted" : "border-primary/50 bg-primary/5 text-primary hover:bg-primary/10";
   const look = onPick ? `flex w-full items-center gap-3 rounded-xl border-2 border-dashed px-4 py-3 text-start ${tone}` : `flex ${compact ? "h-10" : "h-11"} w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed ${tone}`;
@@ -1425,7 +1429,7 @@ function AddLimited({ count, max, label, words, onAdd, onPick, multiple, compact
           {inside}
         </button>
       )}
-      <LimitLine count={count} max={max} words={words} />
+      <LimitLine count={filled ?? count} max={max} words={words} note={done && (filled ?? count) < max ? words.full(max) : undefined} />
     </div>
   );
 }
@@ -1495,13 +1499,23 @@ function blockTitle(s: SectionConfig, lang: Lang): string {
   return own.toLowerCase() === dc[lang].elements[s.type].toLowerCase() ? "" : own;
 }
 
+/* a review with no words: the store leaves it out (sections.tsx Reviews) */
+const emptyReview = { en: "Customers don't see this review until you write it.", ar: "لا يرى العملاء هذا الرأي حتى تكتبه." };
+
+/* the row of a block with nothing in it yet: customers don't see it until it has something (emptyForCustomers) */
+const emptyRow = {
+  en: { hidden: "Hidden", tag: "Empty: customers don't see it", why: "Nothing in this block yet, so the store leaves it out. Open it to fill it." },
+  ar: { hidden: "مخفي", tag: "فارغ: لا يراه العملاء", why: "لا شيء في هذا العنصر بعد، لذلك لا يظهر في المتجر. افتحه لتملأه." },
+};
+
 /* `shop`: the store's products part (see shopTarget), where a new block's buttons lead at first */
 function defaultSection(type: SectionType, lang: Lang, shop = ""): SectionConfig {
   if (type === "text") return newTextSection(newId("text"));
   if (type === "collection") return newCollection(newId("collection"));
   if (type === "slides") return newSlides(newId("slides"));
   if (type === "tiles") return newTiles(newId("tiles"));
-  if (type === "banners") return newBanners(newId("banners"));
+  if (type === "banners") return newBanners(newId("banners"), shop);
+  if (type === "perks") return newPerks(newId("perks"));
   if (type === "ribbon") return newRibbon(newId("ribbon"));
   if (type === "chips") return newChips(newId("chips"), shop);
   if (type === "newsletter") return newNewsletter(newId("newsletter"));
@@ -1578,6 +1592,15 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
 
   const setCfg = (fn: (c: StorefrontConfig) => StorefrontConfig) => update((d) => ({ ...d, config: fn(d.config) }));
   const setSections = (fn: (s: SectionConfig[]) => SectionConfig[]) => setCfg((c) => ({ ...c, sections: fn(c.sections) }));
+  /* a block customers don't see (hidden, or nothing in it yet: the same check as the store's, emptyForCustomers): its row
+     says so, and the link lists mark it (designer notes: empty blocks showed in the designer but not on the live store) */
+  const previewOf = useContext(PreviewProducts);
+  const stored = useStoreData(lang, previewOf.sample);
+  const partData = previewOf.products ? { products: previewOf.products, isDemo: false } : stored;
+  const sells = sellsOf(usePublicSettings(), stored);
+  const unseen = (x: SectionConfig) => !x.visible || emptyForCustomers(x, partData, lang, sells);
+  const targets = (list: SectionConfig[]) => list.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang), hidden: unseen(x) }));
+  const removeSection = (sec: SectionConfig) => setSections((all) => all.filter((x) => x.id !== sec.id));
 
   const move = (i: number, dir: -1 | 1) =>
     setSections((s) => {
@@ -1606,7 +1629,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
 
   if (editing) {
     const s = cfg.sections.find((x) => x.id === editing);
-    if (s) return <LinkTargets.Provider value={cfg.sections.filter((x) => x.id !== s.id).map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><ShopNow.Provider value={shopTarget(cfg)}><ElementForm lang={lang} section={s} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { setSections((all) => all.filter((x) => x.id !== s.id)); setEditing(null); }} /></ShopNow.Provider></LinkTargets.Provider>;
+    if (s) return <LinkTargets.Provider value={targets(cfg.sections.filter((x) => x.id !== s.id))}><ShopNow.Provider value={shopTarget(cfg)}><ElementForm lang={lang} section={s} focusField={focus?.id === s.id ? focus.field : undefined} nonce={focus?.n ?? 0} onBack={() => setEditing(null)} onChange={(next) => setSections((all) => all.map((x) => (x.id === s.id ? next : x)))} onDelete={() => { removeSection(s); setEditing(null); }} /></ShopNow.Provider></LinkTargets.Provider>;
   }
 
   if (sub) {
@@ -1615,12 +1638,12 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
         <PartFocus.Provider value={{ field: focus?.id === "footer" ? focus.field : undefined, n: focus?.n ?? 0 }}>
         {sub === "nameLogo" && <NameLogoForm lang={lang} cfg={cfg} setCfg={setCfg} draft={draft} update={update} />}
         {/* the parts of the page a sidebar link can lead to (as the header's links): without them its picker offers none and a link to one is marked as leading outside */}
-        {sub === "sidebarSettings" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><SidebarSettingsForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
-        {sub === "navigation" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><NavigationForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
+        {sub === "sidebarSettings" && <LinkTargets.Provider value={[...targets(cfg.sections), { id: "footer", name: t.luxe.navFooter }]}><SidebarSettingsForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
+        {sub === "navigation" && <LinkTargets.Provider value={[...targets(cfg.sections), { id: "footer", name: t.luxe.navFooter }]}><NavigationForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "searchCart" && <SearchCartForm lang={lang} cfg={cfg} setCfg={setCfg} />}
         {sub === "headerLook" && <HeaderLookForm lang={lang} cfg={cfg} setCfg={setCfg} />}
-        {sub === "announcement" && <LinkTargets.Provider value={cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><AnnouncementForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
-        {sub === "footerSettings" && <LinkTargets.Provider value={cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><FooterForm lang={lang} draft={draft} update={update} ask={footAsk} /></LinkTargets.Provider>}
+        {sub === "announcement" && <LinkTargets.Provider value={targets(cfg.sections)}><AnnouncementForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
+        {sub === "footerSettings" && <LinkTargets.Provider value={targets(cfg.sections)}><FooterForm lang={lang} draft={draft} update={update} ask={footAsk} /></LinkTargets.Provider>}
         </PartFocus.Provider>
       </SubShell>
     );
@@ -1676,9 +1699,17 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
                   <span className="flex min-w-0 flex-col gap-0.5 py-0.5 leading-tight">
                     <span className="line-clamp-2 break-words" title={blockName(s, cfg.sections, lang)}>{blockName(s, cfg.sections, lang)}</span>
                     {blockTitle(s, lang) && <span className="line-clamp-2 break-words text-[11px] font-medium text-muted" title={blockTitle(s, lang)}>{blockTitle(s, lang)}</span>}
+                    {/* nothing in it yet: the store leaves it out (designer notes: empty blocks showed only in the designer) */}
+                    {s.visible && unseen(s) && <span title={emptyRow[lang].why} className="mt-0.5 w-fit rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">{emptyRow[lang].tag}</span>}
                   </span>
-                  {!s.visible && <span className="shrink-0 text-muted">{ic.eyeOff}</span>}
                 </button>
+                {/* hidden: said in words, and a press shows it again (designer notes: only a faint eye that couldn't be clicked) */}
+                {!s.visible && (
+                  <button type="button" onClick={() => setSections((all) => all.map((x) => (x.id === s.id ? ({ ...x, visible: true } as SectionConfig) : x)))} title={t.actions.show} aria-label={`${t.actions.show}: ${blockName(s, cfg.sections, lang)}`} className="flex shrink-0 items-center gap-1 rounded-full bg-fg/5 px-2 py-1 text-[10px] font-bold text-fg transition hover:bg-fg/10">
+                    {ic.eyeOff}
+                    {emptyRow[lang].hidden}
+                  </button>
+                )}
                 <button type="button" className={roundBtnSm} disabled={i === 0} onClick={() => move(i, -1)} aria-label={t.actions.up} title={t.actions.up}>{ic.up}</button>
                 <button type="button" className={roundBtnSm} disabled={i === cfg.sections.length - 1} onClick={() => move(i, 1)} aria-label={t.actions.down} title={t.actions.down}>{ic.down}</button>
                 <button type="button" className={roundBtnSm} onClick={() => setMenuId(menuId === s.id ? null : s.id)} aria-expanded={menuId === s.id} aria-label={t.more} title={t.more}>{ic.more}</button>
@@ -1694,7 +1725,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
               )}
 
               {confirm === s.id && (
-                <DeleteAsk lang={lang} inRow name={blockName(s, cfg.sections, lang)} onYes={() => { setSections((all) => all.filter((x) => x.id !== s.id)); setConfirm(null); }} onNo={() => setConfirm(null)} />
+                <DeleteAsk lang={lang} inRow name={blockName(s, cfg.sections, lang)} onYes={() => { removeSection(s); setConfirm(null); }} onNo={() => setConfirm(null)} />
               )}
             </li>
           ))}
@@ -1942,7 +1973,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
     const setStyle = (key: "title" | "subtitle" | "eyebrow", v: TextStyle) => onChange({ ...s, settings: { ...s.settings, styles: { ...(s.settings.styles ?? {}), [key]: v } } });
     const more = (key: HeroKey) => (
       <>
-        {(key === "title" || key === "subtitle" || key === "eyebrow") && <StyleBar lang={lang} value={s.settings.styles?.[key]} onChange={(v) => setStyle(key, v)} boldNow={key !== "subtitle"} />}
+        {(key === "title" || key === "subtitle" || key === "eyebrow") && <StyleBar lang={lang} value={s.settings.styles?.[key]} onChange={(v) => setStyle(key, v)} boldNow={key !== "subtitle"} alignNow={(s.settings.layout ?? "banner") === "banner" && s.settings.textPos === "bottom-center" ? "center" : lang === "ar" ? "right" : "left"} />}
         {stepper(key)}
         {colorChip(key)}
       </>
@@ -1977,7 +2008,15 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         </Part>
         {/* the round-photo layout came with a theme that was removed: it is offered only to a design that already uses it */}
         <Part lang={lang} label={t.form.heroLayout} hint={t.form.coverMove}>
-          <Seg lang={lang} value={s.settings.layout ?? "banner"} onChange={(layout) => set({ layout })} options={[{ key: "banner", label: t.form.layoutBanner }, { key: "split", label: t.form.layoutSplit }, { key: "pop", label: pp.layoutPop, theme: "lamma" }, ...(orbit ? [{ key: "orbit" as const, label: pp.layoutOrbit }] : [])]} />
+          <Seg lang={lang} value={s.settings.layout ?? "banner"} onChange={(layout) => {
+            /* a layout with its own photo starts with the cover pictures he already uploaded (designer notes: "Photo beside
+               text" asked for a picture again) */
+            const pics = (s.settings.backgrounds ?? []).filter((b) => b.kind === "image" && b.image);
+            const carry: Partial<typeof s.settings> = {};
+            if (layout !== "banner" && !s.settings.photo && pics[0]) Object.assign(carry, { photo: pics[0].image, photoPos: pics[0].pos });
+            if (layout === "pop" && !s.settings.photo2 && pics[1]) Object.assign(carry, { photo2: pics[1].image, photo2Pos: pics[1].pos });
+            set({ layout, ...carry });
+          }} options={[{ key: "banner", label: t.form.layoutBanner }, { key: "split", label: t.form.layoutSplit }, { key: "pop", label: pp.layoutPop, theme: "lamma" }, ...(orbit ? [{ key: "orbit" as const, label: pp.layoutOrbit }] : [])]} />
         </Part>
         {split && (
           <>
@@ -2084,7 +2123,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       <PartFlat.Provider value={true}>
         <ProductsPageNote lang={lang} kind={s.type} />
         {s.type === "featured" && (
-          <ProductChecklist lang={lang} ids={s.settings.productIds ?? []} onChange={(productIds) => onChange({ ...s, settings: { ...s.settings, productIds } })} hint={t.form.featuredHint} empty={t.form.featuredEmpty} />
+          <ProductChecklist lang={lang} ids={s.settings.productIds ?? []} onChange={(productIds) => onChange({ ...s, settings: { ...s.settings, productIds } })} hint={t.form.featuredHint} empty={t.form.featuredEmpty} shows={{ n: s.settings.count, label: t.form.count }} />
         )}
         {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } } as SectionConfig), t.form.title, false, "title", titleLook)}
         <Part lang={lang} label={t.form.count}>
@@ -2175,6 +2214,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
               icon={<span aria-hidden className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-lavender-wash px-1.5 text-xs font-bold text-primary">★{r.stars}</span>}
               onRemove={() => onChange({ ...s, settings: { ...s.settings, items: items.filter((_, j) => j !== i) } })}
               removeLabel={t.form.removeReview}
+              note={!r.text.trim() ? <button type="button" onClick={(e) => openFlagged(e.currentTarget)} className={flagCls}><span aria-hidden>⚠</span>{emptyReview[lang]}</button> : undefined}
             >
               <Field label={t.form.reviewName}>
                 <input value={r.name} onChange={(e) => setItem(i, { name: e.target.value })} placeholder={itemWords[lang].reviewNamePh} aria-label={t.form.reviewName} maxLength={40} className={`${input} h-10`} />
@@ -2200,7 +2240,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             </ItemCard>
           ))}
         </ItemList>
-        <AddLimited count={items.length} max={12} label={t.form.addReview} words={limitWords[lang].reviews} onAdd={() => onChange({ ...s, settings: { ...s.settings, items: [...items, { name: "", text: "", stars: 5 }] } })} />
+        <AddLimited count={items.length} filled={items.filter((r) => r.text.trim()).length} max={12} label={t.form.addReview} words={limitWords[lang].reviews} onAdd={() => onChange({ ...s, settings: { ...s.settings, items: [...items, { name: "", text: "", stars: 5 }] } })} />
       </>
     );
   } else if (s.type === "text") {
@@ -2313,7 +2353,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
             </ItemCard>
           ))}
         </ItemList>
-        <AddLimited count={items.length} max={4} label={t.form.addItem} words={limitWords[lang].items} onAdd={() => onChange({ ...s, settings: { ...s.settings, items: [...items, { icon: "gift", title: { en: "", ar: "" }, desc: { en: "", ar: "" } }] } })} />
+        <AddLimited count={items.length} max={4} label={t.form.addItem} words={limitWords[lang].items} onAdd={() => onChange({ ...s, settings: { ...s.settings, items: [...items, newPerk()] } })} />
         <Part lang={lang} label={popT[lang].perksLook}>
           <div className="space-y-4">
             <Field label={t.form.align}>
@@ -2372,7 +2412,8 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         ) : (
           <button type="button" onClick={() => setAsking(true)} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-rose-500/50 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10">
             {ic.trash}
-            {t.actions.delete}
+            {/* the whole block, not one of its items (designer notes: a red «حذف» under «إزالة هذا البنر») */}
+            {lang === "ar" ? `حذف «${t.elements[s.type]}» كاملًا` : `Delete the whole “${t.elements[s.type]}” block`}
           </button>
         )}
       </div>
@@ -3406,7 +3447,8 @@ const picturesFullNote = (lang: Lang, n: number): PicNote => ({
   text: lang === "ar" ? `يمكنك استخدام ${arCount(n, "صور", "صورةً")} كحد أقصى: لم تُضف الصور الزائدة.` : `You can use up to ${n} pictures: the extra ones were not added.`,
 });
 /* the cover's pictures run out before its backgrounds do: colors can still be added */
-const coverPicsFull = { en: (n: number) => `You can use up to ${n} pictures. You can still add colors.`, ar: (n: number) => `يمكنك استخدام ${arCount(n, "صور", "صورةً")} كحد أقصى، ويمكنك إضافة ألوان.` };
+/* (one limit, said one way: up to 6 backgrounds, of which up to n pictures; designer notes: "4 pictures" beside "5/6") */
+const coverPicsFull = { en: (n: number) => `Up to ${n} of the 6 backgrounds can be pictures, so the picture button is off. You can still add colors.`, ar: (n: number) => `يمكن أن تكون ${n} فقط من الخلفيات الست صورًا، لذلك زر الصور متوقف. ويمكنك إضافة ألوان.` };
 /* moving one up or down its list, inside its card */
 const orderBtn = "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-fg/15 text-xs font-semibold transition hover:bg-soft disabled:opacity-30 disabled:hover:bg-transparent";
 
@@ -3724,7 +3766,7 @@ function ProductsPageNote({ lang, kind }: { lang: Lang; kind: "discounts" | "fea
   );
 }
 
-function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: Lang; ids: number[]; onChange: (ids: number[]) => void; hint?: string; empty?: string; title?: string }) {
+function ProductChecklist({ lang, ids, onChange, hint, empty, title, shows }: { lang: Lang; ids: number[]; onChange: (ids: number[]) => void; hint?: string; empty?: string; title?: string; /* how many the block shows (its number of products, and that setting's name): fewer than he picked is said */ shows?: { n: number; label: string } }) {
   const t = dc[lang].form;
   const a = dc[lang].actions;
   const [q, setQ] = useState("");
@@ -3775,7 +3817,14 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: L
             <p className="mt-2 text-xs font-semibold text-primary">
               {live.length} {t.collectionPicked}
             </p>
-            <ul className="mt-2 max-h-64 divide-y divide-fg/10 overflow-y-auto rounded-xl border border-fg/10">
+            {/* fewer shown than picked: the last ones wait, said (designer notes: they disappeared without a word) */}
+            {shows && shows.n < live.length && (
+              <p role="status" className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">
+                {lang === "ar" ? `يظهر أول ${shows.n} فقط من ${arCount(live.length, "منتجات", "منتجًا")} اخترتها. زِد «${shows.label}» لتظهر كلها.` : `Only the first ${shows.n} of the ${live.length} products you picked show. Raise “${shows.label}” to show them all.`}
+              </p>
+            )}
+            {q.trim() && shown.length === 0 && <p className="mt-2 rounded-xl bg-soft px-3 py-3 text-xs text-muted">{lang === "ar" ? `لا توجد منتجات تطابق «${q.trim()}».` : `No products match “${q.trim()}”.`}</p>}
+            <ul className={`mt-2 max-h-64 divide-y divide-fg/10 overflow-y-auto rounded-xl border border-fg/10 ${q.trim() && shown.length === 0 ? "hidden" : ""}`}>
               {shown.map((p) => {
                 const order = live.indexOf(p.id);
                 return (
@@ -3860,7 +3909,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
     <>
       {text(s.settings.title, (title) => set({ title }), dc[lang].form.title, false, "title", <TitleLookFields lang={lang} value={s.titleLook} onChange={(titleLook) => onChange({ ...s, titleLook })} />)}
       <Part lang={lang} label={popT[lang].viewAllLeads}>
-        <LinkPicker lang={lang} value={s.settings.link ?? ""} onChange={(link) => set({ link })} label={popT[lang].viewAllLeads} />
+        <LinkPicker lang={lang} value={s.settings.link ?? ""} onChange={(link) => set({ link })} label={popT[lang].viewAllLeads} none={popT[lang].viewAllEvery} />
       </Part>
       <Toggle on={!!s.settings.background} onChange={(on) => set(on ? { background: "#f5f4f6", color: "#1f0433" } : { background: "", color: "" })} label={popT[lang].bandOn} />
       <Blocked when={!s.settings.background} why={why(lang, `غير متاح لأن «${popT[lang].bandOn}» مُطفأ.`, `Not available because “${popT[lang].bandOn}” is off.`)}>
@@ -3880,7 +3929,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
       </Part>
       <ProductRowsFields lang={lang} value={s.settings} base={s.settings.columns} onChange={(patch) => set(patch as Partial<CollectionEl["settings"]>)} />
 
-      <ProductChecklist lang={lang} ids={ids} onChange={(productIds) => set({ productIds })} />
+      <ProductChecklist lang={lang} ids={ids} onChange={(productIds) => set({ productIds })} shows={{ n: s.settings.count, label: t.collectionLimit }} />
     </>
   );
 }
@@ -5134,24 +5183,30 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
     [n[i], n[j]] = [n[j], n[i]];
     set({ slides: n });
   };
-  /* the picture just added is cropped in its own card; the slider shows each cut as he moves it */
-  const [crop, setCrop] = useState<Cropping | null>(null);
-  /* the section as it is now: a picture is read for a moment, and what he changed meanwhile (or another picture added)
-     must not be undone by the list as it was when he picked it */
+  /* the pictures just added (several can be picked at once) are cropped one after another, each in its own card; the
+     slider shows each cut as he moves it. By the picture's own name, so moving it keeps its card on it. */
+  const [queue, setQueue] = useState<{ key: string; src: string }[]>([]);
+  const cropping = queue[0];
+  /* the section as it is now: pictures are read for a moment, and what he changed meanwhile (or another picture added)
+     must not be undone by the list as it was when he picked them */
   const latest = useRef(s);
   latest.current = s;
-  const add = async (file: File | undefined) => {
-    if (!file) return;
-    const { url, note } = await readPicture(file, lang);
-    setBad(note);
-    if (!url) return;
+  const add = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const all = Array.from(files);
+    const fits = all.slice(0, Math.max(0, 8 - slides.length));
+    const read = await Promise.all(fits.map((f) => readPicture(f, lang)));
+    const ok = read.map((r) => r.url).filter((u): u is string => !!u);
     const now = latest.current;
     const list = now.settings.slides ?? [];
-    if (list.length >= 8) return setBad(picturesFullNote(lang, 8));
-    const next = { ...now, settings: { ...now.settings, slides: [...list, { image: url, link: "" }] } };
+    const added = ok.map((image) => ({ key: newKey(), image, link: "" })).slice(0, Math.max(0, 8 - list.length));
+    /* the first refusal, else that some did not fit, else the first warning: never dropped without a word */
+    setBad(read.find((r) => r.note?.tone === "error")?.note ?? (all.length > fits.length || ok.length > added.length ? picturesFullNote(lang, 8) : null) ?? read.find((r) => r.note)?.note ?? null);
+    if (!added.length) return;
+    const next = { ...now, settings: { ...now.settings, slides: [...list, ...added] } };
     latest.current = next;
     onChange(next);
-    if (cuttable(url)) setCrop({ i: list.length, src: url, before: null });
+    setQueue((q) => [...q, ...added.filter((x) => cuttable(x.image)).map((x) => ({ key: x.key, src: x.image }))]);
   };
   /* a picture has no words of its own: it is named by where it leads (a part of the page, a page, a web address) */
   const sections = useContext(LinkTargets);
@@ -5171,31 +5226,33 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
         <ItemList>
           {slides.map((x, i) => (
             <ItemCard
-              key={i}
+              key={x.key ?? i}
               lang={lang}
               name={leadsTo(x.link) || `${itemWords[lang].picture} ${i + 1}`}
               empty={itemWords[lang].newSlide}
               /* eslint-disable-next-line @next/next/no-img-element */
               icon={<img src={x.image} alt="" className="h-7 w-11 shrink-0 rounded-md object-cover ring-1 ring-black/10" />}
-              force={crop?.i === i}
-              onRemove={() => set({ slides: slides.filter((_, j) => j !== i) })}
+              force={!!cropping && cropping.key === x.key}
+              onRemove={() => {
+                setQueue((q) => q.filter((c) => c.key !== x.key));
+                set({ slides: slides.filter((_, j) => j !== i) });
+              }}
               removeLabel={t.removeSlide}
             >
-              {crop?.i === i && (
+              {cropping && cropping.key === x.key && (
                 <ImageCropper
                   lang={lang}
-                  src={crop.src}
+                  src={cropping.src}
                   shapes={["wide", "original"]}
                   out={1600}
                   type="image/jpeg"
                   onLive={(image) => edit(i, { image })}
                   onCancel={() => {
-                    setCrop(null);
-                    if (crop.before) edit(i, crop.before);
-                    else set({ slides: slides.filter((_, j) => j !== i) });
+                    setQueue((q) => q.slice(1));
+                    set({ slides: slides.filter((_, j) => j !== i) });
                   }}
                   onDone={(image) => {
-                    setCrop(null);
+                    setQueue((q) => q.slice(1));
                     edit(i, { image });
                   }}
                 />
@@ -5211,7 +5268,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
               <Field label={t.slideLink}>
                 <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.slideLink} />
               </Field>
-              {crop?.i !== i && (
+              {cropping?.key !== x.key && (
                 <Field label={itemWords[lang].place}>
                   <PictureMover lang={lang} image={x.image} value={x.pos} onChange={(pos) => edit(i, { pos })} fill ratio={s.settings.ratio === "standard" ? "2 / 1" : "3 / 1"} radius="10px" />
                 </Field>
@@ -5221,7 +5278,7 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
         </ItemList>
       )}
 
-      <AddLimited count={slides.length} max={8} label={t.addSlide} words={limitWords[lang].pictures} onPick={(el) => { const f = el.files?.[0]; el.value = ""; void add(f); }} />
+      <AddLimited count={slides.length} max={8} label={t.addSlide} words={limitWords[lang].pictures} multiple onPick={(el) => void add(el.files).then(() => { el.value = ""; })} />
       <PicNoteLine note={bad} />
       <p className="flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
@@ -5240,8 +5297,8 @@ function SlidesForm({ lang, s, onChange }: { lang: Lang; s: SlidesEl; onChange: 
 
       {slides.length > 1 && (
         <div className="space-y-3 rounded-xl bg-soft/70 p-3">
-          <Toggle on={s.settings.autoplay ?? true} onChange={(autoplay) => set({ autoplay })} label={t.autoplay} />
-          <Blocked when={!(s.settings.autoplay ?? true)} why={why(lang, `غير متاح لأن «${t.autoplay}» مُطفأ.`, `Not available because “${t.autoplay}” is off.`)}>
+          <Toggle on={s.settings.autoplay ?? true} onChange={(autoplay) => set({ autoplay })} label={t.slidesAutoplay} />
+          <Blocked when={!(s.settings.autoplay ?? true)} why={why(lang, `غير متاح لأن «${t.slidesAutoplay}» مُطفأ.`, `Not available because “${t.slidesAutoplay}” is off.`)}>
             <Part lang={lang} label={t.every}>
               <SecondsPicker value={s.settings.seconds || 5} onChange={(n) => set({ seconds: n })} unit={t.seconds} />
             </Part>
@@ -5409,7 +5466,9 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <ImageCropper
                   lang={lang}
                   src={cropping.src}
-                  shapes={s.settings.style === "circles" ? ["square", "tall", "original"] : ["tall", "square", "original"]}
+                  /* one place picks the shape: «شكل المعرض» / "Tile style" (designer notes: the cropper asked for a shape too, and
+                     the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture) */
+                  shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" ? ["original"] : ["tall"]}
                   out={900}
                   type="image/jpeg"
                   onLive={(image) => edit(i, { image })}
@@ -5428,7 +5487,9 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <CharCount value={x.label?.[lang] ?? ""} max={40} />
                 <RudeNote lang={lang} text={x.label?.[lang]} />
               </Field>
-              <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.tileLink} />
+              <Field label={t.tileLink}>
+                <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.tileLink} />
+              </Field>
               {/* drag the picture to choose which part shows in its frame (the circle, or the tall card) */}
               {cropping?.key !== x.key && (
                 <Field label={listB[lang].tilePic}>
@@ -5455,6 +5516,12 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
       <Part lang={lang} label={lx.tilesStyle}>
         <Seg lang={lang} value={s.settings.style ?? "classic"} onChange={(style) => set({ style })} options={[{ key: "classic", label: lx.tilesClassic }, { key: "editorial", label: lx.tilesEditorial }, { key: "circles", label: popT[lang].tilesCircles }]} cols={3} />
       </Part>
+      {/* the editorial look has a «عرض الكل» / "View all" beside the title: where it leads (none chosen: every product) */}
+      <Blocked when={s.settings.style !== "editorial"} why={why(lang, `غير متاح لأن «${lx.tilesStyle}» ليس «${lx.tilesEditorial}».`, `Not available because “${lx.tilesStyle}” isn't “${lx.tilesEditorial}”.`)}>
+        <Part lang={lang} label={popT[lang].viewAllLeads}>
+          <LinkPicker lang={lang} value={s.settings.link ?? ""} onChange={(link) => set({ link })} label={popT[lang].viewAllLeads} none={popT[lang].viewAllEvery} />
+        </Part>
+      </Blocked>
 
       <Part lang={lang} label={t.tilesPerRow}>
         <div className="flex gap-2">
@@ -5483,6 +5550,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
   const lx = dc[lang].luxe;
   const items = s.settings.items ?? [];
   const set = (next: Banner[]) => onChange({ ...s, settings: { ...s.settings, items: next } });
+  const shopNow = useContext(ShopNow);
   /* the banner's display fonts, named as in the store's one font list */
   const fontName = (k: DisplayFont) => storeFonts.find((f) => f.key === k)?.name[lang] ?? k;
   const fonts: { key: DisplayFont; label: string }[] = [{ key: "default", label: lx.fontDefault }, { key: "ruqaa", label: fontName("ruqaa") }, { key: "lemonada", label: fontName("lemonada") }, { key: "amiri", label: fontName("amiri") }];
@@ -5630,7 +5698,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
       </ItemList>
 
       {/* up to 12 (what a saved design keeps); three sit in a row and the rest go on the next rows */}
-      <AddLimited count={items.length} max={12} label={t.addBanner} words={limitWords[lang].banners} onAdd={() => set([...items, { image: "", title: { en: "", ar: "" }, text: { en: "", ar: "" }, button: { en: "", ar: "" }, link: "", variant: items[items.length - 1]?.variant }])} />
+      <AddLimited count={items.length} max={12} label={t.addBanner} words={limitWords[lang].banners} onAdd={() => set([...items, { ...newBanner(shopNow), variant: items[items.length - 1]?.variant }])} />
       <p className="flex items-start gap-1.5 text-xs text-muted">
         <svg viewBox="0 0 24 24" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16M9 4v16" /></svg>
         <span><b className="font-semibold text-fg">{t.sizeLabel}:</b> {t.bannersSpec}</span>
@@ -5706,6 +5774,7 @@ type ChipsEl = Extract<SectionConfig, { type: "chips" }>;
 
 function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s: SectionConfig) => void }) {
   const pp = popT[lang];
+  const shopNow = useContext(ShopNow);
   const t = dc[lang];
   const items = s.settings.items ?? [];
   const [dragAt, setDragAt] = useState<number | null>(null);
@@ -5784,7 +5853,7 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
         </div>
       ))}
       </ItemList>
-      <AddLimited count={items.length} max={8} label={pp.chipAdd} words={limitWords[lang].buttons} onAdd={() => set([...items, { key: newKey(), label: { en: "", ar: "" }, color: "#ff8fb1", link: "" }])} />
+      <AddLimited count={items.length} max={8} label={pp.chipAdd} words={limitWords[lang].buttons} onAdd={() => set([...items, newChip(items.length, newKey(), shopNow)])} />
 
       <div className="space-y-3 rounded-xl bg-soft/70 p-3">
         <p className="text-sm font-semibold">{pp.chipRules}</p>
