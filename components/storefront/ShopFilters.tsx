@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { Lang } from "../content";
 import { latin } from "../digits";
 import { categoryPageOf, choicesOf, filterProducts, NOTHING_PICKED, pickedCount, sortProducts, SORT_KEYS, type CategoryPageConfig, type Choice, type FilterKey, type Picked, type SortKey } from "./filters";
@@ -56,6 +56,11 @@ const pill = "inline-flex min-h-[40px] items-center gap-2 rounded-[var(--sf-pill
 const onPill = "bg-[var(--sf-primary)] text-[var(--sf-on)]";
 const offPill = "ring-1 ring-black/[0.14] hover:ring-black/30";
 
+/* What the shopper picked on each page, kept while he is in the store: opening a product from a filtered category and
+   coming Back finds the page as he left it (the page itself is drawn again). Only in this tab's memory, never saved. */
+type Kept = { picked: Picked; minText: string; maxText: string; sort: SortKey };
+const kept = new Map<string, Kept>();
+
 type Props = {
   items: StoreProduct[];
   lang: Lang;
@@ -65,17 +70,25 @@ type Props = {
   cfg: CategoryPageConfig | undefined;
   /* the line under the title: how many products (and of how many, while filters narrow them) */
   count?: boolean;
+  /* the page's name for keeping what was picked ("cat:<name>", "q:<words>"); none: nothing is kept */
+  keepAs?: string;
   /* the grid of the products shown (sorted and filtered), with the number of columns it has room for */
   children: (shown: StoreProduct[], cols: number) => React.ReactNode;
 };
 
-export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, children }: Props) {
+export function ShopTools({ items, lang, compact, pageCat, cfg, count = true, keepAs, children }: Props) {
   const t = words[lang];
   const set = categoryPageOf(cfg);
-  const [picked, setPicked] = useState<Picked>(NOTHING_PICKED);
-  const [minText, setMinText] = useState("");
-  const [maxText, setMaxText] = useState("");
-  const [sort, setSort] = useState<SortKey>("store");
+  const was = keepAs ? kept.get(keepAs) : undefined;
+  const [picked, setPicked] = useState<Picked>(was?.picked ?? NOTHING_PICKED);
+  const [minText, setMinText] = useState(was?.minText ?? "");
+  const [maxText, setMaxText] = useState(was?.maxText ?? "");
+  const [sort, setSort] = useState<SortKey>(was?.sort ?? "store");
+  useEffect(() => {
+    if (!keepAs) return;
+    if (kept.size > 50 && !kept.has(keepAs)) kept.delete(kept.keys().next().value as string);
+    kept.set(keepAs, { picked, minText, maxText, sort });
+  }, [keepAs, picked, minText, maxText, sort]);
   /* on a phone the filters fold under one button */
   const [open, setOpen] = useState(false);
   const sortId = useId();
