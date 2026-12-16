@@ -129,7 +129,7 @@ export function useStoreProducts() {
 }
 
 /** One button's destination */
-export function LinkPicker({ lang, value, onChange, label, web = true }: { lang: Lang; value: string; onChange: (v: string) => void; label: string; /* false: no "web address" choice (a link he already had still shows) */ web?: boolean }) {
+export function LinkPicker({ lang, value, onChange, label, web = true, none }: { lang: Lang; value: string; onChange: (v: string) => void; label: string; /* false: no "web address" choice (a link he already had still shows) */ web?: boolean; /* the name of the empty choice where empty means somewhere ("All products"), not "None" */ none?: string }) {
   const w = words[lang];
   const sections = useContext(LinkTargets);
   const openPage = useContext(OpenPage);
@@ -169,7 +169,7 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
         }}
         className={`${input} h-10`}
       >
-        <option value="">{w.nowhere}</option>
+        <option value="">{none ?? w.nowhere}</option>
         {(sections.length > 0 || partGone) && (
           <optgroup label={w.here}>
             {sections.map((s) => (

@@ -216,6 +216,7 @@ const popT = {
     colorTag: "Price tag color",
     tilesCircles: "Circles",
     viewAllLeads: "Where \"view all\" leads",
+    viewAllEvery: "All products",
     bandOn: "A band of its own color across the page",
     bandBg: "Band color",
     bandText: "Band text color",
@@ -494,6 +495,7 @@ const popT = {
     colorTag: "لون بطاقة السعر",
     tilesCircles: "دوائر",
     viewAllLeads: "إلى أين يذهب «عرض الكل»",
+    viewAllEvery: "كل المنتجات",
     bandOn: "شريط بلون خاص على عرض الصفحة",
     bandBg: "لون الشريط",
     bandText: "لون النص في الشريط",
@@ -3573,7 +3575,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
     <>
       {text(s.settings.title, (title) => set({ title }), dc[lang].form.title, false, "title", <TitleLookFields lang={lang} value={s.titleLook} onChange={(titleLook) => onChange({ ...s, titleLook })} />)}
       <Part lang={lang} label={popT[lang].viewAllLeads}>
-        <LinkPicker lang={lang} value={s.settings.link ?? ""} onChange={(link) => set({ link })} label={popT[lang].viewAllLeads} />
+        <LinkPicker lang={lang} value={s.settings.link ?? ""} onChange={(link) => set({ link })} label={popT[lang].viewAllLeads} none={popT[lang].viewAllEvery} />
       </Part>
       <Toggle on={!!s.settings.background} onChange={(on) => set(on ? { background: "#f5f4f6", color: "#1f0433" } : { background: "", color: "" })} label={popT[lang].bandOn} />
       <Blocked when={!s.settings.background} why={why(lang, `غير متاح لأن «${popT[lang].bandOn}» مُطفأ.`, `Not available because “${popT[lang].bandOn}” is off.`)}>
@@ -5122,7 +5124,9 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <ImageCropper
                   lang={lang}
                   src={cropping.src}
-                  shapes={s.settings.style === "circles" ? ["square", "tall", "original"] : ["tall", "square", "original"]}
+                  /* one place picks the shape: «شكل المعرض» / "Tile style" (designer notes: the cropper asked for a shape too, and
+                     the style's own frame won); the cut fits the style's frame (editorial frames are wide: the whole picture) */
+                  shapes={s.settings.style === "circles" ? ["square"] : s.settings.style === "editorial" ? ["original"] : ["tall"]}
                   out={900}
                   type="image/jpeg"
                   onLive={(image) => edit(i, { image })}
@@ -5141,7 +5145,9 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
                 <CharCount value={x.label?.[lang] ?? ""} max={40} />
                 <RudeNote lang={lang} text={x.label?.[lang]} />
               </Field>
-              <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.tileLink} />
+              <Field label={t.tileLink}>
+                <LinkPicker lang={lang} value={x.link} onChange={(link) => edit(i, { link })} label={t.tileLink} />
+              </Field>
               {/* drag the picture to choose which part shows in its frame (the circle, or the tall card) */}
               {cropping?.key !== x.key && (
                 <Field label={listB[lang].tilePic}>
@@ -5168,6 +5174,12 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
       <Part lang={lang} label={lx.tilesStyle}>
         <Seg lang={lang} value={s.settings.style ?? "classic"} onChange={(style) => set({ style })} options={[{ key: "classic", label: lx.tilesClassic }, { key: "editorial", label: lx.tilesEditorial }, { key: "circles", label: popT[lang].tilesCircles }]} cols={3} />
       </Part>
+      {/* the editorial look has a «عرض الكل» / "View all" beside the title: where it leads (none chosen: every product) */}
+      <Blocked when={s.settings.style !== "editorial"} why={why(lang, `غير متاح لأن «${lx.tilesStyle}» ليس «${lx.tilesEditorial}».`, `Not available because “${lx.tilesStyle}” isn't “${lx.tilesEditorial}”.`)}>
+        <Part lang={lang} label={popT[lang].viewAllLeads}>
+          <LinkPicker lang={lang} value={s.settings.link ?? ""} onChange={(link) => set({ link })} label={popT[lang].viewAllLeads} none={popT[lang].viewAllEvery} />
+        </Part>
+      </Blocked>
 
       <Part lang={lang} label={t.tilesPerRow}>
         <div className="flex gap-2">
