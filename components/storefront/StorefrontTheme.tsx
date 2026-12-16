@@ -1172,7 +1172,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      link list says on such a link what it is missing. The preview draws an empty part as a dashed place, so there it asks
      whether the part would show anything to customers (emptyForCustomers, the same conditions the parts check). */
   /* every navigation style has links: in the header row (links, pill) or in a bar under it (sidebar button) */
-  const hiddenPart = (to: string) => (design ? config.sections.some((s) => s.id === to && emptyForCustomers(s, data, lang, sells)) : emptyParts.includes(to));
+  /* The live store asks the same question from its first drawing too, before the home page has been measured: a link to an
+     empty part never shows for a moment and then goes (the bar jumping) */
+  const hiddenPart = (to: string) => config.sections.some((s) => s.id === to && emptyForCustomers(s, data, lang, sells)) || (!design && emptyParts.includes(to));
   /* A dropdown's links (categoryLinks.ts, MegaMenu.tsx): every category of the store (its first product's picture and how many
      products it holds), or the links he picked; and its "View all": where he set it, else all the products */
   /* a link to a category or a product the store no longer has (renamed, deleted or hidden): the menus leave it out (a
