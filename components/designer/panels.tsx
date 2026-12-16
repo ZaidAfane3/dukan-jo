@@ -13,7 +13,7 @@ import { patterns } from "../storefront/patterns";
 import { FocusPicker, type Focus as PicFocus } from "../FocusPicker";
 import { pickedNote, pickPicture, readPicture, type PicNote } from "./image";
 import { ImageCropper, type CropShape } from "../ImageCropper";
-import { checkImage, cleanFileName, hasStoreContact, imageRules, PICTURE_ACCEPT, safeUrl, smallPictureNote, uploadProblemFor, visibleLength } from "../safe";
+import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, PICTURE_ACCEPT, safeUrl, smallPictureNote, uploadProblemFor, visibleLength } from "../safe";
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
@@ -771,6 +771,33 @@ export const StoreColorNow = createContext("#ae72ff");
 /** The page's background and the store color the cover falls back to, so a color box can say when its color vanishes there */
 export const PageLookNow = createContext({ bg: "#ffffff", primary: "#ae72ff", text: "#1f0433", title: "#1f0433", accent: "#ae72ff" });
 
+/** A color code to type, in a color box: a full code is used at once; leaving the box with a wrong one shows the color again */
+function HexBox({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <input
+      value={typed ?? value}
+      onChange={(e) => {
+        const v = `#${e.target.value.replace(/\s/g, "").replace(/^#+/, "")}`.slice(0, 7);
+        setTyped(v);
+        /* only a whole code (#abc or #aabbcc) changes the color while typing */
+        if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)) {
+          const full = normalizeHex(v);
+          if (full && full !== value.toLowerCase()) onChange(full);
+        }
+      }}
+      onBlur={() => setTyped(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLInputElement).blur();
+      }}
+      spellCheck={false}
+      maxLength={7}
+      aria-label={label}
+      className="w-[4.5rem] bg-transparent text-xs font-bold uppercase tabular-nums outline-none"
+    />
+  );
+}
+
 /** The color of one text: a swatch that opens the color picker and shows the color it has now.
     `auto` is the color the preview draws when nothing is chosen (white on a banner); without it, the store's text color.
     `on` is what the text sits on (one background, or each of the cover's): a chosen color that vanishes there is warned about,
@@ -788,12 +815,13 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
       <div className="flex items-center gap-2" dir="ltr">
         {/* a chosen color can go back to the automatic one */}
         {value && onReset && <button type="button" onClick={onReset} className="me-1 text-xs font-semibold text-primary hover:underline">{w.colorReset}</button>}
-        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-fg/15 px-2 py-1 transition hover:bg-soft">
+        <span className="flex items-center gap-2 rounded-lg border border-fg/15 px-2 py-1 transition focus-within:border-primary hover:bg-soft">
           <input type="color" value={/^#[0-9a-f]{6}$/i.test(shown) ? shown : "#1f0433"} onChange={(e) => onChange(e.target.value)} aria-label={label} className="h-6 w-6 cursor-pointer rounded-full border-0 bg-transparent p-0" />
-          <span className="min-w-[4.5rem] text-xs font-bold uppercase tabular-nums">{shown}</span>
+          {/* the code can be typed too ("#abc", "abc"); a wrong one goes back to the color it has when he leaves the box */}
+          <HexBox value={shown} onChange={onChange} label={label} />
           {/* nothing chosen yet: the color comes by itself */}
           {!value && <span className="text-[10px] font-semibold text-muted">{w.colorAuto}</span>}
-        </label>
+        </span>
       </div>
     </div>
     <Bad show={vanishes} text={w.lowContrast} />
