@@ -341,6 +341,10 @@ export type StorefrontConfig = {
     titleStyle: "bold" | "light" | "pop" | "ornament";
     /* Slanted words in the sections' titles («كلمات مائلة» / "Slanted words"): none (default), the last word only, or the whole title */
     titleSlant?: "none" | "last" | "all";
+    /* The buttons on the big picture and the banners («الأزرار» / "Buttons"): their shape (none: the corners' choice) and the
+       color of the ones that are white otherwise (none: white) */
+    buttonShape?: "round" | "soft" | "square";
+    buttonColor?: string;
     /* hairlines: a thin line in the store color under the header and over the footer */
     hairlines?: boolean;
     /* The prices: like the page's language (default), always Arabic (٢٤ د.أ) or always English (24 JOD) */

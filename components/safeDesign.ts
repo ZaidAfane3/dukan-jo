@@ -379,7 +379,7 @@ const top: Top = {
   drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200), byHim: bool }), 8), custom: list(tab, 30) }),
   theme: obj({
     primary: color, background: pageBg, text: pageText, titleColor: color, radius: oneOf("none", "md", "xl"), font: oneOf(...themeFonts), headingFont: heroFont,
-    accent: color, titleStyle: oneOf("bold", "light", "pop", "ornament"), titleSlant: oneOf("none", "last", "all"), hairlines: bool, prices: oneOf("auto", "ar", "en"), sectionTitleSize: size,
+    accent: color, titleStyle: oneOf("bold", "light", "pop", "ornament"), titleSlant: oneOf("none", "last", "all"), buttonShape: oneOf("round", "soft", "square"), buttonColor: (v) => (typeof v === "string" && HEX.test(v) ? safeDesignColor(v) : undefined), hairlines: bool, prices: oneOf("auto", "ar", "en"), sectionTitleSize: size,
     titleAlign: oneOf("start", "center"), spacing: oneOf("normal", "airy"), saleColor: color,
   }),
   nav: obj({

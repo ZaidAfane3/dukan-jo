@@ -2881,6 +2881,14 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
           ))}
         </div>
       </Part>
+      {/* the buttons on the big picture and the banners: their shape and the color of the white ones (missing features #52) */}
+      <Part lang={lang} label={buttonWords[lang].title}>
+        <p className="mb-3 text-xs text-muted">{buttonWords[lang].hint}</p>
+        <Seg lang={lang} value={th.buttonShape ?? "auto"} cols={2} onChange={(k) => set({ buttonShape: k === "auto" ? undefined : k })} options={[{ key: "auto", label: buttonWords[lang].auto }, { key: "round", label: buttonWords[lang].round }, { key: "soft", label: buttonWords[lang].soft }, { key: "square", label: buttonWords[lang].square }]} />
+        <div className="mt-3">
+          <ColorChip lang={lang} label={buttonWords[lang].color} value={th.buttonColor} auto="#ffffff" onChange={(buttonColor) => set({ buttonColor })} onReset={() => set({ buttonColor: undefined })} />
+        </div>
+      </Part>
       <div className="space-y-3">
         <p className="text-sm font-semibold">{lx.texture}</p>
         <Part lang={lang} label={lx.patternTitle}>
@@ -3956,6 +3964,11 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
 /*  Header and footer: rows that open their own small forms            */
 /* ------------------------------------------------------------------ */
 
+/* the buttons on the big picture and the banners (theme.buttonShape, theme.buttonColor) */
+const buttonWords: Record<Lang, { title: string; hint: string; auto: string; round: string; soft: string; square: string; color: string }> = {
+  en: { title: "Buttons", hint: "The buttons on the big picture and the banners.", auto: "Like the corners", round: "Round", soft: "Slightly rounded", square: "Square", color: "Button color (white when not set)" },
+  ar: { title: "الأزرار", hint: "الأزرار على الصورة الكبيرة والبانرات.", auto: "مثل الزوايا", round: "دائرية", soft: "مستديرة قليلًا", square: "مربعة", color: "لون الأزرار (أبيض إن لم تختر)" },
+};
 /* the section titles' slanted words (theme.titleSlant) */
 const slantWords: Record<Lang, { label: string; none: string; last: string; all: string; hint: string }> = {
   en: { label: "Slanted words", none: "None", last: "The last word", all: "The whole title", hint: "Like “Featured Collections” with “Collections” slanted." },
