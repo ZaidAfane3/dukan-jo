@@ -1376,6 +1376,18 @@ function ItemList({ children }: { children: React.ReactNode }) {
 
 /** Under a field with a length limit: how much of it is used ("42/90"), amber near the end, so the text never stops without a word.
     It shows once the text gets past 60% of the limit (`always`: from the first letter). */
+/** A one-line text of a block. A line written on two lines (a theme's "Style / every day" title) gets a two-line box: a
+    one-line box drops the break and joins the words ("Styleevery day") at the first letter typed. Which box it is stays as
+    it opened, so taking the break out never swaps the box (and the cursor) mid-typing. */
+function LineBox({ field, value, onChange }: { field?: string; value: string; onChange: (v: string) => void }) {
+  const [two] = useState(() => /[\r\n]/.test(value));
+  return two ? (
+    <textarea data-field={field} value={value} onChange={(e) => onChange(e.target.value)} rows={2} maxLength={60} className={`${input} resize-none py-2.5`} />
+  ) : (
+    <input data-field={field} value={value} onChange={(e) => onChange(e.target.value)} maxLength={60} className={`${input} h-11`} />
+  );
+}
+
 function CharCount({ value, max, always }: { value: string; max: number; always?: boolean }) {
   if (!always && value.length < max * 0.6) return null;
   const near = value.length >= max - Math.max(3, Math.round(max * 0.1));
@@ -1923,7 +1935,7 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       {area ? (
         <textarea data-field={field} value={v[lang]} onChange={(e) => set({ ...v, [lang]: e.target.value })} rows={area ? 6 : 3} maxLength={600} className={`${input} resize-y py-3`} />
       ) : (
-        <input data-field={field} value={v[lang]} onChange={(e) => set({ ...v, [lang]: e.target.value })} maxLength={60} className={`${input} h-11`} />
+        <LineBox key={lang} field={field} value={v[lang] ?? ""} onChange={(x) => set({ ...v, [lang]: x })} />
       )}
       <CharCount value={v[lang] ?? ""} max={area ? 600 : 60} />
       <RudeNote lang={lang} text={v[lang]} />
