@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
@@ -1537,7 +1537,7 @@ function focusField(field: string) {
   setTimeout(tick, 60);
 }
 
-export function PagesPanel({ lang, draft, update, editing, setEditing, focus, onlyElements = false, onSub }: { lang: Lang; draft: Draft; update: Update; editing: string | null; setEditing: (id: string | null) => void; focus: Focus; /* a page of the store has only elements: no header and no footer */ onlyElements?: boolean; /* which screen of the header or footer is open (the designer shows the sidebar open while its settings are) */ onSub?: (sub: string | null) => void }) {
+export function PagesPanel({ lang, draft, update, editing, setEditing, focus, onlyElements = false, onSub, emptyNote }: { lang: Lang; draft: Draft; update: Update; editing: string | null; setEditing: (id: string | null) => void; focus: Focus; /* a page of the store has only elements: no header and no footer */ onlyElements?: boolean; /* what the box says while the list has no blocks (a page with its own content: its text, its product, its results) */ emptyNote?: { title: string; text: string }; /* which screen of the header or footer is open (the designer shows the sidebar open while its settings are) */ onSub?: (sub: string | null) => void }) {
   const t = dc[lang];
   const [open, setOpen] = useState({ header: false, elements: true, footer: false });
   const [picker, setPicker] = useState(false);
@@ -1701,14 +1701,15 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
         </ul>
         {/* a page with no blocks: say so, and make adding the first one the obvious next step */}
         {cfg.sections.length === 0 && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-xs leading-relaxed text-amber-900">
-            <p className="text-sm font-bold">{lang === "ar" ? "هذه الصفحة فارغة" : "This page is empty"}</p>
-            <p className="mt-1">{lang === "ar" ? "لا يرى عملاؤك فيها إلا رأس الصفحة وتذييلها. أضف أول عنصر لتبدأ، مثل الغلاف الرئيسي أو شبكة المنتجات." : "Your customers see only the header and the footer. Add your first block to start, like a main cover or a product grid."}</p>
+          /* a page with content of its own (its text, its product, its results) is not empty: a calm note, not a warning */
+          <div className={`rounded-xl border px-3 py-3 text-xs leading-relaxed ${emptyNote ? "border-fg/10 bg-soft text-muted [&_.font-bold]:text-fg" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
+            <p className="text-sm font-bold">{emptyNote ? emptyNote.title : lang === "ar" ? "هذه الصفحة فارغة" : "This page is empty"}</p>
+            <p className="mt-1">{emptyNote ? emptyNote.text : lang === "ar" ? "لا يرى عملاؤك فيها إلا رأس الصفحة وتذييلها. أضف أول عنصر لتبدأ، مثل الغلاف الرئيسي أو شبكة المنتجات." : "Your customers see only the header and the footer. Add your first block to start, like a main cover or a product grid."}</p>
           </div>
         )}
-        <button type="button" onClick={() => setPicker(true)} className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition ${cfg.sections.length === 0 ? "bg-ink text-onink shadow-sm hover:bg-deep" : "border border-dashed border-primary/60 text-primary hover:bg-primary/5"}`}>
+        <button type="button" onClick={() => setPicker(true)} className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition ${cfg.sections.length === 0 && !emptyNote ? "bg-ink text-onink shadow-sm hover:bg-deep" : "border border-dashed border-primary/60 text-primary hover:bg-primary/5"}`}>
           {ic.plus}
-          {cfg.sections.length === 0 ? (lang === "ar" ? "أضف أول عنصر" : "Add your first block") : t.actions.add}
+          {cfg.sections.length === 0 && !emptyNote ? (lang === "ar" ? "أضف أول عنصر" : "Add your first block") : t.actions.add}
         </button>
       </Accordion>
 
@@ -2673,7 +2674,7 @@ function DiscountSample({ lang, color, store, text }: { lang: Lang; color?: stri
   );
 }
 
-export function OptionsPanel({ lang, draft, update, attn, ask, cart, product, category }: { lang: Lang; draft: Draft; update: Update; attn?: string | null; /* the preview shows the cart open (on), and a way to open or close it there */ cart?: { on: boolean; show: (on: boolean) => void }; /* the same for the product page */ product?: (on: boolean) => void; /* and for the category page */ category?: (on: boolean) => void; /* a screen something asked for: Store identity (a click on the logo or name in the preview, a save problem) or Product card (a click on a card) */ ask?: OptionsScreen | null }) {
+export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: { lang: Lang; draft: Draft; update: Update; attn?: string | null; /* opens the product page or the cart (their designs are on their own screens) */ openStorePage?: (page: "product" | "cart" | "category") => void; /* a screen something asked for: Store identity (a click on the logo or name in the preview, a save problem) or Product card (a click on a card) */ ask?: OptionsScreen | null }) {
   const t = dc[lang].options;
   const th = draft.config.theme;
   const lx = dc[lang].luxe;
@@ -2806,83 +2807,14 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product, ca
       <Part lang={lang} label={lx.spacing}>
         <Seg value={th.spacing ?? "normal"} onChange={(spacing) => set({ spacing })} options={[{ key: "normal", label: lx.spaceNormal }, { key: "airy", label: lx.spaceAiry }]} />
       </Part>
-      {/* opening the cart design opens the cart in the preview, so he sees what he changes; and it opens by itself when the preview shows the cart */}
-      <Part lang={lang} label={cartT[lang].title} hint={cartT[lang].hint} force={!!cart?.on} onOpen={() => cart?.show(true)} onClose={() => cart?.show(false)}>
-        <div className="grid grid-cols-2 gap-2">
-          {cartStyles.map((r) => (
-            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, cart: { style: r } } }))} aria-pressed={(draft.config.cart?.style ?? "drawer") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.cart?.style ?? "drawer") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
-              {cartT[lang].kinds[r][0]}
-              <span className="text-[11px] font-normal text-muted">{cartT[lang].kinds[r][1]}</span>
-            </button>
-          ))}
-        </div>
-      </Part>
-      <div data-section="productPage">
-      {/* opens by itself when the page menu shows the product page */}
-      <Part lang={lang} force={attn === "productPage"} label={productPageT[lang].title} onOpen={() => product?.(true)} onClose={() => product?.(false)}>
-        {/* the looks' hint above the looks, so it doesn't read as the "Buy it now" switch's under them */}
-        <p className="mb-2 text-xs text-muted">{productPageT[lang].hint}</p>
-        <div className="grid grid-cols-2 gap-2">
-          {productPageStyles.map((r) => (
-            <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: r } } }))} aria-pressed={(draft.config.productPage?.style ?? "classic") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.productPage?.style ?? "classic") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
-              {productPageT[lang].kinds[r][0]}
-              <span className="text-[11px] font-normal text-muted">{productPageT[lang].kinds[r][1]}</span>
-            </button>
-          ))}
-        </div>
-        {/* «اشترِ الآن» / "Buy it now": a second button that checks out this product alone, the basket kept */}
-        <div className="mt-4 space-y-2 border-t border-fg/10 pt-3">
-          <Toggle on={!!draft.config.productPage?.buyNow} onChange={(buyNow) => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", buyNow } } }))} label={productPageT[lang].buyNow} />
-          <p className="text-xs text-muted">{productPageT[lang].buyNowHint}</p>
-          {draft.config.productPage?.buyNow && (
-            <Field label={productPageT[lang].buyNowText}>
-              <input
-                value={draft.config.productPage?.buyNowText?.[lang] ?? ""}
-                onChange={(e) => { const v = e.target.value; update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", buyNowText: { en: "", ar: "", ...d.config.productPage?.buyNowText, [lang]: v } } } })); }}
-                placeholder={productPageT[lang].buyNowDefault}
-                maxLength={40}
-                className={`${input} h-11`}
-              />
-              <CharCount value={draft.config.productPage?.buyNowText?.[lang] ?? ""} max={40} />
-              <RudeNote lang={lang} text={draft.config.productPage?.buyNowText?.[lang] ?? ""} />
-            </Field>
-          )}
-        </div>
-      </Part>
-      </div>
-      <div data-section="categoryPage">
-      {/* opens by itself when the page menu shows the category page, and shows it in the preview while open */}
-      <Part lang={lang} force={attn === "categoryPage"} label={categoryPageT[lang].title} hint={categoryPageT[lang].hint} onOpen={() => category?.(true)} onClose={() => category?.(false)}>
-        {(() => {
-          const cp = categoryPageOf(draft.config.categoryPage);
-          const setCp = (patch: Partial<typeof cp>) => update((d) => ({ ...d, config: { ...d.config, categoryPage: { ...categoryPageOf(d.config.categoryPage), ...patch } } }));
-          const w = categoryPageT[lang];
-          return (
-            <div className="space-y-2">
-              <Toggle on={cp.filters} onChange={(filters) => setCp({ filters })} label={w.filters} />
-              {cp.filters && (
-                <div className="ms-3 space-y-1 border-s-2 border-fg/10 ps-3">
-                  <p className="pb-1 text-xs font-semibold text-muted">{w.which}</p>
-                  {FILTER_KEYS.map((k) => (
-                    <Toggle key={k} on={cp.show.includes(k)} onChange={(on) => setCp({ show: FILTER_KEYS.filter((x) => (x === k ? on : cp.show.includes(x))) })} label={w.keys[k]} />
-                  ))}
-                  <p className="pt-1 text-xs text-muted">{w.note}</p>
-                </div>
-              )}
-              <Toggle on={cp.sort} onChange={(sort) => setCp({ sort })} label={w.sort} />
-              {/* the category's name: as big as he wants (a huge title like some themes have), and where it sits */}
-              <div className="space-y-3 pt-3">
-                <Stepper lang={lang} label={w.titleSize} value={cp.titleSize ?? 48} auto={cp.titleSize === undefined} min={CATEGORY_TITLE.min} max={CATEGORY_TITLE.max} onChange={(titleSize) => setCp({ titleSize })} onReset={() => setCp({ titleSize: undefined })} />
-                <p className="text-sm font-medium">{dc[lang].luxe.titleAlign}</p>
-                <Seg value={cp.titleAlign} onChange={(titleAlign) => setCp({ titleAlign })} options={[{ key: "start", label: dc[lang].luxe.alignStart }, { key: "center", label: dc[lang].luxe.alignCenter }]} />
-                <p className="text-sm font-medium">{w.rows}</p>
-                <Seg value={cp.rows} onChange={(rows) => setCp({ rows })} options={[{ key: "center", label: w.rowsCenter }, { key: "start", label: w.rowsStart }]} />
-              </div>
-            </div>
-          );
-        })()}
-      </Part>
-      </div>
+      {/* the product page and the cart have their own screens (the page menu's pages): these open them, with the page in the preview */}
+      {openStorePage && (
+        <ul className="!py-2">
+          <RowLink icon={cardIcon} label={productPageT[lang].title} onClick={() => openStorePage("product")} />
+          <RowLink icon={searchCartIcon} label={cartT[lang].title} onClick={() => openStorePage("cart")} />
+          <RowLink icon={sectionsIcon} label={categoryPageT[lang].title} onClick={() => openStorePage("category")} />
+        </ul>
+      )}
       <Part lang={lang} label={popT[lang].pricesTitle}>
         <Seg value={th.prices ?? "auto"} cols={1} onChange={(prices) => set({ prices })} options={[{ key: "auto", label: popT[lang].pricesAuto }, { key: "ar", label: popT[lang].pricesAr }, { key: "en", label: popT[lang].pricesEn }]} />
       </Part>
@@ -2955,6 +2887,261 @@ export function TextsPanel({ lang, draft, update }: { lang: Lang; draft: Draft; 
           <RudeNote lang={lang} text={tx[k][lang]} />
         </Part>
       ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  The store's other pages (the page menu): product page, cart, ...   */
+/* ------------------------------------------------------------------ */
+
+/** The store's pages the designer opens besides the home page and the merchant's own pages */
+export type StorePage = "product" | "cart" | "checkout" | "thanks" | "category" | "search" | "searchNone" | "notFound";
+export const storePageList: StorePage[] = ["product", "category", "search", "searchNone", "cart", "checkout", "thanks", "notFound"];
+
+/* each page's name in the page menu, and a line on what it is and when customers see it */
+export const storePageT: Record<Lang, Record<StorePage, [string, string]>> = {
+  en: {
+    product: ["Product page", "What customers see when they open a product. Blocks you add here show under the product, on every product's page."],
+    category: ["Category page", "Opens when a customer picks a category from the menu or a link. Blocks you add here show under its products, on every category."],
+    search: ["Search results", "Shows in place of the home page while a customer searches. Blocks you add here show under the results."],
+    searchNone: ["Search with no results", "What a customer sees when the search finds nothing. Its blocks are the same as Search results'."],
+    cart: ["Cart", "The basket a customer opens from the header: the first step of ordering."],
+    checkout: ["Checkout: details", "The second step of the cart: the customer's name, phone and address."],
+    thanks: ["Thank you", "Shows once an order is placed. The order here is a sample: nothing is sent."],
+    notFound: ["Page not found", "Shows when a customer opens a link to a product or a page that's gone or hidden."],
+  },
+  ar: {
+    product: ["صفحة المنتج", "ما يراه العميل عندما يفتح منتجًا. العناصر التي تضيفها هنا تظهر تحت المنتج، في صفحة كل منتج."],
+    category: ["صفحة التصنيف", "تفتح عندما يختار العميل تصنيفًا من القائمة أو من رابط. العناصر التي تضيفها هنا تظهر تحت منتجاته، في كل تصنيف."],
+    search: ["نتائج البحث", "تظهر مكان الصفحة الرئيسية أثناء بحث العميل. العناصر التي تضيفها هنا تظهر تحت النتائج."],
+    searchNone: ["بحث بلا نتائج", "ما يراه العميل عندما لا يجد البحث شيئًا. عناصرها هي نفسها عناصر «نتائج البحث»."],
+    cart: ["السلة", "السلة التي يفتحها العميل من رأس الصفحة: أول خطوة في الطلب."],
+    checkout: ["إتمام الطلب: المعلومات", "الخطوة الثانية في السلة: اسم العميل ورقمه وعنوانه."],
+    thanks: ["شكرًا لك", "تظهر بعد إرسال الطلب. الطلب هنا مثال فقط: لا يُرسل شيء."],
+    notFound: ["صفحة غير موجودة", "تظهر عندما يفتح العميل رابطًا لمنتج أو صفحة أُزيلت أو أُخفيت."],
+  },
+};
+
+/* the store's words each page uses (Store wording keeps the same words: one place each, both languages) */
+const pageWordKeys: Partial<Record<StorePage, TextKey[]>> = {
+  product: ["addToCart"],
+  cart: ["checkout"],
+  category: ["back", "catEmpty"],
+  search: ["search"],
+  searchNone: ["searchNone", "search"],
+  thanks: ["doneTitle", "doneText"],
+  notFound: ["notFound", "notFoundText", "back"],
+};
+const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" | "blocks" | "noBlocks" | "noBlocksText" | "doneTextHint" | "backHint" | "shows" | "addHint" | ProductPagePart | CartPart, string> & Partial<Record<TextKey, string>>> = {
+  en: {
+    title: "This page's words",
+    empty: "Leave a box empty to use your store's own words.",
+    colors: "This page uses your store's colours and fonts.",
+    colorsGo: "Change them in Design options",
+    blocks: "This page's blocks",
+    noBlocks: "No extra blocks yet",
+    noBlocksText: "Customers see the page as it is. Add a block to show more under it, like a text, banners or pinned products.",
+    doneTextHint: "e.g. Thanks for supporting our small shop",
+    backHint: "The same button shows on your info pages, the category page and Page not found.",
+    back: "'Back to the store' button",
+    addToCart: "'Add to cart' button",
+    checkout: "'Checkout' button",
+    shows: "What this page shows",
+    ask: "'Ask about this product' button",
+    perks: "Delivery and payment boxes",
+    also: "'You may also like'",
+    suggest: "'You may also like'",
+    coupon: "Coupon box",
+    addHint: "Also on your product cards.",
+    catEmpty: "When a category has no products",
+    searchNone: "When the search finds nothing",
+    notFound: "Title",
+    notFoundText: "Text",
+    doneTitle: "Thank-you title",
+    doneText: "Your message to the customer (optional)",
+  },
+  ar: {
+    title: "كلمات هذه الصفحة",
+    empty: "اترك المربع فارغًا لتظهر كلمات متجرك الأصلية.",
+    colors: "تستخدم هذه الصفحة ألوان متجرك وخطوطه.",
+    colorsGo: "غيّرها من خيارات التصميم",
+    blocks: "عناصر هذه الصفحة",
+    noBlocks: "لا توجد عناصر إضافية بعد",
+    noBlocksText: "يرى العملاء الصفحة كما هي. أضف عنصرًا ليظهر تحتها، مثل نص أو بنرات أو منتجات مثبتة.",
+    doneTextHint: "مثل: شكرًا لدعمك متجرنا الصغير",
+    backHint: "الزر نفسه يظهر في صفحاتك وصفحة التصنيف وصفحة «غير موجودة».",
+    back: "زر «العودة إلى المتجر»",
+    addToCart: "زر «أضف إلى السلة»",
+    checkout: "زر «إتمام الطلب»",
+    shows: "ما تعرضه هذه الصفحة",
+    ask: "زر «اسأل عن هذا المنتج»",
+    perks: "مربعات التوصيل والدفع",
+    also: "«قد يعجبك أيضًا»",
+    suggest: "«قد يعجبك أيضًا»",
+    coupon: "مربع كود الخصم",
+    addHint: "يظهر أيضًا على بطاقات منتجاتك.",
+    catEmpty: "عندما لا يحوي التصنيف منتجات",
+    searchNone: "عندما لا يجد البحث شيئًا",
+    notFound: "العنوان",
+    notFoundText: "النص",
+    doneTitle: "عنوان الشكر",
+    doneText: "رسالتك للعميل (اختيارية)",
+  },
+};
+
+/** The category page's settings (also used by the search results): the shoppers' filters and sorting, and the title */
+function CategoryPageSettings({ lang, draft, update }: { lang: Lang; draft: Draft; update: Update }) {
+  return (
+    <Part lang={lang} label={categoryPageT[lang].title} hint={categoryPageT[lang].hint}>
+        {(() => {
+          const cp = categoryPageOf(draft.config.categoryPage);
+          const setCp = (patch: Partial<typeof cp>) => update((d) => ({ ...d, config: { ...d.config, categoryPage: { ...categoryPageOf(d.config.categoryPage), ...patch } } }));
+          const w = categoryPageT[lang];
+          return (
+            <div className="space-y-2">
+              <Toggle on={cp.filters} onChange={(filters) => setCp({ filters })} label={w.filters} />
+              {cp.filters && (
+                <div className="ms-3 space-y-1 border-s-2 border-fg/10 ps-3">
+                  <p className="pb-1 text-xs font-semibold text-muted">{w.which}</p>
+                  {FILTER_KEYS.map((k) => (
+                    <Toggle key={k} on={cp.show.includes(k)} onChange={(on) => setCp({ show: FILTER_KEYS.filter((x) => (x === k ? on : cp.show.includes(x))) })} label={w.keys[k]} />
+                  ))}
+                  <p className="pt-1 text-xs text-muted">{w.note}</p>
+                </div>
+              )}
+              <Toggle on={cp.sort} onChange={(sort) => setCp({ sort })} label={w.sort} />
+              {/* the category's name: as big as he wants (a huge title like some themes have), and where it sits */}
+              <div className="space-y-3 pt-3">
+                <Stepper lang={lang} label={w.titleSize} value={cp.titleSize ?? 48} auto={cp.titleSize === undefined} min={CATEGORY_TITLE.min} max={CATEGORY_TITLE.max} onChange={(titleSize) => setCp({ titleSize })} onReset={() => setCp({ titleSize: undefined })} />
+                <p className="text-sm font-medium">{dc[lang].luxe.titleAlign}</p>
+                <Seg value={cp.titleAlign} onChange={(titleAlign) => setCp({ titleAlign })} options={[{ key: "start", label: dc[lang].luxe.alignStart }, { key: "center", label: dc[lang].luxe.alignCenter }]} />
+                <p className="text-sm font-medium">{w.rows}</p>
+                <Seg value={cp.rows} onChange={(rows) => setCp({ rows })} options={[{ key: "center", label: w.rowsCenter }, { key: "start", label: w.rowsStart }]} />
+              </div>
+            </div>
+          );
+        })()}
+    </Part>
+  );
+}
+
+/** One of the store's other pages, opened from the page menu: what it is, its look (the product page's, the cart's), its
+    words in the language being edited (the other language's stay as they are), its blocks where it has some (edited with
+    the same list as the home page's), and the way to its colours. Every change waits for Save like the rest. */
+export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, preview }: { lang: Lang; page: StorePage; draft: Draft; update: Update; /* the product page: which product the preview shows (only on screen) */ preview?: { id: number | null; set: (id: number | null) => void; list: { id: number; name: string }[] }; /* the page's own blocks (product, category and search pages): the list's draft, its update, and what is open in it */ blocks?: { draft: Draft; update: Update; editing: string | null; setEditing: (id: string | null) => void; focus: Focus }; onOptions: () => void }) {
+  const w = pageWordT[lang];
+  const tx = draft.config.texts;
+  const set = (k: TextKey, v: string) => update((d) => ({ ...d, config: { ...d.config, texts: { ...d.config.texts, [k]: { ...(d.config.texts[k] ?? { en: "", ar: "" }), [lang]: v } } } }));
+  /* a block of the page open: its form takes the panel, as on the home page */
+  if (blocks?.editing && blocks.draft.config.sections.some((x) => x.id === blocks.editing)) return <PagesPanel lang={lang} draft={blocks.draft} update={blocks.update} editing={blocks.editing} setEditing={blocks.setEditing} focus={blocks.focus} onlyElements />;
+  const keys = pageWordKeys[page] ?? [];
+  const isCart = page === "cart" || page === "checkout" || page === "thanks";
+  const label = (k: TextKey) => w[k] ?? dc[lang].texts[k as "search"] ?? k;
+  const holder = (k: TextKey) => (k === "doneText" ? w.doneTextHint : k === "search" ? storeCopy[lang].search : k === "addToCart" ? storeCopy[lang].add : k === "checkout" ? (lang === "ar" ? "إتمام الطلب" : "Checkout") : pageWords[lang][k as keyof (typeof pageWords)["en"]] ?? "");
+  const max = (k: TextKey) => (k === "notFoundText" || k === "doneText" ? 300 : k === "catEmpty" || k === "searchNone" ? 200 : k === "search" ? 60 : k === "addToCart" || k === "checkout" ? 40 : 80);
+  /* the parts of the product page and of the cart he can switch off */
+  const productOff = draft.config.productPage?.off ?? [];
+  const cartOff = draft.config.cart?.off ?? [];
+  const setProductOff = (part: ProductPagePart, on: boolean) => update((d) => { const was = d.config.productPage?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; const { off: _was, ...rest } = d.config.productPage ?? { style: "classic" as const }; void _was; return { ...d, config: { ...d.config, productPage: { ...rest, style: rest.style ?? "classic", ...(off.length ? { off } : {}) } } }; });
+  const setCartOff = (part: CartPart, on: boolean) => update((d) => { const was = d.config.cart?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; return { ...d, config: { ...d.config, cart: { style: d.config.cart?.style ?? "drawer", ...(off.length ? { off } : {}) } } }; });
+  return (
+    <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">
+      <div>
+        <h2 className="font-bold text-black">{storePageT[lang][page][0]}</h2>
+        <p className="mt-1 text-xs leading-relaxed text-muted">{storePageT[lang][page][1]}</p>
+      </div>
+      {(page === "category" || page === "search" || page === "searchNone") && <CategoryPageSettings lang={lang} draft={draft} update={update} />}
+      {page === "product" && preview && preview.list.length > 1 && (
+        /* see each style with a product in sizes, on sale or sold out before saving */
+        <Field label={lang === "ar" ? "المنتج المعروض في المعاينة" : "Product shown in the preview"} hint={lang === "ar" ? "للمعاينة فقط، لا يتغير شيء في متجرك." : "Only for this preview: nothing in your store changes."}>
+          <select value={preview.id ?? preview.list[0].id} onChange={(e) => preview.set(Number(e.target.value))} className={`${input} h-11`}>
+            {preview.list.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {page === "product" && (
+        <Part lang={lang} label={productPageT[lang].title}>
+          {/* the looks' hint above the looks, so it doesn't read as the "Buy it now" switch's under them */}
+          <p className="mb-2 text-xs text-muted">{productPageT[lang].hint}</p>
+          <div className="grid grid-cols-2 gap-2">
+            {productPageStyles.map((r) => (
+              <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: r } } }))} aria-pressed={(draft.config.productPage?.style ?? "classic") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.productPage?.style ?? "classic") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
+                {productPageT[lang].kinds[r][0]}
+                <span className="text-[11px] font-normal text-muted">{productPageT[lang].kinds[r][1]}</span>
+              </button>
+            ))}
+          </div>
+          {/* «اشترِ الآن» / "Buy it now": a second button that checks out this product alone, the basket kept */}
+          <div className="mt-4 space-y-2 border-t border-fg/10 pt-3">
+            <Toggle on={!!draft.config.productPage?.buyNow} onChange={(buyNow) => update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", buyNow } } }))} label={productPageT[lang].buyNow} />
+            <p className="text-xs text-muted">{productPageT[lang].buyNowHint}</p>
+            {draft.config.productPage?.buyNow && (
+              <Field label={productPageT[lang].buyNowText}>
+                <input
+                  value={draft.config.productPage?.buyNowText?.[lang] ?? ""}
+                  onChange={(e) => { const v = e.target.value; update((d) => ({ ...d, config: { ...d.config, productPage: { ...d.config.productPage, style: d.config.productPage?.style ?? "classic", buyNowText: { en: "", ar: "", ...d.config.productPage?.buyNowText, [lang]: v } } } })); }}
+                  placeholder={productPageT[lang].buyNowDefault}
+                  maxLength={40}
+                  className={`${input} h-11`}
+                />
+                <CharCount value={draft.config.productPage?.buyNowText?.[lang] ?? ""} max={40} />
+                <RudeNote lang={lang} text={draft.config.productPage?.buyNowText?.[lang] ?? ""} />
+              </Field>
+            )}
+          </div>
+        </Part>
+      )}
+      {isCart && (
+        <Part lang={lang} label={cartT[lang].title} hint={cartT[lang].hint}>
+          <div className="grid grid-cols-2 gap-2">
+            {cartStyles.map((r) => (
+              <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, cart: { ...d.config.cart, style: r } } }))} aria-pressed={(draft.config.cart?.style ?? "drawer") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.cart?.style ?? "drawer") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
+                {cartT[lang].kinds[r][0]}
+                <span className="text-[11px] font-normal text-muted">{cartT[lang].kinds[r][1]}</span>
+              </button>
+            ))}
+          </div>
+        </Part>
+      )}
+      {(page === "product" || page === "cart") && (
+        <div>
+          <p className="mb-2 text-sm font-bold">{w.shows}</p>
+          {page === "product"
+            ? productPageParts.map((part) => <Toggle key={part} on={!productOff.includes(part)} onChange={(on) => setProductOff(part, on)} label={w[part]} />)
+            : cartParts.map((part) => <Toggle key={part} on={!cartOff.includes(part)} onChange={(on) => setCartOff(part, on)} label={w[part]} />)}
+        </div>
+      )}
+      {keys.length > 0 && (
+        <div className="space-y-4">
+          <div>
+            <p className="text-sm font-bold">{w.title}</p>
+            <p className="mt-0.5 text-xs text-muted">{w.empty}</p>
+          </div>
+          {keys.map((k) => (
+            <Field key={k} label={label(k)} hint={k === "back" ? w.backHint : k === "addToCart" ? w.addHint : undefined}>
+              {k === "notFoundText" || k === "doneText" ? (
+                <textarea value={tx[k]?.[lang] ?? ""} onChange={(e) => set(k, e.target.value)} placeholder={holder(k)} maxLength={max(k)} rows={3} className={`${input} min-h-[5rem] py-2`} />
+              ) : (
+                <input value={tx[k]?.[lang] ?? ""} onChange={(e) => set(k, e.target.value)} placeholder={holder(k)} maxLength={max(k)} className={`${input} h-11`} />
+              )}
+              <CharCount value={tx[k]?.[lang] ?? ""} max={max(k)} />
+              <RudeNote lang={lang} text={tx[k]?.[lang] ?? ""} />
+            </Field>
+          ))}
+        </div>
+      )}
+      {blocks && (
+        <div className="-mx-4 !py-0">
+          <PagesPanel lang={lang} draft={blocks.draft} update={blocks.update} editing={blocks.editing} setEditing={blocks.setEditing} focus={blocks.focus} onlyElements emptyNote={{ title: w.noBlocks, text: w.noBlocksText }} />
+        </div>
+      )}
+      <div className="text-xs leading-relaxed text-muted">
+        <p>{w.colors}</p>
+        <button type="button" onClick={onOptions} className="mt-1.5 text-sm font-semibold text-primary hover:underline">{w.colorsGo}</button>
+      </div>
     </div>
   );
 }

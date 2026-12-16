@@ -9,7 +9,7 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPageStyle, type SectionConfig, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { displayFamily, heroTitleFamily, moveXY, type Bi, type CategoryPageConfig, type HeroBg, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
@@ -645,7 +645,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
               type="button"
               disabled={out || p.price === null}
               onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, 1)}
-              aria-label={out ? c.soldOut : `${c.add}: ${p.name}`}
+              aria-label={out ? c.soldOut : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
               className="absolute bottom-2 end-1.5 grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--sf-text)] text-xl font-extrabold leading-none text-[var(--sf-text)] transition hover:scale-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               /* a dark button color gets a white + so it stays visible (mid tones keep the dark +, which reads better on them).
                  With no color chosen it is Bastah's Dark (so with a white +): the old mint default made every design look
@@ -683,7 +683,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
             type="button"
             disabled={out ? !ctx.openProduct : p.price === null}
             onClick={() => (out ? ctx.openProduct?.(p.id) : (ctx.interactive || ctx.design) && ctx.setQty(p, 1))}
-            aria-label={out ? (ctx.openProduct ? `${backWords[ctx.lang].button}: ${p.name}` : c.soldOut) : `${c.add}: ${p.name}`}
+            aria-label={out ? (ctx.openProduct ? `${backWords[ctx.lang].button}: ${p.name}` : c.soldOut) : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
             className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[min(var(--sf-r),12px)] border text-sm font-bold transition ${
               out && !ctx.openProduct
                 ? "cursor-not-allowed border-black/10 bg-black/[0.05] text-sf-text/40"
@@ -692,7 +692,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
                   : "border-sf-primary/50 text-[var(--sf-primarytext,var(--sf-primary))] hover:bg-[var(--sf-primary)] hover:text-[var(--sf-on)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             }`}
           >
-            {out ? (ctx.openProduct ? backWords[ctx.lang].button : c.soldOut) : p.colours?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر اللون" : "Choose a colour"}</> : p.sizes?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر المقاس" : "Choose a size"}</> : <>{icons.bag}{c.add}</>}
+            {out ? (ctx.openProduct ? backWords[ctx.lang].button : c.soldOut) : p.colours?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر اللون" : "Choose a colour"}</> : p.sizes?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر المقاس" : "Choose a size"}</> : <>{icons.bag}{(ownWords(ctx, "addToCart") || c.add)}</>}
           </button>
         ))}
       </div>
@@ -1041,8 +1041,10 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
 /* The basket's entry for a product (its id, "id|size", "id~colour|size"): basketKeys.ts */
 export { basketKey } from "./basketKeys";
 
-export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask, buyNow }: {
+export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask, buyNow, hide = [] }: {
   p: StoreProduct; ctx: Ctx; onBack: () => void; look?: ProductPageStyle; fd?: FreeDelivery; pickup?: boolean;
+  /* the parts of the page the merchant switched off in the designer */
+  hide?: ProductPagePart[];
   /* the store's sections: the promises of its perks section (delivery, returns...) show on the page too, in the merchant's own words */
   sections?: SectionConfig[];
   /* the store's WhatsApp chat: a button asks about this product there */
@@ -1093,6 +1095,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const amount = (n: number) => <bdi dir="ltr">{moneyIn(n, pl)} {currency(pl)}</bdi>;
   /* suggestions: the same category first, then featured products, then the rest */
   const others = suggestFor(ctx.data.products, [p], 4);
+
   /* the pictures shown: the colour chosen's own when it has some (the gallery starts again on its first), else the product's */
   const own = chosen?.images?.length ? chosen.images : null;
   const shownP: StoreProduct = own ? { ...p, image: own[0], images: own, focus: undefined } : p;
@@ -1219,7 +1222,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           className={`inline-flex min-w-[12rem] flex-1 items-center justify-center gap-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${s.buy}`}
         >
           {icons.bag}
-          {out ? c.soldOut : needColour ? w.pickColour : needSize ? w.pickSize : c.add}
+          {out ? c.soldOut : needColour ? w.pickColour : needSize ? w.pickSize : (ownWords(ctx, "addToCart") || c.add)}
           {!out && !needSize && p.price !== null && pick > 1 && <span className="opacity-80">– {amount(now * pick)}</span>}
         </button>
       )}
@@ -1476,7 +1479,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
             {colourPicker && <div className="mt-6">{colourPicker}</div>}
             {sizePicker && <div className={colourPicker ? "mt-5" : "mt-6"}>{sizePicker}</div>}
             <div className="mt-6">{buy}</div>
-            {askHref && (
+            {askHref && !hide.includes("ask") && (
               <div className={`mt-3 ${luxe ? "text-center" : ""}`}>
                 <a href={askHref} target="_blank" rel="noreferrer" className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""}`}>
                   {icons.whatsapp}
@@ -1485,7 +1488,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
                 </a>
               </div>
             )}
-            {perkList && <div className={editorial ? "mt-6 border-t border-sf-text/15 pt-6" : "mt-6"}>{perkList}</div>}
+            {perkList && !hide.includes("perks") && <div className={editorial ? "mt-6 border-t border-sf-text/15 pt-6" : "mt-6"}>{perkList}</div>}
 
             {editorial ? (
               <div className="mt-8 border-t border-sf-text/15">
@@ -1513,7 +1516,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           </div>
         </div>
 
-        {others.length > 0 && (
+        {others.length > 0 && !hide.includes("also") && (
           <div className={`${ctx.compact ? "mt-12" : "mt-20"} ${editorial ? "border-t border-sf-text/15 pt-10" : ""}`}>
             <Heading title={w.also} ctx={ctx} />
             <Grid items={others} ctx={ctx} columns={4} />
@@ -3072,6 +3075,10 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   );
 }
 
+/** The merchant's own words for a small place of the store, in the language shown ("" when he wrote none: the store's own
+    wording is used, never his words in the other language) */
+export const ownWords = (ctx: Ctx, k: TextKey) => ctx.config.texts[k]?.[ctx.lang]?.trim() ?? "";
+
 /* ---------------- Search results: in place of the home page while the customer searches ---------------- */
 
 /** What a search found, at the top of the store in place of its home page: a title with the search, how many products,
@@ -3079,6 +3086,8 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
 export function SearchResults({ query, items, ctx, onClear, tools }: { query: string; items: StoreProduct[]; ctx: Ctx; onClear: () => void; tools?: CategoryPageConfig }) {
   const t = searchCopy[ctx.lang];
   const q = query.trim();
+  /* nothing found: the merchant's own words (the designer's search page), else the store's */
+  const none = ownWords(ctx, "searchNone") || t.none(q);
   const clearBtn = "inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-primary)]";
   return (
     <section data-search-results aria-label={t.results(q)} className={section(ctx.compact)}>
@@ -3086,7 +3095,7 @@ export function SearchResults({ query, items, ctx, onClear, tools }: { query: st
       <div className="-mt-2 mb-5 flex flex-wrap items-center justify-between gap-3">
         {/* read out as he types: how many he found, or that nothing matches */}
         {/* with results, the count is the filters' line below («2 من 9» while they narrow them) */}
-        {items.length ? <span /> : <p role="status" className="sr-only">{t.none(q)}</p>}
+        {items.length ? <span /> : <p role="status" className="sr-only">{none}</p>}
         {items.length > 0 && (
           <button type="button" onClick={onClear} className={`${clearBtn} ring-1 ring-black/[0.12] hover:ring-black/30`}>
             {icons.close}
@@ -3111,7 +3120,7 @@ export function SearchResults({ query, items, ctx, onClear, tools }: { query: st
           <span className="grid h-24 w-24 place-items-center rounded-full" style={onTint(ctx, 9)}>
             <span className="scale-[1.8]">{icons.search}</span>
           </span>
-          <p aria-hidden className="mt-5 max-w-md text-base font-bold [overflow-wrap:anywhere]">{t.none(q)}</p>
+          <p aria-hidden className="mt-5 max-w-md text-base font-bold [overflow-wrap:anywhere]">{none}</p>
           <button type="button" onClick={onClear} className={`${clearBtn} mt-5 bg-[var(--sf-primary)] px-6 text-[var(--sf-on)] shadow-md hover:-translate-y-0.5`}>
             {t.clear}
           </button>
@@ -3135,7 +3144,7 @@ export function CategoryPage({ name, items, ctx, onBack, tools }: { name: string
     <section data-category-page aria-label={name} className={section(ctx.compact)}>
       <button type="button" onClick={onBack} className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
         <span className="rotate-180">{icons.arrow}</span>
-        {ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store"}
+        {ownWords(ctx, "back") || (ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store")}
       </button>
       {/* the page's own title: the one heading of the first level on it */}
       {/* its size and place as he set them (Category page in the designer), else the theme's; smaller on a phone */}
@@ -3156,7 +3165,7 @@ export function CategoryPage({ name, items, ctx, onBack, tools }: { name: string
           )}
         </ShopTools>
       ) : (
-        <p className="mb-6 text-sm font-semibold text-sf-text/65">{ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now."}</p>
+        <p className="mb-6 text-sm font-semibold text-sf-text/65">{ownWords(ctx, "catEmpty") || (ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now.")}</p>
       )}
     </section>
   );

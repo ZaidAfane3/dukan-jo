@@ -2,6 +2,41 @@
    Plain JSON only: the designer edits this object, the storefront renders it. */
 
 export type Bi = { en: string; ar: string };
+/** The store's other pages that have blocks of their own (see StorefrontConfig.pageBlocks) */
+export const blockPages = ["product", "category", "search"] as const;
+export type BlockPage = (typeof blockPages)[number];
+/** Words the store uses in small places, each in both languages (an empty one: the store's own wording). The keys after
+    noProducts belong to the store's other pages: the category page, the search results, the page not found and the
+    thank-you step of the checkout. */
+export const textKeys = ["search", "viewAll", "allFilter", "noProducts", "back", "catEmpty", "searchNone", "notFound", "notFoundText", "doneTitle", "doneText", "addToCart", "checkout"] as const;
+/** The parts of the product page and of the cart a merchant can switch off: the "Ask about this product" button, the
+    delivery and payment boxes, "You may also like"; the cart's suggestions and its coupon box */
+export const productPageParts = ["ask", "perks", "also"] as const;
+export type ProductPagePart = (typeof productPageParts)[number];
+export const cartParts = ["suggest", "coupon"] as const;
+export type CartPart = (typeof cartParts)[number];
+export type TextKey = (typeof textKeys)[number];
+export type StoreTexts = Record<TextKey, Bi>;
+/** The store's own wording for the words of its other pages (what an empty text of the merchant shows). doneText has none:
+    his message under the order number shows only when he wrote one. */
+export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "searchNone" | "notFound" | "notFoundText" | "doneTitle", string>> = {
+  en: {
+    back: "Back to the store",
+    catEmpty: "There are no products in this category right now.",
+    searchNone: "No products match your search",
+    notFound: "This page isn't available",
+    notFoundText: "The link may be old, or the page was removed. Browse the store to find what you're looking for.",
+    doneTitle: "Thank you, your order is in",
+  },
+  ar: {
+    back: "العودة إلى المتجر",
+    catEmpty: "لا توجد منتجات في هذا التصنيف حاليًا.",
+    searchNone: "لا توجد منتجات تطابق بحثك",
+    notFound: "هذه الصفحة غير متاحة",
+    notFoundText: "ربما الرابط قديم، أو أُزيلت الصفحة. تصفّح المتجر لتجد ما تبحث عنه.",
+    doneTitle: "شكرًا لك، وصلنا طلبك",
+  },
+};
 
 /* The filters a shopper can use on a category page and the search results, and the ways to sort them (filters.ts) */
 export const FILTER_KEYS = ["price", "stock", "size", "colour", "category"] as const;
@@ -375,16 +410,20 @@ export type StorefrontConfig = {
     addColor?: string;
   };
   /* How the basket looks (see Cart.tsx). A design saved before it was kept has none: the side panel. */
-  cart?: { style: CartStyle };
+  cart?: { style: CartStyle; /* the parts of the cart he switched off (none: all show) */ off?: CartPart[] };
   /* How the page of a product looks (see ProductPage in sections.tsx). A design saved before it was kept has none: the classic page. */
   /* buyNow: a «اشترِ الآن» / "Buy it now" button under the add button (off unless he turns it on), with his own words
-     for it (empty: the store's own "Buy it now") */
-  productPage?: { style: ProductPageStyle; buyNow?: boolean; buyNowText?: Bi };
+     for it (empty: the store's own "Buy it now"); off: the parts of the product page he switched off (none: all show) */
+  productPage?: { style: ProductPageStyle; buyNow?: boolean; buyNowText?: Bi; off?: ProductPagePart[] };
+  /* The blocks of the store's other pages, each list its own (the home page's are `sections`): shown under the product on
+     a product page, under the products of a category page, and under the results of a search. Built in the designer
+     like the home page's blocks. A design saved before has none. */
+  pageBlocks?: Partial<Record<BlockPage, SectionConfig[]>>;
   /* The category page and the search results: shoppers' filters (which ones show) and sorting, each on or off (filters.ts).
      A design saved before it was kept has none: both on, every filter shown. */
   categoryPage?: CategoryPageConfig;
   /* Words the store uses in small places. An empty text falls back to the built-in wording. */
-  texts: { search: Bi; viewAll: Bi; allFilter: Bi; noProducts: Bi };
+  texts: StoreTexts;
   footer: {
     showLogo: boolean;
     showLinks: boolean;
@@ -472,7 +511,7 @@ export const defaultConfig: StorefrontConfig = {
   cart: { style: "drawer" },
   productPage: { style: "classic" },
   categoryPage: { filters: true, sort: true, show: [...FILTER_KEYS] },
-  texts: { search: { ...none }, viewAll: { ...none }, allFilter: { ...none }, noProducts: { ...none } },
+  texts: Object.fromEntries(textKeys.map((k) => [k, { ...none }])) as StoreTexts,
   footer: {
     showLogo: true,
     showLinks: true,
@@ -747,6 +786,7 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
     drawer: { ...cfg.drawer, custom: cfg.drawer.custom?.map((x) => ({ ...x, link: fix(x.link, [x.label?.en, x.label?.ar]) })) },
     announcement: walk(cfg.announcement) as StorefrontConfig["announcement"],
     sections: walk(cfg.sections) as SectionConfig[],
+    ...(cfg.pageBlocks ? { pageBlocks: walk(cfg.pageBlocks) as StorefrontConfig["pageBlocks"] } : {}),
   };
   if (!cfg.drawer.custom) delete next.drawer.custom;
   return changed ? next : cfg;

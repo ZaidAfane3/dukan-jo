@@ -15,7 +15,7 @@ import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
 import { StoreToneContext } from "./NoPhoto";
 import { loadFreeDelivery, type FreeDelivery } from "../freeDeliveryStore";
-import { fontFamily, headingFamily } from "./config";
+import { fontFamily, headingFamily, pageWords } from "./config";
 import { categoriesOf, inCategory, matchCategory, sampleProducts, storeDataReady, useStoreData, type StoreProduct } from "./useStoreData";
 import { cartQty, ORDER_LIMITS, productId, toFils } from "../safeOrder";
 import { CartPanel, type LostLine } from "./Cart";
@@ -123,13 +123,18 @@ type Props = {
   showPage?: number | null;
   /* Designer only: show the page of the first product (the "product page" of the page menu) */
   showProduct?: boolean;
-  /* Designer only: show the page of the store's first category (the "category page" of the page menu), with the
-     shoppers' filters and sorting as he sets them */
-  showCategory?: boolean;
+  /* In the designer, with showProduct: the product whose page is shown (none, or one the store no longer has: the newest) */
+  showProductId?: number | null;
   /* In the designer: the store with its cart open, so the cart design can be seen (closing it goes back to the home page) */
   showCart?: boolean;
   /* In the designer: the store with its sidebar open, while its settings are being edited, so every change shows live */
   showMenu?: boolean;
+  /* In the designer: one of the store's other pages, as customers see it (the page menu): a category page (the first
+     category), the results of a search (for the first product's name), a search that found nothing, or the page a
+     customer sees when a link leads nowhere */
+  showView?: DesignView | null;
+  /* In the designer, with showCart: the step of the checkout shown (the basket, the customer's details, the thank-you) */
+  cartStep?: "cart" | "details" | "done";
   onCartClose?: () => void;
   onCartOpen?: () => void;
   /* The merchant's own preview of his store (app/store): the address follows the product, page or category open, as on
@@ -153,7 +158,10 @@ type Props = {
   skeleton?: boolean;
 };
 
-export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCategory = false, showCart = false, showMenu = false, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false, skeleton = false }: Props) {
+/** The store's other pages the designer can show (see showView) */
+export type DesignView = "category" | "search" | "searchNone" | "notFound";
+
+export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showProductId = null, showCart = false, showMenu = false, showView = null, cartStep, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false, skeleton = false }: Props) {
   /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
   /* Diwan's mega menu switch off: dropdowns and links to categories are drawn as plain links (categoryLinks.ts; the public
      store gets its design that way from the server already) */
@@ -260,7 +268,11 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     /* a product in sizes needs its size first, and one in colours its colour: an add without it (a card's button) opens
        its page to choose it */
     if ((p.sizes?.length && !size) || (p.colours?.length && !colour)) {
-      if (n > 0) latest.current.openProduct(p.id);
+      if (n > 0) {
+        /* from the cart (its "You may also like"): the cart closes, so the page that opens is in sight */
+        setCartOpen(false);
+        latest.current.openProduct(p.id);
+      }
       return;
     }
     const key = basketKey(p.id, size, p.colours?.length ? colour : undefined);
@@ -316,7 +328,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   /* in the designer the cart is drawn inside the preview: where he is looking (not at the top of the page), and it stays in
      view while he scrolls. Measured against the box the preview scrolls in; the preview may be shown smaller than it is. */
-  const [cartAt, setCartAt] = useState<{ top: number; height: number } | null>(null);
+  const [cartAt, setCartAt] = useState<{ top: number; height: number; left: number; width: number } | null>(null);
   useEffect(() => {
     const el = root.current;
     if (!design || !showCart || !el) return setCartAt(null);
@@ -325,17 +337,33 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const place = () => {
       const r = el.getBoundingClientRect();
       const k = r.width / el.offsetWidth || 1;
-      const view = box ? box.getBoundingClientRect() : { top: 0, height: window.innerHeight };
+      const view = box ? box.getBoundingClientRect() : { top: 0, height: window.innerHeight, left: 0, width: window.innerWidth };
       /* the whole height he can see, but never taller than the page itself */
       const height = Math.min(el.offsetHeight, Math.max(320, view.height / k));
       const top = Math.max(0, Math.min(el.offsetHeight - height, (view.top - r.top) / k));
-      setCartAt({ top, height });
+      /* and the width he can see: the store shown bigger than its box (at 100%) scrolls sideways, and the cart stays in
+         view. What is seen sideways is the part every box around the store that cuts what overflows leaves visible. */
+      let from = 0;
+      let to = window.innerWidth;
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        if (getComputedStyle(a).overflowX === "visible") continue;
+        const b = a.getBoundingClientRect();
+        from = Math.max(from, b.left);
+        to = Math.min(to, b.right);
+      }
+      const width = Math.min(el.offsetWidth, Math.max(320, (to - from) / k));
+      const left = Math.max(0, Math.min(el.offsetWidth - width, (from - r.left) / k));
+      setCartAt({ top, height, left, width });
     };
     place();
-    const on: EventTarget = box ?? window;
-    on.addEventListener("scroll", place, { passive: true });
+    /* any scroll around it (up and down, or sideways), caught on its way down */
+    const on: EventTarget = window;
+    on.addEventListener("scroll", place, { passive: true, capture: true });
     window.addEventListener("resize", place);
-    return () => { on.removeEventListener("scroll", place); window.removeEventListener("resize", place); };
+    /* the preview made bigger or smaller (its zoom sizes the boxes around the store): measured again */
+    const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    for (let a = el.parentElement; sized && a && a !== box; a = a.parentElement) sized.observe(a);
+    return () => { on.removeEventListener("scroll", place, { capture: true }); window.removeEventListener("resize", place); sized?.disconnect(); };
   }, [design, showCart]);
   const linesOf = (m: Record<string, number>) => Object.entries(m).flatMap(([key, n]) => {
     /* "id~colour|size" (basketKeys.ts): split at the first bar only, so a size whose name has a bar ("S|M") stays whole
@@ -355,6 +383,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const pageId = design ? showPage : ownPage;
   /* The page of a product: pressing a product card opens it (in the designer it is the first product, from the page menu) */
   const [ownProduct, setOwnProduct] = useState<number | null>(firstView?.product ?? null);
+  /* The address named a product or a page the store doesn't have (any more, or hidden from customers): the store's own
+     "page not found" shows in its look, with the way back to the store (never the home page as if nothing happened) */
+  const [lost, setLost] = useState(false);
   /* A category of the store: its products only, with its name as the heading (in the designer: none) */
   const [ownCat, setOwnCat] = useState<string | null>(firstView?.cat ?? null);
   /* the newest, for the browser's events and for closing a product opened from a category */
@@ -363,7 +394,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     catNow.current = c;
     setOwnCat(c);
   };
-  const productId = design ? (showProduct ? (products ?? data.products)[0]?.id ?? null : null) : ownProduct;
+  const productId = design ? (showProduct ? ((products ?? data.products).some((p) => p.id === showProductId) ? showProductId : (products ?? data.products)[0]?.id ?? null) : null) : ownProduct;
   /* The shopper's account (components/storefront/ShopperAccount.tsx: one account across Bastah stores), shown in place of
      the store's content at ?account=<tab>: the public store only. Anything else that opens (a product, a page, a
      category, the home page) closes it. */
@@ -373,6 +404,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* the public store: a new address for what opens (Back comes back here, to where he was on the page) */
   const moveTo = (v: View) => {
     setAcct(null);
+    setLost(false);
     if (!routed) return;
     try {
       const url = addressOf(v);
@@ -506,6 +538,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     setOwnProduct(product);
     setPageId(page);
     putCat(cat);
+    setLost((v.product !== null && product === null) || (v.page !== null && page === null));
     if (q) {
       queryNow.current = q;
       setQuery(q);
@@ -590,6 +623,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       const cat = product === null && page === null ? matchCategory(v.cat, d.categories) : null;
       setOwnProduct(product);
       setPageId(page);
+      setLost((v.product !== null && product === null) || (v.page !== null && page === null));
       /* Back from a product to its category: the category address. Back from a product to the home page: none. A
          product's own address keeps the category it was opened from, if any (its Back button goes there). */
       if (product === null) {
@@ -615,7 +649,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (popAt.y !== null) window.scrollTo(0, popAt.y);
     else root.current?.scrollIntoView({ block: "start" });
   }, [popAt]);
-  const shownPage = pageId !== null ? data.pages.find((p) => p.id === pageId) : undefined;
+  /* (in the designer, a page he turned off is still shown while he edits it, marked as hidden) */
+  const shownPage = pageId !== null ? data.pages.find((p) => p.id === pageId) ?? (design ? data.hiddenPages?.find((p) => p.id === pageId) : undefined) : undefined;
+  const shownHidden = !!design && pageId !== null && !data.pages.some((p) => p.id === pageId) && !!shownPage;
   /* The public store only (never the merchant's preview, the designer or the tour): each page a visitor opens is counted
      for the merchant's visitor numbers (components/storeVisits.ts). Sent once per page: the same page drawn again is not
      a new one, and closing the cart is not either. */
@@ -639,7 +675,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const sampleProduct = useMemo(() => (design && showProduct && !(products ?? data.products).length ? sampleProducts(lang)[0] : undefined), [design, showProduct, products, data.products, lang]);
   const shownProduct = (productId !== null ? data.products.find((x) => x.id === productId) : undefined) ?? sampleProduct;
   /* the category open (never in the designer), in the store's own spelling, and its products */
-  const shownCat = !design && ownCat ? matchCategory(ownCat, data.categories) : design && showCategory && !showProduct ? data.categories[0] ?? (lang === "ar" ? "التصنيف" : "Category") : null;
+  /* the designer's category page: the store's first category (none yet: a sample name, and the words for a category with no products) */
+  const designCat = design && showView === "category" ? data.categories[0] ?? (lang === "ar" ? "تصنيف" : "A category") : null;
+  const shownCat = design ? designCat : ownCat ? matchCategory(ownCat, data.categories) : null;
   const catItems = useMemo(() => (shownCat ? data.products.filter((p) => inCategory(p, shownCat)) : []), [shownCat, data.products]);
 
   /* The search. While the box holds words, the home page gives way to one block of results at the top of the store
@@ -647,8 +685,15 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
      list, so never found). Clearing it (the box's ×, Escape, an empty box or "Clear search") brings the home page back
      as it was: its sections stay drawn underneath, only hidden, and the page goes back to where he was. */
   const index = useMemo(() => searchIndex(data.products), [data.products]);
-  const searchQ = interactive ? query.trim() : "";
-  const found = useMemo(() => (searchQ ? searchProducts(index, searchQ) : []), [index, searchQ]);
+  /* the merchant's own thank-you words (the designer's thank-you page), in the language shown */
+  const doneWords = useMemo(() => ({ title: config.texts.doneTitle?.[lang]?.trim() ?? "", text: config.texts.doneText?.[lang]?.trim() ?? "" }), [config.texts, lang]);
+  /* the designer's search pages: a search for the first product's first word, or for words nothing matches */
+  const designQ = !design ? "" : showView === "search" ? (data.products[0] ?? sampleProducts(lang)[0])?.name.trim().split(/\s+/)[0] || (lang === "ar" ? "قميص" : "shirt") : showView === "searchNone" ? (lang === "ar" ? "كلمات لا تطابق أي منتج" : "words that match nothing") : "";
+  const searchQ = interactive ? query.trim() : designQ;
+  /* (the designer's search results in a store with no products yet: sample products, so the page can still be designed) */
+  const found = useMemo(() => (!searchQ || (design && showView === "searchNone") ? [] : design && showView === "search" && !data.products.length ? sampleProducts(lang).slice(0, 4) : searchProducts(index, searchQ)), [index, searchQ, design, showView, data.products.length, lang]);
+  /* the store's "page not found": an address that leads nowhere on the public store, or the designer's page menu */
+  const notFoundShown = design ? showView === "notFound" : lost && !searchQ;
   /* what is open now, for the timers below */
   const viewNow = useRef({ product: productId, page: pageId, cat: design ? null : ownCat });
   viewNow.current = { product: productId, page: pageId, cat: design ? null : ownCat };
@@ -1594,9 +1639,10 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       </header>
 
       {design && showCart && (
-        /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added */
-        <div className={`absolute inset-x-0 z-[60] ${cartAt ? "" : "top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height } : undefined}>
-          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} lines={cartLines.length ? cartLines : data.products.filter((p) => p.quantity > 0).slice(0, 2).map((p) => ({ p, qty: 1 }))} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} />
+        /* the cart drawn inside the preview where he is looking, filled with the first products when nothing was added
+           (sample products while the store has none, so the cart's design can be seen) */
+        <div className={`absolute z-[60] ${cartAt ? "" : "inset-x-0 top-0 h-[min(100%,880px)]"}`} style={cartAt ? { top: cartAt.top, height: cartAt.height, left: cartAt.left, width: cartAt.width } : undefined}>
+          <CartPanel contained open onClose={onCartClose ?? (() => {})} lang={lang} lines={cartLines.length ? cartLines : (data.products.length ? data.products : sampleProducts(lang)).filter((p) => p.quantity > 0).slice(0, 2).map((p) => ({ p, qty: 1 }))} products={data.products} setQty={setQty} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => setQtyMap({})} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} chosenPays={data.pays} look={config.cart?.style} showStep={cartStep} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} />
         </div>
       )}
       {/* on the public store the order goes to Bastah's server for the merchant (a test order: no payment yet), in his preview it is saved in his browser */}
@@ -1607,7 +1653,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             : `Your cart can hold up to ${ORDER_LIMITS.lines} different products. Place this order first, then add more in a new one.`}
         </p>
       )}
-      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick({}) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
+      {!design && interactive && <CartPanel onDiscount={quick ? undefined : setCartOff} open={cartOpen} onClose={() => { setCartOpen(false); setQuick(null); }} lang={lang} lines={quick ? linesOf(quick) : cartLines} products={data.products} setQty={quick ? setQuickQty : setQty} quick={!!quick} fd={fd} priceLanguage={priceLang(config.theme.prices, lang)} onCleared={() => (quick ? setQuick({}) : setQtyMap({}))} pickup={data.pickup} ownFee={data.ownFee} ownCities={data.ownCities} shipMode={data.shipMode} chosenPays={data.pays} look={config.cart?.style} doneWords={doneWords} hide={config.cart?.off} checkoutWord={config.texts.checkout?.[lang]?.trim() ?? ""} orderTo={visitor ? visitor.setup.slug : undefined} autoDiscounts={visitor?.discounts} shipSpeeds={data.shipSpeeds} freeSpeeds={data.freeSpeeds} ownOptions={data.ownOptions} notice={quick ? undefined : basketLost} onNoticeSeen={noticeSeen} />}
       <main style={{ maxWidth: STORE_COLUMN, marginInline: "auto" }}>
         {acct && routed && visitor ? (
           <AccountView tab={acct} lang={lang} prices={priceLang(config.theme.prices, lang)} compact={compact} onTab={openAccount} onClose={closeAccount} />
@@ -1622,15 +1668,22 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               <a href="/products" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="font-bold underline underline-offset-2" style={{ color: "color-mix(in srgb, var(--sf-primary) 50%, #111)" }}>{lang === "ar" ? "أضف منتجًا" : "Add a product"}</a>
             </p>
           )}
-          <ProductPage p={shownProduct} ctx={ctx} onBack={closePage} look={config.productPage?.style} buyNow={config.productPage?.buyNow ? config.productPage.buyNowText ?? { en: "", ar: "" } : undefined} fd={fd} pickup={data.pickup} sections={config.sections} ask={whatsappHref(config.footer.whatsapp?.trim() || data.whatsapp)} />
+          <ProductPage p={shownProduct} ctx={ctx} onBack={closePage} look={config.productPage?.style} hide={config.productPage?.off} buyNow={config.productPage?.buyNow ? config.productPage.buyNowText ?? { en: "", ar: "" } : undefined} fd={fd} pickup={data.pickup} sections={config.sections} ask={whatsappHref(config.footer.whatsapp?.trim() || data.whatsapp)} />
+          {/* the product page's own blocks (the designer's product page), under the product */}
+          {(config.pageBlocks?.product ?? []).map((s) => renderSection(s, ctx))}
           </>
         ) : shownPage ? (
           <>
             <section className={`${compact ? "px-4 pt-8" : "px-8 pt-12"} ${shownPage.sections.length || design ? "pb-2" : compact ? "min-h-[420px] pb-10" : "min-h-[640px] pb-16"}`}>
               <div className="mx-auto max-w-3xl">
+                {shownHidden && (
+                  <p className="mb-5 rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 px-4 py-3 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
+                    {lang === "ar" ? "هذه الصفحة مخفية: لا يراها العملاء حتى تشغّل «منشورة»" : "This page is hidden: customers can't see it until you turn on Published"}
+                  </p>
+                )}
                 <button type="button" onClick={closePage} className="inline-flex items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
                   <span className="rotate-180">{icons.arrow}</span>
-                  {lang === "ar" ? "العودة إلى المتجر" : "Back to the store"}
+                  {config.texts.back?.[lang]?.trim() || (lang === "ar" ? "العودة إلى المتجر" : "Back to the store")}
                 </button>
                 <h1 className={`mt-6 font-extrabold leading-tight text-[var(--sf-title)] ${compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>{shownPage.title}</h1>
                 {/* a page written with the formatting bar shows its formatting (drawn with React elements only: richText.tsx);
@@ -1650,12 +1703,19 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             {shownPage.sections.map((s) => renderSection(s, ctx))}
             {design && shownPage.sections.length === 0 && (
               <p className="mx-8 mb-10 mt-4 rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 py-10 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]">
-                {lang === "ar" ? "الصفحة فارغة: أضف عناصر من القائمة الجانبية" : "The page is empty: add elements from the side panel"}
+                {shownPage.rich || shownPage.content.trim()
+                  ? lang === "ar" ? "لا توجد عناصر إضافية بعد. أضف عنصرًا تحت نص الصفحة" : "No extra blocks yet. Add one under the page text"
+                  : lang === "ar" ? "الصفحة فارغة: أضف عناصر من القائمة الجانبية" : "The page is empty: add elements from the side panel"}
               </p>
             )}
           </>
+        ) : notFoundShown ? (
+          <NotFoundView lang={lang} compact={compact} config={config} onBack={closePage} />
         ) : shownCat && !searchQ ? (
-          <CategoryPage name={shownCat} items={catItems} ctx={ctx} onBack={closePage} tools={config.categoryPage} />
+          <>
+            <CategoryPage name={shownCat} items={catItems} ctx={ctx} onBack={closePage} tools={config.categoryPage} />
+            {(config.pageBlocks?.category ?? []).map((s) => renderSection(s, ctx))}
+          </>
         ) : design && !config.sections.length ? (
           /* the home page with every block taken off: only the designer sees where blocks would go */
           <p className={`${compact ? "mx-4" : "mx-8"} my-10 rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 px-4 py-14 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]`}>
@@ -1664,6 +1724,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         ) : (
           <>
             {searchQ && <SearchResults query={searchQ} items={found} ctx={ctx} onClear={clearFromResults} tools={config.categoryPage} />}
+            {/* the search page's own blocks, under the results */}
+            {searchQ && (config.pageBlocks?.search ?? []).map((s) => renderSection(s, ctx))}
             {/* hidden, not taken away, while a search shows: its sliders and places are as he left them when it clears */}
             {/* the first section shown (most often the hero) loads its picture first: fetchPriority high (sections.tsx) */}
             <div style={{ display: searchQ ? "none" : "contents" }}>{config.sections.map((s) => renderSection(s, ctx, s.id === firstShown, true))}</div>
@@ -2235,6 +2297,27 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
 }
 
 /* the tab's title on the public store (pageTitle.ts keeps it when Next puts its own <title> back) */
+/** The store's own "page not found", in its look: the merchant's words (the designer's "Page not found" page) or the
+    store's, and the way back to the store */
+function NotFoundView({ lang, compact, config, onBack }: { lang: "en" | "ar"; compact: boolean; config: StorefrontConfig; onBack: () => void }) {
+  const own = (k: "notFound" | "notFoundText" | "back") => config.texts[k]?.[lang]?.trim() ?? "";
+  return (
+    <section data-not-found className={`grid place-items-center text-center ${compact ? "min-h-[420px] px-4 py-14" : "min-h-[560px] px-8 py-20"}`}>
+      <div className="max-w-lg">
+        <h1 className={`font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+          {own("notFound") || pageWords[lang].notFound}
+        </h1>
+        <p className="mt-4 text-base leading-relaxed text-sf-text/75 [overflow-wrap:anywhere]">
+          {own("notFoundText") || pageWords[lang].notFoundText}
+        </p>
+        <button type="button" onClick={onBack} className="mt-7 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--sf-primary)] px-6 text-sm font-bold text-[var(--sf-on)] shadow-md transition hover:-translate-y-0.5">
+          {own("back") || pageWords[lang].back}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function StoreTabTitle({ title }: { title: string }) {
   usePageTitle(title);
   return null;
