@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, pageWords, type TextKey, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanner, newBanners, newChip, newChips, newCollection, newPerk, newPerks, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, ANNOUNCE_LEAD_MAX, BAR_LINKS_MAX, BAR_LINK_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
@@ -4695,6 +4695,13 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
     const t = setTimeout(() => (document.querySelector(`[data-announce-text="${added}"]`) as HTMLInputElement | null)?.focus(), 260);
     return () => clearTimeout(t);
   }, [added]);
+  /* a side link he has just added opens, and its words box takes the cursor */
+  const [addedLink, setAddedLink] = useState<number | null>(null);
+  useEffect(() => {
+    if (addedLink === null) return;
+    const t = setTimeout(() => (document.querySelector(`[data-bar-link="${addedLink}"]`) as HTMLInputElement | null)?.focus(), 260);
+    return () => clearTimeout(t);
+  }, [addedLink]);
   const seg = (on: boolean) => `h-10 flex-1 rounded-lg text-sm font-semibold transition ${on ? "bg-ink text-onink" : "text-muted hover:bg-fg/5"}`;
   type Msg = StorefrontConfig["announcement"]["messages"][number];
   /* the bar color and the text color: of one message (fading), or of the whole bar (scrolling) */
@@ -4734,6 +4741,12 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
           <SecondsPicker value={a.seconds} onChange={(seconds) => set({ seconds })} unit={t.sec} presets={[3, 4, 6, 8]} />
         </Part>
       </Blocked>
+      <Blocked when={a.motion !== "fade" || a.messages.length < 2} why={a.motion !== "fade" ? why(lang, `يعمل فقط مع «${t.fade}» (من «${t.motion}»).`, `Works only with “${t.fade}” (in “${t.motion}”).`) : why(lang, "يعمل فقط مع رسالتين أو أكثر.", "Works only with two messages or more.")}>
+        <div>
+          <Toggle on={!!a.arrows} onChange={(arrows) => set({ arrows })} label={t.arrows} />
+          <p className="mt-1.5 text-xs text-muted">{t.arrowsHint}</p>
+        </div>
+      </Blocked>
 
       {/* a scrolling bar: its speed, and one pair of colors for the whole bar (kept on every message, so fading keeps them too) */}
       <Blocked when={a.motion !== "ticker"} why={why(lang, `يعمل فقط مع «${t.ticker}» (من «${t.motion}»).`, `Works only with “${t.ticker}” (in “${t.motion}”).`)}>
@@ -4766,6 +4779,12 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
               <CharCount value={m.text[lang]} max={ANNOUNCE_TEXT_MAX} always />
               <RudeNote lang={lang} text={m.text[lang]} />
             </Field>
+            {/* a few words in bold before the message (this language only; the other one keeps its own) */}
+            <Field label={t.lead} hint={t.leadHint}>
+              <input value={m.lead?.[lang] ?? ""} onChange={(e) => edit(i, { lead: { en: m.lead?.en ?? "", ar: m.lead?.ar ?? "", [lang]: e.target.value } })} aria-label={t.lead} maxLength={ANNOUNCE_LEAD_MAX} className={`${input} h-11 font-bold`} />
+              <CharCount value={m.lead?.[lang] ?? ""} max={ANNOUNCE_LEAD_MAX} />
+              <RudeNote lang={lang} text={m.lead?.[lang] ?? ""} />
+            </Field>
             <Field label={t.linkLabel} hint={t.linkHint}>
               <LinkPicker lang={lang} value={m.link} onChange={(link) => edit(i, { link })} label={t.linkLabel} />
             </Field>
@@ -4783,6 +4802,30 @@ function AnnouncementForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCo
         words={limitWords[lang].messages}
         onAdd={() => { setAdded(a.messages.length); set({ messages: [...a.messages, { text: { en: "", ar: "" }, link: "", color: last.color, textColor: last.textColor }] }); }}
       />
+
+      {/* the bar's side parts: short links at its start and his social accounts at its end (a computer only) */}
+      <Part lang={lang} label={t.sideLinks}>
+        <p className="mb-3 text-xs text-muted">{t.sideLinksHint}</p>
+        <ItemList>
+          {(a.links ?? []).map((l, k) => (
+            <ItemCard key={k} lang={lang} name={l.text[lang]?.trim()} empty={dc[lang].sub.announcement.sideLinkText} force={addedLink === k} onRemove={() => set({ links: (a.links ?? []).filter((_, j) => j !== k) })} removeLabel={t.removeSideLink}>
+              <Field label={t.sideLinkText}>
+                <input data-bar-link={k} value={l.text[lang] ?? ""} onChange={(e) => set({ links: (a.links ?? []).map((x, j) => (j === k ? { ...x, text: { ...x.text, [lang]: e.target.value } } : x)) })} aria-label={t.sideLinkText} maxLength={BAR_LINK_MAX} className={`${input} h-11`} />
+                <CharCount value={l.text[lang] ?? ""} max={BAR_LINK_MAX} />
+                <RudeNote lang={lang} text={l.text[lang] ?? ""} />
+              </Field>
+              <Field label={t.linkLabel}>
+                <LinkPicker lang={lang} value={l.link} onChange={(link) => set({ links: (a.links ?? []).map((x, j) => (j === k ? { ...x, link } : x)) })} label={t.linkLabel} />
+              </Field>
+            </ItemCard>
+          ))}
+        </ItemList>
+        <AddLimited count={(a.links ?? []).length} max={BAR_LINKS_MAX} label={t.addSideLink} words={limitWords[lang].links} onAdd={() => { setAddedLink((a.links ?? []).length); set({ links: [...(a.links ?? []), { text: { en: "", ar: "" }, link: "" }] }); }} />
+      </Part>
+      <div>
+        <Toggle on={!!a.social} onChange={(social) => set({ social })} label={t.social} />
+        <p className="mt-1.5 text-xs text-muted">{Object.values(cfg.footer.social).some((v) => v?.trim()) ? t.socialHint : t.socialNone}</p>
+      </div>
       </div>
       </Blocked>
     </>

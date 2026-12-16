@@ -71,7 +71,10 @@ export type PerkIcon = "truck" | "shield" | "returns" | "gift" | "clock" | "chat
 export type Review = { name: string; text: string; stars: 1 | 2 | 3 | 4 | 5 };
 
 /* One message of the bar above the header. Each has its own colors: "" for the text color means automatic. */
-export type AnnouncementMessage = { text: Bi; link: string; color: string; textColor: string };
+/* lead: a few words in bold before the message ("Free delivery" | "on orders over 20 JOD"); empty: none */
+export type AnnouncementMessage = { text: Bi; link: string; color: string; textColor: string; lead?: Bi };
+/* A link at the side of the announcement bar («روابط على طرف الشريط» / "Links at the side of the bar"): its words and where it leads */
+export type BarLink = { text: Bi; link: string };
 
 export type Perk = { title: Bi; desc: Bi; icon: PerkIcon | "image"; image?: string };
 
@@ -108,6 +111,10 @@ export const FOOTER_SIZES = { title: [10, 24], text: [10, 20], name: [12, 40] } 
 /* The announcement bar: the longest a message can be (characters) and how many messages it can have. The designer shows both counts. */
 export const ANNOUNCE_TEXT_MAX = 90;
 export const ANNOUNCE_MESSAGES_MAX = 5;
+/* The bold words before a message, and the links at the side of the bar: the longest words and how many links */
+export const ANNOUNCE_LEAD_MAX = 30;
+export const BAR_LINKS_MAX = 4;
+export const BAR_LINK_MAX = 30;
 /* Written in a message of the announcement bar, this stands for the store's own "free delivery above" amount (Marketing >
    Free delivery), with its currency, so a message never names another amount than the cart and the product page use. While
    the offer is off, a message with it is not shown, as it would promise what the store doesn't give. */
@@ -377,7 +384,11 @@ export type StorefrontConfig = {
      media storage under `media`. `veil` is how much of the page color covers it, so text stays readable. */
   pageBackground: { kind: "none" | "image" | "video"; media: string; name: string; size: number; veil: number; /* the part of the picture or video that stays in view */ pos?: PicPos };
   /* A thin bar above the header with a short message */
-  announcement: { show: boolean; messages: AnnouncementMessage[]; motion: "fade" | "ticker"; seconds: number; /* how fast the ticker slides (none: normal) */ speed?: "slow" | "normal" | "fast" };
+  announcement: { show: boolean; messages: AnnouncementMessage[]; motion: "fade" | "ticker"; seconds: number; /* how fast the ticker slides (none: normal) */ speed?: "slow" | "normal" | "fast";
+    /* arrows: ‹ › buttons at the ends of the message, so a visitor can go to the next or the last one (one at a time, 2 messages or more).
+       links: up to BAR_LINKS_MAX links at the start side of the bar (a computer only; a phone has no room). social: the store's
+       social accounts (from the footer's) at the other side. The bar shows with only links or accounts too. */
+    arrows?: boolean; links?: BarLink[]; social?: boolean };
   /* What each product card shows */
   cards: {
     showName: boolean;

@@ -3,7 +3,7 @@ import { publicSettings, shipCityLists } from "../platformPublic";
 import type { PublicSettings } from "../diwan/platformSettings";
 import { noteNoConnection } from "../connection";
 import { loadSetup } from "../setup";
-import { ANNOUNCE_MESSAGES_MAX, defaultConfig, relinkPages, type Bi, type PageRef, type SectionConfig, type StorefrontConfig } from "./config";
+import { ANNOUNCE_MESSAGES_MAX, BAR_LINKS_MAX, defaultConfig, relinkPages, type Bi, type PageRef, type SectionConfig, type StorefrontConfig } from "./config";
 
 /* The merchant's design, kept in this browser. Missing parts fall back to the starter design,
    so a design saved by an older version still loads after new options are added.
@@ -42,6 +42,9 @@ function mergeAnnouncement(saved: unknown): StorefrontConfig["announcement"] {
     motion: a.motion === "ticker" ? "ticker" : "fade",
     seconds: typeof a.seconds === "number" ? a.seconds : d.seconds,
     ...(a.speed === "slow" || a.speed === "normal" || a.speed === "fast" ? { speed: a.speed } : {}),
+    ...(typeof a.arrows === "boolean" ? { arrows: a.arrows } : {}),
+    ...(typeof a.social === "boolean" ? { social: a.social } : {}),
+    ...(Array.isArray(a.links) ? { links: (a.links as ({ text?: Partial<Bi>; link?: unknown } | null)[]).slice(0, BAR_LINKS_MAX).map((l) => ({ text: { en: l?.text?.en ?? "", ar: l?.text?.ar ?? "" }, link: typeof l?.link === "string" ? l.link : "" })) } : {}),
     messages: list.slice(0, ANNOUNCE_MESSAGES_MAX).map((m) => ({ ...base, ...m, text: { ...base.text, ...m.text } })),
   };
 }

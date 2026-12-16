@@ -8,7 +8,7 @@
 
    Plain TypeScript with no browser APIs, so the backend can run the very same rules on every design it receives. */
 
-import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
+import { ANNOUNCE_LEAD_MAX, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, BAR_LINK_MAX, BAR_LINKS_MAX, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
 import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX } from "./storefront/config";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
@@ -397,7 +397,8 @@ const top: Top = {
   pageBackground: obj({ kind: oneOf("none", "image", "video"), media: (v) => (typeof v === "string" && (/^[\w:.-]{0,120}$/.test(v) || isMediaUrl(v)) ? v : undefined), name: text(160), size: num(0, 1e10, true), /* never under PAGE_VEIL_MIN, so a dark picture can't make the page dark */ veil: num(PAGE_VEIL_MIN, 90), pos }),
   announcement: obj({
     show: bool, motion: oneOf("fade", "ticker"), seconds, speed: oneOf("slow", "normal", "fast"),
-    messages: list(obj({ text: messageText, link, color, textColor: color }, () => ({ text: E(), link: "", color: "#1f0433", textColor: "" })), ANNOUNCE_MESSAGES_MAX),
+    messages: list(obj({ text: messageText, link, color, textColor: color, lead: bi(ANNOUNCE_LEAD_MAX) }, () => ({ text: E(), link: "", color: "#1f0433", textColor: "" })), ANNOUNCE_MESSAGES_MAX),
+    arrows: bool, social: bool, links: list(obj({ text: bi(BAR_LINK_MAX), link }, () => ({ text: E(), link: "" })), BAR_LINKS_MAX),
     /* a bar saved by an older version had one message with its own link and color (see mergeAnnouncement) */
     text: messageText, link, color,
   }),
