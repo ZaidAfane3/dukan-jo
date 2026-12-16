@@ -51,6 +51,8 @@ export const ANNOUNCE_MESSAGES_MAX = 5;
 export const FREE_DELIVERY_AMOUNT = "{free}";
 /* The small line under the store name: the longest it can be (characters); the designer shows the count */
 export const TAGLINE_MAX = 40;
+/* The header logo's height (px): [smallest, biggest]; a phone draws it at 3/4 */
+export const LOGO_SIZES = [24, 120] as const;
 /* Is there a saved list (wishlist) shoppers can keep products in? Not yet: nothing saves a product and there is no page
    or panel that lists saved ones. So the links header's heart (or the word "Saved") beside the basket is not drawn,
    even when nav.showSaved is on (it is on by default), as a button that does nothing tells the shopper the store is
@@ -128,22 +130,30 @@ export type PicEdit = { x: number; y: number; sx: number; sy: number; r: number 
 /* the section's own title look (none: the theme's): its size in px, its color and its font */
 export type TitleLook = { size?: number; color?: string; font?: HeroFont };
 
+/* How many products a row of product cards holds on a computer (none: 4) */
+export type RowColumns = 2 | 3 | 4 | 5 | 6;
+/* «عدد المنتجات في الصف» (owner: "show more than 4 products in a row"): the products of a product block on a computer and on a
+   phone, and whether they sit in one row that slides (default) or in as many rows as they need */
+export type ProductRows = { columns?: RowColumns; phoneColumns?: 1 | 2 | 3; arrange?: "slide" | "rows" };
+
 export type SectionConfig = (
   | { id: string; type: "hero"; visible: boolean; settings: { title: Bi; subtitle: Bi; button: Bi; backgrounds: HeroBg[]; autoplay: boolean; seconds: number; showCards: boolean; layout?: "banner" | "split" | "pop" | "orbit"; photo?: string; photoSide?: "start" | "end"; photo2?: string; /* where the two buttons lead (see linkProps in sections.tsx) */ link?: string; link2?: string; photoPos?: PicPos; photo2Pos?: PicPos; sticker?: Bi; accentWord?: Bi; popColors?: { accent?: string; blob?: string; sticker?: string }; eyebrow?: Bi; price?: string; size?: Bi; button2?: Bi; panelColor?: string; fullWidth?: boolean; /* banner cover: where the words sit and how tall it is */ textPos?: "center" | "bottom-start" | "bottom-center"; height?: "normal" | "tall"; /* the cover's own size in px (none: as wide as the page and as tall as its words); unlinked: width and height change on their own, not together */ box?: { width?: number; height?: number; unlinked?: boolean }; titleFont?: HeroFont; /* the products on the cards beside the text (empty: the first ones) */ cardIds?: number[]; /* how those cards look: fanned (default), in a row or one big picture; a white frame or the picture alone; the picture shape; the name under it */ cardLook?: { arrange?: "fan" | "row" | "single"; frame?: "card" | "bare"; shape?: "portrait" | "square" | "round"; showName?: boolean }; styles?: { title?: TextStyle; subtitle?: TextStyle; eyebrow?: TextStyle }; colors?: { title?: string; subtitle?: string; eyebrow?: string; price?: string; detail?: string; button?: string }; sizes?: { title?: number; subtitle?: number; eyebrow?: number; price?: number; detail?: number; button?: number } } }
   | { id: string; type: "perks"; visible: boolean; settings: { items: Perk[]; /* where the icon and words sit in each box: in a row on the left or the right, or stacked in the middle ("start": the side the words begin on, the default) */ align?: "start" | "left" | "center" | "right"; /* the boxes' own background (a color or a gradient) and border (empty: the theme's white box with a faint line) */ cardBg?: string; border?: "none" | "thin" | "thick"; borderColor?: string } }
-  | { id: string; type: "featured"; visible: boolean; settings: { title: Bi; count: number; /* the products he picked for it, in his order (none: the ones marked featured) */ productIds?: number[] } }
-  | { id: string; type: "discounts"; visible: boolean; settings: { title: Bi; count: number } }
+  | { id: string; type: "featured"; visible: boolean; settings: { title: Bi; count: number; /* the products he picked for it, in his order (none: the ones marked featured) */ productIds?: number[] } & ProductRows }
+  | { id: string; type: "discounts"; visible: boolean; settings: { title: Bi; count: number } & ProductRows }
   | { id: string; type: "tiles"; visible: boolean; settings: { title: Bi; items: Tile[]; columns: 3 | 4 | 5 | 6 | 8; /* "circles": round pictures in thin rings, the name under each */ style?: "classic" | "editorial" | "circles" } }
   | { id: string; type: "banners"; visible: boolean; settings: { items: Banner[]; height?: "normal" | "tall" } }
   | { id: string; type: "ribbon"; visible: boolean; settings: { items: Bi[]; background: string; color: string } }
   | { id: string; type: "chips"; visible: boolean; settings: { items: { /* its own name, so it keeps its place in the designer when reordered */ key?: string; label: Bi; color: string; link: string }[]; /* how the row sits: where the buttons gather, whether they are tilted, how big */ align?: "start" | "center" | "end"; tilt?: boolean; size?: "sm" | "md" | "lg" } }
-  | { id: string; type: "newsletter"; visible: boolean; settings: { title: Bi; accentWord: Bi; text: Bi; button: Bi; placeholder: Bi; thanks: Bi; background: string; accent: string; buttonColor: string; /* after subscribing: the thank-you message (default) or go to a destination */ after?: "message" | "link" | "popup"; link?: string; /* the pop-up shown after subscribing */ popup?: { title: Bi; text: Bi; button: Bi; background: string; accent: string; image?: string; imagePos?: PicPos; textFont?: HeroFont } } }
+  | { id: string; type: "newsletter"; visible: boolean; settings: { title: Bi; accentWord: Bi; text: Bi; button: Bi; placeholder: Bi; thanks: Bi; background: string; accent: string; buttonColor: string; /* after subscribing: the thank-you message (default) or go to a destination */ after?: "message" | "link" | "popup"; link?: string; /* «داخل تذييل الصفحة» / "Inside the footer": the block sits at the top of the footer, on every page, in the footer's colors
+     (unless it has a band color of its own), instead of in its place on the home page */ inFooter?: boolean; /* the pop-up shown after subscribing */ popup?: { title: Bi; text: Bi; button: Bi; background: string; accent: string; image?: string; imagePos?: PicPos; textFont?: HeroFont } } }
   | { id: string; type: "slides"; visible: boolean; settings: { slides: Slide[]; autoplay: boolean; seconds: number; ratio: "wide" | "standard" } }
-  | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; count: number; columns: 2 | 3 | 4; /* where "view all" leads ("" shows it without a link) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } }
+  | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; count: number; columns: RowColumns; /* where "view all" leads ("" shows it without a link) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } & ProductRows }
   | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[] } }
   | { id: string; type: "text"; visible: boolean; settings: { title: Bi; body: Bi; align: "start" | "center"; tint: boolean; /* "statement": a centered block with a small line above, a big title, a button and a row of short promises */ style?: "plain" | "statement"; eyebrow?: Bi; button?: Bi; link?: string; trust?: Bi[]; /* text sizes in pixels and colors of their own (empty: the theme's) */ sizes?: { title?: number; body?: number; eyebrow?: number; button?: number }; colors?: { title?: string; body?: string; eyebrow?: string; button?: string }; styles?: { title?: TextStyle; body?: TextStyle; eyebrow?: TextStyle } } }
-  | { id: string; type: "products"; visible: boolean; settings: { title: Bi; columns: 2 | 3 | 4; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] } }
-) & { moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
+  | { id: string; type: "products"; visible: boolean; settings: ProductRows & { title: Bi; columns: RowColumns; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] } }
+) & { /* «خلفية القسم» / "Section background": a color or gradient of its own behind the whole block, edge to edge, its words
+     turned to colors that read on it (none: the page shows through, as before) */ bg?: string; moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
 
 export type SectionType = SectionConfig["type"];
 
@@ -262,7 +272,9 @@ export type StorefrontConfig = {
   /* showLanguage: a button in the header that lets visitors switch the store between Arabic and English. Off by default:
      when he turns it on he must write his titles and texts in the other language too. While Diwan's store_english switch
      is on it is the store's «اللغة الإنجليزية» / "English" (components/storeEnglish.ts): off, the store is Arabic only. */
-  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; sticky: boolean };
+  /* background, text: the header bar's own color and the color of its words and links («ألوان رأس الصفحة» / "Header colors").
+     "" or none: the page's background and text, as before. Words that would not read on the bar get an automatic color. */
+  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; sticky: boolean; background?: string; text?: string };
   /* favicon: the small icon in the browser tab, a small data URL kept in this browser */
   /* nameFont, nameColor: the store name in a font and a color of its own (header and footer). tagline: a small line under the name,
      with its own font and color (none: thin and slanted, in the accent color) */
@@ -270,7 +282,7 @@ export type StorefrontConfig = {
   /* align: where the logo and name sit in the header. "start" is the side the language reads from (the right in Arabic, the left
      in English), "end" the other side; the header's buttons move to the side the name leaves free */
   /* showLogoByHim: "Show the store logo" was turned on or off by him in the designer, not left as a theme set it (themes.ts keptShowLogo) */
-  identity: { showLogo: boolean; showLogoByHim?: boolean; showName?: boolean; align: "start" | "center" | "end"; logo: LogoConfig; favicon: string; nameFont?: HeroFont; nameColor?: string; /* the store name's size in the header, in px (none: the theme's) */ nameSize?: number; tagline?: Bi; taglineFont?: HeroFont; taglineColor?: string };
+  identity: { showLogo: boolean; showLogoByHim?: boolean; showName?: boolean; align: "start" | "center" | "end"; logo: LogoConfig; favicon: string; nameFont?: HeroFont; nameColor?: string; /* the store name's size in the header, in px (none: the theme's) */ nameSize?: number; /* the logo's height in the header, in px (none: 40); a wide picture keeps its shape */ logoSize?: number; tagline?: Bi; taglineFont?: HeroFont; taglineColor?: string };
   sections: SectionConfig[];
   /* A picture, GIF or looping video behind the whole page. The file itself is kept in the browser's
      media storage under `media`. `veil` is how much of the page color covers it, so text stays readable. */
@@ -291,6 +303,12 @@ export type StorefrontConfig = {
     openPage: boolean;
     /* The product's notes line (for example "rose · musk · incense") */
     showNotes: boolean;
+    /* On a computer, the product's second picture shows while the mouse is over its card (a product with one picture keeps it) */
+    hoverImage?: boolean;
+    /* The product's brand, a small line above its name (a product with no brand shows none) */
+    showBrand?: boolean;
+    /* The dots of a product's colours under its name (none chosen: shown) */
+    showColours?: boolean;
     image: "portrait" | "square" | "wide";
     style: "shadow" | "outline" | "flat" | "pop";
     /* "row" puts the name on one side and the price on the other */

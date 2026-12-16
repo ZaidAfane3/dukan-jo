@@ -223,8 +223,8 @@ const shapes: Shapes = {
     sizes: obj({ title: num(HERO_TITLE_MIN, HERO_TITLE_MAX), subtitle: size, eyebrow: size, price: size, detail: size, button: size }),
   },
   perks: { items: list(obj({ title: bi(), desc: para, icon: oneOf("truck", "shield", "returns", "gift", "clock", "chat", "image"), image: pic }, () => ({ icon: "truck", title: E(), desc: E() })), 12), align: oneOf("start", "left", "center", "right"), cardBg: color, border: oneOf("none", "thin", "thick"), borderColor: color },
-  featured: { title: bi(), count: num(0, 48, true), productIds: list(productId, 48) },
-  discounts: { title: bi(), count: num(0, 48, true) },
+  featured: { title: bi(), count: num(0, 48, true), productIds: list(productId, 48), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows") },
+  discounts: { title: bi(), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows") },
   tiles: { title: bi(), items: list(obj({ key: itemKey, image: pic, label: bi(), link, chip: oneOf("light", "dark"), pos }, () => ({ image: "", label: E(), link: "" })), 24), columns: oneOf(3, 4, 5, 6, 8), style: oneOf("classic", "editorial", "circles") },
   banners: {
     items: list(obj({
@@ -240,17 +240,17 @@ const shapes: Shapes = {
   chips: { items: list(obj({ key: itemKey, label: bi(), color, link }, () => ({ label: E(), color: "", link: "" })), 24), align: oneOf("start", "center", "end"), tilt: bool, size: oneOf("sm", "md", "lg") },
   newsletter: {
     title: bi(), accentWord: bi(), text: para, button: bi(), placeholder: bi(), thanks: para, background: color, accent: color, buttonColor: color,
-    after: oneOf("message", "link", "popup"), link,
+    after: oneOf("message", "link", "popup"), link, inFooter: bool,
     popup: obj({ title: bi(), text: para, button: bi(), background: color, accent: color, image: pic, imagePos: pos, textFont: heroFont }, () => ({ title: E(), text: E(), button: E(), background: "", accent: "" })),
   },
   slides: { slides: list(obj({ image: pic, link, pos }, () => ({ image: "", link: "" })), 20), autoplay: bool, seconds, ratio: oneOf("wide", "standard") },
-  collection: { title: bi(), productIds: list(productId, 48), count: num(0, 48, true), columns: oneOf(2, 3, 4), link, background: color, color },
+  collection: { title: bi(), productIds: list(productId, 48), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), link, background: color, color },
   reviews: { title: bi(), items: list(obj({ name: text(80), text: text(1500), stars: oneOf(1, 2, 3, 4, 5) }, () => ({ name: "", text: "", stars: 5 })), 50) },
   text: {
     title: bi(), body: para, align: oneOf("start", "center"), tint: bool, style: oneOf("plain", "statement"), eyebrow: bi(), button: bi(), link, trust: list((v) => bi()(v ?? "", 0), 8),
     sizes: sizesOf("title", "body", "eyebrow", "button"), colors: colorsOf("title", "body", "eyebrow", "button"), styles: stylesOf("title", "body", "eyebrow"),
   },
-  products: { title: bi(), columns: oneOf(2, 3, 4), showFilters: bool, limit: num(0, 500, true), source: oneOf("all", "categories", "picked"), categories: list(text(60), 30), productIds: list(productId, 100) },
+  products: { title: bi(), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), showFilters: bool, limit: num(0, 500, true), source: oneOf("all", "categories", "picked"), categories: list(text(60), 30), productIds: list(productId, 100) },
 };
 
 /* A section of each kind as the designer adds it: what a saved section is missing comes from here */
@@ -318,7 +318,8 @@ export function sanitizeSection(v: unknown, i = 0): SectionConfig | undefined {
   const titleLook = look && Object.values(look).some((x) => x !== undefined && x !== "") ? look : undefined;
   const pics = sanitizePics(v.pics);
   const subFont = heroFont(v.subFont, i);
-  return { id: sid, type, visible: v.visible !== false, settings: { ...start, ...clean }, ...(moves ? { moves } : {}), ...(titleLook ? { titleLook } : {}), ...(pics ? { pics } : {}), ...(subFont ? { subFont } : {}) } as SectionConfig;
+  const bg = safeDesignColor(v.bg);
+  return { id: sid, type, visible: v.visible !== false, settings: { ...start, ...clean }, ...(bg ? { bg } : {}), ...(moves ? { moves } : {}), ...(titleLook ? { titleLook } : {}), ...(pics ? { pics } : {}), ...(subFont ? { subFont } : {}) } as SectionConfig;
 }
 
 /** The sections of a page: known kinds only, at most 60, each id once. */
@@ -365,10 +366,10 @@ const top: Top = {
     activeColor: color, cartColor: color, place: oneOf("below", "start"), cartLook: oneOf("icon", "text"), searchLook: oneOf("bar", "icon"), searchSize: oneOf("small", "medium", "large"), searchPlace: oneOf("middle", "cart"), cartTotal: bool, showSaved: bool,
   }),
   texture: obj({ pattern: (v) => (v === true ? "stars" : v === false ? "none" : oneOf("none", "stars", "dots", "lines", "diamonds", "waves")(v, 0)), watermark: bi(80), area: oneOf("all", "below", "top"), strength: oneOf("light", "medium", "strong"), fade: bool }),
-  header: obj({ showMenu: bool, showSearch: bool, showUser: bool, showCart: bool, showLanguage: bool, sticky: bool }),
+  header: obj({ showMenu: bool, showSearch: bool, showUser: bool, showCart: bool, showLanguage: bool, sticky: bool, background: color, text: color }),
   identity: obj({
     showLogo: bool, showLogoByHim: bool, align: oneOf("start", "center", "end"), logo: obj({ kind: oneOf("auto", "letter", "sample", "image"), sample: oneOf("shop", "bag", "star", "heart", "leaf", "bolt"), image: pic }),
-    favicon: pic, showName: bool, nameFont: heroFont, nameColor: color, nameSize: num(12, 72, true), tagline: bi(160), taglineFont: heroFont, taglineColor: color,
+    favicon: pic, showName: bool, nameFont: heroFont, nameColor: color, nameSize: num(12, 72, true), logoSize: num(24, 120, true), tagline: bi(160), taglineFont: heroFont, taglineColor: color,
   }),
   sections: sanitizeSections,
   pageBackground: obj({ kind: oneOf("none", "image", "video"), media: (v) => (typeof v === "string" && (/^[\w:.-]{0,120}$/.test(v) || isMediaUrl(v)) ? v : undefined), name: text(160), size: num(0, 1e10, true), /* never under PAGE_VEIL_MIN, so a dark picture can't make the page dark */ veil: num(PAGE_VEIL_MIN, 90), pos }),
@@ -379,7 +380,7 @@ const top: Top = {
     text: messageText, link, color,
   }),
   cards: obj({
-    showName: bool, showCategory: bool, showPrice: bool, showOldPrice: bool, showBadge: bool, showStock: bool, showHeart: bool, showAdd: bool, openPage: bool, showNotes: bool,
+    showName: bool, showCategory: bool, showPrice: bool, showOldPrice: bool, showBadge: bool, showStock: bool, showHeart: bool, showAdd: bool, openPage: bool, showNotes: bool, hoverImage: bool, showBrand: bool, showColours: bool,
     image: oneOf("portrait", "square", "wide"), style: oneOf("shadow", "outline", "flat", "pop"), info: oneOf("stack", "row", "center"), add: oneOf("wide", "plus"), priceColor: color, addColor: color,
   }),
   cart: obj({ style: oneOf(...cartStyles) }),

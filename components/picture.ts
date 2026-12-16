@@ -54,11 +54,12 @@ export const PIC_SIZES = {
 /** How wide a product card is in a row of `cols` (sections.tsx Grid, cardRows): the merchant picks 2, 3 or 4 columns, and
     a card in a row of two is twice as wide as the 300px a quarter needs, so it would have taken a copy too small and
     looked blurry. The store's content is 1180px less 32px each side (sections.tsx `section`), cards 20px apart; a store
-    narrower than 720px is a phone's (StorefrontTheme `compact`): two cards a row, about half the screen each. */
+    narrower than 720px is a phone's (StorefrontTheme `compact`): the cards a row he chose for a phone (1 to 3, 2 when he
+    chose none), each that share of the screen. */
 export function cardSizes(cols: number): string {
   const n = Math.max(1, Math.round(cols) || 4);
   const gaps = 64 + (n - 1) * 20;
-  return `(min-width: 1180px) ${Math.ceil((1180 - gaps) / n)}px, (min-width: 720px) calc((100vw - ${gaps}px) / ${n}), 50vw`;
+  return `(min-width: 1180px) ${Math.ceil((1180 - gaps) / n)}px, (min-width: 720px) calc((100vw - ${gaps}px) / ${n}), ${Math.round(100 / Math.min(n, 3))}vw`;
 }
 
 /** src, srcSet and sizes for an <img>, to spread on it: `<img {...pictureProps(url, PIC_SIZES.card)} />` */
