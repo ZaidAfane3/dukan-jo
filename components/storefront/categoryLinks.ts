@@ -29,6 +29,19 @@ export function categoryOfLink(link: string | null | undefined): string | null {
   return name ? name : null;
 }
 
+/* A link to one product of the store (owner 16 Dec 2026, missing-features #1 / menu test #8): kept as "product:<its id>"
+   (any link of the design, like a category). The store opens that product's own page; a product he deleted since (or
+   hid from customers) shows all the products instead, and the designer marks it. Not tied to Diwan's mega_menu switch:
+   a product page is a plain page of every store. */
+export const PRODUCT_LINK = "product:";
+/** The link that leads to a product */
+export const productLink = (id: number) => `${PRODUCT_LINK}${id}`;
+/** The product a link names ("product:12" → 12), or null when it is not a product link */
+export function productOfLink(link: string | null | undefined): number | null {
+  const m = /^product:(\d{1,12})$/i.exec((link ?? "").trim());
+  return m ? Number(m[1]) : null;
+}
+
 /** Whether a header link is a dropdown */
 export const isDropdown = (l: Pick<NavLink, "menu">): boolean => !!l.menu;
 
@@ -69,4 +82,45 @@ export function withoutMegaMenu<T extends Partial<StorefrontConfig>>(cfg: T): T 
   if (cfg.announcement) next.announcement = walk(cfg.announcement) as T["announcement"];
   if (cfg.sections) next.sections = walk(cfg.sections) as SectionConfig[];
   return changed ? next : cfg;
+}
+
+/** The links of a design that lead to one of `gone` (a category or a product the store is about to lose: menu test #5),
+    named as he sees them: the link's own words where it has some (the header's "Menswear › Old Collection", a footer
+    link's name), else nothing. `count`: every such link, named or not (buttons, tiles, pictures). */
+export function designLinksTo(cfg: Partial<StorefrontConfig>, gone: (link: string) => boolean, lang: "en" | "ar"): { names: string[]; count: number } {
+  const other = lang === "ar" ? "en" : "ar";
+  const say = (b: unknown): string => {
+    if (!b || typeof b !== "object") return "";
+    const r = b as Record<string, unknown>;
+    return (typeof r[lang] === "string" && (r[lang] as string).trim()) || (typeof r[other] === "string" && (r[other] as string).trim()) || "";
+  };
+  const names: string[] = [];
+  let count = 0;
+  const hit = (link: unknown, name: string) => {
+    if (typeof link !== "string" || !link.trim() || !gone(link)) return;
+    count++;
+    if (name && !names.includes(name)) names.push(name);
+  };
+  for (const l of cfg.nav?.links ?? []) {
+    const top = say(l);
+    hit(l.to, top);
+    for (const x of l.menu?.links ?? []) {
+      hit(x.link, [top, say(x.label)].filter(Boolean).join(" › "));
+      for (const k of x.links ?? []) hit(k.link, [top, say(x.label), say(k.label)].filter(Boolean).join(" › "));
+    }
+    for (const k of l.menu?.cards ?? []) hit(k.link, [top, say(k.label)].filter(Boolean).join(" › "));
+  }
+  /* everything else: any link field, named by the words beside it */
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== "object") return;
+    const r = v as Record<string, unknown>;
+    for (const k of ["link", "link2"]) if (k in r) hit(r[k], say(r.label) || say(r.title) || say(r.text));
+    for (const [k, x] of Object.entries(r)) if (k !== "link" && k !== "link2") walk(x);
+  };
+  walk(cfg.drawer);
+  walk(cfg.footer);
+  walk(cfg.announcement);
+  walk(cfg.sections);
+  return { names, count };
 }

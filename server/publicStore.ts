@@ -215,6 +215,7 @@ export async function shapePublicStore(
   const publicSetup: PublicSetup = {
     name: storeName,
     description: setup?.description ?? "",
+    ...(setup?.descriptionEn ? { descriptionEn: setup.descriptionEn } : {}),
     color,
     phone: setup?.phone ?? "",
     ...(setup && setup.whatsapp !== undefined ? { whatsapp: setup.whatsapp } : {}),

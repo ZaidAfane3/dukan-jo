@@ -133,7 +133,7 @@ export function StoreOpenedGreeting() {
     void check();
     const onEvent = () => void check();
     /* opened in another tab of his (that tab's copy changed this browser's) */
-    const onStorage = (e: StorageEvent) => (e.key === null || e.key.endsWith(MAINTENANCE_KEY)) && void check();
+    const onStorage = (e: StorageEvent) => (!e.key || e.key.endsWith(MAINTENANCE_KEY)) && void check();
     window.addEventListener(STORE_STATUS_EVENT, onEvent);
     window.addEventListener("storage", onStorage);
     return () => {

@@ -21,8 +21,25 @@ export type MegaItem = {
   link: { href?: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string };
   /* the first product of the category, for its picture */
   pic?: StoreProduct;
+  /* his own picture for the link (over the product's) */
+  image?: string;
   count?: number;
+  /* the links under it: then it is the heading of a column (menu test #1). A heading without a link of its own is plain words. */
+  children?: MegaItem[];
+  /* a heading with no link of its own */
+  plain?: boolean;
 };
+
+/** A picture beside the links, with his own words and link (menu test #2) */
+export type MegaCard = { key: string; title: string; image: string; link: MegaItem["link"] };
+
+/* The picture of a link: his own, else the product's */
+function ItemPic({ x, sizes, className }: { x: MegaItem; sizes: string; className: string }) {
+  if (x.image)
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={x.image} alt="" loading="lazy" decoding="async" className={`${className} object-cover`} />;
+  return x.pic ? <ProductImage p={x.pic} flat sizes={sizes} className={className} /> : null;
+}
 
 const words = {
   en: { products: (n: number) => (n === 1 ? "1 product" : `${n} products`) },
@@ -37,9 +54,10 @@ const chevron = (open: boolean) => (
 
 /** One dropdown of the header: its button and, while open, its panel under the header (positioned against the header,
     which is the nearest positioned box: keep the boxes between them unpositioned) */
-export function MegaMenu({ title, items, viewAll, open, onOpen, onClose, compact, lang, triggerClass, triggerStyle, pad, pictures, counts, pop }: {
+export function MegaMenu({ title, items, cards = [], viewAll, open, onOpen, onClose, compact, lang, triggerClass, triggerStyle, pad, pictures, counts, pop, small = false }: {
   title: string;
   items: MegaItem[];
+  cards?: MegaCard[];
   viewAll?: MegaItem | null;
   open: boolean;
   onOpen: () => void;
@@ -54,6 +72,8 @@ export function MegaMenu({ title, items, viewAll, open, onOpen, onClose, compact
   counts: boolean;
   /* the playful theme style (thick lines, as its header) */
   pop: boolean;
+  /* a small list under the button instead of the full-width panel (on a computer; a phone shows its list either way) */
+  small?: boolean;
 }) {
   const w = words[lang];
   const id = useId();
@@ -66,8 +86,9 @@ export function MegaMenu({ title, items, viewAll, open, onOpen, onClose, compact
     timer.current = setTimeout(onClose, 180);
   };
   const now = () => clearTimeout(timer.current);
-  /* when the mouse opened it: a click right after (the same move that brought the mouse there) keeps it open */
-  const hovered = useRef(0);
+  /* opened by the mouse resting on it: the click that naturally follows keeps it open (menu test #19); a click on a
+     menu opened by a click closes it */
+  const hovered = useRef(false);
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (!open) return;
@@ -105,8 +126,8 @@ export function MegaMenu({ title, items, viewAll, open, onOpen, onClose, compact
   return (
     <span
       ref={wrap}
-      className="inline-flex shrink-0"
-      onPointerEnter={(e) => { if (e.pointerType === "mouse" && !compact) { now(); if (!open) hovered.current = Date.now(); onOpen(); } }}
+      className={`inline-flex shrink-0 ${small && !compact ? "relative" : ""}`}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse" && !compact) { now(); if (!open) hovered.current = true; onOpen(); } }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse" && !compact) later(); }}
     >
       <button
@@ -114,7 +135,12 @@ export function MegaMenu({ title, items, viewAll, open, onOpen, onClose, compact
         type="button"
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => (open && Date.now() - hovered.current > 600 ? onClose() : onOpen())}
+        onClick={() => {
+          if (open && hovered.current) return void (hovered.current = false);
+          hovered.current = false;
+          if (open) onClose();
+          else onOpen();
+        }}
         onKeyDown={(e) => {
           /* the arrow down opens it and goes to its first link */
           if (e.key !== "ArrowDown") return;
@@ -136,20 +162,46 @@ export function MegaMenu({ title, items, viewAll, open, onOpen, onClose, compact
           aria-label={title}
           onPointerEnter={now}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute inset-x-0 top-full z-40 text-start font-normal normal-case tracking-normal shadow-[0_18px_40px_-18px_rgba(0,0,0,0.35)] ${pop ? "border-y-2 border-[var(--sf-text)]" : "border-y"} ${compact ? "max-h-[70vh] overflow-y-auto" : ""}`}
-          style={{ background: "var(--sf-bg)", color: "var(--sf-text)", paddingInline: pad, ...(pop ? {} : { borderColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)" }) }}
+          className={small && !compact
+            ? `absolute start-0 top-full z-40 mt-1 min-w-[13rem] max-w-[20rem] rounded-[var(--sf-ri)] text-start font-normal normal-case tracking-normal shadow-[0_18px_40px_-18px_rgba(0,0,0,0.35)] ${pop ? "border-2 border-[var(--sf-text)]" : "border"}`
+            : `absolute inset-x-0 top-full z-40 text-start font-normal normal-case tracking-normal shadow-[0_18px_40px_-18px_rgba(0,0,0,0.35)] ${pop ? "border-y-2 border-[var(--sf-text)]" : "border-y"} ${compact ? "max-h-[70vh] overflow-y-auto" : ""}`}
+          style={{ background: "var(--sf-bg)", color: "var(--sf-text)", ...(small && !compact ? {} : { paddingInline: pad }), ...(pop ? {} : { borderColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)" }) }}
         >
-          {compact ? (
+          {compact || small ? (
             /* a phone: one row each, under the header */
             <ul className="px-4 py-2">
               {items.map((x) => (
                 <li key={x.key}>
-                  <a {...x.link} onClick={go(x)} className="flex min-h-[48px] items-center gap-3 rounded-[var(--sf-ri)] px-2 py-1.5 text-sm font-semibold transition hover:bg-black/[0.05]">
-                    {pictures && x.pic && <ProductImage p={x.pic} flat sizes="40px" className="h-10 w-10 shrink-0 overflow-hidden rounded-[var(--sf-ri)]" />}
-                    <span className="flex min-w-0 flex-1 flex-col items-start"><bdi className="max-w-full truncate">{x.title}</bdi>{count(x)}</span>
-                  </a>
+                  {x.plain ? (
+                    <p className="flex min-h-[40px] items-center px-2 pt-2 text-xs font-bold uppercase tracking-wide opacity-60"><bdi>{x.title}</bdi></p>
+                  ) : (
+                    <a {...x.link} onClick={go(x)} className="flex min-h-[48px] items-center gap-3 rounded-[var(--sf-ri)] px-2 py-1.5 text-sm font-semibold transition hover:bg-black/[0.05]">
+                      {pictures && (x.image || x.pic) && <ItemPic x={x} sizes="40px" className="h-10 w-10 shrink-0 overflow-hidden rounded-[var(--sf-ri)]" />}
+                      <span className="flex min-w-0 flex-1 flex-col items-start"><bdi className="max-w-full truncate">{x.title}</bdi>{count(x)}</span>
+                    </a>
+                  )}
+                  {!!x.children?.length && (
+                    <ul className="mb-1 ms-3 border-s-2 ps-2" style={{ borderColor: "color-mix(in srgb, var(--sf-text) 12%, transparent)" }}>
+                      {x.children.map((k) => (
+                        <li key={k.key}>
+                          <a {...k.link} onClick={go(k)} className="flex min-h-[44px] items-center rounded-[var(--sf-ri)] px-2 text-sm transition hover:bg-black/[0.05]"><bdi className="max-w-full truncate">{k.title}</bdi></a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
+              {cards.length > 0 && (
+                <li className="grid grid-cols-2 gap-3 py-2">
+                  {cards.map((k) => (
+                    <a key={k.key} {...k.link} onClick={go({ key: k.key, title: k.title, link: k.link })} className="block">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={k.image} alt="" loading="lazy" decoding="async" className="aspect-[4/3] w-full rounded-[var(--sf-ri)] object-cover" />
+                      {k.title && <bdi className="mt-1.5 block truncate text-xs font-bold uppercase tracking-wide">{k.title}</bdi>}
+                    </a>
+                  ))}
+                </li>
+              )}
               {viewAll && (
                 <li className="mt-1 border-t pt-1" style={{ borderColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)" }}>
                   <a {...viewAll.link} onClick={go(viewAll)} className="flex min-h-[48px] items-center px-2 text-sm font-bold" style={{ color: "var(--sf-primarytext, var(--sf-primary))" }}><bdi>{viewAll.title}</bdi></a>
@@ -167,14 +219,41 @@ export function MegaMenu({ title, items, viewAll, open, onOpen, onClose, compact
                   </a>
                 )}
               </div>
-              {pictures ? (
+              <div className="flex items-start gap-8">
+              <div className="min-w-0 flex-1">
+              {items.some((x) => x.children?.length) ? (
+                /* headings with their links under them, a column each (menu test #1) */
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-8 gap-y-6">
+                  {items.map((x) => (
+                    <div key={x.key} className="min-w-0">
+                      {x.plain ? (
+                        <p className="mb-2 text-sm font-bold"><bdi>{x.title}</bdi></p>
+                      ) : (
+                        <a {...x.link} onClick={go(x)} className="mb-2 flex items-center gap-2 text-sm font-bold transition hover:text-[var(--sf-primarytext,var(--sf-primary))]">
+                          {pictures && (x.image || x.pic) && <ItemPic x={x} sizes="36px" className="h-9 w-9 shrink-0 overflow-hidden rounded-[var(--sf-ri)]" />}
+                          <bdi className="min-w-0 truncate">{x.title}</bdi>
+                        </a>
+                      )}
+                      {!!x.children?.length && (
+                        <ul>
+                          {x.children.map((k) => (
+                            <li key={k.key}>
+                              <a {...k.link} onClick={go(k)} className="flex min-h-[34px] items-center py-1 text-sm transition hover:text-[var(--sf-primarytext,var(--sf-primary))]"><bdi>{k.title}</bdi></a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : pictures ? (
                 <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-5">
                   {items.map((x) => (
                     <li key={x.key}>
                       <a {...x.link} onClick={go(x)} className="group/mm block rounded-[var(--sf-ri)] outline-offset-4">
                         <span className={`block aspect-[4/3] overflow-hidden rounded-[var(--sf-ri)] ${pop ? "border-2 border-[var(--sf-text)]" : "ring-1 ring-black/[0.06]"}`} style={{ background: "color-mix(in srgb, var(--sf-primary) 10%, var(--sf-bg))" }}>
-                          {x.pic ? (
-                            <ProductImage p={x.pic} flat sizes="200px" className="h-full w-full transition duration-300 group-hover/mm:scale-105" />
+                          {x.image || x.pic ? (
+                            <ItemPic x={x} sizes="200px" className="h-full w-full transition duration-300 group-hover/mm:scale-105" />
                           ) : (
                             <span aria-hidden className="grid h-full w-full place-items-center text-2xl font-bold opacity-40" style={{ fontFamily: "var(--sf-heading)" }}>{x.title.slice(0, 1)}</span>
                           )}
@@ -199,6 +278,22 @@ export function MegaMenu({ title, items, viewAll, open, onOpen, onClose, compact
                   ))}
                 </ul>
               )}
+              </div>
+              {/* his pictures beside the links, each with his own words (menu test #2) */}
+              {cards.length > 0 && (
+                <div className="grid shrink-0 gap-5" style={{ gridTemplateColumns: `repeat(${cards.length}, minmax(0, 13rem))` }}>
+                  {cards.map((k) => (
+                    <a key={k.key} {...k.link} onClick={go({ key: k.key, title: k.title, link: k.link })} className="group/mc block min-w-0">
+                      <span className={`block aspect-[4/5] overflow-hidden rounded-[var(--sf-ri)] ${pop ? "border-2 border-[var(--sf-text)]" : ""}`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={k.image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-300 group-hover/mc:scale-105" />
+                      </span>
+                      {k.title && <bdi className="mt-2 block truncate text-sm font-bold uppercase tracking-wide transition group-hover/mc:text-[var(--sf-primarytext,var(--sf-primary))]">{k.title}</bdi>}
+                    </a>
+                  ))}
+                </div>
+              )}
+              </div>
             </div>
           )}
         </div>
@@ -208,7 +303,7 @@ export function MegaMenu({ title, items, viewAll, open, onOpen, onClose, compact
 }
 
 /** A dropdown in the store's sidebar: its name opens its links in place, under it */
-export function DrawerDropdown({ title, items, viewAll, className, style, onGo }: { title: string; items: MegaItem[]; viewAll?: MegaItem | null; className: string; style?: React.CSSProperties; onGo: () => void }) {
+export function DrawerDropdown({ title, items, cards = [], viewAll, className, style, onGo }: { title: string; items: MegaItem[]; cards?: MegaCard[]; viewAll?: MegaItem | null; className: string; style?: React.CSSProperties; onGo: () => void }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const go = (x: MegaItem) => (e: React.MouseEvent) => {
@@ -225,11 +320,36 @@ export function DrawerDropdown({ title, items, viewAll, className, style, onGo }
         <ul id={id} className="mt-1 space-y-0.5 border-s-2 ps-3 ms-3" style={{ borderColor: "color-mix(in srgb, var(--sf-text) 15%, transparent)" }}>
           {items.map((x) => (
             <li key={x.key}>
-              <a {...x.link} onClick={go(x)} className="flex min-h-[40px] items-center rounded-lg px-3 text-sm font-semibold transition hover:bg-black/[0.05]">
-                <bdi>{x.title}</bdi>
-              </a>
+              {x.plain ? (
+                <p className="flex min-h-[36px] items-center px-3 pt-1 text-xs font-bold uppercase tracking-wide opacity-60"><bdi>{x.title}</bdi></p>
+              ) : (
+                <a {...x.link} onClick={go(x)} className="flex min-h-[40px] items-center rounded-lg px-3 text-sm font-semibold transition hover:bg-black/[0.05]">
+                  <bdi>{x.title}</bdi>
+                </a>
+              )}
+              {/* the links under a heading */}
+              {!!x.children?.length && (
+                <ul className="ms-3 space-y-0.5">
+                  {x.children.map((k) => (
+                    <li key={k.key}>
+                      <a {...k.link} onClick={go(k)} className="flex min-h-[40px] items-center rounded-lg px-3 text-sm transition hover:bg-black/[0.05]"><bdi>{k.title}</bdi></a>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
+          {cards.length > 0 && (
+            <li className="grid grid-cols-2 gap-2 py-1.5 pe-1">
+              {cards.map((k) => (
+                <a key={k.key} {...k.link} onClick={go({ key: k.key, title: k.title, link: k.link })} className="block">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={k.image} alt="" loading="lazy" decoding="async" className="aspect-[4/3] w-full rounded-lg object-cover" />
+                  {k.title && <bdi className="mt-1 block truncate text-xs font-bold">{k.title}</bdi>}
+                </a>
+              ))}
+            </li>
+          )}
           {viewAll && (
             <li>
               <a {...viewAll.link} onClick={go(viewAll)} className="flex min-h-[40px] items-center px-3 text-sm font-bold" style={{ color: "var(--sf-primarytext, var(--sf-primary))" }}>

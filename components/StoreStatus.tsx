@@ -140,7 +140,7 @@ export function StoreStatus({ lang, disabled = false, disabledTitle, onLink, liv
       setSaving(!!inFlight);
     };
     /* opened from the store's own page in another tab (OpenStoreButton): this browser's copy changed there */
-    const fromTab = (e: StorageEvent) => (e.key === null || e.key.endsWith(MAINTENANCE_KEY)) && again();
+    const fromTab = (e: StorageEvent) => (!e.key || e.key.endsWith(MAINTENANCE_KEY)) && again();
     window.addEventListener(SHOWN, again);
     window.addEventListener("storage", fromTab);
     return () => {

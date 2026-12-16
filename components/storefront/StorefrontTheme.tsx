@@ -3,14 +3,14 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "../Prefs";
-import { defaultConfig, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
+import { defaultConfig, drawerShows, footerColumns, FREE_DELIVERY_AMOUNT, HAS_SAVED_LIST, heroTitleFamily, radiusValue, shopTarget, type LogoConfig, type NavMenu, type StorefrontConfig } from "./config";
 import { copy, currency, icons, LogoMark, money, moneyIn, onColor, picFill, priceLang, priceOf, readableOn, resolveLogo, drawerHeading } from "./parts";
 import { patterns } from "./patterns";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
-import { CategoryPage, emptyForCustomers, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
+import { CategoryPage, emptyForCustomers, footerSignups, inLang, linkProps, ProductPage, renderSection, SearchResults, sellsOf, surfaceInk, type Ctx, type Design } from "./sections";
 import { usePublicSettings } from "../platformPublic";
-import { categoryLink, categoryOfLink, withoutMegaMenu } from "./categoryLinks";
-import { DrawerDropdown, MegaMenu, type MegaItem } from "./MegaMenu";
+import { categoryLink, categoryOfLink, productLink, productOfLink, withoutMegaMenu } from "./categoryLinks";
+import { DrawerDropdown, MegaMenu, type MegaCard, type MegaItem } from "./MegaMenu";
 import { SEARCH_MAX, searchCopy, searchIndex, searchProducts } from "./search";
 import { useMediaUrl } from "./mediaStore";
 import { StoreToneContext } from "./NoPhoto";
@@ -19,13 +19,13 @@ import { fontFamily, headingFamily } from "./config";
 import { categoriesOf, inCategory, matchCategory, sampleProducts, storeDataReady, useStoreData, type StoreProduct } from "./useStoreData";
 import { cartQty, ORDER_LIMITS, productId, toFils } from "../safeOrder";
 import { CartPanel, type LostLine } from "./Cart";
-import { footerColors, footerDim, footerNameSize, legibleOn, readsOn } from "./footerColors";
+import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
 import { jordanNumber, shownMobile } from "../phone";
 import { latin } from "../digits";
 import { hasArabic } from "../safe";
 import { useSpots } from "./spotSignal";
-import { AccountButton, AccountView, accountTabOf, type AccountTab } from "./ShopperAccount";
+import { AccountButton, AccountButtonLook, AccountView, accountTabOf, type AccountTab } from "./ShopperAccount";
 /* the report form loads after the page, only in the browser: a visitor sees the store first (the cart stays: the
    sections use it too) */
 const ReportStore = dynamic(() => import("./ReportStore").then((m) => m.ReportStore), { ssr: false });
@@ -94,6 +94,10 @@ function SpotHole({ spot, text, className = "" }: { spot: string; text: string; 
   );
 }
 /* the words of those places */
+/* The store name's line height, in step with its size: a fixed line (text-xl's 28px) under a big name cut off its top, the
+   box clipping what did not fit, and the small line under the name rode up over it. Room for Arabic letters' marks too. */
+const NAME_LINE = 1.35;
+
 const holeWords = {
   en: { links: "Your links will show here", tagline: "Your short line will show here", bar: "The announcement bar is off: it will show here when you turn it on", column: "This column is hidden: it will show here when you show it", license: "Your license will show here", about: "Your store description will show here" },
   ar: { links: "ستظهر روابطك هنا", tagline: "سيظهر سطرك القصير هنا", bar: "الشريط الإعلاني مخفي، وسيظهر هنا عند تفعيله", column: "هذا العمود مخفي، وسيظهر هنا عند إظهاره", license: "ستظهر رخصتك هنا", about: "سيظهر وصف متجرك هنا" },
@@ -119,6 +123,9 @@ type Props = {
   showPage?: number | null;
   /* Designer only: show the page of the first product (the "product page" of the page menu) */
   showProduct?: boolean;
+  /* Designer only: show the page of the store's first category (the "category page" of the page menu), with the
+     shoppers' filters and sorting as he sets them */
+  showCategory?: boolean;
   /* In the designer: the store with its cart open, so the cart design can be seen (closing it goes back to the home page) */
   showCart?: boolean;
   /* In the designer: the store with its sidebar open, while its settings are being edited, so every change shows live */
@@ -146,7 +153,7 @@ type Props = {
   skeleton?: boolean;
 };
 
-export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCart = false, showMenu = false, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false, skeleton = false }: Props) {
+export function StorefrontTheme({ config: given = defaultConfig, device = "auto", interactive = true, store, design, sample = false, owner = false, products, showPage = null, showProduct = false, showCategory = false, showCart = false, showMenu = false, onCartClose, onCartOpen, addressed = false, firstView, firstWidth, firstLang, onlyArabic = false, skeleton = false }: Props) {
   /* stores are always light (lightPage.ts): a design saved with a dark page or light text is drawn with the light page and dark text */
   /* Diwan's mega menu switch off: dropdowns and links to categories are drawn as plain links (categoryLinks.ts; the public
      store gets its design that way from the server already) */
@@ -632,7 +639,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const sampleProduct = useMemo(() => (design && showProduct && !(products ?? data.products).length ? sampleProducts(lang)[0] : undefined), [design, showProduct, products, data.products, lang]);
   const shownProduct = (productId !== null ? data.products.find((x) => x.id === productId) : undefined) ?? sampleProduct;
   /* the category open (never in the designer), in the store's own spelling, and its products */
-  const shownCat = !design && ownCat ? matchCategory(ownCat, data.categories) : null;
+  const shownCat = !design && ownCat ? matchCategory(ownCat, data.categories) : design && showCategory && !showProduct ? data.categories[0] ?? (lang === "ar" ? "التصنيف" : "Category") : null;
   const catItems = useMemo(() => (shownCat ? data.products.filter((p) => inCategory(p, shownCat)) : []), [shownCat, data.products]);
 
   /* The search. While the box holds words, the home page gives way to one block of results at the top of the store
@@ -818,6 +825,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* his text and title colors, unless they vanish on his background (the same color, or too close): then automatic ones that read */
   const pageText = legibleOn(config.theme.text, config.theme.background);
   const pageTitle = legibleOn(config.theme.titleColor || pageText, config.theme.background, pageText);
+  /* the header's own colors («ألوان رأس الصفحة»): its bar, and its words and links, which stay readable on it (an automatic
+     color takes the place of one that does not read). Set on the header as its --sf-* colors, so everything inside it (the
+     links, the name, a dropdown under a link) follows; none set: the page's, as before */
+  const headBg = hex(config.header.background);
+  const headGround = headBg || config.theme.background;
+  const headInk = legibleOn(hex(config.header.text) || pageText, headGround, pageText);
+  const headOwn = !!headBg || !!hex(config.header.text);
+  const headVars = (headOwn ? { "--sf-bg": headGround, "--sf-text": headInk, "--sf-title": headInk, "--sf-primarytext": readableOn(primary, headGround, headInk), "--sf-accenttext": readableOn(config.theme.accent || primary, headGround, headInk), color: headInk } : {}) as React.CSSProperties;
   const vars = {
     "--sf-primary": primary,
     "--sf-on": onColor(primary),
@@ -858,7 +873,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The language button (header.showLanguage, off unless he turns it on; with Diwan's store_english switch on it is the
      store's English switch, components/storeEnglish.ts, and a store in Arabic only never shows it): it switches the store between Arabic and
      English for this visitor, and on the public store it is remembered for this store, so he finds it in his language
-     when he comes back. A text he wrote in one language only still shows in the other (the store falls back to it). In
+     when he comes back. A text he wrote in one language only shows in that language only (sections.tsx inLang). In
      the designer it shows where it goes, and a click picks the header as anywhere else. */
   const langStore = routed && visitor ? `dukkan-store-lang:${visitor.setup.slug.trim().toLowerCase()}` : "";
   const switchLang = (e: React.MouseEvent) => {
@@ -895,18 +910,20 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The shopper's account icon (ShopperAccount.tsx): the public store only, drawn like the header's other buttons; a text
      header (`word`) writes «حسابي» instead */
   const accountButton = (className: string, style?: React.CSSProperties, word = false) =>
-    routed && visitor ? <AccountButton lang={lang} className={className} style={style} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : null;
-  const tagline = config.identity.tagline?.[lang] || config.identity.tagline?.[lang === "ar" ? "en" : "ar"];
+    routed && visitor ? <AccountButton lang={lang} className={className} style={style} word={word} onOpen={openAccount} onSignOut={() => acctNow.current && closeAccount()} /> : design ? <AccountButtonLook lang={lang} className={className} style={style} word={word} /> : null;
+  const tagline = inLang(config.identity.tagline, lang);
   /* the name shows beside the logo unless he switched it off; with no logo the name always shows */
   const nameShown = config.identity.showName !== false || !config.identity.showLogo;
   /* the designer with no store name yet: an empty, dashed place for it (never a made-up name that looks saved) */
   const namePlace = design && store && !store.name?.trim() ? (
     <span className="truncate rounded-md border-2 border-dashed border-rose-400 px-2.5 py-0.5 text-sm font-bold text-rose-500">{lang === "ar" ? "اكتب اسم متجرك" : "Write your store name"}</span>
   ) : null;
+  /* the logo's height in the header (his size, a little smaller on a phone; none: 40) */
+  const logoPx = config.identity.logoSize ? (compact ? Math.round(config.identity.logoSize * 0.75) : config.identity.logoSize) : 40;
   const nameSizeOwn = config.identity.nameSize ? (compact ? Math.round(config.identity.nameSize * 0.75) : config.identity.nameSize) : undefined;
   /* the name's and the small line's own colors, on the header (the page's background): one that vanishes there gives way to the theme's */
-  const nameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, config.theme.background) && config.identity.nameColor) || undefined;
-  const taglineColor = (config.identity.taglineColor && readsOn(config.identity.taglineColor, config.theme.background) && config.identity.taglineColor) || "var(--sf-accent)";
+  const nameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, headGround) && config.identity.nameColor) || undefined;
+  const taglineColor = (config.identity.taglineColor && readsOn(config.identity.taglineColor, headGround) && config.identity.taglineColor) || (headBg ? "var(--sf-accenttext)" : "var(--sf-accent)");
   /* in the pill header the name sits on a pill of the text color: his name color there too, where it reads on that pill */
   const pillNameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, pageText) && config.identity.nameColor) || "var(--sf-bg)";
   /* a link's own color, where it reads on what the link sits on (the page, or a white pill); otherwise the usual color */
@@ -941,19 +958,19 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   };
   const brand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className={`flex min-w-0 items-center gap-2.5 ${design ? "rounded-md outline-2 outline-offset-4 outline-transparent transition hover:outline-dashed hover:outline-primary" : ""}`}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} />}
       {(nameShown || tagline || taglineHole) && (
         <span className={`flex min-w-0 flex-col ${centered ? "items-center" : nameEnd ? "items-end" : ""}`}>
           {/* his own size wins (a little smaller on a phone); without one, the theme's */}
           {!nameShown ? null : namePlace ?? (config.identity.nameFont ? (
-            <span dir="auto" className={`max-w-full truncate font-bold leading-tight ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40) }}><bdi>{data.name}</bdi></span>
+            <span dir="auto" className={`max-w-full truncate font-bold ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"}`} style={{ fontFamily: heroTitleFamily(config.identity.nameFont), color: nameColor, fontSize: nameSizeOwn ?? (compact ? 30 : 40), lineHeight: NAME_LINE }}>{data.name}</span>
           ) : (
-            <span dir="auto" className={`max-w-full truncate font-extrabold tracking-tight ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} ${compact ? "text-lg" : "text-xl"}`} style={{ color: nameColor, fontSize: nameSizeOwn }}><bdi>{data.name}</bdi></span>
+            <span dir="auto" className={`max-w-full truncate font-extrabold tracking-tight ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} ${compact ? "text-lg" : "text-xl"}`} style={{ color: nameColor, fontSize: nameSizeOwn, lineHeight: nameSizeOwn ? NAME_LINE : undefined }}>{data.name}</span>
           ))}
           {/* the small line under the name ("FINE JEWELRY"), in an elegant italic; Arabic is never slanted or spaced out (it breaks the joined letters) */}
           {taglineHole && <SpotHole spot="identity:tagline" text={holeWords[lang].tagline} className="mt-1" />}
           {tagline && (
-            <span data-spot="identity:tagline" dir="auto" className={`mt-1 max-w-full truncate ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} text-sm ${config.identity.taglineFont || hasArabic(tagline) ? "" : "tracking-[0.2em]"}`} style={{ fontFamily: config.identity.taglineFont ? heroTitleFamily(config.identity.taglineFont) : "var(--font-elegant-latin), Georgia, serif", fontStyle: config.identity.taglineFont || hasArabic(tagline) ? undefined : "italic", color: taglineColor }}><bdi>{tagline}</bdi></span>
+            <span data-spot="identity:tagline" dir="auto" className={`mt-1 max-w-full truncate ${centered ? "" : nameEnd ? "ltr:text-right rtl:text-left" : "ltr:text-left rtl:text-right"} text-sm ${config.identity.taglineFont || hasArabic(tagline) ? "" : "tracking-[0.2em]"}`} style={{ fontFamily: config.identity.taglineFont ? heroTitleFamily(config.identity.taglineFont) : "var(--font-elegant-latin), Georgia, serif", fontStyle: config.identity.taglineFont || hasArabic(tagline) ? undefined : "italic", color: taglineColor }}>{tagline}</span>
           )}
         </span>
       )}
@@ -1111,32 +1128,61 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const hiddenPart = (to: string) => (design ? config.sections.some((s) => s.id === to && emptyForCustomers(s, data, lang, sells)) : emptyParts.includes(to));
   /* A dropdown's links (categoryLinks.ts, MegaMenu.tsx): every category of the store (its first product's picture and how many
      products it holds), or the links he picked; and its "View all": where he set it, else all the products */
+  /* a link to a category or a product the store no longer has (renamed, deleted or hidden): the menus leave it out (a
+     button elsewhere leads to all the products instead: linkProps) */
+  const linkGone = (l?: string) => linkGoneIn(l, data, config.sections);
   const catPick = (name: string) => {
     const list = data.products.filter((p) => inCategory(p, name));
     return { pic: list.find((p) => p.image) ?? list[0], count: list.length };
   };
-  const megaOf = (m: NavMenu, to?: string): { items: MegaItem[]; viewAll: MegaItem | null } => {
-    const other = lang === "ar" ? "en" : "ar";
+  const megaOf = (m: NavMenu, to?: string): { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } => {
+    const words = (b: { en: string; ar: string }) => inLang(b, lang).trim();
+    /* one link he picked: its words and where it goes (one to a category or product the store no longer has is left out:
+       menu test #5; the designer marks it), with the picture of its category or product, or his own */
+    const one = (x: { id: string; label: { en: string; ar: string }; link: string; image?: string }): MegaItem | null => {
+      const title = words(x.label);
+      if (!title || !x.link.trim() || linkGone(x.link)) return null;
+      const named = categoryOfLink(x.link);
+      const cat = named !== null ? matchCategory(named, data.categories) : null;
+      const pid = productOfLink(x.link);
+      const prod = pid !== null ? data.products.find((p) => p.id === pid) : undefined;
+      return { key: x.id, title, link: linkProps(x.link, ctx, [x.label.en, x.label.ar]), ...(cat ? catPick(cat) : prod ? { pic: prod } : {}), ...(x.image ? { image: x.image } : {}) };
+    };
     const items: MegaItem[] =
       m.kind === "categories"
-        ? data.categories.map((name) => ({ key: `c:${name}`, title: name, link: linkProps(categoryLink(name), ctx), ...catPick(name) }))
+        ? data.categories.filter((name) => !(m.hide ?? []).some((h) => matchCategory(h, [name]))).map((name) => ({ key: `c:${name}`, title: name, link: linkProps(categoryLink(name), ctx), ...catPick(name) }))
         : (m.links ?? []).flatMap((x) => {
-            const title = x.label[lang]?.trim() || x.label[other]?.trim() || "";
-            if (!title || !x.link.trim()) return [];
-            const named = categoryOfLink(x.link);
-            const cat = named !== null ? matchCategory(named, data.categories) : null;
-            return [{ key: x.id, title, link: linkProps(x.link, ctx, [x.label.en, x.label.ar]), ...(cat ? catPick(cat) : {}) }];
+            /* a heading: the links under it (it shows while one of them does), itself a link when it has one */
+            const kids = (x.links ?? []).map(one).filter((k): k is MegaItem => !!k);
+            if (x.links?.length) {
+              const title = words(x.label);
+              if (!title || !kids.length) return [];
+              const self = x.link.trim() && !linkGone(x.link) ? one(x) : null;
+              return [self ? { ...self, children: kids } : { key: x.id, title, link: {}, plain: true, children: kids, ...(x.image ? { image: x.image } : {}) }];
+            }
+            const it = one(x);
+            return it ? [it] : [];
           });
+    const cards: MegaCard[] = (m.cards ?? []).filter((k) => k.image && !linkGone(k.link)).map((k) => ({ key: k.id, title: words(k.label), image: k.image, link: k.link.trim() ? linkProps(k.link, ctx, [k.label.en, k.label.ar]) : {} }));
     const own = to?.trim() || "";
     const where = own || (m.kind === "categories" ? shop : "");
     const viewAll = where ? { key: "all", title: own ? config.texts.viewAll[lang]?.trim() || c.viewAll : lang === "ar" ? "كل المنتجات" : "All products", link: linkProps(where, ctx) } : null;
-    return { items, viewAll };
+    return { items, viewAll, cards };
+  };
+  /* whether a link of the side menu leads somewhere (see the side menu below) */
+  const sideLinkGoes = (raw: string) => {
+    const l = (raw ?? "").trim();
+    if (!l) return false;
+    const to = resolveLink(l, { pages: data.pages.map((p) => p.id), sections: [...config.sections.map((x) => x.id), "footer"] });
+    if (!to || to.kind === "url") return false;
+    if (design) return true;
+    return to.kind !== "dead" && !(to.kind === "section" && hiddenPart(l));
   };
   const navOwn = config.nav.links
-    .map((l, at) => ({ at, name: l[lang]?.trim() || l[lang === "ar" ? "en" : "ar"]?.trim(), to: l.to?.trim() || undefined, color: l.color as string | undefined, hole: false, cat: l.menu ? null : linkCategory([l.en, l.ar], l.to), menu: l.menu as NavMenu | undefined }))
+    .map((l, at) => ({ at, name: inLang(l, lang).trim(), to: l.to?.trim() || undefined, color: l.color as string | undefined, hole: false, cat: l.menu ? null : linkCategory([l.en, l.ar], l.to), menu: l.menu as NavMenu | undefined }))
     /* a link to a category stays while its part of the page is hidden: it leads to the category's own page. A dropdown
        shows while it has something in it. */
-    .filter((l) => !!l.name && (l.menu ? megaOf(l.menu, l.to).items.length > 0 : !!l.to && (!!l.cat || !hiddenPart(l.to))));
+    .filter((l) => !!l.name && (l.menu ? ((x) => x.items.length > 0 || x.cards.length > 0)(megaOf(l.menu, l.to)) : !!l.to && !linkGone(l.to) && (!!l.cat || !hiddenPart(l.to))));
   /* in the designer, his navigation settings open with no links yet: the header is drawn as it will be, with one link that
      says where his links will show */
   const navLinks = navOwn.length || !spotted("nav") ? navOwn : [{ at: -1, name: holeWords[lang].links, to: undefined, color: undefined, hole: true, cat: null, menu: undefined }];
@@ -1146,12 +1192,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* A dropdown in the header row, its button drawn like the links beside it (their class and colour) */
   const megaFor = (l: (typeof navLinks)[number], cls: string, style?: React.CSSProperties) => {
     const m = l.menu as NavMenu;
-    const { items, viewAll } = megaOf(m, l.to);
+    const { items, viewAll, cards } = megaOf(m, l.to);
     return (
       <MegaMenu
         key={`m${l.at}`}
         title={l.name ?? ""}
         items={items}
+        cards={cards}
         viewAll={viewAll}
         open={megaAt === l.at}
         onOpen={() => setMegaAt(l.at)}
@@ -1164,6 +1211,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
         pictures={m.kind === "categories" ? m.pictures !== false : !!m.pictures}
         counts={m.kind === "categories" && !!m.counts}
         pop={config.theme.titleStyle === "pop"}
+        small={m.look === "list"}
       />
     );
   };
@@ -1174,6 +1222,9 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   }, [navSpotted]);
   /* A link takes the visitor to its part of the page, smoothly, or to its category's own page */
   const goTo = (e: React.MouseEvent, to?: string, cat?: string | null) => {
+    /* a product ("product:12"): its page (or all the products once it is gone), by the rules of every button (a real
+       address: Ctrl/Cmd+click opens it in a new tab) */
+    if (!cat && to && productOfLink(to) !== null) return linkProps(to, ctx).onClick?.(e);
     if (cat) {
       /* a category's link is a real address: Ctrl/Cmd/Shift+click opens it in a new tab or window, as any link */
       if (routed && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return;
@@ -1189,12 +1240,13 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     if (r.kind === "section") return showSection(r.id);
     /* a category the store no longer has (renamed or removed): all the products */
     if (r.kind === "cat") return shop ? showSection(shop) : undefined;
+    if (r.kind === "product") return;
     if (design) return;
     if (r.blank) window.open(r.href, "_blank", "noreferrer");
     else window.location.href = r.href;
   };
   /* a menu link's address and click: its category's address, else its part of the page */
-  const navA = (l: { to?: string; cat?: string | null }) => ({
+  const navA = (l: { to?: string; cat?: string | null }) => (l.to && productOfLink(l.to) !== null && !l.cat ? { href: linkProps(l.to, ctx).href, onClick: (e: React.MouseEvent) => goTo(e, l.to, l.cat) } : {
     href: (l.cat && categoryHref(l.cat)) || (l.to ? `#${categoryOfLink(l.to) !== null ? shop : l.to}` : "#"),
     onClick: (e: React.MouseEvent) => goTo(e, l.to, l.cat),
   });
@@ -1238,7 +1290,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* The pill header: the name in a dark pill, the links in a white pill (the chosen one colored), and a round basket button */
   const pillBrand = (
     <a href={homeHref} data-spot="identity" onClick={brandClick} className="inline-flex min-w-0 max-w-full items-center gap-2.5 px-5 py-2 text-xl font-extrabold" style={{ background: "var(--sf-text)", color: pillNameColor, fontFamily: "var(--sf-heading)", borderRadius: "var(--sf-r2)" }}>
-      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} />}
+      {config.identity.showLogo && <LogoMark logo={logo} name={data.name} size={logoPx} />}
       {namePlace ?? <span dir="auto" className="min-w-0 truncate ltr:text-left rtl:text-right" style={{ fontSize: nameSizeOwn }}>{data.name}</span>}
     </a>
   );
@@ -1409,7 +1461,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 
       <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang)) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
 
-      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} style={{ background: pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)", paddingInline: COLUMN_PAD }}>
+      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD }}>
         {pillHeader ? (
           centered ? (
             /* The name in the middle: menu | name | buttons, and the links under it */
@@ -1448,8 +1500,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             <div className={`grid ${nameMid} items-center gap-6 px-8 py-7`}>
               <nav aria-label={c.pages} className="flex items-center justify-start gap-7 text-[14px] font-light tracking-[0.04em]">
                 {menuBtn}
-                {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[44px] items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]", linkColor(l.color, config.theme.background) ? { color: l.color } : undefined) : (
-                  <a key={i} {...navA(l)} className="inline-flex min-h-[44px] items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]" style={linkColor(l.color, config.theme.background) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
+                {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[44px] items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
+                  <a key={i} {...navA(l)} className="inline-flex min-h-[44px] items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
                 ))}
               </nav>
               <div className="min-w-0">{brand}</div>
@@ -1463,8 +1515,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                 <div className="flex items-center justify-end">{plainActions}</div>
               </div>
               <nav aria-label={c.pages} className="mt-2 flex items-center justify-center gap-9 text-[14px]">
-                {navLinks.map((l, i) => l.menu ? megaFor(l, "text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]", linkColor(l.color, config.theme.background) ? { color: l.color } : undefined) : (
-                  <a key={i} {...navA(l)} className="inline-block text-[var(--sf-text)] transition duration-200 hover:-translate-y-0.5 hover:text-[var(--sf-primary)]" style={linkColor(l.color, config.theme.background) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
+                {navLinks.map((l, i) => l.menu ? megaFor(l, "text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
+                  <a key={i} {...navA(l)} className="inline-block text-[var(--sf-text)] transition duration-200 hover:-translate-y-0.5 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
                 ))}
               </nav>
             </div>
@@ -1474,8 +1526,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               <div className="flex justify-center">{brand}</div>
               <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[13px] font-light">
                 {menuBtn}
-                {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[44px] items-center", linkColor(l.color, config.theme.background) ? { color: l.color } : undefined) : (
-                  <a key={i} {...navA(l)} className="inline-flex min-h-[44px] items-center" style={linkColor(l.color, config.theme.background) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
+                {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[44px] items-center", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
+                  <a key={i} {...navA(l)} className="inline-flex min-h-[44px] items-center" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
                 ))}
                 {plainActions}
               </div>
@@ -1494,8 +1546,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               {nameEnd && plainActions}
               {!nameEnd && <div className="flex min-w-0 items-center justify-start gap-3">{menuBtn}{brand}</div>}
               <nav aria-label={c.pages} className="flex items-center gap-9 text-[14px]">
-                {navLinks.map((l, i) => l.menu ? megaFor(l, "text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]", linkColor(l.color, config.theme.background) ? { color: l.color } : undefined) : (
-                  <a key={i} {...navA(l)} className="inline-block text-[var(--sf-text)] transition duration-200 hover:-translate-y-0.5 hover:text-[var(--sf-primary)]" style={linkColor(l.color, config.theme.background) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
+                {navLinks.map((l, i) => l.menu ? megaFor(l, "text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
+                  <a key={i} {...navA(l)} className="inline-block text-[var(--sf-text)] transition duration-200 hover:-translate-y-0.5 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
                 ))}
               </nav>
               {!nameEnd && plainActions}
@@ -1533,8 +1585,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             (like "Men, Women, Kids"); on a phone the bar slides sideways */}
         {config.nav.style === "button" && navLinks.length > 0 && (
           <nav aria-label={c.pages} className={`flex items-center gap-7 overflow-x-auto whitespace-nowrap border-t text-[14px] font-semibold [scrollbar-width:none] ${compact ? "px-4 py-2" : "px-8 py-2.5"} ${centered && !compact ? "justify-center" : ""}`} style={{ borderTopColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)" }}>
-            {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]", linkColor(l.color, config.theme.background) ? { color: l.color } : undefined) : (
-              <a key={i} {...navA(l)} className="inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]" style={linkColor(l.color, config.theme.background) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
+            {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
+              <a key={i} {...navA(l)} className="inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
             ))}
           </nav>
         )}
@@ -1603,7 +1655,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             )}
           </>
         ) : shownCat && !searchQ ? (
-          <CategoryPage name={shownCat} items={catItems} ctx={ctx} onBack={closePage} />
+          <CategoryPage name={shownCat} items={catItems} ctx={ctx} onBack={closePage} tools={config.categoryPage} />
         ) : design && !config.sections.length ? (
           /* the home page with every block taken off: only the designer sees where blocks would go */
           <p className={`${compact ? "mx-4" : "mx-8"} my-10 rounded-[var(--sf-r)] border-2 border-dashed border-sf-primary/40 px-4 py-14 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]`}>
@@ -1611,16 +1663,16 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
           </p>
         ) : (
           <>
-            {searchQ && <SearchResults query={searchQ} items={found} ctx={ctx} onClear={clearFromResults} />}
+            {searchQ && <SearchResults query={searchQ} items={found} ctx={ctx} onClear={clearFromResults} tools={config.categoryPage} />}
             {/* hidden, not taken away, while a search shows: its sliders and places are as he left them when it clears */}
             {/* the first section shown (most often the hero) loads its picture first: fetchPriority high (sections.tsx) */}
-            <div style={{ display: searchQ ? "none" : "contents" }}>{config.sections.map((s) => renderSection(s, ctx, s.id === firstShown))}</div>
+            <div style={{ display: searchQ ? "none" : "contents" }}>{config.sections.map((s) => renderSection(s, ctx, s.id === firstShown, true))}</div>
           </>
         )}
       </main>
 
       {/* "Report this store" is for customers on a live store: never in the designer, a static or theme preview, or the owner's own look */}
-      <Footer config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
+      <Footer signup={footerSignups(config.sections, ctx)} config={config} data={data} compact={compact} lang={lang} design={design} logo={logo} namePlace={namePlace} onPage={openPage} onSection={(id) => { if (!design) showSection(id); }} toCategory={{ of: linkCategory, href: categoryHref, open: openCategory }} toProduct={(id) => linkProps(productLink(id), ctx)} reportSlug={!design && interactive && !owner && !products && !data.isDemo ? data.slug : ""} />
 
       {menu && (
         /* the sidebar opens from the side its button is on (the end, when the name and the menu button sit there) */
@@ -1633,21 +1685,24 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                 {icons.close}
               </button>
             </div>
-            {config.drawer.items.filter((it) => it.visible).map((it) => {
+            {config.drawer.items.filter(drawerShows).map((it) => {
               /* sub: a dropdown of the header, a group that opens in place (MegaMenu.tsx DrawerDropdown) */
-              const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; sub?: { items: MegaItem[]; viewAll: MegaItem | null } }[] =
+              const rows: { key: string | number; title: string; on: () => void; color?: string; href?: string; sub?: { items: MegaItem[]; viewAll: MegaItem | null; cards: MegaCard[] } }[] =
                 it.kind === "categories"
                   ? data.categories.map((name) => ({ key: name, title: name, href: categoryHref(name), on: () => { setMenu(false); openCategory(name); } }))
                   : it.kind === "pages"
                     ? data.links.map((l) => ({ key: l.id, title: l.title, on: () => { setMenu(false); openPage(l.id); } }))
                     : it.kind === "custom"
                       ? (config.drawer.custom ?? [])
-                          /* trimmed first, so a label of only spaces counts as empty and the other language is used */
+                          /* a label of only spaces counts as empty: not shown */
                           /* the sidebar leads only inside the store: a web address, an email or a phone (an older or imported design) is not shown (the designer marks it) */
-                          .filter((x) => x.visible && (x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim()) && resolveLink(x.link)?.kind !== "url")
+                          /* a link that leads nowhere is not shown, like the header's: no destination picked (anywhere), and for
+                             customers a page the store no longer has or a part of the page that is not there or shows nothing
+                             (the designer still lists those, and its panel marks them) */
+                          .filter((x) => x.visible && inLang(x.label, lang).trim() && sideLinkGoes(x.link) && !linkGone(x.link))
                           .map((x) => ({
                             key: x.id,
-                            title: x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim() || "",
+                            title: inLang(x.label, lang).trim(),
                             on: () => {
                               setMenu(false);
                               if (design || !x.link.trim()) return;
@@ -1670,7 +1725,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                         {(() => {
                           const cls = config.theme.titleStyle === "pop" ? "w-full rounded-full border-2 border-[var(--sf-text)] bg-white px-5 py-2.5 text-start text-base font-bold transition duration-200 hover:-translate-y-0.5 hover:scale-[1.02]" : "w-full rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition duration-200 hover:bg-black/[0.05] hover:ps-4";
                           const style = { ...(config.theme.titleStyle === "pop" ? onWhite : {}), ...(linkColor(r.color, drawerLinkOn) ? { color: r.color } : {}) };
-                          if (r.sub) return <DrawerDropdown title={r.title} items={r.sub.items} viewAll={r.sub.viewAll} className={cls} style={style} onGo={() => setMenu(false)} />;
+                          if (r.sub) return <DrawerDropdown title={r.title} items={r.sub.items} cards={r.sub.cards} viewAll={r.sub.viewAll} className={cls} style={style} onGo={() => setMenu(false)} />;
                           /* a category is a real link (its own address: a new tab opens it); the rest are buttons */
                           return r.href ? (
                             <a href={r.href} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0) return; e.preventDefault(); r.on(); }} className={`block ${cls}`} style={style}>
@@ -1800,10 +1855,25 @@ function AnnouncementBar({ config, lang, design, reduceMotion, offer, freeAmount
   );
 }
 
+/** Whether a link leads to a category or a product the store no longer has (renamed, deleted or hidden), or to a part
+    of the home page the design no longer has: the menus, the header, the footer and the sidebar leave such a link out
+    (menu test #5, #12; the designer marks it in red) */
+function linkGoneIn(l: string | undefined, data: { categories: string[]; products: { id: number }[] }, sections?: { id: string }[]): boolean {
+  /* a part of the home page this design does not have (another theme was put on since: menu test #12) */
+  if (sections && resolveLink(l ?? "")?.kind === "section") {
+    const id = (l ?? "").trim();
+    return id !== "footer" && !sections.some((s) => s.id === id);
+  }
+  const named = categoryOfLink(l);
+  if (named !== null) return !matchCategory(named, data.categories);
+  const pid = productOfLink(l);
+  return pid !== null && !data.products.some((p) => p.id === pid);
+}
+
 /* Where a link the merchant wrote leads: a page of the store ("page:5", "dead" when that page is gone), a part of the page, or an address.
    mailto:, tel:, sms: and whatsapp: stay as written (in the same tab); a bare email or phone number becomes one; "@name" in a social
    field becomes that network's profile; javascript:/data: and loose words (spaces, no dot) are not links. */
-type Resolved = { kind: "page"; id: number } | { kind: "section"; id: string } | { kind: "cat"; name: string } | { kind: "url"; href: string; blank: boolean } | { kind: "dead" } | null;
+type Resolved = { kind: "page"; id: number } | { kind: "section"; id: string } | { kind: "cat"; name: string } | { kind: "product"; id: number } | { kind: "url"; href: string; blank: boolean } | { kind: "dead" } | null;
 type Network = "instagram" | "facebook" | "x" | "youtube" | "snapchat" | "tiktok";
 const profileOf: Record<Network, string> = { instagram: "https://instagram.com/", facebook: "https://facebook.com/", x: "https://x.com/", youtube: "https://youtube.com/@", snapchat: "https://snapchat.com/add/", tiktok: "https://tiktok.com/@" };
 function resolveLink(raw: string, opts: { pages?: number[]; sections?: string[]; social?: Network } = {}): Resolved {
@@ -1814,6 +1884,9 @@ function resolveLink(raw: string, opts: { pages?: number[]; sections?: string[];
   /* a category of the store ("cat:Women", categoryLinks.ts) */
   const named = categoryOfLink(l);
   if (named !== null) return { kind: "cat", name: named };
+  /* a product of the store ("product:12"): its page, or all the products once it is gone (linkProps in sections.tsx) */
+  const pid = productOfLink(l);
+  if (pid !== null) return { kind: "product", id: pid };
   if (/^(javascript|data|vbscript|file):/i.test(l)) return null;
   if (/^(mailto|tel|sms|whatsapp):/i.test(l)) return { kind: "url", href: l, blank: false };
   /* any other kind of link (javascript:, data:, vbscript:, …) is never one, only "shop.com:8080" (a port) */
@@ -1849,13 +1922,12 @@ const telegramHref = (s: string) => {
   return /^\w{3,}$/.test(h) ? `https://t.me/${h}` : "";
 };
 
-function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onSection, toCategory, reportSlug = "" }: { config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
+function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, onSection, toCategory, toProduct, reportSlug = "", signup }: { /* the sign-ups he put inside the footer (sections.tsx footerSignups), at its top */ signup?: React.ReactNode; config: StorefrontConfig; data: ReturnType<typeof useStoreData>; compact: boolean; lang: "en" | "ar"; design?: Design; logo: LogoConfig; /* the designer's empty place for the store name (none: the name) */ namePlace?: React.ReactNode; onPage: (id: number) => void; onSection: (id: string) => void; /* a link that names a category of the store leads to its page (the menu's rule): which category, its address, opening it */ toCategory?: { of: (labels: (string | undefined)[], to?: string) => string | null; href: (name: string) => string | undefined; open: (name: string) => void }; /* a link to a product: its address and click (linkProps) */ toProduct?: (id: number) => { href: string; onClick?: (e: React.MouseEvent) => void; target?: string; rel?: string }; /* the store link "Report this store" is about (none: the link is not shown) */ reportSlug?: string }) {
   const c = copy[lang];
   const f = config.footer;
   const simple = f.style === "simple";
-  const other = lang === "ar" ? "en" : "ar";
-  /* A text in the page's language, or the other one when it is only written there */
-  const bi = (v?: { en: string; ar: string }) => v?.[lang]?.trim() || v?.[other]?.trim() || "";
+  /* A text in the page's language only: an empty one shows nothing (sections.tsx inLang) */
+  const bi = (v?: { en: string; ar: string }) => inLang(v, lang).trim();
   /* The sizes of the footer's texts, in px */
   const sizeTitle = f.sizes?.title ?? 14;
   const sizeText = f.sizes?.text ?? 14;
@@ -1888,7 +1960,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   type Item = { key: string; title: string; to: Resolved; cat?: string | null };
   const items = (list: { id: string; label: { en: string; ar: string }; link: string; visible: boolean }[] | undefined): Item[] =>
     (list ?? [])
-      .filter((x) => x.visible && bi(x.label))
+      .filter((x) => x.visible && bi(x.label) && !linkGoneIn(x.link, data, config.sections))
       .map((x) => ({ key: x.id, title: bi(x.label), to: resolveLink(x.link, { pages: pageIds, sections: sectionIds }), cat: toCategory?.of([x.label.en, x.label.ar], x.link) }))
       .filter((x) => design || x.to?.kind !== "dead");
   /* The pages column: the pages of the store, then the merchant's own links. Its switch hides all of it. */
@@ -1901,6 +1973,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
       return { href: href ?? "#", onClick: (e) => { if (href && (e.ctrlKey || e.metaKey || e.shiftKey || e.button > 0)) return; e.preventDefault(); toCategory.open(cat); } };
     }
     if (to.kind === "page") return { href: "#", onClick: (e) => { e.preventDefault(); onPage(to.id); } };
+    if (to.kind === "product") return toProduct ? toProduct(to.id) : null;
     if (to.kind === "section") return { href: `#${to.id}`, onClick: (e) => { e.preventDefault(); onSection(to.id); } };
     /* a category the store no longer has (renamed or removed): all the products */
     if (to.kind === "cat") {
@@ -2140,6 +2213,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   if (simple)
     return (
       <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative ${config.theme.hairlines ? "mt-24 border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : "mt-6"} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.autoBg ? "transparent" : fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
+        {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
         <div className={`flex flex-wrap items-start justify-between gap-x-10 gap-y-5 ${compact ? "px-4 py-6" : "px-8 py-8"}`} style={{ fontSize: sizeText }}>
           {shown.map(column)}
         </div>
@@ -2150,6 +2224,7 @@ function Footer({ config, data, compact, lang, design, logo, namePlace, onPage, 
   /* The full footer: columns that wrap onto more rows (the about column twice as wide), one under the other on a phone */
   return (
     <footer data-sf="footer" onClick={() => design?.select("footer")} className={`group/sel relative mt-6 ${config.theme.hairlines ? "border-t border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)]" : ""} ${design ? "cursor-pointer" : ""}`} style={{ background: fc.bg, ...ownVars, paddingInline: COLUMN_PAD }}>
+      {signup && <div onClick={(e) => design && e.stopPropagation()} className="border-b" style={{ borderColor: "color-mix(in srgb, currentColor 12%, transparent)" }}>{signup}</div>}
       <div className={`grid gap-8 ${compact ? "grid-cols-1 px-4 py-9" : "px-8 py-12"}`} style={compact ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
         {shown.map(column)}
       </div>

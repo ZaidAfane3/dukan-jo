@@ -7,8 +7,9 @@ import { brandName } from "../content";
 import { refreshCatalog, useCatalog } from "../catalog";
 import { demoActive, setOwnCopy } from "../demoSandbox";
 import { adoptTheme, baseTheme, defaultTheme, findTheme, keepActiveLook, loadThemeState, markThemeInUse, notBought, previewProducts, refreshThemeAccess, renameTheme, saveDesignAsTheme, unboughtBase, withoutUnboughtLooks, type ThemeInfo } from "../themes";
-import { NewPageDialog, OpenPage, useStorePages } from "./PageLink";
-import { load as loadPages, savePages } from "../InfoPages";
+import { NewPageDialog, OpenPage, pageLinksNote, useStorePages } from "./PageLink";
+import { load as loadPages, loadSaved as loadSavedPages, savePages, saveSavedPages, setDesignerPages, type InfoPage } from "../InfoPages";
+import { sanitizePages } from "../safeDesign";
 import { LangSwitch, usePrefs } from "../Prefs";
 import { oneSided, startingWords, textsNow, TRANSLATE_WORDS } from "./translations";
 import { storeArabicOnly } from "../storeEnglish";
@@ -16,7 +17,7 @@ import { accountPhone, loadSetup, saveSetup, type SavedSetup } from "../setup";
 import { StorefrontTheme } from "../storefront/StorefrontTheme";
 import { DesignerSkeleton } from "../StoreSkeletons";
 import { clearTemplate, dropServerTemplate, loadConfig, loadTemplate, refreshTemplate, saveConfig, saveTemplate, sendTemplate, sendThemeDesign, designFrom, storeIsLive, templateReady } from "../storefront/storage";
-import { defaultConfig, headingFamily, type PicEdit, type SectionMove } from "../storefront/config";
+import { defaultConfig, dropPageLinks, headingFamily, type PicEdit, type SectionMove } from "../storefront/config";
 import { Canvas } from "./Canvas";
 import { HEX, input } from "./controls";
 import { dc } from "./copy";
@@ -169,7 +170,7 @@ function keepDraft(d: Draft | null) {
 /* the store's name, description, colour and phone as the setup has them (the store name is only what he typed himself,
    in setup or here, never his own name from signup) */
 function setupIdentity(s: SavedSetup | null): Draft["identity"] {
-  return { name: s?.name ?? "", description: s?.description ?? "", color: s?.color ?? "#ae72ff", phone: shownMobile(s?.phone || (s?.whatsapp === undefined ? accountPhone() : "")) };
+  return { name: s?.name ?? "", description: s?.description ?? "", descriptionEn: s?.descriptionEn ?? "", color: s?.color ?? "#ae72ff", phone: shownMobile(s?.phone || (s?.whatsapp === undefined ? accountPhone() : "")) };
 }
 
 function initial(): Draft {
@@ -186,7 +187,7 @@ function initial(): Draft {
 /* A store not live yet: Store identity as its draft keeps it, with `base`, the setup's values it was kept against (see
    keepWork) */
 type KeptIdentity = Draft["identity"] & { base?: Draft["identity"] };
-const IDENTITY_FIELDS = ["name", "description", "color", "phone"] as const;
+const IDENTITY_FIELDS = ["name", "description", "descriptionEn", "color", "phone"] as const;
 
 /* Which Store identity fields the setup can take as they are: only what the designer's own Save accepts (firstProblem):
    a name of 2 letters or more, a colour that is a colour, a phone that is a Jordan number (or none), and the store still
@@ -195,6 +196,7 @@ function setupTakes(id: Draft["identity"], s: SavedSetup): Record<(typeof IDENTI
   return {
     name: visibleLength(id.name) >= 2,
     description: true,
+    descriptionEn: true,
     color: HEX.test(id.color),
     phone: okPhone(id.phone) && hasStoreContact(id.phone, s.whatsapp ?? ""),
   };
@@ -217,13 +219,14 @@ function keepWork(d: Draft): boolean {
     ...s,
     ...(id.name !== was.name && ok.name ? { name: id.name.trim() } : {}),
     ...(id.description !== was.description && ok.description ? { description: id.description.trim() } : {}),
+    ...((id.descriptionEn ?? "") !== was.descriptionEn && ok.descriptionEn ? { descriptionEn: (id.descriptionEn ?? "").trim() } : {}),
     ...(id.color !== was.color && ok.color ? { color: id.color } : {}),
     ...(id.phone !== was.phone && ok.phone ? { phone: savedPhone(id.phone) } : {}),
   };
-  if (next.name !== s.name || next.description !== s.description || next.color !== s.color || next.phone !== s.phone) saveSetup(next);
+  if (next.name !== s.name || next.description !== s.description || (next.descriptionEn ?? "") !== (s.descriptionEn ?? "") || next.color !== s.color || next.phone !== s.phone) saveSetup(next);
   try {
     const identity: KeptIdentity = { ...id, base: setupIdentity(next) };
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ config: d.config, identity, ...(d.pages ? { pages: d.pages } : {}) }));
     return true;
   } catch {
     return false;
@@ -241,7 +244,16 @@ function identityFromDraft(kept: KeptIdentity | undefined, setup: Draft["identit
 }
 
 /* Store identity without what the draft keeps beside it (`base`) */
-const plainIdentity = (k: KeptIdentity): Draft["identity"] => ({ name: k.name, description: k.description, color: k.color, phone: k.phone });
+const plainIdentity = (k: KeptIdentity): Draft["identity"] => ({ name: k.name, description: k.description, descriptionEn: k.descriptionEn ?? "", color: k.color, phone: k.phone });
+
+/* The draft without its unsaved pages (they were just saved, or he is leaving them) */
+function withoutPages(d: Draft): Draft {
+  if (!d.pages) return d;
+  const { pages: _gone, ...rest } = d;
+  return rest;
+}
+/* The unsaved pages a kept draft brings back (checked like the saved ones, safeDesign.ts) */
+const keptPages = (v: unknown): InfoPage[] | undefined => (Array.isArray(v) ? ((sanitizePages(v) ?? undefined) as InfoPage[] | undefined) : undefined);
 
 /* "Leave without saving": the draft goes back to the one he last saved. A store not live yet keeps the Store identity its
    draft has (with the setup values it was kept against, keepWork) rather than this page's copy, which has none */
@@ -264,6 +276,13 @@ export function Designer() {
      moving on to another field starts the next one. */
   const draftRef = useRef<Draft | null>(null);
   draftRef.current = draft;
+  /* His changes to the store's pages (text, blocks, a new page, a deleted one) stay in the draft until Save, like the rest
+     of the design: while the designer is open, the pages are read from the draft and written to it (InfoPages.tsx) */
+  const pagesWrite = useRef<((list: InfoPage[]) => void) | null>(null);
+  useEffect(() => {
+    setDesignerPages(() => draftRef.current?.pages, (list) => pagesWrite.current?.(list));
+    return () => setDesignerPages(null, null);
+  }, []);
   /* `key`: the field the last step is still typing in (null: the next change is a step of its own); `tick`: changes made by one click together */
   const hist = useRef<{ past: Draft[]; future: Draft[]; key: string | null; tick: boolean }>({ past: [], future: [], key: null, tick: false });
   /* The last change was typing a text: the preview follows a moment later instead of on every key (see Preview) */
@@ -370,17 +389,29 @@ export function Designer() {
   const [pagesVersion, setPagesVersion] = useState(0);
   /* The product page is open in the preview (the page of the first product) */
   const [productView, setProductView] = useState(false);
+  /* the category page in the preview (its filters and sorting are set in Store look) */
+  const [categoryView, setCategoryView] = useState(false);
   /* The preview shows the store with its cart open (the cart design is seen there) */
   const [cartView, setCartView] = useState(false);
   /* the sidebar settings are open: the store shows its sidebar open, to see the changes live */
   const [menuView, setMenuView] = useState(false);
   const onSub = useCallback((sub: string | null) => setMenuView(sub === "sidebarSettings"), []);
-  const showCartPage = useCallback(() => { setOpenedPage(null); setProductView(false); setCartView(true); }, []);
+  const showCartPage = useCallback(() => { setOpenedPage(null); setProductView(false); setCategoryView(false); setCartView(true); }, []);
   /* The page asked about in the trash question of the page menu */
   const [delAsk, setDelAsk] = useState<number | null>(null);
   const storePages = useStorePages(lang, pagesVersion);
   /* The page open in the designer, with its elements */
-  const pageRec = useMemo(() => (openedPage === null ? null : loadPages().find((p) => p.id === openedPage) ?? null), [openedPage, pagesVersion]);
+  const draftPages = draft?.pages;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pageRec = useMemo(() => (openedPage === null ? null : loadPages().find((p) => p.id === openedPage) ?? null), [openedPage, pagesVersion, draftPages]);
+  /* the draft's pages changed (an edit, undo, redo): the page list, the link lists and the preview read them again */
+  const pagesSeen = useRef(draftPages);
+  useEffect(() => {
+    if (pagesSeen.current === draftPages) return;
+    pagesSeen.current = draftPages;
+    setPagesVersion((v) => v + 1);
+    window.dispatchEvent(new Event("storage"));
+  }, [draftPages]);
   /* A click in the preview on the header, the footer or the product cards edits the whole store, even while a page is open */
   const [pagePanel, setPagePanel] = useState(true);
   useEffect(() => {
@@ -453,7 +484,7 @@ export function Designer() {
       setClosed(!m.on ? null : m.ready ? "ready" : "paused");
     };
     read();
-    const onStorage = (e: StorageEvent) => (e.key === null || e.key.endsWith(MAINTENANCE_KEY)) && read();
+    const onStorage = (e: StorageEvent) => (!e.key || e.key.endsWith(MAINTENANCE_KEY)) && read();
     window.addEventListener(STORE_STATUS_EVENT, read);
     window.addEventListener("storage", onStorage);
     return () => {
@@ -506,7 +537,7 @@ export function Designer() {
   /* The side panel is one scrolling area for every tab. When a click in the preview opens a panel, it must start where that click
      belongs (the top, or the product card settings), not wherever the last panel was scrolled to. */
   const panelBox = useRef<HTMLDivElement>(null);
-  const scrollPanel = (to: "top" | "cards" | "productPage") =>
+  const scrollPanel = (to: "top" | "cards" | "productPage" | "categoryPage") =>
     setTimeout(() => {
       const box = panelBox.current;
       if (!box) return;
@@ -602,7 +633,8 @@ export function Designer() {
         /* a store not live yet: its name, colour and contact come from the setup (see keepWork), never from an older
            draft; only a field the setup could not take comes back, while the setup still has what it was kept against */
         const own = storeIsLive() || !loadSetup();
-        const back: Draft = { config: lightPage(withoutUnboughtLooks(left.config)), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity) };
+        const pagesLeft = keptPages((left as { pages?: unknown }).pages);
+        const back: Draft = { config: lightPage(withoutUnboughtLooks(left.config)), identity: own ? (left.identity ? plainIdentity(left.identity) : d.identity) : identityFromDraft(left.identity, d.identity), ...(pagesLeft ? { pages: pagesLeft } : {}) };
         draftBase.current = !storeIsLive();
         setDraft(back);
         setSaved(JSON.stringify(draftBase.current ? back : d));
@@ -669,6 +701,8 @@ export function Designer() {
   );
   /* the language reminder he dismissed: it stays hidden until a new text is changed in one language only */
   const [ignored, setIgnored] = useState({ en: 0, ar: 0 });
+  /* the "store is in Arabic only" note closed with Ignore: it takes the panel's room, so he can put it away until he comes back */
+  const [arabicOnlySeen, setArabicOnlySeen] = useState(false);
   const changedIn = useMemo(() => (draft && startTexts.current ? oneSided(startTexts.current, samples, draft.config) : { en: 0, ar: 0 }), [draft, samples]);
   /* texts written in both languages again lower what was dismissed, so the next one-sided change shows the reminder */
   useEffect(() => {
@@ -724,6 +758,28 @@ export function Designer() {
     };
     window.addEventListener("beforeunload", onUnload);
     return () => window.removeEventListener("beforeunload", onUnload);
+  }, [dirty]);
+  /* The browser's Back button moves inside the site without closing the page, so the question above is never asked: with
+     unsaved changes, one extra step of this same page is put in the history, and Back takes only that step and asks
+     the leave question instead (QA: leaving the designer lost the uploaded logo and other changes without a warning) */
+  const leavingPage = useRef(false);
+  useEffect(() => {
+    if (!dirty) return;
+    const here = window.location.href;
+    const guard = () => window.history.pushState({ ...(window.history.state ?? {}), dkDesignGuard: true }, "", here);
+    if (!window.history.state?.dkDesignGuard) guard();
+    const onPop = () => {
+      if (window.location.href !== here) return;
+      guard();
+      leaveTo.current = "/dashboard";
+      setExiting(true);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      /* saved (nothing to ask any more): the extra step goes, so Back leaves at once again */
+      if (!leavingPage.current && window.history.state?.dkDesignGuard && window.location.href === here) window.history.back();
+    };
   }, [dirty]);
 
   /* The leave question keeps the keyboard inside it: it starts on "keep editing", Escape closes it, and Tab goes round its buttons.
@@ -862,7 +918,9 @@ export function Designer() {
   }, [panelOpen, ready, t]);
   useEffect(() => {
     const go = (e: Event) => {
-      if (saveRef.current()) router.push((e as CustomEvent<string>).detail);
+      if (!saveRef.current()) return;
+      leavingPage.current = true;
+      router.push((e as CustomEvent<string>).detail);
     };
     window.addEventListener("dk-save-go", go);
     return () => window.removeEventListener("dk-save-go", go);
@@ -915,6 +973,27 @@ export function Designer() {
     draftRef.current = next;
     setTyping(typed && changed.every((c) => c.leaf === "text"));
     setDraft(next);
+  };
+
+  /* The pages written into the draft (InfoPages.tsx savePages while the designer is open). The same pages as saved: none
+     of his own any more, so nothing shows as unsaved. */
+  pagesWrite.current = (list) =>
+    update((d) => {
+      const next = { ...d, pages: list };
+      return JSON.stringify(list) === JSON.stringify(loadSavedPages()) ? withoutPages(next) : next;
+    });
+  /* Deleting a page (from the page menu or its own panel): the page and every link that leads to it go together, in the
+     draft (undo brings both back; the store keeps them until Save) */
+  const removePage = (id: number) => {
+    update((d) => ({ ...d, config: dropPageLinks(d.config, id), pages: (d.pages ?? loadSavedPages()).filter((p) => p.id !== id) }));
+    if (openedPage === id) setOpenedPage(null);
+  };
+  /* the words of the links that lead to a page, for the question before it is deleted */
+  const linksTo = (id: number): string[] => {
+    const found: { en: string; ar: string }[] = [];
+    dropPageLinks(draft.config, id, found);
+    const other = lang === "ar" ? "en" : "ar";
+    return Array.from(new Set(found.map((b) => (b[lang] || b[other] || "").trim()).filter(Boolean)));
   };
 
   /* Clicking a product's picture opens its picture editor */
@@ -1063,6 +1142,15 @@ export function Designer() {
      opens on it next time, and the first real Save, once the setup is finished, puts it on the store. Nothing in it is
      checked yet (a name or number still missing is asked for by that Save, and stays in the draft, not in the setup:
      keepWork); a paid theme he has not bought is not kept. */
+  /* The pages he changed here go to the store's saved pages with the Save (what customers see from then on) */
+  const keepPages = (list: InfoPage[]): boolean => {
+    if (!saveSavedPages(list)) {
+      setFlash("full");
+      setTimeout(() => setFlash(null), 4000);
+      return false;
+    }
+    return true;
+  };
   const saveAsDraft = (): boolean => {
     const held = unbought();
     if (held) {
@@ -1070,7 +1158,9 @@ export function Designer() {
       return false;
     }
     const config = withoutUnboughtLooks(draft.config);
-    const kept = config === draft.config ? draft : { ...draft, config };
+    /* his pages are saved as they are (the store is not open to customers yet, so nobody sees them before it is) */
+    if (draft.pages && !keepPages(draft.pages)) return false;
+    const kept = withoutPages(config === draft.config ? draft : { ...draft, config });
     if (!keepWork(kept)) {
       setFlash("full");
       setTimeout(() => setFlash(null), 4000);
@@ -1114,7 +1204,8 @@ export function Designer() {
       return false;
     }
     /* A look of a theme he has not bought can be tried in the preview, but the store keeps only what he owns */
-    const kept = templateMode ? draft : { ...draft, config: withoutUnboughtLooks(draft.config) };
+    const kept = withoutPages(templateMode ? draft : { ...draft, config: withoutUnboughtLooks(draft.config) });
+    if (draft.pages && !keepPages(draft.pages)) return false;
     /* the first save of his store: it finishes the setup, and the store stays closed until he opens it (owner, 15 Dec 2026) */
     const firstSave = !templateMode && !storeIsLive();
     /* the starter template's own copy is on the server (sent below); this browser's copy is only a cache, so a full storage doesn't stop it */
@@ -1139,7 +1230,8 @@ export function Designer() {
           setTemplateErr(true);
         });
       }
-      setSaved(JSON.stringify(draft));
+      if (kept !== draft) setDraft(kept);
+      setSaved(JSON.stringify(kept));
       setFlash("saved");
       setTimeout(() => setFlash((f) => (f === "saved" ? null : f)), 3000);
       return true;
@@ -1148,6 +1240,7 @@ export function Designer() {
     const next: SavedSetup = {
       name: draft.identity.name.trim(),
       description: draft.identity.description.trim(),
+      ...((draft.identity.descriptionEn ?? "").trim() ? { descriptionEn: (draft.identity.descriptionEn ?? "").trim() } : {}),
       color: draft.identity.color,
       phone: savedPhone(draft.identity.phone),
       /* the footer's WhatsApp is now the one: setup follows it, so a number removed here does not come back from setup */
@@ -1188,7 +1281,7 @@ export function Designer() {
     if (kept !== draft) setDraft(kept);
     setSaved(JSON.stringify(kept));
     /* Looks of themes he has not bought were left out: say so, so he does not think they were kept */
-    const what = JSON.stringify(kept) !== JSON.stringify(draft) ? "savedExcept" : "saved";
+    const what = JSON.stringify(kept) !== JSON.stringify(withoutPages(draft)) ? "savedExcept" : "saved";
     setFlash(what);
     void saving.run(async () => {
       const ok = (await sendNow()) === "ok";
@@ -1203,7 +1296,7 @@ export function Designer() {
 
   saveRef.current = save;
   /* What a click in the preview does. The preview keeps one set of these (see Preview), and they always call the latest ones. */
-  acts.current = { select, selectProduct, moveBit, editPic, reorderChips, openPage: (id) => { setOpenedPage(id); setProductView(false); setCartView(false); if (id !== null) setPanelOpen(true); }, sampleProducts: setSample };
+  acts.current = { select, selectProduct, moveBit, editPic, reorderChips, openPage: (id) => { setOpenedPage(id); setProductView(false); setCategoryView(false); setCartView(false); if (id !== null) setPanelOpen(true); }, sampleProducts: setSample };
   /* the preview with sample products: offered while the store has no products of its own (a theme try-out and his own copy of a
      theme already show the theme's sample products, the starter template always shows them); it is only on screen, never saved */
   /* what the preview's products are, for the link list (it tells a link to a part customers see empty) */
@@ -1213,7 +1306,10 @@ export function Designer() {
   const originalTheme = findTheme(trying?.id ?? usingTheme) ?? defaultTheme;
 
   /* where leaving goes: the dashboard, or the theme store from its button at the top left */
-  const leave = () => router.push(leaveTo.current);
+  const leave = () => {
+    leavingPage.current = true;
+    router.push(leaveTo.current);
+  };
   const tryExit = (to = "/dashboard") => { leaveTo.current = to; if (dirty) setExiting(true); else leave(); };
 
   /* The red frame and the red dot go away as soon as the field they point at is fixed */
@@ -1298,32 +1394,32 @@ export function Designer() {
         {/* On a phone the page being edited sits at the end of the second row, with room for its name */}
         <div className="relative ms-auto min-w-0 shrink-0 lg:ms-0 lg:shrink">
           <button type="button" onClick={() => { setPagesMenu((o) => !o); setMoreMenu(false); }} aria-expanded={pagesMenu} className={`${pill} flex max-w-full items-center gap-2 whitespace-nowrap`}>
-            <span className="min-w-0 max-w-[8rem] truncate sm:max-w-[14rem] lg:max-w-[10rem] xl:max-w-none">{openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : productView ? t.pages[1] : cartView ? t.cartPage : t.pages[0]}</span>
+            <span className="min-w-0 max-w-[8rem] truncate sm:max-w-[14rem] lg:max-w-[10rem] xl:max-w-none">{openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : productView ? t.pages[1] : categoryView ? t.pages[2] : cartView ? t.cartPage : t.pages[0]}</span>
             <span className={`transition-transform ${pagesMenu ? "rotate-180" : ""}`}>{railIcons.chevron}</span>
           </button>
           {pagesMenu && (
             <ul className="absolute end-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-2xl bg-card p-1.5 shadow-2xl ring-1 ring-fg/10 lg:end-auto lg:start-0">
-              {t.pages.slice(0, 2).map((p, i) => (
+              {t.pages.slice(0, 3).map((p, i) => (
                 <li key={p}>
                   <button
                     type="button"
-                    disabled={i > 1}
+                    disabled={i > 2}
                     onClick={() => {
-                      setPagesMenu(false); setOpenedPage(null); setProductView(i === 1); setCartView(false);
-                      /* the product page: its settings (in Store look) open beside it */
-                      if (i === 1) { setPic(null); setPanelOpen(true); setPagePanel(false); setTab("options"); scrollPanel("productPage"); }
+                      setPagesMenu(false); setOpenedPage(null); setProductView(i === 1); setCategoryView(i === 2); setCartView(false);
+                      /* the product page and the category page: their settings (in Store look) open beside them */
+                      if (i === 1 || i === 2) { setPic(null); setPanelOpen(true); setPagePanel(false); setTab("options"); scrollPanel(i === 1 ? "productPage" : "categoryPage"); }
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-medium transition ${(i === 0 && openedPage === null && !productView && !cartView) || (i === 1 && productView) ? "bg-primary/15 font-bold text-primary" : i <= 1 ? "font-bold hover:bg-soft" : "text-muted/70"}`}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-medium transition ${(i === 0 && openedPage === null && !productView && !categoryView && !cartView) || (i === 1 && productView) || (i === 2 && categoryView) ? "bg-primary/15 font-bold text-primary" : i <= 2 ? "font-bold hover:bg-soft" : "text-muted/70"}`}
                   >
                     {p}
-                    {i > 1 && <span className="text-[10px] font-semibold">{t.soon}</span>}
+                    {i > 2 && <span className="text-[10px] font-semibold">{t.soon}</span>}
                   </button>
                 </li>
               ))}
               <li>
                 <button
                   type="button"
-                  onClick={() => { setPagesMenu(false); setOpenedPage(null); setProductView(false); setCartView(true); }}
+                  onClick={() => { setPagesMenu(false); setOpenedPage(null); setProductView(false); setCategoryView(false); setCartView(true); }}
                   className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-bold transition ${cartView ? "bg-primary/15 text-primary" : "hover:bg-soft"}`}
                 >
                   {t.cartPage}
@@ -1333,13 +1429,13 @@ export function Designer() {
                 <li key={p.id}>
                   {delAsk === p.id ? (
                     <div className="flex items-center gap-2 rounded-xl bg-rose-500/10 px-3 py-2">
-                      <span className="flex-1 text-xs text-rose-700">{lang === "ar" ? "حذف هذه الصفحة؟" : "Delete this page?"}</span>
-                      <button type="button" disabled={readOnly} onClick={() => { savePages(loadPages().filter((x) => x.id !== p.id)); window.dispatchEvent(new Event("storage")); setPagesVersion((v) => v + 1); if (openedPage === p.id) setOpenedPage(null); setDelAsk(null); }} className="rounded-md bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40">{lang === "ar" ? "نعم" : "Yes"}</button>
+                      <span className="flex-1 text-xs text-rose-700">{lang === "ar" ? "حذف هذه الصفحة؟" : "Delete this page?"}{linksTo(p.id).length > 0 && <span className="mt-0.5 block">{pageLinksNote(lang, linksTo(p.id))}</span>}</span>
+                      <button type="button" disabled={readOnly} onClick={() => { removePage(p.id); setDelAsk(null); }} className="rounded-md bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-40">{lang === "ar" ? "نعم" : "Yes"}</button>
                       <button type="button" onClick={() => setDelAsk(null)} className="rounded-md border border-fg/20 px-2.5 py-1 text-xs font-semibold">{lang === "ar" ? "لا" : "No"}</button>
                     </div>
                   ) : (
                     <div className={`flex items-center rounded-xl transition hover:bg-soft ${openedPage === p.id ? "bg-primary/15" : ""}`}>
-                      <button type="button" onClick={() => { setPagesMenu(false); setOpenedPage(p.id); setProductView(false); setCartView(false); setPanelOpen(true); }} className={`min-w-0 flex-1 truncate px-3 py-2.5 text-start text-sm font-medium ${openedPage === p.id ? "font-bold text-primary" : ""}`}>
+                      <button type="button" onClick={() => { setPagesMenu(false); setOpenedPage(p.id); setProductView(false); setCategoryView(false); setCartView(false); setPanelOpen(true); }} className={`min-w-0 flex-1 truncate px-3 py-2.5 text-start text-sm font-medium ${openedPage === p.id ? "font-bold text-primary" : ""}`}>
                         {p.title}
                       </button>
                       <button type="button" disabled={readOnly} onClick={() => setDelAsk(p.id)} aria-label={lang === "ar" ? "حذف الصفحة" : "Delete the page"} title={lang === "ar" ? "حذف الصفحة" : "Delete the page"} className="me-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-30">
@@ -1356,7 +1452,7 @@ export function Designer() {
               </li>
             </ul>
           )}
-          {makingPage && <NewPageDialog lang={lang} onClose={() => setMakingPage(false)} onCreated={(id) => { setMakingPage(false); setPagesVersion((v) => v + 1); setOpenedPage(id); setProductView(false); setCartView(false); setPanelOpen(true); }} />}
+          {makingPage && <NewPageDialog lang={lang} onClose={() => setMakingPage(false)} onCreated={(id) => { setMakingPage(false); setPagesVersion((v) => v + 1); setOpenedPage(id); setProductView(false); setCategoryView(false); setCartView(false); setPanelOpen(true); }} />}
         </div>
         </div>
 
@@ -1666,7 +1762,7 @@ export function Designer() {
           <StoreColorNow.Provider value={/^#[0-9a-f]{6}$/i.test(draft.identity.color) ? draft.identity.color : "#ae72ff"}>
           <SampleProducts.Provider value={sampleChoice}>
           <PreviewProducts.Provider value={previewOfLinks}>
-          <OpenPage.Provider value={(id) => { setOpenedPage(id); setProductView(false); setCartView(false); setPanelOpen(true); }}>
+          <OpenPage.Provider value={(id) => { setOpenedPage(id); setProductView(false); setCategoryView(false); setCartView(false); setPanelOpen(true); }}>
           {/* --sf-heading: the store's titles font, so the font pickers' "like the titles" choice writes in it */}
           <aside ref={panelAside} className={`relative flex min-h-0 flex-1 flex-col bg-card ${phoneStore ? "max-lg:hidden" : ""} lg:w-[var(--panel-w)] lg:flex-none lg:shrink-0 lg:border-e lg:border-fg/10`} style={{ "--sf-heading": headingFamily(draft.config.theme), "--panel-w": `${panelW}px` } as React.CSSProperties}>
             {/* its edge: drag (or arrow keys) to make the panel wider or narrower, double-click for its usual size. The
@@ -1697,24 +1793,25 @@ export function Designer() {
             <div ref={panelBox} className="min-h-0 flex-1 overflow-y-auto">
               {!pic && openedPage !== null && pagePanel && (
                 <>
-                  {editing === null && <PageEditor lang={lang} id={openedPage} onBack={() => setOpenedPage(null)} onChanged={() => setPagesVersion((v) => v + 1)} />}
+                  {editing === null && <PageEditor lang={lang} id={openedPage} version={pagesVersion} links={linksTo(openedPage)} onBack={() => setOpenedPage(null)} onChanged={() => setPagesVersion((v) => v + 1)} onDelete={() => removePage(openedPage)} />}
                   <PagesPanel lang={lang} draft={viewDraft} update={viewUpdate} editing={editing} setEditing={setEditingView} focus={focus} onlyElements />
                 </>
               )}
               {pic && <ProductPicturePanel lang={lang} name={pic.name} image={pic.image} value={pic.focus} onChange={setPicFocus} onBack={() => setPic(null)} blocked={readOnly} onBlocked={blockedNote} />}
               {!pic && (openedPage === null || !pagePanel) && tab === "pages" && <PagesPanel lang={lang} draft={draft} update={update} editing={editing} setEditing={setEditingView} focus={focus} onSub={onSub} />}
               {!pic && (openedPage === null || !pagePanel) && tab === "texts" && <TextsPanel lang={lang} draft={draft} update={update} />}
-              {!pic && (openedPage === null || !pagePanel) && tab === "options" && <OptionsPanel key={optionsAsk?.n ?? 0} lang={lang} draft={draft} update={update} attn={attnNow?.id ?? (productView ? "productPage" : undefined)} ask={optionsAsk?.screen} cart={{ on: cartView, show: (on) => (on ? showCartPage() : setCartView(false)) }} product={(on) => { if (on) { setOpenedPage(null); setCartView(false); } setProductView(on); }} />}
+              {!pic && (openedPage === null || !pagePanel) && tab === "options" && <OptionsPanel key={optionsAsk?.n ?? 0} lang={lang} draft={draft} update={update} attn={attnNow?.id ?? (productView ? "productPage" : categoryView ? "categoryPage" : undefined)} ask={optionsAsk?.screen} cart={{ on: cartView, show: (on) => (on ? showCartPage() : setCartView(false)) }} product={(on) => { if (on) { setOpenedPage(null); setCartView(false); setCategoryView(false); } setProductView(on); }} category={(on) => { if (on) { setOpenedPage(null); setCartView(false); setProductView(false); } setCategoryView(on); }} />}
             </div>
             {/* What saving does (the one Save button is in the top bar). On a phone or a tablet the round "Bug or idea?" button sits
                 at the end of this strip, so the words leave it room. */}
             <div className="shrink-0 border-t border-fg/10 p-3 max-lg:pe-14">
-              {arabicOnly && lang === "en" && !catalogTheme && !templateMode && (
+              {arabicOnly && lang === "en" && !arabicOnlySeen && !catalogTheme && !templateMode && (
                 /* English off: what he writes in English is not on his store; the Arabic is */
                 <div role="status" className="mb-2 space-y-1 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs font-semibold text-amber-800">
                   <p>{TRANSLATE_WORDS.en.arabicOnly}</p>
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button type="button" onClick={() => setLang("ar")} className="rounded-md bg-amber-800 px-2.5 py-1 font-bold text-white">{TRANSLATE_WORDS.en.go}</button>
+                    <button type="button" onClick={() => setArabicOnlySeen(true)} className="rounded-md px-2.5 py-1 font-bold underline hover:bg-amber-500/15">{TRANSLATE_WORDS.en.ignore}</button>
                   </div>
                 </div>
               )}
@@ -1755,7 +1852,7 @@ export function Designer() {
           config={draft.config}
           typing={typing}
           name={draft.identity.name}
-          description={draft.identity.description}
+          description={(lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? ""}
           color={colorOk}
           phone={draft.identity.phone}
           selected={selected}
@@ -1763,6 +1860,7 @@ export function Designer() {
           products={tryProducts}
           showPage={openedPage}
           showProduct={productView}
+          showCategory={categoryView}
           showCart={cartView}
           showMenu={menuView && tab === "pages"}
           openCart={showCartPage}
@@ -1777,7 +1875,7 @@ export function Designer() {
         lift={phone && panelOpen && !phoneStore}
         where={[
           activeTheme || t.themeName,
-          openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : productView ? t.pages[1] : cartView ? t.cartPage : t.pages[0],
+          openedPage !== null ? storePages.find((p) => p.id === openedPage)?.title ?? t.pages[0] : productView ? t.pages[1] : categoryView ? t.pages[2] : cartView ? t.cartPage : t.pages[0],
           (() => { const sec = draft.config.sections.find((x) => x.id === (editing ?? selected)); return sec ? t.elements[sec.type] : ""; })(),
         ].filter(Boolean).join(" · ")}
       />
@@ -1835,7 +1933,7 @@ type Acts = Required<Omit<Design, "selected">>;
  * (a menu, a message, a panel opening). While a text is being typed it follows a moment later: when typing pauses, and at
  * least every quarter of a second, so the side panel keeps up with the keys.
  */
-const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showCart, showMenu, openCart, acts }: {
+const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, name, description, color, phone, selected, sample, products, showPage, showProduct, showCategory, showCart, showMenu, openCart, acts }: {
   lang: Lang;
   reveal: { id: string; n: number } | null;
   frameOn: string | null;
@@ -1850,6 +1948,7 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
   products?: StoreProduct[];
   showPage: number | null;
   showProduct: boolean;
+  showCategory: boolean;
   showCart: boolean;
   showMenu: boolean;
   openCart: () => void;
@@ -1878,8 +1977,8 @@ const Preview = memo(function Preview({ lang, reveal, frameOn, config, typing, n
   );
   const closeCart = useCallback(() => acts.current.openPage(null), [acts]);
   const store = useMemo(
-    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showCart={showCart} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} />,
-    [now, sample, products, showPage, showProduct, showCart, showMenu, closeCart, openCart, design],
+    () => <StorefrontTheme config={now.config} device="auto" interactive={false} sample={sample} products={products} owner showPage={showPage} showProduct={showProduct} showCategory={showCategory} showCart={showCart} showMenu={showMenu} onCartClose={closeCart} onCartOpen={openCart} design={design} store={now.store} />,
+    [now, sample, products, showPage, showProduct, showCategory, showCart, showMenu, closeCart, openCart, design],
   );
   return (
     <Canvas lang={lang} reveal={reveal} frameOn={frameOn}>

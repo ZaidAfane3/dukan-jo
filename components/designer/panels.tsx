@@ -3,7 +3,8 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, defaultConfig, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, CATEGORY_TITLE, defaultConfig, FILTER_KEYS, type FilterKey, drawerShows, LOGO_SIZES, NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX, type ProductRows, type NavLink, type NavMenu, type NavMenuCard, type NavMenuLink, type NavMenuSubLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newContact, newNewsletter, newVideo, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { categoryPageOf } from "../storefront/filters";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -13,19 +14,19 @@ import { patterns } from "../storefront/patterns";
 import { FocusPicker, type Focus as PicFocus } from "../FocusPicker";
 import { pickedNote, pickPicture, readPicture, type PicNote } from "./image";
 import { ImageCropper, type CropShape } from "../ImageCropper";
-import { checkImage, cleanFileName, hasStoreContact, imageRules, PICTURE_ACCEPT, safeUrl, smallPictureNote, uploadProblemFor, visibleLength } from "../safe";
+import { checkImage, cleanFileName, hasStoreContact, imageRules, normalizeHex, PICTURE_ACCEPT, safeUrl, smallPictureNote, uploadProblemFor, visibleLength } from "../safe";
 import { RudeNote } from "../RudeNote";
 import { digitsOnlyError, isJordanNumber, numberError, typedAnyPhone, typedPhone } from "../phone";
 import { PicNoteLine } from "./PicNoteLine";
 import { countDiscounted, matchCategory, readProducts, storeCategories, useStoreData, type StoreProduct } from "../storefront/useStoreData";
-import { categoryOfLink } from "../storefront/categoryLinks";
+import { categoryOfLink, productOfLink } from "../storefront/categoryLinks";
 import { deleteMedia, getMedia, putMedia, setLiveMedia, useMediaUrl } from "../storefront/mediaStore";
 import { uploadImage } from "../media";
 import { DitherPicture } from "../DitherUpload";
 import { onServer } from "../merchantApi";
 import { showSlide } from "../storefront/slideSignal";
 import { useSpotWhile, type Spot } from "../storefront/spotSignal";
-import { Blocked, ColorPicker, Field, input, SecondsPicker, Toggle } from "./controls";
+import { Blocked, ColorPicker, Field, input, NumberBox, SecondsPicker, Toggle } from "./controls";
 
 /* the reason a setting is greyed out (see Blocked), in his language */
 const why = (lang: Lang, ar: string, en: string) => (lang === "ar" ? ar : en);
@@ -33,15 +34,18 @@ import { videoOf } from "../storefront/video";
 import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
-import { LinkPicker, LinkTargets, PictureMover, useStoreCategories, useStorePages } from "./PageLink";
+import { LinkPicker, LinkTargets, PictureMover, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
 import { emptyForCustomers, sellsOf } from "../storefront/sections";
 import { usePublicSettings } from "../platformPublic";
-import { load as loadInfoPages } from "../InfoPages";
+import { load as loadInfoPages, type InfoPage } from "../InfoPages";
 import { bannerInk, bannerSurface, cardGround, dimOn, footerColors, footerNameSize, hex, inkOn, legibleOn, mix, readsOn } from "../storefront/footerColors";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "../storefront/lightPage";
 
-export type Identity = { name: string; description: string; color: string; phone: string };
-export type Draft = { config: StorefrontConfig; identity: Identity };
+/* `description` the Arabic one, `descriptionEn` the English one (setup.ts SavedSetup): each language its own box */
+export type Identity = { name: string; description: string; descriptionEn: string; color: string; phone: string };
+/* `pages`: the store's pages as he changed them in the designer, not saved yet (none: the saved pages, unchanged). Saved
+   with the design by its Save button (Designer.tsx), never before. */
+export type Draft = { config: StorefrontConfig; identity: Identity; pages?: InfoPage[] };
 export type Update = (fn: (d: Draft) => Draft) => void;
 export type Focus = { id: string; field?: string; n: number } | null;
 
@@ -78,7 +82,8 @@ const ic = {
     text: <svg {...icon}><path d="M5 6h14M5 11h14M5 16h9" /></svg>,
     reviews: <svg {...icon}><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-5 4v-4a2 2 0 0 1-1-2V6Z" /><path d="m9 10 1.500 1.500L14 8" /></svg>,
     slides: <svg {...icon}><rect x="3" y="6" width="18" height="12" rx="2.500" /><path d="m3 15 5-4 4 3 3-2 6 4M8.500 9.500h.01" /></svg>,
-    tiles: <svg {...icon}><rect x="3" y="4" width="5" height="16" rx="1.500" /><rect x="9.500" y="4" width="5" height="16" rx="1.500" /><rect x="16" y="4" width="5" height="16" rx="1.500" /></svg>,
+    /* three pictures side by side, each with its little hill: not the perks' three plain bars */
+    tiles: <svg {...icon}><rect x="3" y="4" width="5" height="16" rx="1.500" /><rect x="9.500" y="4" width="5" height="16" rx="1.500" /><rect x="16" y="4" width="5" height="16" rx="1.500" /><path d="m3.500 17 2-2.500 2 2.500M10 17l2-2.500 2 2.500M16.500 17l2-2.500 2 2.500" /></svg>,
     banners: <svg {...icon}><rect x="3" y="4" width="18" height="16" rx="2.500" /><path d="M7 14h6M7 10h9" /></svg>,
     chips: <svg {...icon}><rect x="3" y="6" width="8" height="5" rx="2.500" /><rect x="13" y="6" width="8" height="5" rx="2.500" /><rect x="7" y="13" width="10" height="5" rx="2.500" /></svg>,
     newsletter: <svg {...icon}><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m3.500 7 8.500 6 8.500-6" /></svg>,
@@ -97,12 +102,12 @@ const cartT: Record<"en" | "ar", { title: string; hint: string; kinds: Record<Ca
   en: {
     title: "Cart design",
     hint: "How the cart and checkout look when a customer opens them. It uses your colors and fonts.",
-    kinds: { drawer: ["Side panel", "Soft cards, two steps"], editorial: ["Bastah Founders", "Sharp, small capitals"], luxe: ["Misk", "Full page, summary beside items"], pop: ["Lamma", "Bold lines, hard shadow"] },
+    kinds: { drawer: ["Side panel", "Soft cards, two steps"], editorial: ["Bastah Founders", "Sharp, small capitals"], luxe: ["Misk", "Large window, summary beside the products"], pop: ["Lamma", "Bold lines, hard shadow"] },
   },
   ar: {
     title: "تصميم السلة",
     hint: "شكل السلة وإتمام الطلب عندما يفتحها العميل. تستخدم ألوانك وخطوطك.",
-    kinds: { drawer: ["لوحة جانبية", "بطاقات ناعمة وخطوتان"], editorial: ["مؤسسو بسطة", "حادة وبأحرف صغيرة"], luxe: ["مِسك", "صفحة كاملة، الملخص بجانب المنتجات"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
+    kinds: { drawer: ["لوحة جانبية", "بطاقات ناعمة وخطوتان"], editorial: ["مؤسسو بسطة", "حادة وبأحرف صغيرة"], luxe: ["مِسك", "نافذة كبيرة، الملخص بجانب المنتجات"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
   },
 };
 
@@ -179,6 +184,36 @@ const productPageT: Record<"en" | "ar", { title: string; hint: string; kinds: Re
     buyNowText: "كلمات الزر",
     buyNowDefault: "اشترِ الآن",
     kinds: { classic: ["كلاسيكي", "لوحات ناعمة، نظيف وعصري"], editorial: ["مؤسسو بسطة", "صورة طويلة وخطوط رفيعة"], luxe: ["مِسك", "صورة بإطار، في المنتصف، واسع"], pop: ["لَمّة", "خطوط عريضة وظل صلب"] },
+  },
+};
+
+/* The category page's shopper tools (ShopFilters.tsx): filters and sorting, and which filters show */
+const categoryPageT: Record<"en" | "ar", { title: string; hint: string; filters: string; sort: string; which: string; keys: Record<FilterKey, string>; note: string; titleSize: string; rows: string; rowsCenter: string; rowsStart: string }> = {
+  en: {
+    title: "Category page",
+    hint: "What customers can do on a category page and in search results: filter the products and sort them.",
+    filters: "Show filters",
+    sort: "Show sorting (newest, price)",
+    which: "Filters to show",
+    keys: { price: "Price", stock: "In stock only", size: "Size", colour: "Colour", category: "Category" },
+    note: "A filter only shows when it can narrow the products: sizes when products have sizes, colours when they have colours.",
+    titleSize: "Size of the category name",
+    rows: "When a row has only a few products",
+    rowsCenter: "In the middle",
+    rowsStart: "From the start",
+  },
+  ar: {
+    title: "صفحة التصنيفات",
+    hint: "ما يستطيع العملاء فعله في صفحة التصنيف ونتائج البحث: تصفية المنتجات وترتيبها.",
+    filters: "إظهار التصفية",
+    sort: "إظهار الترتيب (الأحدث، السعر)",
+    which: "خيارات التصفية الظاهرة",
+    keys: { price: "السعر", stock: "المتوفر فقط", size: "المقاس", colour: "اللون", category: "التصنيف" },
+    note: "يظهر خيار التصفية فقط عندما يفيد: المقاس عندما يكون للمنتجات مقاسات، واللون عندما يكون لها ألوان.",
+    titleSize: "حجم اسم التصنيف",
+    rows: "عندما يحوي الصف منتجات قليلة",
+    rowsCenter: "في المنتصف",
+    rowsStart: "من البداية",
   },
 };
 
@@ -270,6 +305,7 @@ const popT = {
     nameFont: "Font of the store name",
     nameColor: "Color of the store name",
     nameSize: "Size of the store name",
+    logoSize: "Logo size",
     showName: "Show the store name beside the logo",
     nameFontSame: "Like the titles",
     namePlace: "Logo and name position",
@@ -329,14 +365,14 @@ const popT = {
     wContact: "Title of the contact column",
     wFollow: "Title of the social media column",
     wLicenses: "Title of the licenses column",
-    dCustom: "Sidebar-only links: you add them below",
+    dCustom: "Side-menu-only links: you add them below",
     dOpen: "Rename it and choose what it shows",
     dName: "Heading in the sidebar",
     dIncludes: { categories: "Categories it shows", pages: "Pages it shows", links: "Header links it shows", custom: "Links it shows" },
     dEmpty: "Nothing here yet.",
     dEmptyLinks: "No header links yet. Add them in Navigation links.",
     menuLinkAdd: "Add a sidebar link",
-    menuLinksTitle: "Sidebar-only links",
+    menuLinksTitle: "Side-menu-only links",
     menuLinksHint: "Choose what else the sidebar has and where each link goes: a page of the store or a part of the page. Each one has its own switch.",
     tabsTitle: "Your own footer links",
     tabsHint: "Add links like Contact us or Shipping. Each one leads where you choose and has its own switch. Use the arrows (or drag by the handle) to change its place.",
@@ -378,11 +414,11 @@ const popT = {
     drawerHint: "Turn each group on or off, and drag a group up or down to change its order.",
     dCategories: "Product categories: from your products",
     dPages: "Store pages: from Pages",
-    dLinks: "The header's links: set in Navigation links",
+    dLinks: "Header links: set in Navigation links",
     buttonLeads: "Where this button leads",
     button2Leads: "Where the second button leads",
     titleFont: "Title font",
-    productsCard: "Products card",
+    productsCard: "Product cards",
     titleFontTheme: "The theme's font", fontArOnly: "Writes Arabic only: English text shows in Readex", subFont: "Subtitle font", fromTheme: "Comes with the {t} theme you bought",
     addButton: "Add another button",
     secondButton: "Second button",
@@ -422,7 +458,7 @@ const popT = {
     navSidebarOff: "The sidebar is hidden, so customers see no way to move around. Show it in Sidebar settings, or add links below.",
     navNoLinks: "No link is ready yet, so customers see none in the header. Add a link below, write its name and choose where it leads.",
     navActive: "Chosen link color",
-    navCart: "Basket button color",
+    navCart: "Cart button color",
     footerStyle: "Footer style",
     footerFull: "Full (tinted, in columns)",
     footerSimple: "Simple (no tint, in a row)",
@@ -546,6 +582,7 @@ const popT = {
     nameFont: "خط اسم المتجر",
     nameColor: "لون اسم المتجر",
     nameSize: "حجم اسم المتجر",
+    logoSize: "حجم الشعار",
     showName: "إظهار اسم المتجر بجانب الشعار",
     nameFontSame: "مثل العناوين",
     namePlace: "موضع الشعار والاسم",
@@ -608,7 +645,7 @@ const popT = {
     dCustom: "روابط القائمة الجانبية فقط: تضيفها في الأسفل",
     dOpen: "إعادة التسمية واختيار ما يظهر",
     dName: "العنوان في القائمة الجانبية",
-    dIncludes: { categories: "التصنيفات التي تظهر فيها", pages: "الصفحات التي تظهر فيها", links: "روابط الهيدر التي تظهر فيها", custom: "الروابط التي تظهر فيها" },
+    dIncludes: { categories: "التصنيفات التي تظهر فيها", pages: "الصفحات التي تظهر فيها", links: "روابط رأس الصفحة التي تظهر فيها", custom: "الروابط التي تظهر فيها" },
     dEmpty: "لا يوجد شيء بعد.",
     dEmptyLinks: "لا روابط في الهيدر بعد. أضفها من «روابط التنقل».",
     menuLinkAdd: "إضافة رابط في القائمة الجانبية",
@@ -654,7 +691,7 @@ const popT = {
     drawerHint: "فعّل أو ألغِ كل مجموعة، واسحب المجموعة لأعلى أو أسفل لتغير ترتيبها.",
     dCategories: "أقسام المنتجات: من منتجاتك",
     dPages: "صفحات المتجر: من «الصفحات»",
-    dLinks: "روابط الهيدر: تُضبط في «روابط التنقل»",
+    dLinks: "روابط رأس الصفحة: تُضبط في «روابط التنقل»",
     buttonLeads: "إلى أين يذهب هذا الزر",
     button2Leads: "إلى أين يذهب الزر الثاني",
     titleFont: "خط العنوان",
@@ -836,6 +873,33 @@ export const StoreColorNow = createContext("#ae72ff");
 /** The page's background and the store color the cover falls back to, so a color box can say when its color vanishes there */
 export const PageLookNow = createContext({ bg: "#ffffff", primary: "#ae72ff", text: "#1f0433", title: "#1f0433", accent: "#ae72ff" });
 
+/** A color code to type, in a color box: a full code is used at once; leaving the box with a wrong one shows the color again */
+function HexBox({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <input
+      value={typed ?? value}
+      onChange={(e) => {
+        const v = `#${e.target.value.replace(/\s/g, "").replace(/^#+/, "")}`.slice(0, 7);
+        setTyped(v);
+        /* only a whole code (#abc or #aabbcc) changes the color while typing */
+        if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)) {
+          const full = normalizeHex(v);
+          if (full && full !== value.toLowerCase()) onChange(full);
+        }
+      }}
+      onBlur={() => setTyped(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLInputElement).blur();
+      }}
+      spellCheck={false}
+      maxLength={7}
+      aria-label={label}
+      className="w-[4.5rem] bg-transparent text-xs font-bold uppercase tabular-nums outline-none"
+    />
+  );
+}
+
 /** The color of one text: a swatch that opens the color picker and shows the color it has now.
     `auto` is the color the preview draws when nothing is chosen (white on a banner); without it, the store's text color.
     `on` is what the text sits on (one background, or each of the cover's): a chosen color that vanishes there is warned about,
@@ -853,12 +917,13 @@ function ColorChip({ lang, label, value, auto, onChange, onReset, on }: { lang?:
       <div className="flex items-center gap-2" dir="ltr">
         {/* a chosen color can go back to the automatic one */}
         {value && onReset && <button type="button" onClick={onReset} className="me-1 text-xs font-semibold text-primary hover:underline">{w.colorReset}</button>}
-        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-fg/15 px-2 py-1 transition hover:bg-soft">
+        <span className="flex items-center gap-2 rounded-lg border border-fg/15 px-2 py-1 transition focus-within:border-primary hover:bg-soft">
           <input type="color" value={/^#[0-9a-f]{6}$/i.test(shown) ? shown : "#1f0433"} onChange={(e) => onChange(e.target.value)} aria-label={label} className="h-6 w-6 cursor-pointer rounded-full border-0 bg-transparent p-0" />
-          <span className="min-w-[4.5rem] text-xs font-bold uppercase tabular-nums">{shown}</span>
+          {/* the code can be typed too ("#abc", "abc"); a wrong one goes back to the color it has when he leaves the box */}
+          <HexBox value={shown} onChange={onChange} label={label} />
           {/* nothing chosen yet: the color comes by itself */}
           {!value && <span className="text-[10px] font-semibold text-muted">{w.colorAuto}</span>}
-        </label>
+        </span>
       </div>
     </div>
     <Bad show={vanishes} text={w.lowContrast} />
@@ -878,18 +943,28 @@ function CoverSize({ lang, box, tall, full, onChange }: { lang: Lang; box?: Cove
   const h = box?.height ?? (tall ? 720 : 300);
   const linked = !box?.unlinked;
   const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.round(Math.min(hi, Math.max(lo, v)));
-  const setW = (v: number) => onChange({ ...box, width: clamp(v, COVER.w), height: linked ? clamp((h * v) / w, COVER.h) : h });
-  const setH = (v: number) => onChange({ ...box, height: clamp(v, COVER.h), width: linked ? clamp((w * v) / h, COVER.w) : w });
+  /* the shape when he started typing in a box: each number typed is scaled from it, so passing through "45" on the way to
+     "450" never bends the shape (a width or height stopped at its end would otherwise change it for good) */
+  const start = useRef<{ w: number; h: number } | null>(null);
+  const setW = (v: number) => { const b = start.current ?? { w, h }; onChange({ ...box, width: clamp(v, COVER.w), height: linked ? clamp((b.h * v) / b.w, COVER.h) : h }); };
+  const setH = (v: number) => { const b = start.current ?? { w, h }; onChange({ ...box, height: clamp(v, COVER.h), width: linked ? clamp((b.w * v) / b.h, COVER.w) : w }); };
   const row = (label: string, value: number, range: readonly [number, number], set: (v: number) => void, off = false) => (
     <div className={off ? "opacity-50" : ""}>
       <div className="mb-1.5 flex items-center justify-between gap-2 text-sm font-semibold">
         <span>{label}</span>
         <span dir="ltr" className="flex items-center gap-1 text-xs text-muted">
-          <input type="number" min={range[0]} max={range[1]} value={value} disabled={off} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= range[0]) set(v); }} aria-label={label} className="h-8 w-20 rounded-lg border border-control bg-transparent px-2 text-end text-sm text-fg outline-none focus:border-primary" />
+          {off ? (
+            <span className="inline-flex h-8 w-20 items-center justify-end rounded-lg border border-control px-2 text-sm text-fg">{value}</span>
+          ) : (
+            <span onBlur={() => (start.current = null)} className="contents">
+              <NumberBox value={value} min={range[0]} max={range[1]} onChange={set} onFocus={() => (start.current = { w, h })} label={label} className="h-8 w-20 rounded-lg border border-control bg-transparent px-2 text-end text-sm text-fg outline-none focus:border-primary" />
+            </span>
+          )}
           px
         </span>
       </div>
       <input type="range" min={range[0]} max={range[1]} step={10} value={value} disabled={off} onChange={(e) => set(Number(e.target.value))} aria-label={label} className="h-1.5 w-full cursor-pointer accent-[rgb(var(--primary))]" />
+      <p dir="ltr" className="mt-1 text-end text-[11px] text-muted">{range[0]}–{range[1]} px</p>
     </div>
   );
   return (
@@ -979,13 +1054,6 @@ function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 
   };
   /* the keyboard (Enter or Space) still steps once */
   const key = (d: number) => (e: React.MouseEvent) => { if (e.detail === 0) go(d); };
-  /* what he is typing; the size changes when he leaves the box or presses Enter, and an empty box goes back to the usual size */
-  const [typed, setTyped] = useState<string | null>(null);
-  const done = () => {
-    if (typed !== null && typed.trim() === "") onReset();
-    else if (typed !== null && !Number.isNaN(Number(typed))) put(clamp(Number(typed)));
-    setTyped(null);
-  };
   const btn = "grid h-9 touch-manipulation select-none place-items-center rounded-lg border border-fg/15 text-base font-bold transition hover:bg-soft disabled:opacity-30 disabled:hover:bg-transparent";
   /* two rows, so every size control lines up the same: its name (and the reset link) above, then − size + across the whole width */
   return (
@@ -997,20 +1065,15 @@ function Stepper({ lang, label, value, auto, onChange, onReset, min = 10, max = 
       <div className="grid grid-cols-[2.25rem_1fr_2.25rem] items-center gap-1.5" dir="ltr">
         <button type="button" className={btn} disabled={value <= min} onPointerDown={hold(-1)} onPointerLeave={stop} onClick={key(-1)} onContextMenu={(e) => e.preventDefault()} aria-label={lx.sizeSmaller} title={lx.sizeSmaller}>−</button>
         <label className="flex h-9 items-center rounded-lg border border-control px-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
-          <input
-            type="number"
-            inputMode="numeric"
+          {/* typed sizes (Arabic digits too) show at once when in range; an empty box goes back to the usual size */}
+          <NumberBox
+            value={value}
             min={min}
             max={max}
-            value={typed ?? value}
-            onChange={(e) => setTyped(e.target.value)}
-            onBlur={done}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-              if (e.key === "Escape") setTyped(null);
-            }}
-            aria-label={label}
-            className="w-full min-w-0 bg-transparent text-center text-sm font-bold tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            onChange={put}
+            onBlank={onReset}
+            label={label}
+            className="w-full min-w-0 bg-transparent text-center text-sm font-bold tabular-nums outline-none"
           />
           <span className="text-xs text-muted">px</span>
         </label>
@@ -1227,7 +1290,7 @@ function Part({ lang, label, hint, more, field, also, force = false, error, icon
       <div data-part-flat>
         <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg/80">
           {icon}
-          <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{must ? label.slice(0, -2) : label}</span>
+          <span className="min-w-0 leading-snug [overflow-wrap:anywhere] [unicode-bidi:plaintext]">{must ? label.slice(0, -2) : label}</span>
           {must && <span className="ms-1 text-rose-600">*</span>}
           <ThemeMark lang={lang} theme={fromTheme} />
         </p>
@@ -1248,7 +1311,7 @@ function Part({ lang, label, hint, more, field, also, force = false, error, icon
     <button type="button" onClick={() => { if (open) { hide(); onClose?.(); return; } setAimed(true); show(); onOpen?.(); }} aria-expanded={open} className={`flex items-center justify-between gap-2 text-start ${before || after ? "min-w-0 flex-1" : "w-full"}`}>
       <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg/80">
         {icon}
-        <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{must ? label.slice(0, -2) : label}</span>
+        <span className="min-w-0 leading-snug [overflow-wrap:anywhere] [unicode-bidi:plaintext]">{must ? label.slice(0, -2) : label}</span>
         {must && <span className="ms-1 text-rose-600">*</span>}
         <ThemeMark lang={lang} theme={fromTheme} />
       </span>
@@ -1418,7 +1481,8 @@ const cuttable = (url: string) => url.startsWith("data:image/jpeg");
 /** A block's name in the designer's lists: its kind, numbered when the page has more than one of that kind ("Promo banners 2") */
 function blockName(s: SectionConfig, all: SectionConfig[], lang: Lang): string {
   const same = all.filter((x) => x.type === s.type);
-  return same.length > 1 ? `${dc[lang].elements[s.type]} ${same.indexOf(s) + 1}` : dc[lang].elements[s.type];
+  /* the number is held to the name's last word (a no-break space), so it never drops onto a line of its own */
+  return same.length > 1 ? `${dc[lang].elements[s.type]}\u00a0${same.indexOf(s) + 1}` : dc[lang].elements[s.type];
 }
 /** The block's own words that tell it apart: its title, or its first picture's title (empty when it has none) */
 function blockTitle(s: SectionConfig, lang: Lang): string {
@@ -1554,6 +1618,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
         {sub === "sidebarSettings" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><SidebarSettingsForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "navigation" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><NavigationForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "searchCart" && <SearchCartForm lang={lang} cfg={cfg} setCfg={setCfg} />}
+        {sub === "headerLook" && <HeaderLookForm lang={lang} cfg={cfg} setCfg={setCfg} />}
         {sub === "announcement" && <LinkTargets.Provider value={cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><AnnouncementForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "footerSettings" && <LinkTargets.Provider value={cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><FooterForm lang={lang} draft={draft} update={update} ask={footAsk} /></LinkTargets.Provider>}
         </PartFocus.Provider>
@@ -1570,6 +1635,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
           <RowLink icon={sidebarIcon} label={t.rows.sidebarSettings} onClick={() => setSub("sidebarSettings")} />
           <RowLink icon={navIcon} label={t.rows.navigation} onClick={() => setSub("navigation")} />
           <RowLink icon={searchCartIcon} label={t.rows.searchCart} onClick={() => setSub("searchCart")} />
+          <RowLink icon={ic.palette} label={t.rows.headerLook} onClick={() => setSub("headerLook")} />
           <RowLink icon={ic.megaphone} label={t.rows.announcement} onClick={() => setSub("announcement")} />
         </ul>
       </Accordion>
@@ -1778,6 +1844,11 @@ function Picker({ lang, onClose, onPick }: { lang: Lang; onClose: () => void; on
 
 /* ------------------------------------------------------------------ */
 
+/* The words of a block's own background (every kind of block) */
+const sectionBgT = {
+  ar: { title: "خلفية القسم", hint: "لون خلف هذا القسم كله من الحافة إلى الحافة. يتغيّر لون الكلام فيه تلقائيًا ليبقى واضحًا.", none: "بدون (خلفية الصفحة)" },
+  en: { title: "Section background", hint: "A color behind this whole block, from edge to edge. The words in it change color by themselves so they stay readable.", none: "None (the page's)" },
+} as const;
 function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDelete }: { lang: Lang; section: SectionConfig; focusField?: string; nonce: number; onBack: () => void; onChange: (s: SectionConfig) => void; onDelete: () => void }) {
   const t = dc[lang];
   /* The delete button at the bottom of the form asks once before it deletes */
@@ -2017,13 +2088,14 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
         {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } } as SectionConfig), t.form.title, false, "title", titleLook)}
         <Part lang={lang} label={t.form.count}>
           <div className="flex gap-2">
-            {[2, 3, 4, 6, 8].map((n) => (
+            {[2, 4, 6, 8, 12, 18, 24].map((n) => (
               <button key={n} type="button" onClick={() => onChange({ ...s, settings: { ...s.settings, count: n } } as SectionConfig)} aria-pressed={s.settings.count === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.count === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
                 {n}
               </button>
             ))}
           </div>
         </Part>
+        <ProductRowsFields lang={lang} value={s.settings} onChange={(patch) => onChange({ ...s, settings: { ...s.settings, ...patch } } as SectionConfig)} />
       </PartFlat.Provider>
     );
   } else if (s.type === "products") {
@@ -2031,17 +2103,9 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       <>
         {text(s.settings.title, (title) => onChange({ ...s, settings: { ...s.settings, title } }), t.form.title, false, "title", titleLook)}
         <GridProducts lang={lang} s={s} onChange={onChange} />
-        <Part lang={lang} label={t.form.columns}>
-          <div className="flex gap-2">
-            {([2, 3, 4] as const).map((n) => (
-              <button key={n} type="button" onClick={() => onChange({ ...s, settings: { ...s.settings, columns: n } })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
-                {n}
-              </button>
-            ))}
-          </div>
-        </Part>
+        <ProductRowsFields lang={lang} value={s.settings} base={s.settings.columns} onChange={(patch) => onChange({ ...s, settings: { ...s.settings, ...patch } } as SectionConfig)} />
         <Part lang={lang} label={t.luxe.limit}>
-          <Seg value={String(s.settings.limit ?? 0)} cols={4} onChange={(v) => onChange({ ...s, settings: { ...s.settings, limit: Number(v) } })} options={[0, 4, 8, 12].map((n) => ({ key: String(n), label: n === 0 ? t.luxe.limitAll : String(n) }))} />
+          <Seg value={String(s.settings.limit ?? 0)} cols={3} onChange={(v) => onChange({ ...s, settings: { ...s.settings, limit: Number(v) } })} options={[0, 4, 8, 12, 18, 24].map((n) => ({ key: String(n), label: n === 0 ? t.luxe.limitAll : String(n) }))} />
         </Part>
       </>
     );
@@ -2287,7 +2351,16 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       {/* every part of the element on its own, with a thin line between them */}
       <PartFocus.Provider value={{ field: focusField, n: nonce }}>
         <SpotScope.Provider value={`sec:${s.id}`}>
-          <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">{body}</div>
+          <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">
+            {body}
+            {/* «خلفية القسم»: a color of its own behind the whole block, for every kind of block */}
+            <Part lang={lang} label={sectionBgT[lang].title} hint={sectionBgT[lang].hint} preview={!s.bg ? sectionBgT[lang].none : isGradient(s.bg) ? popT[lang].fillGradient : s.bg} icon={s.bg ? <span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: s.bg }} /> : undefined}>
+              <div className="space-y-3">
+                <Seg value={s.bg ? "own" : "none"} onChange={(k) => onChange({ ...s, bg: k === "none" ? undefined : "#f3ecff" })} options={[{ key: "none", label: sectionBgT[lang].none }, { key: "own", label: popT[lang].pickColor }]} />
+                {s.bg && <FillPicker lang={lang} value={s.bg} fallback="#f3ecff" onChange={(bg) => onChange({ ...s, bg: bg || undefined })} label={sectionBgT[lang].title} list={["#f3ecff", "#dcc6ff", "#f5f4f6", "#ffffff", "#3c1c54", "#1f0433"]} />}
+              </div>
+            </Part>
+          </div>
         </SpotScope.Provider>
       </PartFocus.Provider>
 
@@ -2324,6 +2397,8 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
   const [small, setSmall] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof bg>) => update((d) => ({ ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, ...patch } } }));
+  const draftNow = useRef(bg);
+  draftNow.current = bg;
   /* a still picture is cropped right after it is chosen: the page shows the cut as he moves it, "Done" keeps it, Cancel puts
      back the background that was there before */
   const [pending, setPending] = useState<{ id: string; src: string } | null>(null);
@@ -2343,7 +2418,14 @@ function PageBackground({ lang, draft, update }: { lang: Lang; draft: Draft; upd
     if (!blob) return;
     const r = await uploadImage(blob, "background", { redraw: false });
     if ("problem" in r) {
-      if (r.problem === "size" || r.problem === "type" || r.problem === "broken") setProblem(uploadProblemFor(r.problem, imageRules.background, lang));
+      if (r.problem === "size" || r.problem === "type" || r.problem === "broken") {
+        /* the browser took it but Bastah's server did not (a video built in a way the server can't check): it would never
+           reach the live store, so it is not kept here either. The designer shows what customers will see, and says why. */
+        const video = /^video\//.test(blob.type) || /\.(mp4|webm)$/i.test(draftNow.current.name);
+        setProblem(uploadProblemFor(video && r.problem === "type" ? "broken" : r.problem, imageRules.background, lang));
+        update((d) => (d.config.pageBackground.media === id ? { ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, kind: "none", media: "", name: "", size: 0 } } } : d));
+        void deleteMedia(id);
+      }
       return;
     }
     update((d) => (d.config.pageBackground.media === id ? { ...d, config: { ...d.config, pageBackground: { ...d.config.pageBackground, media: r.url } } } : d));
@@ -2591,7 +2673,7 @@ function DiscountSample({ lang, color, store, text }: { lang: Lang; color?: stri
   );
 }
 
-export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: { lang: Lang; draft: Draft; update: Update; attn?: string | null; /* the preview shows the cart open (on), and a way to open or close it there */ cart?: { on: boolean; show: (on: boolean) => void }; /* the same for the product page */ product?: (on: boolean) => void; /* a screen something asked for: Store identity (a click on the logo or name in the preview, a save problem) or Product card (a click on a card) */ ask?: OptionsScreen | null }) {
+export function OptionsPanel({ lang, draft, update, attn, ask, cart, product, category }: { lang: Lang; draft: Draft; update: Update; attn?: string | null; /* the preview shows the cart open (on), and a way to open or close it there */ cart?: { on: boolean; show: (on: boolean) => void }; /* the same for the product page */ product?: (on: boolean) => void; /* and for the category page */ category?: (on: boolean) => void; /* a screen something asked for: Store identity (a click on the logo or name in the preview, a save problem) or Product card (a click on a card) */ ask?: OptionsScreen | null }) {
   const t = dc[lang].options;
   const th = draft.config.theme;
   const lx = dc[lang].luxe;
@@ -2616,8 +2698,8 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
       <div>
         <SampleSwitch lang={lang} />
         <p className="mb-2 text-sm font-semibold">{t.cards}</p>
-        {(["showName", "showCategory", "showPrice", "showOldPrice", "showBadge", "showStock", "showAdd"] as const).map((k) => (
-          <Toggle key={k} on={draft.config.cards[k]} onChange={(v) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, [k]: v } } }))} label={t[k]} />
+        {(["showName", "showBrand", "showCategory", "showColours", "showPrice", "showOldPrice", "showBadge", "showStock", "showAdd", "hoverImage"] as const).map((k) => (
+          <Toggle key={k} on={draft.config.cards[k] ?? k === "showColours"} onChange={(v) => update((d) => ({ ...d, config: { ...d.config, cards: { ...d.config.cards, [k]: v } } }))} label={t[k]} />
         ))}
       </div>
       <Part lang={lang} label={lx.cardInfo}>
@@ -2766,6 +2848,39 @@ export function OptionsPanel({ lang, draft, update, attn, ask, cart, product }: 
             </Field>
           )}
         </div>
+      </Part>
+      </div>
+      <div data-section="categoryPage">
+      {/* opens by itself when the page menu shows the category page, and shows it in the preview while open */}
+      <Part lang={lang} force={attn === "categoryPage"} label={categoryPageT[lang].title} hint={categoryPageT[lang].hint} onOpen={() => category?.(true)} onClose={() => category?.(false)}>
+        {(() => {
+          const cp = categoryPageOf(draft.config.categoryPage);
+          const setCp = (patch: Partial<typeof cp>) => update((d) => ({ ...d, config: { ...d.config, categoryPage: { ...categoryPageOf(d.config.categoryPage), ...patch } } }));
+          const w = categoryPageT[lang];
+          return (
+            <div className="space-y-2">
+              <Toggle on={cp.filters} onChange={(filters) => setCp({ filters })} label={w.filters} />
+              {cp.filters && (
+                <div className="ms-3 space-y-1 border-s-2 border-fg/10 ps-3">
+                  <p className="pb-1 text-xs font-semibold text-muted">{w.which}</p>
+                  {FILTER_KEYS.map((k) => (
+                    <Toggle key={k} on={cp.show.includes(k)} onChange={(on) => setCp({ show: FILTER_KEYS.filter((x) => (x === k ? on : cp.show.includes(x))) })} label={w.keys[k]} />
+                  ))}
+                  <p className="pt-1 text-xs text-muted">{w.note}</p>
+                </div>
+              )}
+              <Toggle on={cp.sort} onChange={(sort) => setCp({ sort })} label={w.sort} />
+              {/* the category's name: as big as he wants (a huge title like some themes have), and where it sits */}
+              <div className="space-y-3 pt-3">
+                <Stepper lang={lang} label={w.titleSize} value={cp.titleSize ?? 48} auto={cp.titleSize === undefined} min={CATEGORY_TITLE.min} max={CATEGORY_TITLE.max} onChange={(titleSize) => setCp({ titleSize })} onReset={() => setCp({ titleSize: undefined })} />
+                <p className="text-sm font-medium">{dc[lang].luxe.titleAlign}</p>
+                <Seg value={cp.titleAlign} onChange={(titleAlign) => setCp({ titleAlign })} options={[{ key: "start", label: dc[lang].luxe.alignStart }, { key: "center", label: dc[lang].luxe.alignCenter }]} />
+                <p className="text-sm font-medium">{w.rows}</p>
+                <Seg value={cp.rows} onChange={(rows) => setCp({ rows })} options={[{ key: "center", label: w.rowsCenter }, { key: "start", label: w.rowsStart }]} />
+              </div>
+            </div>
+          );
+        })()}
       </Part>
       </div>
       <Part lang={lang} label={popT[lang].pricesTitle}>
@@ -3161,8 +3276,8 @@ function HeroBackgrounds({ lang, id, settings, onChange }: { lang: Lang; id: str
           <div key={i} onClickCapture={() => showSlide(id, i)} onFocusCapture={() => showSlide(id, i)}>
           <ItemCard
             lang={lang}
-            name={b.title?.[lang]?.trim() || (b.kind === "image" ? t.bgPicture : b.kind === "video" ? heroVideoT[lang].name : b.color ? t.bgColor : t.bgStoreColor)}
-            empty={t.bgPicture}
+            name={b.title?.[lang]?.trim() || `${b.kind === "image" ? t.bgPictureN : b.kind === "video" ? heroVideoT[lang].name : b.color ? t.bgColor : t.bgStoreColor} ${i + 1}`}
+            empty={`${t.bgPictureN} ${i + 1}`}
             icon={
               <span
                 aria-hidden
@@ -3437,11 +3552,20 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: L
     const next = [...live];
     [next[i], next[j]] = [next[j], next[i]];
     onChange(next);
+    setRows(layout(next));
   };
+  /* the rows keep their places while he ticks: picked ones first, in their order, as the list stood when it opened (or after
+     he moved one with the arrows). Re-sorting on every tick moved the row under the mouse, so the next click hit another. */
+  const layout = (picked: number[]) => [...picked, ...list.filter((p) => !picked.includes(p.id)).map((p) => p.id)];
+  const [rows, setRows] = useState<number[] | null>(null);
+  useEffect(() => {
+    if (products) setRows(layout(ids.filter((id) => products.some((p) => p.id === id))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
   /* only once his products are read, so a slow first read never calls them deleted */
   const gone = products ? ids.length - live.length : 0;
   const match = (p: { name: string; category: string }) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()) || p.category.toLowerCase().includes(q.trim().toLowerCase());
-  const shown = [...live.map((id) => list.find((p) => p.id === id)!), ...list.filter((p) => !ids.includes(p.id))].filter(match);
+  const shown = (rows ?? layout(live)).map((id) => list.find((p) => p.id === id)).filter((p): p is (typeof list)[number] => !!p).filter(match);
   const orderBtnXs = "grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-fg/15 text-muted transition hover:bg-soft hover:text-fg disabled:opacity-30 [&_svg]:h-3.5 [&_svg]:w-3.5";
   return (
       <div>
@@ -3496,6 +3620,44 @@ function ProductChecklist({ lang, ids, onChange, hint, empty, title }: { lang: L
   );
 }
 
+/* «عدد المنتجات في الصف»: the products a row of a product block holds on a computer and on a phone, and one sliding row or
+   as many rows as they need. Shared by the product grid, the featured products, the deals and the pinned products. */
+const rowsT = {
+  ar: { computer: "على الكمبيوتر", phone: "على الجوال", arrange: "طريقة العرض", slide: "صف واحد يتحرك", rows: "صفوف تحت بعضها", slideHint: "المنتجات الزائدة عن الصف تظهر بالسحب أو بالأسهم.", rowsHint: "كل المنتجات تظهر في صفوف تحت بعضها." },
+  en: { computer: "On a computer", phone: "On a phone", arrange: "How they sit", slide: "One sliding row", rows: "Rows under each other", slideHint: "Products that don't fit in the row show with a swipe or the arrows.", rowsHint: "Every product shows, in rows under each other." },
+} as const;
+function ProductRowsFields({ lang, value, base = 4, onChange }: { lang: Lang; value: ProductRows; /* the block's own number when he chose none */ base?: number; onChange: (patch: ProductRows) => void }) {
+  const w = rowsT[lang];
+  const pick = (on: boolean) => `h-10 flex-1 rounded-xl border text-sm font-semibold transition ${on ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`;
+  const cols = value.columns ?? base;
+  const phone = value.phoneColumns ?? 2;
+  const arrange = value.arrange ?? "slide";
+  return (
+    <Part lang={lang} label={dc[lang].form.columns} preview={`${cols} · ${phone}`}>
+      <div className="space-y-4">
+        <Field label={w.computer}>
+          <div className="flex gap-2">
+            {([2, 3, 4, 5, 6] as const).map((n) => (
+              <button key={n} type="button" onClick={() => onChange({ columns: n })} aria-pressed={cols === n} className={pick(cols === n)}>{n}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label={w.phone}>
+          <div className="flex gap-2">
+            {([1, 2, 3] as const).map((n) => (
+              <button key={n} type="button" onClick={() => onChange({ phoneColumns: n })} aria-pressed={phone === n} className={pick(phone === n)}>{n}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label={w.arrange}>
+          <Seg value={arrange} onChange={(a) => onChange({ arrange: a })} options={[{ key: "slide", label: w.slide }, { key: "rows", label: w.rows }]} />
+          <p className="mt-2 text-xs leading-relaxed text-muted">{arrange === "rows" ? w.rowsHint : w.slideHint}</p>
+        </Field>
+      </div>
+    </Part>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /*  Pinned products: pick which products show, name it, set the count  */
 /* ------------------------------------------------------------------ */
@@ -3529,15 +3691,7 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
           ))}
         </div>
       </Part>
-      <Part lang={lang} label={t.columns}>
-        <div className="flex gap-2">
-          {([2, 3, 4] as const).map((n) => (
-            <button key={n} type="button" onClick={() => set({ columns: n })} aria-pressed={s.settings.columns === n} className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition ${s.settings.columns === n ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
-              {n}
-            </button>
-          ))}
-        </div>
-      </Part>
+      <ProductRowsFields lang={lang} value={s.settings} base={s.settings.columns} onChange={(patch) => set(patch as Partial<CollectionEl["settings"]>)} />
 
       <ProductChecklist lang={lang} ids={ids} onChange={(productIds) => set({ productIds })} />
     </>
@@ -3548,12 +3702,12 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
 /*  Header and footer: rows that open their own small forms            */
 /* ------------------------------------------------------------------ */
 
-type SubKey = "nameLogo" | "sidebarSettings" | "navigation" | "searchCart" | "announcement" | "footerSettings";
+type SubKey = "nameLogo" | "sidebarSettings" | "navigation" | "searchCart" | "headerLook" | "announcement" | "footerSettings";
 /* The parts of the footer's screen */
 type FootBlock = "layout" | "links" | "contact" | "social" | "licenses" | "look";
 type SetCfg = (fn: (c: StorefrontConfig) => StorefrontConfig) => void;
 /* The part of the store each screen changes, outlined in the preview while it is open (see spotSignal) */
-const subSpot: Record<SubKey, string> = { nameLogo: "identity", sidebarSettings: "sidebar", navigation: "nav", searchCart: "search", announcement: "announcement", footerSettings: "footer" };
+const subSpot: Record<SubKey, string> = { nameLogo: "identity", sidebarSettings: "sidebar", navigation: "nav", searchCart: "search", headerLook: "header", announcement: "announcement", footerSettings: "footer" };
 /* the footer's column each part of its screen fills (its layout and colors are the whole footer) */
 const footSpot: Partial<Record<FootBlock, string>> = { links: "footer:pages", contact: "footer:contact", social: "footer:social", licenses: "footer:licenses" };
 /** Points the preview at a part of the store while it is given (for places that are not a Part or a screen) */
@@ -3646,6 +3800,8 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
   const setId = (patch: Partial<StorefrontConfig["identity"]>) => setCfg((c) => ({ ...c, identity: { ...c.identity, ...patch } }));
   /* the store's own details (its name, description and color, kept with the store, not the design) */
   const setStore = (patch: Partial<Draft["identity"]>) => update((d) => ({ ...d, identity: { ...d.identity, ...patch } }));
+  /* the description of the language the designer is in */
+  const descNow = (lang === "en" ? draft.identity.descriptionEn : draft.identity.description) ?? "";
   /* where the name sits: the header (the page's background), or in the pill style a pill of the text color; and the footer */
   const textNow = useContext(TextColorNow);
   const storeColor = useContext(StoreColorNow);
@@ -3668,12 +3824,14 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
       {/* his own choice: a theme put on later keeps it (themes.ts keptShowLogo) */}
       <Toggle on={id.showLogo} onChange={(v) => setId({ showLogo: v, showLogoByHim: true })} label={t.header.showLogo} />
       <Blocked when={!id.showLogo} why={why(lang, `غير متاح لأن «${t.header.showLogo}» مُطفأ.`, `Not available because “${t.header.showLogo}” is off.`)}>
-        <Toggle on={id.showName !== false} onChange={(v) => setId({ showName: v })} label={pt.showName} />
+        {/* with no logo the name always shows (the store has to be named somewhere), so the switch says ON then */}
+        <Toggle on={id.showName !== false || !id.showLogo} onChange={(v) => setId({ showName: v })} label={pt.showName} />
       </Blocked>
       <Blocked when={!id.showLogo} why={why(lang, `غير متاح لأن «${t.header.showLogo}» مُطفأ.`, `Not available because “${t.header.showLogo}” is off.`)}>
         <Part lang={lang} label={t.identity.logo}>
           <LogoChoice lang={lang} draft={draft} update={update} />
         </Part>
+        <Stepper lang={lang} label={pt.logoSize} value={id.logoSize ?? 40} auto={id.logoSize === undefined} min={LOGO_SIZES[0]} max={LOGO_SIZES[1]} onChange={(logoSize) => setId({ logoSize })} onReset={() => setId({ logoSize: undefined })} />
       </Blocked>
       {/* where the logo and name sit in the header, named by the side he sees (in Arabic the start is the right); the theme's
           own place until he picks one, and the header's buttons move to the free side */}
@@ -3682,7 +3840,7 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
         {id.align !== "center" && <p className="mt-2 text-[11px] leading-relaxed text-muted">{pt.namePlaceOther}</p>}
       </Part>
       <Part lang={lang} label={pt.nameFont}>
-        <FontGrid lang={lang} value={id.nameFont} onChange={(nameFont) => setId({ nameFont })} first={pt.nameFontSame} />
+        <FontGrid lang={lang} value={id.nameFont} onChange={(nameFont) => setId({ nameFont, /* the size he sees stays: a font of its own used to double an automatic size (20 to 40) */ nameSize: id.nameSize ?? (!!id.nameFont === !!nameFont ? undefined : id.nameFont ? 40 : 20) })} first={pt.nameFontSame} />
       </Part>
       <div>
         <ColorChip lang={lang} label={pt.nameColor} value={id.nameColor} onChange={(nameColor) => setId({ nameColor })} onReset={() => setId({ nameColor: undefined })} />
@@ -3707,10 +3865,12 @@ function NameLogoForm({ lang, cfg, setCfg, draft, update }: { lang: Lang; cfg: S
           <ColorChip lang={lang} label={pt.taglineColor} value={id.taglineColor} auto={cfg.theme.accent || pageNow.primary} onChange={(taglineColor) => setId({ taglineColor })} onReset={() => setId({ taglineColor: undefined })} on={cfg.theme.background} />
         </div>
       </Part>
-      <Part lang={lang} label={t.identity.description} preview={draft.identity.description} spot="footer:about">
-        <textarea value={draft.identity.description} onChange={(e) => setStore({ description: e.target.value })} placeholder={t.identity.descriptionPh} rows={4} maxLength={200} className={`${input} resize-none py-3`} />
-        <CharCount value={draft.identity.description} max={200} />
-        <RudeNote lang={lang} text={draft.identity.description} />
+      {/* one box per language, like the small line under the name: the English designer writes the English description and
+          the Arabic one the Arabic, so writing one never replaces the other (setup.ts SavedSetup descriptionEn) */}
+      <Part lang={lang} label={t.identity.description} preview={descNow} spot="footer:about">
+        <textarea value={descNow} onChange={(e) => setStore(lang === "en" ? { descriptionEn: e.target.value } : { description: e.target.value })} placeholder={t.identity.descriptionPh} rows={4} maxLength={200} className={`${input} resize-none py-3`} />
+        <CharCount value={descNow} max={200} />
+        <RudeNote lang={lang} text={descNow} />
       </Part>
       <Part lang={lang} label={t.identity.favicon} hint={t.identity.faviconHint}>
         <FaviconChoice lang={lang} draft={draft} update={update} />
@@ -3952,28 +4112,65 @@ const megaWords = {
   en: {
     type: "Link type", link: "Link", menu: "Dropdown menu", shows: "What it shows", all: "All categories", picked: "Links I pick",
     pictures: "Category pictures (the first product's picture)", counts: "Number of products", viewAll: "“View all” leads to",
-    viewAllHint: "Nowhere chosen: all the products.", noCats: "Your products have no categories yet. Give your products categories and they show here by themselves.",
-    catsHint: (n: number) => (n === 1 ? "1 category shows, by itself: new ones are added as you add them to products." : `${n} categories show, by themselves: new ones are added as you add them to products.`),
+    viewAllHint: "Nowhere chosen: all the products.", viewAllHintLinks: "Nowhere chosen: the dropdown has no “View all” link.", noCats: "Your products have no categories yet. Give your products categories and they show here by themselves.",
+    catsHint: (n: number) => (n === 1 ? "1 category. New categories are added by themselves; untick one to leave it out." : `${n} categories. New categories are added by themselves; untick one to leave it out.`),
     childName: "Link name", childTo: "Where it goes", add: "+ Add a link", remove: "Remove this link", empty: "Hidden from customers: the dropdown has nothing in it yet.",
-    gone: "Its category is no longer in the store (renamed or removed): the link shows all the products. Choose another category.",
+    look: "How it opens", lookPanel: "Wide panel", lookList: "Small list",
+    linksHint: "Add links. To make a column with a heading, add links under a link: it becomes the heading.",
+    headingName: "Heading", headingTo: "Where the heading goes", headingPlain: "Nowhere chosen: the heading shows as plain words.",
+    subName: "Link name", addSub: "+ Add a link under it", ownPic: "Its picture (none: the category's or product's picture)",
+    linkPictures: "Pictures beside the links", cards: "Big pictures", cardsHint: "Up to 3 pictures beside the links, each with your own words and link.",
+    cardName: "Words under the picture", cardNoPic: "Hidden from customers until it has a picture.", addCard: "+ Add a picture", removeCard: "Remove this picture",
+    gone: "Hidden from customers: where it goes is no longer in the store (a category, product or part of the page that was renamed, deleted or hidden). Choose where it goes again.",
   },
   ar: {
     type: "نوع الرابط", link: "رابط", menu: "قائمة منسدلة", shows: "ماذا تعرض", all: "كل التصنيفات", picked: "روابط أختارها",
     pictures: "صور التصنيفات (صورة أول منتج)", counts: "عدد المنتجات", viewAll: "زر «عرض الكل» يؤدي إلى",
-    viewAllHint: "إن لم تختر وجهة: كل المنتجات.", noCats: "لا توجد تصنيفات لمنتجاتك بعد. أضف تصنيفات لمنتجاتك وستظهر هنا تلقائيًا.",
-    catsHint: (n: number) => (n === 1 ? "يظهر تصنيف واحد تلقائيًا، وتُضاف التصنيفات الجديدة حين تضيفها إلى المنتجات." : `تظهر ${n} تصنيفات تلقائيًا، وتُضاف التصنيفات الجديدة حين تضيفها إلى المنتجات.`),
+    viewAllHint: "إن لم تختر وجهة: كل المنتجات.", viewAllHintLinks: "إن لم تختر وجهة: لا يظهر رابط «عرض الكل» في القائمة.", noCats: "لا توجد تصنيفات لمنتجاتك بعد. أضف تصنيفات لمنتجاتك وستظهر هنا تلقائيًا.",
+    catsHint: (n: number) => (n === 1 ? "تصنيف واحد. تُضاف التصنيفات الجديدة تلقائيًا، وأزل العلامة عن تصنيف لإخفائه." : `${n} تصنيفات. تُضاف التصنيفات الجديدة تلقائيًا، وأزل العلامة عن تصنيف لإخفائه.`),
     childName: "اسم الرابط", childTo: "وجهته", add: "+ إضافة رابط", remove: "حذف هذا الرابط", empty: "مخفي عن العملاء: لا شيء في القائمة المنسدلة بعد.",
-    gone: "لم يعد تصنيفه في المتجر (تغيّر اسمه أو حُذف)، لذلك يعرض الرابط كل المنتجات. اختر تصنيفًا آخر.",
+    look: "كيف تُفتح", lookPanel: "لوحة عريضة", lookList: "قائمة صغيرة",
+    linksHint: "أضف روابط. لعمل عمود بعنوان، أضف روابط تحت رابط فيصير عنوانها.",
+    headingName: "العنوان", headingTo: "وجهة العنوان", headingPlain: "لم تختر وجهة: يظهر العنوان كنص فقط.",
+    subName: "اسم الرابط", addSub: "+ إضافة رابط تحته", ownPic: "صورته (إن لم تخترها: صورة التصنيف أو المنتج)",
+    linkPictures: "صور بجانب الروابط", cards: "صور كبيرة", cardsHint: "حتى 3 صور بجانب الروابط، لكل صورة كلماتك ورابطك.",
+    cardName: "الكلمات تحت الصورة", cardNoPic: "مخفية عن العملاء حتى تختار لها صورة.", addCard: "+ إضافة صورة", removeCard: "حذف هذه الصورة",
+    gone: "مخفي عن العملاء: وجهته لم تعد في المتجر (تصنيف أو منتج أو جزء من الصفحة تغيّر اسمه أو حُذف أو أُخفي). اختر وجهته من جديد.",
   },
 };
 
 /** A header link's dropdown: a plain link or a dropdown, and what the dropdown shows */
+const newMenuId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; onChange: (menu: NavMenu | undefined) => void }) {
   const w = megaWords[lang];
   const cats = useStoreCategories(lang);
   const m = link.menu;
   const kids = m?.links ?? [];
   const setKids = (links: NavMenuLink[]) => m && onChange({ ...m, links });
+  const editKid = (j: number, patch: Partial<NavMenuLink>) => setKids(kids.map((x, n) => (n === j ? { ...x, ...patch } : x)));
+  const moveKid = (j: number, d: -1 | 1) => {
+    const to = j + d;
+    if (to < 0 || to >= kids.length) return;
+    const next = [...kids];
+    [next[j], next[to]] = [next[to], next[j]];
+    setKids(next);
+  };
+  const cards = m?.cards ?? [];
+  const setCards = (list: NavMenuCard[]) => m && onChange({ ...m, cards: list });
+  /* the categories he left out of "All categories" (matched like the store matches them) */
+  const hidden = (c: string) => (m?.hide ?? []).some((h) => matchCategory(h, [c]));
+  const x = (onClick: () => void, label: string) => (
+    <button type="button" onClick={onClick} aria-label={label} title={label} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-rose-50 hover:text-rose-600">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden className="h-4 w-4"><path d="M6 6l12 12M18 6 6 18" /></svg>
+    </button>
+  );
+  const name = (value: string, set: (v: string) => void, label: string) => (
+    <div className="min-w-0 flex-1">
+      <input value={value} onChange={(e) => set(e.target.value)} placeholder={label} aria-label={label} maxLength={NAV_MENU_NAME_MAX} className={`${input} h-10 w-full`} />
+      <CharCount value={value} max={NAV_MENU_NAME_MAX} />
+      <RudeNote lang={lang} text={value} />
+    </div>
+  );
   return (
     <div className="space-y-3">
       <Field label={w.type}>
@@ -3981,33 +4178,95 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
       </Field>
       {m && (
         <>
+          <Field label={w.look}>
+            <Seg value={m.look ?? "panel"} onChange={(look) => onChange({ ...m, look })} options={[{ key: "panel", label: w.lookPanel }, { key: "list", label: w.lookList }]} />
+          </Field>
           <Field label={w.shows}>
             <div className="space-y-2.5">
               <Seg value={m.kind} onChange={(kind) => onChange({ ...m, kind })} options={[{ key: "categories", label: w.all }, { key: "links", label: w.picked }]} />
               {m.kind === "categories" ? (
                 <>
                   <p className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold leading-relaxed ${cats.length ? "bg-soft text-muted" : "bg-amber-50 text-amber-800"}`}>{cats.length ? w.catsHint(cats.length) : w.noCats}</p>
+                  {/* which categories show (menu test #6): every one is ticked until he leaves it out; new ones show by themselves */}
+                  {cats.length > 0 && (
+                    <ul className="divide-y divide-fg/10 rounded-lg border border-fg/10">
+                      {cats.map((c) => (
+                        <li key={c}>
+                          <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm">
+                            <input type="checkbox" checked={!hidden(c)} onChange={(e) => onChange({ ...m, hide: e.target.checked ? (m.hide ?? []).filter((h) => !matchCategory(h, [c])) : [...(m.hide ?? []), c] })} className="h-4 w-4 accent-[rgb(var(--primary))]" />
+                            <span className={`min-w-0 truncate ${hidden(c) ? "text-muted line-through" : ""}`}>{c}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <Toggle on={m.pictures !== false} onChange={(pictures) => onChange({ ...m, pictures })} label={w.pictures} />
                   <Toggle on={!!m.counts} onChange={(counts) => onChange({ ...m, counts })} label={w.counts} />
                 </>
               ) : (
                 <div className="space-y-2.5">
-                  {kids.map((k, j) => (
-                    <div key={k.id} className="space-y-2 rounded-xl border border-fg/10 p-2.5">
-                      <div className="flex items-center gap-2">
-                        <input value={k.label[lang] ?? ""} onChange={(e) => setKids(kids.map((x, n) => (n === j ? { ...x, label: { ...x.label, [lang]: e.target.value } } : x)))} placeholder={w.childName} aria-label={w.childName} maxLength={40} className={`${input} h-10 flex-1`} />
-                        <button type="button" onClick={() => setKids(kids.filter((_, n) => n !== j))} aria-label={w.remove} title={w.remove} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-rose-50 hover:text-rose-600">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden className="h-4 w-4"><path d="M6 6l12 12M18 6 6 18" /></svg>
-                        </button>
+                  <p className="text-[11px] leading-relaxed text-muted">{w.linksHint}</p>
+                  {kids.map((k, j) => {
+                    const subs = k.links ?? [];
+                    const setSubs = (list: NavMenuSubLink[]) => editKid(j, { links: list.length ? list : undefined });
+                    return (
+                      <div key={k.id} className="space-y-2 rounded-xl border border-fg/10 p-2.5">
+                        <div className="flex items-start gap-2">
+                          <StackArrows lang={lang} first={j === 0} last={j === kids.length - 1} onMove={(d) => moveKid(j, d)} />
+                          {name(k.label[lang] ?? "", (v) => editKid(j, { label: { ...k.label, [lang]: v } }), subs.length ? w.headingName : w.childName)}
+                          {x(() => setKids(kids.filter((_, n) => n !== j)), w.remove)}
+                        </div>
+                        <LinkPicker lang={lang} value={k.link} onChange={(to) => editKid(j, { link: to })} label={subs.length ? w.headingTo : w.childTo} />
+                        {subs.length > 0 && !k.link.trim() && <p className="text-[11px] leading-relaxed text-muted">{w.headingPlain}</p>}
+                        {/* his own picture for the link (shown while "Pictures" is on) */}
+                        {m.pictures && (
+                          <Field label={w.ownPic}>
+                            <PhotoPicker lang={lang} value={k.image ?? ""} onChange={(image) => editKid(j, { image: image || undefined })} max={600} />
+                          </Field>
+                        )}
+                        {/* the links under it: it becomes the heading of a column (menu test #1) */}
+                        {subs.length > 0 && (
+                          <ul className="space-y-2 border-s-2 border-fg/10 ps-3">
+                            {subs.map((sub, n) => (
+                              <li key={sub.id} className="space-y-1.5">
+                                <div className="flex items-start gap-2">
+                                  {name(sub.label[lang] ?? "", (v) => setSubs(subs.map((y, q) => (q === n ? { ...y, label: { ...y.label, [lang]: v } } : y))), w.subName)}
+                                  {x(() => setSubs(subs.filter((_, q) => q !== n)), w.remove)}
+                                </div>
+                                <LinkPicker lang={lang} value={sub.link} onChange={(to) => setSubs(subs.map((y, q) => (q === n ? { ...y, link: to } : y)))} label={w.childTo} />
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {subs.length < NAV_MENU_SUB_MAX && (
+                          <button type="button" onClick={() => setSubs([...subs, { id: newMenuId("s"), label: { en: "", ar: "" }, link: "" }])} className="text-xs font-semibold text-primary hover:underline">{w.addSub}</button>
+                        )}
                       </div>
-                      <LinkPicker lang={lang} value={k.link} onChange={(to) => setKids(kids.map((x, n) => (n === j ? { ...x, link: to } : x)))} label={w.childTo} />
-                    </div>
-                  ))}
+                    );
+                  })}
                   {kids.length < NAV_MENU_LINKS_MAX && (
-                    <button type="button" onClick={() => setKids([...kids, { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, label: { en: "", ar: "" }, link: "" }])} className="text-sm font-semibold text-primary hover:underline">{w.add}</button>
+                    <button type="button" onClick={() => setKids([...kids, { id: newMenuId("m"), label: { en: "", ar: "" }, link: "" }])} className="text-sm font-semibold text-primary hover:underline">{w.add}</button>
                   )}
+                  <Toggle on={!!m.pictures} onChange={(pictures) => onChange({ ...m, pictures })} label={w.linkPictures} />
                 </div>
               )}
+            </div>
+          </Field>
+          {/* pictures beside the links, each with his own picture, words and link (menu test #2) */}
+          <Field label={w.cards} hint={w.cardsHint}>
+            <div className="space-y-2.5">
+              {cards.map((k, j) => (
+                <div key={k.id} className="space-y-2 rounded-xl border border-fg/10 p-2.5">
+                  <div className="flex items-start gap-2">
+                    {name(k.label[lang] ?? "", (v) => setCards(cards.map((y, q) => (q === j ? { ...y, label: { ...y.label, [lang]: v } } : y))), w.cardName)}
+                    {x(() => setCards(cards.filter((_, q) => q !== j)), w.removeCard)}
+                  </div>
+                  <PhotoPicker lang={lang} value={k.image} onChange={(image) => setCards(cards.map((y, q) => (q === j ? { ...y, image } : y)))} max={900} />
+                  {!k.image && <p className="text-[11px] font-semibold text-amber-700">{w.cardNoPic}</p>}
+                  <LinkPicker lang={lang} value={k.link} onChange={(to) => setCards(cards.map((y, q) => (q === j ? { ...y, link: to } : y)))} label={w.childTo} />
+                </div>
+              ))}
+              {cards.length < NAV_MENU_CARDS_MAX && <button type="button" onClick={() => setCards([...cards, { id: newMenuId("c"), image: "", label: { en: "", ar: "" }, link: "" }])} className="text-sm font-semibold text-primary hover:underline">{w.addCard}</button>}
             </div>
           </Field>
         </>
@@ -4017,8 +4276,13 @@ function NavDropdownForm({ lang, link, onChange }: { lang: Lang; link: NavLink; 
 }
 
 /** Whether a dropdown has something to show customers (the store's rule: StorefrontTheme navOwn) */
-const dropdownFilled = (m: NavMenu, cats: string[], lang: Lang) =>
-  m.kind === "categories" ? cats.length > 0 : (m.links ?? []).some((x) => (x.label[lang]?.trim() || x.label[lang === "ar" ? "en" : "ar"]?.trim()) && x.link.trim());
+const dropdownFilled = (m: NavMenu, cats: string[], lang: Lang) => {
+  const named = (x: { label: { en: string; ar: string } }) => !!x.label[lang]?.trim();
+  if ((m.cards ?? []).some((k) => k.image)) return true;
+  return m.kind === "categories"
+    ? cats.some((c) => !(m.hide ?? []).some((h) => matchCategory(h, [c])))
+    : (m.links ?? []).some((x) => named(x) && (x.links?.length ? x.links.some((k) => named(k) && k.link.trim()) : !!x.link.trim()));
+};
 
 function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
   const lx = dc[lang].luxe;
@@ -4031,6 +4295,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   /* dropdowns and links to categories (Diwan's mega_menu switch) */
   const megaOn = usePublicSettings().mega_menu.on;
   const navCats = useStoreCategories(lang);
+  const navProducts = useStoreProducts();
   /* the header link whose trash was pressed: it asks before it goes */
   const [asking, setAsking] = useState<number | null>(null);
   /* a link just added opens by itself, the others stay closed under their names */
@@ -4092,7 +4357,11 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                   const noName = !(l.en.trim() || l.ar.trim()), noTo = !l.menu && !l.to?.trim();
                   /* a link to a category the store no longer has (renamed or removed): it shows all the products */
                   const gone = categoryOfLink(l.to);
-                  if (!noName && !l.menu && gone !== null && !matchCategory(gone, navCats))
+                  const goneProduct = productOfLink(l.to);
+                  /* a part of the page this design no longer has (another theme was put on since) */
+                  const to = l.to?.trim() ?? "";
+                  const partGone = !!to && to !== "footer" && /^[\w-]{1,60}$/.test(to) && gone === null && goneProduct === null && !cfg.sections.some((x) => x.id === to);
+                  if (!noName && !l.menu && ((gone !== null && !matchCategory(gone, navCats)) || (goneProduct !== null && !navProducts.some((p) => p.id === goneProduct)) || partGone))
                     return (
                       <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-rose-700 transition hover:bg-rose-100">
                         <span aria-hidden>⚠</span>
@@ -4128,13 +4397,13 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                 removeLabel={lx.navRemove}
               >
                 <Field label={lx.navLink}>
-                  <input data-nav-name={i} value={l[lang] ?? ""} onChange={(e) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) } }))} placeholder={itemWords[lang].linkTextPh} aria-label={lx.navLink} maxLength={20} className={`${input} h-10`} />
-                  <CharCount value={l[lang] ?? ""} max={20} />
+                  <input data-nav-name={i} value={l[lang] ?? ""} onChange={(e) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) } }))} placeholder={itemWords[lang].linkTextPh} aria-label={lx.navLink} maxLength={30} className={`${input} h-10`} />
+                  <CharCount value={l[lang] ?? ""} max={30} />
                   <RudeNote lang={lang} text={l[lang]} />
                 </Field>
                 {/* a dropdown instead of a plain link (while Diwan's switch is on) */}
                 {megaOn && <NavDropdownForm lang={lang} link={l} onChange={(menu) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => { if (j !== i) return x; const { menu: _was, ...rest } = x; void _was; return menu ? { ...rest, menu } : rest; }) } }))} />}
-                <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? megaWords[lang].viewAllHint : undefined} force={added === i || (aim?.i === i && aim.to)}>
+                <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? (l.menu.kind === "links" ? megaWords[lang].viewAllHintLinks : megaWords[lang].viewAllHint) : undefined} force={added === i || (aim?.i === i && aim.to)}>
                   <div data-nav-to={i}>
                     <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} />
                   </div>
@@ -4449,6 +4718,32 @@ function FooterLinksForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefron
 }
 
 /** The footer's colors and the size of its texts */
+/* «ألوان رأس الصفحة» / "Header colors": the header bar's own color and the color of its words and links. Nothing chosen: the
+   page's, as before. The store draws an automatic words color where his does not read on the bar (StorefrontTheme headInk). */
+const headerLookT = {
+  ar: { bg: "لون الشريط", bgHint: "خلفية رأس الصفحة الذي فيه الشعار والروابط والسلة.", samePage: "مثل خلفية الصفحة", text: "لون الكلام والروابط" },
+  en: { bg: "Bar color", bgHint: "The background of the header, where the logo, the links and the cart are.", samePage: "Same as the page", text: "Words and links color" },
+} as const;
+function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
+  const w = headerLookT[lang];
+  const pp = popT[lang];
+  const hd = cfg.header;
+  const set = (patch: Partial<StorefrontConfig["header"]>) => setCfg((c) => ({ ...c, header: { ...c.header, ...patch } }));
+  const ground = hex(hd.background) || cfg.theme.background;
+  const autoInk = legibleOn(cfg.theme.text, ground, cfg.theme.text);
+  return (
+    <>
+      <Part lang={lang} label={w.bg} hint={w.bgHint} preview={hd.background ? hd.background : w.samePage} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: ground }} />}>
+        <div className="space-y-3">
+          <Seg value={hd.background ? "own" : "auto"} onChange={(k) => set({ background: k === "auto" ? "" : "#1f0433" })} options={[{ key: "auto", label: w.samePage }, { key: "own", label: pp.pickColor }]} />
+          {hd.background && <ColorPicker value={hd.background} onChange={(background) => set({ background })} label={w.bg} bad={dc[lang].identity.hexBad} list={["#1f0433", "#3c1c54", "#111111", "#ffffff", "#f3ecff", "#ae72ff"]} />}
+        </div>
+      </Part>
+      <ColorChip lang={lang} label={w.text} value={hd.text || undefined} auto={autoInk} on={ground} onChange={(text) => set({ text })} onReset={() => set({ text: "" })} />
+    </>
+  );
+}
+
 function FooterLookForm({ lang, cfg, setCfg, storeColor }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg; storeColor?: string }) {
   const t = dc[lang];
   const pp = popT[lang];
@@ -4811,14 +5106,14 @@ type BannersEl = Extract<SectionConfig, { type: "banners" }>;
 const listB = {
   en: {
     newTile: "New picture", tileName: "Name on the picture (Optional)", tileNamePh: "For example: Dresses", tilePic: "What shows in the frame",
-    newBanner: "New banner", bannerPic: "Banner picture", bannerEyebrowPh: "For example: SUMMER 2026", bannerTitlePh: "For example: New collection", bannerTextPh: "For example: Discover what is new in our store", bannerButtonPh: "For example: Shop now",
+    newBanner: "New banner", bannerN: "Banner", tileN: "Picture", bannerPic: "Banner picture", bannerEyebrowPh: "For example: SUMMER 2026", bannerTitlePh: "For example: New collection", bannerTextPh: "For example: Discover what is new in our store", bannerButtonPh: "For example: Shop now",
     newChip: "New button", chipPh: "For example: Summer sale",
     newLink: "New link", linkPh: "For example: Contact us", colPh: "For example: Help",
     examplePrefix: "For example:",
   },
   ar: {
     newTile: "صورة جديدة", tileName: "الاسم على الصورة (اختياري)", tileNamePh: "مثال: فساتين", tilePic: "ما يظهر في الإطار",
-    newBanner: "بنر جديد", bannerPic: "صورة البنر", bannerEyebrowPh: "مثال: صيف 2026", bannerTitlePh: "مثال: تشكيلة جديدة", bannerTextPh: "مثال: اكتشف الجديد في متجرنا", bannerButtonPh: "مثال: تسوّق الآن",
+    newBanner: "بنر جديد", bannerN: "بنر", tileN: "صورة", bannerPic: "صورة البنر", bannerEyebrowPh: "مثال: صيف 2026", bannerTitlePh: "مثال: تشكيلة جديدة", bannerTextPh: "مثال: اكتشف الجديد في متجرنا", bannerButtonPh: "مثال: تسوّق الآن",
     newChip: "زر جديد", chipPh: "مثال: تخفيضات الصيف",
     newLink: "رابط جديد", linkPh: "مثال: تواصل معنا", colPh: "مثال: المساعدة",
     examplePrefix: "مثال:",
@@ -4911,7 +5206,8 @@ function TilesForm({ lang, s, onChange, text }: { lang: Lang; s: TilesEl; onChan
               key={x.key ?? i}
               lang={lang}
               name={x.label?.[lang]?.trim() || x.label?.[lang === "ar" ? "en" : "ar"]}
-              empty={listB[lang].newTile}
+              /* with no name of their own, numbered ("Picture 2"), so many look different in the list */
+              empty={`${listB[lang].tileN} ${i + 1}`}
               /* eslint-disable-next-line @next/next/no-img-element */
               icon={<img src={x.image} alt="" className="h-8 w-7 shrink-0 rounded-md object-cover ring-1 ring-black/10" />}
               extra={<StackArrows lang={lang} first={i === 0} last={i === items.length - 1} onMove={(d) => move(i, d)} />}
@@ -5022,7 +5318,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
           key={i}
           lang={lang}
           name={x.title?.[lang]?.trim() || x.title?.[lang === "ar" ? "en" : "ar"]}
-          empty={listB[lang].newBanner}
+          empty={`${listB[lang].bannerN} ${i + 1}`}
           icon={<span aria-hidden className="h-6 w-6 shrink-0 rounded-md ring-1 ring-black/10" style={{ background: x.variant === "card" ? x.bg || "#b9f3d0" : x.image ? `center / cover url(${x.image})` : "linear-gradient(135deg, #7a3ea1, #2f6fde)" }} />}
           onRemove={() => set(items.filter((_, j) => j !== i))}
           removeLabel={t.removeBanner}
@@ -5092,7 +5388,7 @@ function BannersForm({ lang, s, onChange }: { lang: Lang; s: BannersEl; onChange
             <Part lang={lang} label={lx.bannerEyebrow} more={
               <>
                 <StyleBar lang={lang} value={x.styles?.eyebrow} onChange={(v) => edit(i, { styles: { ...(x.styles ?? {}), eyebrow: v } })} boldNow />
-                {x.variant === "card" && <Stepper lang={lang} label={popT[lang].eyebrowSize} value={x.eyebrowSize ?? 24} auto={x.eyebrowSize === undefined} min={12} max={60} onChange={(eyebrowSize) => edit(i, { eyebrowSize })} onReset={() => edit(i, { eyebrowSize: undefined })} />}
+                {(x.variant === "card" || (x.panel !== "light" && x.panel !== "dark")) && <Stepper lang={lang} label={popT[lang].eyebrowSize} value={x.eyebrowSize ?? (x.variant === "card" ? 24 : 13)} auto={x.eyebrowSize === undefined} min={10} max={60} onChange={(eyebrowSize) => edit(i, { eyebrowSize })} onReset={() => edit(i, { eyebrowSize: undefined })} />}
                 <ColorChip lang={lang} label={lx.bannerEyebrowColor} value={x.eyebrowColor} onChange={(eyebrowColor) => edit(i, { eyebrowColor })} onReset={() => edit(i, { eyebrowColor: undefined })} on={bannerSurface(x, page.primary, storeColor)} />
               </>
             }>
@@ -5173,8 +5469,8 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
         {items.map((w, i) => (
           <li key={i} className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <input value={w[lang] ?? ""} onChange={(e) => set({ items: items.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) })} placeholder={lx.ribbonWord} aria-label={lx.ribbonWord} maxLength={24} className={`${input} h-10`} />
-              <CharCount value={w[lang] ?? ""} max={24} />
+              <input value={w[lang] ?? ""} onChange={(e) => set({ items: items.map((x, j) => (j === i ? { ...x, [lang]: e.target.value } : x)) })} placeholder={lx.ribbonWord} aria-label={lx.ribbonWord} maxLength={40} className={`${input} h-10`} />
+              <CharCount value={w[lang] ?? ""} max={40} />
               <RudeNote lang={lang} text={w[lang]} />
             </div>
             <button type="button" className={`${roundBtnSm} mt-1.5 hover:!text-rose-600`} onClick={() => set({ items: items.filter((_, j) => j !== i) })} aria-label={lx.ribbonRemove} title={lx.ribbonRemove}>{ic.trash}</button>
@@ -5182,6 +5478,16 @@ function RibbonForm({ lang, s, onChange }: { lang: Lang; s: RibbonEl; onChange: 
         ))}
       </ol>
       <AddLimited count={items.length} max={12} label={lx.ribbonAdd} words={limitWords[lang].words} onAdd={() => set({ items: [...items, { en: "", ar: "" }] })} />
+      <Part lang={lang} label={lx.ribbonMotion}>
+        <Seg lang={lang} value={s.settings.motion ?? "move"} onChange={(motion) => set({ motion })} options={[{ key: "move", label: lx.ribbonMove }, { key: "still", label: lx.ribbonStill }]} />
+        <p className="mt-1.5 text-xs text-muted">{s.settings.motion === "still" ? lx.ribbonStillHint : lx.ribbonMoveHint}</p>
+      </Part>
+      <Blocked when={s.settings.motion === "still"} why={why(lang, `غير متاح لأن «${lx.ribbonMotion}» ليست «${lx.ribbonMove}».`, `Not available because “${lx.ribbonMotion}” isn't “${lx.ribbonMove}”.`)}>
+        <Part lang={lang} label={lx.ribbonSpeed}>
+          <Seg lang={lang} value={s.settings.speed ?? "normal"} onChange={(speed) => set({ speed })} cols={3} options={[{ key: "slow", label: lx.ribbonSlow }, { key: "normal", label: lx.ribbonNormal }, { key: "fast", label: lx.ribbonFast }]} />
+        </Part>
+      </Blocked>
+      <Stepper lang={lang} label={lx.ribbonSize} value={s.settings.size ?? 18} auto={s.settings.size === undefined} min={12} max={120} onChange={(size) => set({ size })} onReset={() => set({ size: undefined })} />
       <Part lang={lang} label={lx.ribbonBg}>
         <FillPicker lang={lang} value={s.settings.background} fallback="#1f0433" onChange={(background) => set({ background })} label={lx.ribbonBg} list={["#1f0433", "#3c1c54", "#ae72ff", "#16120f", "#ffffff"]} />
       </Part>
@@ -5313,6 +5619,11 @@ function ChipsForm({ lang, s, onChange }: { lang: Lang; s: ChipsEl; onChange: (s
 
 type NewsEl = Extract<SectionConfig, { type: "newsletter" }>;
 
+/* The newsletter block inside the footer */
+const footSignT = {
+  ar: { on: "داخل تذييل الصفحة", hint: "يظهر صندوق الاشتراك أعلى تذييل الصفحة في كل صفحات المتجر، بدل مكانه في الصفحة الرئيسية.", footerColors: "ألوان التذييل" },
+  en: { on: "Inside the footer", hint: "The sign-up box shows at the top of the footer on every page of the store, instead of its place on the home page.", footerColors: "The footer's colors" },
+} as const;
 function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; onChange: (s: SectionConfig) => void; text: (v: { en: string; ar: string }, set: (b: { en: string; ar: string }) => void, label: string, area?: boolean, field?: string, more?: React.ReactNode) => React.ReactNode }) {
   const pp = popT[lang];
   const set = (patch: Partial<NewsEl["settings"]>) => onChange({ ...s, settings: { ...s.settings, ...patch } });
@@ -5320,6 +5631,11 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
   return (
     <>
       <p className="text-xs leading-relaxed text-muted">{pp.nHint}</p>
+      {/* «داخل تذييل الصفحة»: the block moves to the top of the footer, in the footer's colors at first */}
+      <div>
+        <Toggle on={!!st.inFooter} onChange={(on) => set(on ? { inFooter: true, background: "" } : { inFooter: false, background: st.background || "#2b1b47" })} label={footSignT[lang].on} />
+        <p className="mt-1 text-xs leading-relaxed text-muted">{footSignT[lang].hint}</p>
+      </div>
       {text(st.title, (title) => set({ title }), pp.nTitle, false, "title")}
       {text(st.accentWord, (accentWord) => set({ accentWord }), pp.nAccent)}
       {text(st.text, (t) => set({ text: t }), pp.nText, false, "text", <SubFontField lang={lang} value={s.subFont} onChange={(subFont) => onChange({ ...s, subFont })} />)}
@@ -5327,7 +5643,10 @@ function NewsletterForm({ lang, s, onChange, text }: { lang: Lang; s: NewsEl; on
       {text(st.placeholder, (placeholder) => set({ placeholder }), pp.nPlaceholder)}
       {text(st.thanks, (thanks) => set({ thanks }), pp.nThanks)}
       <Part lang={lang} label={pp.nBg}>
-        <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#16120f", "#ae72ff", "#1c1a17", "#ffffff"]} />
+        <div className="space-y-3">
+          {st.inFooter && <Seg value={st.background ? "own" : "footer"} onChange={(k) => set({ background: k === "footer" ? "" : "#2b1b47" })} options={[{ key: "footer", label: footSignT[lang].footerColors }, { key: "own", label: pp.pickColor }]} />}
+          {(!st.inFooter || !!st.background) && <FillPicker lang={lang} value={st.background} fallback="#2b1b47" onChange={(background) => set({ background })} label={pp.nBg} list={["#2b1b47", "#16120f", "#ae72ff", "#1c1a17", "#ffffff"]} />}
+        </div>
       </Part>
       <Part lang={lang} label={pp.nAccentColor}>
         <ColorPicker value={st.accent} onChange={(accent) => set({ accent })} label={pp.nAccentColor} bad={dc[lang].identity.hexBad} list={["#ffe36e", "#ff8fb1", "#9eec98", "#c9b6ff", "#ffffff"]} />
@@ -5434,20 +5753,21 @@ function DrawerItemsForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontCon
         >
           <ItemCard
             lang={lang}
-            name={names[it.kind].split(": ")[0]}
+            /* the heading customers see in the side menu (his own, else the usual one); where it comes from is said inside */
+            name={it.title?.[lang]?.trim() || drawerHeading(it.kind, lang)}
             empty={drawerHeading(it.kind, lang)}
             extra={
               <span aria-hidden title={t.actions.drag} onMouseDown={() => setHandle(i)} onMouseUp={() => setHandle(null)} className="-ms-1 grid h-7 w-6 shrink-0 cursor-grab place-items-center text-muted/70 active:cursor-grabbing">
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><circle cx="9" cy="6" r="1.500" /><circle cx="15" cy="6" r="1.500" /><circle cx="9" cy="12" r="1.500" /><circle cx="15" cy="12" r="1.500" /><circle cx="9" cy="18" r="1.500" /><circle cx="15" cy="18" r="1.500" /></svg>
               </span>
             }
-            end={<OnOff on={it.visible} onChange={(visible) => set(items.map((x, j) => (j === i ? { ...x, visible } : x)))} label={it.title?.[lang]?.trim() || drawerHeading(it.kind, lang)} />}
+            end={<OnOff on={drawerShows(it)} onChange={(visible) => set(items.map((x, j) => (j === i ? { ...x, visible, byHim: true } : x)))} label={it.title?.[lang]?.trim() || drawerHeading(it.kind, lang)} />}
           >
               <Field label={pp.dName}>
                 <input value={it.title?.[lang] ?? ""} onChange={(e) => set(items.map((x, j) => (j === i ? { ...x, title: { ...(x.title ?? { en: "", ar: "" }), [lang]: e.target.value } } : x)))} placeholder={`${listB[lang].examplePrefix} ${drawerHeading(it.kind, lang)}`} maxLength={40} className={`${input} h-10`} />
                 <CharCount value={it.title?.[lang] ?? ""} max={40} />
                 <RudeNote lang={lang} text={it.title?.[lang]} />
-                <span className="mt-1 block text-[11px] text-muted">{names[it.kind].split(": ")[1]}</span>
+                <span className="mt-1 block text-[11px] text-muted">{names[it.kind]}</span>
               </Field>
               <div>
                 <p className="mb-1.5 text-xs font-semibold text-fg/80">{pp.dIncludes[it.kind]}</p>
@@ -5529,7 +5849,7 @@ type LinkProblem = "target" | "web" | "page" | "outside" | null;
 /** A link that stays inside the store: a page of it, a part of the page, or a category (the only kinds the sidebar opens) */
 const insideLink = (raw: string, sections: string[]) => {
   const l = (raw ?? "").trim();
-  return /^page:\d+$/.test(l) || sections.includes(l) || categoryOfLink(l) !== null;
+  return /^page:\d+$/.test(l) || sections.includes(l) || categoryOfLink(l) !== null || productOfLink(l) !== null;
 };
 
 /** What is wrong with where a link leads, by the rules the store follows when it draws it (see resolveLink in the storefront).
@@ -5544,6 +5864,8 @@ export function ownLinkProblem(raw: string, pages: number[] | null, sections: st
   if (sections.includes(l)) return null;
   /* a category he picked (one the store no longer has is marked by the picker itself) */
   if (categoryOfLink(l) !== null) return null;
+  /* a product he picked (one the store no longer has is marked by the picker itself) */
+  if (productOfLink(l) !== null) return null;
   if (!web) return "outside";
   if (/^(javascript|data|vbscript|file):/i.test(l)) return "web";
   if (/^(mailto|tel|sms|whatsapp):\S+$/i.test(l)) return null;

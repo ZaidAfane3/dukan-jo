@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { latin } from "../digits";
 import { normalizeHex } from "../safe";
 
 /* Form controls used by the designer's panels. */
 
+/* `[unicode-bidi:plaintext]`: what he types reads in its own direction (an English review in the Arabic designer ends with its
+   full stop, not starts with it) */
 export const input =
-  "w-full rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
+  "w-full [unicode-bidi:plaintext] rounded-xl border border-control bg-card px-4 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-2 focus:ring-primary/25";
 
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
   return (
@@ -180,9 +183,58 @@ export function ColorPicker({ value: given, onChange, label, bad, list = swatche
   );
 }
 
+/**
+ * A box to type a whole number in. While typing, the box keeps exactly what was typed: it can be emptied, and Arabic or
+ * Persian digits become Latin ones. A number inside the range is used at once (live preview); leaving the box or Enter
+ * puts an out-of-range number at the nearest end, and an empty box goes back to the number before (or `onBlank`).
+ * Arrow up/down step by one. Never jumps while typing, so "450" stays 450 and "7" stays 7.
+ */
+export function NumberBox({ value, min, max, onChange, onBlank, onFocus, live = true, label, className }: { value: number; min: number; max: number; onChange: (n: number) => void; onBlank?: () => void; onFocus?: () => void; live?: boolean; label: string; className?: string }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
+  const finish = () => {
+    if (typed === null) return;
+    if (typed === "") onBlank?.();
+    else {
+      const n = clamp(Number(typed));
+      if (n !== value) onChange(n);
+    }
+    setTyped(null);
+  };
+  return (
+    <input
+      dir="ltr"
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      value={typed ?? String(value)}
+      onFocus={onFocus}
+      onChange={(e) => {
+        const v = latin(e.target.value).replace(/\D/g, "").slice(0, String(max).length + 1);
+        setTyped(v);
+        const n = Number(v);
+        if (live && v !== "" && n >= min && n <= max && n !== value) onChange(n);
+      }}
+      onBlur={finish}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        else if (e.key === "Escape") setTyped(null);
+        else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const from = typed !== null && typed !== "" ? Number(typed) : value;
+          const n = clamp(from + (e.key === "ArrowUp" ? 1 : -1));
+          setTyped(null);
+          if (n !== value) onChange(n);
+        }
+      }}
+      aria-label={label}
+      className={className}
+    />
+  );
+}
+
 /** How many seconds between changes: quick choices, or any number from 1 to 60 typed in. */
 export function SecondsPicker({ value, onChange, unit, presets = [3, 5, 8, 12] }: { value: number; onChange: (n: number) => void; unit: string; presets?: number[] }) {
-  const clamp = (n: number) => Math.min(60, Math.max(1, Math.round(n)));
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
@@ -193,19 +245,10 @@ export function SecondsPicker({ value, onChange, unit, presets = [3, 5, 8, 12] }
         ))}
       </div>
       <label className="flex items-center gap-3 text-sm">
-        <input
-          dir="ltr"
-          type="number"
-          min={1}
-          max={60}
-          step={1}
-          inputMode="numeric"
-          value={value}
-          onChange={(e) => e.target.value !== "" && onChange(clamp(Number(e.target.value)))}
-          aria-label={unit}
-          className={`${input} h-10 w-24 text-start`}
-        />
-        <span className="text-muted">{unit}</span>
+        <NumberBox value={value} min={1} max={60} onChange={onChange} label={unit} className={`${input} h-10 w-24 text-start`} />
+        <span className="text-muted">
+          {unit} <span dir="ltr" className="text-xs">(1–60)</span>
+        </span>
       </label>
     </div>
   );

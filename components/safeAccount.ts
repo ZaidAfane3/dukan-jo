@@ -82,6 +82,7 @@ export function cleanSetup(v: unknown, tasks = 6): SavedSetup | null {
   return {
     name: cleanLine(s.name, ACCOUNT_LIMITS.storeName),
     description: cleanLines(s.description, ACCOUNT_LIMITS.description),
+    ...(cleanLines(s.descriptionEn, ACCOUNT_LIMITS.description) ? { descriptionEn: cleanLines(s.descriptionEn, ACCOUNT_LIMITS.description) } : {}),
     color: safeColor(s.color, "#ae72ff"),
     phone: savedPhone(s.phone),
     /* left out until the setup step was answered (then "" means no WhatsApp) */

@@ -106,8 +106,19 @@ function stepList(lang: Lang, steps: number[]): string {
   return all.length > 1 ? `${all.slice(0, -1).join(lang === "ar" ? "، " : ", ")}${sellWords[lang].and}${all[all.length - 1]}` : all[0] ?? "";
 }
 
+/* A page of the dashboard opened in the language he is reading now (?lang=, read quietly by Prefs.tsx: his saved choice
+   stays), so a link in the English designer never opens the wallet or the setup in Arabic */
+const inLangOf = (href: string, lang: Lang) => {
+  const [path, hash] = href.split("#");
+  return `${path}${path.includes("?") ? "&" : "?"}lang=${lang}${hash ? `#${hash}` : ""}`;
+};
+
 /** One line per missing thing, as exact as `why` lets it be (sellWhy.ts), each with where it is fixed */
 export function sellLines(lang: Lang, missing: SellNeed[], why?: SellWhy): { need: SellNeed; text: string; href: string }[] {
+  return linesOf(lang, missing, why).map((l) => ({ ...l, href: inLangOf(l.href, lang) }));
+}
+
+function linesOf(lang: Lang, missing: SellNeed[], why?: SellWhy): { need: SellNeed; text: string; href: string }[] {
   const w = sellWords[lang];
   return missing.map((m) => {
     if (m === "setup" && why?.steps?.length) return { need: m, text: (why.steps.length > 1 ? w.steps : w.step).replace("{list}", stepList(lang, why.steps)), href: SELL_LINKS.setup };
