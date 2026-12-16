@@ -453,7 +453,7 @@ export function Designer() {
       setClosed(!m.on ? null : m.ready ? "ready" : "paused");
     };
     read();
-    const onStorage = (e: StorageEvent) => (e.key === null || e.key.endsWith(MAINTENANCE_KEY)) && read();
+    const onStorage = (e: StorageEvent) => (!e.key || e.key.endsWith(MAINTENANCE_KEY)) && read();
     window.addEventListener(STORE_STATUS_EVENT, read);
     window.addEventListener("storage", onStorage);
     return () => {
