@@ -194,7 +194,7 @@ export function ReceiptPrinter({ lang, start = "view" }: { lang: Lang; start?: "
             </div>
             <div className="rp-msg">
               <p>{t.msg}</p>
-              <small>AUTH #99824 · DUKKAN</small>
+              <small>AUTH #99824 · BASTAH</small>
             </div>
             <div className="rp-cut rp-cut--bot">
               <svg viewBox="0 0 100 10" preserveAspectRatio="none" fill="currentColor"><polygon points={zigzag(false)} /></svg>

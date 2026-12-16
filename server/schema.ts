@@ -684,6 +684,13 @@ export const DIWAN_SCHEMA = `
       UPDATE announcements SET title_en = 'Welcome to Bastah!', title_ar = 'أهلًا بك في بسطة!' WHERE title_en = 'Welcome to Dukkan!';
       INSERT INTO start_seeds (key) VALUES ('bastah-rename');
     END IF;
+    /* the support email merchants see, when it was saved from Diwan while the old name's address was still the default:
+       moved once to the new default (only that exact old address; any other address staff wrote stays) */
+    IF NOT EXISTS (SELECT 1 FROM start_seeds WHERE key = 'bastah-rename-2') THEN
+      UPDATE platform_settings SET value = jsonb_set(value, '{email}', '"hello@bastah.store"')
+        WHERE key = 'support_contact' AND value->>'email' = 'hello@dukkan.store';
+      INSERT INTO start_seeds (key) VALUES ('bastah-rename-2');
+    END IF;
   END $$;
   INSERT INTO catalog_themes (id, source, status, price, sort, released_at) VALUES
     ('atelier', 'code', 'live', 19.99, 10, now()), ('lamma', 'code', 'live', 39, 20, now())
