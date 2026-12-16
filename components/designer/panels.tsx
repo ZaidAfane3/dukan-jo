@@ -3815,7 +3815,7 @@ const megaWords = {
   en: {
     type: "Link type", link: "Link", menu: "Dropdown menu", shows: "What it shows", all: "All categories", picked: "Links I pick",
     pictures: "Category pictures (the first product's picture)", counts: "Number of products", viewAll: "“View all” leads to",
-    viewAllHint: "Nowhere chosen: all the products.", noCats: "Your products have no categories yet. Give your products categories and they show here by themselves.",
+    viewAllHint: "Nowhere chosen: all the products.", viewAllHintLinks: "Nowhere chosen: the dropdown has no “View all” link.", noCats: "Your products have no categories yet. Give your products categories and they show here by themselves.",
     catsHint: (n: number) => (n === 1 ? "1 category. New categories are added by themselves; untick one to leave it out." : `${n} categories. New categories are added by themselves; untick one to leave it out.`),
     childName: "Link name", childTo: "Where it goes", add: "+ Add a link", remove: "Remove this link", empty: "Hidden from customers: the dropdown has nothing in it yet.",
     look: "How it opens", lookPanel: "Wide panel", lookList: "Small list",
@@ -3829,7 +3829,7 @@ const megaWords = {
   ar: {
     type: "نوع الرابط", link: "رابط", menu: "قائمة منسدلة", shows: "ماذا تعرض", all: "كل التصنيفات", picked: "روابط أختارها",
     pictures: "صور التصنيفات (صورة أول منتج)", counts: "عدد المنتجات", viewAll: "زر «عرض الكل» يؤدي إلى",
-    viewAllHint: "إن لم تختر وجهة: كل المنتجات.", noCats: "لا توجد تصنيفات لمنتجاتك بعد. أضف تصنيفات لمنتجاتك وستظهر هنا تلقائيًا.",
+    viewAllHint: "إن لم تختر وجهة: كل المنتجات.", viewAllHintLinks: "إن لم تختر وجهة: لا يظهر رابط «عرض الكل» في القائمة.", noCats: "لا توجد تصنيفات لمنتجاتك بعد. أضف تصنيفات لمنتجاتك وستظهر هنا تلقائيًا.",
     catsHint: (n: number) => (n === 1 ? "تصنيف واحد. تُضاف التصنيفات الجديدة تلقائيًا، وأزل العلامة عن تصنيف لإخفائه." : `${n} تصنيفات. تُضاف التصنيفات الجديدة تلقائيًا، وأزل العلامة عن تصنيف لإخفائه.`),
     childName: "اسم الرابط", childTo: "وجهته", add: "+ إضافة رابط", remove: "حذف هذا الرابط", empty: "مخفي عن العملاء: لا شيء في القائمة المنسدلة بعد.",
     look: "كيف تُفتح", lookPanel: "لوحة عريضة", lookList: "قائمة صغيرة",
@@ -4106,7 +4106,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                 </Field>
                 {/* a dropdown instead of a plain link (while Diwan's switch is on) */}
                 {megaOn && <NavDropdownForm lang={lang} link={l} onChange={(menu) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => { if (j !== i) return x; const { menu: _was, ...rest } = x; void _was; return menu ? { ...rest, menu } : rest; }) } }))} />}
-                <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? megaWords[lang].viewAllHint : undefined} force={added === i || (aim?.i === i && aim.to)}>
+                <Part lang={lang} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} hint={megaOn && l.menu ? (l.menu.kind === "links" ? megaWords[lang].viewAllHintLinks : megaWords[lang].viewAllHint) : undefined} force={added === i || (aim?.i === i && aim.to)}>
                   <div data-nav-to={i}>
                     <LinkPicker lang={lang} value={l.to ?? ""} onChange={(to) => setCfg((c) => ({ ...c, nav: { ...c.nav, links: c.nav.links.map((x, j) => (j === i ? { ...x, to: to || undefined } : x)) } }))} label={megaOn && l.menu ? megaWords[lang].viewAll : lx.navTarget} />
                   </div>
