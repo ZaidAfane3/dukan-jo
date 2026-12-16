@@ -8,7 +8,13 @@ export type BlockPage = (typeof blockPages)[number];
 /** Words the store uses in small places, each in both languages (an empty one: the store's own wording). The keys after
     noProducts belong to the store's other pages: the category page, the search results, the page not found and the
     thank-you step of the checkout. */
-export const textKeys = ["search", "viewAll", "allFilter", "noProducts", "back", "catEmpty", "searchNone", "notFound", "notFoundText", "doneTitle", "doneText"] as const;
+export const textKeys = ["search", "viewAll", "allFilter", "noProducts", "back", "catEmpty", "searchNone", "notFound", "notFoundText", "doneTitle", "doneText", "addToCart", "checkout"] as const;
+/** The parts of the product page and of the cart a merchant can switch off: the "Ask about this product" button, the
+    delivery and payment boxes, "You may also like"; the cart's suggestions and its coupon box */
+export const productPageParts = ["ask", "perks", "also"] as const;
+export type ProductPagePart = (typeof productPageParts)[number];
+export const cartParts = ["suggest", "coupon"] as const;
+export type CartPart = (typeof cartParts)[number];
 export type TextKey = (typeof textKeys)[number];
 export type StoreTexts = Record<TextKey, Bi>;
 /** The store's own wording for the words of its other pages (what an empty text of the merchant shows). doneText has none:
@@ -332,9 +338,9 @@ export type StorefrontConfig = {
     addColor?: string;
   };
   /* How the basket looks (see Cart.tsx). A design saved before it was kept has none: the side panel. */
-  cart?: { style: CartStyle };
+  cart?: { style: CartStyle; /* the parts of the cart he switched off (none: all show) */ off?: CartPart[] };
   /* How the page of a product looks (see ProductPage in sections.tsx). A design saved before it was kept has none: the classic page. */
-  productPage?: { style: ProductPageStyle };
+  productPage?: { style: ProductPageStyle; /* the parts of the product page he switched off (none: all show) */ off?: ProductPagePart[] };
   /* The blocks of the store's other pages, each list its own (the home page's are `sections`): shown under the product on
      a product page, under the products of a category page, and under the results of a search. Built in the designer
      like the home page's blocks. A design saved before has none. */

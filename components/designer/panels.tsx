@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { latin } from "../digits";
 import type { Lang } from "../content";
-import { cartStyles, defaultConfig, pageWords, type TextKey, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
+import { cartStyles, cartParts, productPageParts, type CartPart, type ProductPagePart, defaultConfig, pageWords, type TextKey, NAV_MENU_LINKS_MAX, type NavLink, type NavMenu, type NavMenuLink, productPageStyles, type ProductPageStyle, footerColumns, fontChoices, fontFamily, storeFonts, type CartStyle, heroTitleFamily, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, shopTarget, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, TAGLINE_MAX, HAS_SAVED_LIST, type Banner, type DisplayFont, type HeroBg, type FooterColumn, isHisColumn, type PatternKey, type HeroFont, type ThemeFont, type Tile, type Slide, type MarkKey, type Perk, type Review, type PerkIcon, type SectionConfig, type SectionType, type TextStyle, type StorefrontConfig, type TitleLook } from "../storefront/config";
 import { copy as storeCopy, drawerHeading, fillColors, flowingOf, gradientOf, icons as storeIcons, isFlowing, isGradient, LogoMark, markKeys, onColor, resolveLogo, sampleMarks } from "../storefront/parts";
 import { editLocked } from "../demoSandbox";
 import { findTheme, loadThemeState, ownsLook, type ThemeInfo } from "../themes";
@@ -2738,13 +2738,15 @@ export const storePageT: Record<Lang, Record<StorePage, [string, string]>> = {
 
 /* the store's words each page uses (Store wording keeps the same words: one place each, both languages) */
 const pageWordKeys: Partial<Record<StorePage, TextKey[]>> = {
+  product: ["addToCart"],
+  cart: ["checkout"],
   category: ["back", "catEmpty"],
   search: ["search"],
   searchNone: ["searchNone", "search"],
   thanks: ["doneTitle", "doneText"],
   notFound: ["notFound", "notFoundText", "back"],
 };
-const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" | "blocks" | "noBlocks" | "noBlocksText" | "doneTextHint" | "backHint", string> & Partial<Record<TextKey, string>>> = {
+const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" | "blocks" | "noBlocks" | "noBlocksText" | "doneTextHint" | "backHint" | "shows" | "addHint" | ProductPagePart | CartPart, string> & Partial<Record<TextKey, string>>> = {
   en: {
     title: "This page's words",
     empty: "Leave a box empty to use your store's own words.",
@@ -2756,6 +2758,15 @@ const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" |
     doneTextHint: "e.g. Thanks for supporting our small shop",
     backHint: "The same button shows on your info pages, the category page and Page not found.",
     back: "'Back to the store' button",
+    addToCart: "'Add to cart' button",
+    checkout: "'Checkout' button",
+    shows: "What this page shows",
+    ask: "'Ask about this product' button",
+    perks: "Delivery and payment boxes",
+    also: "'You may also like'",
+    suggest: "'You may also like'",
+    coupon: "Coupon box",
+    addHint: "Also on your product cards.",
     catEmpty: "When a category has no products",
     searchNone: "When the search finds nothing",
     notFound: "Title",
@@ -2774,6 +2785,15 @@ const pageWordT: Record<Lang, Record<"title" | "empty" | "colors" | "colorsGo" |
     doneTextHint: "مثل: شكرًا لدعمك متجرنا الصغير",
     backHint: "الزر نفسه يظهر في صفحاتك وصفحة التصنيف وصفحة «غير موجودة».",
     back: "زر «العودة إلى المتجر»",
+    addToCart: "زر «أضف إلى السلة»",
+    checkout: "زر «إتمام الطلب»",
+    shows: "ما تعرضه هذه الصفحة",
+    ask: "زر «اسأل عن هذا المنتج»",
+    perks: "مربعات التوصيل والدفع",
+    also: "«قد يعجبك أيضًا»",
+    suggest: "«قد يعجبك أيضًا»",
+    coupon: "مربع كود الخصم",
+    addHint: "يظهر أيضًا على بطاقات منتجاتك.",
     catEmpty: "عندما لا يحوي التصنيف منتجات",
     searchNone: "عندما لا يجد البحث شيئًا",
     notFound: "العنوان",
@@ -2795,8 +2815,13 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
   const keys = pageWordKeys[page] ?? [];
   const isCart = page === "cart" || page === "checkout" || page === "thanks";
   const label = (k: TextKey) => w[k] ?? dc[lang].texts[k as "search"] ?? k;
-  const holder = (k: TextKey) => (k === "doneText" ? w.doneTextHint : k === "search" ? storeCopy[lang].search : pageWords[lang][k as keyof (typeof pageWords)["en"]] ?? "");
-  const max = (k: TextKey) => (k === "notFoundText" || k === "doneText" ? 300 : k === "catEmpty" || k === "searchNone" ? 200 : k === "search" ? 60 : 80);
+  const holder = (k: TextKey) => (k === "doneText" ? w.doneTextHint : k === "search" ? storeCopy[lang].search : k === "addToCart" ? storeCopy[lang].add : k === "checkout" ? (lang === "ar" ? "إتمام الطلب" : "Checkout") : pageWords[lang][k as keyof (typeof pageWords)["en"]] ?? "");
+  const max = (k: TextKey) => (k === "notFoundText" || k === "doneText" ? 300 : k === "catEmpty" || k === "searchNone" ? 200 : k === "search" ? 60 : k === "addToCart" || k === "checkout" ? 40 : 80);
+  /* the parts of the product page and of the cart he can switch off */
+  const productOff = draft.config.productPage?.off ?? [];
+  const cartOff = draft.config.cart?.off ?? [];
+  const setProductOff = (part: ProductPagePart, on: boolean) => update((d) => { const was = d.config.productPage?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; return { ...d, config: { ...d.config, productPage: { style: d.config.productPage?.style ?? "classic", ...(off.length ? { off } : {}) } } }; });
+  const setCartOff = (part: CartPart, on: boolean) => update((d) => { const was = d.config.cart?.off ?? []; const off = on ? was.filter((x) => x !== part) : [...was.filter((x) => x !== part), part]; return { ...d, config: { ...d.config, cart: { style: d.config.cart?.style ?? "drawer", ...(off.length ? { off } : {}) } } }; });
   return (
     <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">
       <div>
@@ -2829,13 +2854,21 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
         <Part lang={lang} label={cartT[lang].title} hint={cartT[lang].hint}>
           <div className="grid grid-cols-2 gap-2">
             {cartStyles.map((r) => (
-              <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, cart: { style: r } } }))} aria-pressed={(draft.config.cart?.style ?? "drawer") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.cart?.style ?? "drawer") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
+              <button key={r} type="button" onClick={() => update((d) => ({ ...d, config: { ...d.config, cart: { ...d.config.cart, style: r } } }))} aria-pressed={(draft.config.cart?.style ?? "drawer") === r} className={`flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition ${(draft.config.cart?.style ?? "drawer") === r ? "border-ink bg-ink text-onink [&_.text-muted]:!text-onink/80" : "border-fg/15 hover:bg-soft"}`}>
                 {cartT[lang].kinds[r][0]}
                 <span className="text-[11px] font-normal text-muted">{cartT[lang].kinds[r][1]}</span>
               </button>
             ))}
           </div>
         </Part>
+      )}
+      {(page === "product" || page === "cart") && (
+        <div>
+          <p className="mb-2 text-sm font-bold">{w.shows}</p>
+          {page === "product"
+            ? productPageParts.map((part) => <Toggle key={part} on={!productOff.includes(part)} onChange={(on) => setProductOff(part, on)} label={w[part]} />)
+            : cartParts.map((part) => <Toggle key={part} on={!cartOff.includes(part)} onChange={(on) => setCartOff(part, on)} label={w[part]} />)}
+        </div>
       )}
       {keys.length > 0 && (
         <div className="space-y-4">
@@ -2844,7 +2877,7 @@ export function StorePagePanel({ lang, page, draft, update, blocks, onOptions, p
             <p className="mt-0.5 text-xs text-muted">{w.empty}</p>
           </div>
           {keys.map((k) => (
-            <Field key={k} label={label(k)} hint={k === "back" ? w.backHint : undefined}>
+            <Field key={k} label={label(k)} hint={k === "back" ? w.backHint : k === "addToCart" ? w.addHint : undefined}>
               {k === "notFoundText" || k === "doneText" ? (
                 <textarea value={tx[k]?.[lang] ?? ""} onChange={(e) => set(k, e.target.value)} placeholder={holder(k)} maxLength={max(k)} rows={3} className={`${input} min-h-[5rem] py-2`} />
               ) : (

@@ -9,7 +9,7 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
@@ -619,7 +619,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
               type="button"
               disabled={out || p.price === null}
               onClick={() => (ctx.interactive || ctx.design) && ctx.setQty(p, 1)}
-              aria-label={out ? c.soldOut : `${c.add}: ${p.name}`}
+              aria-label={out ? c.soldOut : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
               className="absolute bottom-2 end-1.5 grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--sf-text)] text-xl font-extrabold leading-none text-[var(--sf-text)] transition hover:scale-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
               /* a dark button color gets a white + so it stays visible (mid tones keep the dark +, which reads better on them).
                  With no color chosen it is Bastah's Dark (so with a white +): the old mint default made every design look
@@ -657,7 +657,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
             type="button"
             disabled={out ? !ctx.openProduct : p.price === null}
             onClick={() => (out ? ctx.openProduct?.(p.id) : (ctx.interactive || ctx.design) && ctx.setQty(p, 1))}
-            aria-label={out ? (ctx.openProduct ? `${backWords[ctx.lang].button}: ${p.name}` : c.soldOut) : `${c.add}: ${p.name}`}
+            aria-label={out ? (ctx.openProduct ? `${backWords[ctx.lang].button}: ${p.name}` : c.soldOut) : `${(ownWords(ctx, "addToCart") || c.add)}: ${p.name}`}
             className={`mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[min(var(--sf-r),12px)] border text-sm font-bold transition ${
               out && !ctx.openProduct
                 ? "cursor-not-allowed border-black/10 bg-black/[0.05] text-sf-text/40"
@@ -666,7 +666,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
                   : "border-sf-primary/50 text-[var(--sf-primarytext,var(--sf-primary))] hover:bg-[var(--sf-primary)] hover:text-[var(--sf-on)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             }`}
           >
-            {out ? (ctx.openProduct ? backWords[ctx.lang].button : c.soldOut) : p.colours?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر اللون" : "Choose a colour"}</> : p.sizes?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر المقاس" : "Choose a size"}</> : <>{icons.bag}{c.add}</>}
+            {out ? (ctx.openProduct ? backWords[ctx.lang].button : c.soldOut) : p.colours?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر اللون" : "Choose a colour"}</> : p.sizes?.length ? <>{icons.bag}{ctx.lang === "ar" ? "اختر المقاس" : "Choose a size"}</> : <>{icons.bag}{(ownWords(ctx, "addToCart") || c.add)}</>}
           </button>
         ))}
       </div>
@@ -1009,8 +1009,10 @@ function BackInStock({ p, size, colour = null, ctx, buttonClass }: { p: StorePro
 /* The basket's entry for a product (its id, "id|size", "id~colour|size"): basketKeys.ts */
 export { basketKey } from "./basketKeys";
 
-export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask }: {
+export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = false, sections, ask, hide = [] }: {
   p: StoreProduct; ctx: Ctx; onBack: () => void; look?: ProductPageStyle; fd?: FreeDelivery; pickup?: boolean;
+  /* the parts of the page the merchant switched off in the designer */
+  hide?: ProductPagePart[];
   /* the store's sections: the promises of its perks section (delivery, returns...) show on the page too, in the merchant's own words */
   sections?: SectionConfig[];
   /* the store's WhatsApp chat: a button asks about this product there */
@@ -1059,6 +1061,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const amount = (n: number) => <bdi dir="ltr">{moneyIn(n, pl)} {currency(pl)}</bdi>;
   /* suggestions: the same category first, then featured products, then the rest */
   const others = suggestFor(ctx.data.products, [p], 4);
+
   /* the pictures shown: the colour chosen's own when it has some (the gallery starts again on its first), else the product's */
   const own = chosen?.images?.length ? chosen.images : null;
   const shownP: StoreProduct = own ? { ...p, image: own[0], images: own, focus: undefined } : p;
@@ -1186,7 +1189,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           className={`inline-flex min-w-[12rem] flex-1 items-center justify-center gap-2 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-text)] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${s.buy}`}
         >
           {icons.bag}
-          {out ? c.soldOut : needColour ? w.pickColour : needSize ? w.pickSize : c.add}
+          {out ? c.soldOut : needColour ? w.pickColour : needSize ? w.pickSize : (ownWords(ctx, "addToCart") || c.add)}
           {!out && !needSize && p.price !== null && pick > 1 && <span className="opacity-80">– {amount(now * pick)}</span>}
         </button>
       )}
@@ -1431,7 +1434,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
             {colourPicker && <div className="mt-6">{colourPicker}</div>}
             {sizePicker && <div className={colourPicker ? "mt-5" : "mt-6"}>{sizePicker}</div>}
             <div className="mt-6">{buy}</div>
-            {askHref && (
+            {askHref && !hide.includes("ask") && (
               <div className={`mt-3 ${luxe ? "text-center" : ""}`}>
                 <a href={askHref} target="_blank" rel="noreferrer" className={`inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold underline-offset-4 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--sf-text)] ${editorial ? "text-xs uppercase tracking-[0.18em] rtl:tracking-normal" : ""}`}>
                   {icons.whatsapp}
@@ -1440,7 +1443,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
                 </a>
               </div>
             )}
-            {perkList && <div className={editorial ? "mt-6 border-t border-sf-text/15 pt-6" : "mt-6"}>{perkList}</div>}
+            {perkList && !hide.includes("perks") && <div className={editorial ? "mt-6 border-t border-sf-text/15 pt-6" : "mt-6"}>{perkList}</div>}
 
             {editorial ? (
               <div className="mt-8 border-t border-sf-text/15">
@@ -1468,7 +1471,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
           </div>
         </div>
 
-        {others.length > 0 && (
+        {others.length > 0 && !hide.includes("also") && (
           <div className={`${ctx.compact ? "mt-12" : "mt-20"} ${editorial ? "border-t border-sf-text/15 pt-10" : ""}`}>
             <Heading title={w.also} ctx={ctx} />
             <Grid items={others} ctx={ctx} columns={4} />

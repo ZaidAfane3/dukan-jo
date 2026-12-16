@@ -73,8 +73,8 @@ function merge(s: Partial<StorefrontConfig>): StorefrontConfig {
     announcement: mergeAnnouncement(s.announcement),
     pageBackground: { ...defaultConfig.pageBackground, ...s.pageBackground },
     cards: { ...defaultConfig.cards, ...s.cards },
-    cart: { style: s.cart?.style ?? defaultConfig.cart?.style ?? "drawer" },
-    productPage: { style: s.productPage?.style ?? defaultConfig.productPage?.style ?? "classic" },
+    cart: { style: s.cart?.style ?? defaultConfig.cart?.style ?? "drawer", ...(Array.isArray(s.cart?.off) && s.cart.off.length ? { off: s.cart.off } : {}) },
+    productPage: { style: s.productPage?.style ?? defaultConfig.productPage?.style ?? "classic", ...(Array.isArray(s.productPage?.off) && s.productPage.off.length ? { off: s.productPage.off } : {}) },
     texts: { ...defaultConfig.texts, ...s.texts },
     /* the other pages' own blocks (none saved: none) */
     pageBlocks: Object.fromEntries(Object.entries(s.pageBlocks ?? {}).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, (v as SectionConfig[]).map(upgrade)])),

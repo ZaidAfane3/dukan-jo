@@ -8,7 +8,7 @@
 
    Plain TypeScript with no browser APIs, so the backend can run the very same rules on every design it receives. */
 
-import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartStyles, defaultConfig, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
+import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartParts, productPageParts, cartStyles, defaultConfig, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
 import { NAV_MENU_LINKS_MAX } from "./storefront/config";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
@@ -382,9 +382,9 @@ const top: Top = {
     showName: bool, showCategory: bool, showPrice: bool, showOldPrice: bool, showBadge: bool, showStock: bool, showHeart: bool, showAdd: bool, openPage: bool, showNotes: bool,
     image: oneOf("portrait", "square", "wide"), style: oneOf("shadow", "outline", "flat", "pop"), info: oneOf("stack", "row", "center"), add: oneOf("wide", "plus"), priceColor: color, addColor: color,
   }),
-  cart: obj({ style: oneOf(...cartStyles) }),
-  productPage: obj({ style: oneOf(...productPageStyles) }),
-  texts: obj({ search: bi(80), viewAll: bi(80), allFilter: bi(80), noProducts: bi(200), back: bi(80), catEmpty: bi(200), searchNone: bi(200), notFound: bi(120), notFoundText: bi(300), doneTitle: bi(120), doneText: bi(300) }),
+  cart: obj({ style: oneOf(...cartStyles), off: list(oneOf(...cartParts), 5) }),
+  productPage: obj({ style: oneOf(...productPageStyles), off: list(oneOf(...productPageParts), 5) }),
+  texts: obj({ search: bi(80), viewAll: bi(80), allFilter: bi(80), noProducts: bi(200), back: bi(80), catEmpty: bi(200), searchNone: bi(200), notFound: bi(120), notFoundText: bi(300), doneTitle: bi(120), doneText: bi(300), addToCart: bi(40), checkout: bi(40) }),
   pageBlocks: obj({ product: sanitizeSections, category: sanitizeSections, search: sanitizeSections }),
   footer: obj({
     showLogo: bool, showLinks: bool, showContact: bool, showSocial: bool, tabs: list(tab, 30), columns: list(column, 12),
