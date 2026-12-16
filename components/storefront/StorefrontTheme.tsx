@@ -201,10 +201,12 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   const scrollNext = useRef<"results" | "top" | number | null>(null);
   const searchTimers = useRef<{ leave?: ReturnType<typeof setTimeout>; url?: ReturnType<typeof setTimeout> }>({});
   const [menu, setMenu] = useState(false);
-  /* the designer opens the sidebar while its settings are open, and closes it when he leaves them */
+  /* the designer opens the sidebar while its settings are open, and closes it when he leaves them, or turns its button off
+     (customers then have no way to open it) */
+  const menuButton = config.header.showMenu;
   useEffect(() => {
-    if (design) setMenu(showMenu);
-  }, [design, showMenu]);
+    if (design) setMenu(showMenu && menuButton);
+  }, [design, showMenu, menuButton]);
   /* Escape closes the open sidebar, as it does the cart and the search (not in the designer, which opens it itself) */
   useEffect(() => {
     if (!menu || design) return;
