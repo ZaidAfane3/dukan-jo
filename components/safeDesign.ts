@@ -8,9 +8,9 @@
 
    Plain TypeScript with no browser APIs, so the backend can run the very same rules on every design it receives. */
 
-import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartParts, productPageParts, cartStyles, defaultConfig, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
+import { ANNOUNCE_MESSAGES_MAX, ANNOUNCE_TEXT_MAX, cartParts, productPageParts, cartStyles, defaultConfig, CATEGORY_TITLE, FILTER_KEYS, HERO_TITLE_MAX, HERO_TITLE_MIN, FOOTER_SIZES, productPageStyles, newBanners, newChips, newCollection, newNewsletter, newRibbon, newSlides, newTextSection, newTiles, type SectionConfig, type SectionType, type StorefrontConfig } from "./storefront/config";
 import { isMediaUrl, normalizeHex, safeUrl } from "./safe";
-import { NAV_MENU_LINKS_MAX } from "./storefront/config";
+import { NAV_MENU_CARDS_MAX, NAV_MENU_LINKS_MAX, NAV_MENU_NAME_MAX, NAV_MENU_SUB_MAX } from "./storefront/config";
 import { CATEGORY_LINK_MAX, categoryLink } from "./storefront/categoryLinks";
 import { isDarkPageText, isLightPageBg, PAGE_VEIL_MIN } from "./storefront/lightPage";
 import { okRichLink, RICH_BLOCKS_MAX, RICH_ITEMS_MAX, RICH_MAX, RICH_RUNS_MAX, type Align, type Line, type RichBi, type RichDoc, type Run } from "./richDoc";
@@ -113,6 +113,8 @@ export function safeDesignLink(v: unknown): string | undefined {
   const t = (cleanWords(v.replace(/[\t\n\r]/g, ""), 500) ?? "").trim();
   if (!t) return "";
   if (/^page:\d{1,12}$/.test(t)) return t;
+  /* a product of the store ("product:12", storefront/categoryLinks.ts) */
+  if (/^product:\d{1,12}$/i.test(t)) return t.toLowerCase();
   /* a category of the store ("cat:Women", storefront/categoryLinks.ts): its name as he wrote it, quotes too ("Women's":
      category names keep them, safe.ts cleanCategory), as the store matches it against its categories. It is only ever
      text React escapes or an address built with URLSearchParams, never raw HTML or CSS; < > (which no category name
@@ -223,8 +225,8 @@ const shapes: Shapes = {
     sizes: obj({ title: num(HERO_TITLE_MIN, HERO_TITLE_MAX), subtitle: size, eyebrow: size, price: size, detail: size, button: size }),
   },
   perks: { items: list(obj({ title: bi(), desc: para, icon: oneOf("truck", "shield", "returns", "gift", "clock", "chat", "image"), image: pic }, () => ({ icon: "truck", title: E(), desc: E() })), 12), align: oneOf("start", "left", "center", "right"), cardBg: color, border: oneOf("none", "thin", "thick"), borderColor: color },
-  featured: { title: bi(), count: num(0, 48, true), productIds: list(productId, 48) },
-  discounts: { title: bi(), count: num(0, 48, true) },
+  featured: { title: bi(), count: num(0, 48, true), productIds: list(productId, 48), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows") },
+  discounts: { title: bi(), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows") },
   tiles: { title: bi(), items: list(obj({ key: itemKey, image: pic, label: bi(), link, chip: oneOf("light", "dark"), pos }, () => ({ image: "", label: E(), link: "" })), 24), columns: oneOf(3, 4, 5, 6, 8), style: oneOf("classic", "editorial", "circles") },
   banners: {
     items: list(obj({
@@ -236,21 +238,21 @@ const shapes: Shapes = {
     }, () => ({ image: "", title: E(), text: E(), button: E(), link: "" })), 12),
     height: oneOf("normal", "tall"),
   },
-  ribbon: { items: list((v) => bi()(v ?? "", 0), 40), background: color, color },
+  ribbon: { items: list((v) => bi()(v ?? "", 0), 40), background: color, color, motion: oneOf("move", "still"), speed: oneOf("slow", "normal", "fast"), size: num(12, 120, true) },
   chips: { items: list(obj({ key: itemKey, label: bi(), color, link }, () => ({ label: E(), color: "", link: "" })), 24), align: oneOf("start", "center", "end"), tilt: bool, size: oneOf("sm", "md", "lg") },
   newsletter: {
     title: bi(), accentWord: bi(), text: para, button: bi(), placeholder: bi(), thanks: para, background: color, accent: color, buttonColor: color,
-    after: oneOf("message", "link", "popup"), link,
+    after: oneOf("message", "link", "popup"), link, inFooter: bool,
     popup: obj({ title: bi(), text: para, button: bi(), background: color, accent: color, image: pic, imagePos: pos, textFont: heroFont }, () => ({ title: E(), text: E(), button: E(), background: "", accent: "" })),
   },
   slides: { slides: list(obj({ image: pic, link, pos }, () => ({ image: "", link: "" })), 20), autoplay: bool, seconds, ratio: oneOf("wide", "standard") },
-  collection: { title: bi(), productIds: list(productId, 48), count: num(0, 48, true), columns: oneOf(2, 3, 4), link, background: color, color },
+  collection: { title: bi(), productIds: list(productId, 48), count: num(0, 48, true), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), link, background: color, color },
   reviews: { title: bi(), items: list(obj({ name: text(80), text: text(1500), stars: oneOf(1, 2, 3, 4, 5) }, () => ({ name: "", text: "", stars: 5 })), 50) },
   text: {
     title: bi(), body: para, align: oneOf("start", "center"), tint: bool, style: oneOf("plain", "statement"), eyebrow: bi(), button: bi(), link, trust: list((v) => bi()(v ?? "", 0), 8),
     sizes: sizesOf("title", "body", "eyebrow", "button"), colors: colorsOf("title", "body", "eyebrow", "button"), styles: stylesOf("title", "body", "eyebrow"),
   },
-  products: { title: bi(), columns: oneOf(2, 3, 4), showFilters: bool, limit: num(0, 500, true), source: oneOf("all", "categories", "picked"), categories: list(text(60), 30), productIds: list(productId, 100) },
+  products: { title: bi(), columns: oneOf(2, 3, 4, 5, 6), phoneColumns: oneOf(1, 2, 3), arrange: oneOf("slide", "rows"), showFilters: bool, limit: num(0, 500, true), source: oneOf("all", "categories", "picked"), categories: list(text(60), 30), productIds: list(productId, 100) },
 };
 
 /* A section of each kind as the designer adds it: what a saved section is missing comes from here */
@@ -318,7 +320,8 @@ export function sanitizeSection(v: unknown, i = 0): SectionConfig | undefined {
   const titleLook = look && Object.values(look).some((x) => x !== undefined && x !== "") ? look : undefined;
   const pics = sanitizePics(v.pics);
   const subFont = heroFont(v.subFont, i);
-  return { id: sid, type, visible: v.visible !== false, settings: { ...start, ...clean }, ...(moves ? { moves } : {}), ...(titleLook ? { titleLook } : {}), ...(pics ? { pics } : {}), ...(subFont ? { subFont } : {}) } as SectionConfig;
+  const bg = safeDesignColor(v.bg);
+  return { id: sid, type, visible: v.visible !== false, settings: { ...start, ...clean }, ...(bg ? { bg } : {}), ...(moves ? { moves } : {}), ...(titleLook ? { titleLook } : {}), ...(pics ? { pics } : {}), ...(subFont ? { subFont } : {}) } as SectionConfig;
 }
 
 /** The sections of a page: known kinds only, at most 60, each id once. */
@@ -343,17 +346,32 @@ const navMenu: Spec = (v) => {
   if (!isObj(v)) return undefined;
   const kind = oneOf("categories", "links")(v.kind, 0);
   if (!kind) return undefined;
-  const links = list((x, i) => {
+  const sub = (x: unknown, i: number) => {
     if (!isObj(x)) return undefined;
-    const t = obj({ id, label: bi(40), link })(x, i) as Obj;
+    const t = obj({ id, label: bi(NAV_MENU_NAME_MAX), link })(x, i) as Obj;
     return { id: t.id ?? `m${i}`, label: t.label ?? E(), link: t.link ?? "" };
+  };
+  /* a link of the dropdown: its own picture, and the links under it when it is a heading (one level only) */
+  const links = list((x, i) => {
+    const t = sub(x, i);
+    if (!t || !isObj(x)) return undefined;
+    const image = pic(x.image, 0);
+    const kids = list(sub, NAV_MENU_SUB_MAX)(x.links, 0) as unknown[] | undefined;
+    return { ...t, ...(image ? { image } : {}), ...(kids && kids.length ? { links: kids } : {}) };
   }, NAV_MENU_LINKS_MAX)(v.links, 0);
-  return { kind, ...(typeof v.pictures === "boolean" ? { pictures: v.pictures } : {}), ...(typeof v.counts === "boolean" ? { counts: v.counts } : {}), ...(links !== undefined ? { links } : {}) };
+  const hide = (list(text(CATEGORY_LINK_MAX), 200)(v.hide, 0) as string[] | undefined)?.filter((x) => typeof x === "string" && x.trim());
+  const cards = list((x, i) => {
+    if (!isObj(x)) return undefined;
+    const t = obj({ id, image: pic, label: bi(NAV_MENU_NAME_MAX), link })(x, i) as Obj;
+    return t.image ? { id: t.id ?? `c${i}`, image: t.image, label: t.label ?? E(), link: t.link ?? "" } : undefined;
+  }, NAV_MENU_CARDS_MAX)(v.cards, 0);
+  const look = oneOf("panel", "list")(v.look, 0);
+  return { kind, ...(look ? { look } : {}), ...(typeof v.pictures === "boolean" ? { pictures: v.pictures } : {}), ...(typeof v.counts === "boolean" ? { counts: v.counts } : {}), ...(links !== undefined ? { links } : {}), ...(hide && (hide as unknown[]).length ? { hide } : {}), ...(cards && (cards as unknown[]).length ? { cards } : {}) };
 };
 
 type Top = { [K in keyof Required<StorefrontConfig>]: Spec };
 const top: Top = {
-  drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200) }), 8), custom: list(tab, 30) }),
+  drawer: obj({ items: list(obj({ kind: oneOf("categories", "pages", "links", "custom"), visible: bool, title: bi(40), hidden: list(text(120), 200), byHim: bool }), 8), custom: list(tab, 30) }),
   theme: obj({
     primary: color, background: pageBg, text: pageText, titleColor: color, radius: oneOf("none", "md", "xl"), font: oneOf(...themeFonts), headingFont: heroFont,
     accent: color, titleStyle: oneOf("bold", "light", "pop", "ornament"), hairlines: bool, prices: oneOf("auto", "ar", "en"), sectionTitleSize: size,
@@ -365,10 +383,10 @@ const top: Top = {
     activeColor: color, cartColor: color, place: oneOf("below", "start"), cartLook: oneOf("icon", "text"), searchLook: oneOf("bar", "icon"), searchSize: oneOf("small", "medium", "large"), searchPlace: oneOf("middle", "cart"), cartTotal: bool, showSaved: bool,
   }),
   texture: obj({ pattern: (v) => (v === true ? "stars" : v === false ? "none" : oneOf("none", "stars", "dots", "lines", "diamonds", "waves")(v, 0)), watermark: bi(80), area: oneOf("all", "below", "top"), strength: oneOf("light", "medium", "strong"), fade: bool }),
-  header: obj({ showMenu: bool, showSearch: bool, showUser: bool, showCart: bool, showLanguage: bool, sticky: bool }),
+  header: obj({ showMenu: bool, showSearch: bool, showUser: bool, showCart: bool, showLanguage: bool, sticky: bool, background: color, text: color }),
   identity: obj({
     showLogo: bool, showLogoByHim: bool, align: oneOf("start", "center", "end"), logo: obj({ kind: oneOf("auto", "letter", "sample", "image"), sample: oneOf("shop", "bag", "star", "heart", "leaf", "bolt"), image: pic }),
-    favicon: pic, showName: bool, nameFont: heroFont, nameColor: color, nameSize: num(12, 72, true), tagline: bi(160), taglineFont: heroFont, taglineColor: color,
+    favicon: pic, showName: bool, nameFont: heroFont, nameColor: color, nameSize: num(12, 72, true), logoSize: num(24, 120, true), tagline: bi(160), taglineFont: heroFont, taglineColor: color,
   }),
   sections: sanitizeSections,
   pageBackground: obj({ kind: oneOf("none", "image", "video"), media: (v) => (typeof v === "string" && (/^[\w:.-]{0,120}$/.test(v) || isMediaUrl(v)) ? v : undefined), name: text(160), size: num(0, 1e10, true), /* never under PAGE_VEIL_MIN, so a dark picture can't make the page dark */ veil: num(PAGE_VEIL_MIN, 90), pos }),
@@ -379,13 +397,15 @@ const top: Top = {
     text: messageText, link, color,
   }),
   cards: obj({
-    showName: bool, showCategory: bool, showPrice: bool, showOldPrice: bool, showBadge: bool, showStock: bool, showHeart: bool, showAdd: bool, openPage: bool, showNotes: bool,
+    showName: bool, showCategory: bool, showPrice: bool, showOldPrice: bool, showBadge: bool, showStock: bool, showHeart: bool, showAdd: bool, openPage: bool, showNotes: bool, hoverImage: bool, showBrand: bool, showColours: bool,
     image: oneOf("portrait", "square", "wide"), style: oneOf("shadow", "outline", "flat", "pop"), info: oneOf("stack", "row", "center"), add: oneOf("wide", "plus"), priceColor: color, addColor: color,
   }),
   cart: obj({ style: oneOf(...cartStyles), off: list(oneOf(...cartParts), 5) }),
   productPage: obj({ style: oneOf(...productPageStyles), off: list(oneOf(...productPageParts), 5) }),
   texts: obj({ search: bi(80), viewAll: bi(80), allFilter: bi(80), noProducts: bi(200), back: bi(80), catEmpty: bi(200), searchNone: bi(200), notFound: bi(120), notFoundText: bi(300), doneTitle: bi(120), doneText: bi(300), addToCart: bi(40), checkout: bi(40) }),
   pageBlocks: obj({ product: sanitizeSections, category: sanitizeSections, search: sanitizeSections }),
+  /* shoppers' filters and sorting on the category page (storefront/filters.ts) */
+  categoryPage: obj({ filters: bool, sort: bool, show: list(oneOf(...FILTER_KEYS), FILTER_KEYS.length), titleSize: num(CATEGORY_TITLE.min, CATEGORY_TITLE.max, true), titleAlign: oneOf("start", "center"), rows: oneOf("center", "start") }),
   footer: obj({
     showLogo: bool, showLinks: bool, showContact: bool, showSocial: bool, tabs: list(tab, 30), columns: list(column, 12),
     /* an older save may have bigger sizes: they come down to FOOTER_SIZES */

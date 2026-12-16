@@ -84,6 +84,18 @@ export function onHandOver(fn: () => void): () => void {
   return () => void handOverHooks.delete(fn);
 }
 
+/** Runs the pages' hooks now (onHandOver): their unsaved work is kept (the designer's as its draft), as before a
+    hand-over. Also before the page loads again by itself with the server's copy of the store (accounts.ts syncOnOpen). */
+export function keepUnsavedWork() {
+  handOverHooks.forEach((f) => {
+    try {
+      f();
+    } catch {
+      /* one page's problem must not stop the others */
+    }
+  });
+}
+
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /* this page's id, worked out once per page load */
@@ -287,13 +299,7 @@ export async function takeThisTab(): Promise<void> {
 async function handOver(to: string) {
   if (state !== "active" || handing) return;
   handing = true;
-  handOverHooks.forEach((f) => {
-    try {
-      f();
-    } catch {
-      /* one page's problem must not stop the hand-over */
-    }
-  });
+  keepUnsavedWork();
   /* taken now, while this tab may still save; what can't go in time stays in the outbox for the new tab */
   const sending = flushSaves();
   state = "inactive";

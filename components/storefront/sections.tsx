@@ -9,13 +9,15 @@ import type { Lang } from "../content";
 import { suggestFor } from "./Cart";
 import { basketKey, basketParts, lineStock } from "./basketKeys";
 import type { StoreColour } from "./useStoreData";
-import { displayFamily, heroTitleFamily, moveXY, type HeroFont, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
+import { displayFamily, heroTitleFamily, moveXY, type CategoryPageConfig, type HeroFont, type ProductRows, type PicEdit, type ProductPagePart, type ProductPageStyle, type SectionConfig, type TextKey, type SectionMove, type SectionMoves, type TextStyle, type StorefrontConfig, type TitleLook } from "./config";
 import { basketMost, copy, currency, fillColors, freeWord, icons, moneyIn, mostWords, onColor, picFill, picStyle, priceLang, priceOf, ProductImage } from "./parts";
 import { WARM_HUE } from "./NoPhoto";
 import { categoriesOf, inCategory, matchCategory, type StoreData, type StoreProduct } from "./useStoreData";
-import { categoryOfLink } from "./categoryLinks";
+import { categoryOfLink, productOfLink } from "./categoryLinks";
 import { sizeOrder } from "../sizeOrder";
-import { productCount, searchCopy } from "./search";
+import { searchCopy } from "./search";
+import { ShopTools } from "./ShopFilters";
+import { categoryPageOf } from "./filters";
 import { bannerInk, bannerSurface, cardGround, dimOn, hex, inkOn, legibleOn, mix, readsOn, stopsOf } from "./footerColors";
 import { onShowSlide } from "./slideSignal";
 import { PhotoViewer, viewerWords, zoomMark } from "./PhotoViewer";
@@ -182,6 +184,17 @@ export function linkProps(l: string, ctx: Ctx, labels?: (string | undefined)[]) 
     const shop = ctx.shop;
     return { href: shop ? `#${shop}` : "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); if (shop) ctx.showSection?.(shop); } };
   }
+  /* a product of the store ("product:12"): its own page (a real address where the store has one); one he deleted or
+     hid since: all the products instead, like a category that is gone */
+  const pid = productOfLink(l);
+  if (pid !== null) {
+    if (ctx.data.products.some((p) => p.id === pid)) {
+      const href = ctx.hrefs?.product(pid);
+      return { href: href ?? "#", onClick: (e: React.MouseEvent) => inPlace(e, () => ctx.openProduct?.(pid), !!href) };
+    }
+    const shop = ctx.shop;
+    return { href: shop ? `#${shop}` : "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); if (shop) ctx.showSection?.(shop); } };
+  }
   const id = pageOf(l);
   if (id !== null) return { href: "#", onClick: (e: React.MouseEvent) => { e.preventDefault(); ctx.openPage?.(id); } };
   /* An email, a phone number or a web address opens it; the name of a part of this page scrolls there */
@@ -263,10 +276,11 @@ const emptyHint: Record<string, { en: string; ar: string }> = {
     while the line keeps the page's side and alignment. Never his HTML: "<b>" shows as typed. */
 export const Say = ({ children }: { children: React.ReactNode }) => (blank(children) ? <>{children}</> : <bdi>{children}</bdi>);
 
-/** A text he writes in both languages, as every block shows it: the visitor's language, else the other one (only spaces
-    count as empty). Drawn through Say, whose <bdi> keeps Arabic right-to-left inside an English page and the other way. */
-export const inLang = (b: { en?: string; ar?: string } | undefined, lang: Lang): string =>
-  b?.[lang]?.trim() ? b[lang] ?? "" : b?.[lang === "ar" ? "en" : "ar"]?.trim() ? b[lang === "ar" ? "en" : "ar"] ?? "" : "";
+/** A text he writes in both languages, as every block shows it: the visitor's language only. An empty one (only spaces
+    count as empty) shows nothing, never the other language's words: a title he cleared is gone, and an Arabic store never
+    shows the English sample words (owner, 17 Dec 2026). Drawn through Say, whose <bdi> keeps Arabic right-to-left inside an
+    English page and the other way. */
+export const inLang = (b: Partial<Record<Lang, string>> | undefined, lang: Lang): string => (b?.[lang]?.trim() ? b[lang] ?? "" : "");
 
 /** In the designer, a part of the store that can be clicked to edit it. Elsewhere it is just its children.
     In the designer an emptied text keeps its place with a faint hint in its own font and size; the store itself shows nothing. */
@@ -515,6 +529,7 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
   const row = (k.info ?? "stack") === "row";
   /* centered: the name, the material line and the price under the picture, in the middle, the name and price in the titles font */
   const centered = k.info === "center";
+  const second = k.hoverImage && !ctx.compact && !dotColour && p.images && p.images.length > 1 ? p.images[1] : "";
 
   return (
     <article
@@ -551,6 +566,12 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
         ) : (
           <ProductImage p={cardP} flat={pop} className={`${ratio} w-full`} sizes={cardSizes(cols)} />
         )}
+        {/* his choice: the second picture while the mouse is over the card (a computer only; a colour dot he pressed keeps its own) */}
+        {second && (
+          <span aria-hidden className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+            <ProductImage p={{ ...p, image: second, focus: undefined }} flat={pop} className="h-full w-full" sizes={cardSizes(cols)} />
+          </span>
+        )}
         {k.showBadge &&
           (p.badge ? (
             <span className="absolute start-2.5 top-2.5 rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-[#1c1a17] shadow-sm">{p.badge}</span>
@@ -570,13 +591,14 @@ function ProductCard({ p, ctx, cols = 4 }: { p: StoreProduct; ctx: Ctx; cols?: n
       <div className={`relative px-1.5 pb-1.5 ${centered ? "pt-4 text-center" : "pt-3"}`}>
        <div className={`${row ? "flex items-start justify-between gap-3" : ""} ${plus ? (inBasket > 0 && !out ? "pe-[6.75rem]" : "pe-11") : ""}`}>
         <div className="min-w-0">
+        {k.showBrand && p.brand?.trim() && <p dir="auto" className="line-clamp-1 text-[11px] font-bold uppercase tracking-wide text-sf-text/75">{p.brand}</p>}
         {p.category && k.showCategory && <p className="text-xs text-sf-text/75">{p.category}</p>}
         {k.showName && (centered ? (
           <h3 dir="auto" className="line-clamp-1 font-semibold" style={{ fontFamily: "var(--sf-heading)", fontSize: ctx.compact ? 18 : 22 }}>{href ? <a href={href}><Say>{p.name}</Say></a> : <Say>{p.name}</Say>}</h3>
         ) : (
           <h3 dir="auto" className={`mt-0.5 text-sm font-bold ltr:text-left rtl:text-right ${plus && inBasket > 0 ? "line-clamp-2" : "line-clamp-1"}`}>{href ? <a href={href}><Say>{p.name}</Say></a> : <Say>{p.name}</Say>}</h3>
         ))}
-        {!!p.colours?.length && <ColourDots p={p} ctx={ctx} on={dot} onPick={setDot} centered={centered} max={plus ? 3 : 5} />}
+        {!!p.colours?.length && (k.showColours ?? true) && <ColourDots p={p} ctx={ctx} on={dot} onPick={setDot} centered={centered} max={plus ? 3 : 5} />}
         {/* the short line ("cotton · soft · light") is not on the card: it shows on the product page, under "Features" */}
         {atMost ? <p role="status" className="mt-0.5 text-xs font-semibold text-amber-600">{mostWords(p.quantity, ctx.lang)}</p> : low && <p className="mt-0.5 text-xs font-semibold text-amber-600">{ctx.lang === "ar" ? `بقي ${p.quantity} فقط` : `Only ${p.quantity} left`}</p>}
         </div>
@@ -1089,10 +1111,9 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   }
   if (pickup && !p.noShip) perks.push({ icon: icons.pin, t: w.pickup, d: w.pickupD });
   const promises = sections?.find((x): x is Extract<SectionConfig, { type: "perks" }> => x.type === "perks" && x.visible)?.settings.items ?? [];
-  const other = ctx.lang === "ar" ? "en" : "ar";
   const perkIcon = { truck: icons.truck, shield: icons.shield, returns: icons.returns, gift: icons.gift, clock: icons.clock, chat: icons.chat };
   for (const x of promises.slice(0, 4)) {
-    const t = x.title[ctx.lang] || x.title[other];
+    const t = inLang(x.title, ctx.lang);
     if (isBlank(t)) continue;
     /* the payment and delivery promises follow what the store offers (see perkLineWith) */
     const d = perkLine(x, ctx.lang);
@@ -1566,15 +1587,18 @@ const cardRows = (count: number, cols: number, gap: number): { className: string
   };
 };
 
-/* Products in one row of `columns`; more than fit slide sideways. The arrows are in the section's title line (the end of it: the left in
+/** How many cards a row of a product block holds: his number for a computer (none: the block's own) and for a phone (none: 2) */
+const rowCols = (ctx: Pick<Ctx, "compact">, look: ProductRows | undefined, columns: number) => (ctx.compact ? look?.phoneColumns ?? 2 : look?.columns ?? columns);
+
+/* Products in one row of `columns`; more than fit slide sideways (or, when he chose rows, in as many rows as they need). The arrows are in the section's title line (the end of it: the left in
    Arabic) when the section gives its own `rail`, otherwise they sit just above the row. */
-function Grid({ items, ctx, columns, rail }: { items: StoreProduct[]; ctx: Ctx; columns: number; rail?: ReturnType<typeof useRail> }) {
-  const cols = ctx.compact ? 2 : columns;
+function Grid({ items, ctx, columns, rail, look }: { items: StoreProduct[]; ctx: Ctx; columns: number; rail?: ReturnType<typeof useRail>; /* his choice of products per row (computer and phone) and of one sliding row or many rows */ look?: ProductRows }) {
+  const cols = rowCols(ctx, look, columns);
   const gap = ctx.compact ? 12 : 20;
   const own = useRail(items.length, cols, ctx);
   const r = rail ?? own;
 
-  if (items.length <= cols) {
+  if (items.length <= cols || look?.arrange === "rows") {
     /* fewer products than the row holds (one or two deals): centered like every short row (cardRows) */
     return (
       <div {...cardRows(items.length, cols, gap)}>
@@ -1804,8 +1828,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
      a tilted photo and a round sticker). Without photos the collage shows flat colored shapes. */
   if (s.layout === "pop") {
     const l = ctx.lang;
-    const other = l === "ar" ? "en" : "ar";
-    const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, l);
     const ink = "var(--sf-text)";
     const pc = s.popColors ?? {};
     const accentC = pc.accent || "#f2457f";
@@ -1814,7 +1837,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const eyebrow = pick(s.eyebrow);
     const sticker = pick(s.sticker);
     const accentWords = pick(s.accentWord).split(/\s+/).filter(Boolean);
-    const words = (s.title[l] || s.title[other] || "").split(/\s+/).filter(Boolean);
+    const words = inLang(s.title, l).split(/\s+/).filter(Boolean);
     const open = (field: string) => (ctx.design ? (e: React.MouseEvent) => { e.stopPropagation(); ctx.design!.select(id, field); } : undefined);
     const btn = "inline-flex items-center border-2 px-8 py-3.5 font-bold transition hover:-translate-y-0.5";
     return (
@@ -1838,7 +1861,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
               </FitTitle>
             </Pick>
             <Pick ctx={ctx} id={id} field="subtitle" block>
-              <p data-sub className="max-w-md whitespace-pre-line font-medium leading-[1.7]" style={{ fontSize: sz("subtitle", 20), color: colorOn("subtitle", pageBg) , ...tx(s.styles?.subtitle) }}><Say>{s.subtitle[l] || s.subtitle[other]}</Say></p>
+              <p data-sub className="max-w-md whitespace-pre-line font-medium leading-[1.7]" style={{ fontSize: sz("subtitle", 20), color: colorOn("subtitle", pageBg) , ...tx(s.styles?.subtitle) }}><Say>{inLang(s.subtitle, l)}</Say></p>
             </Pick>
             <div className={`flex flex-wrap items-center gap-3 ${ctx.compact ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">
@@ -1881,8 +1904,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
      in three thin rings with a small price tag over its edge */
   if (s.layout === "orbit") {
     const l = ctx.lang;
-    const other = l === "ar" ? "en" : "ar";
-    const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, l);
     const pc = s.popColors ?? {};
     const gold = pc.accent || "var(--sf-primary)";
     /* the accent as a color, and as words on the page: kept where it reads there, else the page text's rule picks one */
@@ -1894,7 +1916,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
     const kicker = pick(s.eyebrow);
     const label = pick(s.size);
     const accentWords = pick(s.accentWord).split(/\s+/).filter(Boolean);
-    const lines = (s.title[l] || s.title[other] || "").split("\n");
+    const lines = inLang(s.title, l).split("\n");
     const open = (field: string) => (ctx.design ? (e: React.MouseEvent) => { e.stopPropagation(); ctx.design!.select(id, field); } : undefined);
     const btn = "inline-flex min-h-[44px] items-center px-9 py-4 text-[15px] font-bold transition hover:opacity-90";
     return (
@@ -1921,7 +1943,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
               </FitTitle>
             </Pick>
             <Pick ctx={ctx} id={id} field="subtitle" block>
-              <p data-sub className="max-w-[420px] whitespace-pre-line font-light" style={{ fontSize: sz("subtitle", 18), lineHeight: 2, color: colorOn("subtitle", pageBg) || "color-mix(in srgb, var(--sf-text) 80%, var(--sf-bg))" , ...tx(s.styles?.subtitle) }}><Say>{s.subtitle[l] || s.subtitle[other]}</Say></p>
+              <p data-sub className="max-w-[420px] whitespace-pre-line font-light" style={{ fontSize: sz("subtitle", 18), lineHeight: 2, color: colorOn("subtitle", pageBg) || "color-mix(in srgb, var(--sf-text) 80%, var(--sf-bg))" , ...tx(s.styles?.subtitle) }}><Say>{inLang(s.subtitle, l)}</Say></p>
             </Pick>
             <div className={`flex flex-wrap items-center gap-4 ${ctx.compact ? "justify-center" : ""}`}>
               <Pick ctx={ctx} id={id} field="button">
@@ -1962,8 +1984,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
      background color), and can hold an eyebrow, a price with its size, and a second button. */
   if (s.layout === "split") {
     const l = ctx.lang;
-    const other = l === "ar" ? "en" : "ar";
-    const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, l);
     const panel = s.panelColor || (bgs[0].kind === "color" ? bgs[0].color || primary : primary);
     const light = onColor(panel) !== "#ffffff";
     const photoFirst = (s.photoSide ?? "start") === "start";
@@ -2035,10 +2056,8 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   /* what the words sit on now: the picture's color ("" for a picture, which has its own dark fade) */
   const slideBg = current.kind === "image" && current.image ? "" : current.color || primary;
   /* the words of the picture that shows now, or the cover's main words where it has none */
-  /* in the visitor's language first (the picture's own, then the cover's), else the other language's (a cover written only
-     in Arabic still shows its words and button in English) */
-  const own = (b: { en: string; ar: string } | undefined, main: { en: string; ar: string }) =>
-    b?.[ctx.lang]?.trim() ? b[ctx.lang] : main[ctx.lang]?.trim() ? main[ctx.lang] : inLang(b, ctx.lang) || inLang(main, ctx.lang);
+  /* in the visitor's language (the picture's own, then the cover's); none: no words, never the other language's */
+  const own = (b: { en: string; ar: string } | undefined, main: { en: string; ar: string }) => inLang(b, ctx.lang) || inLang(main, ctx.lang);
   const slideLink = current.link?.trim() || link1;
   const words = { title: own(current.title, s.title), subtitle: own(current.subtitle, s.subtitle), button: slideLink ? (own(current.button, s.button) || "").trim() : "", link: slideLink };
   const changes = bgs.some((b) => inLang(b.title, ctx.lang).trim() || inLang(b.subtitle, ctx.lang).trim() || inLang(b.button, ctx.lang).trim());
@@ -2055,7 +2074,7 @@ function Hero({ id, s: given, ctx }: { id: string; s: Extract<SectionConfig, { t
   const full = !!s.fullWidth;
   const l = ctx.lang;
   /* the small line above the title (empty: none); letter-spaced, but only lightly for Arabic so its letters stay joined */
-  const eyebrow = s.eyebrow?.[l]?.trim() || s.eyebrow?.[l === "ar" ? "en" : "ar"]?.trim() || "";
+  const eyebrow = inLang(s.eyebrow, l).trim();
   return (
     <section className={full ? "" : ctx.compact ? "px-4 pt-4" : "px-8 pt-6"}>
       <div
@@ -2229,14 +2248,13 @@ type PerkItem = { icon?: string; title?: Partial<Record<Lang, string>>; desc: Pa
     or a delivery promise from a store that does not deliver) */
 const perkLineWith = (sells: Sells) => (p: PerkItem, lang: Lang): string | null => {
   if (!sells.delivers && (p.icon === "truck" || DELIVERY_WORDS.test(`${p.title?.en ?? ""} ${p.title?.ar ?? ""}`))) return null;
-  const shown = p.desc[lang] || p.desc[lang === "ar" ? "en" : "ar"] || "";
+  const shown = inLang(p.desc, lang);
   if (!STOCK_PAY_LINES.has(shown.trim().toLowerCase())) return shown;
   return sells.pays.length ? payLine(sells.pays, lang) : null;
 };
 /** The ribbon's words in `lang`: one promising delivery is left out by a store that does not deliver */
 const ribbonWords = (items: Partial<Record<Lang, string>>[], lang: Lang, sells: Sells): string[] => {
-  const other: Lang = lang === "ar" ? "en" : "ar";
-  return items.filter((x) => sells.delivers || !DELIVERY_WORDS.test(`${x.en ?? ""} ${x.ar ?? ""}`)).map((x) => x[lang] || x[other] || "").filter(Boolean);
+  return items.filter((x) => sells.delivers || !DELIVERY_WORDS.test(`${x.en ?? ""} ${x.ar ?? ""}`)).map((x) => inLang(x, lang)).filter(Boolean);
 };
 /* The cover line the default design starts with promises delivery across Jordan; a store that does not deliver shows it
    without that promise (a line the merchant wrote himself stays his own words) */
@@ -2289,9 +2307,9 @@ function Perks({ s, ctx }: { s: Extract<SectionConfig, { type: "perks" }>["setti
               )}
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-bold">{p.title[ctx.lang] || p.title[ctx.lang === "ar" ? "en" : "ar"]}</span>
+              <span className="block text-sm font-bold">{inLang(p.title, ctx.lang)}</span>
               {/* quieter than the title, but never under 4.5:1 on the card */}
-              <span className="block text-xs" style={{ color: dimOn(perkInk, perkBg, 65) }}>{p.desc[ctx.lang] || p.desc[ctx.lang === "ar" ? "en" : "ar"]}</span>
+              <span className="block text-xs" style={{ color: dimOn(perkInk, perkBg, 65) }}>{inLang(p.desc, ctx.lang)}</span>
             </span>
           </div>
         ))}
@@ -2307,15 +2325,15 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
     if (!ctx.design) return null;
     return (
       <section className={section(ctx.compact)}>
-        <Heading title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]} ctx={ctx} moreHole />
+        <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} moreHole />
         <DesignEmpty ctx={ctx} hint={ctx.lang === "ar" ? "اختر منتجات هذا القسم من إعداداته" : "Pick products for this section in its settings"} />
       </section>
     );
   }
   const inner = (
     <>
-      <Heading title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]} ctx={ctx} more link={s.link || undefined} />
-      <Grid items={items} ctx={ctx} columns={s.columns} />
+      <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} more link={s.link || undefined} />
+      <Grid items={items} ctx={ctx} columns={s.columns} look={s} />
     </>
   );
   /* A band of its own color across the whole width: its text, titles and buttons take the band's text color */
@@ -2337,8 +2355,7 @@ function Collection({ s, ctx }: { s: Extract<SectionConfig, { type: "collection"
 function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
   const list = (s.items ?? []).filter((x) => x.image);
-  const other = ctx.lang === "ar" ? "en" : "ar";
-  const title = s.title?.[ctx.lang] || s.title?.[other] || "";
+  const title = inLang(s.title, ctx.lang);
   const editorial = s.style === "editorial";
   if (!list.length) {
     /* Only the merchant, in the designer, sees where the pictures will go */
@@ -2363,7 +2380,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
         {title && <Heading title={title} ctx={ctx} />}
         <div className={`grid ${dense ? "gap-x-3 gap-y-6" : ctx.compact ? "gap-x-6 gap-y-8" : "gap-8"}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {list.map((x, n) => {
-            const label = x.label?.[ctx.lang] || x.label?.[other] || "";
+            const label = inLang(x.label, ctx.lang);
             const body = (
               <div className={`group flex flex-col items-center ${dense ? "px-1" : "px-3"}`}>
                 <div className="aspect-square w-full overflow-hidden rounded-full" style={{ outline: `1px solid ${ringColor}`, outlineOffset: dense ? 4 : 8 }}>
@@ -2384,7 +2401,7 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
       {title && <Heading title={title} ctx={ctx} more={editorial} />}
       <div className={`grid ${dense ? "gap-3" : editorial ? "gap-5" : "gap-4"}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {list.map((x, n) => {
-          const label = x.label?.[ctx.lang] || x.label?.[other] || "";
+          const label = inLang(x.label, ctx.lang);
           const dark = x.chip === "dark";
           const body = (
             <div className={`group relative overflow-hidden bg-black/5 ${editorial ? `rounded-[4px] ${ctx.compact ? "h-[200px]" : "h-[260px]"}` : "aspect-[4/5] rounded-[var(--sf-r)]"}`}>
@@ -2418,10 +2435,16 @@ function Tiles({ s, ctx }: { s: Extract<SectionConfig, { type: "tiles" }>["setti
 
 /* ---------------- Promo banners: text and a button laid over a picture ---------------- */
 
+/* A banner title's size: the size he chose, made smaller only when the banner is too narrow for it (two or three side by
+   side, or a phone), so words are never cut at the edge or broken in the middle. `share` is how much of the banner's width
+   one big letter may take (cqi: the banner is a size container); a long title gets a little smaller still, so its lines stay
+   inside the banner's height too (60 letters at the full size rose over the banner's top). */
+const fitTitle = (px: number, share: number, title = "") => `min(${px}px, ${+(share * Math.min(1, Math.sqrt(24 / Math.max(1, title.length)))).toFixed(2)}cqi)`;
+const titleWrap: React.CSSProperties = { overflowWrap: "normal", wordBreak: "normal", hyphens: "manual" };
+
 function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["settings"]; ctx: Ctx }) {
   const imgLoad = useImgLoad();
   const list = s.items ?? [];
-  const other = ctx.lang === "ar" ? "en" : "ar";
   if (!list.length) {
     if (!ctx.design) return null;
     return (
@@ -2447,7 +2470,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
     <section className={section(ctx.compact)}>
       <div className="grid gap-5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {list.map((b, n) => {
-          const pickText = (v?: { en: string; ar: string }) => v?.[ctx.lang] || v?.[other] || "";
+          const pickText = (v?: { en: string; ar: string }) => inLang(v, ctx.lang);
           const title = pickText(b.title);
           const text = pickText(b.text);
           /* words with nowhere to go: no button (customers and the preview alike; the designer says so on the banner) */
@@ -2462,7 +2485,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
             // eslint-disable-next-line @next/next/no-img-element
             <img {...imgLoad} {...pictureProps(b.image, bannerSizes)} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" style={picStyle(b.pos)} />
           );
-          const shell = `relative isolate overflow-hidden rounded-[var(--sf-r)] ${sizeClass}`;
+          const shell = `relative isolate overflow-hidden rounded-[var(--sf-r)] [container-type:inline-size] ${sizeClass}`;
           /* no picture (or he removed his): the default Bastah look, in the store's own color, whatever theme is on */
           const plain = ctx.data.color || "#ae72ff";
           /* it fades into the Lavender tint #dcc6ff (it was the pale orange #fbd9bf, before that mint); bannerSurface in footerColors.ts mirrors this */
@@ -2489,7 +2512,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
             const pillStyle = { background: dark, color: b.accent ? onBtn(b.accent) : hex(ink) ? onColor(ink) : "#ffffff" };
             const pill = "mt-5 inline-flex w-fit items-center rounded-full px-5 py-2 text-sm font-bold transition hover:-translate-y-0.5";
             return (
-              <div key={n} className={`relative flex items-center justify-between gap-4 overflow-hidden ${ctx.compact ? "min-h-[220px] p-5" : "min-h-[300px] p-8"}`} style={{ background: cardBg, color: ink, ...surfaceInk(ctx, cardBg), border: `2px solid ${ink}`, borderRadius: "var(--sf-r2)", gridColumn: cardMode && !ctx.compact && list.length % 2 === 1 && n === list.length - 1 ? "1 / -1" : undefined }}>
+              <div key={n} className={`relative flex items-center justify-between gap-4 overflow-hidden [container-type:inline-size] ${ctx.compact ? "min-h-[220px] p-5" : "min-h-[300px] p-8"}`} style={{ background: cardBg, color: ink, ...surfaceInk(ctx, cardBg), border: `2px solid ${ink}`, borderRadius: "var(--sf-r2)", gridColumn: cardMode && !ctx.compact && list.length % 2 === 1 && n === list.length - 1 ? "1 / -1" : undefined }}>
                 {(() => {
                   const pics = [b.image, ...(b.images ?? [])].filter((x, k) => (k === 0 ? true : !!x));
                   /* Three or more pictures on a wide screen: some at the left end, the text in the middle, the rest at the right end */
@@ -2503,7 +2526,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                           <Say>{eyebrow}</Say>
                         </p>
                       )}
-                      {title && <h3 className="mt-1 font-extrabold leading-none" style={{ fontFamily: b.font && b.font !== "default" ? displayFamily[b.font] : "var(--sf-heading)", color: ownC(b.titleColor) || ink, fontSize: scaled(b.titleSize ?? 64, ctx.compact) , ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
+                      {title && <h3 className="mt-1 font-extrabold leading-none" style={{ fontFamily: b.font && b.font !== "default" ? displayFamily[b.font] : "var(--sf-heading)", color: ownC(b.titleColor) || ink, fontSize: fitTitle(scaled(b.titleSize ?? 64, ctx.compact), 9, title), ...titleWrap, ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
                       {text && <p className="mt-2 leading-relaxed" style={{ color: ownC(b.textColor) || ink, fontSize: b.textSize ?? 15, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined , ...tx(b.styles?.text) }}><Say>{text}</Say></p>}
                       {button &&
                         (go ? (
@@ -2583,7 +2606,7 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
                 >
                   {eyebrow && <p className="text-xs tracking-wide" style={{ fontFamily: small, color: ownC(b.eyebrowColor) || (b.accent && !ownC(b.accent) ? "inherit" : accentWords), fontSize: b.textSize ? Math.round(b.textSize * 0.8) : b.textFont && b.textFont !== "default" ? 20 : undefined , ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
                   {title && (
-                    <h3 className="mt-1 leading-tight" style={{ fontFamily: family, fontWeight: 700, color: ownC(b.titleColor) || "inherit", fontSize: scaled(b.titleSize ?? 84, ctx.compact) , ...tx(b.styles?.title) }}>
+                    <h3 className="mt-1 leading-tight" style={{ fontFamily: family, fontWeight: 700, color: ownC(b.titleColor) || "inherit", fontSize: fitTitle(scaled(b.titleSize ?? 84, ctx.compact), 10, title), ...titleWrap, ...tx(b.styles?.title) }}>
                       <Say>{title}</Say>
                     </h3>
                   )}
@@ -2614,8 +2637,9 @@ function Banners({ s, ctx }: { s: Extract<SectionConfig, { type: "banners" }>["s
               {photo}
               <span aria-hidden className={`absolute inset-0 -z-10 ${middle ? "bg-black/40" : "bg-gradient-to-t from-black/65 via-black/15 to-transparent"}`} />
               <div className={`flex h-full flex-col p-6 ${middle ? "items-center justify-center text-center" : "justify-end"}`} style={{ color: words }}>
-                {middle && eyebrow && <p className={`mb-2 font-bold drop-shadow ${/[؀-ۿ]/.test(eyebrow) ? "" : "uppercase tracking-[0.18em]"}`} style={{ color: ownC(b.eyebrowColor) || "inherit", fontSize: b.eyebrowSize ? scaled(b.eyebrowSize, ctx.compact) : 13, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
-                {title && <h3 className="font-extrabold leading-tight drop-shadow" style={{ fontFamily: displayFamily[b.font ?? "default"], color: ownC(b.titleColor) || "inherit", fontSize: scaled(b.titleSize ?? 84, ctx.compact) , ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
+                {/* the small line above the title, in every text place (it showed only in the middle before) */}
+                {eyebrow && <p className={`mb-2 font-bold drop-shadow ${/[؀-ۿ]/.test(eyebrow) ? "" : "uppercase tracking-[0.18em]"}`} style={{ color: ownC(b.eyebrowColor) || "inherit", fontSize: b.eyebrowSize ? scaled(b.eyebrowSize, ctx.compact) : 13, fontFamily: b.textFont && b.textFont !== "default" ? displayFamily[b.textFont] : undefined, ...tx(b.styles?.eyebrow) }}><Say>{eyebrow}</Say></p>}
+                {title && <h3 className="font-extrabold leading-tight drop-shadow" style={{ fontFamily: displayFamily[b.font ?? "default"], color: ownC(b.titleColor) || "inherit", fontSize: fitTitle(scaled(b.titleSize ?? 84, ctx.compact), 13, title), ...titleWrap, ...tx(b.styles?.title) }}><Say>{title}</Say></h3>}
                 {text && <p className={`mt-1.5 max-w-[85%] text-sm leading-relaxed opacity-90 ${middle ? "drop-shadow" : ""}`}><Say>{text}</Say></p>}
                 {button &&
                   (go ? (
@@ -2749,7 +2773,7 @@ function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["s
     if (!ctx.design) return null;
     return (
       <section className={section(ctx.compact)}>
-        <Heading title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]} ctx={ctx} />
+        <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} />
         <DesignEmpty ctx={ctx} quote hint={ctx.lang === "ar" ? "أضف آراء عملائك من إعدادات هذا القسم" : "Add your customers' reviews in this section's settings"} />
       </section>
     );
@@ -2765,7 +2789,7 @@ function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["s
   return (
     <section className={section(ctx.compact)}>
       <Heading
-        title={s.title[ctx.lang] || s.title[ctx.lang === "ar" ? "en" : "ar"]}
+        title={inLang(s.title, ctx.lang)}
         ctx={ctx}
         right={shown.length > (ctx.compact ? 1 : 3) && (
           <div className="flex gap-2">
@@ -2807,9 +2831,8 @@ function Reviews({ s, ctx }: { s: Extract<SectionConfig, { type: "reviews" }>["s
 
 /** A free-text block: a title and a few paragraphs the merchant writes himself. */
 function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "text" }>["settings"]; ctx: Ctx }) {
-  const other = ctx.lang === "ar" ? "en" : "ar";
-  const title = s.title[ctx.lang] || s.title[other];
-  const body = s.body[ctx.lang] || s.body[other];
+  const title = inLang(s.title, ctx.lang);
+  const body = inLang(s.body, ctx.lang);
   /* with no words at all the store skips it; the designer keeps both places, each with its faint hint, so it can still be clicked */
   const empty = !title?.trim() && !body?.trim();
   if (empty && !ctx.design) return null;
@@ -2819,7 +2842,7 @@ function TextBlock({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { typ
   const col = (k: "title" | "body" | "eyebrow" | "button") => s.colors?.[k] || undefined;
   /* The statement: a small Latin line, a big title, a line of text, a button and a row of short promises, all in the middle */
   if (s.style === "statement") {
-    const pick = (b?: { en: string; ar: string }) => b?.[ctx.lang] || b?.[other] || "";
+    const pick = (b?: { en: string; ar: string }) => inLang(b, ctx.lang);
     const eyebrow = pick(s.eyebrow);
     /* words with nowhere to go: no button (customers and the preview alike; the designer says so on the button) */
     const button = s.link?.trim() ? pick(s.button) : "";
@@ -2904,7 +2927,7 @@ function Featured({ s, ctx }: { s: Extract<SectionConfig, { type: "featured" }>[
   return (
     <section className={section(ctx.compact)}>
       <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} more={more || !!ctx.design} onMore={() => setAll(true)} />
-      <Grid items={items} ctx={ctx} columns={4} />
+      <Grid items={items} ctx={ctx} columns={4} look={s} />
     </section>
   );
 }
@@ -2934,7 +2957,7 @@ function Discounts({ s, ctx }: { s: Extract<SectionConfig, { type: "discounts" }
       <div className="rounded-[var(--sf-r)] p-5" style={{ background: "color-mix(in srgb, var(--sf-primary) 8%, var(--sf-bg))" }}>
         <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} more={more || !!ctx.design} onMore={() => setAll(true)} />
         <CardBehind.Provider value={dealsBox(ctx)}>
-          <Grid items={items} ctx={ctx} columns={4} />
+          <Grid items={items} ctx={ctx} columns={4} look={s} />
         </CardBehind.Provider>
       </div>
     </section>
@@ -2957,7 +2980,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
   const all = chosen?.length ? chosen : ctx.data.products;
   /* He chose how many products the section holds; they sit in one row that slides when there are more than fit */
   const items = s.limit ? all.slice(0, s.limit) : all;
-  const cols = ctx.compact ? 2 : s.columns;
+  const cols = rowCols(ctx, s, s.columns);
   const railCtl = useRail(items.length, cols, ctx);
   /* in the designer only: why the grid shows something else than his choice */
   const note = !ctx.design || !narrowed || !ctx.data.products.length ? "" : ctx.data.isDemo
@@ -2968,7 +2991,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
 
   return (
     <section className={section(ctx.compact)}>
-      <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} right={items.length > cols ? railCtl.arrows : null} />
+      <Heading title={inLang(s.title, ctx.lang)} ctx={ctx} right={items.length > cols && s.arrange !== "rows" ? railCtl.arrows : null} />
       {note && (
         <p className="mb-4 rounded-xl border-2 border-dashed px-4 py-3 text-center text-sm font-semibold text-[var(--sf-primarytext,var(--sf-primary))]" style={{ borderColor: "color-mix(in srgb, var(--sf-primary) 35%, transparent)" }}>
           {note}
@@ -2976,7 +2999,7 @@ function Products({ s, ctx }: { s: Extract<SectionConfig, { type: "products" }>[
       )}
 
       {items.length ? (
-        <Grid items={items} ctx={ctx} columns={s.columns} rail={railCtl} />
+        <Grid items={items} ctx={ctx} columns={s.columns} rail={railCtl} look={s} />
       ) : (
         <div className="grid place-items-center py-16 text-center">
           <span className="grid h-24 w-24 place-items-center rounded-full" style={onTint(ctx, 9)}>
@@ -3015,19 +3038,19 @@ export const ownWords = (ctx: Ctx, k: TextKey) => ctx.config.texts[k]?.[ctx.lang
 
 /** What a search found, at the top of the store in place of its home page: a title with the search, how many products,
     every product found in a grid, and a way to clear it (the home page comes back as it was). */
-export function SearchResults({ query, items, ctx, onClear }: { query: string; items: StoreProduct[]; ctx: Ctx; onClear: () => void }) {
+export function SearchResults({ query, items, ctx, onClear, tools }: { query: string; items: StoreProduct[]; ctx: Ctx; onClear: () => void; tools?: CategoryPageConfig }) {
   const t = searchCopy[ctx.lang];
   const q = query.trim();
   /* nothing found: the merchant's own words (the designer's search page), else the store's */
   const none = ownWords(ctx, "searchNone") || t.none(q);
-  const cols = ctx.compact ? 2 : 4;
   const clearBtn = "inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sf-primary)]";
   return (
     <section data-search-results aria-label={t.results(q)} className={section(ctx.compact)}>
       <Heading title={t.results(q)} ctx={ctx} />
       <div className="-mt-2 mb-5 flex flex-wrap items-center justify-between gap-3">
         {/* read out as he types: how many he found, or that nothing matches */}
-        <p role="status" className={items.length ? "text-sm font-semibold text-sf-text/65" : "sr-only"}>{items.length ? productCount(items.length, ctx.lang) : none}</p>
+        {/* with results, the count is the filters' line below («2 من 9» while they narrow them) */}
+        {items.length ? <span /> : <p role="status" className="sr-only">{none}</p>}
         {items.length > 0 && (
           <button type="button" onClick={onClear} className={`${clearBtn} ring-1 ring-black/[0.12] hover:ring-black/30`}>
             {icons.close}
@@ -3036,12 +3059,17 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
         )}
       </div>
       {items.length ? (
-        /* one or two results sit in the middle of the row, like every short row of cards */
-        <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
-          {items.map((p) => (
-            <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
-          ))}
-        </div>
+        /* the same filters and sorting as a category page (ShopFilters.tsx); one or two results sit in the middle of the
+           row, like every short row of cards */
+        <ShopTools key={ctx.lang} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={null} cfg={tools} keepAs={ctx.design ? undefined : `q:${ctx.lang}:${q}`}>
+          {(shown, n) => (
+            <div {...shopRows(categoryPageOf(tools).rows, shown.length, n, ctx.compact ? 12 : 20)}>
+              {shown.map((p) => (
+                <ProductCard key={p.id} p={p} ctx={ctx} cols={n} />
+              ))}
+            </div>
+          )}
+        </ShopTools>
       ) : (
         <div className="grid place-items-center py-14 text-center">
           <span className="grid h-24 w-24 place-items-center rounded-full" style={onTint(ctx, 9)}>
@@ -3057,10 +3085,16 @@ export function SearchResults({ query, items, ctx, onClear }: { query: string; i
   );
 }
 
+/* The products of a category page or of the search: a short row in the middle (cardRows), or from the start when the
+   merchant chose so (Category page in the designer) */
+const shopRows = (rows: "center" | "start", count: number, cols: number, gap: number) =>
+  rows === "start" ? { className: "grid", style: { gap, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } as React.CSSProperties } : cardRows(count, cols, gap);
+
 /** A category of the store on its own page (its address: ?category=<name>): the way back to the store, the category's
-    name as the heading, how many products it has, and its products (every product in it, in the store's order). */
-export function CategoryPage({ name, items, ctx, onBack }: { name: string; items: StoreProduct[]; ctx: Ctx; onBack: () => void }) {
-  const cols = ctx.compact ? 2 : 4;
+    name as the heading, how many products it has, and its products (every product in it, in the store's order), with
+    the shopper's filters and sorting the merchant turned on (ShopFilters.tsx; `tools`: the design's categoryPage). */
+export function CategoryPage({ name, items, ctx, onBack, tools }: { name: string; items: StoreProduct[]; ctx: Ctx; onBack: () => void; tools?: CategoryPageConfig }) {
+  const cp = categoryPageOf(tools);
   return (
     <section data-category-page aria-label={name} className={section(ctx.compact)}>
       <button type="button" onClick={onBack} className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[var(--sf-accenttext,var(--sf-accent))] hover:underline">
@@ -3068,16 +3102,25 @@ export function CategoryPage({ name, items, ctx, onBack }: { name: string; items
         {ownWords(ctx, "back") || (ctx.lang === "ar" ? "العودة إلى المتجر" : "Back to the store")}
       </button>
       {/* the page's own title: the one heading of the first level on it */}
-      <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:anywhere] ${ctx.compact ? "text-3xl" : "text-5xl"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+      {/* its size and place as he set them (Category page in the designer), else the theme's; smaller on a phone */}
+      {/* a big size never splits a word on a narrow screen: it shrinks to the store's width first (the store is a size
+          container, so 100cqw is its width), and only a word too long even then breaks */}
+      <h1 className={`mb-2 font-extrabold leading-tight text-[var(--sf-title)] [overflow-wrap:break-word] ${cp.titleSize ? "" : ctx.compact ? "text-3xl" : "text-5xl"} ${cp.titleAlign === "center" ? "text-center" : ""}`} style={{ fontFamily: "var(--sf-heading)", ...(cp.titleSize ? { fontSize: `min(${scaled(cp.titleSize, ctx.compact)}px, 12cqw)` } : {}) }}>
         <bdi>{name}</bdi>
       </h1>
-      <p className="mb-6 text-sm font-semibold text-sf-text/65">{items.length ? productCount(items.length, ctx.lang) : ownWords(ctx, "catEmpty") || (ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now.")}</p>
-      {items.length > 0 && (
-        <div {...cardRows(items.length, cols, ctx.compact ? 12 : 20)}>
-          {items.map((p) => (
-            <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
-          ))}
-        </div>
+      {items.length ? (
+        /* a new category (or language) starts with nothing picked */
+        <ShopTools key={`${name}|${ctx.lang}`} items={items} lang={ctx.lang} compact={ctx.compact} pageCat={name} cfg={tools} keepAs={ctx.design ? undefined : `cat:${ctx.lang}:${name}`}>
+          {(shown, cols) => (
+            <div {...shopRows(cp.rows, shown.length, cols, ctx.compact ? 12 : 20)}>
+              {shown.map((p) => (
+                <ProductCard key={p.id} p={p} ctx={ctx} cols={cols} />
+              ))}
+            </div>
+          )}
+        </ShopTools>
+      ) : (
+        <p className="mb-6 text-sm font-semibold text-sf-text/65">{ownWords(ctx, "catEmpty") || (ctx.lang === "ar" ? "لا توجد منتجات في هذا التصنيف حاليًا." : "There are no products in this category right now.")}</p>
       )}
     </section>
   );
@@ -3085,9 +3128,19 @@ export function CategoryPage({ name, items, ctx, onBack }: { name: string; items
 
 /* ---------------- Notes ribbon: a dark strip of short words ---------------- */
 
+/* The words strip: the words slide across in one line, over and over (stopping while the mouse is over it), the way the add
+   list promises; or they stand still, wrapping onto more lines if needed. Its size is his (big words for a bold band). */
+const RIBBON_SIZE = 18;
 function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["settings"]; ctx: Ctx }) {
-  const other = ctx.lang === "ar" ? "en" : "ar";
   const words = ribbonWords(s.items ?? [], ctx.lang, ctx.sells);
+  const [still, setStill] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const on = () => setStill(q.matches);
+    on();
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
   if (!words.length) {
     if (!ctx.design) return null;
     return (
@@ -3098,10 +3151,45 @@ function Ribbon({ s, ctx }: { s: Extract<SectionConfig, { type: "ribbon" }>["set
       </section>
     );
   }
+  const own = s.size ?? RIBBON_SIZE;
+  /* a phone shows big words a little smaller, like the other big titles */
+  const size = ctx.compact ? (own > 24 ? Math.round(own * 0.6) : Math.max(13, own - 3)) : own;
+  const pad = ctx.compact ? "px-4 py-3" : size > 40 ? "px-8 py-7" : "px-8 py-5";
+  const moving = s.motion !== "still" && !still;
+  /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
+  const color = legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background));
+  const look: React.CSSProperties = { fontFamily: "var(--sf-heading)", fontSize: size, lineHeight: 1.25 };
+  if (moving) {
+    const chars = words.reduce((n, w) => n + w.length + 3, 0);
+    const pace = { slow: 1.6, normal: 1, fast: 0.6 }[s.speed ?? "normal"];
+    /* enough copies to fill a wide screen; each half is the same, so sliding by half starts over without a jump. Big words
+       take longer, so they pass at the same pace as small ones */
+    const reps = Math.max(2, Math.ceil(60 / Math.max(1, chars)));
+    const half = (k: string) => (
+      /* each half reads in the store's direction (word 1 then word 2 from the right in Arabic); the halves sit side by side */
+      <div key={k} dir={ctx.lang === "ar" ? "rtl" : "ltr"} className="flex shrink-0 items-center" aria-hidden={k !== "a"}>
+        {Array.from({ length: reps }, (_, r) => words.map((w, i) => (
+          <span key={`${r}-${i}`} className="flex items-center whitespace-nowrap">
+            <span className="px-[0.75em]"><Say>{w}</Say></span>
+            <span aria-hidden className="opacity-50">✦</span>
+          </span>
+        )))}
+      </div>
+    );
+    return (
+      <section style={{ ...bleed(), background: s.background, color }}>
+        <div dir="ltr" className={`dk-ticker overflow-hidden tracking-[0.06em] ${ctx.compact ? "py-3" : size > 40 ? "py-7" : "py-5"}`} style={look}>
+          <div className={`dk-marquee flex w-max ${ctx.lang === "ar" ? "dk-marquee-rev" : ""}`} style={{ "--dk-d": `${Math.round(Math.max(14, chars * reps * 0.45 * Math.max(1, size / RIBBON_SIZE)) * pace)}s` } as React.CSSProperties}>
+            {half("a")}
+            {half("b")}
+          </div>
+        </div>
+      </section>
+    );
+  }
   return (
-    /* his words color where it reads on the band (or on the page, with no band color), else the page text's rule picks one */
-    <section style={{ ...bleed(), background: s.background, color: legibleOn(s.color || (s.background ? onColor(fillColors(s.background)[0] ?? s.background) : ctx.config.theme.text || "#1c1a17"), s.background || ctx.config.theme.background, inkFor(ctx, s.background || ctx.config.theme.background)) }}>
-      <div className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 tracking-[0.06em] ${ctx.compact ? "px-4 py-3 text-[15px]" : "px-8 py-5 text-[18px]"}`} style={{ fontFamily: "var(--sf-heading)" }}>
+    <section style={{ ...bleed(), background: s.background, color }}>
+      <div className={`flex flex-wrap items-center justify-center gap-x-6 gap-y-2 tracking-[0.06em] ${pad}`} style={look}>
         {words.map((w, i) => (
           <Fragment key={i}>
             {i > 0 && <span aria-hidden className="opacity-50">✦</span>}
@@ -3123,10 +3211,9 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
   const [dragI, setDragI] = useState<number | null>(null);
   const [off, setOff] = useState({ x: 0, y: 0 });
   const canDrag = !!ctx.design?.reorderChips;
-  const other = ctx.lang === "ar" ? "en" : "ar";
   /* a chip shows with words and somewhere to go (customers and the preview alike; the designer says so on the chip); `at`
      is its place in his list, so dragging one in the preview moves the right one */
-  const items = (s.items ?? []).map((x, at) => ({ ...x, at })).filter((x) => (x.label[ctx.lang] || x.label[other] || "").trim() && x.link?.trim());
+  const items = (s.items ?? []).map((x, at) => ({ ...x, at })).filter((x) => inLang(x.label, ctx.lang).trim() && x.link?.trim());
   if (!items.length) {
     if (!ctx.design) return null;
     return (
@@ -3191,6 +3278,8 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
             onClick={(e) => go(e, x.link, x.label)}
             ref={(el) => { refs.current[i] = el; }}
             onDragStart={(e) => e.preventDefault()}
+            /* dragged to another place in its row, never moved freely (that left it lying on top of another button) */
+            data-reorder=""
             onPointerDown={(e) => {
               if (!canDrag || e.button !== 0) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -3237,7 +3326,7 @@ function Chips({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { type: "
             /* the chip's words (and border) in the page text color where it reads on the chip's color, else the rule picks one */
             style={{ borderRadius: "var(--sf-pill)", background: x.color, ...surfaceInk(ctx, x.color || ctx.config.theme.background), ...(stopsOf(x.color || ctx.config.theme.background).length ? { borderColor: inkFor(ctx, x.color || ctx.config.theme.background) } : {}), transform: dragI === i ? `translate(${off.x}px, ${off.y}px) rotate(${tilt[i % tilt.length]}deg) scale(1.06)` : `rotate(${tilt[i % tilt.length]}deg)`, zIndex: dragI === i ? 30 : undefined, boxShadow: dragI === i ? "0 10px 24px rgba(0,0,0,0.25)" : undefined, position: dragI === i ? "relative" : undefined }}
           >
-            <Say>{x.label[ctx.lang] || x.label[other]}</Say>
+            <Say>{inLang(x.label, ctx.lang)}</Say>
           </a>
         ))}
       </div>
@@ -3256,6 +3345,9 @@ const SIGNUP_TIMEOUT = 15_000;
 const signupWords = {
   en: {
     sending: "Sending…",
+    /* the button and the box when he emptied their words: Bastah's own, in the visitor's language */
+    button: "Subscribe",
+    placeholder: "Your email",
     error: "We couldn't sign you up. Check your connection and try again.",
     slow: "Too many tries. Wait a few minutes and try again.",
     closed: "This store isn't taking sign-ups right now.",
@@ -3264,6 +3356,8 @@ const signupWords = {
   },
   ar: {
     sending: "جارٍ الإرسال…",
+    button: "اشترك",
+    placeholder: "بريدك الإلكتروني",
     error: "تعذّر تسجيل اشتراكك. تأكّد من اتصالك وحاول مرة أخرى.",
     slow: "محاولات كثيرة. انتظر بضع دقائق ثم حاول مرة أخرى.",
     closed: "هذا المتجر لا يستقبل اشتراكات حاليًا.",
@@ -3288,8 +3382,7 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   const spots = useSpots();
   const popEdited = !!ctx.design && s.after === "popup" && spots.some((x) => x.key === `sec:${id}:popup`);
   const l = ctx.lang;
-  const other = l === "ar" ? "en" : "ar";
-  const pick = (b?: { en: string; ar: string }) => b?.[l] || b?.[other] || "";
+  const pick = (b?: { en: string; ar: string }) => inLang(b, l);
   const pp = s.popup;
   const popTitle = pick(pp?.title) || (l === "ar" ? "شكرًا لانضمامك!" : "You are in!");
   const popText = pick(pp?.text) || pick(s.thanks);
@@ -3300,14 +3393,17 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
   const at = accent ? title.indexOf(accent) : -1;
   /* its words: white or dark for his band color; with no band color they sit on the page, in the page's text color */
   const nlBg = s.background || ctx.config.theme.background;
-  const on = s.background ? (onColor(fillColors(s.background)[0] ?? s.background) === "#ffffff" ? "#ffffff" : "#1c1a17") : inkFor(ctx, nlBg);
+  /* inside the footer with no band color: the footer's own words and store color (it sets them readable on its background) */
+  const inFooter = useContext(InFooter);
+  const bare = inFooter && !s.background;
+  const on = s.background ? (onColor(fillColors(s.background)[0] ?? s.background) === "#ffffff" ? "#ffffff" : "#1c1a17") : bare ? "var(--sf-text)" : inkFor(ctx, nlBg);
   /* his accent where it reads on the band (or the page), else the words' color */
-  const accentInk = s.accent ? legibleOn(s.accent, nlBg, on) : undefined;
+  const accentInk = s.accent ? (bare ? "var(--sf-primary)" : legibleOn(s.accent, nlBg, on)) : undefined;
   /* the text on a button: white on a dark button color, dark otherwise (and when the color is not one we can read) */
   const textOn = (fill?: string) => (fill && /#[0-9a-f]{6}/i.test(fill) && onColor(fill) === "#ffffff" ? "#ffffff" : "#1c1a17");
   return (
-    <section className={`relative ${section(ctx.compact)}`}>
-      <div className={`flex gap-6 ${ctx.compact ? "flex-col p-6" : "items-center justify-between px-10 py-8"}`} style={{ background: s.background, color: on, borderRadius: "var(--sf-r2)" }}>
+    <section className={`relative ${inFooter ? (ctx.compact ? "px-4 pt-8" : "px-8 pt-10") : section(ctx.compact)}`}>
+      <div className={`flex gap-6 ${ctx.compact ? `flex-col ${bare ? "py-2" : "p-6"}` : `items-center justify-between ${bare ? "py-2" : "px-10 py-8"}`}`} style={{ background: s.background, color: on, borderRadius: "var(--sf-r2)" }}>
         <div className="min-w-0">
           <Pick ctx={ctx} id={id} field="title" block>
             <h2 className="font-extrabold leading-tight" style={{ fontFamily: "var(--sf-heading)", fontSize: scaled(36, ctx.compact) }}>
@@ -3402,13 +3498,13 @@ function Newsletter({ id, s, ctx }: { id: string; s: Extract<SectionConfig, { ty
               }}
               maxLength={120}
               aria-invalid={bad}
-              placeholder={pick(s.placeholder)}
-              aria-label={pick(s.placeholder)}
+              placeholder={pick(s.placeholder) || signupWords[l].placeholder}
+              aria-label={pick(s.placeholder) || signupWords[l].placeholder}
               className="h-12 min-w-0 flex-1 rounded-full bg-white px-5 text-sm text-[#1c1a17] outline-none placeholder:text-[#1c1a17]/50"
             />
             {/* the button text is dark or white, whichever reads on his button color (a gradient is judged by its first color) */}
             <button type="submit" disabled={sending} aria-busy={sending} className="h-12 shrink-0 rounded-full px-6 text-sm font-extrabold transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0" style={{ background: s.buttonColor, color: textOn(s.buttonColor) }}>
-              {sending ? signupWords[l].sending : <Say>{pick(s.button)}</Say>}
+              {sending ? signupWords[l].sending : <Say>{pick(s.button) || signupWords[l].button}</Say>}
             </button>
             {bad && <p role="alert" className="w-full text-xs font-semibold">{l === "ar" ? "اكتب بريدًا إلكترونيًا صحيحًا، مثل name@example.com" : "Enter a valid email, like name@example.com"}</p>}
             {note && note !== "preview" && note !== "already" && <p role="alert" className="w-full text-xs font-semibold">{signupWords[l][note]}</p>}
@@ -3534,8 +3630,7 @@ function discountItems(s: Settings<"discounts">, data: PartData, all = false): S
     perk about paying shows only with a way to pay on, one about delivery only when it delivers). */
 export function emptyForCustomers(sec: SectionConfig, data: PartData, lang: Lang, sells: Sells): boolean {
   if (!sec.visible) return true;
-  const other: Lang = lang === "ar" ? "en" : "ar";
-  const said = (x?: Partial<Record<Lang, string>>) => !!(x?.[lang] || x?.[other] || "").trim();
+  const said = (x?: Partial<Record<Lang, string>>) => !!inLang(x, lang).trim();
   switch (sec.type) {
     case "perks": {
       const line = perkLineWith(sells);
@@ -3574,9 +3669,19 @@ const sectionNames = {
 
 /** One section of the page. first: it is the first section shown, so its pictures load first (fetchPriority high) and
     pictures of the later sections wait until they come near the screen (StorefrontTheme.tsx passes it) */
-export function renderSection(s: SectionConfig, ctx: Ctx, first = false) {
+export function renderSection(s: SectionConfig, ctx: Ctx, first = false, /* the home page's sections: a sign-up he put inside the footer is drawn there (footerSignups), not here */ home = false) {
   if (!s.visible) return null;
+  if (home && s.type === "newsletter" && s.settings.inFooter) return null;
   return <SectionView key={s.id} s={s} ctx={ctx} first={first} />;
+}
+
+/* whether the block is drawn inside the footer (a sign-up he put there): it takes the footer's colors */
+const InFooter = createContext(false);
+/** The sign-ups he put inside the footer (Newsletter «داخل تذييل الصفحة»), drawn at the top of the footer on every page */
+export function footerSignups(sections: SectionConfig[], ctx: Ctx): React.ReactNode {
+  const list = sections.filter((s) => s.visible && s.type === "newsletter" && s.settings.inFooter);
+  if (!list.length) return null;
+  return <InFooter.Provider value={true}>{list.map((s) => <SectionView key={s.id} s={s} ctx={ctx} first={false} />)}</InFooter.Provider>;
 }
 
 /* whether the section being drawn is the first one shown on the page (renderSection) */
@@ -3623,15 +3728,31 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
     }
   })();
   return (
-    <Movers id={s.id} moves={s.moves} pics={s.pics} subFont={s.subFont} design={ctx.design} lang={ctx.lang} flat={s.type === "hero"}>
+    <Movers id={s.id} moves={s.type === "chips" ? rowMoves(s.moves) : s.moves} pics={s.pics} subFont={s.subFont} design={ctx.design} lang={ctx.lang} flat={s.type === "hero"}>
       <Selectable id={s.id} name={sectionNames[ctx.lang][s.type]} ctx={ctx}>
         <FirstSection.Provider value={first}>
-          <SectionTitleLook.Provider value={s.titleLook}>{inner}</SectionTitleLook.Provider>
+          <SectionTitleLook.Provider value={s.titleLook}>
+            {s.bg && stopsOf(s.bg).length ? (
+              /* his background for the whole block (Section background), reaching the browser's edges like the other bands; the
+                 words inside take colors that read on it, and flat cards sit on it */
+              <section data-band style={{ ...bleed("0px"), background: s.bg, ...surfaceInk(ctx, s.bg), ["--sf-bg" as string]: stopsOf(s.bg)[0] }}>
+                <CardBehind.Provider value={s.bg}>{inner}</CardBehind.Provider>
+              </section>
+            ) : inner}
+          </SectionTitleLook.Provider>
         </FirstSection.Provider>
       </Selectable>
     </Movers>
   );
 });
+
+/** The colored buttons keep to their row: a free move saved for one of them before (it left that button on top of another,
+    also on the live store) is left out, so the row lines up again. */
+function rowMoves(moves?: SectionMoves): SectionMoves | undefined {
+  if (!moves) return moves;
+  const kept = Object.fromEntries(Object.entries(moves).filter(([k]) => !k.startsWith("btn:"))) as SectionMoves;
+  return Object.keys(kept).length ? kept : undefined;
+}
 
 /* What can be moved, by kind: a picture made of several pieces that moves as one (marked data-move, like the hero's
    cards), one card of such a group (data-move-item, once he has gone into the group), titles, lines of text, pictures
@@ -3771,7 +3892,7 @@ function Movers({ id, moves, pics, subFont, design, lang, flat, children }: { id
     }
     const hit = (isIn ? target.closest("[data-move-item]") : group ?? target.closest(MOVE_ALL)) as HTMLElement | null;
     /* the colored buttons of a row are dragged to another place in their row instead */
-    if (!hit || !el.contains(hit) || hit.closest("[draggable=true]")) return;
+    if (!hit || !el.contains(hit) || hit.closest("[draggable=true], [data-reorder]")) return;
     const key = moveKey(el, hit);
     const t = key && moveTarget(el, key);
     if (!key || !t) return;

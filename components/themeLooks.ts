@@ -9,7 +9,7 @@
    statement text and the ornament titles came with a jewelry theme removed on 2026-10-28: no theme offers them any more,
    but a design that already uses one keeps it; the designer no longer offers them. */
 
-import { defaultConfig, relinkPages, type PageRef, type StorefrontConfig } from "./storefront/config";
+import { categoryLook, defaultConfig, relinkPages, withCategoryLook, type PageRef, type StorefrontConfig } from "./storefront/config";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -35,6 +35,8 @@ export function withLookOf(cur: Partial<StorefrontConfig>, base: Partial<Storefr
       cards: b.cards,
       cart: b.cart ?? c.cart,
       productPage: b.productPage ?? c.productPage,
+      /* the base's category title and rows (none: the plain ones), his own filters and sorting */
+      categoryPage: withCategoryLook(c.categoryPage, categoryLook(base.categoryPage) ?? {}),
       nav: { ...b.nav, links: c.nav?.links?.length ? c.nav.links : b.nav?.links ?? [] },
       header: { ...c.header, ...b.header, showLanguage: c.header?.showLanguage ?? false },
       identity: { ...c.identity, showLogo: b.identity?.showLogo ?? c.identity.showLogo, align: b.identity?.align ?? c.identity.align, nameFont: b.identity?.nameFont, nameColor: b.identity?.nameColor },

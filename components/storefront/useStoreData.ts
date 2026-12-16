@@ -209,7 +209,7 @@ export { OTHER_CATEGORY, categoriesOf, inCategory, matchCategory, withOtherCateg
 /* `visitor`: the public store (app/[slug]), built from what the server sent instead of this browser's storage. Its
    name and phone then never fall back to the signed-in account's own (that would be the visitor's account). */
 function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = null, legal?: PublicSettings["store_legal_templates"]): StoreData {
-  const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
+  const setup = visitor ? visitor.setup : read<{ name?: string; description?: string; descriptionEn?: string; color?: string; phone?: string; whatsapp?: string; slug?: string; logo?: string; pickup?: unknown }>("seen-setup");
   /* Only products with a real id, each id once (a damaged list must not break the store or sell twice) */
   const seen = new Set<number>();
   const list = visitor ? visitor.products.filter((p): p is Record<string, unknown> => !!p && typeof p === "object") : savedList("seen-products");
@@ -231,17 +231,22 @@ function build(lang: Lang, sample: boolean, visitor: PublicStoreOpen | null = nu
   };
   const everyPage = ((visitor ? visitor.pages ?? (legal ? starterLegalPages(legal) : starterPages()) : own()) as ShowPage[]).filter((p) => pagesScope() !== "seen-pages" || p.id < 9100 || p.id >= 9300);
   const allPages = everyPage.filter((p) => p.published);
-  const pages = allPages.filter((p) => p.footer).map((p) => ({ id: p.id, title: p.title[lang] || p.title[other] }));
+  /* A page's title and text in the language shown only: his page with no title in this language has no link in the footer,
+     and an emptied text shows nothing, never the other language's words (owner, 17 Dec 2026). A policy Bastah writes for
+     him (Diwan's templates, `auto`) still shows the other language where Bastah wrote only one. */
+  const say = (p: ShowPage, b: Partial<Bi> | undefined) => b?.[lang]?.trim() || (p.auto === true ? b?.[other]?.trim() || "" : "");
+  const pages = allPages.filter((p) => p.footer && say(p, p.title)).map((p) => ({ id: p.id, title: say(p, p.title) }));
   const pageOf = (p: ShowPage) => {
-    /* the formatted text of the language shown, else of the other language when this one has no text at all */
-    const rich = p.content?.[lang] ? p.rich?.[lang] : p.rich?.[lang] ?? p.rich?.[other];
-    return { id: p.id, title: p.title[lang] || p.title[other], content: p.content?.[lang] || p.content?.[other] || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [] };
+    /* the formatted text of the language shown (a Bastah policy: else of the other one when this one has no text at all) */
+    const rich = p.content?.[lang] ? p.rich?.[lang] : p.auto === true ? p.rich?.[lang] ?? p.rich?.[other] : p.rich?.[lang];
+    return { id: p.id, title: say(p, p.title), content: p.content?.[lang] || (p.auto === true ? p.content?.[other] : "") || "", ...(rich?.length ? { rich } : {}), sections: Array.isArray(p.sections) ? p.sections : [] };
   };
   const pageList = allPages.map(pageOf);
 
   return {
     name: setup?.name?.trim() || defaultStoreName(lang),
-    description: setup?.description?.trim() || "",
+    /* the description of the language shown: an English store without an English description shows none */
+    description: (lang === "en" ? setup?.descriptionEn : setup?.description)?.trim() || "",
     color: setup?.color || "#ae72ff",
     /* the phone is optional once the contact step is answered (it has a WhatsApp then): empty stays empty */
     phone: (() => {

@@ -38,6 +38,33 @@ export const pageWords: Record<"en" | "ar", Record<"back" | "catEmpty" | "search
   },
 };
 
+/* The filters a shopper can use on a category page and the search results, and the ways to sort them (filters.ts) */
+export const FILTER_KEYS = ["price", "stock", "size", "colour", "category"] as const;
+export type FilterKey = (typeof FILTER_KEYS)[number];
+/* "store": the store's own order (his products list); "newest": the products added last first */
+export const SORT_KEYS = ["store", "newest", "priceUp", "priceDown"] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+/* What the merchant chose in the designer: filters on or off, sorting on or off, and which filters show */
+/* titleSize: the category's title in px (none: the theme's), titleAlign: where it sits, rows: where a row with fewer
+   products than it holds sits (none: in the middle, like every short row of cards; "start": from the start, like a list) */
+export type CategoryPageConfig = { filters?: boolean; sort?: boolean; show?: FilterKey[]; titleSize?: number; titleAlign?: "start" | "center"; rows?: "center" | "start" };
+/* The parts of the category page that are its look (a theme brings them, like its product page design): the title and
+   the short rows. Filters and sorting are the store's own choice: a theme never turns them on or off. */
+export type CategoryLook = Pick<CategoryPageConfig, "titleSize" | "titleAlign" | "rows">;
+export function categoryLook(c: CategoryPageConfig | undefined): CategoryLook | undefined {
+  if (!c) return undefined;
+  return { ...(c.titleSize !== undefined ? { titleSize: c.titleSize } : {}), ...(c.titleAlign ? { titleAlign: c.titleAlign } : {}), ...(c.rows ? { rows: c.rows } : {}) };
+}
+/** The store's category page with a theme's look on it (none: the store's own, as it was). The look replaces his title
+    and rows choices whole, so a theme with the theme's own title size never keeps his old size. */
+export function withCategoryLook(cur: CategoryPageConfig | undefined, look: CategoryLook | undefined): CategoryPageConfig | undefined {
+  if (!look) return cur;
+  const { titleSize: _s, titleAlign: _a, rows: _r, ...own } = cur ?? {};
+  return { ...own, ...categoryLook(look) };
+}
+/* the sizes the category page's title can have, in px (on a phone it shrinks, like every big title) */
+export const CATEGORY_TITLE = { min: 20, max: 140 };
+
 export type PerkIcon = "truck" | "shield" | "returns" | "gift" | "clock" | "chat";
 /* "image" means a picture the merchant uploaded (a small data URL kept in this browser) */
 /* A customer review the merchant enters himself: his customers' real words, in one language */
@@ -86,6 +113,8 @@ export const ANNOUNCE_MESSAGES_MAX = 5;
 export const FREE_DELIVERY_AMOUNT = "{free}";
 /* The small line under the store name: the longest it can be (characters); the designer shows the count */
 export const TAGLINE_MAX = 40;
+/* The header logo's height (px): [smallest, biggest]; a phone draws it at 3/4 */
+export const LOGO_SIZES = [24, 120] as const;
 /* Is there a saved list (wishlist) shoppers can keep products in? Not yet: nothing saves a product and there is no page
    or panel that lists saved ones. So the links header's heart (or the word "Saved") beside the basket is not drawn,
    even when nav.showSaved is on (it is on by default), as a button that does nothing tells the shopper the store is
@@ -163,40 +192,66 @@ export type PicEdit = { x: number; y: number; sx: number; sy: number; r: number 
 /* the section's own title look (none: the theme's): its size in px, its color and its font */
 export type TitleLook = { size?: number; color?: string; font?: HeroFont };
 
+/* How many products a row of product cards holds on a computer (none: 4) */
+export type RowColumns = 2 | 3 | 4 | 5 | 6;
+/* «عدد المنتجات في الصف» (owner: "show more than 4 products in a row"): the products of a product block on a computer and on a
+   phone, and whether they sit in one row that slides (default) or in as many rows as they need */
+export type ProductRows = { columns?: RowColumns; phoneColumns?: 1 | 2 | 3; arrange?: "slide" | "rows" };
+
 export type SectionConfig = (
   | { id: string; type: "hero"; visible: boolean; settings: { title: Bi; subtitle: Bi; button: Bi; backgrounds: HeroBg[]; autoplay: boolean; seconds: number; showCards: boolean; layout?: "banner" | "split" | "pop" | "orbit"; photo?: string; photoSide?: "start" | "end"; photo2?: string; /* where the two buttons lead (see linkProps in sections.tsx) */ link?: string; link2?: string; photoPos?: PicPos; photo2Pos?: PicPos; sticker?: Bi; accentWord?: Bi; popColors?: { accent?: string; blob?: string; sticker?: string }; eyebrow?: Bi; price?: string; size?: Bi; button2?: Bi; panelColor?: string; fullWidth?: boolean; /* banner cover: where the words sit and how tall it is */ textPos?: "center" | "bottom-start" | "bottom-center"; height?: "normal" | "tall"; /* the cover's own size in px (none: as wide as the page and as tall as its words); unlinked: width and height change on their own, not together */ box?: { width?: number; height?: number; unlinked?: boolean }; titleFont?: HeroFont; /* the products on the cards beside the text (empty: the first ones) */ cardIds?: number[]; /* how those cards look: fanned (default), in a row or one big picture; a white frame or the picture alone; the picture shape; the name under it */ cardLook?: { arrange?: "fan" | "row" | "single"; frame?: "card" | "bare"; shape?: "portrait" | "square" | "round"; showName?: boolean }; styles?: { title?: TextStyle; subtitle?: TextStyle; eyebrow?: TextStyle }; colors?: { title?: string; subtitle?: string; eyebrow?: string; price?: string; detail?: string; button?: string }; sizes?: { title?: number; subtitle?: number; eyebrow?: number; price?: number; detail?: number; button?: number } } }
   | { id: string; type: "perks"; visible: boolean; settings: { items: Perk[]; /* where the icon and words sit in each box: in a row on the left or the right, or stacked in the middle ("start": the side the words begin on, the default) */ align?: "start" | "left" | "center" | "right"; /* the boxes' own background (a color or a gradient) and border (empty: the theme's white box with a faint line) */ cardBg?: string; border?: "none" | "thin" | "thick"; borderColor?: string } }
-  | { id: string; type: "featured"; visible: boolean; settings: { title: Bi; count: number; /* the products he picked for it, in his order (none: the ones marked featured) */ productIds?: number[] } }
-  | { id: string; type: "discounts"; visible: boolean; settings: { title: Bi; count: number } }
+  | { id: string; type: "featured"; visible: boolean; settings: { title: Bi; count: number; /* the products he picked for it, in his order (none: the ones marked featured) */ productIds?: number[] } & ProductRows }
+  | { id: string; type: "discounts"; visible: boolean; settings: { title: Bi; count: number } & ProductRows }
   | { id: string; type: "tiles"; visible: boolean; settings: { title: Bi; items: Tile[]; columns: 3 | 4 | 5 | 6 | 8; /* "circles": round pictures in thin rings, the name under each */ style?: "classic" | "editorial" | "circles" } }
   | { id: string; type: "banners"; visible: boolean; settings: { items: Banner[]; height?: "normal" | "tall" } }
-  | { id: string; type: "ribbon"; visible: boolean; settings: { items: Bi[]; background: string; color: string } }
+  | { id: string; type: "ribbon"; visible: boolean; settings: { items: Bi[]; background: string; color: string; /* the words slide across in one line (default) or stand still */ motion?: "move" | "still"; speed?: "slow" | "normal" | "fast"; /* the words' size in px (empty: 18) */ size?: number } }
   | { id: string; type: "chips"; visible: boolean; settings: { items: { /* its own name, so it keeps its place in the designer when reordered */ key?: string; label: Bi; color: string; link: string }[]; /* how the row sits: where the buttons gather, whether they are tilted, how big */ align?: "start" | "center" | "end"; tilt?: boolean; size?: "sm" | "md" | "lg" } }
-  | { id: string; type: "newsletter"; visible: boolean; settings: { title: Bi; accentWord: Bi; text: Bi; button: Bi; placeholder: Bi; thanks: Bi; background: string; accent: string; buttonColor: string; /* after subscribing: the thank-you message (default) or go to a destination */ after?: "message" | "link" | "popup"; link?: string; /* the pop-up shown after subscribing */ popup?: { title: Bi; text: Bi; button: Bi; background: string; accent: string; image?: string; imagePos?: PicPos; textFont?: HeroFont } } }
+  | { id: string; type: "newsletter"; visible: boolean; settings: { title: Bi; accentWord: Bi; text: Bi; button: Bi; placeholder: Bi; thanks: Bi; background: string; accent: string; buttonColor: string; /* after subscribing: the thank-you message (default) or go to a destination */ after?: "message" | "link" | "popup"; link?: string; /* «داخل تذييل الصفحة» / "Inside the footer": the block sits at the top of the footer, on every page, in the footer's colors
+     (unless it has a band color of its own), instead of in its place on the home page */ inFooter?: boolean; /* the pop-up shown after subscribing */ popup?: { title: Bi; text: Bi; button: Bi; background: string; accent: string; image?: string; imagePos?: PicPos; textFont?: HeroFont } } }
   | { id: string; type: "slides"; visible: boolean; settings: { slides: Slide[]; autoplay: boolean; seconds: number; ratio: "wide" | "standard" } }
-  | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; count: number; columns: 2 | 3 | 4; /* where "view all" leads ("" shows it without a link) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } }
+  | { id: string; type: "collection"; visible: boolean; settings: { title: Bi; productIds: number[]; count: number; columns: RowColumns; /* where "view all" leads ("" shows it without a link) */ link?: string; /* a band of its own color across the whole width ("" : none) */ background?: string; color?: string } & ProductRows }
   | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[] } }
   | { id: string; type: "text"; visible: boolean; settings: { title: Bi; body: Bi; align: "start" | "center"; tint: boolean; /* "statement": a centered block with a small line above, a big title, a button and a row of short promises */ style?: "plain" | "statement"; eyebrow?: Bi; button?: Bi; link?: string; trust?: Bi[]; /* text sizes in pixels and colors of their own (empty: the theme's) */ sizes?: { title?: number; body?: number; eyebrow?: number; button?: number }; colors?: { title?: string; body?: string; eyebrow?: string; button?: string }; styles?: { title?: TextStyle; body?: TextStyle; eyebrow?: TextStyle } } }
-  | { id: string; type: "products"; visible: boolean; settings: { title: Bi; columns: 2 | 3 | 4; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] } }
-) & { moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
+  | { id: string; type: "products"; visible: boolean; settings: ProductRows & { title: Bi; columns: RowColumns; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] } }
+) & { /* «خلفية القسم» / "Section background": a color or gradient of its own behind the whole block, edge to edge, its words
+     turned to colors that read on it (none: the page shows through, as before) */ bg?: string; moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
 
 export type SectionType = SectionConfig["type"];
 
 /* What the store menu (the burger button) shows, in this order: the categories, the pages of the store, the links of the header */
 /* title: his own name for the group, shown as its heading in the sidebar (empty: the usual one).
    hidden: the items of the group he left out (a category's name, a page's id, a header link's place). */
-export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; visible: boolean; title?: Bi; hidden?: string[] };
+/* byHim: he used the group's switch himself. The header's links (with their dropdowns) show on a phone until he turns
+   them off (owner 16 Dec 2026, menu test #3): a design or theme that only carried the old "off" default shows them. */
+export type DrawerItem = { kind: "categories" | "pages" | "links" | "custom"; visible: boolean; title?: Bi; hidden?: string[]; byHim?: boolean };
+/** Whether the store's sidebar shows a group (the header's links: on unless he turned them off himself) */
+export const drawerShows = (it: DrawerItem): boolean => (it.kind === "links" && !it.byHim ? true : it.visible);
 
 /* «قائمة منسدلة» / "Dropdown menu" (owner, 16 Dec 2026): a header link that opens a panel under the header instead of
    leading somewhere. "categories": every category of the store, by itself (with the first product's picture and the
    number of products when he wants them); "links": the links he picked (categories, pages, parts of the page, web).
    Diwan's mega_menu switch off: the store shows it as a plain link (categoryLinks.ts withoutMegaMenu). */
-export type NavMenuLink = { id: string; label: Bi; link: string };
-export type NavMenu = { kind: "categories" | "links"; pictures?: boolean; counts?: boolean; links?: NavMenuLink[] };
+/* Two levels (owner 16 Dec 2026, menu test #1): a link with links under it (`links`) is the heading of a column, like
+   Shopify's "Towels" or "BY BENEFIT"; its own `link` (optional) makes the heading a link too. `image`: his own picture
+   for the link, shown when the dropdown shows pictures (none: the product's or the category's picture). */
+export type NavMenuSubLink = { id: string; label: Bi; link: string };
+export type NavMenuLink = NavMenuSubLink & { image?: string; links?: NavMenuSubLink[] };
+/* A picture beside the dropdown's links, with his own words and link ("NEW ARRIVALS", "SHOP ALL"): menu test #2 */
+export type NavMenuCard = { id: string; image: string; label: Bi; link: string };
+/* hide: the categories he left out of "All categories" (by name; menu test #6). cards: his pictures beside the links. */
+/* look: "list" is a small list under the link (Heal's OUR BRAND: menu test #7) instead of the full-width panel (default) */
+export type NavMenu = { kind: "categories" | "links"; pictures?: boolean; counts?: boolean; links?: NavMenuLink[]; hide?: string[]; cards?: NavMenuCard[]; look?: "panel" | "list" };
 /** One link of the header: its words, where it leads, its own color, and its dropdown when it is one */
 export type NavLink = Bi & { to?: string; color?: string; menu?: NavMenu };
 /** The most links one dropdown holds */
 export const NAV_MENU_LINKS_MAX = 12;
+/** The most links under one heading of a dropdown */
+export const NAV_MENU_SUB_MAX = 12;
+/** The most pictures beside a dropdown's links */
+export const NAV_MENU_CARDS_MAX = 3;
+/** The longest name of a dropdown's link */
+export const NAV_MENU_NAME_MAX = 40;
 
 /* A footer link of the merchant's own ("Contact us"): its words, where it leads (see linkProps), and whether it shows */
 export type FooterTab = { id: string; label: Bi; link: string; visible: boolean };
@@ -297,7 +352,9 @@ export type StorefrontConfig = {
   /* showLanguage: a button in the header that lets visitors switch the store between Arabic and English. Off by default:
      when he turns it on he must write his titles and texts in the other language too. While Diwan's store_english switch
      is on it is the store's «اللغة الإنجليزية» / "English" (components/storeEnglish.ts): off, the store is Arabic only. */
-  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; sticky: boolean };
+  /* background, text: the header bar's own color and the color of its words and links («ألوان رأس الصفحة» / "Header colors").
+     "" or none: the page's background and text, as before. Words that would not read on the bar get an automatic color. */
+  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; sticky: boolean; background?: string; text?: string };
   /* favicon: the small icon in the browser tab, a small data URL kept in this browser */
   /* nameFont, nameColor: the store name in a font and a color of its own (header and footer). tagline: a small line under the name,
      with its own font and color (none: thin and slanted, in the accent color) */
@@ -305,7 +362,7 @@ export type StorefrontConfig = {
   /* align: where the logo and name sit in the header. "start" is the side the language reads from (the right in Arabic, the left
      in English), "end" the other side; the header's buttons move to the side the name leaves free */
   /* showLogoByHim: "Show the store logo" was turned on or off by him in the designer, not left as a theme set it (themes.ts keptShowLogo) */
-  identity: { showLogo: boolean; showLogoByHim?: boolean; showName?: boolean; align: "start" | "center" | "end"; logo: LogoConfig; favicon: string; nameFont?: HeroFont; nameColor?: string; /* the store name's size in the header, in px (none: the theme's) */ nameSize?: number; tagline?: Bi; taglineFont?: HeroFont; taglineColor?: string };
+  identity: { showLogo: boolean; showLogoByHim?: boolean; showName?: boolean; align: "start" | "center" | "end"; logo: LogoConfig; favicon: string; nameFont?: HeroFont; nameColor?: string; /* the store name's size in the header, in px (none: the theme's) */ nameSize?: number; /* the logo's height in the header, in px (none: 40); a wide picture keeps its shape */ logoSize?: number; tagline?: Bi; taglineFont?: HeroFont; taglineColor?: string };
   sections: SectionConfig[];
   /* A picture, GIF or looping video behind the whole page. The file itself is kept in the browser's
      media storage under `media`. `veil` is how much of the page color covers it, so text stays readable. */
@@ -326,6 +383,12 @@ export type StorefrontConfig = {
     openPage: boolean;
     /* The product's notes line (for example "rose · musk · incense") */
     showNotes: boolean;
+    /* On a computer, the product's second picture shows while the mouse is over its card (a product with one picture keeps it) */
+    hoverImage?: boolean;
+    /* The product's brand, a small line above its name (a product with no brand shows none) */
+    showBrand?: boolean;
+    /* The dots of a product's colours under its name (none chosen: shown) */
+    showColours?: boolean;
     image: "portrait" | "square" | "wide";
     style: "shadow" | "outline" | "flat" | "pop";
     /* "row" puts the name on one side and the price on the other */
@@ -345,6 +408,9 @@ export type StorefrontConfig = {
      a product page, under the products of a category page, and under the results of a search. Built in the designer
      like the home page's blocks. A design saved before has none. */
   pageBlocks?: Partial<Record<BlockPage, SectionConfig[]>>;
+  /* The category page and the search results: shoppers' filters (which ones show) and sorting, each on or off (filters.ts).
+     A design saved before it was kept has none: both on, every filter shown. */
+  categoryPage?: CategoryPageConfig;
   /* Words the store uses in small places. An empty text falls back to the built-in wording. */
   texts: StoreTexts;
   footer: {
@@ -382,7 +448,7 @@ const none: Bi = { en: "", ar: "" };
 export const defaultConfig: StorefrontConfig = {
   theme: { primary: "", background: "#f5f4f6", text: "#1f0433", titleColor: "", radius: "xl", font: "readex", headingFont: "", accent: "", titleStyle: "bold", spacing: "normal" },
   nav: { style: "button", links: [] },
-  drawer: { items: [{ kind: "categories", visible: true }, { kind: "pages", visible: true }, { kind: "links", visible: false }, { kind: "custom", visible: true }], custom: [] },
+  drawer: { items: [{ kind: "categories", visible: true }, { kind: "pages", visible: true }, { kind: "links", visible: true }, { kind: "custom", visible: true }], custom: [] },
   texture: { pattern: "none", watermark: { en: "", ar: "" } },
   header: { showMenu: true, showSearch: true, showUser: true, showCart: true, showLanguage: false, sticky: true },
   identity: { showLogo: true, align: "start", logo: { kind: "auto", sample: "shop", image: "" }, favicon: "" },
@@ -433,6 +499,7 @@ export const defaultConfig: StorefrontConfig = {
   cards: { showName: true, showCategory: true, showPrice: true, showOldPrice: true, showBadge: true, showStock: false, showHeart: true, showAdd: true, openPage: true, showNotes: false, image: "portrait", style: "shadow", info: "stack", add: "wide", priceColor: "" },
   cart: { style: "drawer" },
   productPage: { style: "classic" },
+  categoryPage: { filters: true, sort: true, show: [...FILTER_KEYS] },
   texts: Object.fromEntries(textKeys.map((k) => [k, { ...none }])) as StoreTexts,
   footer: {
     showLogo: true,
@@ -472,7 +539,7 @@ export function newTextSection(id: string): SectionConfig {
 
 /* A new product collection: the merchant names it and picks the products and how many show. */
 export function newCollection(id: string): SectionConfig {
-  return { id, type: "collection", visible: true, settings: { title: { en: "Pinned products", ar: "منتجات ثابتة" }, productIds: [], count: 4, columns: 4 } };
+  return { id, type: "collection", visible: true, settings: { title: { en: "Our picks for you", ar: "اختياراتنا لك" }, productIds: [], count: 4, columns: 4 } };
 }
 
 /* A new animated-pictures element starts empty: he adds his own pictures or GIFs. */
@@ -689,5 +756,53 @@ export function relinkPages(cfg: StorefrontConfig, pages: PageRef[] | null, word
     ...(cfg.pageBlocks ? { pageBlocks: walk(cfg.pageBlocks) as StorefrontConfig["pageBlocks"] } : {}),
   };
   if (!cfg.drawer.custom) delete next.drawer.custom;
+  return changed ? next : cfg;
+}
+
+/* ---------------- Deleting a page: the links that lead to it ---------------- */
+
+const linkKeys = ["link", "link2", "to"];
+/* a link of a list (the header, the side menu, the footer, a dropdown): words of its own and nothing else to show. A
+   picture tile or a coloured chip is a block of its own, kept with no destination. */
+const isListLink = (o: Record<string, unknown>) =>
+  !o.menu && !("image" in o) && (isBi(o.label) ? !("color" in o) : typeof o.en === "string" && typeof o.ar === "string");
+const isBi = (v: unknown): v is Bi => !!v && typeof v === "object" && typeof (v as Bi).en === "string" && typeof (v as Bi).ar === "string";
+
+/** The design with nothing leading to page `id` any more (he is deleting it): a link of the header, the side menu, the
+    footer or a dropdown that leads to it is taken out; a button, a picture or a header link with a dropdown keeps its
+    place with no destination. `found` gets the words of each link that led there. */
+export function dropPageLinks(cfg: StorefrontConfig, id: number, found: Bi[] = []): StorefrontConfig {
+  const target = `page:${id}`;
+  const leads = (o: Record<string, unknown>) => linkKeys.some((k) => typeof o[k] === "string" && (o[k] as string).trim() === target);
+  const words = (o: Record<string, unknown>): Bi => (isBi(o.label) ? o.label : isBi(o.title) ? o.title : isBi(o.button) ? o.button : { en: typeof o.en === "string" ? o.en : "", ar: typeof o.ar === "string" ? o.ar : "" });
+  let changed = false;
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) {
+      const kept = v.filter((x) => {
+        if (!x || typeof x !== "object" || Array.isArray(x)) return true;
+        const o = x as Record<string, unknown>;
+        if (!leads(o) || !isListLink(o)) return true;
+        found.push(words(o));
+        changed = true;
+        return false;
+      });
+      return kept.map(walk);
+    }
+    if (!v || typeof v !== "object") return v;
+    const o = v as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    if (leads(o)) found.push(words(o));
+    for (const [k, x] of Object.entries(o)) {
+      if (linkKeys.includes(k) && typeof x === "string" && x.trim() === target) {
+        changed = true;
+        /* a header link's "to" is left out (no destination), a button's link is emptied */
+        if (k !== "to") out[k] = "";
+        continue;
+      }
+      out[k] = walk(x);
+    }
+    return out;
+  };
+  const next = walk(cfg) as StorefrontConfig;
   return changed ? next : cfg;
 }

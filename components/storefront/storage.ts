@@ -55,7 +55,8 @@ function patternOf(v: unknown): StorefrontConfig["texture"]["pattern"] {
 /* A design saved before the store menu could be arranged gets the default one; a kind that is missing is added at the end */
 function mergeDrawer(saved: unknown): StorefrontConfig["drawer"] {
   const items = Array.isArray((saved as { items?: unknown } | undefined)?.items) ? ((saved as { items: StorefrontConfig["drawer"]["items"] }).items) : [];
-  const out = items.filter((x) => x && ["categories", "pages", "links", "custom"].includes(x.kind)).map((x) => ({ kind: x.kind, visible: x.visible !== false }));
+  const out = items.filter((x) => x && ["categories", "pages", "links", "custom"].includes(x.kind))/* his own heading, the items he left out and whether he used the switch himself stay (they were dropped on loading before) */
+    .map((x) => ({ kind: x.kind, visible: x.visible !== false, ...(x.title ? { title: x.title } : {}), ...(Array.isArray(x.hidden) ? { hidden: x.hidden } : {}), ...(x.byHim ? { byHim: true } : {}) }));
   for (const d of defaultConfig.drawer.items) if (!out.some((x) => x.kind === d.kind)) out.push({ ...d });
   const custom = (saved as { custom?: unknown } | undefined)?.custom;
   return { items: out, custom: Array.isArray(custom) ? (custom as NonNullable<StorefrontConfig["drawer"]["custom"]>) : [] };
@@ -75,6 +76,8 @@ function merge(s: Partial<StorefrontConfig>): StorefrontConfig {
     cards: { ...defaultConfig.cards, ...s.cards },
     cart: { style: s.cart?.style ?? defaultConfig.cart?.style ?? "drawer", ...(Array.isArray(s.cart?.off) && s.cart.off.length ? { off: s.cart.off } : {}) },
     productPage: { style: s.productPage?.style ?? defaultConfig.productPage?.style ?? "classic", ...(Array.isArray(s.productPage?.off) && s.productPage.off.length ? { off: s.productPage.off } : {}) },
+    /* the shoppers' filters and sorting (filters.ts); none saved: the default, both on with every filter */
+    categoryPage: { ...defaultConfig.categoryPage, ...s.categoryPage },
     texts: { ...defaultConfig.texts, ...s.texts },
     /* the other pages' own blocks (none saved: none) */
     pageBlocks: Object.fromEntries(Object.entries(s.pageBlocks ?? {}).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, (v as SectionConfig[]).map(upgrade)])),

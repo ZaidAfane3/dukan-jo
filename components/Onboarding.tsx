@@ -1752,7 +1752,7 @@ function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen
   useEffect(() => {
     const read = () => setClosed(storeIsLive() && loadMaintenance().on);
     read();
-    const onStorage = (e: StorageEvent) => (e.key === null || e.key.endsWith(MAINTENANCE_KEY)) && read();
+    const onStorage = (e: StorageEvent) => (!e.key || e.key.endsWith(MAINTENANCE_KEY)) && read();
     window.addEventListener("storage", onStorage);
     /* opened or closed in this tab (the account menu's switch, StoreStatus.tsx): no "storage" event comes for that */
     window.addEventListener(STORE_STATUS_EVENT, read);
@@ -1885,9 +1885,12 @@ export function Onboarding() {
 
   useEffect(() => {
     if (!restored) return;
+    /* the English description is written in the designer only (Store identity): kept as it is */
+    const descriptionEn = loadSetup()?.descriptionEn;
     saveSetup({
       name: store.name,
       description: store.description,
+      ...(descriptionEn ? { descriptionEn } : {}),
       color: store.color,
       phone: store.phone,
       ...(store.whatsapp !== null ? { whatsapp: store.whatsapp } : {}),

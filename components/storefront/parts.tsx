@@ -227,9 +227,19 @@ export const sampleMarks: Record<MarkKey, React.ReactNode> = {
 export const markKeys = Object.keys(sampleMarks) as MarkKey[];
 
 /** The store logo: the first letter of the name, a sample mark, or the merchant's own picture. */
-export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-lg" }: { logo: LogoConfig; name: string; className?: string }) {
-  const base = `grid shrink-0 place-items-center overflow-hidden font-extrabold shadow-sm ${className}`;
+export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-lg", size }: { logo: LogoConfig; name: string; className?: string; /* its height in px (the header's logo size): a picture keeps its own shape, as wide as it is (up to 4 times its height), so a wide logo is not shrunk into a square; a letter or a sample mark stays square */ size?: number }) {
+  /* with a size, the size classes of className give way to it (its corners stay) */
+  const cls = size ? className.split(" ").filter((c) => !/^(h|w|text)-/.test(c)).join(" ") : className;
+  const base = `grid shrink-0 place-items-center overflow-hidden font-extrabold shadow-sm ${cls}`;
+  const square: React.CSSProperties | undefined = size ? { width: size, height: size, fontSize: Math.round(size * 0.45) } : undefined;
   if (logo.kind === "image" && logo.image) {
+    if (size)
+      return (
+        <span className={base.replace(" shadow-sm", "")} style={{ height: size, maxWidth: size * 4 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img {...pictureProps(logo.image, `${Math.min(1600, size * 8)}px`)} alt="" className="h-full w-auto max-w-full object-contain" />
+        </span>
+      );
     return (
       /* his picture fills its place edge to edge: no white tile, line or padding around it (a dark logo got a white edge) */
       <span className={base}>
@@ -241,7 +251,7 @@ export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-l
   }
   if (logo.kind === "sample" && sampleMarks[logo.sample]) {
     return (
-      <span className={base} style={{ background: "var(--sf-primary)", color: "var(--sf-on)" }}>
+      <span className={base} style={{ ...square, background: "var(--sf-primary)", color: "var(--sf-on)" }}>
         <svg viewBox="0 0 24 24" className="h-1/2 w-1/2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           {sampleMarks[logo.sample]}
         </svg>
@@ -249,7 +259,7 @@ export function LogoMark({ logo, name, className = "h-10 w-10 rounded-2xl text-l
     );
   }
   return (
-    <span className={base} style={{ background: "var(--sf-primary)", color: "var(--sf-on)" }}>
+    <span className={base} style={{ ...square, background: "var(--sf-primary)", color: "var(--sf-on)" }}>
       {initialOf(name)}
     </span>
   );
