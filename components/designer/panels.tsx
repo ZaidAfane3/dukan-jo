@@ -32,7 +32,7 @@ const why = (lang: Lang, ar: string, en: string) => (lang === "ar" ? ar : en);
 import { DeleteAsk } from "./DeleteAsk";
 import { EnglishNotice } from "./EnglishNotice";
 import { dc, sampleTexts } from "./copy";
-import { LinkPicker, LinkTargets, PictureMover, useStoreCategories, useStorePages } from "./PageLink";
+import { LinkPicker, LinkTargets, PictureMover, useStoreCategories, useStorePages, useStoreProducts } from "./PageLink";
 import { emptyForCustomers, sellsOf } from "../storefront/sections";
 import { usePublicSettings } from "../platformPublic";
 import { load as loadInfoPages } from "../InfoPages";
@@ -3824,7 +3824,7 @@ const megaWords = {
     subName: "Link name", addSub: "+ Add a link under it", ownPic: "Its picture (none: the category's or product's picture)",
     linkPictures: "Pictures beside the links", cards: "Big pictures", cardsHint: "Up to 3 pictures beside the links, each with your own words and link.",
     cardName: "Words under the picture", cardNoPic: "Hidden from customers until it has a picture.", addCard: "+ Add a picture", removeCard: "Remove this picture",
-    gone: "Its category is no longer in the store (renamed or removed): the link shows all the products. Choose another category.",
+    gone: "Hidden from customers: its category or product is no longer in the store (renamed, deleted or hidden). Choose another one.",
   },
   ar: {
     type: "نوع الرابط", link: "رابط", menu: "قائمة منسدلة", shows: "ماذا تعرض", all: "كل التصنيفات", picked: "روابط أختارها",
@@ -3838,7 +3838,7 @@ const megaWords = {
     subName: "اسم الرابط", addSub: "+ إضافة رابط تحته", ownPic: "صورته (إن لم تخترها: صورة التصنيف أو المنتج)",
     linkPictures: "صور بجانب الروابط", cards: "صور كبيرة", cardsHint: "حتى 3 صور بجانب الروابط، لكل صورة كلماتك ورابطك.",
     cardName: "الكلمات تحت الصورة", cardNoPic: "مخفية عن العملاء حتى تختار لها صورة.", addCard: "+ إضافة صورة", removeCard: "حذف هذه الصورة",
-    gone: "لم يعد تصنيفه في المتجر (تغيّر اسمه أو حُذف)، لذلك يعرض الرابط كل المنتجات. اختر تصنيفًا آخر.",
+    gone: "مخفي عن العملاء: لم يعد تصنيفه أو منتجه في المتجر (تغيّر اسمه أو حُذف أو أُخفي). اختر غيره.",
   },
 };
 
@@ -3998,6 +3998,7 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
   /* dropdowns and links to categories (Diwan's mega_menu switch) */
   const megaOn = usePublicSettings().mega_menu.on;
   const navCats = useStoreCategories(lang);
+  const navProducts = useStoreProducts();
   /* the header link whose trash was pressed: it asks before it goes */
   const [asking, setAsking] = useState<number | null>(null);
   /* a link just added opens by itself, the others stay closed under their names */
@@ -4059,7 +4060,8 @@ function NavigationForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConf
                   const noName = !(l.en.trim() || l.ar.trim()), noTo = !l.menu && !l.to?.trim();
                   /* a link to a category the store no longer has (renamed or removed): it shows all the products */
                   const gone = categoryOfLink(l.to);
-                  if (!noName && !l.menu && gone !== null && !matchCategory(gone, navCats))
+                  const goneProduct = productOfLink(l.to);
+                  if (!noName && !l.menu && ((gone !== null && !matchCategory(gone, navCats)) || (goneProduct !== null && !navProducts.some((p) => p.id === goneProduct))))
                     return (
                       <button type="button" onClick={() => setAim({ i, to: true })} className="flex w-full items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-start text-[11px] font-semibold leading-relaxed text-rose-700 transition hover:bg-rose-100">
                         <span aria-hidden>⚠</span>

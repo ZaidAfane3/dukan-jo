@@ -43,10 +43,10 @@ const words = {
     webBad: "This link can't be used, so the store won't keep it. Write a web address (shop.com), an email or a phone number.",
     cats: "A category of the store",
     catGone: "no longer in the store",
-    catGoneNote: "This category is no longer in the store (renamed or removed), so the link shows all the products. Pick another category.",
+    catGoneNote: "This category is no longer in the store (renamed or removed): menus leave this link out and buttons show all the products. Pick another category.",
     products: "A product of the store",
     productGone: "Deleted or hidden product",
-    productGoneNote: "This product is no longer shown in the store (deleted or hidden), so the link shows all the products. Pick another product.",
+    productGoneNote: "This product is no longer shown in the store (deleted or hidden): menus leave this link out and buttons show all the products. Pick another product.",
   },
   ar: {
     nowhere: "لا شيء",
@@ -69,10 +69,10 @@ const words = {
     webBad: "لا يمكن استخدام هذا الرابط، لذلك لن يحفظه المتجر. اكتب عنوان موقع (shop.com) أو بريدًا إلكترونيًا أو رقم هاتف.",
     cats: "تصنيف من المتجر",
     catGone: "لم يعد في المتجر",
-    catGoneNote: "لم يعد هذا التصنيف في المتجر (تغيّر اسمه أو حُذف)، لذلك يعرض الرابط كل المنتجات. اختر تصنيفًا آخر.",
+    catGoneNote: "لم يعد هذا التصنيف في المتجر (تغيّر اسمه أو حُذف): تُخفي القوائم هذا الرابط وتعرض الأزرار كل المنتجات. اختر تصنيفًا آخر.",
     products: "منتج من المتجر",
     productGone: "منتج محذوف أو مخفي",
-    productGoneNote: "لم يعد هذا المنتج ظاهرًا في المتجر (حُذف أو أُخفي)، لذلك يعرض الرابط كل المنتجات. اختر منتجًا آخر.",
+    productGoneNote: "لم يعد هذا المنتج ظاهرًا في المتجر (حُذف أو أُخفي): تُخفي القوائم هذا الرابط وتعرض الأزرار كل المنتجات. اختر منتجًا آخر.",
   },
 };
 

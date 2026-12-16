@@ -227,7 +227,7 @@ export function MegaMenu({ title, items, cards = [], viewAll, open, onOpen, onCl
                   {items.map((x) => (
                     <div key={x.key} className="min-w-0">
                       {x.plain ? (
-                        <p className="mb-2 text-xs font-bold uppercase tracking-wide opacity-60"><bdi>{x.title}</bdi></p>
+                        <p className="mb-2 text-sm font-bold"><bdi>{x.title}</bdi></p>
                       ) : (
                         <a {...x.link} onClick={go(x)} className="mb-2 flex items-center gap-2 text-sm font-bold transition hover:text-[var(--sf-primarytext,var(--sf-primary))]">
                           {pictures && (x.image || x.pic) && <ItemPic x={x} sizes="36px" className="h-9 w-9 shrink-0 overflow-hidden rounded-[var(--sf-ri)]" />}
