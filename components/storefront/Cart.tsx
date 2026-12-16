@@ -8,8 +8,8 @@ import { payNote, refreshPublicSettings, shipCityLists, storePayKey, storePays, 
 import { LEVEL_NAMES, SHIP_LEVELS, type ShipLevel } from "../diwan/platformSettings";
 import { CountUp, hourWords, SpeedArt, SpeedChoice } from "../ShipSpeed";
 import { jordanMobile } from "../phone";
-import { checkCheckout, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
-import { cleanCoupon, parseList, type Coupon, type CouponRefusal } from "../records";
+import { checkCheckout, KNOWN_CITIES, freeCovers, freeKeys, orderPays, ownSpeeds, OWN_SPEED_ID, speedKey, speedName, type OwnSpeed, ORDER_LIMITS, sameDayPast, savedPays, shipSpeeds, storeDelivery, storeFulfils, type Payment, type SpeedOffer, priceCart, productColours, productSizes, sellableStock, colourName, toFils, type CheckoutField, type Fulfil, type PricedLine, type Sellable } from "../safeOrder";
+import { cleanCoupon, discountType, parseList, type Coupon, type CouponRefusal } from "../records";
 import { appliedLabel, countDiscountUses, LEGACY_FD_ID, priceDiscounts, type AppliedDiscount, type DiscountCustomer, type DiscountInput } from "../discounts";
 import { loadDiscounts } from "../freeDeliveryStore";
 import { phoneDigits } from "../records";
@@ -169,6 +169,12 @@ const words = {
     coupon: "Coupon code",
     apply: "Apply",
     couponOn: "{code} applied",
+    /* a free delivery code taken that takes nothing off this order, and why (said under the total until it fits) */
+    shipCodePickup: "{code} is for free delivery, so it takes nothing off an order you pick up.",
+    shipCodeCity: "{code} is for delivery to {cities} only.",
+    shipCodeSpeed: "{code} doesn't cover the delivery speed you chose.",
+    shipCodeCap: "{code} covers a delivery fee of up to {cap} only.",
+    shipCodeNone: "{code} is for free delivery, and nothing in your cart is delivered.",
     discount: "Discount",
     refused: {
       /* one message for every reason: the store's answers must not tell a guessed code apart from a real one */
@@ -303,6 +309,11 @@ const words = {
     coupon: "كود الخصم",
     apply: "تطبيق",
     couponOn: "تم تطبيق {code}",
+    shipCodePickup: "{code} للتوصيل المجاني، فلا يخصم شيئًا من طلب تستلمه بنفسك.",
+    shipCodeCity: "{code} للتوصيل إلى {cities} فقط.",
+    shipCodeSpeed: "{code} لا يشمل سرعة التوصيل التي اخترتها.",
+    shipCodeCap: "{code} يغطي رسوم توصيل حتى {cap} فقط.",
+    shipCodeNone: "{code} للتوصيل المجاني، ولا يوجد في سلتك ما يُوصَّل.",
     discount: "الخصم",
     refused: {
       unknown: "الكوبون مستخدم أو لم يعد متاحًا.",
@@ -788,6 +799,25 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   /* the store's bar and product page are told why a delivered order doesn't get free delivery (see onFreeMiss) */
   const freeMiss: FreeMiss = !ships || fulfil === "pickup" || freeNow ? "" : !covered ? "speed" : "comb";
   useEffect(() => onFreeMiss?.(freeMiss), [freeMiss, onFreeMiss]);
+  /* A free delivery code taken that takes nothing off this order (picked up, another city, a speed or fee it doesn't
+     cover): it stays taken (it counts once it fits) and he is told why, so it never looks applied and then quietly
+     goes at checkout (the server places the order without it) */
+  const shipCode = cp?.ok && discountType(cp.coupon) === "ship" && !freeNow ? cp.coupon : null;
+  const shipCodeNote = ((): string => {
+    if (!shipCode) return "";
+    const named = (t: string) => t.replace("{code}", shipCode.code);
+    if (!ships) return named(w.shipCodeNone);
+    if (fulfil === "pickup") return named(w.shipCodePickup);
+    const cityIdx = KNOWN_CITIES.en.includes(form.city) ? KNOWN_CITIES.en.indexOf(form.city) : KNOWN_CITIES.ar.indexOf(form.city);
+    const keys = shipCode.cities ?? [];
+    if (keys.length && (cityIdx < 0 || !keys.includes(KNOWN_CITIES.en[cityIdx]))) {
+      const names = keys.map((k) => (KNOWN_CITIES.en.indexOf(k) < 0 ? k : KNOWN_CITIES[lang][KNOWN_CITIES.en.indexOf(k)]));
+      return named(w.shipCodeCity).replace("{cities}", names.join(lang === "ar" ? "، " : ", "));
+    }
+    if (!covered) return named(w.shipCodeSpeed);
+    if (shipCode.cap && (feeAsk || DELIVERY_FEE > shipCode.cap)) return named(w.shipCodeCap).replace("{cap}", amount(shipCode.cap));
+    return "";
+  })();
   /* a free delivery reached that leaves some speed out: the speed choice names the ones it covers */
   const freeSome = speeds.length > 1 && speeds.some(freeFor) && !speeds.every((o) => freeCovers(freeOn, o));
   const delivery = !ships || freeNow || fulfil === "pickup" ? 0 : DELIVERY_FEE;
@@ -1338,6 +1368,7 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       ) : (
         <p className="flex justify-between gap-3"><span className="opacity-70">{w.delivery}{fast && <> · <bdi>{speedName(fast, lang)}</bdi></>}</span><span dir="auto">{delivery === 0 ? w.free : <CountUp value={delivery} format={amount} />}</span></p>
       )}
+      {shipCodeNote && <p role="status" className="text-xs font-semibold text-amber-700">{shipCodeNote}</p>}
       <p className={s.totalRow}><span>{feeOpen ? w.totalBeforeDelivery : w.total}</span><span dir="auto">{amount(total)}</span></p>
     </div>
   );
