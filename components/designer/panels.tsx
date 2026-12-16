@@ -1487,6 +1487,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
         {sub === "sidebarSettings" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><SidebarSettingsForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "navigation" && <LinkTargets.Provider value={[...cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) })), { id: "footer", name: t.luxe.navFooter }]}><NavigationForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "searchCart" && <SearchCartForm lang={lang} cfg={cfg} setCfg={setCfg} />}
+        {sub === "headerLook" && <HeaderLookForm lang={lang} cfg={cfg} setCfg={setCfg} />}
         {sub === "announcement" && <LinkTargets.Provider value={cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><AnnouncementForm lang={lang} cfg={cfg} setCfg={setCfg} /></LinkTargets.Provider>}
         {sub === "footerSettings" && <LinkTargets.Provider value={cfg.sections.map((x) => ({ id: x.id, name: blockName(x, cfg.sections, lang) }))}><FooterForm lang={lang} draft={draft} update={update} ask={footAsk} /></LinkTargets.Provider>}
         </PartFocus.Provider>
@@ -1503,6 +1504,7 @@ export function PagesPanel({ lang, draft, update, editing, setEditing, focus, on
           <RowLink icon={sidebarIcon} label={t.rows.sidebarSettings} onClick={() => setSub("sidebarSettings")} />
           <RowLink icon={navIcon} label={t.rows.navigation} onClick={() => setSub("navigation")} />
           <RowLink icon={searchCartIcon} label={t.rows.searchCart} onClick={() => setSub("searchCart")} />
+          <RowLink icon={ic.palette} label={t.rows.headerLook} onClick={() => setSub("headerLook")} />
           <RowLink icon={ic.megaphone} label={t.rows.announcement} onClick={() => setSub("announcement")} />
         </ul>
       </Accordion>
@@ -1707,6 +1709,11 @@ function Picker({ lang, onClose, onPick }: { lang: Lang; onClose: () => void; on
 
 /* ------------------------------------------------------------------ */
 
+/* The words of a block's own background (every kind of block) */
+const sectionBgT = {
+  ar: { title: "خلفية القسم", hint: "لون خلف هذا القسم كله من الحافة إلى الحافة. يتغيّر لون الكلام فيه تلقائيًا ليبقى واضحًا.", none: "بدون (خلفية الصفحة)" },
+  en: { title: "Section background", hint: "A color behind this whole block, from edge to edge. The words in it change color by themselves so they stay readable.", none: "None (the page's)" },
+} as const;
 function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDelete }: { lang: Lang; section: SectionConfig; focusField?: string; nonce: number; onBack: () => void; onChange: (s: SectionConfig) => void; onDelete: () => void }) {
   const t = dc[lang];
   /* The delete button at the bottom of the form asks once before it deletes */
@@ -2183,7 +2190,16 @@ function ElementForm({ lang, section, focusField, nonce, onBack, onChange, onDel
       {/* every part of the element on its own, with a thin line between them */}
       <PartFocus.Provider value={{ field: focusField, n: nonce }}>
         <SpotScope.Provider value={`sec:${s.id}`}>
-          <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">{body}</div>
+          <div className="divide-y divide-fg/10 px-4 [&>*]:py-5">
+            {body}
+            {/* «خلفية القسم»: a color of its own behind the whole block, for every kind of block */}
+            <Part lang={lang} label={sectionBgT[lang].title} hint={sectionBgT[lang].hint} preview={!s.bg ? sectionBgT[lang].none : isGradient(s.bg) ? popT[lang].fillGradient : s.bg} icon={s.bg ? <span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: s.bg }} /> : undefined}>
+              <div className="space-y-3">
+                <Seg value={s.bg ? "own" : "none"} onChange={(k) => onChange({ ...s, bg: k === "none" ? undefined : "#f3ecff" })} options={[{ key: "none", label: sectionBgT[lang].none }, { key: "own", label: popT[lang].pickColor }]} />
+                {s.bg && <FillPicker lang={lang} value={s.bg} fallback="#f3ecff" onChange={(bg) => onChange({ ...s, bg: bg || undefined })} label={sectionBgT[lang].title} list={["#f3ecff", "#dcc6ff", "#f5f4f6", "#ffffff", "#3c1c54", "#1f0433"]} />}
+              </div>
+            </Part>
+          </div>
         </SpotScope.Provider>
       </PartFocus.Provider>
 
@@ -3411,12 +3427,12 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
 /*  Header and footer: rows that open their own small forms            */
 /* ------------------------------------------------------------------ */
 
-type SubKey = "nameLogo" | "sidebarSettings" | "navigation" | "searchCart" | "announcement" | "footerSettings";
+type SubKey = "nameLogo" | "sidebarSettings" | "navigation" | "searchCart" | "headerLook" | "announcement" | "footerSettings";
 /* The parts of the footer's screen */
 type FootBlock = "layout" | "links" | "contact" | "social" | "licenses" | "look";
 type SetCfg = (fn: (c: StorefrontConfig) => StorefrontConfig) => void;
 /* The part of the store each screen changes, outlined in the preview while it is open (see spotSignal) */
-const subSpot: Record<SubKey, string> = { nameLogo: "identity", sidebarSettings: "sidebar", navigation: "nav", searchCart: "search", announcement: "announcement", footerSettings: "footer" };
+const subSpot: Record<SubKey, string> = { nameLogo: "identity", sidebarSettings: "sidebar", navigation: "nav", searchCart: "search", headerLook: "header", announcement: "announcement", footerSettings: "footer" };
 /* the footer's column each part of its screen fills (its layout and colors are the whole footer) */
 const footSpot: Partial<Record<FootBlock, string>> = { links: "footer:pages", contact: "footer:contact", social: "footer:social", licenses: "footer:licenses" };
 /** Points the preview at a part of the store while it is given (for places that are not a Part or a screen) */
@@ -4312,6 +4328,32 @@ function FooterLinksForm({ lang, cfg, setCfg, go }: { lang: Lang; cfg: Storefron
 }
 
 /** The footer's colors and the size of its texts */
+/* «ألوان رأس الصفحة» / "Header colors": the header bar's own color and the color of its words and links. Nothing chosen: the
+   page's, as before. The store draws an automatic words color where his does not read on the bar (StorefrontTheme headInk). */
+const headerLookT = {
+  ar: { bg: "لون الشريط", bgHint: "خلفية رأس الصفحة الذي فيه الشعار والروابط والسلة.", samePage: "مثل خلفية الصفحة", text: "لون الكلام والروابط" },
+  en: { bg: "Bar color", bgHint: "The background of the header, where the logo, the links and the cart are.", samePage: "Same as the page", text: "Words and links color" },
+} as const;
+function HeaderLookForm({ lang, cfg, setCfg }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg }) {
+  const w = headerLookT[lang];
+  const pp = popT[lang];
+  const hd = cfg.header;
+  const set = (patch: Partial<StorefrontConfig["header"]>) => setCfg((c) => ({ ...c, header: { ...c.header, ...patch } }));
+  const ground = hex(hd.background) || cfg.theme.background;
+  const autoInk = legibleOn(cfg.theme.text, ground, cfg.theme.text);
+  return (
+    <>
+      <Part lang={lang} label={w.bg} hint={w.bgHint} preview={hd.background ? hd.background : w.samePage} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: ground }} />}>
+        <div className="space-y-3">
+          <Seg value={hd.background ? "own" : "auto"} onChange={(k) => set({ background: k === "auto" ? "" : "#1f0433" })} options={[{ key: "auto", label: w.samePage }, { key: "own", label: pp.pickColor }]} />
+          {hd.background && <ColorPicker value={hd.background} onChange={(background) => set({ background })} label={w.bg} bad={dc[lang].identity.hexBad} list={["#1f0433", "#3c1c54", "#111111", "#ffffff", "#f3ecff", "#ae72ff"]} />}
+        </div>
+      </Part>
+      <ColorChip lang={lang} label={w.text} value={hd.text || undefined} auto={autoInk} on={ground} onChange={(text) => set({ text })} onReset={() => set({ text: "" })} />
+    </>
+  );
+}
+
 function FooterLookForm({ lang, cfg, setCfg, storeColor }: { lang: Lang; cfg: StorefrontConfig; setCfg: SetCfg; storeColor?: string }) {
   const t = dc[lang];
   const pp = popT[lang];

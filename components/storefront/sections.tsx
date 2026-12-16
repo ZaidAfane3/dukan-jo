@@ -3617,7 +3617,15 @@ const SectionView = memo(function SectionView({ s, ctx, first }: { s: SectionCon
     <Movers id={s.id} moves={s.moves} pics={s.pics} subFont={s.subFont} design={ctx.design} lang={ctx.lang} flat={s.type === "hero"}>
       <Selectable id={s.id} name={sectionNames[ctx.lang][s.type]} ctx={ctx}>
         <FirstSection.Provider value={first}>
-          <SectionTitleLook.Provider value={s.titleLook}>{inner}</SectionTitleLook.Provider>
+          <SectionTitleLook.Provider value={s.titleLook}>
+            {s.bg && stopsOf(s.bg).length ? (
+              /* his background for the whole block (Section background), reaching the browser's edges like the other bands; the
+                 words inside take colors that read on it, and flat cards sit on it */
+              <section data-band style={{ ...bleed("0px"), background: s.bg, ...surfaceInk(ctx, s.bg), ["--sf-bg" as string]: stopsOf(s.bg)[0] }}>
+                <CardBehind.Provider value={s.bg}>{inner}</CardBehind.Provider>
+              </section>
+            ) : inner}
+          </SectionTitleLook.Provider>
         </FirstSection.Provider>
       </Selectable>
     </Movers>

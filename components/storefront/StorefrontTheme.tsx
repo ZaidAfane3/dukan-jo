@@ -19,7 +19,7 @@ import { fontFamily, headingFamily } from "./config";
 import { categoriesOf, inCategory, matchCategory, sampleProducts, storeDataReady, useStoreData, type StoreProduct } from "./useStoreData";
 import { cartQty, ORDER_LIMITS, productId, toFils } from "../safeOrder";
 import { CartPanel, type LostLine } from "./Cart";
-import { footerColors, footerDim, footerNameSize, legibleOn, readsOn } from "./footerColors";
+import { footerColors, footerDim, footerNameSize, hex, legibleOn, readsOn } from "./footerColors";
 import { lightPage } from "./lightPage";
 import { jordanNumber, shownMobile } from "../phone";
 import { latin } from "../digits";
@@ -796,6 +796,14 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   /* his text and title colors, unless they vanish on his background (the same color, or too close): then automatic ones that read */
   const pageText = legibleOn(config.theme.text, config.theme.background);
   const pageTitle = legibleOn(config.theme.titleColor || pageText, config.theme.background, pageText);
+  /* the header's own colors («ألوان رأس الصفحة»): its bar, and its words and links, which stay readable on it (an automatic
+     color takes the place of one that does not read). Set on the header as its --sf-* colors, so everything inside it (the
+     links, the name, a dropdown under a link) follows; none set: the page's, as before */
+  const headBg = hex(config.header.background);
+  const headGround = headBg || config.theme.background;
+  const headInk = legibleOn(hex(config.header.text) || pageText, headGround, pageText);
+  const headOwn = !!headBg || !!hex(config.header.text);
+  const headVars = (headOwn ? { "--sf-bg": headGround, "--sf-text": headInk, "--sf-title": headInk, "--sf-primarytext": readableOn(primary, headGround, headInk), "--sf-accenttext": readableOn(config.theme.accent || primary, headGround, headInk), color: headInk } : {}) as React.CSSProperties;
   const vars = {
     "--sf-primary": primary,
     "--sf-on": onColor(primary),
@@ -883,8 +891,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
   ) : null;
   const nameSizeOwn = config.identity.nameSize ? (compact ? Math.round(config.identity.nameSize * 0.75) : config.identity.nameSize) : undefined;
   /* the name's and the small line's own colors, on the header (the page's background): one that vanishes there gives way to the theme's */
-  const nameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, config.theme.background) && config.identity.nameColor) || undefined;
-  const taglineColor = (config.identity.taglineColor && readsOn(config.identity.taglineColor, config.theme.background) && config.identity.taglineColor) || "var(--sf-accent)";
+  const nameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, headGround) && config.identity.nameColor) || undefined;
+  const taglineColor = (config.identity.taglineColor && readsOn(config.identity.taglineColor, headGround) && config.identity.taglineColor) || (headBg ? "var(--sf-accenttext)" : "var(--sf-accent)");
   /* in the pill header the name sits on a pill of the text color: his name color there too, where it reads on that pill */
   const pillNameColor = (config.identity.nameColor && readsOn(config.identity.nameColor, pageText) && config.identity.nameColor) || "var(--sf-bg)";
   /* a link's own color, where it reads on what the link sits on (the page, or a white pill); otherwise the usual color */
@@ -1387,7 +1395,7 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
 
       <AnnouncementBar config={config} lang={lang} design={design} reduceMotion={reduceMotion} offer={sells.delivers ? freeDeliveryText(fd, lang, toFils(cart.total - cartOff), priceLang(config.theme.prices, lang)) : ""} freeAmount={sells.delivers && fd.on ? freeDeliveryAmount(fd, priceLang(config.theme.prices, lang)) : ""} basketEmpty={toFils(cart.total - cartOff) <= 0} offerColor={primary} linkFor={(l) => linkProps(l, ctx)} spotted={spotted("announcement")} />
 
-      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} style={{ background: pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)", paddingInline: COLUMN_PAD }}>
+      <header onClick={() => design?.select("header")} className={`group/sel z-20 ${pillHeader ? "" : config.theme.hairlines ? "border-b border-[color-mix(in_srgb,var(--sf-primary)_25%,transparent)] backdrop-blur-xl" : "border-b border-black/[0.06] backdrop-blur-xl"} ${h.sticky ? "sticky top-0" : "relative"} ${design ? "cursor-pointer" : ""}`} data-spot="header" style={{ ...headVars, background: headBg || (pillHeader ? "color-mix(in srgb, var(--sf-bg) 94%, transparent)" : "color-mix(in srgb, var(--sf-bg) 86%, transparent)"), paddingInline: COLUMN_PAD }}>
         {pillHeader ? (
           centered ? (
             /* The name in the middle: menu | name | buttons, and the links under it */
@@ -1426,8 +1434,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             <div className={`grid ${nameMid} items-center gap-6 px-8 py-7`}>
               <nav aria-label={c.pages} className="flex items-center justify-start gap-7 text-[14px] font-light tracking-[0.04em]">
                 {menuBtn}
-                {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[44px] items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]", linkColor(l.color, config.theme.background) ? { color: l.color } : undefined) : (
-                  <a key={i} {...navA(l)} className="inline-flex min-h-[44px] items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]" style={linkColor(l.color, config.theme.background) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
+                {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[44px] items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
+                  <a key={i} {...navA(l)} className="inline-flex min-h-[44px] items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
                 ))}
               </nav>
               <div className="min-w-0">{brand}</div>
@@ -1441,8 +1449,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
                 <div className="flex items-center justify-end">{plainActions}</div>
               </div>
               <nav aria-label={c.pages} className="mt-2 flex items-center justify-center gap-9 text-[14px]">
-                {navLinks.map((l, i) => l.menu ? megaFor(l, "text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]", linkColor(l.color, config.theme.background) ? { color: l.color } : undefined) : (
-                  <a key={i} {...navA(l)} className="inline-block text-[var(--sf-text)] transition duration-200 hover:-translate-y-0.5 hover:text-[var(--sf-primary)]" style={linkColor(l.color, config.theme.background) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
+                {navLinks.map((l, i) => l.menu ? megaFor(l, "text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
+                  <a key={i} {...navA(l)} className="inline-block text-[var(--sf-text)] transition duration-200 hover:-translate-y-0.5 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
                 ))}
               </nav>
             </div>
@@ -1452,8 +1460,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               <div className="flex justify-center">{brand}</div>
               <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[13px] font-light">
                 {menuBtn}
-                {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[44px] items-center", linkColor(l.color, config.theme.background) ? { color: l.color } : undefined) : (
-                  <a key={i} {...navA(l)} className="inline-flex min-h-[44px] items-center" style={linkColor(l.color, config.theme.background) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
+                {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[44px] items-center", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
+                  <a key={i} {...navA(l)} className="inline-flex min-h-[44px] items-center" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
                 ))}
                 {plainActions}
               </div>
@@ -1472,8 +1480,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
               {nameEnd && plainActions}
               {!nameEnd && <div className="flex min-w-0 items-center justify-start gap-3">{menuBtn}{brand}</div>}
               <nav aria-label={c.pages} className="flex items-center gap-9 text-[14px]">
-                {navLinks.map((l, i) => l.menu ? megaFor(l, "text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]", linkColor(l.color, config.theme.background) ? { color: l.color } : undefined) : (
-                  <a key={i} {...navA(l)} className="inline-block text-[var(--sf-text)] transition duration-200 hover:-translate-y-0.5 hover:text-[var(--sf-primary)]" style={linkColor(l.color, config.theme.background) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
+                {navLinks.map((l, i) => l.menu ? megaFor(l, "text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
+                  <a key={i} {...navA(l)} className="inline-block text-[var(--sf-text)] transition duration-200 hover:-translate-y-0.5 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
                 ))}
               </nav>
               {!nameEnd && plainActions}
@@ -1511,8 +1519,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
             (like "Men, Women, Kids"); on a phone the bar slides sideways */}
         {config.nav.style === "button" && navLinks.length > 0 && (
           <nav aria-label={c.pages} className={`flex items-center gap-7 overflow-x-auto whitespace-nowrap border-t text-[14px] font-semibold [scrollbar-width:none] ${compact ? "px-4 py-2" : "px-8 py-2.5"} ${centered && !compact ? "justify-center" : ""}`} style={{ borderTopColor: "color-mix(in srgb, var(--sf-text) 10%, transparent)" }}>
-            {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]", linkColor(l.color, config.theme.background) ? { color: l.color } : undefined) : (
-              <a key={i} {...navA(l)} className="inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primary)]" style={linkColor(l.color, config.theme.background) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
+            {navLinks.map((l, i) => l.menu ? megaFor(l, "inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]", linkColor(l.color, headGround) ? { color: l.color } : undefined) : (
+              <a key={i} {...navA(l)} className="inline-flex min-h-[36px] shrink-0 items-center text-[var(--sf-text)] transition duration-200 hover:text-[var(--sf-primarytext,var(--sf-primary))]" style={linkColor(l.color, headGround) ? { color: l.color } : undefined}>{l.hole ? <SpotHole spot="nav" text={l.name ?? ""} /> : <bdi>{l.name}</bdi>}</a>
             ))}
           </nav>
         )}

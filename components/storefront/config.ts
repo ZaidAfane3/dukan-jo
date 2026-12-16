@@ -143,7 +143,8 @@ export type SectionConfig = (
   | { id: string; type: "reviews"; visible: boolean; settings: { title: Bi; items: Review[] } }
   | { id: string; type: "text"; visible: boolean; settings: { title: Bi; body: Bi; align: "start" | "center"; tint: boolean; /* "statement": a centered block with a small line above, a big title, a button and a row of short promises */ style?: "plain" | "statement"; eyebrow?: Bi; button?: Bi; link?: string; trust?: Bi[]; /* text sizes in pixels and colors of their own (empty: the theme's) */ sizes?: { title?: number; body?: number; eyebrow?: number; button?: number }; colors?: { title?: string; body?: string; eyebrow?: string; button?: string }; styles?: { title?: TextStyle; body?: TextStyle; eyebrow?: TextStyle } } }
   | { id: string; type: "products"; visible: boolean; settings: { title: Bi; columns: 2 | 3 | 4; showFilters: boolean; limit?: number; /* which products it shows: all (default), the ones in his chosen categories, or the ones he picked, in his order. Ids and category names only, never copies of products */ source?: "all" | "categories" | "picked"; categories?: string[]; productIds?: number[] } }
-) & { moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
+) & { /* «خلفية القسم» / "Section background": a color or gradient of its own behind the whole block, edge to edge, its words
+     turned to colors that read on it (none: the page shows through, as before) */ bg?: string; moves?: SectionMoves; titleLook?: TitleLook; /* the subtitle's own font (empty: the theme's) */ subFont?: HeroFont; /* by the picture's place in the section ("img:0") */ pics?: Record<string, PicEdit> };
 
 export type SectionType = SectionConfig["type"];
 
@@ -262,7 +263,9 @@ export type StorefrontConfig = {
   /* showLanguage: a button in the header that lets visitors switch the store between Arabic and English. Off by default:
      when he turns it on he must write his titles and texts in the other language too. While Diwan's store_english switch
      is on it is the store's «اللغة الإنجليزية» / "English" (components/storeEnglish.ts): off, the store is Arabic only. */
-  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; sticky: boolean };
+  /* background, text: the header bar's own color and the color of its words and links («ألوان رأس الصفحة» / "Header colors").
+     "" or none: the page's background and text, as before. Words that would not read on the bar get an automatic color. */
+  header: { showMenu: boolean; showSearch: boolean; showUser: boolean; showCart: boolean; showLanguage: boolean; sticky: boolean; background?: string; text?: string };
   /* favicon: the small icon in the browser tab, a small data URL kept in this browser */
   /* nameFont, nameColor: the store name in a font and a color of its own (header and footer). tagline: a small line under the name,
      with its own font and color (none: thin and slanted, in the accent color) */
