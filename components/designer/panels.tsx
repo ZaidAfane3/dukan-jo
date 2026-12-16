@@ -2804,6 +2804,11 @@ export function OptionsPanel({ lang, draft, update, attn, ask, openStorePage }: 
       <Part lang={lang} label={lx.titleStyle}>
         <Seg lang={lang} value={th.titleStyle ?? "bold"} onChange={(titleStyle) => set({ titleStyle })} cols={2} options={[{ key: "bold", label: lx.titleBold }, { key: "light", label: lx.titleLight }, { key: "pop", label: popT[lang].titlePop, theme: "lamma" }, ...(th.titleStyle === "ornament" ? [{ key: "ornament" as const, label: popT[lang].titleOrnament }] : [])]} />
       </Part>
+      {/* slanted words: the last word of each section title, or the whole title (missing features #53, #55) */}
+      <Part lang={lang} label={slantWords[lang].label}>
+        <Seg lang={lang} value={th.titleSlant ?? "none"} onChange={(titleSlant) => set({ titleSlant })} cols={3} options={[{ key: "none", label: slantWords[lang].none }, { key: "last", label: slantWords[lang].last }, { key: "all", label: slantWords[lang].all }]} />
+        <p className="mt-1.5 text-xs text-muted">{slantWords[lang].hint}</p>
+      </Part>
       {/* the ornament look always centers its titles */}
       <Blocked when={th.titleStyle === "ornament"} why={why(lang, `لا يعمل مع «${popT[lang].titleOrnament}» (من «${lx.titleStyle}»).`, `Doesn\'t work with “${popT[lang].titleOrnament}” (in “${lx.titleStyle}”).`)}>
         <Part lang={lang} label={lx.titleAlign}>
@@ -3951,6 +3956,11 @@ function CollectionForm({ lang, s, onChange, text }: { lang: Lang; s: Collection
 /*  Header and footer: rows that open their own small forms            */
 /* ------------------------------------------------------------------ */
 
+/* the section titles' slanted words (theme.titleSlant) */
+const slantWords: Record<Lang, { label: string; none: string; last: string; all: string; hint: string }> = {
+  en: { label: "Slanted words", none: "None", last: "The last word", all: "The whole title", hint: "Like “Featured Collections” with “Collections” slanted." },
+  ar: { label: "كلمات مائلة", none: "بدون", last: "الكلمة الأخيرة", all: "العنوان كله", hint: "مثل «تشكيلات مختارة» وكلمة «مختارة» مائلة." },
+};
 type SubKey = "nameLogo" | "sidebarSettings" | "navigation" | "searchCart" | "headerLook" | "announcement" | "footerSettings";
 /* The parts of the footer's screen */
 type FootBlock = "layout" | "links" | "contact" | "social" | "licenses" | "look";

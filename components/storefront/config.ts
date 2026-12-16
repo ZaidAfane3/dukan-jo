@@ -339,6 +339,8 @@ export type StorefrontConfig = {
     accent: string;
     /* "pop": big heavy titles, and a colored line under "view all". "ornament": centered titles with three small diamonds above */
     titleStyle: "bold" | "light" | "pop" | "ornament";
+    /* Slanted words in the sections' titles («كلمات مائلة» / "Slanted words"): none (default), the last word only, or the whole title */
+    titleSlant?: "none" | "last" | "all";
     /* hairlines: a thin line in the store color under the header and over the footer */
     hairlines?: boolean;
     /* The prices: like the page's language (default), always Arabic (٢٤ د.أ) or always English (24 JOD) */
