@@ -27,6 +27,7 @@ const words = {
     here: "A part of this page",
     pages: "A page of the store",
     web: "Website, phone or email",
+    outside: "Outside the store",
     webPh: "shop.com",
     newPage: "+ Make a new page…",
     title: "New page",
@@ -55,6 +56,7 @@ const words = {
     here: "جزء من هذه الصفحة",
     pages: "صفحة من المتجر",
     web: "رابط موقع أو رقم أو إيميل",
+    outside: "رابط خارجي",
     webPh: "shop.com",
     newPage: "+ إنشاء صفحة جديدة…",
     title: "صفحة جديدة",
@@ -195,7 +197,11 @@ export function LinkPicker({ lang, value, onChange, label, web = true }: { lang:
           ))}
           <option value="__new">{w.newPage}</option>
         </optgroup>
-        {(web || kind === "web") && <option value="web">{w.web}</option>}
+        {(web || kind === "web") && (
+          <optgroup label={w.outside}>
+            <option value="web">{w.web}</option>
+          </optgroup>
+        )}
       </select>
       {isPage && openPage && (
         <button type="button" onClick={() => openPage(Number(value.slice(5)))} className="text-xs font-semibold text-primary hover:underline">{w.open}</button>
