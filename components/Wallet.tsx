@@ -316,6 +316,15 @@ export function Wallet() {
   const when = p.kind === "day" ? t("اليوم", "today") : p.kind === "month" ? t("هذا الشهر", "this month") : p.kind === "date" ? `${t("في ", "on ")}${longDay(p.from)}` : t("في هذه الفترة", "in this period");
 
   const d = data;
+  /* a link to the ways to pay (#wl-methods: the "a way to pay was switched off" notice, the not-ready-to-sell lists):
+     that part is drawn only once the wallet has answered, after the browser looked for it, so the page scrolls to it then
+     (once) */
+  const toMethods = useRef(false);
+  useEffect(() => {
+    if (!d || toMethods.current) return;
+    toMethods.current = true;
+    if (window.location.hash === "#wl-methods") document.getElementById("wl-methods")?.scrollIntoView({ block: "start" });
+  }, [d]);
   const level = d?.level.index ?? 0;
   const settings = d?.settings ?? SETTING_DEFAULTS.commission;
   const steps = thresholdsOf(settings);

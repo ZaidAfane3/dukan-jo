@@ -33,6 +33,7 @@ import { useVisitorStore } from "./visitorStore";
 import { sendVisit } from "../storeVisits";
 import { usePageTitle } from "../pageTitle";
 import { basketStorageKey, readBasket, withRestored, writeBasket } from "./visitorBasket";
+import { keepCartLink } from "./visitorCart";
 import { RichBody } from "../richText";
 
 /* The store fills the whole browser (owner, 15 Dec): its page colour, header, footer and bands reach the edges, while its
@@ -537,6 +538,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
       .then((r) => (r.ok ? (r.json() as Promise<{ result?: string; lines?: unknown }>) : null))
       .then((j) => {
         if (j?.result !== "ok") return;
+        /* the link goes with this basket's saves: the server lets it take that reminded cart over (one cart per address) */
+        keepCartLink(visitor.setup.slug, cartLink);
         const got = withRestored(qtyNow.current, j.lines, dataNow.current.products);
         if (!got.back) return;
         setQtyMap(got.qty);
@@ -670,6 +673,8 @@ export function StorefrontTheme({ config: given = defaultConfig, device = "auto"
     const now = v.trim();
     queryNow.current = v;
     setQuery(v);
+    /* a search leaves his account pages (as every other way out does, moveTo): the results show in their place */
+    setAcct(null);
     if (design) return;
     if (awayNow()) {
       /* on a product or a page: the results open after a short pause in typing (or at once with Enter) */

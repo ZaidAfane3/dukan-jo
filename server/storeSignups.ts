@@ -3,7 +3,7 @@ import { storeHome } from "@/components/campaignRules";
 import { PRODUCT_MAX } from "@/components/records";
 import { cleanLine } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
-import { cleanVariant, colourIdOf, colourName, isUnlimited, productColours, productId, productSizes, sellableStock, sizeName, sizeOf, variantKey, variantParts, visitorEmail } from "@/components/safeOrder";
+import { cleanVariant, colourIdOf, colourName, isUnlimited, productColours, productId, productSizes, sellableStock, sizeName, sizeOf, variantKey, variantOf, visitorEmail } from "@/components/safeOrder";
 import { SITE_HOST } from "@/components/siteAddress";
 import { reserveTry } from "./auth";
 import { optedOut } from "./campaigns";
@@ -219,7 +219,7 @@ const GROUPS_MAX = 500;
 /* whether this saved product (and size) can be bought on the store now */
 const readyNow = (p: Record<string, unknown> | undefined, key: string) => {
   if (!p || p.deletedAt || p.hidden) return false;
-  const { size, colour } = variantParts(key);
+  const { size, colour } = variantOf(p, key);
   if (colour) {
     const c = productColours(p).find((x) => x.id === colour);
     if (!c) return false;
@@ -232,7 +232,7 @@ const readyNow = (p: Record<string, unknown> | undefined, key: string) => {
 };
 /* the colour a request's key names, as the product has it now */
 const colourOfKey = (p: Record<string, unknown> | undefined, key: string) => {
-  const cid = variantParts(key).colour;
+  const cid = p ? variantOf(p, key).colour : "";
   const c = p && cid ? productColours(p).find((x) => x.id === cid) : undefined;
   return c ? { ar: c.ar, en: c.en, hex: c.hex } : undefined;
 };
@@ -269,7 +269,7 @@ export async function backInStockStats(accountId: string): Promise<BackInStockSt
       productId: pid,
       product: (p && !p.deletedAt && cleanLine(p.name, PRODUCT_MAX.name)) || String(r.name ?? ""),
       size,
-      ...(variantParts(size).colour ? { sizeShown: variantParts(size).size, ...(colourOfKey(p, size) ? { colour: colourOfKey(p, size) } : {}) } : {}),
+      ...(variantOf(p, size).colour ? { sizeShown: variantOf(p, size).size, ...(colourOfKey(p, size) ? { colour: colourOfKey(p, size) } : {}) } : {}),
       waiting,
       sending: Number(r.sending) || 0,
       notified: Number(r.notified) || 0,
@@ -375,7 +375,7 @@ function emailsOf(s: ShopRow, p: Record<string, unknown>, product: number, size:
     .map((x) => {
       /* the size and, for a colour, its name in the customer's language */
       const c = colourOfKey(p, size);
-      const w = backInStockEmail(x.lang, { store, product: name, size: variantParts(size).size, colour: c ? colourName(c, x.lang === "en" ? "en" : "ar") : "", url });
+      const w = backInStockEmail(x.lang, { store, product: name, size: variantOf(p, size).size, colour: c ? colourName(c, x.lang === "en" ? "en" : "ar") : "", url });
       return { to: x.email, lang: x.lang, subject: w.subject, heading: w.heading, text: w.text, button: w.button, sender: store, contact: storeHome(s.slug), foot: { lang: x.lang, text: w.foot } };
     });
 }

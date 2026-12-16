@@ -85,6 +85,20 @@ const linkSig = (accountId: string, cartId: string) => blind(`cart-link:${accoun
 /** The address in a reminder that opens the store with this cart in the basket */
 export const cartLink = (slug: string, accountId: string, cartId: string) => `https://${SITE_HOST}/${slug}?cart=${cartId}-${linkSig(accountId, cartId)}`;
 
+/* the cart a reminder's link names (<id>-<signature>), when the signature is this store's own for that cart; else null */
+function linkedCart(accountId: string, link: unknown): string | null {
+  const m = typeof link === "string" ? LINK.exec(link) : null;
+  if (!m) return null;
+  const want = Buffer.from(linkSig(accountId, m[1]));
+  const got = Buffer.from(m[2]);
+  return want.length === got.length && timingSafeEqual(want, got) ? m[1] : null;
+}
+
+/* how many earlier keys a cart taken over remembers (moved_from: see takeOverReminded) */
+const MOVED_KEEP = 5;
+/* a key a cart was taken over from: its saves follow that cart (and end with it) while the key has no cart of its own */
+const MOVED_FROM = `moved_from @> ARRAY[$2]::text[]`;
+
 /* old carts go now and then, on a save (as sessions and codes, server/auth.ts) */
 function purgeSometimes(q: { query: PoolClient["query"] }) {
   if (Math.random() < 0.02) q.query(`DELETE FROM store_carts WHERE updated_at < now() - make_interval(days => $1)`, [CART_KEEP_DAYS]).catch(() => {});
@@ -159,42 +173,58 @@ export async function saveStoreCart(slug: unknown, body: Record<string, unknown>
     id, kh, email ? seal(email) : null, email ? emailHash(id, email) : null, phone ? seal(phone) : null, phone ? phoneHash(id, phone) : null,
     name ? seal(name) : null, lang, JSON.stringify(plainDeep(items)), priced.subtotal, city ? seal(city) : null,
   ];
-  if (email) await takeOverReminded(pool, id, kh, emailHash(id, email));
+  /* a reminded cart of this address is taken over only with its own reminder's link (the browser keeps the one it was
+     opened with and sends it with its saves) */
+  if (email) await takeOverReminded(pool, id, kh, emailHash(id, email), body.link);
   /* its own open cart first (always, even at the store's ceiling); a new one only under the ceiling. A contact left
      out keeps the cart's own. Saved again after an hour with no change (he came back to it): it was abandoned, and
      abandoned_at keeps that, so it stays in the merchant's list (and counts as recovered if he orders now) although
      its last change is new. */
-  const changed = await pool.query(
-    `UPDATE store_carts SET email = CASE WHEN $12::boolean THEN email ELSE $3 END, email_hash = CASE WHEN $12::boolean THEN email_hash ELSE $4 END,
-            phone = CASE WHEN $13::boolean THEN phone ELSE $5 END, phone_hash = CASE WHEN $13::boolean THEN phone_hash ELSE $6 END,
-            name = $7, lang = $8, items = $9::jsonb, subtotal = $10, city = CASE WHEN $14::boolean THEN city ELSE $11 END,
-            abandoned_at = COALESCE(abandoned_at, CASE WHEN updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}) THEN now() END),
-            updated_at = now()
-      WHERE account_id = $1 AND key_hash = $2 AND recovered_at IS NULL
-      RETURNING email IS NULL AND phone IS NULL AS bare`,
-    [...values, keepEmail, keepPhone, keepCity],
-  );
+  const update = (target: string, keepE: boolean, keepP: boolean) =>
+    pool.query(
+      `UPDATE store_carts SET email = CASE WHEN $12::boolean THEN email ELSE $3 END, email_hash = CASE WHEN $12::boolean THEN email_hash ELSE $4 END,
+              phone = CASE WHEN $13::boolean THEN phone ELSE $5 END, phone_hash = CASE WHEN $13::boolean THEN phone_hash ELSE $6 END,
+              name = $7, lang = $8, items = $9::jsonb, subtotal = $10, city = CASE WHEN $14::boolean THEN city ELSE $11 END,
+              abandoned_at = COALESCE(abandoned_at, CASE WHEN updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}) THEN now() END),
+              updated_at = now()
+        WHERE account_id = $1 AND recovered_at IS NULL AND ${target}
+        RETURNING email IS NULL AND phone IS NULL AS bare`,
+      [...values, keepE, keepP, keepCity],
+    );
+  let changed = await update(`key_hash = $2`, keepEmail, keepPhone);
+  /* no cart of its own: a key whose cart another device took over (its reminder's link, below) saves into that cart, so
+     the address keeps one cart and one run of reminders. A contact it clears there is kept (the other device has it). */
+  if (!changed.rowCount)
+    changed = await update(
+      `id = (SELECT id FROM store_carts WHERE account_id = $1 AND recovered_at IS NULL AND ${MOVED_FROM} ORDER BY updated_at DESC, id DESC LIMIT 1)
+       AND NOT EXISTS (SELECT 1 FROM store_carts o WHERE o.account_id = $1 AND o.key_hash = $2)`,
+      keepEmail || !email,
+      keepPhone || !phone,
+    );
   /* the one contact it had was cleared while the other is still being typed: nothing left to reach him by */
   if (changed.rows[0]?.bare) return drop();
   if (!changed.rowCount) {
-    /* a new cart needs a contact given now */
+    /* a new cart needs a contact given now, and the key no cart was taken over from (that one's order ended it) */
     const added = email || phone
       ? await pool.query(
           `INSERT INTO store_carts (account_id, key_hash, email, email_hash, phone, phone_hash, name, lang, items, subtotal, city)
              SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11
               WHERE (SELECT count(*) FROM store_carts WHERE account_id = $1) < ${CARTS_MAX}
+                AND NOT EXISTS (SELECT 1 FROM store_carts WHERE account_id = $1 AND ${MOVED_FROM})
            ON CONFLICT (account_id, key_hash) DO NOTHING`,
           values,
         )
       : null;
-    /* not kept because this key's cart was ended by an order (from another device, say): the browser starts a new
-       key, else every later basket of this browser would be lost for as long as that cart is kept */
+    /* not kept because this key's cart was ended by an order (from another device, say; or the cart taken over from
+       this key was): the browser starts a new key, else every later basket of this browser would be lost for as long
+       as that cart is kept */
     if (!added?.rowCount) {
-      const ended = await pool.query(`SELECT items FROM store_carts WHERE account_id = $1 AND key_hash = $2 AND recovered_at IS NOT NULL`, [id, kh]);
+      const ended = await pool.query(`SELECT items FROM store_carts WHERE account_id = $1 AND recovered_at IS NOT NULL AND (key_hash = $2 OR ${MOVED_FROM})`, [id, kh]);
       /* bought: the basket sent is the one that cart held when the order ended it (an order on another device with the
          same email or mobile ends this one too). The browser then keeps it as sent under its new key, and sends again
          only once the basket or contact changes, so the products bought don't come back as an abandoned cart */
-      if (ended.rowCount) return { status: 409, body: { result: "ended", bought: sameLines(ended.rows[0].items, items) || sameLines(ended.rows[0].items, lines.filter(isObj)) } };
+      const sent = lines.filter(isObj);
+      if (ended.rowCount) return { status: 409, body: { result: "ended", bought: ended.rows.some((r: { items: unknown }) => sameLines(r.items, items) || sameLines(r.items, sent)) } };
     }
   }
   return { status: 200, body: { result: "ok" } };
@@ -203,17 +233,23 @@ export async function saveStoreCart(slug: unknown, body: Record<string, unknown>
 /* One address, one run of reminders per store. A reminder's link fills the basket under the browser's own key, so on
    another device (or after the browser lost its key) the same customer typing the same email would start a new cart,
    reminders 0, and a second run: up to twice the most a cart gets, though each email says no more than that come about
-   his cart. So a key saved with an email that already has an open, reminded cart of another key in this store takes that
-   cart over (the one with the most reminders): its key moves to this one, keeping its reminders, its last reminder's time,
-   its id (the links already sent still open it) and its place in the merchant's list, and the save below then puts this
-   basket in it. This key's own open cart, if it has fewer reminders, is deleted (one cart for that address, as the
-   merchant sees it). Nothing changes when this key's cart was ended by an order, or already has as many reminders. */
-async function takeOverReminded(pool: Pool, accountId: string, kh: string, eh: string): Promise<void> {
+   his cart. So a key saved with the link of an open, reminded cart of another key in this store (the browser keeps the
+   link it was opened with, components/storefront/visitorCart.ts), and that cart's own email, takes that cart over: its
+   key moves to this one, keeping its reminders, its last reminder's time, its id (the links already sent still open it)
+   and its place in the merchant's list, and the save below then puts this basket in it. The link is the proof: an email
+   alone takes nothing over, so someone typing a customer's email at checkout can't change or empty her cart. This key's
+   own open cart, if it has fewer reminders, is deleted (one cart for that address, as the merchant sees it). Nothing
+   changes when this key's cart was ended by an order, or already has as many reminders.
+   The key it moved from is kept with it (moved_from, the last MOVED_KEEP): that browser's saves go on into this cart
+   while it has no cart of its own, and once an order ends it, they are answered "ended" (with bought) as its own would
+   be, so the products just bought on the other device never come back there as a new abandoned cart. */
+async function takeOverReminded(pool: Pool, accountId: string, kh: string, eh: string, link: unknown): Promise<void> {
+  const cartId = linkedCart(accountId, link);
+  if (!cartId) return;
   const other = await pool.query(
     `SELECT id, reminders FROM store_carts
-      WHERE account_id = $1 AND email_hash = $2 AND key_hash <> $3 AND recovered_at IS NULL AND reminders > 0 AND jsonb_array_length(items) > 0
-      ORDER BY reminders DESC, reminded_at DESC LIMIT 1`,
-    [accountId, eh, kh],
+      WHERE id = $1 AND account_id = $2 AND email_hash = $3 AND key_hash <> $4 AND recovered_at IS NULL AND reminders > 0 AND jsonb_array_length(items) > 0`,
+    [cartId, accountId, eh, kh],
   );
   const o = other.rows[0] as { id: string; reminders: number } | undefined;
   if (!o) return;
@@ -224,9 +260,14 @@ async function takeOverReminded(pool: Pool, accountId: string, kh: string, eh: s
   try {
     await c.query("BEGIN");
     if (mine) await c.query(`DELETE FROM store_carts WHERE id = $1 AND account_id = $2 AND key_hash = $3 AND recovered_at IS NULL AND reminders < $4`, [mine.id, accountId, kh, o.reminders]);
-    /* only while it is still that open cart with those reminders (a sweep or an order meanwhile leaves it as it is) */
+    /* only while it is still that open cart with those reminders (a sweep or an order meanwhile leaves it as it is);
+       the key it leaves joins moved_from (this key, if it was there, leaves it) */
     const moved = await c.query(
-      `UPDATE store_carts SET key_hash = $3 WHERE id = $1 AND account_id = $2 AND recovered_at IS NULL AND reminders = $4
+      `UPDATE store_carts SET key_hash = $3,
+              moved_from = (SELECT array_agg(h ORDER BY n) FROM (
+                             SELECT h, n FROM unnest(array_remove(COALESCE(moved_from, '{}'::text[]), $3) || key_hash) WITH ORDINALITY AS u (h, n)
+                              ORDER BY n DESC LIMIT ${MOVED_KEEP}) kept)
+        WHERE id = $1 AND account_id = $2 AND recovered_at IS NULL AND reminders = $4
           AND NOT EXISTS (SELECT 1 FROM store_carts WHERE account_id = $2 AND key_hash = $3)`,
       [o.id, accountId, kh, o.reminders],
     );
@@ -244,18 +285,16 @@ async function takeOverReminded(pool: Pool, accountId: string, kh: string, eh: s
 /** The lines of the cart a reminder's link points to (?cart=<id>-<signature>), for the store at `slug` only: what the
     basket is filled with. Nothing about who left it. */
 export async function cartFromLink(slug: unknown, link: unknown): Promise<{ status: 200; body: { result: "ok"; lines: { id: number; qty: number; size?: string; colour?: string }[] } } | { status: 404; body: { result: "none" } } | { status: 409; body: { result: "closed" } }> {
-  const m = typeof link === "string" ? LINK.exec(link) : null;
-  if (!m) return { status: 404, body: { result: "none" } };
+  if (typeof link !== "string" || !LINK.test(link)) return { status: 404, body: { result: "none" } };
   const pool = await db();
   const shop = await findShop(pool, slug);
   if (!shop) return { status: 404, body: { result: "none" } };
-  const want = Buffer.from(linkSig(shop.account_id, m[1]));
-  const got = Buffer.from(m[2]);
-  if (want.length !== got.length || !timingSafeEqual(want, got)) return { status: 404, body: { result: "none" } };
+  const cartId = linkedCart(shop.account_id, link);
+  if (!cartId) return { status: 404, body: { result: "none" } };
   if (!isOpen(shop)) return { status: 409, body: { result: "closed" } };
   /* a cart already ended by an order is not filled again: an old reminder opened after he bought it would put the
      same products back in his basket (and start a new cart of things he has) */
-  const { rows } = await pool.query(`SELECT items FROM store_carts WHERE id = $1 AND account_id = $2 AND recovered_at IS NULL`, [m[1], shop.account_id]);
+  const { rows } = await pool.query(`SELECT items FROM store_carts WHERE id = $1 AND account_id = $2 AND recovered_at IS NULL`, [cartId, shop.account_id]);
   if (!rows[0]) return { status: 404, body: { result: "none" } };
   const lines = (Array.isArray(rows[0].items) ? rows[0].items : []).filter(isObj).map((it: Record<string, unknown>) => ({
     id: Number(it.id),
@@ -268,15 +307,19 @@ export async function cartFromLink(slug: unknown, link: unknown): Promise<{ stat
 }
 
 /** An order was placed (inside its transaction, server/storeOrders.ts): the checkout's own cart (its key, if sent) and
-    every open cart in this store with the same email or mobile are recovered by it. A key with no cart yet gets one
+    every open cart in this store with the same email or mobile are recovered by it, and so is an open cart another
+    device took over from that key (moved_from: it holds this browser's basket). A key with no cart yet gets one
     already ended, so a save of that basket still on its way can't open it again afterwards. */
 export async function cartsRecovered(c: { query: PoolClient["query"] }, accountId: string, o: { key: unknown; email: string; phone: string; number: number }): Promise<void> {
-  if (typeof o.key === "string" && KEY.test(o.key))
+  if (typeof o.key === "string" && KEY.test(o.key)) {
+    const kh = keyHash(accountId, o.key);
     await c.query(
       `INSERT INTO store_carts (account_id, key_hash, recovered_at, order_number) VALUES ($1, $2, now(), $3)
        ON CONFLICT (account_id, key_hash) DO UPDATE SET recovered_at = now(), order_number = $3 WHERE store_carts.recovered_at IS NULL`,
-      [accountId, keyHash(accountId, o.key), o.number],
+      [accountId, kh, o.number],
     );
+    await c.query(`UPDATE store_carts SET recovered_at = now(), order_number = $3 WHERE account_id = $1 AND recovered_at IS NULL AND ${MOVED_FROM}`, [accountId, kh, o.number]);
+  }
   if (o.email || o.phone)
     await c.query(
       `UPDATE store_carts SET recovered_at = now(), order_number = $4
@@ -316,9 +359,11 @@ export type CartRow = {
 /* a cart's automatic reminders, as its card says: the next one at `at` ("next"), due now and going out with the next
    sweep ("soon"), due but the store sent its most for these 24 hours ("full"), waiting because the store is closed
    ("closed": paused, not opened yet or suspended, which the sweep skips), all of the store's steps sent ("done"), none
-   because it has only a mobile ("phone"), because reminders are off (the store's or Diwan's switch, "off"), or because
-   it was left before the store turned them on ("before"); ended by an order ("recovered") */
-export type AutoState = "next" | "soon" | "full" | "closed" | "done" | "phone" | "off" | "before" | "recovered";
+   because it has only a mobile ("phone"), because reminders are off (the store's or Diwan's switch, "off"), because
+   it was left before the store turned them on ("before"), or because its next one's time passed more than LATE_HOURS
+   ago while reminders were held ("missed": the sweep never sends one that late; a change he makes starts it again);
+   ended by an order ("recovered") */
+export type AutoState = "next" | "soon" | "full" | "closed" | "done" | "phone" | "off" | "before" | "missed" | "recovered";
 
 /* a cart was abandoned: reminded, left an hour with no change and then saved again (abandoned_at: he came back to
    it), or left an hour with no change (still open, or ordered only after that hour) */
@@ -431,9 +476,11 @@ function autoOf(c: { recovered: boolean; email: boolean; on: boolean; closed: bo
   if (!c.on) return none("off");
   if (c.reminders >= c.steps.length) return none("done");
   if (!c.since || c.updated < c.since) return none("before");
+  const at = dueAt(c.updated, c.remindedAt, c.reminders, c.steps);
+  /* held back past LATE_HOURS (Diwan's switch, the store closed or at its daily most): the sweep skips it until he changes the cart */
+  if (at + LATE_HOURS * 3_600_000 < c.now) return none("missed");
   /* the sweep sends nothing for a closed store: its next reminder waits for it to open */
   if (c.closed) return none("closed");
-  const at = dueAt(c.updated, c.remindedAt, c.reminders, c.steps);
   return at > c.now ? { state: "next", at: new Date(at).toISOString() } : none(c.full ? "full" : "soon");
 }
 
@@ -638,6 +685,8 @@ const REST_ADDRESS_MS = 60 * 60_000;
 const REST_FAILED_MS = 15 * 60_000;
 /* the most carts resting at once (the oldest rest ends first past it) */
 const REST_MAX = 10_000;
+/* a step this long past its time is missed, not sent (see the due query) */
+const LATE_HOURS = 24;
 
 /* one loop per server process, kept across Next's reloads of this file in development; `tick` is always this file's
    newest sweep, so a reload never leaves the old code running. `rest`: carts resting (their id → when they may be
@@ -716,6 +765,11 @@ export async function sweepCartReminders(): Promise<number> {
          is resting. */
       const laterList = laterHours(limits.gapHours);
       const fit = (col: string) => `COALESCE((SELECT min(h) FROM unnest($2::int[]) h WHERE h >= ${col}), (SELECT max(h) FROM unnest($2::int[]) h))`;
+      /* a step whose time (as dueAt says it: never within an hour of his last change) passed more than LATE_HOURS ago is
+         missed, never sent late: after Diwan's switch was off, the store was closed or at its daily most for days, "you
+         left this a few hours ago" doesn't go out days later. Nothing is written: the cart just gets no more reminders
+         (its card says so, autoOf "missed"), unless he changes it again (a new first step from that change). */
+      const inTime = (due: string) => `GREATEST(${due}, c.updated_at + make_interval(mins => ${CART_IDLE_MINUTES})) >= now() - make_interval(hours => ${LATE_HOURS})`;
       const due = await pool.query(
         `WITH due AS (
            SELECT c.id, c.account_id, c.reminders, c.updated_at,
@@ -726,9 +780,12 @@ export async function sweepCartReminders(): Promise<number> {
               AND c.recovered_at IS NULL AND c.email IS NOT NULL AND jsonb_array_length(c.items) > 0
               AND c.updated_at < now() - make_interval(mins => ${CART_IDLE_MINUTES}) AND c.reminders < $1
               AND NOT (c.id = ANY($4::bigint[]))
-              AND ((c.reminders = 0 AND c.updated_at < now() - make_interval(hours => a.first_hours))
-                OR (c.reminders = 1 AND a.second_hours > 0 AND c.reminded_at < now() - make_interval(hours => ${fit("a.second_hours")}))
-                OR (c.reminders = 2 AND a.second_hours > 0 AND a.third_hours > 0 AND c.reminded_at < now() - make_interval(hours => ${fit("a.third_hours")}))))
+              AND ((c.reminders = 0 AND c.updated_at < now() - make_interval(hours => a.first_hours)
+                    AND ${inTime("c.updated_at + make_interval(hours => a.first_hours)")})
+                OR (c.reminders = 1 AND a.second_hours > 0 AND c.reminded_at < now() - make_interval(hours => ${fit("a.second_hours")})
+                    AND ${inTime(`c.reminded_at + make_interval(hours => ${fit("a.second_hours")})`)})
+                OR (c.reminders = 2 AND a.second_hours > 0 AND a.third_hours > 0 AND c.reminded_at < now() - make_interval(hours => ${fit("a.third_hours")})
+                    AND ${inTime(`c.reminded_at + make_interval(hours => ${fit("a.third_hours")})`)})))
          SELECT d.id, d.account_id, d.reminders FROM due d
            LEFT JOIN (SELECT account_id, count(*)::int AS n FROM store_cart_reminder_sends WHERE sent_at > now() - interval '24 hours' GROUP BY account_id) t
              ON t.account_id = d.account_id

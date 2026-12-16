@@ -41,7 +41,7 @@ import { useSellReady } from "./ReadyToSell";
 import { ProductPhoto } from "./storefront/NoPhoto";
 import { dropUndos, offerUndo } from "./undo";
 import { PRODUCT_MAX, typedMoney } from "./records";
-import { kindWords } from "./productsContent";
+import { kindWords, productsCopy } from "./productsContent";
 import { KIND_ICONS } from "./kindIcons";
 import { SizesEditor, sortSizes } from "./SizesEditor";
 import { PRODUCT_KINDS, kindHasSizes, kindShips, sizeName, sizeTwice, type ProductKind, type SizeStock } from "./safeOrder";
@@ -999,7 +999,15 @@ function ProductStep({ store, onSave }: StepProps) {
      clothing and shoes are sold in sizes, each with its own stock */
   const physical = kindShips(kind);
   const sized = kindHasSizes(kind);
+  /* the product has colours (added on the Products page): its stock is kept colour by colour, so its kind, sizes and stock
+     are shown and not changed here (syncSetupProduct never writes them either); the same notes as Products.tsx's */
+  const held = !!saved && "colours" in saved && saved.colours === true;
+  const toProducts = <a href="/products" className="font-semibold text-primary hover:underline">{lang === "ar" ? "صفحة المنتجات" : "the Products page"}</a>;
+  const heldKindNote = lang === "ar" ? "لهذا المنتج ألوان، لذلك لا يتغير نوعه من هنا. يمكنك تغييره من " : "This product has colours, so its kind can't be changed here. You can change it on ";
+  const heldSizesNote = lang === "ar" ? "مقاسات هذا المنتج وكمياتها محفوظة لكل لون، لذلك لا تتغير المقاسات ولا الكمية من هنا." : "This product's sizes and their stock are kept colour by colour, so its sizes and stock can't be changed here.";
+  const heldNote = lang === "ar" ? "كمية هذا المنتج محفوظة لكل لون، لذلك لا تتغير الكمية من هنا. يمكنك تغييرها من " : "This product's stock is kept colour by colour, so its stock can't be changed here. You can change it on ";
   const chooseKind = (k: ProductKind) => {
+    if (held) return;
     setNeedsShipping((v) => (!kindShips(k) ? false : !kindShips(kind) ? true : v));
     /* clothing sizes are not shoe sizes: switching between the two starts the sizes again (as in the product form) */
     if (sized && kindHasSizes(k) && k !== kind) setSizes([]);
@@ -1082,7 +1090,9 @@ function ProductStep({ store, onSave }: StepProps) {
             type="button"
             onClick={() => chooseKind(k)}
             aria-pressed={kind === k}
-            className={`flex items-center gap-4 rounded-2xl border-2 bg-card p-4 text-start transition ${kind === k ? "border-primary shadow-md" : "border-fg/10 hover:-translate-y-0.5 hover:border-primary/50"}`}
+            /* a product in colours: its kind stays as it is (heldKindNote) */
+            disabled={held && kind !== k}
+            className={`flex items-center gap-4 rounded-2xl border-2 bg-card p-4 text-start transition ${kind === k ? "border-primary shadow-md" : held ? "cursor-not-allowed border-fg/10 opacity-50" : "border-fg/10 hover:-translate-y-0.5 hover:border-primary/50"}`}
           >
             {/* The chosen kind: thick border and a tick; its icon is two-tone with nothing behind it (the icon rule), its
                 pale shape turning Lavender */}
@@ -1095,6 +1105,7 @@ function ProductStep({ store, onSave }: StepProps) {
           </button>
         ))}
       </div>
+      {held && <p className="mt-3 text-sm text-muted">{heldKindNote}{toProducts}.</p>}
 
       <h3 className="mb-1 mt-10 font-bold">{p.dataTitle}</h3>
       {Object.values(errors).some(Boolean) && <div className="mb-4"><RequiredNote text={c.requiredNote} show /></div>}
@@ -1198,9 +1209,14 @@ function ProductStep({ store, onSave }: StepProps) {
               sizes={sizes}
               error={errors.sizes}
               inputClass={inputClass}
-              onChange={(v) => { setSizes(v); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }}
+              /* a product in colours: each size's stock is its colours' together, shown and not typed here */
+              lockedQty={held ? sizes.map((z) => Math.max(0, Math.floor(Number(z.quantity) || 0))) : undefined}
+              lockedNote={held ? heldSizesNote : undefined}
+              lockedSizes={held}
+              onChange={(v) => { if (held) return; setSizes(v); if (errors.sizes) setErrors((x) => ({ ...x, sizes: undefined })); }}
             />
             <p className="mt-3 text-xs text-muted">
+              {held && (lang === "ar" ? "يمكنك تغيير المقاسات والكميات من صفحة المنتجات. " : "You can change the sizes and stock on the Products page. ")}
               {lang === "ar" ? "يمكنك إضافة جدول المقاسات بعد الإعداد من " : "You can add a size chart after setup in "}
               <a href="/products" className="font-semibold text-primary hover:underline">{lang === "ar" ? "صفحة المنتجات" : "Products"}</a>.
             </p>
@@ -1208,6 +1224,13 @@ function ProductStep({ store, onSave }: StepProps) {
           ) : (
           <div>
             <Label title={p.quantityLabel} />
+            {held ? (
+              /* a product in colours: the stock its colours hold (or no limit), shown and not changed here */
+              <div className="rounded-xl border border-fg/10 bg-soft px-4 py-3 text-sm">
+                <b className="block font-semibold">{unlimited ? productsCopy[lang].unlimitedShort : <>{kw.stockTotal} <span dir="ltr">{quantity || "0"}</span> {productsCopy[lang].piecesWord}</>}</b>
+                <span className="mt-0.5 block text-muted">{heldNote}{toProducts}.</span>
+              </div>
+            ) : (
             <StockChoice
               lang={lang}
               unlimited={unlimited}
@@ -1220,6 +1243,7 @@ function ProductStep({ store, onSave }: StepProps) {
               required
               neutral={!physical}
             />
+            )}
           </div>
           )}
 

@@ -16,8 +16,11 @@
      and account (an email nobody confirmed can be on two shoppers' orders): a contact stays off while any row for it
      remains, and turning messages back on takes away only that shopper's rows (and the rows his deleted account left on
      his own mobile). Stores' campaigns leave them out (server/campaigns.ts). Kept when the account is deleted
-     (shopper_id becomes NULL), so deleting the account never starts the messages again. (Until 16 Dec 2026 contact_hash
-     was the key, one row per contact: the statements after the table turn that table into this one.)
+     (shopper_id becomes NULL, left_by the deleted account's phone_hash), so deleting the account never starts the
+     messages again. An account made later for the same mobile takes those rows back as its own (the ones its mobile's
+     earlier account left, and any row on the mobile itself) with promo_off_at set, so «الرسائل الترويجية» shows off,
+     as the campaigns treat him, and turning it on clears them. (Until 16 Dec 2026 contact_hash was the key, one row per
+     contact: the statements after the table turn that table into this one.)
    store_orders.shopper_hash: the account an order belongs to (the same fingerprint as phone_hash). '' means it belongs to
      none: placed without a mobile, or its account was deleted (so a new account with the same mobile never sees it). */
 export const SHOPPER_SCHEMA = `
@@ -54,6 +57,8 @@ export const SHOPPER_SCHEMA = `
   CREATE UNIQUE INDEX IF NOT EXISTS shopper_promo_off_pair ON shopper_promo_off (contact_hash, shopper_id) WHERE shopper_id IS NOT NULL;
   CREATE INDEX IF NOT EXISTS shopper_promo_off_contact ON shopper_promo_off (contact_hash);
   CREATE INDEX IF NOT EXISTS shopper_promo_off_shopper ON shopper_promo_off (shopper_id);
+  ALTER TABLE shopper_promo_off ADD COLUMN IF NOT EXISTS left_by TEXT;
+  CREATE INDEX IF NOT EXISTS shopper_promo_off_left ON shopper_promo_off (left_by) WHERE shopper_id IS NULL AND left_by IS NOT NULL;
   ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS shopper_hash TEXT;
   CREATE INDEX IF NOT EXISTS store_orders_shopper ON store_orders (shopper_hash, created_at DESC) WHERE shopper_hash IS NOT NULL AND shopper_hash <> '';
 `;

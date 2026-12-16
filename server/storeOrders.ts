@@ -6,7 +6,7 @@ import { countDiscountUses, discountAllowed, discountTerms, freeDeliveryShown, L
 import { cleanLine, safeStoredImage, SLUG_RULE } from "@/components/safe";
 import { cleanSetup } from "@/components/safeAccount";
 import {
-  checkCheckout, checkoutShipMode, freeCovers, freeKeys, ownSpeeds, shipSpeeds, speedKey, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, lineColour, productColours, type LineColour, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
+  checkCheckout, checkoutShipMode, freeCovers, freeKeys, ownSpeeds, shipSpeeds, speedKey, type SpeedOffer, holdsStockAfter, isUnlimited, kindHasSizes, lineColour, productColours, tookColoursOf, type LineColour, LIMITED_STOCK_MAX, mergeSoldOnline, newSizeTwice, orderPays, productKind, storeDelivery, ORDER_LIMITS, priceCart, productId, productShips, productSizes, salePrice, sellableStock, stockNotBack, stockTaken, takeStock, toFils, money,
   type CheckoutField, type Payment, type PricedLine, type Sellable,
 } from "@/components/safeOrder";
 import { highestOrderNumber, lastOrderNumber, ORDER_NUMBER_KEY, ORDER_NUMBER_START } from "@/components/orderNumbers";
@@ -896,14 +896,17 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
     /* an order placed before lines kept what they took: what it asked for (the stock it took then) */
     const took = typeof it.took === "number" && Number.isSafeInteger(it.took) && it.took >= 0 ? Math.min(it.took, qty) : qty;
     const colour = lineColour(it.colour);
-    return qty > 0 ? [{ at, id: it.id, name: String(it.name ?? ""), qty, took, ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(colour ? { colour } : {}) }] : [];
+    /* a line with no colour: what each colour of its product gave (stockTaken), given back to each on a cancel */
+    const from = colour ? null : tookColoursOf(it.tookColours);
+    return qty > 0 ? [{ at, id: it.id, name: String(it.name ?? ""), qty, took, ...(typeof it.size === "string" && it.size ? { size: it.size } : {}), ...(colour ? { colour } : {}), ...(from ? { tookColours: from } : {}) }] : [];
   });
   const told = (it: { name: string; qty: number; size?: string; colour?: LineColour }): StockLine => ({ name: it.name, qty: it.qty, ...(it.size ? { size: it.size } : {}), ...(it.colour ? { colour: { ar: it.colour.ar, en: it.colour.en } } : {}) });
   const saved = await c.query(`SELECT value FROM store_data WHERE account_id = $1 AND key = 'seen-products' FOR UPDATE`, [accountId]);
   const products = parse(saved.rows[0]?.value as string | undefined);
   if (!Array.isArray(products) || !lines.length) return { ok: true, items: null, notBack: [], alerts: [] };
   if (take) {
-    const taken = stockTaken(products, lines);
+    /* a new take records anew what each colour gives (none kept from an earlier take) */
+    const taken = stockTaken(products, lines.map(({ tookColours: _was, ...it }) => it));
     if (strict && taken.short.length) return { ok: false, short: taken.short.map(told) };
     const after = takeStock(products, taken.lines.map((it) => ({ ...it, qty: it.took })), { online: true });
     await writeKey(c, accountId, "seen-products", JSON.stringify(after));
@@ -913,7 +916,9 @@ export async function moveOrderStock(c: PoolClient, accountId: string, rawItems:
     /* each line keeps what it took this time, for the next cancel */
     const next = items.map((it: unknown, at: number) => {
       const t = taken.lines.find((x) => x.at === at);
-      return t && isObj(it) ? { ...it, took: t.took } : it;
+      if (!t || !isObj(it)) return it;
+      const { tookColours: _was, ...line } = it;
+      return { ...line, took: t.took, ...(t.tookColours ? { tookColours: t.tookColours } : {}) };
     });
     /* the lines came back opened (db.ts), so they are made safe again before they are kept, as when the order was placed:
        a name typed as "e1:..." is sealed, and reads back exactly as typed (F06) */

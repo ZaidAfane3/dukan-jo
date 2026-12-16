@@ -102,10 +102,33 @@ async function linkOlderOrders(pool: Pool): Promise<void> {
 }
 
 async function upsertAccount(c: PoolClient, hash: string, phone: string, name: string): Promise<void> {
-  await c.query(
+  const { rows } = await c.query(
     `INSERT INTO shopper_accounts (phone_hash, phone, name) VALUES ($1, $2, $3)
-     ON CONFLICT (phone_hash) DO UPDATE SET name = EXCLUDED.name, updated_at = now()`,
+     ON CONFLICT (phone_hash) DO UPDATE SET name = EXCLUDED.name, updated_at = now() RETURNING id`,
     [hash, seal(phone), name ? seal(name) : null],
+  );
+  await adoptPromoOff(c, String(rows[0].id), hash, phone);
+}
+
+/* An account of this mobile was deleted with promotional messages off: its rows stayed on the "no" list without an
+   account (shopper_id NULL), and the campaigns still leave him out. The account made again for the mobile takes them as
+   its own (the rows that account left, and any left on the mobile itself) and shows messages off, as the campaigns treat
+   him; turning them on later takes its own rows off the list (setShopperPromo). Run on every upsert: the account row is
+   locked by it until the transaction ends, so two orders at once take them one after the other; nothing to take, nothing
+   changes. One row per contact is taken (an older account's leftovers may hold two), the rest come off with "on". */
+async function adoptPromoOff(c: PoolClient, id: string, hash: string, phone: string): Promise<void> {
+  await c.query(
+    `WITH picked AS (
+       SELECT DISTINCT ON (p.contact_hash) p.ctid AS row FROM shopper_promo_off p
+        WHERE p.shopper_id IS NULL AND (p.left_by = $2 OR p.contact_hash = $3)
+          AND NOT EXISTS (SELECT 1 FROM shopper_promo_off m WHERE m.shopper_id = $1 AND m.contact_hash = p.contact_hash)
+        ORDER BY p.contact_hash, p.created_at
+     ), taken AS (
+       UPDATE shopper_promo_off p SET shopper_id = $1, left_by = NULL FROM picked WHERE p.ctid = picked.row RETURNING 1
+     )
+     UPDATE shopper_accounts SET promo_off_at = COALESCE(promo_off_at, now()), updated_at = now()
+      WHERE id = $1 AND promo_off_at IS NULL AND EXISTS (SELECT 1 FROM taken)`,
+    [id, hash, promoKey("mobile", phone)],
   );
 }
 
@@ -299,8 +322,8 @@ async function contactsOf(q: Pool | PoolClient, id: string, hash: string): Promi
 /** «الرسائل الترويجية»: whether Bastah stores may send him their campaigns. Off: every mobile and email of his goes on the
     "no" list the stores' campaigns read (server/campaigns.ts), as his own rows; on: his own rows come off it. An email is
     never confirmed (it is whatever was typed on an order or «حسابي»), so another shopper may have put the same one on the
-    list: it stays off while that shopper's row remains. Only his mobile, which his sign-in proved is his, also loses the
-    rows an account of his deleted earlier left on it. */
+    list: it stays off while that shopper's row remains. The rows an earlier account of his mobile (which his sign-in
+    proved is his) left when it was deleted come off too: the ones it took back (adoptPromoOff) and any still unclaimed. */
 export async function setShopperPromo(me: { id: string; hash: string }, on: boolean): Promise<void> {
   await shopperReady();
   const c = await (await db()).connect();
@@ -310,9 +333,10 @@ export async function setShopperPromo(me: { id: string; hash: string }, on: bool
     if (on) {
       const a = await c.query(`SELECT phone FROM shopper_accounts WHERE id = $1`, [me.id]);
       const phone = savedMobile(String(a.rows[0]?.phone ?? ""));
-      await c.query(`DELETE FROM shopper_promo_off WHERE shopper_id = $1 OR (shopper_id IS NULL AND contact_hash = $2)`, [
+      await c.query(`DELETE FROM shopper_promo_off WHERE shopper_id = $1 OR (shopper_id IS NULL AND (contact_hash = $2 OR left_by = $3))`, [
         me.id,
         phone ? promoKey("mobile", phone) : "",
+        me.hash,
       ]);
     } else {
       const keys = await contactsOf(c, me.id, me.hash);
@@ -352,6 +376,8 @@ export async function deleteShopper(me: { id: string; hash: string }): Promise<v
   try {
     await c.query("BEGIN");
     await c.query(`UPDATE store_orders SET shopper_hash = '' WHERE shopper_hash = $1`, [me.hash]);
+    /* his "no" rows stay, named as left by his mobile's account, for an account made again for it (adoptPromoOff) */
+    await c.query(`UPDATE shopper_promo_off SET left_by = $2 WHERE shopper_id = $1`, [me.id, me.hash]);
     await c.query(`DELETE FROM shopper_accounts WHERE id = $1`, [me.id]);
     await c.query(`DELETE FROM email_codes WHERE ref = $1`, [`sh:${me.hash}`]);
     await c.query("COMMIT");

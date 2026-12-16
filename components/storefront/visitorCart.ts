@@ -32,13 +32,17 @@ function freshKey(): string {
 }
 
 /* storage turned off (private mode): the key lives as long as the page */
-/* bought: the basket and contact the server said an order ended (see useServerCart), not sent under this key */
-type KeyRecord = { key: string; kept: boolean; bought?: string };
+/* bought: the basket and contact the server said an order ended (see useServerCart), not sent under this key. link: the
+   reminder's link (<id>-<signature>) this basket was brought back with, sent with its saves: the proof the server asks
+   before it moves that reminded cart to this key (server/storeCarts.ts takeOverReminded) */
+type KeyRecord = { key: string; kept: boolean; bought?: string; link?: string };
+const LINK = /^\d{1,18}-[0-9a-f]{32}$/;
 const memory = new Map<string, KeyRecord>();
 function readKey(slug: string): KeyRecord {
   try {
-    const v = JSON.parse(localStorage.getItem(keyStore(slug)) ?? "null") as { key?: unknown; kept?: unknown; bought?: unknown } | null;
-    if (v && typeof v.key === "string" && KEY.test(v.key)) return { key: v.key, kept: v.kept === true, ...(typeof v.bought === "string" && v.bought ? { bought: v.bought } : {}) };
+    const v = JSON.parse(localStorage.getItem(keyStore(slug)) ?? "null") as { key?: unknown; kept?: unknown; bought?: unknown; link?: unknown } | null;
+    if (v && typeof v.key === "string" && KEY.test(v.key))
+      return { key: v.key, kept: v.kept === true, ...(typeof v.bought === "string" && v.bought ? { bought: v.bought } : {}), ...(typeof v.link === "string" && LINK.test(v.link) ? { link: v.link } : {}) };
   } catch {
     /* a damaged entry or no storage: a new key below */
   }
@@ -59,6 +63,11 @@ function writeKey(slug: string, v: KeyRecord) {
 
 /** This browser's key for its basket at this store (made the first time) */
 export const cartKey = (slug: string) => readKey(slug).key;
+
+/** A reminder's link brought a cart back into this basket (StorefrontTheme): kept with this key and sent with its saves */
+export function keepCartLink(slug: string, link: string): void {
+  if (LINK.test(link)) writeKey(slug, { ...readKey(slug), link });
+}
 
 export type CartLine = { id: number; qty: number; size?: string };
 
@@ -92,7 +101,7 @@ export function useServerCart(slug: string | undefined, lines: CartLine[], who: 
     /* nothing to keep: the open cart goes only when the basket was emptied or both contacts cleared (an email half
        typed again keeps it as it was) */
     if (!keep && !(k.kept && (list.length === 0 || cleared))) return;
-    const body = keep ? { key: k.key, lines: list, email: emailSent, phone: phoneSent, name, city, lang } : { key: k.key, lines: [] };
+    const body = keep ? { key: k.key, lines: list, email: emailSent, phone: phoneSent, name, city, lang, ...(k.link ? { link: k.link } : {}) } : { key: k.key, lines: [] };
     const fp = JSON.stringify(body);
     if (sent.current === fp) return;
     /* the basket and contact an order ended (bought, maybe on another device): not sent again under the new key, or it
@@ -101,7 +110,7 @@ export function useServerCart(slug: string | undefined, lines: CartLine[], who: 
     const what = JSON.stringify([list, emailSent, phoneSent]);
     if (k.bought) {
       if (k.bought === what) return;
-      writeKey(slug, { key: k.key, kept: k.kept });
+      writeKey(slug, { key: k.key, kept: k.kept, ...(k.link ? { link: k.link } : {}) });
     }
     let timer = 0;
     const send = () => {
@@ -130,7 +139,7 @@ export function useServerCart(slug: string | undefined, lines: CartLine[], who: 
           }
           sent.current = fp;
           /* the key may have changed meanwhile (an order was placed): only this key's record is updated */
-          if (readKey(slug).key === k.key) writeKey(slug, { key: k.key, kept: keep });
+          if (readKey(slug).key === k.key) writeKey(slug, { ...readKey(slug), kept: keep });
         })
         .catch(() => {
           /* offline: sent again with the next change */

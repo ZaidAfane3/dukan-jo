@@ -27,7 +27,7 @@ import { ArtLeft, ArtReminded, ArtReturned, Arrow, Cog, Tick } from "./cartsFram
    store's real ones (GET /api/abandoned-carts); the platform tour shows the mock-up's sample carts instead. */
 
 /* A cart customers left on the merchant's live store (server/storeCarts.ts CartRow), or one of the tour's samples */
-type AutoState = "next" | "soon" | "full" | "closed" | "done" | "phone" | "off" | "before" | "recovered";
+type AutoState = "next" | "soon" | "full" | "closed" | "done" | "phone" | "off" | "before" | "missed" | "recovered";
 type Cart = {
   id: string;
   /* the name the customer typed, or "" */
@@ -152,6 +152,7 @@ const words = {
     phone: "Can't be reminded (mobile only, WhatsApp coming soon)",
     off: "Reminders are off",
     before: "Left before reminders were turned on",
+    missed: "Its reminder was held back over a day, so it won't be sent late",
   },
   ar: {
     eyebrow: "التسويق",
@@ -233,6 +234,7 @@ const words = {
     phone: "لا يمكن تذكيره (رقم جوال فقط، واتساب قريبًا)",
     off: "التذكيرات متوقفة",
     before: "تُركت قبل تشغيل التذكيرات",
+    missed: "تأخّر تذكيره أكثر من يوم، فلن يُرسل متأخرًا",
   },
 };
 
@@ -665,7 +667,7 @@ export function AbandonedCarts() {
       return h < 48 ? counted(t.nextHours, h) : counted(t.nextDays, Math.round(h / 24));
     }
     if (s === "next" || s === "soon") return t.soon;
-    if (s === "full" || s === "closed" || s === "done" || s === "phone" || s === "off" || s === "before") return t[s];
+    if (s === "full" || s === "closed" || s === "done" || s === "phone" || s === "off" || s === "before" || s === "missed") return t[s];
     return "";
   };
 

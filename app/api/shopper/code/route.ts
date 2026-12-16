@@ -16,9 +16,10 @@ export const dynamic = "force-dynamic";
    minutes and 8 an hour ("slow-down": only that visitor's own requests used them). Nothing here counts a mobile's
    requests from everyone: requests from other connections (a stranger's, from as many as he likes) must never stop the
    shopper's own connection getting a code. Then server/emailVerify.ts's caps on codes really sent, per mobile AND
-   connection (CODE_LIMITS "shopper-login", SEND_PER_REF), its one-a-minute rule per mobile (a code sent less than a
-   minute ago is not sent again: it went to the shopper's WhatsApp), and server/whatsapp.ts's 30 a day per connection
-   and shoppers' half of the day's WhatsApp messages; their refusals are never shown either.
+   connection (CODE_LIMITS "shopper-login", SEND_PER_REF), its one-a-minute rule per mobile and connection (a code this
+   connection asked for less than a minute ago is not sent again; another connection's recent code never stops this one
+   getting its own, nor is it ended by it), and server/whatsapp.ts's 30 a day per connection and shoppers' half of the
+   day's WhatsApp messages; their refusals are never shown either.
    Answers: 200 "sent" (with the seconds before a new code can be asked for), 400 "invalid" (not a Jordan mobile),
    403 "forbidden", 413 "too-big", 429 "slow-down", 503 "off" (no way to send codes on this server). */
 

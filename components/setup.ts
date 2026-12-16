@@ -133,8 +133,9 @@ export function checkProductStep() {
   if (s) withProductStep(s);
 }
 
-/** The setup step's product, as the step fills its fields */
-export type SetupProduct = { kind: ProductKind; name: string; price: string; quantity?: number; image?: string | null; description?: string; sizes?: SizeStock[]; shipping?: boolean };
+/** The setup step's product, as the step fills its fields. `colours`: the product in the list has colours (added on the
+    Products page): its stock is kept colour by colour, so the step shows its kind and stock and never changes them */
+export type SetupProduct = { kind: ProductKind; name: string; price: string; quantity?: number; image?: string | null; description?: string; sizes?: SizeStock[]; shipping?: boolean; colours?: boolean };
 
 const PRODUCTS_KEY = "seen-products";
 
@@ -154,6 +155,7 @@ export function setupProductNow(id: number): (SetupProduct & { id: number }) | n
       ...(kindShips(kind) && !x.shipping ? { shipping: false } : {}),
       image: x.images?.[0] ?? null,
       description: x.description,
+      ...(x.colours?.length ? { colours: true } : {}),
     };
   } catch {
     return null;
@@ -164,16 +166,22 @@ export function setupProductNow(id: number): (SetupProduct & { id: number }) | n
     product saved on the Products page, so it shows in Products and in the store with its picture. Returns its id.
     `opened`: the product as the step showed it when it opened (setupProductNow). Updating, only what he changed in the
     step is written: a field he left as it was keeps the product's own value, so stock sold since or a change made on the
-    Products page is never put back (the stock is written only when he edited it here, or changed the kind). */
+    Products page is never put back (the stock is written only when he edited it here, or changed the kind).
+    A product with colours keeps its stock colour by colour (safeOrder withColourTotals makes its totals from them): the
+    step never writes its kind, sizes, quantity or "no limit" (the step shows them locked; this holds even if it was given
+    colours on the Products page after the step opened). Its name, price, picture, description and delivery still change. */
 export function syncSetupProduct(p: SetupProduct, id?: number, opened?: SetupProduct): number | null {
   try {
     const items = parseList(localStorage.getItem(PRODUCTS_KEY), cleanProduct);
     const old = id ? items.find((x) => x.id === id && !x.deletedAt) : undefined;
     const was = old ? opened : undefined;
-    const kindChanged = !was || was.kind !== p.kind;
-    const stockChanged = kindChanged || JSON.stringify(p.sizes ?? []) !== JSON.stringify(was?.sizes ?? []) || p.quantity !== was?.quantity;
+    const held = !!old?.colours?.length;
+    /* the kind the product will have: a product in colours keeps its own */
+    const kind = held && old ? old.kind ?? "standard" : p.kind;
+    const kindChanged = !held && (!was || was.kind !== p.kind);
+    const stockChanged = !held && (kindChanged || JSON.stringify(p.sizes ?? []) !== JSON.stringify(was?.sizes ?? []) || p.quantity !== was?.quantity);
     const shipChanged = kindChanged || (p.shipping !== false) !== (was?.shipping !== false);
-    const stock = stockChanged || !old
+    const stock = stockChanged || (!old && !held)
       ? {
           /* the kind picked in setup, as on the Products page: clothing and shoes keep their sizes (their stock is the sizes',
              cleanProduct adds them up). No quantity in setup means the stock has no limit (said with `unlimited`, never
@@ -187,9 +195,9 @@ export function syncSetupProduct(p: SetupProduct, id?: number, opened?: SetupPro
       ...(old ?? { created: Date.now(), shipping: true }),
       id: old?.id ?? nextProductId(items),
       /* a size chart added on the Products page stays; a kind that is not shipped is never shipped */
-      kind: kindChanged || !old ? p.kind : old.kind,
+      kind: kindChanged || !old ? kind : old.kind,
       ...stock,
-      ...(shipChanged || !old ? { shipping: kindShips(p.kind) && p.shipping !== false } : {}),
+      ...(shipChanged || !old ? { shipping: kindShips(kind) && p.shipping !== false } : {}),
       ...(!was || p.name !== was.name ? { name: p.name } : {}),
       ...(!was || money(p.price) !== money(was.price) ? { price: money(p.price) } : {}),
       /* the description written in setup; none given keeps the one the product has */

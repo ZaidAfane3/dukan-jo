@@ -127,7 +127,8 @@ export async function storeLoadingLook(rows: StoreRows): Promise<PublicStore> {
     rows.data,
     /* a store with no design of its own (or whose theme falls back) is drawn with the starter design, as publicStore does */
     async () => (await pool.query(`SELECT value FROM platform_settings WHERE key = 'starter_template'`)).rows[0]?.value ?? null,
-    undefined,
+    /* the same theme check as the real store: a paid theme the store did not buy is never drawn, not even while loading */
+    () => themeOwner(pool, rows.shop.account_id),
     undefined,
     undefined,
     s,

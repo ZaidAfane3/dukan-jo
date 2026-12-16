@@ -1102,7 +1102,7 @@ export function ProductPage({ p, ctx, onBack, look = "classic", fd, pickup = fal
   const details = [
     p.brand ? [w.brand, p.brand] : null,
     p.category ? [w.category, categoriesOf(p).join(ctx.lang === "ar" ? "، " : ", ")] : null,
-    [w.availability, out ? c.soldOut : low ? w.left(p.quantity) : unlimited ? w.always : w.inStock],
+    [w.availability, out ? c.soldOut : low ? w.left(sizeLeft) : unlimited ? w.always : w.inStock],
   ].filter(Boolean) as [string, string][];
   /* a long name gets a smaller title, so it never fills the whole column */
   const titleSize = Math.round({ classic: [28, 40], editorial: [24, 32], luxe: [32, 50], pop: [32, 48] }[look][ctx.compact ? 0 : 1] * (p.name.length > 60 ? 0.62 : p.name.length > 32 ? 0.78 : 1));

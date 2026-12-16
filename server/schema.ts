@@ -1083,6 +1083,10 @@ export const DIWAN_SCHEMA = `
   /* city: the city he picked at checkout (sealed, as his name), shown on the merchant's cart card; null until he picks
      one (carts kept before 13 Dec 2026 have none) */
   ALTER TABLE store_carts ADD COLUMN IF NOT EXISTS city TEXT;
+  /* moved_from: the keys (key_hash) a reminded cart was taken over from by another device with its reminder's link
+     (server/storeCarts.ts takeOverReminded): those browsers' saves follow this cart and end with it; null for others */
+  ALTER TABLE store_carts ADD COLUMN IF NOT EXISTS moved_from TEXT[];
+  CREATE INDEX IF NOT EXISTS store_carts_moved ON store_carts USING gin (moved_from) WHERE moved_from IS NOT NULL;
   /* store_cart_auto: one store's automatic cart reminders (components/cartReminderRules.ts; owner, 16 Dec 2026): on or off,
      when each of the (at most three) reminders goes (hours; 0: none), what is in it (the products, his message per
      language: plain text, sealed; a discount code by its coupon id). on_since: when he last turned them on (only carts

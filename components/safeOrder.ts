@@ -537,20 +537,37 @@ export function withColourTotals<T extends Record<string, unknown>>(p: T): T {
 }
 
 /** The key of a size and a colour of a product ("" for neither): "M", "#c1a2", "M#c1a2". The online-sales count
-    (soldOnline) and the "Remind me when it's back" requests (server/storeSignups.ts) keep one per key. */
+    (soldOnline) and the "Remind me when it's back" requests (server/storeSignups.ts) keep one per key. A size's own
+    name may end in "#" and letters or digits too ("Ring #2", "#7"): which one a key is takes the product (variantOf). */
 export const variantKey = (size: string, colour: string) => (colour ? `${size}#${colour}` : size);
-/** The size and the colour id a variantKey names */
+/** The size and the colour id a variantKey would name if its end is a colour id; without the product it can't be told
+    from a size named so (variantOf tells them apart) */
 export const variantParts = (k: string): { size: string; colour: string } => {
   const m = /^([^]*)#([a-z0-9]{1,12})$/.exec(k);
   return m ? { size: m[1], colour: m[2] } : { size: k, colour: "" };
 };
-/** A variantKey as it is kept: its size cleaned (sizeName), its colour an id or none */
+/** The size and the colour id a variantKey names for this product: a size of it named exactly the whole key is that
+    size ("Ring #2"); else an end that is one of its colours' ids is that colour (with the size before it); else a size
+    of it that is the same size as the whole key (sizeKey: "Ring#2"); else the key read as size#colour (a colour or a
+    size removed since: nothing of the product has it). */
+export function variantOf(p: { kind?: unknown; sizes?: unknown; colours?: unknown } | null | undefined, k: string): { size: string; colour: string } {
+  const split = variantParts(k);
+  if (!p || !split.colour) return split;
+  const sizes = productSizes(p);
+  if (sizes.some((z) => z.name === k)) return { size: k, colour: "" };
+  if (productColours(p).some((c) => c.id === split.colour)) return split;
+  if (sizeOf(sizes, k)) return { size: k, colour: "" };
+  return split;
+}
+/** A variantKey as it is kept: as it came when it already is one (a size's own name, "Ring #2", or "M#c1a2"); else its
+    size cleaned (sizeName), its colour an id or none */
 export const cleanVariant = (v: unknown): string => {
-  const parts = variantParts(typeof v === "string" ? v : "");
+  const s = typeof v === "string" ? v : "";
+  if (s === "" || sizeName(s) === s) return s;
+  const parts = variantParts(s);
   return variantKey(sizeName(parts.size), colourIdOf(parts.colour));
 };
 const soldKeyOf = variantKey;
-const soldKeyParts = variantParts;
 
 /** A product id: a whole number (sample products use negative ones). */
 export function productId(v: unknown): number | null {
@@ -727,7 +744,7 @@ export function inboxKey(s: unknown): string {
     sizes has all its sizes again as its stock), a product with a stock leaves what was bought, and a product with no
     limit stays as it is. Every other part of each product is kept exactly as saved. The merchant's preview (Cart.tsx)
     and the server (server/storeOrders.ts) both take stock with this. */
-export function takeStock(list: unknown[], items: { id?: unknown; qty: number; size?: string; colour?: unknown }[], o: { online?: boolean } = {}): unknown[] {
+export function takeStock(list: unknown[], items: { id?: unknown; qty: number; size?: string; colour?: unknown; tookColours?: unknown }[], o: { online?: boolean } = {}): unknown[] {
   return list.map((raw) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
     const id = productId((raw as Record<string, unknown>).id);
@@ -756,8 +773,10 @@ export function takeStock(list: unknown[], items: { id?: unknown; qty: number; s
     }
     /* a product in colours: each line takes from (or gives back to) its colour's own stock (of its size), and the product's
        totals are all its colours again (withColourTotals). A line with no colour (placed while Diwan had colours off)
-       takes from the colours in their order, as far as each has it, and gives back to the first one. A colour removed
-       since takes and gives nothing (stockNotBack names it). */
+       takes from the colours in their order, as far as each has it (stockTaken keeps what each gave: `tookColours`), and
+       gives back exactly that to each; what a colour removed since gave, and all of it for an older line without the
+       record, goes back to the first colour. A line's colour removed since takes and gives nothing (stockNotBack names
+       it). */
     const colours = productColours(p);
     if (colours.length && !(isUnlimited(p) && !sizes.length)) {
       const left = colours.map((c) => ({ ...c, sizes: c.sizes ? { ...c.sizes } : undefined }));
@@ -777,7 +796,20 @@ export function takeStock(list: unknown[], items: { id?: unknown; qty: number; s
           continue;
         }
         if (x.qty < 0) {
-          put(left[0], size, cell(left[0], size) - x.qty);
+          const from = tookColoursOf(x.tookColours);
+          if (!from) {
+            put(left[0], size, cell(left[0], size) - x.qty);
+            continue;
+          }
+          /* at most what the line gives back now (its `took`), colour by colour as they gave it */
+          let rest = -x.qty;
+          for (const [cid, n] of Object.entries(from)) {
+            const give = Math.min(n, rest);
+            if (give <= 0) break;
+            const c = left.find((y) => y.id === cid) ?? left[0];
+            put(c, size, cell(c, size) + give);
+            rest -= give;
+          }
           continue;
         }
         let need = x.qty;
@@ -815,12 +847,25 @@ export function takeStock(list: unknown[], items: { id?: unknown; qty: number; s
   });
 }
 
+/** What a line with no colour took from each colour of its product (colour id -> pieces), as kept on the order line
+    (`tookColours`, stockTaken), or null when it has none (an older line, or one that took from no colour) */
+export function tookColoursOf(v: unknown): Record<string, number> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(v as Record<string, unknown>).slice(0, COLOUR_MAX.count)) {
+    if (colourIdOf(k) === k && typeof n === "number" && Number.isSafeInteger(n) && n > 0) out[k] = Math.min(n, ORDER_LIMITS.qty);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 /** How many pieces each order line really takes out of the saved products (`took`): what it asks for, as far as the
     product (or its size) has them; none for a product with no limit, and none for a product or size that is not there.
     It is kept on each line of the order, so cancelling it gives back exactly that and nothing else (a product that had no
-    limit when it was ordered gets nothing added, whatever it has now). `short`: a line that could not have all it asks
-    for from a product that is still there (a product with no limit never is; one deleted for good has nothing to take). */
-export function stockTaken<T extends { id?: unknown; qty: number; size?: string; colour?: unknown }>(list: unknown[], items: T[]): { lines: (T & { took: number })[]; short: T[] } {
+    limit when it was ordered gets nothing added, whatever it has now). A line with no colour of a product in colours
+    also keeps what each colour gave (`tookColours`, taken in the colours' order as takeStock does), so the cancel gives
+    each colour back its own. `short`: a line that could not have all it asks for from a product that is still there (a
+    product with no limit never is; one deleted for good has nothing to take). */
+export function stockTaken<T extends { id?: unknown; qty: number; size?: string; colour?: unknown }>(list: unknown[], items: T[]): { lines: (T & { took: number; tookColours?: Record<string, number> })[]; short: T[] } {
   const byId = new Map<number, Record<string, unknown>>();
   for (const raw of list) {
     const id = raw && typeof raw === "object" && !Array.isArray(raw) ? productId((raw as Record<string, unknown>).id) : null;
@@ -828,8 +873,10 @@ export function stockTaken<T extends { id?: unknown; qty: number; size?: string;
   }
   /* what earlier lines of the same product (and size) already took */
   const used = new Map<string, number>();
+  /* each product's colours as the lines before have left them (takeStock takes in the same order) */
+  const cellsLeft = new Map<number, ColourStock[]>();
   const short: T[] = [];
-  const lines = items.map((it) => {
+  const lines = items.map((it): T & { took: number; tookColours?: Record<string, number> } => {
     const id = productId(it.id);
     const p = id === null ? undefined : byId.get(id);
     if (!p) return { ...it, took: 0 };
@@ -847,7 +894,33 @@ export function stockTaken<T extends { id?: unknown; qty: number; size?: string;
     const took = Math.max(0, Math.min(it.qty, has - (used.get(k) ?? 0)));
     used.set(k, (used.get(k) ?? 0) + took);
     if (took < it.qty) short.push(it);
-    return { ...it, took };
+    /* a product in colours (with no limit and no sizes takeStock leaves its colours alone): the colours this line takes from */
+    if (!colours.length || (sizes.length && !z) || took <= 0) return { ...it, took };
+    if (!cellsLeft.has(id as number)) cellsLeft.set(id as number, colours.map((x) => ({ ...x, sizes: x.sizes ? { ...x.sizes } : undefined })));
+    const left = cellsLeft.get(id as number) as ColourStock[];
+    const size = z?.name ?? "";
+    const cell = (x: ColourStock) => (x.sizes ? x.sizes[size] ?? 0 : x.quantity);
+    const put = (x: ColourStock, n: number) => {
+      if (x.sizes) x.sizes[size] = Math.max(0, n);
+      else x.quantity = Math.max(0, n);
+    };
+    if (cid) {
+      const own = left.find((x) => x.id === cid);
+      if (own) put(own, cell(own) - took);
+      return { ...it, took };
+    }
+    const from: Record<string, number> = {};
+    let need = took;
+    for (const x of left) {
+      const n = Math.min(need, cell(x));
+      if (n > 0) {
+        put(x, cell(x) - n);
+        from[x.id] = n;
+        need -= n;
+      }
+      if (need <= 0) break;
+    }
+    return Object.keys(from).length ? { ...it, took, tookColours: from } : { ...it, took };
   });
   return { lines, short };
 }
@@ -911,9 +984,9 @@ export function soldOnline(v: unknown): Record<string, number> {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
   const out: Record<string, number> = {};
   for (const [k, n] of Object.entries(v as Record<string, unknown>).slice(0, SOLD_KEYS_MAX)) {
-    /* a size, a colour ("#id") or both ("M#id"): see soldKeyOf */
-    const parts = soldKeyParts(k);
-    const key = k === "" ? "" : soldKeyOf(sizeName(parts.size), parts.colour);
+    /* a size, a colour ("#id") or both ("M#id"): see soldKeyOf; a key already as it is kept stays as it is (a size named
+       "Ring #2" is never made "Ring#2") */
+    const key = k === "" ? "" : cleanVariant(k);
     if ((key || k === "") && typeof n === "number" && Number.isSafeInteger(n) && n > 0) out[key] = Math.min(n, 1_000_000_000);
   }
   return out;
@@ -942,7 +1015,8 @@ export function mergeSoldOnline(incoming: unknown[], stored: unknown[]): unknown
        again; where it is ahead of it (orders cancelled or refunded since, whose stock went back), that many are given
        back. Either way his copy ends on the server's count, so saving it again changes nothing more. */
     const sizes = Array.from(new Set([...Object.keys(known), ...Object.keys(mine)]));
-    const diff = sizes.map((k) => ({ id, size: soldKeyParts(k).size || undefined, colour: soldKeyParts(k).colour || undefined, qty: (known[k] ?? 0) - (mine[k] ?? 0) })).filter((x) => x.qty !== 0);
+    /* each key read against his copy of the product: a size named "Ring #2" is that size, not "Ring" in colour "2" */
+    const diff = sizes.map((k) => ({ id, size: variantOf(p, k).size || undefined, colour: variantOf(p, k).colour || undefined, qty: (known[k] ?? 0) - (mine[k] ?? 0) })).filter((x) => x.qty !== 0);
     if (!diff.length) return p;
     const { soldOnline: _was, ...moved } = takeStock([p], diff)[0] as Record<string, unknown>;
     return Object.keys(known).length ? { ...moved, soldOnline: known } : moved;
