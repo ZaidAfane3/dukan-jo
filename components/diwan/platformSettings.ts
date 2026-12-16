@@ -573,10 +573,21 @@ function speedOf(v: unknown, served: Bi[]): ShipSpeed | null {
   return { on: v.on, price: Number(p), time, cities };
 }
 
-/** Bastah Ship's value with the faster speeds' cities following the Cities card's renames (`renamed`: a city's English
-    name before → after): a speed keeps running in a renamed city (speedOf drops a name no longer on the list) */
-export function renameSpeedCities(v: DukkanShip, renamed: ReadonlyMap<string, string>): DukkanShip {
-  const move = <S extends ShipSpeed>(s: S): S => (s.cities ? { ...s, cities: s.cities.map((c) => renamed.get(c) ?? c) } : s);
+/** A dukkan_ship value about to be saved (`v`, as sent or merged, not yet cleaned) with the faster speeds' cities
+    following the cities of this save (`moves`: cityMoves from `was`, the value saved before): each name a speed holds is
+    looked up in `was` (its name then in either language, or one it had before a rename: shipCityOf) and replaced by the
+    English name that city has now. So a speed keeps running in a city renamed in place, deleted and written again under
+    the same Arabic name, or renamed while a Speeds draft was open (speedOf drops a name no longer on the list). A city
+    taken off keeps its old name, which speedOf then drops. Anything else is left as it is, for cleanSetting to judge. */
+export function followSpeedCities(v: unknown, was: DukkanShip, moves: { from: Bi; to: Bi | null }[]): unknown {
+  if (!isObj(v) || !isObj(v.levels)) return v;
+  const name = (x: unknown) => {
+    if (typeof x !== "string") return x;
+    const old = shipCityOf(was, x);
+    const to = old && moves.find((m) => m.from.en === old.en)?.to;
+    return to ? to.en : x;
+  };
+  const move = (s: unknown) => (isObj(s) && Array.isArray(s.cities) ? { ...s, cities: s.cities.map(name) } : s);
   return { ...v, levels: { ...v.levels, express: move(v.levels.express), sameDay: move(v.levels.sameDay) } };
 }
 

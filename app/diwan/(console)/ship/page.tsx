@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LEVEL_NAMES, LIMITS, SHIP_LEVELS, type Bi, type DukkanShip, type FastLevel, type ShipLevels, type ShipSpeed } from "@/components/diwan/platformSettings";
+import { LEVEL_NAMES, LIMITS, shipCityOf, SHIP_LEVELS, type Bi, type DukkanShip, type FastLevel, type ShipLevels, type ShipSpeed } from "@/components/diwan/platformSettings";
 import { hourWords, LockMark, SpeedArt } from "@/components/ShipSpeed";
 import { Dialog } from "@/components/diwan/dialogs";
 import { area, Badge, Btn, SaveBtn, card, DataTable, field, Loaded, LoadMore, PageHead, send, td, useApi, useFmt, useMore, useT } from "@/components/diwan/ui";
@@ -333,7 +333,13 @@ function useSave(d: Data, onSaved: () => void) {
     button.start();
     const why = await saveShip(d, part, "", kept, renamed);
     button.finish(!why);
-    if (why) return setState(why === "speed-cities" ? "speed-cities" : "bad");
+    if (why === "speed-cities") {
+      /* refused because the cities changed since this page loaded them (another staff member, another tab): the page
+         asks for them again, so the card shows the speed with no city left and a retry is not refused the same way */
+      setState("speed-cities");
+      return onSaved();
+    }
+    if (why) return setState("bad");
     setState("saved");
     setTimeout(() => setState((x) => (x === "saved" ? "idle" : x)), 2500);
     onSaved();
@@ -358,7 +364,7 @@ function SaveRow({ state, button, onSave, d }: { state: string; button: SaveStat
 }
 
 /* a city row of the Cities card: `was`, the English name it was saved with (none: a row added here), so a city renamed
-   in place is sent as a rename and the speeds running in it keep it (server: platformSettings renameSpeedCities) */
+   in place is sent as a rename and the speeds running in it keep it (server: platformSettings cityMoves, followSpeedCities) */
 type CityRow = Bi & { was?: string };
 const cityRows = (l: Bi[]): CityRow[] => l.map((c) => ({ ...c, was: c.en }));
 
@@ -518,9 +524,9 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
   const badPrice = (k: K) => !okPrice(priceOf(k));
   const badTime = (k: K, l: "en" | "ar") => !okTime(draft[k].time[l]);
   /* a faster speed switched on with no city Bastah Ship serves (switched on again after its cities were emptied, or its
-     only city taken off or renamed while this draft was open): the server refuses it (platformSettings
-     speedsWithoutCity), so it is stopped here first */
-  const noCity = (k: K) => k !== "standard" && draft.on && draft[k].on && draft[k].cities !== null && !draft[k].cities.some((c) => served.some((x) => x.en === c));
+     only city taken off while this draft was open; a city renamed meanwhile is still that city: shipCityOf): the server
+     refuses it (platformSettings speedsWithoutCity), so it is stopped here first */
+  const noCity = (k: K) => k !== "standard" && draft.on && draft[k].on && draft[k].cities !== null && !draft[k].cities.some((c) => shipCityOf(d.value, c));
   const anyBad = SHIP_LEVELS.some((k) => badPrice(k) || badTime(k, "en") || badTime(k, "ar") || noCity(k));
   const set = (k: K, part: Record<string, unknown>) => setDraft((x) => ({ ...x, [k]: { ...x[k], ...part } }));
   const save = () => {
@@ -573,7 +579,10 @@ function Speeds({ d, onSaved }: { d: Data; onSaved: () => void }) {
           const fast = k !== "standard" ? (k as FastLevel) : null;
           const on = fast ? draft[fast].on : true;
           /* the cities it runs in: null is every city Bastah Ship serves (new ones too) */
-          const list = fast ? draft[fast].cities ?? served.map((c) => c.en) : served.map((c) => c.en);
+          /* a city the draft still names as it was before a rename made while it was open counts as the city it is now
+             (platformSettings shipCityOf; the server moves it the same way when saved: followSpeedCities) */
+          const picked = fast ? draft[fast].cities : null;
+          const list = picked ? served.filter((c) => picked.some((x) => shipCityOf(d.value, x)?.en === c.en)).map((c) => c.en) : served.map((c) => c.en);
           return (
             <div key={k} className={`grid gap-4 rounded-[18px] border border-fg/10 p-4 transition-colors duration-300 md:grid-cols-[200px_minmax(0,1fr)] ${on ? "bg-white" : "bg-soft"}`}>
               <div className="grid content-start gap-2">

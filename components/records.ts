@@ -325,7 +325,8 @@ export function cleanOrder(x: Record<string, unknown>): Order | null {
   const id = recordId(x.id);
   if (id === null) return null;
   const items = cleanList(x.items, (i) => {
-    const name = cleanLine(i.name, 80);
+    /* as long as a product's name may be (the server keeps order lines at it too), so two that differ late stay apart */
+    const name = cleanLine(i.name, PRODUCT_MAX.name);
     const price = money(i.price);
     const image = picture(i.image);
     const id = recordId(i.id);

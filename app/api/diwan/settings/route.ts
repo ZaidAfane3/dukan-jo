@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { enPath, SITE_PAGES } from "@/components/site/sitePages";
 import type { NextRequest } from "next/server";
-import { cityMoves, cleanSetting, formerAfter, LIMITS, renameSpeedCities, SETTING_DEFAULTS, SETTING_KEYS, speedsWithoutCity, type FastLevel, type SettingKey } from "@/components/diwan/platformSettings";
+import { cityMoves, cleanSetting, followSpeedCities, formerAfter, LIMITS, SETTING_DEFAULTS, SETTING_KEYS, speedsWithoutCity, type FastLevel, type SettingKey } from "@/components/diwan/platformSettings";
 import { cleanLine } from "@/components/safe";
 import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
@@ -48,10 +48,12 @@ export const GET = staffRoute("settings", async (_req, me) => {
     The card thresholds: a higher Silver takes CliQ away from stores below it. A published store whose only way to pay is
     CliQ keeps it (server/commission.ts keepCliqIfOnlyWay, cliq_kept), so its checkout still works; the save is answered
     409 "confirm" with how many such stores (`stores`, `why: "cliq"`) until it is sent again with `confirm: true`.
-    Bastah Ship's cities: the Cities card sends `renamed` ([{ from, to }], English names) with a city renamed in place,
-    so the faster speeds running in it keep it under its new name. A renamed city (either language) keeps its old names
-    in the setting (`former`, platformSettings shipCityOf) and the stores picking up from it get its new name
-    (shops.pickup_city), so none of them is told it is no longer served; any save that would leave a switched-on speed with no
+    Bastah Ship's cities: the Cities card sends `renamed` ([{ from, to }], English names) with a city renamed in place;
+    a city deleted and written again with the same Arabic name is a rename too (platformSettings cityMoves). A renamed
+    city (either language) keeps its old names in the setting (`former`, platformSettings shipCityOf), the stores picking
+    up from it get its new name (shops.pickup_city), so none of them is told it is no longer served, and the faster speeds
+    running in it keep it under its new name, whichever card saved (a Speeds draft still naming the old city included:
+    platformSettings followSpeedCities); any save that would leave a switched-on speed with no
     city (a city taken off, a stale Speeds draft, a speed switched on with none) is refused (400 "speed-cities", `speeds`:
     which).
     The legal pages new stores start with are locked: only an owner who typed his password again in the last 10 minutes
@@ -100,17 +102,20 @@ export const PUT = staffRoute("settings", async (req: NextRequest, me) => {
     const { rows } = await c.query(`SELECT value, updated_by FROM platform_settings WHERE key = $1 FOR UPDATE`, [key]);
     const saved = rows[0]?.value ?? null;
     const now = cleanSetting(key, saved) ?? SETTING_DEFAULTS[key];
-    /* a renamed city: the speeds running in it follow it (renameSpeedCities) */
-    const base = renamed.size ? renameSpeedCities(now as DukkanShip, renamed) : now;
-    let value = cleanSetting(key, part ? { ...(base as Record<string, unknown>), ...part } : body?.value);
+    const sent = part ? { ...(now as Record<string, unknown>), ...part } : body?.value;
+    let value = cleanSetting(key, sent);
     /* thrown, so the transaction is rolled back and nothing (not even the starting row above) is kept */
     if (value === null) throw BAD;
     if (key === "dukkan_ship") {
       /* what each city became (kept, renamed in either language, or taken off), and the old names of the renamed ones:
          worked out here from what was saved, never taken from the browser */
       const was = now as DukkanShip;
-      const { former: _sent, ...rest } = value as DukkanShip;
-      moves = cityMoves(was.cities, rest.cities, renamed);
+      moves = cityMoves(was.cities, (value as DukkanShip).cities, renamed);
+      /* the faster speeds follow their cities the same way, whichever card saved (a Speeds draft opened before a rename
+         still names the old city): cleaned again with their cities moved (followSpeedCities) */
+      const followed = cleanSetting(key, followSpeedCities(sent, was, moves));
+      if (followed === null) throw BAD;
+      const { former: _sent, ...rest } = followed as DukkanShip;
       const former = formerAfter(was, rest.cities, moves);
       value = { ...rest, ...(former.length ? { former } : {}) };
       /* no switched-on speed may be left running nowhere, whichever card saved */

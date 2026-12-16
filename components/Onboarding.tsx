@@ -18,6 +18,7 @@ import { CopyButton } from "./CopyButton";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { CityGone, OwnCities, PaysPicker, payWords } from "./Delivery";
+import { cliqForSell, cliqOffered, gateCliq, useWalletCard } from "./walletCard";
 import { pushNotification } from "./notifications";
 import { SeenShipLogo, SeenShipMark } from "./SeenShip";
 import { loadSetup, PRODUCT_STEP, saveSetup, SETUP_KEY, setupProductNow, syncSetupProduct, type SavedSetup } from "./setup";
@@ -1325,7 +1326,13 @@ function ShippingStep({ store, onSave }: StepProps) {
   const pickup = store.pickup;
   /* the ways to pay he takes: at least one Bastah has on, so customers can place orders (safeOrder orderPays) */
   const [pays, setPays] = useState<Payment[]>(store.pays ?? storePays(platform));
-  const paysMissing = () => storePays(platform).length > 0 && orderPays(storePays(platform), pays).length === 0;
+  /* CliQ counts only once his Dukkan Card opens it, as on the server (walletCard.ts): CliQ alone while it is locked is
+     no way to pay */
+  const card = useWalletCard();
+  const paysMissing = () => {
+    const dukkanOn = gateCliq(storePays(platform), cliqForSell(card));
+    return dukkanOn.length > 0 && orderPays(dukkanOn, pays).length === 0;
+  };
 
   /* Bastah Ship: only needs a pickup place */
   const [city, setCity] = useState(inLang(saved?.city ?? "", { en: content.en.onboarding.shipping.allCities, ar: content.ar.onboarding.shipping.allCities }, lang));
@@ -1727,7 +1734,9 @@ const liveWords = {
 function LiveMoment({ slug, name, chosen }: { slug: string; name: string; chosen?: Payment[] }) {
   const { lang } = usePrefs();
   const t = liveWords[lang];
-  const pays = orderPays(storePays(usePublicSettings()), chosen);
+  /* CliQ only once his Dukkan Card opens it (walletCard.ts cliqOffered), as the server gates it */
+  const card = useWalletCard();
+  const pays = orderPays(storePays(usePublicSettings()), chosen).filter((p) => p !== "cliq" || cliqOffered(card));
   const sell = useSellReady({ proof: true });
   /* signed in, the store is at its own address; otherwise it opens as customers would see it (as the profile menu does) */
   const [href, setHref] = useState("/store");

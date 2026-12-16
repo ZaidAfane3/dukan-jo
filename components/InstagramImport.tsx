@@ -87,9 +87,6 @@ const copy = {
     ],
     loginStep: "سجّل الدخول عبر ميتا واختر حسابك.",
     /* without an account only (guest mode): the pasted token */
-    /* no account yet (guest mode, the tour): linking needs one */
-    needAccount: "سجّل الدخول إلى حسابك لربط إنستغرام.",
-    createAccount: "سجّل الدخول",
     notReady: "ربط إنستغرام غير متاح الآن. حاول لاحقًا.",
     tokenLabel: "رمز الوصول (Access token)",
     tokenPh: "الصق الرمز هنا",
@@ -165,8 +162,6 @@ const copy = {
       ["Review, edit, import", "Press any product to edit it; your changes are kept as a draft."],
     ],
     loginStep: "Sign in with Meta and choose your account.",
-    needAccount: "Sign in to your account to connect Instagram.",
-    createAccount: "Sign in",
     notReady: "Connecting Instagram isn't available right now. Try again later.",
     tokenLabel: "Access token",
     tokenPh: "Paste the token here",
@@ -663,8 +658,9 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lan
       onImported();
     }
     await wait(fly);
-    /* the token stopped working: he connects again, his draft waiting */
-    if (s.stopped === "expired") setStatus({ ...status, connected: false, username: undefined });
+    /* the connection stopped working on the way (expired or taken back), or the account was unlinked meanwhile (PR #41
+       round 6): he connects again, his draft waiting */
+    if (s.stopped === "expired" || s.stopped === "not-connected") setStatus({ ...status, connected: false, username: undefined });
     s.left = itemsNow.current.filter((x) => !done.has(x.id)).length;
     setSummary(s);
     setCards({});
@@ -782,25 +778,17 @@ function ImportBox({ lang, status, setStatus, back, onClose, onImported }: { lan
               <ConnectArt />
               <h3>{t.heroTitle}</h3>
               <p>{t.intro}</p>
-              {/* Meta's own sign-in is the only way to link (owner, 16 Dec 2026: no pasted access token, anywhere).
-                  Signed in and the server can: a normal link (the server sends him there and back). No account yet
-                  (guest mode, the tour): the same button takes him to make one. Signed in but the server has no Meta
-                  settings: the button stays, off, with why */}
-              {oauth ? (
+              {/* Meta's own sign-in is the only way to link (owner, 16 Dec 2026: no pasted access token, anywhere): a normal
+                  link (the server sends him there and back). Guest mode is only the owner's preview (deleted before launch),
+                  so it shows exactly what a signed-in merchant sees. Signed in but the server has no Meta settings: the
+                  button stays, off, with why */}
+              {oauth || !onServer() ? (
                 <>
                   <a href={CONNECT_PATH} data-autofocus className="ig-cta big mt-2">
                     <InstagramIcon />
                     {cc.button}
                   </a>
                   <p className="text-xs">{cc.note}</p>
-                </>
-              ) : !onServer() ? (
-                <>
-                  <a href="/signup?tab=login" data-autofocus className="ig-cta big mt-2">
-                    <InstagramIcon />
-                    {t.createAccount}
-                  </a>
-                  <p className="text-xs">{t.needAccount}</p>
                 </>
               ) : (
                 <>

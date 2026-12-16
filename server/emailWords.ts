@@ -1,6 +1,7 @@
 import { SITE_HOST } from "@/components/siteAddress";
 import { moneyText, roundFils } from "@/components/moneyText";
 import { colourName, KNOWN_CITIES } from "@/components/safeOrder";
+import { PRODUCT_MAX } from "@/components/records";
 import type { EmailDetail, EmailReceipt, ReceiptItem, ReceiptRow } from "./emailLayout";
 
 /* Every email Bastah sends, in one place so the words can be read and changed together. Each function gives one
@@ -273,7 +274,7 @@ export function orderReceipt(lang: EmailLang, o: ReceiptOrder, who: "customer" |
   const rest = list.slice(shown.length);
   const lineTotal = (it: { qty: number; price: number | string }) => roundFils(Number(it.qty) * Number(it.price));
   const items: ReceiptItem[] = shown.map((it) => {
-    const name = line(it.name, 80);
+    const name = line(it.name, PRODUCT_MAX.name);
     const image = imageOf(it.image);
     return {
       name,
@@ -646,7 +647,7 @@ export const staffEmailChangedEmail = (lang: EmailLang, to: string): EmailWords 
 export function stockAlertEmail(lang: EmailLang, p: { out: readonly { id: number; name: string }[]; low: readonly { id: number; name: string; left: number }[] }): EmailWords {
   const ar = lang === "ar";
   const one = p.out.length + p.low.length === 1 ? (p.out[0] ?? p.low[0]) : null;
-  const name = (n: string) => line(n, 80);
+  const name = (n: string) => line(n, PRODUCT_MAX.name);
   const button = one
     ? { label: ar ? "افتح المنتج" : "Open the product", url: link(`/products?open=${one.id}`) }
     : { label: ar ? "افتح المنتجات" : "Open your products", url: link("/products") };

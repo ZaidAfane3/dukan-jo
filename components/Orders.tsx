@@ -667,21 +667,31 @@ export function Orders() {
         true,
       );
     }
-    /* an order from his public store: shown at once, saved on the server, and put back if the server did not take it */
-    const put = (st: StatusKey) => {
+    /* an order from his public store: shown at once, saved on the server, and put back if the server did not take it.
+       `back`: putting it back, with the archive's marks it had (the row before the change), or the server's row whole
+       (after a refusal), so an archived order whose move failed goes back into the archive instead of off every list */
+    const put = (st: StatusKey, back?: { row: Row; whole?: boolean }) => {
       const was = serverNow.current.find((x) => x.serverId === serverId);
       const from = was?.status;
       /* a status change takes it off the archive (the server clears the marks too: storeOrders.ts archiveSet); cancelled
          or refunded, it goes into the archive at once (components/orderArchive.ts), as the server's next list says too */
-      const closes = setting.on && archivedAtOnce(st);
-      const moved = (x: Row): Row => (x.serverId === serverId ? { ...x, status: st, ...(x.status !== st ? { archived: closes ? Date.now() : undefined, boardAt: undefined } : {}) } : x);
+      const closes = back ? setting.on && !!back.row.archived : setting.on && archivedAtOnce(st);
+      const moved = (x: Row): Row =>
+        x.serverId !== serverId
+          ? x
+          : back
+            ? back.whole
+              ? back.row
+              : { ...x, status: st, archived: back.row.archived, boardAt: back.row.boardAt }
+            : { ...x, status: st, ...(x.status !== st ? { archived: closes ? Date.now() : undefined, boardAt: undefined } : {}) };
       serverNow.current = serverNow.current.map(moved);
       setServerOrders((list) => list.map(moved));
       /* one opened from the table's archive lists (not in the board's pages) shows its new status there too */
       setArch((a) => a && { ...a, rows: a.rows.map(moved) });
       /* the counts follow at once (the next list brings the server's own) */
-      /* (the counts are the board's: one that went into the archive is not counted in its new status) */
-      if (from && from !== st) setServerCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - 1), [st]: c[st] + (closes ? 0 : 1) } : c));
+      /* (the counts are the board's: one in the archive, before or after, is not counted in its status) */
+      const left = !!was && !(setting.on && was.archived);
+      if (from && from !== st) setServerCounts((c) => (c ? { ...c, [from]: Math.max(0, c[from] - (left ? 1 : 0)), [st]: c[st] + (closes ? 0 : 1) } : c));
       /* and so does the count of the status picked (the server's, fetched once): an order moved out of it no longer
          counts, one moved into it does, so "Showing 147 of 150" can't promise orders "Load more" will never bring */
       if (was && from && from !== st)
@@ -700,7 +710,7 @@ export function Orders() {
         .then((r) => (r.ok ? r.json() : null))
         .then((j: { orders?: unknown } | null) => {
           const got = serverRows(j?.orders).find((x) => x.serverId === serverId);
-          if (got) put(got.status);
+          if (got) put(got.status, { row: got, whole: true });
         })
         .catch(() => {
           /* offline: the next list brings it */
@@ -727,6 +737,8 @@ export function Orders() {
     const seq = (changeSeq.current.get(serverId) ?? 0) + 1;
     changeSeq.current.set(serverId, seq);
     const latest = () => changeSeq.current.get(serverId) === seq;
+    /* the order before the change, its archive's marks with it (put back if the server is not reached) */
+    const before = serverNow.current.find((x) => x.serverId === serverId) ?? row;
     put(s);
     setNotice(null);
     void send(s, was).then((r) => {
@@ -737,7 +749,7 @@ export function Orders() {
         /* said in the corner too: the move may have been made on the board, with no panel open */
         toast(refusal(r), "", true);
         /* refused: the order as the server has it; not reached: the status it had */
-        if (r.why === "offline") put(was);
+        if (r.why === "offline") put(was, { row: before });
         else void reload();
         return;
       }

@@ -25,13 +25,15 @@ import { storeIsLive } from "./storefront/storage";
 import { loadMaintenance, MAINTENANCE_KEY } from "./maintenance";
 import { STORE_STATUS_EVENT } from "./StoreStatus";
 import { onServer } from "./merchantApi";
-import { sendNow } from "./serverSync";
+import { lastNotReady, sendNow } from "./serverSync";
+import { cleanWhy, type SellWhy } from "./sellWhy";
 import { SAVED_CLOSE_MS, StatefulButton, useSaveState } from "./StatefulButton";
 import { storeUrl } from "./siteAddress";
 import { openStore } from "./StoreStatus";
 import { usePageTitle } from "./pageTitle";
 import { MERCHANT_MONEY, merchantMoney, moneyDecimals } from "./moneyText";
-import { inLang, KNOWN_CITIES } from "./safeOrder";
+import { inLang, KNOWN_CITIES, type SellNeed } from "./safeOrder";
+import { cleanGoalColor, GOAL_COLOR_KEY, goalHexNorm, goalHexOk } from "./goalColor";
 import "./dashHome.css";
 
 const TOTAL_TASKS = 6;
@@ -302,14 +304,23 @@ export function Dashboard() {
   const shipDefault = liveNow && sell.read && sell.shipDefault;
   /* «افتح متجرك» waits until the store can sell, by the rule the server opens a saved store with (safeOrder liveMissing) */
   const canOpen = sell.read && liveMissing(sell.missing, sell.shipDefault).length === 0;
+  /* the server did not open it as not ready to sell (app/api/store PUT "not-ready", serverSync.ts lastNotReady) for
+     something this page did not know of (changed on another device or in Diwan): what it said is missing */
+  const [openRefused, setOpenRefused] = useState<{ missing: SellNeed[]; why?: SellWhy } | null>(null);
   const openNow = async () => {
     if (opening || !canOpen) return;
     setOpening(true);
     setOpenFailed(false);
+    setOpenRefused(null);
+    const before = lastNotReady();
     const ok = await openStore();
     setOpening(false);
     /* opened: the congratulations pop-up comes from the dashboard's bar (StoreOpenedPopup.tsx StoreOpenedGreeting), once */
-    if (!ok || loadMaintenance().on) setOpenFailed(true);
+    if (ok && !loadMaintenance().on) return;
+    const r = lastNotReady();
+    const missing = r !== before && Array.isArray(r.missing) ? (r.missing as unknown[]).filter((m): m is SellNeed => m === "pay" || m === "delivery" || m === "setup") : [];
+    if (missing.length && missing.length === (r.missing as unknown[]).length) setOpenRefused({ missing, why: cleanWhy(r.why) });
+    else setOpenFailed(true);
   };
   const [goal, setGoal] = useState(0);
   const [goalOpen, setGoalOpen] = useState(false);
@@ -662,6 +673,8 @@ export function Dashboard() {
                 <h2 id="dh-ready" className="font-bold">{w.readyTitle}</h2>
                 <p className="mt-1 text-sm text-muted">{w.readySub}</p>
                 {openFailed && !opening && <p role="alert" className="mt-1 text-xs font-semibold text-rose-600">{w.readyFailed}</p>}
+                {/* once this page knows it too, the list under the greeting says it (and the button waits) */}
+                {openRefused && !opening && canOpen && <SellNeeds lang={lang} missing={openRefused.missing} why={openRefused.why} className="mt-2" />}
               </div>
             </div>
             <button

@@ -1,5 +1,6 @@
 import { answer, readJson } from "@/server/auth";
 import { db } from "@/server/db";
+import { YIELD_CLOSE_REQUEST } from "@/server/closeRequest";
 import { ticketChanged } from "@/server/ticketEvents";
 import { addMessage, inTransaction, merchantRoute, merchantStatus, ticketNumber } from "@/server/tickets";
 
@@ -61,7 +62,8 @@ export const GET = merchantRoute(async (_req, me, ctx) => {
   });
 });
 
-/** Closes or reopens one of my tickets: { action: "close" | "reopen" } */
+/** Closes or reopens one of my tickets: { action: "close" | "reopen" }. An old account-closing request reopened while a
+    newer one is open becomes an ordinary ticket (server/closeRequest.ts). */
 export const PATCH = merchantRoute(async (req, me, ctx) => {
   const number = ticketNumber(ctx.params.number);
   const body = await readJson(req, 1000);
@@ -69,7 +71,7 @@ export const PATCH = merchantRoute(async (req, me, ctx) => {
   if (!number || (action !== "close" && action !== "reopen")) return answer({ result: "bad" }, 400);
   const status = await inTransaction(async (c) => {
     const { rows } = await c.query(
-      `UPDATE tickets SET status = $3, updated_at = now() WHERE number = $1 AND account_id = $2 RETURNING id, status`,
+      `UPDATE tickets SET status = $3,${action === "reopen" ? ` ${YIELD_CLOSE_REQUEST},` : ""} updated_at = now() WHERE number = $1 AND account_id = $2 RETURNING id, status`,
       [number, me.id, action === "close" ? "closed" : "open"],
     );
     if (!rows[0]) return null;
