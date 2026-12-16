@@ -4995,7 +4995,7 @@ function FooterLookForm({ lang, cfg, setCfg, storeColor }: { lang: Lang; cfg: St
             {f.background ? <FillPicker lang={lang} value={f.background} fallback={bgHex} onChange={(v) => set({ background: v })} label={t.luxe.footerBg} list={["#1f0433", "#3c1c54", "#ae72ff", "#f5f4f6", "#16120f", "#ffffff"]} /> : autoRow(auto.bg)}
           </div>
         </Part>
-        <Part lang={lang} label={t.luxe.footerText} preview={colorPreview(f.text)} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: drawn.text }} />}>
+        <Part lang={lang} label={t.luxe.footerText} preview={f.text && drawn.autoText ? pp.autoColor : colorPreview(f.text)} flag={f.text && drawn.autoText ? pp.lowContrast : undefined} icon={<span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15" style={{ background: drawn.text }} />}>
           <div className="space-y-3">
             <Seg value={f.text ? "own" : "auto"} onChange={(k) => set({ text: k === "auto" ? "" : hexOr(drawn.text, autoText) })} options={[{ key: "auto", label: pp.autoColor }, { key: "own", label: pp.pickColor }]} />
             {f.text ? <ColorPicker value={f.text} onChange={(v) => set({ text: v })} label={t.luxe.footerText} bad={t.identity.hexBad} list={["#ffffff", "#dcc6ff", "#1f0433", "#e9e1d3", "#c9a46a"]} /> : autoRow(autoText)}
