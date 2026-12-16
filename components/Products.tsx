@@ -31,6 +31,7 @@ import { KIND_ICONS } from "./kindIcons";
 import { noPhotoHue, ProductPhoto } from "./storefront/NoPhoto";
 import { categoryOfLink, designLinksTo, productOfLink } from "./storefront/categoryLinks";
 import { matchCategory, storeCategories } from "./storefront/categories";
+import { foldText, searchWords } from "./storefront/search";
 import { loadConfig } from "./storefront/storage";
 import { PRODUCT_KINDS, colourHex, colourWord, kindHasSizes, kindShips, sizeName, sizeTwice, unitPrice, type ProductKind } from "./safeOrder";
 import type { Lang } from "./content";
@@ -443,9 +444,14 @@ export function Products() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const counts = useMemo(() => Object.fromEntries(FILTER_KEYS.map((k) => [k, items.filter(test(k)).length])) as Record<FilterKey, number>, [items]);
 
+  /* Each product's words folded once (the store's own search folding: hamza forms, ة/ه, ى/ي, tashkeel and tatweel never
+     stop a match): its name, categories, brand, and its colours and sizes in both languages */
+  const folded = useMemo(() => new Map(items.map((x) => [x.id, foldText([x.name, ...x.categories, x.brand, ...(x.colours ?? []).flatMap((c) => [c.ar, c.en]), ...(x.sizes ?? []).map((z) => z.name)].filter(Boolean).join(" "))])), [items]);
+
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = items.filter(test(filter)).filter((x) => !q || x.name.toLowerCase().includes(q) || x.categories.some((c) => c.toLowerCase().includes(q)) || x.brand.toLowerCase().includes(q));
+    /* every word typed must be found, as in the store's search */
+    const words = searchWords(query);
+    const list = items.filter(test(filter)).filter((x) => !words.length || words.every((w) => (folded.get(x.id) ?? "").includes(w)));
     const by = [
       (a: Product, b: Product) => b.created - a.created,
       (a: Product, b: Product) => a.name.localeCompare(b.name, lang),
@@ -455,7 +461,7 @@ export function Products() {
     ][sort];
     return [...list].sort(by);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, filter, query, sort, lang]);
+  }, [items, folded, filter, query, sort, lang]);
 
   const fmt = merchantMoney;
 

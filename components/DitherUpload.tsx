@@ -829,7 +829,7 @@ export function DitherUpload({
           const files = Array.from(e.dataTransfer?.files ?? []);
           if (files.length) take(files);
         }}
-        className={`relative w-full overflow-hidden rounded-xl has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/40 ${compact ? "bg-primary/5" : "bg-soft/50"} ${empty ? (compact ? "h-[72px]" : zoneClassName ?? "aspect-[16/10]") : fullClassName}`}
+        className={`relative w-full overflow-hidden rounded-xl has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-primary/40 ${compact ? "bg-primary/5" : "bg-soft/50"} ${empty ? (compact ? "min-h-[72px]" : zoneClassName ?? "aspect-[16/10]") : fullClassName}`}
       >
         <canvas ref={cvRef} aria-hidden className="absolute inset-0 h-full w-full" />
         {empty ? (
@@ -855,14 +855,16 @@ export function DitherUpload({
           />
         </svg>
         {compact ? (
+          /* in the row's flow while empty (the row grows with it), so a long hint or refusal wraps and is read whole
+             (the logo's «PNG أو JPG …، حتى 10 ميغابايت» was cut at the size limit); over a picture it stays on top */
           <div
             aria-hidden={busy || undefined}
-            className={`pointer-events-none absolute inset-0 flex items-center gap-3 px-4 text-start transition-[opacity,filter,transform] duration-300 ${EASE} ${busy ? "scale-[0.96] opacity-0 blur-[4px] duration-200" : ""}`}
+            className={`pointer-events-none ${empty ? "relative min-h-[72px] py-2.5" : "absolute inset-0"} flex items-center gap-3 px-4 text-start transition-[opacity,filter,transform] duration-300 ${EASE} ${busy ? "scale-[0.96] opacity-0 blur-[4px] duration-200" : ""}`}
           >
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ink text-onink shadow-sm">{upArrow(20)}</span>
             <span className="min-w-0">
               <span className="block truncate text-sm font-bold text-primary">{over ? w.dropNow : label ?? w.drop}</span>
-              {refused ? <span className="block truncate text-xs text-rose-600">{refused}</span> : hint ? <span className="block truncate text-xs text-muted">{hint}</span> : null}
+              {refused ? <span className="block text-xs leading-snug text-rose-600">{refused}</span> : hint ? <span className="block text-xs leading-snug text-muted">{hint}</span> : null}
             </span>
           </div>
         ) : (

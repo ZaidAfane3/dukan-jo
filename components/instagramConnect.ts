@@ -26,8 +26,17 @@ export type ConnectReturn =
   | "error";
 const RETURNS = new Set<string>(["connected", "cancelled", "state", "token", "limit", "slow-down", "down", "not-ready", "off", "signed-out", "other-account", "suspended", "error"]);
 
+/* The server's own word for ?instagram=: app/api/instagram/connect and /callback set this short cookie to the same
+   result when they send him back. A link someone typed or sent (/products?instagram=suspended) has no such cookie, so
+   it shows nothing: only what the server really reported is shown. Readable by the page (it holds only the result
+   word), kept 5 minutes, and only for /products. */
+export const RETURN_COOKIE = "bastah-ig-back";
+export const RETURN_PATH = "/products";
+export const RETURN_MINUTES = 5;
+
 /** The result Meta's sign-in came back with (?instagram= on this page's address), or null. Read once: the address is
-    put back without it, so a reload does not open the pop-up again. */
+    put back without it (and the server's cookie cleared), so a reload does not open the pop-up again. Null too when
+    the server did not report it (the cookie is missing or says something else). */
 export function connectReturn(): ConnectReturn | null {
   if (typeof window === "undefined") return null;
   const url = new URL(window.location.href);
@@ -35,6 +44,13 @@ export function connectReturn(): ConnectReturn | null {
   if (v === null) return null;
   url.searchParams.delete("instagram");
   window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  const said = document.cookie
+    .split(";")
+    .map((c) => c.trim())
+    .find((c) => c.startsWith(`${RETURN_COOKIE}=`))
+    ?.slice(RETURN_COOKIE.length + 1);
+  document.cookie = `${RETURN_COOKIE}=; Max-Age=0; path=${RETURN_PATH}; SameSite=Lax`;
+  if (!said || decodeURIComponent(said) !== v) return null;
   return RETURNS.has(v) ? (v as ConnectReturn) : "error";
 }
 
