@@ -3264,8 +3264,14 @@ function LogoChoice({ lang, draft, update }: { lang: Lang; draft: Draft; update:
   const color = HEXISH.test(draft.identity.color) ? draft.identity.color : "#ae72ff";
   return (
     <div className="space-y-3" style={{ ["--sf-primary" as string]: color, ["--sf-on" as string]: onColor(color) }}>
-      {/* with his own picture as the logo, the ready-made marks are hidden (removing the picture brings them back) */}
-      {logo.kind !== "image" && <div className="flex flex-wrap items-center gap-2">
+      {/* the ready-made marks stay beside his own picture: he can switch between them, and back to his picture (its own tile) */}
+      <div className="flex flex-wrap items-center gap-2">
+        {logo.image && (
+          <button type="button" onClick={() => set({ kind: "image" })} aria-pressed={logo.kind === "image"} title={t.identity.logoOwn} aria-label={t.identity.logoOwn} className={pick(logo.kind === "image")}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={logo.image} alt="" className="h-8 w-8 rounded-lg object-contain ring-1 ring-black/15" />
+          </button>
+        )}
         {/* "my logo from setup" only when setup has one: without it, it is the first letter, the same as the next tile */}
         {setupLogo && (
           <button type="button" onClick={() => set({ kind: "auto" })} aria-pressed={logo.kind === "auto"} title={t.identity.logoAuto} aria-label={t.identity.logoAuto} className={pick(logo.kind === "auto")}>
@@ -3282,7 +3288,7 @@ function LogoChoice({ lang, draft, update }: { lang: Lang; draft: Draft; update:
             </span>
           </button>
         ))}
-      </div>}
+      </div>
       <UploadBox lang={lang} current={logo.kind === "image" ? logo.image : undefined} onImage={(image) => set({ kind: "image", image })} onRemove={() => set({ kind: "auto", image: "" })} size={512} shapes={["square", "wide", "original"]} spec={t.form.sizes.logo} words={t.form.ups.logo} />
     </div>
   );
