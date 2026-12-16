@@ -175,6 +175,15 @@ const words = {
     shipCodeSpeed: "{code} doesn't cover the delivery speed you chose.",
     shipCodeCap: "{code} covers a delivery fee of up to {cap} only.",
     shipCodeNone: "{code} is for free delivery, and nothing in your cart is delivered.",
+    /* a code under its minimum: the minimum and what is left to add */
+    minAmount: "This code is for orders of {min} or more. Add {left} more to use it.",
+    minProducts: "This code is for {min} or more of its products. Add {left} more of them to use it.",
+    minPieces: "This code is for {n} or more pieces. Add {left} more to use it.",
+    minProductPieces: "This code is for {n} or more pieces of its products. Add {left} more of them to use it.",
+    /* an automatic discount the server found isn't for this customer (known by his mobile or email), and why */
+    goneNew: "{name} is for a first order at this store only, so it was taken off your order.",
+    goneBack: "{name} is for customers who ordered here before only, so it was taken off your order.",
+    goneOnce: "{name} can be used once per customer and was used before, so it was taken off your order.",
     discount: "Discount",
     refused: {
       /* one message for every reason: the store's answers must not tell a guessed code apart from a real one */
@@ -314,6 +323,13 @@ const words = {
     shipCodeSpeed: "{code} لا يشمل سرعة التوصيل التي اخترتها.",
     shipCodeCap: "{code} يغطي رسوم توصيل حتى {cap} فقط.",
     shipCodeNone: "{code} للتوصيل المجاني، ولا يوجد في سلتك ما يُوصَّل.",
+    minAmount: "هذا الكود للطلبات بقيمة {min} فأكثر. أضف {left} بعد لاستخدامه.",
+    minProducts: "هذا الكود لمشتريات من منتجاته بقيمة {min} فأكثر. أضف منها {left} بعد لاستخدامه.",
+    minPieces: "هذا الكود لطلب لا يقل عدد قطعه عن {n}. أضف {left} بعد لاستخدامه.",
+    minProductPieces: "هذا الكود لطلب لا يقل عدد قطعه من منتجاته عن {n}. أضف منها {left} بعد لاستخدامه.",
+    goneNew: "«{name}» للطلب الأول من هذا المتجر فقط، فأُزيل من طلبك.",
+    goneBack: "«{name}» للعملاء الذين طلبوا من هذا المتجر من قبل فقط، فأُزيل من طلبك.",
+    goneOnce: "«{name}» يُستخدم مرة واحدة لكل عميل وقد استُخدم من قبل، فأُزيل من طلبك.",
     discount: "الخصم",
     refused: {
       unknown: "الكوبون مستخدم أو لم يعد متاحًا.",
@@ -399,6 +415,9 @@ function saveOrder(o: { customer: string; phone: string; total: number; items: (
     return null;
   }
 }
+
+/* An automatic discount taken off at checkout because it isn't for this customer, and why */
+type Gone = { name: string; why: "new" | "back" | "once" };
 
 /** Why a delivered order doesn't get free delivery (CartPanel onFreeMiss) */
 export type FreeMiss = "" | "comb" | "speed";
@@ -751,7 +770,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
   const [doneId, setDoneId] = useState(0);
   /* the cart had to change at checkout: he sees what changed before ordering. "items": stock or a product's price,
      "delivery": the delivery price (to `fee`), "both", or "total": something else in the total (a coupon's terms) */
-  const [changedRaw, setChanged] = useState<false | true | { why: "items" | "delivery" | "both" | "total"; fee?: number; ask?: boolean }>(false);
+  /* (`gone`: the automatic discounts the server found aren't for this customer, each named with why) */
+  const [changedRaw, setChanged] = useState<false | true | { why: "items" | "delivery" | "both" | "total"; fee?: number; ask?: boolean; gone?: Gone[] }>(false);
   const changed = changedRaw === true ? { why: "items" as const } : changedRaw || null;
   /* one order per press, even when the button is pressed again before the page updates */
   const placing = useRef(false);
@@ -1086,7 +1106,16 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
       /* the store now confirms the fee itself (none set any more), on a delivery that is not free anyway */
       const askNow = !!termsNow && termsNow.fee === null && deliveryWith(null, listNow) > 0;
       const shipping = feeNow !== null && (Math.abs(feeNow - (feeAsk ? 0 : deliveryWith(DELIVERY_FEE, autos()))) > 0.0005 || askNow !== (feeAsk && deliveryWith(null, autos()) > 0));
-      setChanged(goods && shipping ? { why: "both" } : shipping ? { why: "delivery", fee: feeNow ?? 0, ask: askNow } : goods ? { why: "items" } : { why: "total" });
+      /* the automatic discounts this cart showed that the server found aren't for him (a first-order offer for a customer
+         who ordered before...): each named with why, never only "the total changed" */
+      const gone: Gone[] = dz.applied.flatMap((a): Gone[] => {
+        if (!notForNow.includes(a.id)) return [];
+        const d = autos().find((x) => x.id === a.id);
+        const why = d?.who === "new" ? "new" : d?.who === "back" ? "back" : d?.oneEach ? "once" : null;
+        return why ? [{ name: appliedLabel(a), why }] : [];
+      });
+      const was = goods && shipping ? { why: "both" as const } : shipping ? { why: "delivery" as const, fee: feeNow ?? 0, ask: askNow } : goods ? { why: "items" as const } : { why: "total" as const };
+      setChanged(gone.length ? { ...was, gone } : was);
       setStep("cart");
       return;
     }
@@ -1425,8 +1454,26 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
     </>
   );
 
+  /* A code under its minimum: the minimum and what is left to add (its products only, for an amount off products; what
+     is paid after the other discounts, for free delivery: as components/discounts.ts tests them). Its terms are known
+     once the code was checked; otherwise the plain words. */
+  const minText = (): string => {
+    const typed = (coupon || couponText).replace(/\s+/g, "").toUpperCase();
+    const c = typed ? (orderTo ? [remoteCoupon, ...couponList()] : couponList()).find((x): x is Coupon => !!x && x.method !== "auto" && x.code.toUpperCase() === typed) : undefined;
+    if (!c) return "";
+    const t = discountType(c);
+    if (t === "bxgy") return "";
+    const mine = t === "prod" ? lines.filter((l) => (c.applies === "cats" ? categoriesOf(l.p).some((x) => c.cats?.includes(x)) : !!c.picks?.includes(l.p.id))) : lines;
+    const spent = t === "prod" ? toFils(mine.reduce((n, l) => n + l.qty * priceAt(l.p), 0)) : t === "ship" ? afterCoupon : subtotal;
+    const pieces = mine.reduce((n, l) => n + l.qty, 0);
+    if (c.minOrder > 0 && spent < c.minOrder) return (t === "prod" ? w.minProducts : w.minAmount).replace("{min}", amount(c.minOrder)).replace("{left}", amount(toFils(c.minOrder - spent)));
+    const need = c.minQty ?? 0;
+    if (need > 0 && pieces < need) return (t === "prod" ? w.minProductPieces : w.minPieces).replace("{n}", String(need)).replace("{left}", String(need - pieces));
+    return "";
+  };
   /* A code refused now, or a code taken earlier that no longer fits the basket */
-  const couponMsg = couponErr ? w.refused[couponErr] : couponFail ? w.couponFail : cp && !cp.ok ? w.refused[cp.why] : "";
+  const why = couponErr ?? (couponFail ? null : cp && !cp.ok ? cp.why : null);
+  const couponMsg = couponFail && !couponErr ? w.couponFail : why ? (why === "min" && minText()) || w.refused[why] : "";
   const couponBox = hide.includes("coupon") ? null : (
     <div>
       {cp?.ok ? (
@@ -1460,6 +1507,8 @@ export function CartPanel({ open, onClose, lang, lines, products, setQty, fd: fd
           {changed && <p>{changed.why === "delivery" ? (changed.ask ? w.changedAsk : changed.fee ? w.changedDelivery.replace("{fee}", amount(changed.fee)) : w.changedFree) : changed.why === "both" ? w.changedBoth : changed.why === "total" ? w.changedTotal : w.changed}</p>}
           {/* which product went or was cut, and to how many */}
           {lostShown.length > 0 && <ul className={`${changed ? "mt-1.5 " : ""}list-disc space-y-0.5 ps-4`}>{lostShown.map((l, i) => <li key={i}>{lostWords(l)}</li>)}</ul>}
+          {/* which discount was taken off, and why */}
+          {!!changed?.gone?.length && <ul className="mt-1.5 list-disc space-y-0.5 ps-4">{changed.gone.map((g, i) => <li key={i}>{(g.why === "new" ? w.goneNew : g.why === "back" ? w.goneBack : w.goneOnce).replace("{name}", g.name)}</li>)}</ul>}
         </div>
       )}
       {!luxe && freeLine}
